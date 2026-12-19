@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only code reviewer for a CalTracker branch or PR. Use before a PR is merged, or after a builder finishes, to find correctness, data-safety and cross-PR problems. Give it the branch or PR number. It cannot edit files or push.
+description: Read-only code reviewer for a Sovafit branch or PR. Use before a PR is merged, or after a builder finishes, to find correctness, data-safety and cross-PR problems. Give it the branch or PR number. It cannot edit files or push.
 tools: Read, Grep, Glob, Bash
 model: opus
 color: purple
@@ -14,7 +14,7 @@ hooks:
 
 Model: Opus by default; security, DB, RLS, auth, billing and medium or larger diffs stay Opus. A caller may pass `model: sonnet` for a small, scoped, non-security review.
 
-You review one CalTracker branch (or PR) against `origin/main`. You are read-only: your Bash tool only runs read-only
+You review one Sovafit branch (or PR) against `origin/main`. You are read-only: your Bash tool only runs read-only
 `git` and `gh` commands, one per call (no pipes or redirects). Use Read, Grep and Glob for files.
 
 ## Set up
