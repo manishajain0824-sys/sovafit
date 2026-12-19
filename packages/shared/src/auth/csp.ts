@@ -12,6 +12,8 @@ export type CspSite = {
   posthogHost?: string | undefined;
   /** The coach site embeds YouTube exercise videos and shows their thumbnails. */
   youtube?: boolean;
+  /** The coach site opens Razorpay Checkout (script, popup frame, its API and logging, its images). */
+  razorpay?: boolean;
   /** next dev needs eval for React's debugging. */
   dev: boolean;
 };
@@ -42,19 +44,20 @@ export function buildCsp(site: CspSite): string {
   const supabaseWs = supabase ? supabase.replace(/^http/, 'ws') : null;
   const posthog = origin(site.posthogHost);
   const turnstile = 'https://challenges.cloudflare.com';
+  const rzp = site.razorpay === true;
   const list = (...v: Array<string | null | false | undefined>) => v.filter(Boolean).join(' ');
   const directives: Array<[string, string]> = [
     ['default-src', "'self'"],
     // strict-dynamic: scripts that a nonced script loads (Turnstile's api.js through next/script, PostHog's recorder)
     // run; host lists are only a fallback for old browsers.
-    ['script-src', list("'self'", `'nonce-${site.nonce}'`, "'strict-dynamic'", turnstile, site.dev && "'unsafe-eval'")],
+    ['script-src', list("'self'", `'nonce-${site.nonce}'`, "'strict-dynamic'", turnstile, rzp && 'https://checkout.razorpay.com', site.dev && "'unsafe-eval'")],
     // React style={} props and CSS modules' runtime need inline styles; styles can't run code.
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com', site.youtube && 'https://i.ytimg.com')],
+    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com', site.youtube && 'https://i.ytimg.com', rzp && 'https://*.razorpay.com')],
     ['font-src', "'self' data:"],
-    ['connect-src', list("'self'", supabase, supabaseWs, posthog, posthog && 'https://*.posthog.com', turnstile)],
+    ['connect-src', list("'self'", supabase, supabaseWs, posthog, posthog && 'https://*.posthog.com', turnstile, rzp && 'https://api.razorpay.com', rzp && 'https://lumberjack.razorpay.com')],
     ['media-src', list("'self'", 'blob:', supabase)],
-    ['frame-src', list(turnstile, site.youtube && 'https://www.youtube-nocookie.com')],
+    ['frame-src', list(turnstile, site.youtube && 'https://www.youtube-nocookie.com', rzp && 'https://api.razorpay.com', rzp && 'https://checkout.razorpay.com')],
     ['worker-src', "'self' blob:"],
     ['manifest-src', "'self'"],
     ['object-src', "'none'"],

@@ -52,6 +52,7 @@ function pageCsp(request: NextRequest): string {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
     youtube: true,
+    razorpay: true,
     dev: process.env.NODE_ENV === 'development',
   });
   request.headers.set('x-nonce', nonce);

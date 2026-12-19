@@ -7,6 +7,7 @@ import { ButtonLink, Card, Chip, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { loadBilling, loadOpenInvites, loadWorkspaceBilling } from '@/lib/billing';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { ChoosePlan } from './choose-plan';
 import styles from './subscription.module.css';
 
 export const metadata = { title: 'Subscription' };
@@ -39,6 +40,8 @@ export default async function SubscriptionPage() {
           ? 'Your account is free of charge. Nothing to do here.'
           : `Free trial: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`;
   // Client limits (step 4) only once they are enforced, and never for an unlimited (comped) workspace.
+  // Paid plans can be chosen by a coach on the trial or on Free (billing is on, or this page is a 404).
+  const canChoose = status !== 'comped' && (state.kind === 'trial' || state.kind === 'ended');
   const limited = limits !== null && limits.enforced && limits.limit !== null;
 
   return (
@@ -47,6 +50,8 @@ export default async function SubscriptionPage() {
       <Card className={styles.hero}>
         <p className={styles.summary} data-ph-safe="">{summary}</p>
       </Card>
+
+      {canChoose ? <ChoosePlan /> : null}
 
       {limited ? (
         <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
@@ -80,8 +85,7 @@ export default async function SubscriptionPage() {
       ) : null}
 
       <p className={styles.note} data-ph-safe="">
-        Paid plans open soon: Solo (15 clients), Pro (30) and Studio (50), monthly or yearly. Until then you keep everything you
-        have now. Questions? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        {canChoose ? 'Solo (15 clients), Pro (30) and Studio (50), monthly or yearly.' : 'Paid plans: Solo (15 clients), Pro (30) and Studio (50).'} Questions? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
     </div>
   );

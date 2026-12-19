@@ -18,6 +18,15 @@ describe('buildCsp', () => {
     expect(directive(csp, 'img-src')).toContain('https://ref.supabase.co');
     expect(directive(csp, 'frame-src')).toBe('frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com');
   });
+  it('Razorpay hosts are allowed only where asked (the coach site), for Checkout', () => {
+    const base = { nonce: 'n', supabaseUrl: 'https://ref.supabase.co', dev: false };
+    expect(buildCsp(base)).not.toContain('razorpay');
+    const rzp = buildCsp({ ...base, razorpay: true });
+    expect(directive(rzp, 'script-src')).toContain('https://checkout.razorpay.com');
+    expect(directive(rzp, 'frame-src')).toBe('frame-src https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com');
+    expect(directive(rzp, 'connect-src')).toContain('https://api.razorpay.com https://lumberjack.razorpay.com');
+    expect(directive(rzp, 'img-src')).toContain('https://*.razorpay.com');
+  });
   it('the admin site gets no PostHog or YouTube, and dev allows eval', () => {
     const admin = buildCsp({ nonce: 'n', supabaseUrl: 'http://127.0.0.1:54321', dev: true });
     expect(admin).not.toContain('posthog');
