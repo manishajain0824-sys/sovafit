@@ -7486,6 +7486,38 @@ export type Database = {
           },
         ]
       }
+      user_food_servings: {
+        Row: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          food_id?: string
+          grams?: number
+          label?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_food_servings_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_blocks: {
         Row: {
           client_id: string | null
@@ -7962,38 +7994,6 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      user_food_servings: {
-        Row: {
-          food_id: string
-          grams: number
-          label: string
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          food_id: string
-          grams: number
-          label: string
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          food_id?: string
-          grams?: number
-          label?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "user_food_servings_food_id_fkey"
-            columns: ["food_id"]
-            isOneToOne: false
-            referencedRelation: "foods"
             referencedColumns: ["id"]
           },
         ]
