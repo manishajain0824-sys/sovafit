@@ -155,8 +155,8 @@ describe('EnergyCard', () => {
 
 describe('shortRange', () => {
   it('names the month once inside a month, and both months across a month end', () => {
-    expect(shortRange('2026-12-14' as IsoDate)).toBe('14–20 Dec');
-    expect(shortRange('2026-11-30' as IsoDate)).toBe('30 Nov – 6 Dec');
-    expect(shortRange('2026-12-28' as IsoDate)).toBe('28 Dec – 3 Jan');
+    expect(shortRange('2026-12-14')).toBe('14–20 Dec');
+    expect(shortRange('2026-11-30')).toBe('30 Nov – 6 Dec');
+    expect(shortRange('2026-12-28')).toBe('28 Dec – 3 Jan');
   });
 });
