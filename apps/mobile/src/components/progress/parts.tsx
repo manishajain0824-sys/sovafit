@@ -58,6 +58,7 @@ export function Segmented<K extends string>({
   label,
   testIDPrefix,
   kit = false,
+  weights,
 }: {
   options: readonly { key: K; label: string }[];
   value: K;
@@ -66,6 +67,8 @@ export function Segmented<K extends string>({
   testIDPrefix: string;
   /** Painter look: a track with a primary-filled selected option (P9). */
   kit?: boolean;
+  /** Kit look: unequal column widths (flex weights by key; 1 when missing), for one long label. */
+  weights?: Partial<Record<K, number>>;
 }) {
   const { text, radius, space, refresh, lift, scheme } = useTheme();
   if (kit) {
@@ -75,7 +78,7 @@ export function Segmented<K extends string>({
           const on = o.key === value;
           const s = segmentStyle(on, scheme);
           return (
-            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
+            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, weights?.[o.key] !== undefined && { flex: weights[o.key] }, pressed && { opacity: pressedOpacity }]}>
               <Text style={s.text}>{o.label}</Text>
             </Pressable>
           );

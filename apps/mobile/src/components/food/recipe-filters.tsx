@@ -267,7 +267,7 @@ export function RecipeFilterSheet({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   bar: { gap: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 24 },
   section: { gap: 10, marginTop: 22 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
