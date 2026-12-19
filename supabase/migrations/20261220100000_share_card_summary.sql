@@ -31,6 +31,7 @@ declare
   v_from text;
   v_key text;
   v_first boolean;
+  v_out jsonb;
 begin
   if jsonb_typeof(p_card) is distinct from 'object' then
     raise exception 'Card must be an object' using errcode = '22023';
@@ -88,7 +89,9 @@ begin
   if v_kind not in ('workout', 'pr') or v_kind is null then
     raise exception 'Unknown card' using errcode = '22023';
   end if;
-  if exists (select 1 from jsonb_object_keys(p_card) k where k not in ('kind', 'logId'))
+  -- `exercises: true` (the share preview's switch, off by default) asks for each exercise's best set on the card.
+  if exists (select 1 from jsonb_object_keys(p_card) k where k not in ('kind', 'logId', 'exercises'))
+    or (p_card ? 'exercises' and jsonb_typeof(p_card -> 'exercises') is distinct from 'boolean')
     or coalesce(p_card ->> 'logId', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     raise exception 'A workout card names only the workout' using errcode = '22023';
   end if;
@@ -113,7 +116,7 @@ begin
         when found then false
       end;
     end if;
-    return jsonb_build_object(
+    v_out := jsonb_build_object(
       'kind', 'workout',
       'logId', v_log.id,
       'workoutName', left(v_log.name, 120),
@@ -133,18 +136,24 @@ begin
         case when (v_award ->> 'volumeKg')::numeric >= 0 then v_award -> 'volumeKg' end end)
       || case when v_key is not null then jsonb_build_object('firstEarn', v_first) else '{}'::jsonb end
       -- The Workout Summary the author saw (award-workout stored it in the award): the headline and the total, and, as a
-      -- field of its own, each exercise's best set this time and last time. Only whitelisted keys are copied.
+      -- field of its own, each exercise's best set this time and last time, only when the request says `exercises: true`. Only whitelisted keys are copied.
       || case when jsonb_typeof(v_award -> 'summary') = 'object' then jsonb_build_object('summary', jsonb_build_object(
           'hasPrevious', v_award #> '{summary,hasPrevious}', 'metric', v_award #> '{summary,metric}',
           'current', v_award #> '{summary,current}', 'previous', v_award #> '{summary,previous}',
           'up', v_award #> '{summary,up}', 'same', v_award #> '{summary,same}', 'total', v_award #> '{summary,total}'))
         else '{}'::jsonb end
-      || case when jsonb_typeof(v_award -> 'summaryExercises') = 'array' and jsonb_array_length(v_award -> 'summaryExercises') <= 40
+      || case when p_card -> 'exercises' = 'true'::jsonb and jsonb_typeof(v_award -> 'summaryExercises') = 'array' and jsonb_array_length(v_award -> 'summaryExercises') <= 40
         then jsonb_build_object('summaryExercises', (select coalesce(jsonb_agg(jsonb_build_object(
           'now', private.share_tally(e -> 'now'),
           'before', case when jsonb_typeof(e -> 'before') = 'object' then private.share_tally(e -> 'before') end)), '[]'::jsonb)
           from jsonb_array_elements(v_award -> 'summaryExercises') e))
         else '{}'::jsonb end;
+    -- A stored card is capped at 4000 bytes (community_posts.card): drop the last exercises until it fits, so a long
+    -- workout still posts (the headline and total always stay).
+    while octet_length(v_out::text) > 3800 and jsonb_array_length(coalesce(v_out -> 'summaryExercises', '[]'::jsonb)) > 0 loop
+      v_out := jsonb_set(v_out, '{summaryExercises}', (v_out -> 'summaryExercises') - (jsonb_array_length(v_out -> 'summaryExercises') - 1));
+    end loop;
+    return v_out;
   end if;
 
   select jsonb_agg(jsonb_build_object(
@@ -167,3 +176,212 @@ end;
 $$;
 
 revoke execute on function public.build_community_card(uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- apply_award (from 20261128120000): a recompute also copies the new summary and its exercises.
+create or replace function public.apply_award(p_log_id uuid, p_result jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_log public.workout_logs%rowtype;
+  v_mode text := p_result ->> 'mode';
+  v_existing jsonb;
+  v_existing_revision integer;
+  v_result jsonb;
+  v_status text;
+  v_stats jsonb := p_result -> 'stats';
+  v_old_key text;
+  v_new_key text;
+  v_multiple jsonb;
+  v_row public.sticker_awards%rowtype;
+  v_is_new boolean;
+  v_bonus jsonb := p_result -> 'bonus';
+begin
+  if v_mode is null or v_mode not in ('award', 'recompute')
+    or p_result ->> 'history_version' is null
+    or jsonb_typeof(p_result -> 'award') is distinct from 'object'
+    or jsonb_typeof(p_result -> 'stickers') is distinct from 'array'
+    or jsonb_typeof(p_result -> 'records') is distinct from 'array'
+    or jsonb_typeof(v_stats) is distinct from 'object' then
+    raise exception 'apply_award needs a mode, a history version, an award, stickers, records and stats.'
+      using errcode = '22023';
+  end if;
+  if v_bonus is not null and (jsonb_typeof(v_bonus) is distinct from 'object'
+    or v_bonus ->> 'queue_version' is null
+    or jsonb_typeof(coalesce(v_bonus -> 'discard', '[]')) is distinct from 'array'
+    or jsonb_typeof(coalesce(v_bonus -> 'enqueue', '[]')) is distinct from 'array'
+    or (v_bonus -> 'from_queue' is not null and jsonb_typeof(v_bonus -> 'from_queue') not in ('string', 'null'))) then
+    raise exception 'apply_award''s bonus needs a queue version, and lists of rows to discard and bonuses to queue.'
+      using errcode = '22023';
+  end if;
+
+  -- One award per log, even when the phone and the catch-up job call at the same moment: the second waits here,
+  -- then finds the first one's row.
+  perform pg_advisory_xact_lock(hashtextextended('award:' || p_log_id::text, 0));
+
+  select * into v_log from public.workout_logs l where l.id = p_log_id;
+  if not found then
+    raise exception 'Workout log % not found.', p_log_id using errcode = 'P0002';
+  end if;
+  if v_log.status <> 'completed' then
+    raise exception 'Only finished workouts earn awards.' using errcode = '23514';
+  end if;
+  if not exists (select 1 from public.workspace_members m
+      where m.workspace_id = v_log.workspace_id and m.user_id = v_log.client_id and m.role = 'client') then
+    raise exception 'You are no longer a client of this coach.' using errcode = '42501', hint = 'not_a_client';
+  end if;
+
+  -- Awards for different logs of one client write the same sticker, best and stats rows: one at a time.
+  perform pg_advisory_xact_lock(hashtextextended('award-client:' || v_log.client_id::text, 0));
+
+  select a.result, a.log_revision into v_existing, v_existing_revision
+  from public.awards a where a.log_id = p_log_id;
+
+  if v_existing is not null and v_mode = 'award' and v_existing_revision = v_log.revision then
+    return jsonb_build_object('status', 'existing', 'result', v_existing);
+  end if;
+
+  -- The bests and stats below are rebuilt from the logs: refuse if they changed since they were read.
+  if public.award_history_version(v_log.client_id, v_log.workspace_id) is distinct from p_result ->> 'history_version' then
+    return jsonb_build_object('status', 'conflict');
+  end if;
+
+  if v_existing is null then
+    if (select coalesce(sum(s.count), 0) from public.sticker_awards s
+        where s.client_id = v_log.client_id and s.workspace_id = v_log.workspace_id)
+        is distinct from (p_result ->> 'owned_total')::bigint then
+      return jsonb_build_object('status', 'conflict');
+    end if;
+
+    if v_bonus is not null then
+      -- The queue changes were worked out from the queue as read: refuse if it changed since.
+      if public.award_bonus_queue_version(v_log.client_id, v_log.workspace_id)
+          is distinct from v_bonus ->> 'queue_version' then
+        return jsonb_build_object('status', 'conflict');
+      end if;
+      -- The bonus this workout hands out from the queue, and rows no longer due.
+      delete from public.award_bonus_queue q
+      where q.client_id = v_log.client_id and q.workspace_id = v_log.workspace_id
+        and (q.id::text = v_bonus ->> 'from_queue'
+          or q.id::text in (select jsonb_array_elements_text(coalesce(v_bonus -> 'discard', '[]'))));
+      -- What this workout earned but does not give waits, in the order sent (highest priority first).
+      insert into public.award_bonus_queue (client_id, workspace_id, earned_log_id, kind, sticker_key, value, earned_at)
+      select v_log.client_id, v_log.workspace_id, v_log.id, e.kind, e.key, e.value, v_log.finished_at
+      from rows from (jsonb_to_recordset(coalesce(v_bonus -> 'enqueue', '[]'))
+        as (kind text, key text, value integer)) with ordinality as e(kind, key, value, ord)
+      order by e.ord;
+    end if;
+
+    insert into public.sticker_awards as cur (client_id, workspace_id, sticker_key, shiny, first_log_id)
+    select v_log.client_id, v_log.workspace_id, s.key, coalesce(s.shiny, false), v_log.id
+    from jsonb_to_recordset(p_result -> 'stickers') as s(key text, shiny boolean)
+    on conflict (client_id, workspace_id, sticker_key) do update
+      set count = cur.count + 1,
+          shiny = cur.shiny or excluded.shiny,
+          last_earned_at = now();
+
+    v_result := p_result -> 'award';
+    insert into public.awards (log_id, client_id, workspace_id, result, log_revision)
+    values (v_log.id, v_log.client_id, v_log.workspace_id, v_result, v_log.revision);
+    v_status := 'awarded';
+  else
+    -- A correction or a re-finish never rolls again and never adds a second animal: a workout keeps its animal
+    -- forever (only its multiple follows the corrected volume, and may fall under 1). The PRs this log set are
+    -- replaced. Only a workout that had no animal and now reaches one gets one, once.
+    -- Under the one-sticker rule (recorded on the award), only if it got no bonus sticker either (20261128120000).
+    v_result := jsonb_set(v_existing, '{prs}', coalesce(p_result -> 'award' -> 'prs', '[]'::jsonb));
+    v_old_key := v_existing #>> '{ladder,key}';
+    v_new_key := p_result #>> '{award,ladder,key}';
+    v_multiple := p_result #> '{award,ladder,multiple}';
+
+    if v_old_key is not null then
+      -- award-workout always sends the stored animal back; anything else is ignored.
+      if v_new_key = v_old_key and jsonb_typeof(v_multiple) = 'number' then
+        v_result := jsonb_set(v_result, '{ladder,multiple}', v_multiple);
+      end if;
+    elsif v_new_key is not null
+      -- One sticker per workout: a workout whose bonus sticker took the place of its animal never gets one later.
+      -- (the rule the award was first given under, never the cutoff now).
+      and not (coalesce(v_existing -> 'oneSticker' = 'true'::jsonb, false) and public.award_has_bonus_sticker(v_existing)) then
+      -- Counts and shiny come from the rows, read under the client lock above, so no stale count can be written.
+      select * into v_row from public.sticker_awards s
+      where s.client_id = v_log.client_id and s.workspace_id = v_log.workspace_id and s.sticker_key = v_new_key
+      for update;
+      v_is_new := not found;
+      if v_is_new then
+        -- No roll on a correction, so a new animal is never shiny.
+        insert into public.sticker_awards (client_id, workspace_id, sticker_key, shiny, first_log_id)
+        values (v_log.client_id, v_log.workspace_id, v_new_key, false, v_log.id)
+        returning * into v_row;
+      else
+        update public.sticker_awards s set count = s.count + 1, last_earned_at = now()
+        where s.client_id = v_log.client_id and s.workspace_id = v_log.workspace_id and s.sticker_key = v_new_key
+        returning * into v_row;
+      end if;
+      v_result := jsonb_set(v_result, '{ladder}', jsonb_build_object('key', v_new_key,
+        'multiple', coalesce(v_multiple, 'null'::jsonb), 'isNew', v_is_new, 'count', v_row.count,
+        'shiny', v_row.shiny));
+    end if;
+
+    -- The stored volume follows the correction too (award-workout works it out with the shared logVolumeKg).
+    if jsonb_typeof(p_result #> '{award,volumeKg}') = 'number' then
+      v_result := jsonb_set(v_result, '{volumeKg}', p_result #> '{award,volumeKg}');
+    end if;
+
+    -- The Workout Summary follows the correction too (20261220100000), so a re-finished workout never shares a stale one.
+    if jsonb_typeof(p_result #> '{award,summary}') = 'object' then
+      v_result := jsonb_set(v_result, '{summary}', p_result #> '{award,summary}');
+    end if;
+    if jsonb_typeof(p_result #> '{award,summaryExercises}') = 'array' then
+      v_result := jsonb_set(v_result, '{summaryExercises}', p_result #> '{award,summaryExercises}');
+    end if;
+
+    update public.awards a set result = v_result, log_revision = v_log.revision where a.log_id = p_log_id;
+    v_status := 'recomputed';
+  end if;
+
+  -- The bests: drop the ones no longer held, then upsert the rest through the two partial unique indexes.
+  delete from public.personal_records p
+  where p.client_id = v_log.client_id and p.workspace_id = v_log.workspace_id
+    and not exists (
+      select 1 from jsonb_to_recordset(p_result -> 'records') as r(exercise_id uuid, kind text, value_kg numeric)
+      where r.exercise_id = p.exercise_id and r.kind = p.kind
+        and (p.kind <> 'reps_at_weight' or r.value_kg::numeric(8,3) = p.value_kg));
+
+  insert into public.personal_records as cur
+    (client_id, workspace_id, exercise_id, kind, value_kg, reps, log_id, achieved_at)
+  select v_log.client_id, v_log.workspace_id, r.exercise_id, r.kind, r.value_kg, r.reps, r.log_id, r.achieved_at
+  from jsonb_to_recordset(p_result -> 'records')
+    as r(exercise_id uuid, kind text, value_kg numeric, reps integer, log_id uuid, achieved_at timestamptz)
+  where r.kind <> 'reps_at_weight'
+  on conflict (client_id, workspace_id, exercise_id, kind) where kind <> 'reps_at_weight' do update
+    set value_kg = excluded.value_kg, reps = excluded.reps, log_id = excluded.log_id,
+        achieved_at = excluded.achieved_at
+    where (cur.value_kg, cur.reps, cur.log_id, cur.achieved_at)
+      is distinct from (excluded.value_kg, excluded.reps, excluded.log_id, excluded.achieved_at);
+
+  insert into public.personal_records as cur
+    (client_id, workspace_id, exercise_id, kind, value_kg, reps, log_id, achieved_at)
+  select v_log.client_id, v_log.workspace_id, r.exercise_id, r.kind, r.value_kg, r.reps, r.log_id, r.achieved_at
+  from jsonb_to_recordset(p_result -> 'records')
+    as r(exercise_id uuid, kind text, value_kg numeric, reps integer, log_id uuid, achieved_at timestamptz)
+  where r.kind = 'reps_at_weight'
+  on conflict (client_id, workspace_id, exercise_id, value_kg) where kind = 'reps_at_weight' do update
+    set reps = excluded.reps, log_id = excluded.log_id, achieved_at = excluded.achieved_at
+    where (cur.reps, cur.log_id, cur.achieved_at)
+      is distinct from (excluded.reps, excluded.log_id, excluded.achieved_at);
+
+  insert into public.client_stats as cur (client_id, workspace_id, workouts, streak, streak_week, best_streak,
+    journey_week, pr_count, lifetime_volume_kg, updated_at)
+  values (v_log.client_id, v_log.workspace_id, (v_stats ->> 'workouts')::integer, (v_stats ->> 'streak')::integer,
+    (v_stats ->> 'streak_week')::date, (v_stats ->> 'best_streak')::integer, (v_stats ->> 'journey_week')::integer,
+    (v_stats ->> 'pr_count')::integer, (v_stats ->> 'lifetime_volume_kg')::numeric, now())
+  on conflict (client_id, workspace_id) do update
+    set workouts = excluded.workouts, streak = excluded.streak, streak_week = excluded.streak_week,
+        best_streak = excluded.best_streak, journey_week = excluded.journey_week, pr_count = excluded.pr_count,
+        lifetime_volume_kg = excluded.lifetime_volume_kg, updated_at = now();
+
+  return jsonb_build_object('status', v_status, 'result', v_result);
+end;
+$$;
+
+revoke execute on function public.apply_award(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.apply_award(uuid, jsonb) to service_role;

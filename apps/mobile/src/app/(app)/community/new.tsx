@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
@@ -55,13 +55,19 @@ export default function NewPostScreen() {
   const params = useLocalSearchParams<{ card?: string; photos?: string }>();
   const { text, space, radius, caret, scheme } = useTheme();
   const { community } = useCommunity();
-  const card = useMemo(() => {
+  const baseCard = useMemo(() => {
     try {
       return params.card ? parseCardRequest(JSON.parse(params.card)) : null;
     } catch {
       return null;
     }
   }, [params.card]);
+  // Each exercise's best set is shared only when this switch is on (off by default); the headline and total always are.
+  const [showExercises, setShowExercises] = useState(false);
+  const card = useMemo(
+    () => (baseCard?.kind === 'workout' && showExercises ? { ...baseCard, exercises: true } : baseCard),
+    [baseCard, showExercises],
+  );
   const units = useUnits();
   // The card exactly as it will post (the database builds it), shown as soon as it arrives; until then, or without
   // signal, a plain label.
@@ -158,6 +164,12 @@ export default function NewPostScreen() {
       }
     >
       {PIN_TITLE ? null : titleRow}
+      {card?.kind === 'workout' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }} testID="share-exercises-row">
+          <Text style={[text('body'), { flex: 1 }]}>Share each exercise’s best set</Text>
+          <Switch value={showExercises} onValueChange={setShowExercises} accessibilityLabel="Share each exercise’s best set" testID="share-exercises-switch" />
+        </View>
+      ) : null}
       {card && preview && units ? (
         <View testID="community-card-preview">
           <CardView card={preview} units={units} authorName="You" />
