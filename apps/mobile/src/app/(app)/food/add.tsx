@@ -286,7 +286,7 @@ export default function AddMealScreen() {
   function undoLast() {
     if (!food || !undo) return;
     for (const m of undo.meals) void food.remove(m);
-    void food.unmarkCopies(undo.meals.map((m) => m.id));
+    void food.unmarkCopies(undo.meals.map((m) => m.id)).catch(() => undefined);
     setUndo(null);
   }
 

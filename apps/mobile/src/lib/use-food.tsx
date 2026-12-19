@@ -19,6 +19,7 @@ import {
   type WeekView,
 } from '@caltracker/shared';
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
+import { logMealsVia } from './log-meals';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
@@ -276,17 +277,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       async logMeals(items, when) {
         const box = boxRef.current;
         if (!box) return [];
-        const out: MealRecord[] = [];
-        for (const item of items) {
+        const out = await logMealsVia({ marks, enqueue: (op) => box.enqueue(op) }, items, (item) => {
           const now = new Date();
           const at = when ? whenInstant(when) : now;
-          const op = logAgainOp(item, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: now.toISOString() }, when?.day ?? localDateOf(now), at);
-          // A copy of an earlier meal is written down on the phone first: if that fails nothing is queued, and once it is
-          // written no refetch, restart or retry can offer the same copy again.
-          if (item.key.startsWith('copy:')) await marks.add([{ day: op.meal.eatenOn, source: item.key.slice(5), mealId: op.meal.id }]);
-          await box.enqueue(op);
-          out.push(op.meal);
-        }
+          return logAgainOp(item, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: now.toISOString() }, when?.day ?? localDateOf(now), at);
+        });
         void box.flush();
         return out;
       },
@@ -320,12 +315,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         const box = boxRef.current;
         if (!box) return;
         await box.enqueue(buildDeleteOp(meal, randomUUID(), new Date().toISOString()));
+        // Deleting a copied meal offers that copy again.
+        await marks.removeMeals([meal.id]).catch(() => undefined);
         void box.flush();
       },
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
+  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
