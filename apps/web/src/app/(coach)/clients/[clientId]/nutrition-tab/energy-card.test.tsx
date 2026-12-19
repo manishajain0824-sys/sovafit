@@ -29,15 +29,49 @@ describe('EnergyCard', () => {
     const t = text(html(fixture()));
     expect(t).toContain('2 of 3 planned workout days done · 0 extra · 0 not logged · 4-week average 0.5 days');
     expect(t).toContain('60 min · Good · est. 320 kcal');
-    expect(t).toContain('Planned: Lower body');
-    expect(t).toContain('2,160 + 320 burn');
-    expect(t).toContain('Body uses so far');
+    expect(t).toContain('Planned: Full body'); // a future planned day
+    expect(t).toContain('Totals so far: Mon 14 Dec to Thu 17 Dec (4 days)');
+    expect(t).toContain('Everyday base 8,640 kcal'); // 4 x 2,160, not the whole week
+    expect(t).toContain('Body used 9,280 kcal');
+    expect(t).toContain('Food target 9,600 kcal');
+    expect(t).not.toContain('Body uses');
+  });
+
+  it('day rows: two lines, the day total once, the target next to it; a later day has no total yet', () => {
+    const h = html(fixture());
+    const row = (iso: string) => text(h.split(`data-date="${iso}"`)[1]!.split('data-date=')[0]!);
+    expect(row('2026-12-14')).toContain('Used 2,480 kcal');
+    expect(row('2026-12-14')).toContain('Target 2,400 kcal');
+    expect(row('2026-12-15')).toContain('Used 2,160 kcal');
+    expect(row('2026-12-15').match(/2,160/g)).toHaveLength(1); // no "2,160 + 0 burn" repeat
+    expect(row('2026-12-19')).not.toContain('Used');
+    expect(row('2026-12-19')).toContain('Target 2,400 kcal');
+    // today (Thu 17) with a planned workout not logged yet: still "Planned", not "not logged"
+    const today = text(html(fixture({ scheduled: [{ date: d('2026-12-17'), name: 'Legs' }] })).split('data-date="2026-12-17"')[1]!.split('data-date=')[0]!);
+    expect(today).toContain('Planned: Legs');
+    expect(today).not.toContain('not logged');
+  });
+
+  it('the balance is the headline, for the same days as the totals', () => {
+    const h = html(fixture());
+    expect(h).toContain('data-testid="energy-headline"');
+    expect(text(h.split('data-testid="energy-headline"')[1]!.split('data-testid="energy-counts"')[0]!)).toContain('+320 kcal');
+  });
+
+  it('the resting energy pill wraps instead of running off the edge', () => {
+    const h = html(fixture());
+    const pill = h.split('data-testid="energy-source"')[1]!.split('</span>')[0]!;
+    expect(pill).toMatch(/chipWrap/);
+    expect(text(h)).toContain('Resting energy from the InBody scan: 1,800 kcal a day');
   });
 
   it('flags an extra workout day and a planned day not logged', () => {
-    const t = text(html(fixture({ logs: [log('a', '2026-12-14'), log('x', '2026-12-15')] })));
+    const h = html(fixture({ logs: [log('a', '2026-12-14'), log('x', '2026-12-15')] }));
+    const t = text(h);
     expect(t).toContain('Extra workout');
     expect(t).toContain('1 extra · 1 not logged');
+    // "Planned, not logged" sits in Wed's own row, with what was planned
+    expect(text(h.split('data-date="2026-12-16"')[1]!.split('</li>')[0]!)).toContain('Upper body · Planned, not logged');
   });
 
   it('no scan: says the resting energy is from a formula; with nothing at all it asks for a weigh-in', () => {
@@ -104,7 +138,8 @@ describe('EnergyCard', () => {
 
   it('a past week is whole (no "so far"); the picker reads the range', () => {
     const t = text(html(fixture(), { initialWeekStart: d('2026-12-07') }));
-    expect(t).toContain('Mon 7 Dec to Sun 13 Dec');
+    expect(t).toContain('7–13 Dec');
+    expect(t).toContain('Totals for the whole week (7 days)');
     expect(t).not.toContain('so far');
   });
 

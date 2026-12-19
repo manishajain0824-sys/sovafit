@@ -1,40 +1,63 @@
-/* Client profile > Nutrition > Energy (energy loop E4). Colours, radii, spacing and sizes only via var(--ct-*). */
-.card { container-type: inline-size; display: flex; flex-direction: column; gap: var(--ct-space-3); }
+/* Client profile > Nutrition > Energy (energy loop E4). Colours, radii, spacing and sizes only via var(--ct-*).
+   Sections (week switcher / summary / days / totals / base factor), each set off by a divider; phone-first, the day
+   rows go to three columns from 701 px of card width. */
+.card { container-type: inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .heading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .spacer { flex: 1; }
 .muted { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .warning { margin: 0; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-warning-bg); color: var(--ct-warning); font-size: var(--ct-size-caption); font-weight: 700; }
 
-.picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
-.pickerLabel { font-variant-numeric: tabular-nums; }
-.counts { margin: 0; }
+.section { display: flex; flex-direction: column; gap: var(--ct-space-3); padding-top: var(--ct-space-4); border-top: 1px solid var(--ct-divider); }
 
+/* Week switcher: Earlier, the range, Later on one row at any width. */
+.picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ct-space-2); }
+.pickerLabel { display: flex; flex-direction: column; align-items: center; text-align: center; font-variant-numeric: tabular-nums; min-width: 0; }
+
+/* Week summary: one headline figure, then the plan counts. */
+.headline { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-bg); }
+.big { font-size: var(--ct-size-big-number); font-weight: var(--ct-weight-big-number); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.counts { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.counts b { color: var(--ct-text); }
+
+/* Day rows: two lines on a phone (date over what happened, numbers on the right). */
 .days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.day { display: grid; grid-template-columns: minmax(130px, 170px) 1fr minmax(200px, 260px); gap: var(--ct-space-3); padding: var(--ct-space-3) 0; border-top: 1px solid var(--ct-divider); font-variant-numeric: tabular-nums; }
-.day[data-future] { color: var(--ct-text2); }
-.dayHead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ct-space-1) var(--ct-space-2); }
+.day { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'head nums' 'body nums'; gap: var(--ct-space-1) var(--ct-space-3); padding: var(--ct-space-3) 0; border-top: 1px solid var(--ct-divider); font-variant-numeric: tabular-nums; }
+.day:first-child { border-top: 0; padding-top: 0; }
+.day[data-future] .dayName, .day[data-future] .dayNote { color: var(--ct-text2); }
+.dayHead { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); }
 .dayName { white-space: nowrap; }
-.dayBody { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
-.dayNums { display: flex; flex-direction: column; gap: var(--ct-space-1); }
-.numLabel { display: inline-block; min-width: 56px; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-text2); text-transform: uppercase; letter-spacing: 0.05em; }
-.planned { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
-.session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); }
+.dayBody { grid-area: body; display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+.dayNote { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
+.notLogged { color: var(--ct-warning); font-weight: 700; }
+.dayNums { grid-area: nums; display: flex; flex-direction: column; align-items: flex-end; gap: var(--ct-space-1); text-align: right; white-space: nowrap; }
+.target { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.numLabel { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-text2); text-transform: uppercase; letter-spacing: 0.05em; }
+.sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); font-size: var(--ct-size-caption); }
 .sessionName { font-weight: 700; }
-.sessionFacts { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.sessionFacts { color: var(--ct-text2); }
 
-.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ct-space-3); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-bg); font-variant-numeric: tabular-nums; }
-.totals > div { display: flex; flex-direction: column; gap: var(--ct-space-1); }
-.totals b { font-size: var(--ct-size-section-heading); }
+/* Totals: label left, figure right; the sum (Body used) stands out. */
+.totals { margin: 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; }
+.totals dt { color: var(--ct-text2); }
+.totals dd { margin: 0; font-weight: 700; }
+.totals > .sum { border-top: 1px solid var(--ct-divider); }
+.totals > .sum dt { color: var(--ct-text); font-weight: 700; }
+.totals > .sum dd { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 
-.source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); min-width: 0; }
+.source > * { max-width: 100%; }
 
-.factor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.factor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .factor > .muted { flex-basis: 100%; }
 .factorLabel { font-weight: 700; }
 .factorInput { width: 88px; min-height: 44px; padding: 0 var(--ct-space-3); border: 1px solid var(--ct-border-strong); border-radius: var(--ct-radius-input); background: var(--ct-card); color: var(--ct-text); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; }
 
-@container (max-width: 700px) {
-  .day { grid-template-columns: 1fr; gap: var(--ct-space-2); }
+@container (min-width: 701px) {
+  .day { grid-template-columns: minmax(130px, 200px) minmax(0, 1fr) auto; grid-template-areas: 'head body nums'; gap: var(--ct-space-3); }
+  .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-3); }
+  .totals > div { flex-direction: column; justify-content: flex-start; padding: 0; }
+  .totals > .sum { border-top: 0; }
 }
