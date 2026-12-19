@@ -6,7 +6,8 @@ import { createRazorpayApi, keyModeProblem, verifyWebhookSignature, type Razorpa
 
 // Razorpay webhook (billing plan §1.3). The order of work never changes:
 //   1. HMAC-SHA256 of the RAW body bytes against X-Razorpay-Signature (constant time). Bad or missing: 400, nothing stored.
-//   2. Store the event by X-Razorpay-Event-Id (insert, on conflict do nothing). Already stored: 200 and stop.
+//   2. Store the event by X-Razorpay-Event-Id (insert, on conflict do nothing). Already stored and finished: 200 and stop.
+//      Already stored but never finished (processed_at null): processed now (billing_apply does nothing twice per event id).
 //   3. Answer 200 once the event is stored, whatever processing does (Razorpay disables a webhook after repeated non-2xx).
 //      A processing failure sets error / attempts / next_retry_at on the stored event for the retry job (billing PR 6).
 //   4. Processing maps the event to a workspace ONLY by ids we stored (subscription or payment), never by notes, then
@@ -293,7 +294,8 @@ export function supabaseStore(admin: SupabaseClient): BillingStore {
       const { error } = await admin
         .from('billing_events')
         .update({ processed_at: new Date().toISOString(), flag, error: null })
-        .eq('razorpay_event_id', eventId);
+        .eq('razorpay_event_id', eventId)
+        .is('processed_at', null);
       if (error) throw new Error(error.message);
     },
     async markFailed(eventId, message, retryAt) {

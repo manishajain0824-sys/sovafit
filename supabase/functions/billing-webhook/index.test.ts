@@ -372,3 +372,31 @@ Deno.test('supabaseStore: subscription lookup uses plain equality filters per co
   assertEquals(await supabaseStore(admin).workspaceForSubscription('sub_1'), 'ws-9');
   assertEquals(seen, ['razorpay_subscription_id=sub_1', 'replacement_subscription_id=sub_1']);
 });
+
+Deno.test('supabaseStore.storeEvent: new, processed and unprocessed repeats are told apart', async () => {
+  const run = async (inserted: unknown[], processedAt: string | null) => {
+    const admin = {
+      from: () => ({
+        upsert: () => ({ select: () => Promise.resolve({ data: inserted, error: null }) }),
+        select: (cols: string) => {
+          assertEquals(cols, 'processed_at');
+          return { eq: () => ({ limit: () => Promise.resolve({ data: [{ processed_at: processedAt }], error: null }) }) };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    return await supabaseStore(admin).storeEvent({ id: 'evt_1', type: 'subscription.charged', payload: {} });
+  };
+  assertEquals(await run([{ id: 'x' }], null), 'new');
+  assertEquals(await run([], '2026-12-19T10:00:00Z'), 'processed');
+  assertEquals(await run([], null), 'unprocessed');
+});
+
+Deno.test('supabaseStore.markIgnored only touches an event that is not processed yet', async () => {
+  const seen: string[] = [];
+  const q: Record<string, unknown> = {};
+  q.eq = (c: string, v: string) => { seen.push(`eq ${c}=${v}`); return q; };
+  q.is = (c: string, v: null) => { seen.push(`is ${c}=${v}`); return Promise.resolve({ error: null }); };
+  const admin = { from: () => ({ update: () => q }) } as unknown as SupabaseClient;
+  await supabaseStore(admin).markIgnored('evt_1', 'x');
+  assertEquals(seen, ['eq razorpay_event_id=evt_1', 'is processed_at=null']);
+});
