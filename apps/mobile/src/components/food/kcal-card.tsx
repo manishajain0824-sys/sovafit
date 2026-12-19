@@ -74,8 +74,9 @@ export function KcalCard({
               <View key={b.key} style={styles.bar}>
                 <View style={styles.barHead}>
                   <MacroIcon kind={b.key} color={color} />
-                  <Text style={[font(800, 13), { color }, styles.flexShrink]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{NAMES[b.key]}</Text>
-                  <Text style={[font(700, 12), muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  <Text style={[font(800, 13), { color }, styles.flexShrink]}>{NAMES[b.key]}</Text>
+                  {/* Accessibility text sizes: the numbers wrap under the name instead of clipping. */}
+                  <Text style={[font(700, 12), muted, styles.grow, styles.right]} testID={`food-bar-${b.key}`}>
                     <Text style={[font(800, 12), on]}>{b.eaten}</Text>
                     {b.target !== null ? ` / ${b.target}` : ''} g
                   </Text>
@@ -98,7 +99,7 @@ export function KcalCard({
           </Text>
         ) : null}
         <DayKindChip kind={kind} />
-        <Text style={[font(700, 13), muted, styles.flex]} testID="food-kcal-target" numberOfLines={2}>
+        <Text style={[font(700, 13), muted, styles.flex]} testID="food-kcal-target">
           Target {kcalTarget === null ? '–' : groupNumber(kcalTarget)} kcal · eaten {groupNumber(eaten)}
         </Text>
       </View>
@@ -176,7 +177,8 @@ const styles = StyleSheet.create({
   on: { color: onFeature },
   muted: { color: onFeature2 },
   bar: { gap: 4 },
-  barHead: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
+  barHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

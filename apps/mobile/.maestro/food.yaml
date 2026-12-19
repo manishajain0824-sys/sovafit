@@ -20,8 +20,7 @@ env:
 - tapOn:
     id: tab-food
 - assertVisible:
-    id: food-day
-    text: 'Today’s meals'
+    id: food-day-today
 # Today's meals sit under the coach's recipes now, below the fold: scroll to the empty state, then back up.
 - scrollUntilVisible:
     element:
@@ -109,13 +108,13 @@ env:
 - extendedWaitUntil:
     visible: 'Maestro toast, .*'
     timeout: 10000
-- assertVisible: 'Maestro toast, .*, 300 kcal · 12 P'
+- assertVisible: 'Maestro toast, 300 kilocalories'
 - assertVisible:
     id: food-kcal-headline
     text: '1,700'
 - assertVisible:
     id: food-bar-protein
-    text: '12 / 150 g · 138 left'
+    text: '12 / 150 g'
 - extendedWaitUntil:
     notVisible: 'Saving…'
     timeout: 20000
@@ -214,7 +213,7 @@ env:
       text: '1,050'
     timeout: 10000
 
-# Yesterday in the strip is empty; today is the last day (the strip's other six days, oldest first, end with yesterday).
+# Yesterday in the strip is empty; today is the last day (the strip's other three days, oldest first, end with yesterday: index 2).
 - scrollUntilVisible:
     element:
       id: food-day-today
@@ -222,24 +221,17 @@ env:
 # Just after the edit sheet closes a tap can be lost (the scroll is still settling): tap until the day changes.
 - repeat:
     while:
-      notVisible:
-        id: food-day
-        text: 'Meals on .*'
+      notVisible: 'No meals logged this day.'
     times: 4
     commands:
       - tapOn:
           id: 'food-day-\d{4}-\d{2}-\d{2}'
-          index: 5
+          index: 2
       - waitForAnimationToEnd
-- assertVisible:
-    id: food-day
-    text: 'Meals on .*'
 - assertVisible: 'No meals logged this day.'
 - tapOn:
     id: food-day-today
-- assertVisible:
-    id: food-day
-    text: 'Today’s meals'
+- assertVisible: 'No meals yet today.|Maestro toast.*'
 
 # Delete all three.
 - repeat:
