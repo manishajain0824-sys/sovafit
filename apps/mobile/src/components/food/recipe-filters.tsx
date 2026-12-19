@@ -205,6 +205,7 @@ export function RecipeFilterSheet({
   const [holding, setHolding] = useState(false);
   useEffect(() => {
     if (visible) setDraft(filters);
+    else setHolding(false);
   }, [visible, filters]);
   const n = matches(draft);
   return (

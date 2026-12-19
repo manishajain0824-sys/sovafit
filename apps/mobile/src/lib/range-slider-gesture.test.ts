@@ -54,7 +54,7 @@ describe('thumb gesture', () => {
     expect(lo3).toBeGreaterThan(0);
   });
 
-  it('lets either direction pull the thumbs apart when they sit on the same spot', () => {
+  it('lets either direction pull the thumbs apart when they sit on the same spot, even after a wobble', () => {
     for (const grabbed of ['min', 'max'] as const) {
       const left = setup(500, 500);
       const gl = left.gesture(grabbed);
@@ -67,17 +67,21 @@ describe('thumb gesture', () => {
       const right = setup(500, 500);
       const gr = right.gesture(grabbed);
       gr.onPanResponderGrant();
+      gr.onPanResponderMove({}, { dx: -2 });
       gr.onPanResponderMove({}, { dx: 60 });
       const [lo2, hi2] = right.onChange.mock.calls.at(-1) as [number, number];
       expect(lo2).toBe(500);
       expect(hi2).toBeGreaterThan(500);
     }
   });
-  it('does not move anything on a tiny wobble while stacked', () => {
-    const { gesture, onChange } = setup(500, 500);
+  it('works with both thumbs at the scale minimum: a wobble left then a drag right opens the range', () => {
+    const { gesture, onChange } = setup(0, 0);
     const g = gesture('max');
     g.onPanResponderGrant();
-    g.onPanResponderMove({}, { dx: 1 });
-    expect(onChange).not.toHaveBeenCalled();
+    g.onPanResponderMove({}, { dx: -5 });
+    g.onPanResponderMove({}, { dx: 80 });
+    const [lo, hi] = onChange.mock.calls.at(-1) as [number, number];
+    expect(lo).toBe(0);
+    expect(hi).toBeGreaterThan(0);
   });
 });
