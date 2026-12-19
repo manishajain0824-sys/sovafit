@@ -243,6 +243,8 @@ export type CustomFoodForm = {
   perUnit: PerUnit;
   /** A serving name kept from a food saved before the amount box ("1 bar"); '' for a new food. */
   servingLabel: string;
+  /** The grams that name was saved for: it is kept only while the amount box still says this, in g. */
+  servingFor: string;
 };
 
 /** g for solids, ml for drinks. A database row is per 100 g; 1 ml is counted as 1 g (no density). */
@@ -250,7 +252,7 @@ export type PerUnit = 'g' | 'ml';
 export type CustomFoodField = keyof CustomFoodForm;
 
 export const emptyCustomFoodForm = (): CustomFoodForm => ({
-  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '',
+  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '',
 });
 
 /** Limits are per 100 g (the database's), checked after the conversion. `unit` is the value's own unit. */
@@ -283,16 +285,38 @@ export const toPer100 = (value: number, per: number): number => round2((value * 
 /** A saved per-100 value shown for `per` g (or ml), 2 decimals (editing a food). */
 export const fromPer100 = (value: number, per: number): number => round2((value * per) / 100);
 
+// save_custom_food keeps kcal and sodium per 100 g to 1 decimal, everything else to 2.
+const SAVED_DECIMALS: Partial<Record<CustomFoodField, number>> = { kcal: 1, sodium: 1 };
+const roundTo = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
+
+/** A value typed for `per` g as the database ends up keeping it (per 100, rounded like the server for that field). */
+export const toPer100Saved = (key: CustomFoodField, value: number, per: number): number => roundTo((value * 100) / per, SAVED_DECIMALS[key] ?? 2);
+
+/**
+ * A saved per-100 value shown for `per` g when editing: the fewest decimals (0, 1 or 2) that save back to the same
+ * stored number, so 110 kcal per 30 g (kept as 366.7) reopens as "110", not "110.01".
+ */
+export function perValueText(saved: number, per: number, key: CustomFoodField): string {
+  const exact = (saved * per) / 100;
+  const stored = roundTo(saved, SAVED_DECIMALS[key] ?? 2);
+  for (const dp of [0, 1, 2]) {
+    const v = roundTo(exact, dp);
+    if (toPer100Saved(key, v, per) === stored) return String(v);
+  }
+  return String(roundTo(exact, 2));
+}
+
 /** The label of the serving the amount box makes: "1 serving (40 g)". */
 export const servingLabelFor = (per: number, unit: PerUnit): string => `1 serving (${amountText(per)} ${unit})`;
 
 /**
  * The food's default serving from the "Values per" amount: "1 serving (40 g)", shown that way when logging. None at
- * exactly 100 g, because every food already offers "100 g". `keptLabel` (an older food's "1 bar") keeps its name.
+ * exactly 100 g, because every food already offers "100 g". `kept` (an older food's "1 bar" = 40 g) keeps its name only
+ * while the amount is still those grams in g: "1 bar" for a new amount would make every later log wrong.
  */
-export function defaultServing(per: number, unit: PerUnit, keptLabel = ''): { label: string; grams: number } | null {
-  const kept = keptLabel.trim();
-  if (kept) return { label: kept, grams: per };
+export function defaultServing(per: number, unit: PerUnit, kept?: { label: string; grams: number } | null): { label: string; grams: number } | null {
+  const name = kept?.label.trim() ?? '';
+  if (name && kept?.grams === per && unit === 'g') return { label: name, grams: per };
   if (per === 100 && unit === 'g') return null;
   return { label: servingLabelFor(per, unit), grams: per };
 }
@@ -376,13 +400,14 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   const addedPer100 = read('addedSugar', 100, 'g', false);
   if (addedPer100 !== null) food.micros = { addedSugar: addedPer100 };
   if (per !== null) {
-    const serving = defaultServing(per, unit, form.servingLabel);
+    const serving = defaultServing(per, unit, { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN });
     if (serving && serving.label.length > 40) fields.per = 'Keep the serving name to 40 characters.';
     else if (serving) food.servings = [serving];
   }
   // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
-  if (macros > 100) errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+  // 0.05 of slack: per-100 values are rounded, so 2.33 + 2.33 + 2.34 g in 7 g comes to 100.01.
+  if (macros > 100.05) errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
   // Parts cannot outweigh the whole (hard errors, checked here only).
   const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];

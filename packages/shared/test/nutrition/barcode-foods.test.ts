@@ -150,6 +150,7 @@ describe('customFoodFormFrom', () => {
       per: '40',
       perUnit: 'g',
       servingLabel: '1 bar',
+      servingFor: '40',
     });
     // Round trip: the same per-100 numbers go back to the server.
     expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { id: 'f-v1', kcal: 400, protein: 10, carbs: 60, fat: 12, sugar: 5, sat_fat: 2, sodium: 300, servings: [{ label: '1 bar', grams: 40 }] } });
@@ -157,6 +158,15 @@ describe('customFoodFormFrom', () => {
   it('reads the unit back from "1 serving (250 ml)" and renames an old "1 serving"', () => {
     expect(customFoodFormFrom(pick([{ label: '1 serving (250 ml)', grams: 250 }]))).toMatchObject({ per: '250', perUnit: 'ml', servingLabel: '', kcal: '1000' });
     expect(customFoodFormFrom(pick([{ label: '1 serving', grams: 40 }]))).toMatchObject({ per: '40', perUnit: 'g', servingLabel: '' });
+  });
+  it('reopens a drink with the numbers as typed (no drift from the server rounding)', () => {
+    // 110 kcal and 0.7 g protein per 330 ml, kept per 100 as the server rounds them: 33.3 kcal, 0.21 g.
+    const picked = pickWorkspaceBarcodeFood([row({ food_versions: { ...version('v1', 'Cola'), kcal: 33.3, protein_g: '0.21', carbs_g: 10.61, fat_g: 0, sodium_mg: 3, servings: [{ label: '1 serving (330 ml)', grams: 330 }] } })], ME);
+    if (!picked) throw new Error('expected a food');
+    expect(customFoodFormFrom(picked)).toMatchObject({ per: '330', perUnit: 'ml', kcal: '110', protein: '0.7', carbs: '35', fat: '0', sodium: '10' });
+  });
+  it('reopens an old named serving as g, with the amount it was saved for', () => {
+    expect(customFoodFormFrom(pick([{ label: '1 bar', grams: 40 }]))).toMatchObject({ per: '40', perUnit: 'g', servingLabel: '1 bar', servingFor: '40' });
   });
   it('a food with no serving opens at 100 g, exactly as saved', () => {
     const form = customFoodFormFrom(pick([]));

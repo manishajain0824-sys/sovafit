@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customFoodPayload, defaultServing, emptyCustomFoodForm, fromPer100, parsePerAmount, toPer100, type CustomFoodForm } from '../../src/nutrition/food-client';
+import { customFoodPayload, defaultServing, emptyCustomFoodForm, fromPer100, parsePerAmount, perValueText, toPer100, toPer100Saved, type CustomFoodForm } from '../../src/nutrition/food-client';
 
 const base = (f: Partial<CustomFoodForm> = {}): CustomFoodForm => ({ ...emptyCustomFoodForm(), name: 'Protein bar', kcal: '180', protein: '15', carbs: '18', fat: '6', ...f });
 const fields = (f: Partial<CustomFoodForm>) => {
@@ -36,9 +36,33 @@ describe('Create a food: values per [n] g or ml', () => {
     expect(defaultServing(32.5, 'g')).toEqual({ label: '1 serving (32.5 g)', grams: 32.5 });
     expect(defaultServing(100, 'g')).toBeNull();
     expect(defaultServing(100, 'ml')).toEqual({ label: '1 serving (100 ml)', grams: 100 });
-    // A name kept from an older food stays.
-    expect(defaultServing(40, 'g', ' 1 bar ')).toEqual({ label: '1 bar', grams: 40 });
-    expect(defaultServing(100, 'g', '1 bar')).toEqual({ label: '1 bar', grams: 100 });
+    // An older food's name stays only while the amount and unit are the ones it was saved for.
+    expect(defaultServing(40, 'g', { label: ' 1 bar ', grams: 40 })).toEqual({ label: '1 bar', grams: 40 });
+    expect(defaultServing(100, 'g', { label: '1 bar', grams: 40 })).toBeNull();
+    expect(defaultServing(50, 'g', { label: '1 bar', grams: 40 })).toEqual({ label: '1 serving (50 g)', grams: 50 });
+    expect(defaultServing(40, 'ml', { label: '1 bar', grams: 40 })).toEqual({ label: '1 serving (40 ml)', grams: 40 });
+  });
+
+  it('never saves an old "1 bar" name for a new amount (a later log would be 2.5x)', () => {
+    const r = customFoodPayload(base({ per: '100', servingLabel: '1 bar', servingFor: '40' }), 'ws');
+    expect(r).toMatchObject({ food: { kcal: 180 } });
+    expect('servings' in (r as { food: object }).food).toBe(false);
+    expect(customFoodPayload(base({ per: '40', servingLabel: '1 bar', servingFor: '40' }), 'ws')).toMatchObject({ food: { servings: [{ label: '1 bar', grams: 40 }] } });
+  });
+
+  it('allows rounding in the macro sum (2.33 + 2.33 + 2.34 g in 7 g)', () => {
+    expect(customFoodPayload(base({ per: '7', protein: '2.33', carbs: '2.33', fat: '2.34', kcal: '40' }), 'ws')).toHaveProperty('food');
+    expect(customFoodPayload(base({ per: '7', protein: '2.4', carbs: '2.33', fat: '2.34', kcal: '40' }), 'ws')).toHaveProperty('errors');
+  });
+
+  it('shows a saved value with the fewest decimals that save back to the same number', () => {
+    // The server keeps kcal and sodium to 1 decimal, the rest to 2.
+    expect(perValueText(toPer100Saved('kcal', 110, 30), 30, 'kcal')).toBe('110');
+    expect(perValueText(toPer100Saved('kcal', 157, 30), 30, 'kcal')).toBe('157');
+    expect(perValueText(toPer100Saved('protein', 0.7, 330), 330, 'protein')).toBe('0.7');
+    expect(perValueText(toPer100Saved('sodium', 45, 30), 30, 'sodium')).toBe('45');
+    expect(perValueText(37.5, 40, 'protein')).toBe('15');
+    expect(perValueText(33.33, 100, 'carbs')).toBe('33.33');
   });
 
   it('saves per 100 g, with the typed amount as the serving', () => {
