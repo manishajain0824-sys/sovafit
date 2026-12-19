@@ -1329,6 +1329,11 @@ export {
   EMAIL_LOGO_URL,
   EMAIL_LOGO_WIDTH,
   EMAIL_SITE_URL,
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_PATH,
+  EMAIL_HEADER_LOGO_URL,
+  EMAIL_HEADER_LOGO_WIDTH,
+  emailButton,
   emailLayout,
 } from './email/brand';
 export * from './auth/session-cookies';
