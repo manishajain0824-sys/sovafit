@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AUTO_FINISH_IDLE_MS, autoFinish, discardLog, type WorkoutLogDoc } from '@caltracker/shared';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { createLogStore } from './log-store';
-import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
+import { carryOn, closeOnReopen, closeOnStart, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 
 const H = 60 * 60 * 1000;
 const LAST = '2026-11-05T09:10:00.000Z';
@@ -97,6 +97,38 @@ describe('the set-aside offer, as the provider uses it (audit R1, #635 review)',
     const done = autoFinish(sampleLog({ lastActivityAt: LAST }));
     expect(done.status).toBe('completed');
     expect(await rememberSetAside(store(), done, SET_ASIDE)).toBeNull();
+  });
+});
+
+describe('endOfferOnStart (the provider on a start or resume)', () => {
+  it('closes the stored offer and hides the shown one for the same workout', async () => {
+    const s = store();
+    const log = setAside();
+    const r = await rememberSetAside(s, log, SET_ASIDE);
+    const shown = r && 'offer' in r ? r.offer : null;
+    const redo = sampleLog({ id: '00000000-0000-4000-8000-0000000000d1', workoutId: log.workoutId });
+    const out = await endOfferOnStart(s, redo, vi.fn());
+    expect(out.closed?.logId).toBe(log.id);
+    expect(out.shown(shown)).toBeNull();
+  });
+
+  it('when the store fails, still hides the shown offer for the same workout (no reopening it beside the new one)', async () => {
+    const s = store();
+    const log = setAside();
+    const r = await rememberSetAside(s, log, SET_ASIDE);
+    const shown = r && 'offer' in r ? r.offer : null;
+    const broken = { ...s, loadSetAside: () => Promise.reject(new Error('disk full')) };
+    const onError = vi.fn();
+    const redo = sampleLog({ id: '00000000-0000-4000-8000-0000000000d2', workoutId: log.workoutId });
+    const out = await endOfferOnStart(broken, redo, onError);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(out.closed).toBeNull();
+    expect(out.shown(shown)).toBeNull();
+    // A different workout keeps it.
+    const other = sampleLog({ id: '00000000-0000-4000-8000-0000000000d3', workoutId: 'other' });
+    expect((await endOfferOnStart(broken, other, vi.fn())).shown(shown)?.logId).toBe(log.id);
+    // No failure and nothing stored to close: the card is left as it is.
+    expect((await endOfferOnStart(store(), redo, vi.fn())).shown(shown)?.logId).toBe(log.id);
   });
 });
 
