@@ -42,6 +42,11 @@ function build(
   const opt = (n: number | null, hi: number) => (within(n, 0, hi) ? n : 0);
   const cleanMicros: Record<string, number> = {};
   for (const [k, n] of Object.entries(micros)) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
+  // Added sugars cannot exceed the total sugars (or the carbs when sugars are missing): a bad upstream value is dropped, not cached.
+  if (cleanMicros.addedSugar !== undefined) {
+    const cap = within(v.sugar, 0, 100) ? v.sugar : carbs;
+    if (cleanMicros.addedSugar > cap) delete cleanMicros.addedSugar;
+  }
   const per100g: Nutrients = {
     kcal: round(v.kcal, 1),
     protein: round(protein, 2),
