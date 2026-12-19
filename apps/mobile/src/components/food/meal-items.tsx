@@ -5,6 +5,7 @@ import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type Mea
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
 import { font, foodText } from './food-type';
+import { MealItemAmountSheet } from './meal-item-amount-sheet';
 import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
@@ -13,7 +14,7 @@ const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? 
 export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${servingDisplay(i.servingLabel)} · ${Math.round(i.grams)} g`;
 
 /**
- * The foods on a meal: name, amount, calories, a − / + (0.25 steps) and a delete. Each change goes to the server at once
+ * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (0.25 steps) and a delete. Each change goes to the server at once
  * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
  * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
  */
@@ -67,6 +68,31 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
     }
   }
 
+  // Tap a food to type its exact amount or change its serving (MJ, 19 Dec); −, + and ✕ stay quick steps beside it.
+  const [editing, setEditing] = useState<MealItem | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  function openEditor(i: MealItem) {
+    if (busyId) return;
+    setEditError(null);
+    setEditing(i);
+  }
+  async function saveEdit(quantity: number, servingLabel: string) {
+    if (!editing || saving) return;
+    setSaving(true);
+    setEditError(null);
+    try {
+      await updateMealItem(editing.id, quantity, servingLabel);
+      setEditing(null);
+      await load();
+      onChanged?.();
+    } catch (e) {
+      setEditError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function confirmDelete(i: MealItem) {
     Alert.alert(`Remove ${i.name}?`, undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -82,13 +108,21 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
       <FoodGroup>
       {items.map((i) => (
         <View key={i.id} style={styles.row} testID={`meal-item-${i.name}`}>
-          <View style={styles.flex}>
+          <Pressable
+            testID={`item-edit-${i.name}`}
+            onPress={() => openEditor(i)}
+            disabled={busyId !== null}
+            accessibilityRole="button"
+            accessibilityLabel={`${i.name}, ${itemAmountLabel(i)}, ${i.kcal} kcal`}
+            accessibilityHint="Change the amount"
+            style={({ pressed }) => [styles.flex, styles.name, pressed && { opacity: pressedOpacity }]}
+          >
             <Text style={font(700, 16)} numberOfLines={2}>
               {i.name}
             </Text>
             <Text style={[font(500, 13), foodText.muted]}>{itemAmountLabel(i)}</Text>
             <Text style={font(700, 13)}>{`${i.kcal} kcal`}</Text>
-          </View>
+          </Pressable>
           <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= amountStepFor(i.servingLabel)} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, -1, i.servingLabel), i.servingLabel))} text="−" />
           <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null || moreWouldExceedCap(i)} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, 1, i.servingLabel), i.servingLabel))} text="+" />
           <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
@@ -100,6 +134,7 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
           {error}
         </ErrorText>
       ) : null}
+      <MealItemAmountSheet item={editing} busy={saving} error={editError} onSave={(q, label) => void saveEdit(q, label)} onClose={() => setEditing(null)} />
     </View>
   );
 }
@@ -115,6 +150,8 @@ function Round({ text, label, onPress, disabled, testID }: { text: string; label
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   flex: { flex: 1 },
+  // The whole name block is the tap target, as tall as the row.
+  name: { alignSelf: 'stretch', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64, paddingHorizontal: 16 },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
 });
