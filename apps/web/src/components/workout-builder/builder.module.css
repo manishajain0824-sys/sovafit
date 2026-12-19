@@ -60,9 +60,11 @@
   flex-direction: column;
   gap: var(--ct-space-3);
   padding: var(--ct-space-4) var(--ct-space-4-5);
-  border: 0;
+  /* Painter: an L1 card (hairline edge, md shadow, top highlight). */
+  border: 1px solid var(--ct-card-edge);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
 }
 .blockHeader, .exerciseHeader { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
 .blockNumber {
@@ -125,9 +127,11 @@
   row-gap: var(--ct-space-1);
   min-height: 60px;
   padding: var(--ct-space-1) var(--ct-space-2);
-  border: 1px solid var(--ct-divider);
+  /* Painter: a nested row (opaque nest fill, own hairline and sm shadow). */
+  border: 1px solid var(--ct-card-nest-bd);
   border-radius: var(--ct-radius-button);
-  background: var(--ct-card);
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
   /* Focusing a box scrolls its row into view below the (sticky) column names. */
   scroll-margin-top: 40px;
   scroll-margin-bottom: var(--ct-space-4);
