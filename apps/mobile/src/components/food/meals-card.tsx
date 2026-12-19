@@ -10,7 +10,7 @@ import { font, foodText } from './food-type';
 import { MealTypeIcon, PlusMark } from './meal-type-icon';
 
 /** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
-export type MealEntry = { id: string; label: string; calories: number; status: 'failed' | 'sending' | null; meal: ShownMeal };
+export type MealEntry = { id: string; label: string; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
 
 export function mealEntries(meals: readonly ShownMeal[]): MealEntry[] {
   return meals.map((m) => ({
@@ -99,7 +99,7 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
           key={e.id}
           onPress={() => onOpen(e.meal)}
           accessibilityRole="button"
-          accessibilityLabel={`${e.label}, ${groupNumber(e.calories)} kilocalories${e.status === 'failed' ? ", didn't save" : e.status === 'sending' ? ', saving' : ''}`}
+          accessibilityLabel={`${e.label}${e.calories === null ? '' : `, ${groupNumber(e.calories)} kilocalories`}${e.status === 'failed' ? ", didn't save" : e.status === 'sending' ? ', saving' : ''}`}
           accessibilityHint="Open this meal"
           testID={`meal-${e.id}`}
           style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
@@ -115,7 +115,7 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
             ) : null}
           </View>
           <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3}>
-            {groupNumber(e.calories)} kcal
+            {e.calories === null ? "–" : `${groupNumber(e.calories)} kcal`}
           </Text>
         </Pressable>
       ))}
