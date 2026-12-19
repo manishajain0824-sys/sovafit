@@ -337,7 +337,7 @@ export function customFoodPayload(
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   if (macros > 100) errors.push('Protein, carbs and fat together cannot be more than 100 g in 100 g.');
   // Parts cannot outweigh the whole (hard errors; the database does not check these).
-  const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k] as number) : null);
+  const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];
   if (fat !== null && satFat !== null && satFat > fat) errors.push('Saturated fat cannot be more than total fat.');
   if (carbs !== null && sugar !== null && sugar > carbs) errors.push('Total sugars cannot be more than carbs.');
