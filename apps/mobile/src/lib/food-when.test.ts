@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
-import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import { addStartWhen, copyItem, copyKeyFor, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -142,5 +142,13 @@ describe('addStartWhen (Add food opened from a meal card)', () => {
   it('ignores an unknown meal and a future day', () => {
     expect(addStartWhen({ meal: 'Brunch' }, TODAY, now)).toBeNull();
     expect(addStartWhen({ meal: 'Lunch', day: '2026-11-25' }, TODAY, now)).toEqual({ day: TODAY, minutes: 12 * 60 + 40 });
+  });
+});
+
+describe('copyKeyFor (copy yesterday’s lunch only once)', () => {
+  it('is the same for the same day and meal, different otherwise', () => {
+    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).toBe(copyKeyFor({ day: '2026-11-19' as never, minutes: 14 * 60 }));
+    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-19' as never, minutes: 19 * 60 }));
+    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-18' as never, minutes: 12 * 60 }));
   });
 });

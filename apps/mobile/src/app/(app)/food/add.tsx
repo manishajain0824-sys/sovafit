@@ -50,7 +50,7 @@ import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
-import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, copyKeyFor, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -70,9 +70,11 @@ export default function AddMealScreen() {
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; meal?: string }>();
-  const [today] = useState(() => localToday());
+  // Read every render (a cheap string): a sheet left open past midnight must not keep calling yesterday "today".
+  const today = localToday();
+  const [initialToday] = useState(today);
   // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
-  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
+  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
   // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
@@ -136,7 +138,10 @@ export default function AddMealScreen() {
   const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
-  const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
+  // "Copy yesterday's lunch" once per day and meal: after it worked the row is gone, so a second tap cannot log duplicates.
+  const [copiedKeys, setCopiedKeys] = useState<readonly string[]>([]);
+  const copyKey = copyKeyFor(when);
+  const copies = useMemo(() => (food && !copiedKeys.includes(copyKey) ? mealsToCopy(food.history, when) : []), [food, when, copiedKeys, copyKey]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
   const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
@@ -163,8 +168,8 @@ export default function AddMealScreen() {
   const coachTag = food.coachName ? `from ${food.coachName}` : 'from your coach';
   const formParams = () => ({ ...whenParams(when), ...(picked ? { whenTouched: '1' } : {}) });
 
-  async function log(chosen: MealSearchItem[], message: string) {
-    if (!food || logging.current) return;
+  async function log(chosen: MealSearchItem[], message: string): Promise<boolean> {
+    if (!food || logging.current) return false;
     logging.current = true;
     // The Undo bar sits at the bottom: close the keyboard so it is seen.
     Keyboard.dismiss();
@@ -173,6 +178,11 @@ export default function AddMealScreen() {
       const meals = await food.logMeals(chosen, picked ?? undefined);
       undoId.current += 1;
       setUndo({ id: undoId.current, message, meals });
+      return true;
+    } catch {
+      // The phone could not queue it (storage full): say so, instead of an unhandled error and a silent miss.
+      setError({ code: 'meal_item_failed', text: "Couldn't keep that on your phone. Free up some space and try again." });
+      return false;
     } finally {
       logging.current = false;
       setIsLogging(false);
@@ -246,6 +256,7 @@ export default function AddMealScreen() {
         setManualText({ calories: '', protein: '', carbs: '', fat: '' });
         router.back();
       })
+      .catch(() => setManualProblems(["Couldn't keep that meal on your phone. Free up some space and try again."]))
       .finally(() => {
         logging.current = false;
         setIsLogging(false);
@@ -255,7 +266,10 @@ export default function AddMealScreen() {
   function copy() {
     const n = copies.length;
     const first = copies[0];
-    void log(copies.map(copyItem), n === 1 && first?.name ? `Logged ${first.name.trim()}` : `Logged ${n} meals`);
+    const key = copyKey;
+    void log(copies.map(copyItem), n === 1 && first?.name ? `Logged ${first.name.trim()}` : `Logged ${n} meals`).then((ok) => {
+      if (ok) setCopiedKeys((k) => [...k, key]);
+    });
   }
 
   function undoLast() {

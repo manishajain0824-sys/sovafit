@@ -353,6 +353,9 @@ export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When): Hi
     .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt));
 }
 
+/** One key per day and meal type: once that copy has worked, the same copy is not offered again (no duplicates). */
+export const copyKeyFor = (when: When): string => `${when.day}|${mealTypeForMinutes(when.minutes)}`;
+
 /** "Copy yesterday's lunch" when logging for today, otherwise "Copy lunch from the day before". */
 export function copyLabel(when: When, today: IsoDate): string {
   const type = mealTypeForMinutes(when.minutes).toLowerCase();
