@@ -42,7 +42,8 @@ export async function loadGroupMessages(supabase: Db, groupId: string, before?: 
 export async function loadGroupRows(supabase: Db, workspaceId: string, me: string): Promise<GroupRow[]> {
   const [groups, counts] = await Promise.all([
     supabase.from('group_chats').select('id, name, last_message_at, archived_at').eq('workspace_id', workspaceId),
-    supabase.rpc('group_unread_counts'),
+    // A stable function, so a GET: the server client retries a read once after a gateway error (retry-fetch.ts).
+    supabase.rpc('group_unread_counts', undefined, { get: true }),
   ]);
   if (groups.error) throw new Error(`Could not load groups: ${groups.error.message}`);
   if (counts.error) throw new Error(`Could not load groups: ${counts.error.message}`);

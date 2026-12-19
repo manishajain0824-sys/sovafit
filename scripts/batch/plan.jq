@@ -1,10 +1,16 @@
 # Pure analysis: input = JSON array of PR objects (see batch-plan.sh), output = report text. No I/O, no writes.
 def risk_reasons:
-  [ (if any(.paths[]; test("^supabase/migrations/")) then "migration" else empty end),
-    (if any(.paths[]; test("(^|/)auth|login|signup|session";"i")) then "auth" else empty end),
+  . as $p
+  | [ (if any(.paths[]; test("^supabase/migrations/")) then "migration" else empty end),
+    # Sign-in paths, not workout "sessions" (session-logger, coach-session, past-sessions are logging): (auth) routes,
+    # auth-*, login/signup, password, OTP, recovery and MFA, middleware, the phone's auth session.tsx, session cookies.
+    (if any(.paths[]; test("(^|[/(_.-])auth|login|sign-?up|password|(^|[/_.-])otp([/_.-]|$)|recovery|authenticator|mfa|(^|/)middleware\\.ts$|(^|/)session\\.tsx?$|session-cookies";"i")) then "auth" else empty end),
     (if any(.paths[]; test("billing|razorpay|payment|subscription";"i")) then "billing" else empty end),
     (if any(.paths[]; test("^\\.github/|^supabase/functions/|^scripts/review-bot/|/security|^\\.claude/")) or .scope == "security" then "security" else empty end),
-    (if (.labels|any(.==("hold","owner-decision","needs-owner","waiting-owner"))) or .isDraft then "owner-waiting" else empty end) ];
+    (if (.labels|any(.==("hold","owner-decision","needs-owner","waiting-owner"))) or .isDraft then "owner-waiting" else empty end) ]
+  # Whatever the review gate calls risky ($risky = RISKY_RE from review-record-eval.sh, passed by batch-plan.sh) is
+  # risky here too, named "gate" when no reason above matched.
+  | if length == 0 and any($p.paths[]; test($risky; "i")) then ["gate"] else . end;
 def rec_line($h): [.comments[]?.body|split("\n")[0]|select(startswith("Review-Record: sha="+$h+" "))]|last // "";
 def prep:
   . as $p
@@ -34,7 +40,10 @@ def prep:
   | .ready = ((.why|length)==0)
   | .risky = ((.risks|length)>0)
   # a PR whose risk is security needs a full/security-scope record, not a scoped one
-  | if .ready and (.risks|index("security")) and (.scope=="scoped") then .ready=false | .why += ["security paths need scope=full|security, record is scoped"] else . end;
+  | if .ready and (.risks|index("security")) and (.scope=="scoped") then .ready=false | .why += ["security paths need scope=full|security, record is scoped"]
+    # Same rule as the gate (rule 2): any RISKY_RE path needs a full or security record.
+    elif .ready and any(.paths[]; test($risky; "i")) and (.scope=="scoped") then .ready=false | .why += ["risky paths need scope=full|security, record is scoped"]
+    else . end;
 
 def overlap($a;$b): ($a.paths - ($a.paths - $b.paths));
 def lbl: "#\(.number)";

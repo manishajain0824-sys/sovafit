@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { completeSet, discardLog, finishLog, reopenLog, toggleSet } from '../../src/logs/ops';
-import { autoFinish } from '../../src/logs/summary';
+import { autoFinish, canReopen } from '../../src/logs/summary';
 import { WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { fixtureWorkout, uuid } from './fixture';
@@ -51,6 +51,16 @@ describe('discardLog', () => {
 
     const ticked = completeSet(log, firstSetId(log), T1);
     expect(discardLog(ticked, T2).status).toBe('discarded');
+  });
+
+  it('is a hand discard: clears the auto-finished flag a reopened log still carries from the server', () => {
+    // Reopened via the server: in progress again, but the stored auto_finished comes back true (tree.ts).
+    const reopened: WorkoutLogDoc = { ...fresh(), autoFinished: true };
+    const gone = discardLog(reopened, T1);
+    expect(gone.status).toBe('discarded');
+    expect(gone.autoFinished).toBe(false);
+    // So it is not offered back as "set aside" (canReopen needs autoFinished).
+    expect(canReopen(gone, Date.parse(T2))).toBe(false);
   });
 
   it('refuses a log that is already finished or discarded', () => {

@@ -239,7 +239,7 @@ export {
 } from './workouts/autofill';
 export type { BlankExercise } from './workouts/autofill';
 export { setHasAnyValue } from './workouts/set-values';
-export { isOneImplement, weightIsEach, withWeightBasis } from './workouts/weight-basis';
+export { isOneImplement, loggedWeightEach, weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -424,7 +424,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { emptyLog, startLogFromWorkout } from './logs/start';
+export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
