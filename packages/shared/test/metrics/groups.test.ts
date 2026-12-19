@@ -15,9 +15,9 @@ describe('metric groups', () => {
     for (const k of METRIC_KEYS) expect(metricGroupOf(k)).not.toBe('other');
   });
   it('puts the approved metrics in their groups', () => {
-    expect(['weight_kg', 'body_fat_pct', 'smm_kg', 'waist_cm'].map(metricGroupOf)).toEqual(['body', 'body', 'body', 'body']);
-    expect(['vo2_max', 'steps_count'].map(metricGroupOf)).toEqual(['fitness', 'fitness']);
-    expect(['resting_hr_bpm', 'sleep_hours', 'resp_rate_bpm'].map(metricGroupOf)).toEqual(['heart_sleep', 'heart_sleep', 'heart_sleep']);
+    expect(['weight_kg', 'body_fat_pct', 'smm_kg', 'waist_cm'].map((k) => metricGroupOf(k))).toEqual(['body', 'body', 'body', 'body']);
+    expect(['vo2_max', 'steps_count'].map((k) => metricGroupOf(k))).toEqual(['fitness', 'fitness']);
+    expect(['resting_hr_bpm', 'sleep_hours', 'resp_rate_bpm'].map((k) => metricGroupOf(k))).toEqual(['heart_sleep', 'heart_sleep', 'heart_sleep']);
   });
   it('sends unknown and custom ids to Other', () => {
     expect(metricGroupOf('custom:abc')).toBe('other');
