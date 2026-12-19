@@ -8,6 +8,7 @@ import { authLeadStyle } from '@/components/ui/painter-auth';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { isCoachUser } from '@/lib/coach-account';
 import { completeClientReset, resetTokenFromLink } from '@/lib/reset-link';
+import { holdSessionForReset } from '@/lib/reset-hold';
 import { SIGN_OUT_FAILED, signOutAndForget } from '@/lib/sign-out';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/use-theme';
@@ -44,7 +45,19 @@ export default function ResetPassword() {
     };
   }, []);
 
-  const goSignIn = () => router.replace('/sign-in');
+  // The link signs the phone in before the password is saved: the app's session listener waits (reset-hold.ts) so this
+  // screen stays up to show the result. Let go when leaving the screen however that happens.
+  const release = useRef<(() => void) | null>(null);
+  const letGo = () => {
+    release.current?.();
+    release.current = null;
+  };
+  useEffect(() => letGo, []);
+
+  const goSignIn = () => {
+    letGo();
+    router.replace('/sign-in');
+  };
 
   async function signOutFirst() {
     setSigningOut(true);
@@ -63,11 +76,16 @@ export default function ResetPassword() {
     }
     setBusy(true);
     setError(null);
+    release.current ??= holdSessionForReset();
     const result = await completeClientReset(supabase, { tokenHash, password }, isCoachUser);
     setBusy(false);
-    // Signed in by the link and password set: on to the app (the session listener has claimed the workspace).
+    // Password set: show it, and keep holding until Continue (then the phone is signed in and goes to the app).
     if (result.ok) setDoneEmail(result.email);
-    else setError({ code: result.code });
+    else {
+      // Every failure has already signed the phone out again (reset-link.ts): stay here with the message.
+      letGo();
+      setError({ code: result.code });
+    }
   }
 
   if (!tokenHash) {
@@ -82,7 +100,7 @@ export default function ResetPassword() {
     return (
       <AuthShell title="Password set">
         <Text style={authLeadStyle(scheme)}>{doneEmail ? `Password set for ${doneEmail}.` : 'Your password is set.'}</Text>
-        <Button testID="continue-after-reset" title="Continue" onPress={() => router.replace('/')} />
+        <Button testID="continue-after-reset" title="Continue" onPress={() => { letGo(); router.replace('/'); }} />
       </AuthShell>
     );
   }
