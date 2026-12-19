@@ -1,0 +1,64 @@
+// Audit R1: the offer to reopen a workout set aside after 3 h with numbers typed but nothing ticked, kept in the log
+// store (.setAside) so Today shows it after a restart and whatever other note shows. The provider (use-active-log)
+// calls these at each step, so the rules are tested here against a real store.
+//
+// A closed offer (the client tapped "Discard it", or started the same workout again) stays stored as a marker, so the
+// same set-aside, still sitting in the store until it uploads, is not offered again on the next open. A later set-aside
+// of the same log (reopened, then forgotten again) has a different setAsideAt and is offered afresh.
+import type { WorkoutLogDoc } from '@caltracker/shared';
+import { offerAfterStart, offerOpen, setAsideOffer, type SetAsideOffer } from './active-log-logic';
+import type { LogStore } from './log-store';
+
+/** What the screen shows after a log ended: the offer (Today's card), or the name for the "too late" note. */
+export type Remembered = { offer: SetAsideOffer } | { tooLate: string } | null;
+
+const same = (a: SetAsideOffer | null, b: SetAsideOffer) => a !== null && a.logId === b.logId && a.setAsideAt === b.setAsideAt;
+
+/**
+ * A log ended (or sits ended in the store). Saves the offer before anything uploads it away; awaited by the caller.
+ * Null when there is nothing to offer, or this very set-aside was already offered (open or closed).
+ */
+export async function rememberSetAside(store: LogStore, log: WorkoutLogDoc, nowMs: number): Promise<Remembered> {
+  const offer = setAsideOffer(log);
+  if (!offer) return null;
+  const stored = await store.loadSetAside();
+  if (same(stored, offer)) return null;
+  if (!offerOpen(offer, nowMs)) return { tooLate: offer.name };
+  await store.saveSetAside(offer);
+  return { offer };
+}
+
+/**
+ * On open: the open offer to show, or null. One past its 24 h is forgotten. A set-aside log still in the active slot
+ * (the app was closed before its offer was saved) is offered now.
+ */
+export async function openOffer(store: LogStore, active: WorkoutLogDoc | null, nowMs: number): Promise<SetAsideOffer | null> {
+  if (active) await rememberSetAside(store, active, nowMs);
+  const offer = await store.loadSetAside();
+  if (!offer || offer.closed) return null;
+  if (offerOpen(offer, nowMs)) return offer;
+  await store.saveSetAside(null);
+  return null;
+}
+
+/**
+ * A workout is on screen to log (started, or resumed from this phone or another): the same workout ends the offer,
+ * so the old copy can never be reopened beside it and counted twice. Returns the offer it closed, or null.
+ */
+export async function closeOnStart(store: LogStore, started: WorkoutLogDoc): Promise<SetAsideOffer | null> {
+  const offer = await store.loadSetAside();
+  if (!offer || offer.closed || offerAfterStart(offer, started) !== null) return null;
+  await store.saveSetAside({ ...offer, closed: true });
+  return offer;
+}
+
+/** The client tapped "Discard it": the workout stays discarded and is not offered again. */
+export async function discardOffer(store: LogStore): Promise<void> {
+  const offer = await store.loadSetAside();
+  if (offer && !offer.closed) await store.saveSetAside({ ...offer, closed: true });
+}
+
+/** The log was reopened: its offer is done. */
+export async function closeOnReopen(store: LogStore, logId: string): Promise<void> {
+  if ((await store.loadSetAside())?.logId === logId) await store.saveSetAside(null);
+}
