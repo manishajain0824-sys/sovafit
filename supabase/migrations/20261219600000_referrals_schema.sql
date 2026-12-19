@@ -55,6 +55,9 @@ create table public.referral_credits (
   id uuid primary key default gen_random_uuid(),
   referrer_workspace uuid references public.workspaces (id) on delete set null,
   referrer_name text,
+  -- The referrer owner's normalised email when the month was earned: the cap of 3 is per person, so deleting the
+  -- workspace and signing up again does not start a new 3 (D4). Kept after the workspace is deleted.
+  referrer_key text,
   source text not null check (source in ('referral', 'admin')),
   referral_id uuid unique references public.referrals (id) on delete restrict,
   status text not null default 'pending' check (status in ('pending', 'claiming', 'applied', 'void', 'expired')),
@@ -78,10 +81,13 @@ create table public.referral_credits (
   check (status <> 'void' or void_reason is not null)
 );
 create index referral_credits_referrer_idx on public.referral_credits (referrer_workspace);
+create index referral_credits_referrer_key_idx on public.referral_credits (referrer_key) where referrer_key is not null;
 create index referral_credits_pending_idx on public.referral_credits (expires_at) where status = 'pending';
 
--- Insert: the server sets the dates and the name; at most 3 referral months per referrer, ever (D3, D4). The
--- referrer's billing row is locked first (same lock order as billing_apply), so two grants at once can't both pass.
+-- Insert: the server sets the dates, the name and the person key; at most 3 referral months per person, ever (D3,
+-- D4), only for a qualified referral and a referrer that may earn (not a test or comped workspace: grantVerdict
+-- 'not_eligible'). The referrer's billing row is locked first (same lock order as billing_apply), and a lock on the
+-- person key covers their other workspaces, so two grants at once can't both pass.
 create function private.referral_credits_before_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -96,6 +102,10 @@ begin
   new.earned_at := coalesce(new.earned_at, now());
   new.expires_at := new.earned_at + interval '90 days';
   new.referrer_name := (select w.name from public.workspaces w where w.id = new.referrer_workspace);
+  new.referrer_key := (select private.normalise_email(u.email)
+                       from public.workspace_members m join auth.users u on u.id = m.user_id
+                       where m.workspace_id = new.referrer_workspace and m.role = 'owner'
+                       order by m.created_at limit 1);
   new.claimed_at := null;
   new.applied_at := null;
   new.applied_subscription_id := null;
@@ -103,14 +113,30 @@ begin
   new.period_end_after := null;
   new.attempts := 0;
   perform 1 from public.workspace_billing b where b.workspace_id = new.referrer_workspace for update;
+  if not found then
+    raise exception 'no billing row for the referrer' using errcode = 'P0002';
+  end if;
   if new.source = 'referral' then
     if not exists (select 1 from public.referrals r
                    where r.id = new.referral_id and r.referrer_workspace = new.referrer_workspace) then
       raise exception 'the referral belongs to another referrer' using errcode = '23514';
     end if;
-    -- Every referral month that is not void counts, expired ones too (D3). Admin months never count (D4).
+    if not exists (select 1 from public.referrals r where r.id = new.referral_id and r.status = 'qualified') then
+      raise exception 'the referral has not qualified' using errcode = '23514';
+    end if;
+    if exists (select 1 from public.workspaces w where w.id = new.referrer_workspace and w.is_test)
+       or exists (select 1 from public.workspace_billing b
+                  where b.workspace_id = new.referrer_workspace and b.status = 'comped') then
+      raise exception 'this workspace cannot earn referral months' using errcode = '23514';
+    end if;
+    if new.referrer_key is not null then
+      perform pg_advisory_xact_lock(hashtextextended('referral_cap:' || new.referrer_key, 0));
+    end if;
+    -- Every referral month that is not void counts, expired ones too (D3), across the person's workspaces, deleted
+    -- ones included. Admin months never count (D4).
     select count(*) into v_used from public.referral_credits c
-    where c.referrer_workspace = new.referrer_workspace and c.source = 'referral' and c.status <> 'void';
+    where (c.referrer_workspace = new.referrer_workspace or c.referrer_key = new.referrer_key)
+      and c.source = 'referral' and c.status <> 'void';
     if v_used >= 3 then
       raise exception 'referral cap reached' using errcode = '23514';
     end if;
@@ -127,7 +153,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if new.source is distinct from old.source or new.referral_id is distinct from old.referral_id
      or new.earned_at is distinct from old.earned_at or new.expires_at is distinct from old.expires_at
-     or new.created_at is distinct from old.created_at
+     or new.created_at is distinct from old.created_at or new.referrer_key is distinct from old.referrer_key
      or (new.referrer_workspace is distinct from old.referrer_workspace and new.referrer_workspace is not null) then
     raise exception 'a credit''s owner, source and dates are fixed' using errcode = '23514';
   end if;
@@ -268,8 +294,10 @@ begin
     return 'self';
   end if;
   -- Both billing rows, in a fixed order, so two attaches between the same pair can't cross.
-  perform 1 from public.workspace_billing b where b.workspace_id in (v_referrer, p_referred_ws)
-    order by b.workspace_id for update;
+  if (select count(*) from (select 1 from public.workspace_billing b where b.workspace_id in (v_referrer, p_referred_ws)
+        order by b.workspace_id for update) x) <> 2 then
+    return 'unknown';
+  end if;
 
   if exists (select 1 from public.workspace_members a
              join public.workspace_members b on b.user_id = a.user_id
@@ -386,6 +414,16 @@ $$;
 alter table public.referral_credits enable row level security;
 revoke all on table public.referral_credits from anon, authenticated, service_role;
 grant select on table public.referral_credits to service_role;
+-- workspace_billing: signed-in coaches read their own row (workspace_billing_coach_read), but not the referral
+-- columns: staff must not see the owner's code or free months, and an invited coach's staff must not see who invited
+-- them. A column list instead of the table grant (the web reads status and trial_ends_at, billing-read.ts); a column
+-- added later is not readable until it is added here.
+revoke select on table public.workspace_billing from authenticated;
+grant select (workspace_id, market, market_flag, status, tier_code, interval, price_book, pending_tier_code,
+  client_limit_override, trial_ends_at, current_period_end, cancel_at_period_end, cancelled_at, razorpay_customer_id,
+  razorpay_subscription_id, replacement_subscription_id, subscription_ends_at, past_due_since, comp_reason, comp_until,
+  promo_code, promo_discount, signup_ip_country, normalised_email, timezone, active_choice_at, payment_method_kind,
+  last_event_at, updated_at) on public.workspace_billing to authenticated;
 -- Referrals were service-role writable (step 1); now only these functions write them.
 revoke insert, update, delete on table public.referrals from service_role;
 

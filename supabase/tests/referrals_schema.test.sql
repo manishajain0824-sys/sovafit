@@ -4,7 +4,7 @@
 -- mutual chains and late codes; the cap of 3 counts expired months and not admin months; what is kept when a
 -- workspace is deleted; every new function has an empty search_path and the right grants.
 begin;
-select plan(77);
+select plan(94);
 
 -- select / insert / update / delete on both tables; how many were refused with 42501.
 create or replace function tests.rf_denied() returns integer language plpgsql as $$
@@ -54,6 +54,15 @@ select tests.create_workspace('RF P', :'owner_x') as ws_p \gset
 select tests.create_workspace('RF X1', :'owner_x') as ws_x1 \gset
 select tests.create_workspace('RF X2', :'owner_x') as ws_x2 \gset
 select tests.create_workspace('RF X3', :'owner_x') as ws_x3 \gset
+select tests.create_workspace('RF Y1', :'owner_x') as ws_y1 \gset
+select tests.create_workspace('RF Y2', :'owner_x') as ws_y2 \gset
+select tests.create_workspace('RF Y3', :'owner_x') as ws_y3 \gset
+select tests.create_workspace('RF Y4', :'owner_x') as ws_y4 \gset
+select tests.create_user('rf-y@t.local', 'Yan Li') as owner_y \gset
+select tests.create_workspace('RF Y5', :'owner_y') as ws_y5 \gset
+select tests.create_workspace('RF Y6', :'owner_x') as ws_y6 \gset
+select tests.create_workspace('RF Y7', :'owner_x') as ws_y7 \gset
+select tests.create_workspace('RF Z', :'owner_x') as ws_z \gset
 insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_a', :'staff_a', 'staff');
 select tests.add_client(:'ws_a', :'client_a');
 update public.workspaces set is_test = true where id = :'ws_t';
@@ -115,6 +124,7 @@ update public.app_config set billing_enabled = true, referrals_enabled = false;
 select tests.act_as(:'owner_a');
 select is(tests.rf_run(format('select public.my_referral_code(%L)', :'ws_a')), '55000', 'referrals off: no code');
 select is(tests.rf_run(format('select * from public.my_referrals(%L)', :'ws_a')), '55000', 'referrals off: no list');
+select is(tests.rf_run(format('select * from public.my_referral_credits(%L)', :'ws_a')), '55000', 'referrals off: no months');
 reset role;
 select is(private.attach_referral(:'ws_b', 'ABCDEFGH'), 'off', 'referrals off: attach writes nothing');
 update public.app_config set billing_enabled = false, referrals_enabled = true;
@@ -133,6 +143,18 @@ select matches(:'code_a'::text, '^[A-HJ-NP-Z2-9]{8}$', 'the owner gets an 8-lett
 select is(public.my_referral_code(:'ws_a'), :'code_a', 'the same code every time');
 reset role;
 select is((select referral_code from public.workspace_billing where workspace_id = :'ws_a'), :'code_a', 'stored on the billing row');
+select tests.act_as(:'owner_a');
+select is(tests.rf_run(format('select status, trial_ends_at from public.workspace_billing where workspace_id = %L', :'ws_a')),
+  'ok', 'the owner still reads status and trial end (billing-read.ts)');
+select is(tests.rf_run('select referral_code from public.workspace_billing'), '42501',
+  'the referral columns of workspace_billing are not readable directly, even by the owner (RPC only)');
+reset role;
+select tests.act_as(:'staff_a');
+select is(tests.rf_run('select referral_code from public.workspace_billing'), '42501', 'staff of A cannot read the code');
+select is(tests.rf_run('select free_months_earned, free_months_used from public.workspace_billing'), '42501',
+  'staff of A cannot read the free months');
+select is(tests.rf_run('select * from public.workspace_billing'), '42501', 'nor with select *');
+reset role;
 
 select tests.act_as(:'staff_a');
 select is(tests.rf_run(format('select public.my_referral_code(%L)', :'ws_a')), '42501', 'staff of A: no code');
@@ -167,6 +189,16 @@ select is(private.attach_referral(:'ws_a', :'code_a'), 'self', 'a workspace cann
 select is(private.attach_referral(:'ws_a2', :'code_a'), 'self', 'the same owner''s second workspace cannot');
 select is(private.attach_referral(:'ws_e', :'code_a'), 'self', 'the same email written differently (dots, +tag, googlemail) cannot');
 select is(private.attach_referral(:'ws_t', :'code_a'), 'not_allowed', 'a test workspace cannot be referred');
+select private.ensure_referral_code(:'ws_t') as code_t \gset
+select is(private.attach_referral(:'ws_y5', :'code_t'), 'not_allowed', 'a test workspace''s code is refused');
+select private.ensure_referral_code(:'ws_x2') as code_x2 \gset
+update public.workspace_billing set status = 'comped' where workspace_id = :'ws_x2';
+select is(private.attach_referral(:'ws_y5', :'code_x2'), 'not_allowed', 'a comped (partner) workspace''s code is refused');
+update public.workspace_billing set status = 'trialing' where workspace_id = :'ws_x2';
+update public.workspace_billing set status = 'comped' where workspace_id = :'ws_y6';
+select is(private.attach_referral(:'ws_y6', :'code_a'), 'not_allowed', 'a comped workspace cannot be referred');
+delete from public.workspace_billing where workspace_id = :'ws_z';
+select is(private.attach_referral(:'ws_z', :'code_a'), 'unknown', 'no billing row: nothing is written');
 select is(private.attach_referral(:'ws_l', :'code_a'), 'too_late', 'more than 7 days after the workspace was made');
 select is(private.attach_referral(:'ws_p', :'code_a'), 'too_late', 'after the first payment');
 select is(private.attach_referral(:'ws_b', lower(:'code_a')), 'ok', 'B signs up with A''s code (any case)');
@@ -175,7 +207,12 @@ select is((select array[code_used, referrer_name, referred_display, status]
   'the referral keeps the code, A''s workspace name and "Rob B." (first name, last initial)');
 select is((select referred_by_workspace from public.workspace_billing where workspace_id = :'ws_b'), :'ws_a'::uuid,
   'B''s billing row points at A');
-select is((select count(*)::int from public.referrals where referred_workspace in (:'ws_a', :'ws_a2', :'ws_e', :'ws_t', :'ws_l', :'ws_p')),
+select tests.act_as(:'owner_b');
+select is(tests.rf_run('select referred_by_workspace from public.workspace_billing'), '42501',
+  'owner of B cannot read who invited them from the billing row');
+reset role;
+select is((select count(*)::int from public.referrals
+  where referred_workspace in (:'ws_a', :'ws_a2', :'ws_e', :'ws_t', :'ws_l', :'ws_p', :'ws_y5', :'ws_y6', :'ws_z')),
   0, 'no row for any refused attach');
 
 select tests.act_as(:'owner_b');
@@ -275,6 +312,27 @@ where referral_id = (select id from public.referrals where referred_workspace = 
 select is((select array[free_months_earned, free_months_used] from public.workspace_billing where workspace_id = :'ws_a'),
   array[4, 1], 'used counts the applied month');
 
+-- Only qualified referrals, only referrers that may earn, and 3 per person across their workspaces
+insert into public.referrals (referrer_workspace, referred_workspace, status) values (:'ws_a2', :'ws_y1', 'signed_up');
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source, referral_id)
+  select %L, 'referral', id from public.referrals where referred_workspace = %L$$, :'ws_a2', :'ws_y1'),
+  '23514', 'the referral has not qualified', 'no month before the referral qualifies');
+update public.referrals set status = 'qualified' where referred_workspace = :'ws_y1';
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source, referral_id)
+  select %L, 'referral', id from public.referrals where referred_workspace = %L$$, :'ws_a2', :'ws_y1'),
+  '23514', 'referral cap reached', 'the cap is per person: A''s owner has 3 already from another workspace');
+insert into public.referrals (referrer_workspace, referred_workspace, status) values (:'ws_t', :'ws_y3', 'qualified');
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source, referral_id)
+  select %L, 'referral', id from public.referrals where referred_workspace = %L$$, :'ws_t', :'ws_y3'),
+  '23514', 'this workspace cannot earn referral months', 'a test workspace earns nothing');
+update public.workspace_billing set status = 'comped' where workspace_id = :'ws_p';
+insert into public.referrals (referrer_workspace, referred_workspace, status) values (:'ws_p', :'ws_y4', 'qualified');
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source, referral_id)
+  select %L, 'referral', id from public.referrals where referred_workspace = %L$$, :'ws_p', :'ws_y4'),
+  '23514', 'this workspace cannot earn referral months', 'a comped (partner) workspace earns nothing');
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source) values (%L, 'admin')$$, :'ws_z'),
+  'P0002', 'no billing row for the referrer', 'no billing row: no month (the lock would hold nothing)');
+
 select tests.act_as(:'owner_a');
 select is((select array_agg(source || ':' || status order by source, status) from public.my_referral_credits(:'ws_a')),
   array['admin:expired', 'referral:applied', 'referral:expired', 'referral:pending', 'referral:void'],
@@ -297,6 +355,11 @@ select is((select count(*)::int from public.referral_credits where referrer_work
   5, 'the referrer''s months stay with its name when it is deleted');
 select is((select count(*)::int from public.referrals where referrer_workspace is null and referred_workspace is null), 1,
   'the earned referral with both sides gone is still kept (billing record)');
+insert into public.referrals (referrer_workspace, referred_workspace, status) values (:'ws_e', :'ws_y2', 'qualified');
+select throws_ok(format($$insert into public.referral_credits (referrer_workspace, source, referral_id)
+  select %L, 'referral', id from public.referrals where referred_workspace = %L$$, :'ws_e', :'ws_y2'),
+  '23514', 'referral cap reached',
+  'deleting the workspace does not reset the cap: the same email signing up again still has 3 (D4)');
 
 select * from finish();
 rollback;

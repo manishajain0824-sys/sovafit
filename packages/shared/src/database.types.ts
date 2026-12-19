@@ -7215,6 +7215,7 @@ export type Database = {
           period_end_after: string | null
           period_end_before: string | null
           referral_id: string | null
+          referrer_key: string | null
           referrer_name: string | null
           referrer_workspace: string | null
           source: string
@@ -7237,6 +7238,7 @@ export type Database = {
           period_end_after?: string | null
           period_end_before?: string | null
           referral_id?: string | null
+          referrer_key?: string | null
           referrer_name?: string | null
           referrer_workspace?: string | null
           source: string
@@ -7259,6 +7261,7 @@ export type Database = {
           period_end_after?: string | null
           period_end_before?: string | null
           referral_id?: string | null
+          referrer_key?: string | null
           referrer_name?: string | null
           referrer_workspace?: string | null
           source?: string
