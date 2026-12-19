@@ -51,7 +51,8 @@ env:
 
 # Add a meal -> New meal. The meal type comes from the time.
 - tapOn:
-    id: food-add-meal
+    id: 'food-add-(breakfast|lunch|dinner|snack).*'
+    index: 0
 - assertVisible:
     id: add-meal-when-label
     text: '(Breakfast|Lunch|Dinner|Snack) · Today'
@@ -121,7 +122,8 @@ env:
 
 # Add a meal's +: logs it at once with an Undo bar. Undo once, then log it for real: two cards.
 - tapOn:
-    id: food-add-meal
+    id: 'food-add-(breakfast|lunch|dinner|snack).*'
+    index: 0
 - extendedWaitUntil:
     visible:
       id: 'meal-log-Maestro toast'
@@ -150,7 +152,8 @@ env:
 
 # Search meals, typos OK: "maestro tost" finds it; the row opens the form filled in to check, then Save.
 - tapOn:
-    id: food-add-meal
+    id: 'food-add-(breakfast|lunch|dinner|snack).*'
+    index: 0
 - tapOn:
     id: meal-search
 - inputText: 'maestro tost'
@@ -229,8 +232,9 @@ env:
           index: 2
       - waitForAnimationToEnd
 - assertVisible: 'No meals logged this day.'
+# The pills end on the selected day, so today's pill is gone: step forward a day.
 - tapOn:
-    id: food-day-today
+    id: food-newer-day
 - assertVisible: 'No meals yet today.|Maestro toast.*'
 
 # Delete all three.

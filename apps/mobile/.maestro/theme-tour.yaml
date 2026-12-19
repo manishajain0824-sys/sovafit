@@ -120,7 +120,8 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-11-food
 - tapOn:
-    id: food-add-meal
+    id: 'food-add-(breakfast|lunch|dinner|snack).*'
+    index: 0
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-12-add-meal
 - tapOn:

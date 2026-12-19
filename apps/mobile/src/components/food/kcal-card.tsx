@@ -99,7 +99,7 @@ export function KcalCard({
           </Text>
         ) : null}
         <DayKindChip kind={kind} />
-        <Text style={[font(700, 13), muted, styles.flex]} testID="food-kcal-target">
+        <Text style={[font(700, 13), muted, styles.grow]} testID="food-kcal-target">
           Target {kcalTarget === null ? '–' : groupNumber(kcalTarget)} kcal · eaten {groupNumber(eaten)}
         </Text>
       </View>

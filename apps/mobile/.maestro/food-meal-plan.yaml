@@ -100,30 +100,8 @@ env:
     notVisible:
       id: plan-slot-dinner
     timeout: 10000
-# A future day (tomorrow): Swap is saved, Log this is off with the reason
-- evalScript: ${output.tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
-- tapOn:
-    id: 'food-day-${output.tomorrow}'
-- extendedWaitUntil:
-    visible:
-      id: plan-slot-lunch
-    timeout: 10000
-- assertVisible:
-    id: plan-reason-lunch
-- tapOn:
-    id: plan-swap-lunch
-- extendedWaitUntil:
-    visible:
-      id: swap-title
-    timeout: 10000
-- tapOn:
-    id: swap-option-.*
-- extendedWaitUntil:
-    visible:
-      id: plan-swapped-lunch
-    timeout: 10000
-- assertVisible:
-    id: plan-reason-lunch
+# The "future day: Swap is saved, Log this is off with the reason" check is gone: since the Food tab redesign (#674) no future
+# day can be opened (the pills and arrows stop at today), so it can't be driven here. Logged in ~/sovafit-ops/later.md.
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
