@@ -113,8 +113,11 @@ export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate
     .slice(0, opts.limit ?? 10);
 }
 
-/** "A, B, C, D + 2 more". */
-function contentsLine(names: readonly string[]): string {
+/** "A, B ×2, C, D + 2 more": the same food twice shows once with ×2. */
+function contentsLine(all: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const n of all) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const names = [...counts].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
   const shown = names.slice(0, 4).join(', ');
   return names.length > 4 ? `${shown} + ${names.length - 4} more` : shown;
 }
