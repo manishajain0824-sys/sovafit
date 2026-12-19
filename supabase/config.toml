@@ -453,6 +453,12 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Starts a Razorpay subscription for the signed-in coach. The gateway checks the JWT; the function checks coach, two-step
+# and workspace owner.
+[functions.billing-checkout]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
 # Called only by the pg_cron insights jobs (public.insights_dispatch), which have no JWT and send the
 # x-insights-secret header instead (checked in the function against INSIGHTS_RUN_SECRET). So the gateway check is off.
 [functions.insights-run]
