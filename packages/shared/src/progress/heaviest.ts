@@ -1,7 +1,7 @@
 import type { StrengthPoint } from '../awards/strength-series';
 import { E1RM_MAX_REPS, loadStyleOf } from '../awards/load-style';
 import type { LoadStyle } from '../awards/load-style';
-import { bestE1rmLift, heavierLift } from '../awards/prs';
+import { beatsWeight, bestE1rmLift, heavierLift } from '../awards/prs';
 import { addDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import { formatPlainDayMonthInYear, formatRelativeDay } from '../dates/format';
@@ -65,8 +65,20 @@ export function heaviestSessions(points: readonly StrengthPoint[], style: LoadSt
     e1rm: sessionE1rm(p, style),
     heaviestYet: false,
   }));
-  const best = sessions.length > 1 ? bestOf(sessions, style) : null;
+  const best = sessions.length > 1 ? prBestOf(sessions, style) : null;
   return best ? sessions.map((s) => (s === best ? { ...s, heaviestYet: true } : s)) : sessions;
+}
+
+/**
+ * The session the "Heaviest yet" tag goes to: the award PR rule, a session must beat the best so far by more than
+ * rounding (beatsWeight, 0.25 kg; assisted: less help), and reps are ignored. The earliest wins. (bestOf's reps
+ * tie-break stays for picking a top set, so 60 kg x 8 then 60 kg x 9 is no new record.)
+ */
+function prBestOf(sessions: readonly HeaviestSession[], style: LoadStyle): HeaviestSession | null {
+  const sign = style === 'assisted' ? -1 : 1;
+  let best: HeaviestSession | null = null;
+  for (const s of sessions) if (!best || beatsWeight(s.heaviest.weightKg * sign, best.heaviest.weightKg * sign)) best = s;
+  return best;
 }
 
 /** The sessions on or after `days` before today (null: all of them). */
