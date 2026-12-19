@@ -16,6 +16,7 @@ function item(p: Partial<LoggedItem> & Pick<LoggedItem, 'foodId' | 'mealId'>): L
   n += 1;
   return {
     id: `i${n}`,
+    versionId: `v-${p.foodId}`,
     position: 0,
     name: p.foodId,
     servingLabel: 'g',
@@ -79,7 +80,7 @@ describe('recentFrequentFoods', () => {
       item({ foodId: 'oats', mealId: 'm3', quantity: 60, kcal: 225, eatenAt: '2026-12-18T08:00:00Z', eatenOn: '2026-12-18' }),
     ];
     const [oats] = recentFrequentFoods(items, today);
-    expect(oats).toMatchObject({ foodId: 'oats', count: 3, usual: { servingLabel: 'g', quantity: 40 }, macros: { kcal: 150, protein: 5.3, carbs: 27, fat: 2.6 }, lastAt: '2026-12-18T08:00:00Z' });
+    expect(oats).toMatchObject({ foodId: 'oats', versionId: 'v-oats', count: 3, usual: { servingLabel: 'g', quantity: 40 }, macros: { kcal: 150, protein: 5.3, carbs: 27, fat: 2.6 }, lastAt: '2026-12-18T08:00:00Z' });
   });
   it('leaves out foods last eaten before the window and keeps the limit', () => {
     const items = [
@@ -89,6 +90,14 @@ describe('recentFrequentFoods', () => {
     const out = recentFrequentFoods(items, today, { limit: 2 });
     expect(out).toHaveLength(2);
     expect(out.map((f) => f.foodId)).not.toContain('old');
+  });
+  it('adds at the version it was last logged with at the usual amount, so the numbers shown are the numbers added', () => {
+    const items = [
+      item({ foodId: 'x', versionId: 'old', mealId: 'm1', quantity: 40, kcal: 150, eatenAt: '2026-12-10T08:00:00Z', eatenOn: '2026-12-10' }),
+      item({ foodId: 'x', versionId: 'mid', mealId: 'm2', quantity: 40, kcal: 160, eatenAt: '2026-12-12T08:00:00Z', eatenOn: '2026-12-12' }),
+      item({ foodId: 'x', versionId: 'new', mealId: 'm3', quantity: 90, kcal: 400, eatenAt: '2026-12-15T08:00:00Z', eatenOn: '2026-12-15' }),
+    ];
+    expect(recentFrequentFoods(items, today)[0]).toMatchObject({ versionId: 'mid', usual: { quantity: 40 }, macros: { kcal: 160 } });
   });
   it('names the food as it was last logged', () => {
     const items = [

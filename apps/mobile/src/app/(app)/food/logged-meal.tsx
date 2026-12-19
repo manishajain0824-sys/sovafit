@@ -15,6 +15,7 @@ import {
   servingDisplay,
   suggestedMealForDate,
   type CoreMacros,
+  type IsoDate,
   type MealMacros,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
@@ -22,11 +23,11 @@ import { font, foodText } from '@/components/food/food-type';
 import { FoodGroup } from '@/components/food/food-ui';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { FoodCallError, addFoodToMeal, fetchMealRefs, type NewItem } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchMealRefs } from '@/lib/food-items-api';
 import { getFoodTarget } from '@/lib/food-target';
 import { getPickedMeal } from '@/lib/logged-meal-pick';
 import { numericInputProps } from '@/lib/numeric-keyboard';
+import { QuickAddTooMany, quickAddFoods } from '@/lib/quick-add';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity } from '@/theme/theme';
@@ -46,16 +47,16 @@ export default function LoggedMealScreen() {
   const router = useRouter();
   const food = useFood();
   const { session, workspace } = useSession();
-  const [picked] = useState(() => getPickedMeal());
+  const [card] = useState(() => getPickedMeal());
   const [today] = useState(() => localToday());
   const [target] = useState(() => getFoodTarget() ?? { meal: suggestedMealForDate(new Date()), day: today });
-  const items = useMemo(() => picked?.card.items ?? [], [picked]);
+  const items = useMemo(() => card?.items ?? [], [card]);
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(items.map((i) => [i.id, true])));
   const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(items.map((i) => [i.id, amountText(i.quantity)])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const adding = useRef(false);
-  // One key per food and amount, kept for Try again, so a repeat after a lost reply adds nothing twice.
+  // One key per food and amount, kept for Try again, so a repeat after a lost reply adds nothing twice (quickAddFoods).
   const keys = useRef<Record<string, string>>({});
 
   const rows = items.map((item) => ({ item, on: on[item.id] ?? false, quantity: parseFoodAmount(text[item.id] ?? '', 0) }));
@@ -63,44 +64,34 @@ export default function LoggedMealScreen() {
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
-  if (!picked) {
+  if (!card) {
     return (
       <Screen inSheet header={<View style={styles.header}><Text style={[foodText.title, styles.flex]}>Meal</Text><CloseButton testID="logged-meal-close" onPress={() => router.back()} /></View>}>
         <Text style={[font(500, 15), foodText.muted]}>This meal is no longer here. Go back and pick it again.</Text>
       </Screen>
     );
   }
-  const { card, versionOf } = picked;
   const dayWord = target.day === today ? 'Today' : recentDayLabel(target.day, today).replace(/^./, (c) => c.toUpperCase());
   const n = total.count;
+  const rowKey = `meal:${card.mealId}`;
 
   async function add() {
     if (!me || !workspaceId || adding.current || n === 0) return;
     adding.current = true;
     setBusy(true);
     setError(null);
-    const chosen: NewItem[] = [];
-    for (const r of rows) {
-      const v = versionOf[r.item.id];
-      if (!r.on || r.quantity === null || !(r.quantity > 0) || !v) continue;
-      const what = `${r.item.id}|${r.quantity}`;
-      keys.current[what] ??= randomUUID();
-      chosen.push({ versionId: v, servingLabel: r.item.servingLabel, quantity: r.quantity, key: keys.current[what] });
-    }
+    // Each food at the version it was logged at, so the numbers shown are the numbers added.
+    const chosen = rows.flatMap((r) => (r.on && r.quantity !== null && r.quantity > 0 ? [{ versionId: r.item.versionId, servingLabel: r.item.servingLabel, quantity: r.quantity }] : []));
     try {
-      const mealId = await addFoodToDayWithRetry(
-        { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
-        target.meal,
-        target.day,
-        chosen,
-        { isTransient: (e) => e instanceof FoodCallError && e.offline },
-      );
+      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      const mealId = await quickAddFoods(deps, target, rowKey, chosen, keys.current);
+      if (mealId === null) return;
       await food?.loadDay(target.day);
       // Back to Food, then the meal they went to (as adding one food does).
       router.dismissAll();
       router.push({ pathname: '/food/meal', params: { id: mealId } });
     } catch (e) {
-      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     } finally {
       adding.current = false;
       setBusy(false);

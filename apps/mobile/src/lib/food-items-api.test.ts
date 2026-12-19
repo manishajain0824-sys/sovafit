@@ -103,9 +103,7 @@ describe('recentFoodsFrom (Recents show the food as it is now)', () => {
 });
 
 describe('loggedFoodsFrom (Recent & frequent foods and Meals you logged)', () => {
-  const ver = (id: string, kcal: number, foodId = 'f1') =>
-    ({ id, food_id: foodId, name: `Food ${foodId}`, brand: null, kcal, protein_g: 1, carbs_g: 1, fat_g: 1, fiber_g: null, sugar_g: null, sat_fat_g: null, sodium_mg: null, micros: {}, servings: [] }) as Record<string, unknown>;
-  const row = (id: string, foodId: string, opts: { deleted?: boolean; meal?: unknown; current?: number } = {}) => ({
+  const row = (id: string, foodId: string, opts: { deleted?: boolean; meal?: unknown } = {}) => ({
     id,
     meal_id: 'm1',
     position: 0,
@@ -118,24 +116,19 @@ describe('loggedFoodsFrom (Recent & frequent foods and Meals you logged)', () =>
     fat_g: '2.6',
     food_version_id: `old-${foodId}`,
     meals: opts.meal === undefined ? { eaten_at: '2026-12-16T08:00:00Z', eaten_on: '2026-12-16' } : opts.meal,
-    food_versions: { ...ver(`old-${foodId}`, 100, foodId), foods: { kind: 'usda', source_id: null, deleted_at: opts.deleted ? '2026-12-17T00:00:00Z' : null, food_versions: opts.current ? ver(`cur-${foodId}`, opts.current, foodId) : null } },
+    food_versions: { food_id: foodId, foods: { deleted_at: opts.deleted ? '2026-12-17T00:00:00Z' : null } },
   });
-  it('reads each item with its meal time and numbers', () => {
-    const { items } = loggedFoodsFrom([row('i1', 'f1')] as never);
-    expect(items).toEqual([
-      { id: 'i1', mealId: 'm1', position: 0, foodId: 'f1', name: 'Logged f1', servingLabel: 'g', quantity: 40, kcal: 150, protein: 5.3, carbs: 27, fat: 2.6, eatenOn: '2026-12-16', eatenAt: '2026-12-16T08:00:00Z' },
+  it('reads each item with its meal time, numbers and the version it was logged at', () => {
+    expect(loggedFoodsFrom([row('i1', 'f1')] as never)).toEqual([
+      { id: 'i1', versionId: 'old-f1', mealId: 'm1', position: 0, foodId: 'f1', name: 'Logged f1', servingLabel: 'g', quantity: 40, kcal: 150, protein: 5.3, carbs: 27, fat: 2.6, eatenOn: '2026-12-16', eatenAt: '2026-12-16T08:00:00Z' },
     ]);
   });
-  it('re-adds at the food version it has now, and opens that version', () => {
-    const { versionOf, foodOf } = loggedFoodsFrom([row('i1', 'f1', { current: 380 })] as never);
-    expect(versionOf.i1).toBe('cur-f1');
-    expect(foodOf.f1?.versionId).toBe('cur-f1');
-    expect(foodOf.f1?.dbFoodId).toBe('f1');
-  });
   it('leaves out deleted foods and items without a meal', () => {
-    expect(loggedFoodsFrom([row('i1', 'f1', { deleted: true }), row('i2', 'f2', { meal: null })] as never).items).toEqual([]);
+    expect(loggedFoodsFrom([row('i1', 'f1', { deleted: true }), row('i2', 'f2', { meal: null })] as never)).toEqual([]);
   });
-  it('reads the meal time with the items', () => {
+  it('reads the meal time with the items, and no version numbers (up to 400 rows per open)', () => {
     expect(LOGGED_ITEMS_SELECT).toContain('meals!meal_items_meal_id_fkey(eaten_at, eaten_on)');
+    expect(LOGGED_ITEMS_SELECT).not.toContain('micros');
+    expect(LOGGED_ITEMS_SELECT).not.toContain('servings');
   });
 });

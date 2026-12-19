@@ -29,10 +29,11 @@ import {
   type MacroKey,
   type MealMacros,
   type MealSearchItem,
+  type IsoDate,
+  type LoggedItem,
   type LoggedMealCard,
   type RecentFood,
 } from '@caltracker/shared';
-import { randomUUID } from 'expo-crypto';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
@@ -49,8 +50,9 @@ import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, type LoggedFoods, type NewItem } from '@/lib/food-items-api';
-import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import { randomUUID } from 'expo-crypto';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -134,17 +136,32 @@ export default function AddMealScreen() {
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
-  const [logged, setLogged] = useState<LoggedFoods | null>(null);
-  const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged.items, today) : []), [logged, today]);
-  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged.items, today) : []), [logged, today]);
+  const [logged, setLogged] = useState<LoggedItem[] | null>(null);
+  const [loggedFailed, setLoggedFailed] = useState(false);
+  const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged, today) : []), [logged, today]);
+  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today) : []), [logged, today]);
   // Foods logged lately replace the old meal list; a client who only types calories keeps that list.
   const showNew = !searching && (recentFoods.length > 0 || pastMeals.length > 0);
   // "Added" ticks belong to the meal and day they went to: choosing another meal or day clears them.
   const [added, setAdded] = useState<{ at: string; keys: string[] }>({ at: '', keys: [] });
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const addKeys = useRef<Record<string, string>>({});
+  const opening = useRef(false);
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
+  // Recent & frequent foods and Meals you logged (90 days of the client's own items). On failure the old meal list stays
+  // and a line says so, with Retry.
+  const loadLogged = useCallback(
+    (alive: () => boolean = () => true) => {
+      if (!me || !workspaceId) return;
+      setLoggedFailed(false);
+      fetchLoggedFoods(me, workspaceId, addDays(localToday(), -89)).then(
+        (l) => alive() && setLogged(l),
+        () => alive() && setLoggedFailed(true),
+      );
+    },
+    [me, workspaceId],
+  );
   useFocusEffect(
     useCallback(() => {
       if (!me || !workspaceId) return;
@@ -157,12 +174,11 @@ export default function AddMealScreen() {
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
         setOwnFoods([...fav, ...rec, ...mine].filter((f) => !seen.has(idOf(f)) && !!seen.add(idOf(f))));
       });
-      // Recent & frequent foods and Meals you logged (90 days of the client's own items); on failure the meal list stays.
-      fetchLoggedFoods(me, workspaceId, addDays(localToday(), -89)).then((l) => alive && setLogged(l), () => undefined);
+      loadLogged(() => alive);
       return () => {
         alive = false;
       };
-    }, [me, workspaceId]),
+    }, [me, workspaceId, loadLogged]),
   );
   // The meal and day chosen here follow the food to its detail screen; gone when this sheet closes.
   useEffect(() => () => setFoodTarget(null), []);
@@ -182,7 +198,7 @@ export default function AddMealScreen() {
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when, food.copied) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
-  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? savedMeals : list;
+  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? savedMeals : showNew ? [] : list;
   const missingOwn = shownRows.flatMap((m) => (m.source === 'own' && m.thumbPath && !ownUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   const missingCoach = shownRows.flatMap((m) => (m.source === 'coach' && m.thumbPath && !coachUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   useEffect(() => {
@@ -271,29 +287,25 @@ export default function AddMealScreen() {
     router.push({ pathname: '/food/detail', params: { fdcId, day: when.day } });
   }
 
-  // Recent & frequent: + adds a food at its usual amount (or a logged meal's foods) to the chosen meal and day at once.
+  // Recent & frequent: + adds a food at its usual amount (or a logged meal's foods) to the chosen meal and day at once,
+  // at the version it was logged at, so the kcal and serving shown are what is added.
   const target = targetForWhen(when);
   const targetAt = `${target.day}|${target.meal}`;
   const isAdded = (key: string) => added.at === targetAt && added.keys.includes(key);
-  async function quickAdd(key: string, list: Omit<NewItem, 'key'>[]) {
+  async function quickAdd(key: string, list: QuickItem[]) {
     const me2 = me;
     const ws = workspaceId;
-    if (!food || !me2 || !ws || logging.current || list.length === 0) return;
+    if (!food || !me2 || !ws || logging.current) return;
     logging.current = true;
     setAddingKey(key);
     setError(null);
-    // One key per food per add, kept for a retry, so a lost reply never adds it twice.
-    const withKeys = list.map((i, n) => ({ ...i, key: (addKeys.current[`${targetAt}|${key}|${n}`] ??= randomUUID()) }));
     try {
-      await addFoodToDayWithRetry({ workspaceId: ws, mealRefs: (d) => fetchMealRefs(me2, ws, d), add: addFoodToMeal }, target.meal, target.day, withKeys, {
-        isTransient: (e) => e instanceof FoodCallError && e.offline,
-      });
-      // Done: a later add of the same row (e.g. after picking this meal again) is a new add with new keys.
-      list.forEach((_, n) => delete addKeys.current[`${targetAt}|${key}|${n}`]);
+      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      if ((await quickAddFoods(deps, target, key, list, addKeys.current)) === null) return;
       setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
       void food.loadDay(target.day);
     } catch (e) {
-      setError({ code: 'food_add_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+      setError({ code: 'food_add_failed', text: e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
     } finally {
       logging.current = false;
       setAddingKey(null);
@@ -301,27 +313,28 @@ export default function AddMealScreen() {
   }
 
   function addRecentFood(f: RecentFood) {
-    const v = logged?.foodOf[f.foodId]?.versionId;
-    if (v) void quickAdd(`food:${f.foodId}`, [{ versionId: v, servingLabel: f.usual.servingLabel, quantity: f.usual.quantity }]);
+    void quickAdd(`food:${f.foodId}`, [{ versionId: f.versionId, servingLabel: f.usual.servingLabel, quantity: f.usual.quantity }]);
   }
 
+  // The amount step opens the same version + adds, at the usual amount (read when tapped: the list rows carry no servings).
   function openRecentFood(f: RecentFood) {
-    const listed = logged?.foodOf[f.foodId];
-    if (listed) openFood({ ...listed, last: f.usual });
+    if (opening.current) return;
+    opening.current = true;
+    setError(null);
+    fetchFoodVersion(f.versionId, f.usual)
+      .then(openFood, (e: unknown) => setError({ code: 'food_open_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) }))
+      .finally(() => {
+        opening.current = false;
+      });
   }
 
   function addPastMeal(m: LoggedMealCard) {
-    const list = m.items.flatMap((i) => {
-      const v = logged?.versionOf[i.id];
-      return v ? [{ versionId: v, servingLabel: i.servingLabel, quantity: i.quantity }] : [];
-    });
-    void quickAdd(`meal:${m.mealId}`, list);
+    void quickAdd(`meal:${m.mealId}`, m.items.map((i) => ({ versionId: i.versionId, servingLabel: i.servingLabel, quantity: i.quantity })));
   }
 
   function openPastMeal(m: LoggedMealCard) {
-    if (!logged) return;
     setFoodTarget(target);
-    setPickedMeal({ card: m, versionOf: logged.versionOf });
+    setPickedMeal(m);
     router.push('/food/logged-meal');
   }
 
@@ -735,6 +748,14 @@ export default function AddMealScreen() {
             <View style={styles.more} testID="meal-food-error">
               <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load more foods.</Text>
               <Pressable onPress={foodSearch.retry} accessibilityRole="button" accessibilityLabel="Retry" testID="meal-food-retry" hitSlop={8}>
+                <Text style={font(700, 14)}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {!searching && loggedFailed ? (
+            <View style={styles.more} testID="add-recent-error">
+              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load your recent foods.</Text>
+              <Pressable onPress={() => loadLogged()} accessibilityRole="button" accessibilityLabel="Retry recent foods" testID="add-recent-retry" hitSlop={8}>
                 <Text style={font(700, 14)}>Retry</Text>
               </Pressable>
             </View>

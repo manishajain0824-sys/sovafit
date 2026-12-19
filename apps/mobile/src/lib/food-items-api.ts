@@ -17,7 +17,7 @@ import {
   type MealRef,
   type RefFood,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -207,28 +207,24 @@ export type LoggedRow = {
   fat_g: Num;
   food_version_id: string | null;
   meals: { eaten_at: string; eaten_on: string } | null;
-  food_versions: (FoodVersionRow & { foods: RecentFoodRef | null }) | null;
+  food_versions: { food_id: string; foods: { deleted_at: string | null } | null } | null;
 };
 
-/** The client's logged items for the Recent lists, plus the version each re-adds at and each food to open its amount step. */
-export type LoggedFoods = { items: LoggedItem[]; versionOf: Record<string, string>; foodOf: Record<string, ListedFood> };
-
 /**
- * Rows -> LoggedFoods. Like Recents, a food re-adds and opens at the version it has NOW (an edited custom food at its new
- * numbers); deleted foods and items whose meal is not readable are left out.
+ * Rows -> the client's logged items for Add food's Recent lists. Each keeps the version it was logged at (re-adding uses
+ * it, so the numbers shown are the numbers added); deleted foods and items whose meal is not readable are left out.
  */
-export function loggedFoodsFrom(rows: LoggedRow[]): LoggedFoods {
-  const out: LoggedFoods = { items: [], versionOf: {}, foodOf: {} };
+export function loggedFoodsFrom(rows: LoggedRow[]): LoggedItem[] {
+  const out: LoggedItem[] = [];
   for (const r of rows) {
-    const old = r.food_versions;
-    const f = old?.foods;
-    if (!old || !r.meals || f?.deleted_at) continue;
-    const v = f?.food_versions ?? old;
-    out.items.push({
+    const v = r.food_versions;
+    if (!v || !r.food_version_id || !r.meals || v.foods?.deleted_at) continue;
+    out.push({
       id: r.id,
+      versionId: r.food_version_id,
       mealId: r.meal_id,
       position: r.position,
-      foodId: old.food_id,
+      foodId: v.food_id,
       name: r.name,
       servingLabel: r.serving_label,
       quantity: Number(r.quantity),
@@ -239,14 +235,12 @@ export function loggedFoodsFrom(rows: LoggedRow[]): LoggedFoods {
       eatenOn: r.meals.eaten_on,
       eatenAt: r.meals.eaten_at,
     });
-    out.versionOf[r.id] = v.id;
-    out.foodOf[old.food_id] ??= { ...foodFromVersionRow(v, f?.kind ?? 'usda', undefined, f?.source_id ?? null), dbFoodId: old.food_id };
   }
   return out;
 }
 
-/** The client's own food items logged since `since` (newest first, up to 400): Add food's Recent lists. */
-export async function fetchLoggedFoods(userId: string, workspaceId: string, since: IsoDate): Promise<LoggedFoods> {
+/** The client's own food items logged since `since` (newest first, up to 400; small rows, no version numbers): Add food's Recent lists. */
+export async function fetchLoggedFoods(userId: string, workspaceId: string, since: IsoDate): Promise<LoggedItem[]> {
   const { data, error } = await supabase
     .from('meal_items')
     .select(LOGGED_ITEMS_SELECT)
@@ -257,7 +251,17 @@ export async function fetchLoggedFoods(userId: string, workspaceId: string, sinc
     .order('created_at', { ascending: false })
     .limit(400);
   if (error) throw toError(error);
-  return loggedFoodsFrom(data as unknown as LoggedRow[]);
+  return loggedFoodsFrom(data);
+}
+
+type VersionByIdRow = FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null };
+
+/** One food version (the one a Recent food was logged at), opened at `last`, for its amount step. */
+export async function fetchFoodVersion(versionId: string, last: { servingLabel: string; quantity: number }): Promise<ListedFood> {
+  const { data, error } = await supabase.from('food_versions').select(VERSIONS_BY_ID_SELECT).eq('id', versionId).single();
+  if (error) throw toError(error);
+  const v = data as unknown as VersionByIdRow;
+  return { ...foodFromVersionRow(v, v.foods?.kind ?? 'usda', last, v.foods?.source_id ?? null), dbFoodId: v.food_id };
 }
 
 type FavouriteRow = {

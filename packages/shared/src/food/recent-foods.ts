@@ -10,6 +10,8 @@ import { mealTypeForTime, type MealType } from './meal-type';
 /** One food the client logged in a meal, with the numbers it was logged at. */
 export type LoggedItem = {
   id: string;
+  /** The food version it was logged at: re-adding uses it, so the numbers shown are the numbers added. */
+  versionId: string;
   mealId: string;
   position: number;
   /** The food's database id (the same for every version of it). */
@@ -30,6 +32,8 @@ export type CoreMacros = { kcal: number; protein: number; carbs: number; fat: nu
 
 export type RecentFood = {
   foodId: string;
+  /** The version last logged at the usual amount (+ adds this one, at `usual`). */
+  versionId: string;
   name: string;
   /** Meals it was in, within the window. */
   count: number;
@@ -51,6 +55,8 @@ export type LoggedMealCard = {
   kcal: number;
 };
 
+/** The most foods one meal holds (add_meal_items refuses more). */
+export const MEAL_ITEMS_MAX = 30;
 const WINDOW_FOODS = 90;
 const WINDOW_MEALS = 28;
 const COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
@@ -100,7 +106,7 @@ export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate
   for (const [foodId, g] of byFood) {
     const usual = usualAmount(g.uses) ?? { servingLabel: g.last.servingLabel, quantity: g.last.quantity };
     const at = g.uses.filter((u) => amountKey(u) === amountKey(usual)).sort((a, b) => time(b.eatenAt) - time(a.eatenAt))[0] ?? g.last;
-    out.push({ foodId, name: g.last.name, count: g.meals.size, lastAt: g.last.eatenAt, usual, macros: { kcal: at.kcal, protein: at.protein, carbs: at.carbs, fat: at.fat } });
+    out.push({ foodId, versionId: at.versionId, name: g.last.name, count: g.meals.size, lastAt: g.last.eatenAt, usual, macros: { kcal: at.kcal, protein: at.protein, carbs: at.carbs, fat: at.fat } });
   }
   return out
     .sort((a, b) => b.count - a.count || time(b.lastAt) - time(a.lastAt) || COLLATOR.compare(a.name, b.name))
