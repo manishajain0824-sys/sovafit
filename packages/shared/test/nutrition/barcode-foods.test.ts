@@ -129,26 +129,40 @@ describe('customFoodLabel / canEditCustomFood', () => {
 });
 
 describe('customFoodFormFrom', () => {
-  it('fills the form from a saved food (per 100 g), blanks for unknown values', () => {
-    const picked = pickWorkspaceBarcodeFood([row({})], ME);
+  const pick = (servings: { label: string; grams: number }[]) => {
+    const picked = pickWorkspaceBarcodeFood([row({ food_versions: { ...version('v1', 'Mine'), servings } })], ME);
     if (!picked) throw new Error('expected a food');
-    const form = customFoodFormFrom(picked);
+    return picked;
+  };
+  it('fills the form per its serving (an older food keeps its serving name), blanks for unknown values', () => {
+    const form = customFoodFormFrom(pick([{ label: '1 bar', grams: 40 }]));
     expect(form).toEqual({
       ...emptyCustomFoodForm(),
       name: 'Mine',
-      kcal: '400',
-      protein: '10',
-      carbs: '60',
-      fat: '12',
+      kcal: '160',
+      protein: '4',
+      carbs: '24',
+      fat: '4.8',
       fiber: '',
-      sugar: '5',
-      satFat: '2',
-      sodium: '300',
+      sugar: '2',
+      satFat: '0.8',
+      sodium: '120',
+      per: '40',
+      perUnit: 'g',
       servingLabel: '1 bar',
-      servingGrams: '40',
     });
-    // Round trip: the same numbers go back to the server.
-    expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { id: 'f-v1', kcal: 400, protein: 10, servings: [{ label: '1 bar', grams: 40 }] } });
+    // Round trip: the same per-100 numbers go back to the server.
+    expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { id: 'f-v1', kcal: 400, protein: 10, carbs: 60, fat: 12, sugar: 5, sat_fat: 2, sodium: 300, servings: [{ label: '1 bar', grams: 40 }] } });
+  });
+  it('reads the unit back from "1 serving (250 ml)" and renames an old "1 serving"', () => {
+    expect(customFoodFormFrom(pick([{ label: '1 serving (250 ml)', grams: 250 }]))).toMatchObject({ per: '250', perUnit: 'ml', servingLabel: '', kcal: '1000' });
+    expect(customFoodFormFrom(pick([{ label: '1 serving', grams: 40 }]))).toMatchObject({ per: '40', perUnit: 'g', servingLabel: '' });
+  });
+  it('a food with no serving opens at 100 g, exactly as saved', () => {
+    const form = customFoodFormFrom(pick([]));
+    expect(form).toMatchObject({ per: '100', perUnit: 'g', servingLabel: '', kcal: '400', protein: '10', fat: '12' });
+    expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { kcal: 400 } });
+    expect('servings' in (customFoodPayload(form, 'ws', 'f-v1') as { food: object }).food).toBe(false);
   });
 });
 
@@ -162,7 +176,7 @@ describe('customFoodPayload with a barcode', () => {
     expect('food' in r && 'barcode' in r.food).toBe(false);
   });
   it('refuses a malformed barcode', () => {
-    expect(customFoodPayload(ok, 'ws', null, '12ab')).toEqual({ errors: ['That barcode is not valid. Scan it again.'] });
+    expect(customFoodPayload(ok, 'ws', null, '12ab')).toEqual({ errors: ['That barcode is not valid. Scan it again.'], fields: {} });
   });
 });
 

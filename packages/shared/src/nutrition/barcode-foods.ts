@@ -2,7 +2,7 @@
 // Stored on the workspace's custom foods (foods.barcode, digits only); RLS decides who sees which row
 // (the coach sees the workspace's, a client sees the coach pantry and their own). Pure rules only: no I/O here.
 import type { FoodSource } from './food-nutrients';
-import { emptyCustomFoodForm, foodFromVersionRow, isValidBarcode, type CustomFoodForm, type FoodVersionRow, type LoggableFood } from './food-client';
+import { emptyCustomFoodForm, foodFromVersionRow, fromPer100, isValidBarcode, type CustomFoodForm, type FoodVersionRow, type LoggableFood, type PerUnit } from './food-client';
 
 export { BARCODE_PATTERN, isValidBarcode } from './food-client';
 
@@ -57,26 +57,37 @@ export const customFoodLabel = (food: OwnedFood, me: string | null): string | nu
 
 const text = (n: number) => String(Math.round(n * 100) / 100);
 
-/** A saved custom food back in the Create a food form (numbers per 100 g), for editing. Unknown values stay blank. */
+/** A saved custom food back in the Create a food form (numbers per its serving, else per 100 g), for editing. Unknown values stay blank. */
 export function customFoodFormFrom(food: LoggableFood): CustomFoodForm {
   const p = food.snapshot.per100g;
   const unknown = new Set<string>(p.unknown ?? []);
-  const opt = (k: 'fiber' | 'sugar' | 'satFat' | 'sodium') => (unknown.has(k) ? '' : text(p[k]));
+  // The form shows values per its first serving (what the amount box made), else per 100 g.
   const serving = food.snapshot.servings[0];
+  const per = serving && serving.grams >= 1 ? serving.grams : 100;
+  const made = serving ? MADE_SERVING.exec(serving.label.trim()) : null;
+  const perUnit: PerUnit = made?.[2] === 'ml' ? 'ml' : 'g';
+  // An older food's own name ("1 bar") is kept; the old plain "1 serving" and a made label are rebuilt on save.
+  const kept = serving && !made && serving.label.trim().toLowerCase() !== '1 serving' ? serving.label.trim() : '';
+  const v = (n: number) => text(fromPer100(n, per));
+  const opt = (k: 'fiber' | 'sugar' | 'satFat' | 'sodium') => (unknown.has(k) ? '' : v(p[k]));
   return {
     ...emptyCustomFoodForm(),
     name: food.snapshot.name,
     brand: food.snapshot.brand ?? '',
-    kcal: text(p.kcal),
-    protein: text(p.protein),
-    carbs: text(p.carbs),
-    fat: text(p.fat),
+    kcal: v(p.kcal),
+    protein: v(p.protein),
+    carbs: v(p.carbs),
+    fat: v(p.fat),
     fiber: opt('fiber'),
     sugar: opt('sugar'),
-    addedSugar: typeof p.micros.addedSugar === 'number' ? text(p.micros.addedSugar) : '',
+    addedSugar: typeof p.micros.addedSugar === 'number' ? v(p.micros.addedSugar) : '',
     satFat: opt('satFat'),
     sodium: opt('sodium'),
-    servingLabel: serving?.label ?? '',
-    servingGrams: serving ? text(serving.grams) : '',
+    per: text(per),
+    perUnit,
+    servingLabel: kept,
   };
 }
+
+/** A serving label the amount box made (servingLabelFor): "1 serving (40 g)", "1 serving (250 ml)". */
+const MADE_SERVING = /^1 serving \((\d+(?:\.\d+)?) (g|ml)\)$/;
