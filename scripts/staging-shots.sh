@@ -34,10 +34,14 @@ if [ -s "$FIXTURE" ]; then
 else
   STAGING_SHOTS_PASSWORD=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 || true)
   [ "${#STAGING_SHOTS_PASSWORD}" -eq 24 ] || fail "could not make a random password."
-  (umask 077; jq -n --arg p "$STAGING_SHOTS_PASSWORD" '{password: $p, accounts: ["shot-coach@sovafit.app", "shot-marco@sovafit.app", "shot-priya@sovafit.app"]}' > "$FIXTURE")
-  chmod 600 "$FIXTURE"
+  # The password goes in through the environment, never as an argument (arguments show in `ps`).
+  export STAGING_SHOTS_PASSWORD
+  (umask 077; jq -n '{password: env.STAGING_SHOTS_PASSWORD, accounts: ["shot-coach@sovafit.app", "shot-marco@sovafit.app", "shot-priya@sovafit.app"]}' > "$FIXTURE")
   echo "Made a new password file: $FIXTURE"
 fi
+# Owner-only, also for a file made earlier with looser rights.
+chmod 600 "$FIXTURE"
+
 [ "${#STAGING_SHOTS_PASSWORD}" -ge 8 ] || fail "the password in $FIXTURE is missing or shorter than 8 characters."
 export STAGING_SHOTS_PASSWORD
 
@@ -58,7 +62,7 @@ run_sql() {
   if [ "$code" != 200 ] && [ "$code" != 201 ]; then
     echo "staging-shots: the Management API answered $code:" >&2
     # Never echo the password, even if the API repeats the query text back.
-    jq -Rr --arg pw "$STAGING_SHOTS_PASSWORD" 'split($pw) | join("***")' "$out" >&2 || echo "(unreadable response)" >&2
+    jq -Rr 'split(env.STAGING_SHOTS_PASSWORD) | join("***")' "$out" >&2 || echo "(unreadable response)" >&2
     echo >&2
     return 1
   fi
