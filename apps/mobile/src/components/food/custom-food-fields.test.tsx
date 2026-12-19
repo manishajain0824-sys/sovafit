@@ -10,7 +10,7 @@ vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
 vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger' } }));
 
-const { NutrientCards, PerAmountCard } = await import('./custom-food-fields');
+const { NutrientCards, PerAmountCard, isMoreField } = await import('./custom-food-fields');
 
 type El = { type: unknown; props: Record<string, unknown> & { testID?: string; children?: unknown } };
 // Expands the hook-free NumberInput so its box and message show up; leaves everything else as a tag.
@@ -53,7 +53,7 @@ describe('Create a food form', () => {
     const closed = walk(byId(cards(), 'custom-more')?.props.children);
     expect(texts(closed)).toMatch(/^More from the label/);
     expect(closed.filter((e) => e.type === 'FoodInput')).toEqual([]);
-    expect(byId(closed, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: false });
+    expect(byId(closed, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: false, disabled: false });
   });
 
   it('puts everything else under "More from the label" once opened', () => {
@@ -67,6 +67,13 @@ describe('Create a food form', () => {
     expect(filled.filter((e) => e.type === 'FoodInput')).toHaveLength(5);
     const bad = walk(byId(cards({}, { sodium: 'Too big' }), 'custom-more')?.props.children);
     expect(bad.filter((e) => e.type === 'FoodInput')).toHaveLength(5);
+    // The toggle reads as disabled while a number holds it open.
+    expect(byId(filled, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: true });
+  });
+
+  it('knows which fields sit under "More from the label"', () => {
+    expect(['sugar', 'addedSugar', 'fiber', 'satFat', 'sodium'].every((k) => isMoreField(k as never))).toBe(true);
+    expect(['kcal', 'protein', 'carbs', 'fat'].some((k) => isMoreField(k as never))).toBe(false);
   });
 
   it('starts every number box empty, with no "0" placeholder and no "Optional." hint', () => {

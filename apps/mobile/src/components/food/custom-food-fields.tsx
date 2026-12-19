@@ -31,6 +31,9 @@ const UNITS: ReadonlyArray<{ value: PerUnit; label: string }> = [
   { value: 'ml', label: 'ml' },
 ];
 
+/** Whether a field lives under "More from the label" (typing in one pins that section open). */
+export const isMoreField = (key: CustomFoodField) => MORE_NUMBERS.some((f) => f.key === key);
+
 type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void };
 const decimalKeys = () => numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad);
 
@@ -112,7 +115,7 @@ export function NutrientCards({ natural, scheme, moreOpen = false, onToggleMore,
         ))}
       </View>
       <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-more">
-        <Pressable onPress={onToggleMore} disabled={used} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel="More from the label" testID="custom-more-toggle" style={styles.moreHead}>
+        <Pressable onPress={onToggleMore} disabled={used} accessibilityRole="button" accessibilityState={{ expanded: open, disabled: used }} accessibilityLabel="More from the label" testID="custom-more-toggle" style={styles.moreHead}>
           <Text style={foodText.overline}>More from the label</Text>
           <Text style={foodText.overline}>{open ? '–' : '+'}</Text>
         </Pressable>

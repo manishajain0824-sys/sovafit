@@ -4,7 +4,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
-import { NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
+import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -123,6 +123,8 @@ export default function CustomFoodScreen() {
 
   // Typing clears that field's message (a new amount or unit clears all) and the whole-food ones; Save checks again.
   const change = (key: CustomFoodField, v: string) => {
+    // Typing under "More from the label" keeps it open, even if clearing the box would otherwise fold it shut.
+    if (isMoreField(key)) setMoreOpen(true);
     setForm((p) => ({ ...p, [key]: v }));
     setFieldErrors((e) => errorsAfterChange(e, key));
     if (problems.length > 0) setProblems([]);
