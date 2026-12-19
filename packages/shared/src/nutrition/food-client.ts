@@ -241,7 +241,7 @@ export type CustomFoodForm = {
   /** "Values per [per] [perUnit]": the amount the label's column is for (default 100). It also becomes "1 serving". */
   per: string;
   perUnit: PerUnit;
-  /** A serving name kept from a food saved before the amount box ("1 bar"); '' for a new food or once the amount is changed. */
+  /** A serving name kept from a food saved before the amount box ("1 bar"); '' for a new food. */
   servingLabel: string;
 };
 
