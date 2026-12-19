@@ -64,3 +64,18 @@ begin
 end;
 $$;
 revoke execute on function private.food_item_values(uuid, text, numeric) from public, anon, authenticated, service_role;
+
+-- At most 500 saved servings per person (a new food only: changing an existing one still works at the cap).
+create function private.user_food_servings_cap() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if not exists (select 1 from public.user_food_servings s where s.user_id = new.user_id and s.food_id = new.food_id)
+     and (select count(*) from public.user_food_servings s where s.user_id = new.user_id) >= 500 then
+    raise exception 'too many saved servings' using errcode = '54000';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function private.user_food_servings_cap() from public, anon, authenticated, service_role;
+create trigger user_food_servings_cap before insert on public.user_food_servings
+  for each row execute function private.user_food_servings_cap();

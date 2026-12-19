@@ -105,12 +105,19 @@ export default function FoodDetailScreen() {
     setServingLabel(packet.label);
     setQuantityText(amountText(1));
   }, [packet, item]);
-  function usePacket(grams: number) {
+  // Saved first: only once the account has the serving does the chip appear (otherwise the next Add would be refused).
+  async function usePacket(grams: number) {
     if (!item) return;
     const p = packetServing(grams);
     if (!p) return;
+    try {
+      await saveServing(item.versionId, p.label, p.grams);
+    } catch (e) {
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      return;
+    }
+    setError(null);
     setPacketGrams(p.grams);
-    void saveServing(item.versionId, p.label, p.grams).catch(() => undefined);
     packetStarted.current = true;
     setServingLabel(p.label);
     setQuantityText(amountText(1));
@@ -200,7 +207,14 @@ export default function FoodDetailScreen() {
   const picking = params.pick === 'recipe';
   function addToRecipe() {
     if (!item || !serving || quantity === null) return;
-    setPendingIngredient({ foodVersionId: item.versionId, snapshot: item.snapshot, servingLabel: serving.label, quantity });
+    // A recipe is read by others, who do not have this person's saved packet: store it as plain grams.
+    const isPacket = !!packet && serving.label === packet.label;
+    setPendingIngredient({
+      foodVersionId: item.versionId,
+      snapshot: item.snapshot,
+      servingLabel: isPacket ? 'g' : serving.label,
+      quantity: isPacket ? Math.round(quantity * serving.grams * 100) / 100 : quantity,
+    });
     router.dismiss(2);
   }
   return (
@@ -291,7 +305,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           </FoodHero>
-          {noOwnServing && !packet ? <PacketServingField onSave={usePacket} /> : null}
+          {noOwnServing && !packet ? <PacketServingField onSave={(g) => void usePacket(g)} /> : null}
           <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
           {shown ? (
             <View style={styles.micros} testID="food-micros">

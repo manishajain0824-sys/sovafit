@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(21);
 
 -- Saved serving per person and food (20261220300000_user_food_servings.sql): owner-only; logging accepts the caller's own label.
 select tests.create_user('ufs-coach@t.local', 'Coach') as coach \gset
@@ -35,6 +35,9 @@ select throws_ok(format($$insert into public.user_food_servings (user_id, food_i
 select throws_ok(format($$insert into public.user_food_servings (user_id, food_id, label, grams) values (%L, %L, 'x', 5)$$, :'b', :'f_off'), '42501', null, 'A cannot save one for B');
 select throws_ok(format($$insert into public.user_food_servings (user_id, food_id, label, grams) values (%L, %L, 'x', 5)$$, :'a', :'f_priv'), '42501', null, 'A cannot save one on B''s private food');
 
+select throws_ok(format($$update public.user_food_servings set user_id = %L$$, :'b'), '42501', null, 'A cannot hand a row to B (update with-check)');
+select throws_ok(format($$update public.user_food_servings set food_id = %L$$, :'f_priv'), '42501', null, 'nor point it at B''s private food');
+
 select tests.act_as(:'b');
 select is((select count(*)::int from public.user_food_servings), 0, 'B sees none of A''s');
 select throws_ok(format($$select public.add_food_to_new_meal(%L, %L, now(), current_date, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'Packet (34 g)', 'quantity', 1))::jsonb)$$, :'m2', :'ws', :'v_off'), '22023', null, 'and A''s label does not work for B');
@@ -48,6 +51,16 @@ select is((select count(*)::int from public.user_food_servings), 0, 'a client of
 
 select tests.act_as(:'coach');
 select is((select count(*)::int from public.user_food_servings), 0, 'the coach sees none');
+
+-- The cap: 500 per person (filled as the migration owner, then B tries a 501st).
+reset role;
+insert into public.foods (kind, source_id, name) select 'usda', 'cap-' || g, 'Cap ' || g from generate_series(1, 500) g;
+insert into public.user_food_servings (user_id, food_id, label, grams)
+  select :'b', id, 'Packet (5 g)', 5 from public.foods where source_id like 'cap-%';
+select tests.act_as(:'b');
+select throws_ok(format($$insert into public.user_food_servings (user_id, food_id, label, grams) values (%L, %L, 'Packet (5 g)', 5)$$, :'b', :'f_off'), '54000', null, 'the 501st saved serving is refused');
+select lives_ok(format($$insert into public.user_food_servings (user_id, food_id, label, grams) values (%L, (select food_id from public.user_food_servings where user_id = %L limit 1), 'Packet (6 g)', 6) on conflict (user_id, food_id) do update set grams = 6, label = 'Packet (6 g)'$$, :'b', :'b'), 'changing an existing one still works at the cap');
+select is((select count(*)::int from public.user_food_servings), 500, 'B holds exactly 500');
 
 select * from finish();
 rollback;
