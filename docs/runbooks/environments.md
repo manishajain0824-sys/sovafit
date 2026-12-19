@@ -467,6 +467,20 @@ Locally (staging token from the Keychain):
 STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-fixtures.sh
 ```
 
+### Screenshot-only accounts
+
+`scripts/staging-shots.sh` adds a separate "Shots Coaching" workspace on staging (`is_test`) with `shot-coach@`, `shot-marco@` and
+`shot-priya@sovafit.app`, so chats that capture phone screens can sign in without the owner: a program with a superset and an
+unstarted workout today (Marco), a finished Full Body A each, and a short chat per client. It never touches `demo-*`, the test
+client or production (it refuses every project but staging), and re-running adds only what is missing and sets the three accounts back to
+the password file. The repo is public, so no password is committed: the first run makes a random one in
+`~/sovafit/scripts/staging-shots.local.json` (git-ignored, mode 600, never printed). Chats that need to sign in read `.password`
+from that file. Run:
+
+```sh
+STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-shots.sh
+```
+
 ## Roll back
 
 - Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
