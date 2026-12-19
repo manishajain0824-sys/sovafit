@@ -212,7 +212,8 @@ describe('review-record-eval.sh', () => {
     git('checkout', '-q', '-B', 'pr');
     const workout = onPr({ 'apps/web/src/app/(coach)/clients/c/log/w/session-logger.tsx': 'x\n', 'packages/shared/src/logs/coach-session.ts': 'x\n' });
     expect(run(workout, [rec(workout, 'approve', 'scoped')])).toMatch(/^success/);
-  });
+    // 14 paths × (2 git checkouts + a commit + 2 gate runs): well past vitest's 5 s default on a busy runner.
+  }, 60_000);
 
   it('fails closed when the risky-path regex is invalid (grep exit 2 is never "no risky path")', () => {
     const broken = join(dir, '.broken-eval.sh');
