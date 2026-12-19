@@ -61,7 +61,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
-import { closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
+import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
@@ -278,7 +278,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
    * and whatever note shows; found only after its 24 h, it gets an honest one-time note instead.
    */
   const remember = useCallback(async (store: LogStore, l: WorkoutLogDoc) => {
-    const r = await rememberSetAside(store, l, Date.now());
+    const r = await carryOn(() => rememberSetAside(store, l, Date.now()), null, (e) => reportError('sync', e));
     if (!r || current.current?.store !== store) return;
     if ('offer' in r) setSetAside(r.offer);
     else setBanner(setAsideTooLateNote(r.tooLate));
@@ -441,7 +441,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
       // The offer survives restarts; one past its 24 h is forgotten.
-      const offer = await openOffer(store, s?.log ?? null, Date.now());
+      const offer = await carryOn(() => openOffer(store, s?.log ?? null, Date.now()), null, (e) => reportError('sync', e));
       if (!mine()) return;
       setSetAside(offer);
       setLog(s?.log ?? null);
@@ -537,8 +537,6 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         const next = startOrResume(existing, await from, randomUUID, nowIso());
         if (next !== existing) {
           await me.store.save({ log: next, lastSyncedRevision: 0 });
-          // The same workout again: reopening the set-aside copy too would count the session twice.
-
           me.sync.push();
           // Never asked here (the worst moment): only Today's Turn on asks. Already allowed: push is on for this iPhone.
           void hasPermission().then((ok) => {
@@ -547,7 +545,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         }
         // Started or resumed (from this phone or another): the same workout ends the set-aside offer, so the old copy
         // can never be reopened beside it and counted twice.
-        const closed = await closeOnStart(me.store, next);
+        const closed = await carryOn(() => closeOnStart(me.store, next), null, (e) => reportError('sync', e));
         if (current.current === me) {
           if (closed) {
             setSetAside(null);

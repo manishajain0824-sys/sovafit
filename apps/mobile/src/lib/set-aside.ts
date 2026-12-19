@@ -62,3 +62,16 @@ export async function discardOffer(store: LogStore): Promise<void> {
 export async function closeOnReopen(store: LogStore, logId: string): Promise<void> {
   if ((await store.loadSetAside())?.logId === logId) await store.saveSetAside(null);
 }
+
+/**
+ * The offer is a nicety: a storage failure while saving or reading it must never stop the log ending, the screen getting
+ * ready or the workout starting. Runs `work`; on an error, reports it and gives `fallback`.
+ */
+export async function carryOn<T>(work: () => Promise<T>, fallback: T, onError: (e: unknown) => void): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    onError(e);
+    return fallback;
+  }
+}

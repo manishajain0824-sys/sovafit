@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AUTO_FINISH_IDLE_MS, autoFinish, type WorkoutLogDoc } from '@caltracker/shared';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { createLogStore } from './log-store';
-import { closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
+import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
 
 const H = 60 * 60 * 1000;
 const LAST = '2026-11-05T09:10:00.000Z';
@@ -84,5 +84,21 @@ describe('the set-aside offer, as the provider uses it (audit R1, #635 review)',
     const done = autoFinish(sampleLog({ lastActivityAt: LAST }));
     expect(done.status).toBe('completed');
     expect(await rememberSetAside(store(), done, SET_ASIDE)).toBeNull();
+  });
+});
+
+describe('carryOn', () => {
+  it('a storage failure is reported and the caller carries on with the fallback', async () => {
+    const store = createLogStore(memoryStorage(), 'user-1');
+    const broken = { ...store, loadSetAside: () => Promise.reject(new Error('disk full')) };
+    const onError = vi.fn();
+    await expect(carryOn(() => openOffer(broken, null, Date.now()), null, onError)).resolves.toBeNull();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'disk full' }));
+  });
+
+  it('gives the result when nothing fails', async () => {
+    const onError = vi.fn();
+    await expect(carryOn(() => Promise.resolve(7), 0, onError)).resolves.toBe(7);
+    expect(onError).not.toHaveBeenCalled();
   });
 });
