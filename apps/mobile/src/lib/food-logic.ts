@@ -7,6 +7,7 @@ import {
   USUAL_MEAL_MINUTES,
   addDays,
   foodDayLabel,
+  formatPlainWeekday,
   hasAnyMacro,
   localDateOf,
   mealPhotoPaths,
@@ -19,6 +20,7 @@ import {
   type MealMacros,
   type MealSearchItem,
   type MealType,
+  type StripDay,
 } from '@caltracker/shared';
 import type { FoodOp, LocalMealPhoto, MealRecord, StoredPhoto } from './food-queue';
 
@@ -445,4 +447,28 @@ export function matchingRecentFoods(foods: readonly LoggableFood[], query: strin
       return words.every((w) => have.some((h) => h.startsWith(w)));
     })
     .slice(0, max);
+}
+
+/** The Food tab's day pills: how many show, always the last days ending on the selected one. */
+export const PILL_COUNT = 4;
+
+/** The oldest day the Food tab opens (the same reach as before: twelve weeks back). */
+export function oldestDay(today: IsoDate): IsoDate {
+  return addDays(today, -7 * MAX_WEEKS_BACK);
+}
+
+/** The four day pills: the three days before `selected`, then `selected` itself (never a day after today). */
+export function pillDays(selected: IsoDate, today: IsoDate, mealDays: ReadonlySet<IsoDate>): StripDay[] {
+  const end = clampDay(selected, today);
+  return Array.from({ length: PILL_COUNT }, (_, i) => {
+    const day = addDays(end, i - (PILL_COUNT - 1));
+    return { day, dow: formatPlainWeekday(day), num: Number(day.slice(8, 10)), hasMeals: mealDays.has(day), isToday: day === today };
+  });
+}
+
+/** One day earlier (by -1) or later (by 1) than `selected`, kept between the oldest day and today. */
+export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate {
+  const next = addDays(selected, by);
+  const oldest = oldestDay(today);
+  return next > today ? today : next < oldest ? oldest : next;
 }
