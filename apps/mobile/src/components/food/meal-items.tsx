@@ -17,7 +17,7 @@ export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 
  * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
  * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
  */
-export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number) => void; onChanged?: () => void }) {
+export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -31,6 +31,7 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
     } catch (e) {
       setItems((v) => v ?? []);
       setError(errorText(e));
+      onItems?.(null);
     }
   }, [mealId, onItems]);
   useEffect(() => {
