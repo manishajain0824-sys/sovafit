@@ -234,9 +234,12 @@ export type WeekView = {
   days: DayView[];
   plan: WeekPlannedDone;
   avgDone4w: number;
-  /** Week total of the base and the burn. `soFar`: days after today count the base only. */
-  energy: { base: number; burn: number; total: number; soFar: boolean; missingBmrDays: number };
-  /** Target kcal for the days up to today (the whole week when it is over). */
+  /**
+   * Totals of the base and the burn over the days up to today (the whole week when it is over). `soFar`: later days
+   * are left out; `days`: how many were counted; `through`: the last day counted (null before the week starts).
+   */
+  energy: { base: number; burn: number; total: number; soFar: boolean; days: number; through: IsoDate | null; missingBmrDays: number };
+  /** Target kcal for the same days as `energy`. */
   targetKcal: number | null;
   /** Target minus what the body used, over the same days up to today. Negative = a deficit. Null when something is missing. */
   balanceKcal: number | null;
@@ -297,11 +300,11 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
   });
 
   const input = (list: readonly DayView[]) => list.map((x) => ({ date: x.date, bmr: bmrOf(x.date).kcal, burn: x.burn }));
+  // One set of days for every total: the ones up to today (weekEnergy leaves later days out).
   const energy = weekEnergy(input(days), d.baseFactor, d.today);
   const elapsed = days.filter((x) => !x.isFuture);
-  const elapsedEnergy = weekEnergy(input(elapsed), d.baseFactor, d.today);
   const targetKcal = targets && elapsed.length > 0 ? elapsed.reduce((s, x) => s + (x.targetKcal ?? 0), 0) : null;
-  const balanceKcal = targetKcal !== null && elapsedEnergy.missingBmrDays === 0 ? targetKcal - elapsedEnergy.total : null;
+  const balanceKcal = targetKcal !== null && energy.missingBmrDays === 0 ? targetKcal - energy.total : null;
 
   const weeks = d.weekStarts.map((ws) => {
     const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
@@ -315,7 +318,7 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
     days,
     plan: mine,
     avgDone4w: pv.avgDone4w,
-    energy: { base: energy.base, burn: energy.burn, total: energy.total, soFar: energy.soFar, missingBmrDays: energy.missingBmrDays },
+    energy: { base: energy.base, burn: energy.burn, total: energy.total, soFar: energy.soFar, days: energy.days, through: elapsed.at(-1)?.date ?? null, missingBmrDays: energy.missingBmrDays },
     targetKcal,
     balanceKcal,
     weightKg: weightOn(upTo),
