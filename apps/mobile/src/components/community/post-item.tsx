@@ -7,13 +7,10 @@ import {
   canDelete,
   canReport,
   canEditComment,
-  commentCountLabel,
   commentPreview,
   photoDisplaySize,
   pinnedByLabel,
   postAge,
-  reactionCountLabel,
-  summarizeReactions,
   viewAllCommentsLabel,
   type Units,
 } from '@caltracker/shared';
@@ -236,7 +233,6 @@ export function PostItem({
   const reactions = useReactions({ target: { postId: post.id }, rows: post.reactions, me: ctx.me, onChanged: ctx.onChanged });
   const detail = variant === 'detail';
   const pinned = variant === 'pinned';
-  const reactionTotal = summarizeReactions(reactions.rows, ctx.me).reduce((n, s) => n + s.count, 0);
   const preview = variant === 'feed' ? commentPreview(post.recentComments, ctx.blocked, PREVIEW_COMMENTS) : [];
   const viewAll = variant === 'feed' ? viewAllCommentsLabel(post.commentCount) : null;
 
@@ -252,10 +248,6 @@ export function PostItem({
       <Text style={text('sectionHeading')}>•••</Text>
     </Pressable>
   );
-
-  const pill = [styles.pill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: space[1] }];
-  // The feed's reaction chip: a quick tap toggles 💪, press and hold opens the bubble (RB1–RB3).
-  const reactionPill = reactions.feedChip(pill);
 
   return (
     // Tap a feed post to open it. Reacting is on the reaction chip only (press and hold it for the bubble).
@@ -317,37 +309,8 @@ export function PostItem({
         </View>
       ) : null}
 
-      {detail ? reactions.bar : null}
-      {pinned ? (
-        <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
-          {reactionPill}
-          <Pressable
-            testID="comments-button"
-            accessibilityRole="button"
-            accessibilityLabel={`${reactionCountLabel(reactionTotal)}, ${commentCountLabel(post.commentCount)}. Opens the post.`}
-            onPress={onOpenComments}
-            style={({ pressed }) => [styles.countsLine, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={[text('sectionHeading'), styles.counts]}>
-              {reactionCountLabel(reactionTotal)} · {commentCountLabel(post.commentCount)}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {variant === 'feed' ? (
-        <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
-          {reactionPill}
-          <Pressable
-            testID="comments-button"
-            accessibilityRole="button"
-            accessibilityLabel={`${commentCountLabel(post.commentCount)}. Opens the post.`}
-            onPress={onOpenComments}
-            style={({ pressed }) => [pill, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={[text('sectionHeading'), styles.shrink]}>💬 {post.commentCount > 0 ? post.commentCount : 'Comment'}</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      {/* The same Slack-style row on workout and sticker posts: chips, "+", and Comment on the right (not on the post's own page). */}
+      {detail ? reactions.row() : reactions.row({ count: post.commentCount, onOpen: onOpenComments })}
       {preview.length > 0 || viewAll ? (
         <View style={{ gap: 6 }} testID="comment-preview">
           {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}
@@ -396,7 +359,6 @@ const styles = StyleSheet.create({
   coachBadgeText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   menuButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   photo: { alignSelf: 'center' },
-  pill: { minHeight: 44, maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill },
   countsLine: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   counts: { color: palette.text },
   previewDivider: { height: 1, backgroundColor: palette.divider },

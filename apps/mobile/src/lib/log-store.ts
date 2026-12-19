@@ -54,7 +54,8 @@ function parseSetAside(raw: string | null): SetAsideOffer | null {
       typeof v.name === 'string' &&
       typeof v.setAsideAt === 'string' &&
       !Number.isNaN(Date.parse(v.setAsideAt)) &&
-      (v.workoutId === null || typeof v.workoutId === 'string');
+      (v.workoutId === null || typeof v.workoutId === 'string') &&
+      (v.closed === undefined || typeof v.closed === 'boolean');
     return ok ? (v as SetAsideOffer) : null;
   } catch {
     return null;

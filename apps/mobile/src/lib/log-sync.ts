@@ -111,6 +111,11 @@ export type LogSyncDeps = {
    */
   onStuck?: (doc: WorkoutLogDoc, reason: StuckReason) => void;
   /**
+   * A log left the pending list (uploaded or settled). The status may still read "pending" while another log is
+   * stuck, so the screen can't wait for "synced" to show the shorter list.
+   */
+  onPendingChange?: () => void;
+  /**
    * Edits the phone's in-progress copy before the auto-finish check (the lock-screen card's queued ✓s, which are
    * activity too): a workout logged only from the lock screen is never finished, nor its sets dropped, by a sync.
    */
@@ -205,7 +210,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   /** Refusals in a row per log id (not the connection); cleared when that log saves. */
   const refusals = new Map<string, number>();
   const toldStuck = new Set<string>();
-  function refused(doc: WorkoutLogDoc, e: unknown) {
+  /** Counts a refusal of doc; true for the first of a streak (the only one reported to error tracking). */
+  function refused(doc: WorkoutLogDoc, e: unknown): boolean {
     const n = (refusals.get(doc.id) ?? 0) + 1;
     refusals.set(doc.id, n);
     // A paused account refuses every log alike, and the paused screen already says why.
@@ -213,6 +219,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       toldStuck.add(doc.id);
       notify('onStuck', deps.onStuck, doc, stuckReason(e));
     }
+    return n === 1;
   }
   function saved(id: string) {
     refusals.delete(id);
@@ -333,8 +340,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       } catch (e) {
         if (stopped || isNetworkError(e)) throw e;
         networkFailures = 0; // the server answered
-        report(e);
-        refused(p.log, e);
+        if (refused(p.log, e)) report(e); // once per streak, not on every retry
       }
       skip.add(p.log.id);
       stuck = true;
@@ -350,12 +356,14 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       saved(log.id);
       await store.keepRejected(log);
       await store.removePending(log.id);
+      notify('onPendingChange', deps.onPendingChange);
       notifyFinal(result, log);
       return true;
     }
     if (result.applied) {
       saved(log.id);
       await store.removePending(log.id);
+      notify('onPendingChange', deps.onPendingChange);
       return true;
     }
     const server = await fetchLog(log.id);
@@ -366,6 +374,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     const lost = lostCompletedSets(log, d.stored.log);
     if (lost.length > 0) await reject(log, lost);
     await store.removePending(log.id);
+    notify('onPendingChange', deps.onPendingChange);
     return true;
   }
 
@@ -481,8 +490,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       console.warn(`[log-sync] save failed: ${e instanceof Error ? e.message : String(e)}`);
       if (isNetworkError(e)) networkFailures += 1;
       else {
-        report(e);
-        if (lastSent && !stopped) refused(lastSent, e);
+        if (!lastSent || stopped) report(e);
+        else if (refused(lastSent, e)) report(e); // once per streak, not on every retry
       }
       scheduleRetry();
       return finish(networkFailures >= OFFLINE_AFTER_FAILURES ? 'offline' : 'pending');

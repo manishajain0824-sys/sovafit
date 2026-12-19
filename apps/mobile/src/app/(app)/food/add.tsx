@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   compactMacroLine,
@@ -50,7 +50,7 @@ import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
-import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -70,9 +70,26 @@ export default function AddMealScreen() {
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; meal?: string }>();
-  const [today] = useState(() => localToday());
+  // A sheet left open past midnight, or the app coming back to the front on a new day, moves "today" on (and re-renders, so
+  // every handler below opens its screen with the new day).
+  const [today, setToday] = useState(() => localToday());
+  const [initialToday] = useState(today);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    // Every roll re-arms the timer (also when the day did not change: a clock change or a daylight-saving shift).
+    const roll = () => {
+      setToday((t) => rolledToday(t));
+      setTick((n) => n + 1);
+    };
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && roll());
+    const timer = setTimeout(roll, msUntilMidnight());
+    return () => {
+      sub.remove();
+      clearTimeout(timer);
+    };
+  }, [tick]);
   // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
-  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
+  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
   // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
@@ -136,7 +153,8 @@ export default function AddMealScreen() {
   const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
-  const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
+  // Already-copied meals (saved or still queued) drop out of the list, so the row cannot be tapped twice for duplicates.
+  const copies = useMemo(() => (food ? mealsToCopy(food.history, when, food.copied) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
   const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
@@ -163,9 +181,10 @@ export default function AddMealScreen() {
   const coachTag = food.coachName ? `from ${food.coachName}` : 'from your coach';
   const formParams = () => ({ ...whenParams(when), ...(picked ? { whenTouched: '1' } : {}) });
 
-  async function log(chosen: MealSearchItem[], message: string) {
-    if (!food || logging.current) return;
+  async function log(chosen: MealSearchItem[], message: string): Promise<boolean> {
+    if (!food || logging.current) return false;
     logging.current = true;
+    setError(null);
     // The Undo bar sits at the bottom: close the keyboard so it is seen.
     Keyboard.dismiss();
     setIsLogging(true);
@@ -173,6 +192,11 @@ export default function AddMealScreen() {
       const meals = await food.logMeals(chosen, picked ?? undefined);
       undoId.current += 1;
       setUndo({ id: undoId.current, message, meals });
+      return true;
+    } catch {
+      // The phone could not queue it (storage full): say so, instead of an unhandled error and a silent miss.
+      setError({ code: 'meal_item_failed', text: "Couldn't keep that on your phone. Free up some space and try again." });
+      return false;
     } finally {
       logging.current = false;
       setIsLogging(false);
@@ -246,6 +270,7 @@ export default function AddMealScreen() {
         setManualText({ calories: '', protein: '', carbs: '', fat: '' });
         router.back();
       })
+      .catch(() => setManualProblems(["Couldn't keep that meal on your phone. Free up some space and try again."]))
       .finally(() => {
         logging.current = false;
         setIsLogging(false);
@@ -261,6 +286,7 @@ export default function AddMealScreen() {
   function undoLast() {
     if (!food || !undo) return;
     for (const m of undo.meals) void food.remove(m);
+    void food.unmarkCopies(undo.meals.map((m) => m.id)).catch(() => undefined);
     setUndo(null);
   }
 

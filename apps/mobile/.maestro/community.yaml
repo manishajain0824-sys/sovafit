@@ -52,8 +52,8 @@ env:
 - tapOn:
     id: notifications-back
 
-# Open the coach's post (the newest). React to it with the bubble (build 13, RB2/RB3): "+ React" opens it, fire
-# toggles on; press and hold "+ React" opens it too, muscle toggles on, then tap the muscle chip to take it back.
+# Open the coach's post (the newest). React to it with the strip: "+" opens it, fire toggles on; press and hold "+"
+# opens it too, muscle toggles on, then tap the muscle chip to take it back.
 # The old reactions sheet is gone.
 - tapOn:
     id: comments-button
@@ -108,9 +108,9 @@ env:
     id: reaction-bubble
 - assertNotVisible:
     id: react-cancel
-# Tapping a count lists who reacted.
-- tapOn:
-    id: reaction-fire-count
+# Press and hold a chip lists who reacted.
+- longPressOn:
+    id: reaction-fire-toggle
     index: 0
 - extendedWaitUntil:
     visible: '.*Reacted with fire'
@@ -152,64 +152,51 @@ env:
     timeout: 10000
 - assertVisible: '.*E2E Thanks coach!'
 
-# The feed's reaction chip (RB1): my fire shows, ringed as mine. A quick tap toggles muscle on; press and hold opens
-# the bubble and party toggles on as a second (third) reaction; a quick tap again takes muscle back.
+# The feed's Slack-style row (19 Dec): my fire shows as a chip, filled and outlined as mine. "+" opens the strip of six and
+# muscle toggles on as a second reaction; tapping the muscle chip takes it back.
 - assertVisible:
-    id: reaction-pill-text
+    id: reaction-fire-toggle
     index: 0
-    text: '🔥 1.*'
 - tapOn:
-    id: reaction-pill
-    index: 0
-- extendedWaitUntil:
-    visible:
-      id: reaction-pill-text
-      index: 0
-      # Your own reactions come first on the chip, so the order isn't fixed.
-      text: '(?=.*🔥 1)(?=.*💪 1).*'
-    timeout: 10000
-- longPressOn:
-    id: reaction-pill
+    id: reaction-add
     index: 0
 - extendedWaitUntil:
     visible:
       id: reaction-bubble
     timeout: 5000
-- takeScreenshot: b13-reaction-bubble-feed
+- takeScreenshot: reaction-strip-feed
 - tapOn:
-    id: bubble-party
+    id: bubble-muscle
 - extendedWaitUntil:
     visible:
-      id: reaction-pill-text
+      id: reaction-muscle-toggle
       index: 0
-      text: '(?=.*🔥 1)(?=.*💪 1)(?=.*🎉 1).*'
     timeout: 10000
+- assertNotVisible:
+    id: reaction-bubble
 - tapOn:
-    id: reaction-pill
+    id: reaction-muscle-toggle
     index: 0
 - extendedWaitUntil:
-    visible:
-      id: reaction-pill-text
-      index: 0
-      text: '(?=.*🔥 1)(?=.*🎉 1).*'
+    notVisible:
+      id: reaction-muscle-toggle
     timeout: 10000
-# Tap outside closes the bubble with no change.
-- longPressOn:
-    id: reaction-pill
+# Tap outside closes the strip with no change.
+- tapOn:
+    id: reaction-add
     index: 0
 - extendedWaitUntil:
     visible:
       id: reaction-bubble
     timeout: 5000
-# Tap outside the bubble (the screen-wide backdrop catches it).
+# Tap outside the strip (the screen-wide backdrop catches it).
 - tapOn:
     point: '50%,78%'
 - assertNotVisible:
     id: reaction-bubble
 - assertVisible:
-    id: reaction-pill-text
+    id: reaction-fire-toggle
     index: 0
-    text: '(?=.*🔥 1)(?=.*🎉 1).*'
 
 # Write a post.
 - tapOn:

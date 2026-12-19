@@ -1,22 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { ReactionRow } from '@caltracker/shared';
 import {
   BUBBLE,
-  QUICK_REACTION,
   bubbleItemLabel,
   bubbleLayout,
   bubbleRelease,
   emojiIndexAt,
-  feedChipSummary,
   movedTooFar,
 } from './reaction-bubble-logic';
 
-const row = (userId: string, reaction: ReactionRow['reaction'], createdAt = '2026-11-20T10:00:00Z'): ReactionRow => ({
-  userId,
-  reaction,
-  createdAt,
-  name: userId,
-});
 
 const screen = { width: 390, height: 844, safeTop: 47, safeBottom: 34 };
 
@@ -115,40 +106,6 @@ describe('bubbleRelease', () => {
   });
   it('closes with no change when the finger lifts away from the bubble', () => {
     expect(bubbleRelease({ hovered: null, slid: true })).toEqual({ kind: 'close' });
-  });
-});
-
-describe('feedChipSummary', () => {
-  it('reads "+ React" with no reactions; a tap adds muscle', () => {
-    const s = feedChipSummary([], 'me');
-    expect(QUICK_REACTION).toBe('muscle');
-    expect(s.text).toBe('+ React');
-    expect(s.mine).toBe(false);
-    expect(s.accessibilityLabel).toBe('No reactions yet');
-    expect(s.accessibilityHint).toBe('Double-tap to react with muscle');
-  });
-
-  it('shows the top two with counts, most first', () => {
-    const s = feedChipSummary([row('a', 'heart'), row('b', 'heart'), row('c', 'heart'), row('a', 'fire'), row('b', 'fire'), row('c', 'clap')], 'me');
-    expect(s.text).toBe('❤️ 3 · 🔥 2');
-    expect(s.mine).toBe(false);
-    expect(s.accessibilityLabel).toBe('Reactions: heart 3, fire 2, clap 1');
-  });
-
-  it('always shows my reactions, and is marked mine', () => {
-    const s = feedChipSummary([row('a', 'heart'), row('b', 'heart'), row('a', 'fire'), row('b', 'fire'), row('me', 'party')], 'me');
-    expect(s.text).toBe('🎉 1 · ❤️ 2');
-    expect(s.mine).toBe(true);
-    expect(s.accessibilityLabel).toBe('Reactions: heart 2, fire 2, party 1. Yours: party');
-  });
-
-  it('shows all of mine when I used several', () => {
-    const s = feedChipSummary([row('me', 'heart'), row('me', 'muscle'), row('me', 'laugh'), row('a', 'fire')], 'me');
-    expect(s.text).toBe('❤️ 1 · 💪 1 · 😂 1');
-  });
-
-  it('says a tap removes my muscle when I have it', () => {
-    expect(feedChipSummary([row('me', 'muscle')], 'me').accessibilityHint).toBe('Double-tap to remove your muscle reaction');
   });
 });
 
