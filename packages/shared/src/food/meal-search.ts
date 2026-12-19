@@ -5,6 +5,7 @@ import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smart-search';
 import { compactMacroLine } from './coach-meals';
 import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type MealMacros } from './food';
+import { mealTitle } from './meal-type';
 
 /** One of the client's own past meals, as the phone keeps it for search and "log again". */
 export type HistoryMeal = {
@@ -60,13 +61,15 @@ function kindKey(name: string, m: MealMacros): string {
   return `${normalizeSearchText(name)}|${MACRO_KEYS.map((k) => m[k] ?? '').join('|')}`;
 }
 
-/** Named meals with at least one macro within `days` days (today included), grouped by kind. */
-function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number): MealSearchItem[] {
+/** Meals with at least one macro within `days` days (today included), grouped by kind. */
+function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number, withUnnamed = true): MealSearchItem[] {
   const from = addDays(today, -(days - 1));
   const groups = new Map<string, MealSearchItem & { thumbAt: string | null }>();
   for (const m of history) {
-    const name = m.name?.trim();
-    if (!name || !hasAnyMacro(m.macros) || m.eatenOn < from) continue;
+    // An unnamed (Manual) meal is listed under its type ("Lunch"), as the Food log shows it, so it can be logged again.
+    if (!withUnnamed && !m.name?.trim()) continue;
+    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt });
+    if (!hasAnyMacro(m.macros) || m.eatenOn < from) continue;
     const key = kindKey(name, m.macros);
     const g = groups.get(key);
     if (!g) {
@@ -120,7 +123,7 @@ export function frequentMeals(
   today: IsoDate,
   opts: { days?: number; limit?: number } = {},
 ): MealSearchItem[] {
-  return ownGroups(history, today, opts.days ?? WINDOW_LOG_AGAIN)
+  return ownGroups(history, today, opts.days ?? WINDOW_LOG_AGAIN, false)
     .sort(compareItems)
     .slice(0, opts.limit ?? 3);
 }

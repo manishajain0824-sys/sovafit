@@ -202,3 +202,16 @@ describe('recentAndFrequentMeals', () => {
     expect(out.map((m) => m.thumbPath)).toEqual(['new-thumb.webp', 'c-thumb.webp']);
   });
 });
+
+describe('unnamed meals in Saved (audit B5)', () => {
+  const title = /^(Breakfast|Lunch|Dinner|Snack)$/;
+  it('lists a Manual meal with no name under its type, so it can be logged again', () => {
+    const items = mealSearchItems([meal(null, mac(500, 30), '2026-11-07')], [], TODAY);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.name).toMatch(title);
+  });
+  it('still leaves unnamed meals out of the three most logged', () => {
+    const history = [...Array.from({ length: 5 }, () => meal(null, mac(500), '2026-11-07')), meal('Shake', mac(180, 30), '2026-11-06')];
+    expect(frequentMeals(history, TODAY).map((m) => m.name)).toEqual(['Shake']);
+  });
+});
