@@ -761,10 +761,14 @@ export function finishLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   };
 }
 
-/** Throws an in-progress log away. Refused (same object back) once it is finished or discarded. */
+/**
+ * Throws an in-progress log away by hand. Refused (same object back) once it is finished or discarded.
+ * A hand discard is never auto-finished (like finishLog): a reopened log still carries the server's stored
+ * auto_finished = true, and keeping it would bring the "set aside" card back for the workout just thrown away.
+ */
 export function discardLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   if (log.status !== 'in_progress') return log;
-  return { ...log, status: 'discarded', lastActivityAt: nowIso, revision: log.revision + 1 };
+  return { ...log, status: 'discarded', lastActivityAt: nowIso, autoFinished: false, revision: log.revision + 1 };
 }
 
 /**
