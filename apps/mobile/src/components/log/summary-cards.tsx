@@ -7,7 +7,7 @@ import { Pill, SectionLabel } from '@/components/ui/kit-parts';
 import { ladderText } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
-import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@/lib/summary-view';
+import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
 
 // The Workout Summary's painter cards (mockup workout-summary.html): ring hero, stats strip, Total load compare card and the
 // Exercise progress list. The numbers and words come from lib/summary-view.ts (shared compareWithLastSession); this file only draws.
