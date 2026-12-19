@@ -125,3 +125,14 @@ describe('the summary a shared workout card carries', () => {
     expect(Object.keys(summary).sort()).toEqual(['current', 'hasPrevious', 'metric', 'previous', 'same', 'total', 'up']);
   });
 });
+
+describe('card request switch', () => {
+  it('accepts the optional exercises switch on a workout request only as a boolean', async () => {
+    const { parseCardRequest } = await import('../../src/community/schema');
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(parseCardRequest({ kind: 'workout', logId: id })).not.toBeNull();
+    expect(parseCardRequest({ kind: 'workout', logId: id, exercises: true })).not.toBeNull();
+    expect(parseCardRequest({ kind: 'workout', logId: id, exercises: 'yes' })).toBeNull();
+    expect(parseCardRequest({ kind: 'pr', logId: id, exercises: true })).toBeNull();
+  });
+});
