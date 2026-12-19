@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addLogExercise, swapLogExercise } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
+import { setLiftedKg } from '../../src/logs/volume';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
 import { fixtureWorkout, uuid } from './fixture';
 
@@ -64,5 +65,34 @@ describe('weight per side from equipment and name (B5)', () => {
     expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(false);
     a.exerciseName = 'Dumbbell Bench Press';
     expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(true);
+  });
+});
+
+describe('volume of one-bell and pair moves (B5, setLiftedKg)', () => {
+  const started = (name: string, equipment: string | undefined, savedPerSide: boolean) => {
+    const workout = fixtureWorkout();
+    const a = workout.blocks[0]!.exercises[0]!;
+    a.exerciseName = name;
+    a.trackingType = 'weight_reps';
+    a.weightPerSide = savedPerSide;
+    if (equipment === undefined) delete a.equipment;
+    else a.equipment = equipment;
+    return first(startLogFromWorkout(workout, uuid, T0));
+  };
+
+  it('a goblet squat with 16 kg x 10 lifts 160 kg, even from an old plan saved as per side', () => {
+    expect(setLiftedKg(started('Goblet Squat', 'kettlebells', true), { actualWeightKg: 16, actualReps: 10 })).toBe(160);
+    expect(setLiftedKg(started('Goblet Squat', undefined, true), { actualWeightKg: 16, actualReps: 10 })).toBe(160);
+  });
+
+  it('a dumbbell pair with 16 kg x 10 lifts 320 kg (two dumbbells)', () => {
+    expect(setLiftedKg(started('Dumbbell Bench Press', 'dumbbell', false), { actualWeightKg: 16, actualReps: 10 })).toBe(320);
+  });
+
+  it('a zero-weight or empty-weight set lifts 0 kg, one bell or pair', () => {
+    for (const ex of [started('Goblet Squat', 'kettlebells', false), started('Dumbbell Bench Press', 'dumbbell', false)]) {
+      expect(setLiftedKg(ex, { actualWeightKg: 0, actualReps: 10 })).toBe(0);
+      expect(setLiftedKg(ex, { actualWeightKg: null, actualReps: 10 })).toBe(0);
+    }
   });
 });
