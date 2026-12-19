@@ -11,6 +11,8 @@
 --   Old rows are never refused by a new rule: the checks run on new versions only.
 -- Deploy: before the app change that sends meal_type. Nothing here changes what the current app sends.
 
+set local lock_timeout = '5s';
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- 1. meal_type
 -- ---------------------------------------------------------------------------------------------------------------
@@ -29,6 +31,17 @@ $$;
 revoke all on function private.local_minutes(timestamptz, text) from public, anon, authenticated;
 
 -- The one rule, in SQL, for the backfill only (the app uses mealTypeForMinutes in packages/shared).
+-- The local calendar day of an instant in a named zone; null for an unknown zone.
+create function private.local_date(p_at timestamptz, p_zone text) returns date
+language plpgsql stable set search_path = '' as $$
+begin
+  return (p_at at time zone p_zone)::date;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function private.local_date(timestamptz, text) from public, anon, authenticated;
+
 create function private.meal_type_for_minutes(p_minutes integer) returns text
 language sql immutable set search_path = '' as $$
   select case
@@ -39,11 +52,6 @@ language sql immutable set search_path = '' as $$
     else 'snack' end;
 $$;
 revoke all on function private.meal_type_for_minutes(integer) from public, anon, authenticated;
-
-update public.meals m
-set meal_type = private.meal_type_for_minutes(private.local_minutes(m.eaten_at, p.time_zone))
-from public.profiles p
-where p.id = m.client_id and m.meal_type is null;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 2. Sugar, saturated fat, sodium on items; fibre, sugar, saturated fat, sodium on meals
@@ -117,20 +125,6 @@ begin
 end;
 $$;
 
--- Backfill: existing items from their version x grams, then every meal that has items from those items.
-update public.meal_items i set
-  sugar_g = round(v.sugar_g * i.grams / 100, 1),
-  sat_fat_g = round(v.sat_fat_g * i.grams / 100, 1),
-  sodium_mg = round(v.sodium_mg * i.grams / 100, 0)
-from public.food_versions v
-where v.id = i.food_version_id;
-
-update public.meals m set
-  fiber_g = s.fiber, sugar_g = s.sugar, sat_fat_g = s.sat_fat, sodium_mg = s.sodium
-from (select meal_id, sum(fiber_g) as fiber, sum(sugar_g) as sugar, sum(sat_fat_g) as sat_fat, sum(sodium_mg) as sodium
-  from public.meal_items group by meal_id) s
-where s.meal_id = m.id;
-
 -- ---------------------------------------------------------------------------------------------------------------
 -- 3. Impossible numbers on custom foods (new versions only)
 -- ---------------------------------------------------------------------------------------------------------------
@@ -155,3 +149,43 @@ $$;
 revoke all on function public.food_versions_sane() from public, anon, authenticated;
 create trigger food_versions_sane before insert on public.food_versions
   for each row execute function public.food_versions_sane();
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Backfills. The two triggers that touch updated_at are switched off around them (and back on after), so no existing
+-- meal looks "edited" and the admin last-sync time does not jump to the deploy time.
+--   meal_type: only where the client's current zone (profiles.time_zone) gives the stored local day; a meal logged in
+--   another zone (travel, a zone never set) stays null rather than be guessed wrong.
+-- ---------------------------------------------------------------------------------------------------------------
+create function private.food_step2_backfill() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  alter table public.meals disable trigger meals_before_write;
+  alter table public.meal_items disable trigger meal_items_sum;
+
+  update public.meals m
+  set meal_type = private.meal_type_for_minutes(private.local_minutes(m.eaten_at, p.time_zone))
+  from public.profiles p
+  where p.id = m.client_id and m.meal_type is null
+    and private.local_date(m.eaten_at, p.time_zone) = m.eaten_on;
+
+  update public.meal_items i set
+    sugar_g = round(v.sugar_g * i.grams / 100, 1),
+    sat_fat_g = round(v.sat_fat_g * i.grams / 100, 1),
+    sodium_mg = round(v.sodium_mg * i.grams / 100, 0)
+  from public.food_versions v
+  where v.id = i.food_version_id;
+
+  update public.meals m set
+    fiber_g = s.fiber, sugar_g = s.sugar, sat_fat_g = s.sat_fat, sodium_mg = s.sodium
+  from (select meal_id, sum(fiber_g) as fiber, sum(sugar_g) as sugar, sum(sat_fat_g) as sat_fat, sum(sodium_mg) as sodium
+    from public.meal_items group by meal_id) s
+  where s.meal_id = m.id;
+
+  alter table public.meal_items enable trigger meal_items_sum;
+  alter table public.meals enable trigger meals_before_write;
+end;
+$$;
+revoke all on function private.food_step2_backfill() from public, anon, authenticated, service_role;
+
+-- One-time: run now (kept so the pgTAP file can prove it leaves updated_at alone).
+select private.food_step2_backfill();

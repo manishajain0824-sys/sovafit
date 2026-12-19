@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(32);
 
 -- 20261219900000_food_keep_what_was_eaten.sql
 select tests.create_user('fk-coach@t.local', 'Coach') as coach \gset
@@ -66,6 +66,40 @@ select is((select sugar_g from public.meals where id = '00000000-0000-4000-8000-
 -- A client cannot write the totals
 select tests.act_as(:'c1');
 select throws_ok($$update public.meals set sugar_g = 99 where id = '00000000-0000-4000-8000-0000000000a1'$$, '42501', null, 'a client cannot set the sugar total');
+
+-- Deleting every item resets the totals (calories 0, the rest unknown again)
+reset role;
+delete from public.meal_items where meal_id = '00000000-0000-4000-8000-0000000000a1';
+select is((select calories from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), 0::numeric, 'no items: calories back to 0');
+select ok((select sugar_g is null and sat_fat_g is null and sodium_mg is null and fiber_g is null
+  from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), 'no items: the unknown totals are null again');
+
+-- meal_type CHECK
+select throws_ok($$update public.meals set meal_type = 'brunch' where id = '00000000-0000-4000-8000-0000000000a1'$$, '23514', null, 'meal_type accepts only the four meals');
+select lives_ok($$update public.meals set meal_type = 'snack' where id = '00000000-0000-4000-8000-0000000000a1'$$, 'and takes a real one');
+select tests.act_as(:'c1');
+select lives_ok($$update public.meals set meal_type = 'lunch' where id = '00000000-0000-4000-8000-0000000000a1'$$, 'a client can set the meal_type of their own meal');
+reset role;
+
+-- The one-time backfill: sets meal_type only when the zone gives the stored day, and never touches updated_at
+insert into public.meals (id, workspace_id, client_id, eaten_at, eaten_on, name, calories, updated_at) values
+  ('00000000-0000-4000-8000-0000000000b1', :'ws', :'c1', '2026-11-19 07:00:00+00', '2026-11-19', 'Same day', 0, '2026-01-01 00:00:00+00'),
+  ('00000000-0000-4000-8000-0000000000b2', :'ws', :'c1', '2026-11-19 07:00:00+00', '2026-11-18', 'Other zone', 0, '2026-01-01 00:00:00+00');
+insert into public.meal_items (meal_id, workspace_id, client_id, food_version_id, name, serving_label, quantity, grams, kcal, protein_g, carbs_g, fat_g, fiber_g)
+  values ('00000000-0000-4000-8000-0000000000b1', :'ws', :'c1', current_setting('app.ver')::uuid, 'Oats mix', '100 g', 1, 100, 380, 12, 60, 8, 0);
+update public.meal_items set sugar_g = null, sat_fat_g = null, sodium_mg = null where meal_id = '00000000-0000-4000-8000-0000000000b1';
+update public.meals set meal_type = null, sugar_g = null where id in ('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2');
+alter table public.meals disable trigger meals_before_write;
+update public.meals set updated_at = '2026-01-01 00:00:00+00' where id in ('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2');
+alter table public.meals enable trigger meals_before_write;
+select set_config('app.before', (select string_agg(updated_at::text, ',' order by id) from public.meals where id in ('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2')), true);
+select private.food_step2_backfill();
+select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000b1'), 'breakfast', 'backfill: 07:00 on the stored day is breakfast');
+select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000b2'), null, 'backfill: a meal whose day does not match the zone stays null');
+select is((select sugar_g from public.meals where id = '00000000-0000-4000-8000-0000000000b1'), 10.0, 'backfill: item and meal sugar are filled');
+select is((select string_agg(updated_at::text, ',' order by id) from public.meals where id in ('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2')),
+  current_setting('app.before'), 'backfill: updated_at is unchanged');
+select ok((select count(*) = 2 from pg_trigger where tgname in ('meals_before_write', 'meal_items_sum') and tgenabled = 'O'), 'the two triggers are back on');
 
 select * from finish();
 rollback;
