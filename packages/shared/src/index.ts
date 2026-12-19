@@ -136,6 +136,7 @@ export {
   toMeters,
 } from './units/units';
 export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
+export { parseDecimalText } from './units/decimal';
 export {
   IsoDateSchema,
   addDays,
