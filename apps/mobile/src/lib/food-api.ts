@@ -20,14 +20,14 @@ type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
 const MEAL_COLUMNS =
-  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id';
+  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_items(count)';
 const SIGNED_URL_SECONDS = 3600;
 
 const cacheKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}${workspaceId}`;
 
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
 
-export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'>): MealRecord {
+export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'> & { meal_items?: { count: number }[] | null }): MealRecord {
   return {
     id: r.id,
     workspaceId: r.workspace_id,
@@ -41,6 +41,7 @@ export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at'
         ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0 }
         : null,
     coachMealId: r.coach_meal_id,
+    ...(r.meal_items ? { hasItems: (r.meal_items[0]?.count ?? 0) > 0 } : {}),
   };
 }
 

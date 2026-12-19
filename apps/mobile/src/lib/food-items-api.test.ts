@@ -18,7 +18,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-const { FoodCallError, addFoodToMeal } = await import('./food-items-api');
+const { FoodCallError, addFoodToMeal, recentFoodsFrom } = await import('./food-items-api');
 const { RECENT_FOODS_SELECT } = await import('./food-queries');
 const item = { versionId: 'v', servingLabel: 'g', quantity: 100 };
 const fresh = { workspaceId: 'ws', eatenAt: '2026-12-12T12:00:00.000Z', eatenOn: '2026-12-12' as IsoDate };
@@ -67,5 +67,27 @@ describe('addFoodToMeal', () => {
   it('reports a refusal making the meal', async () => {
     rpcError = { code: '42501', message: 'no' };
     await expect(addFoodToMeal(fresh, item)).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('recentFoodsFrom (Recents show the food as it is now)', () => {
+  const ver = (id: string, kcal: number, foodId = 'f1') =>
+    ({ id, food_id: foodId, name: 'Oats', brand: null, kcal, protein_g: 1, carbs_g: 1, fat_g: 1, fiber_g: null, sugar_g: null, sat_fat_g: null, sodium_mg: null, micros: {}, servings: [] }) as Record<string, unknown>;
+  const row = (oldV: number, curV: number, deletedAt: string | null = null, foodId = 'f1') => ({
+    serving_label: 'g', quantity: '50',
+    food_versions: { ...ver(`old${oldV}`, oldV, foodId), foods: { kind: 'custom' as const, source_id: null, deleted_at: deletedAt, food_versions: ver(`cur${curV}`, curV, foodId) } },
+  });
+  it('re-logs an edited food at its current version, with the last serving and amount', () => {
+    const [f] = recentFoodsFrom([row(100, 380)] as never);
+    expect(f?.versionId).toBe('cur380');
+    expect(f?.snapshot.per100g.kcal).toBe(380);
+    expect(f?.last).toEqual({ servingLabel: 'g', quantity: 50 });
+  });
+  it('leaves deleted foods out', () => {
+    expect(recentFoodsFrom([row(100, 100, '2026-12-01T00:00:00Z')] as never)).toEqual([]);
+  });
+  it('lists each food once and stops at 20', () => {
+    expect(recentFoodsFrom([row(1, 2), row(3, 4)] as never)).toHaveLength(1);
+    expect(recentFoodsFrom(Array.from({ length: 30 }, (_, i) => row(1, 2, null, `f${i}`)) as never)).toHaveLength(20);
   });
 });

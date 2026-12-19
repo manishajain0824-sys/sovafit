@@ -578,7 +578,7 @@ export default function AddMealScreen() {
         <View style={styles.bar} testID="add-meal-bar">
           <BarButton title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={18} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
           <BarButton title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={18} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
-          <BarButton title="Create" label="Create: custom food, new meal or type calories" icon={<PlusMark size={18} />} testID="add-meal-create" ph="log_create_menu" onPress={() => setCreateOpen(true)} />
+          <BarButton title="Create" label="Create: custom food, new meal or type calories" icon={<PlusMark size={18} color={palette.ink} />} testID="add-meal-create" ph="log_create_menu" onPress={() => setCreateOpen(true)} />
         </View>
       </View>
       <CreateMenu visible={createOpen} onPick={pickCreate} onClose={() => setCreateOpen(false)} />
