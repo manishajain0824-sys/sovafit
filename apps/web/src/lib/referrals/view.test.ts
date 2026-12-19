@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { REFERRAL_CREDIT_CAP } from '@caltracker/shared';
 import { SITE_HOST } from '@/lib/marketing/gate';
-import { REFERRAL_CAP, monthsSummary, referralLink, referralStage, shareMessage, siteOrigin, whatsAppUrl, type CreditRow } from './view';
+import { monthsSummary, referralLink, referralStage, shareMessage, siteOrigin, whatsAppUrl, type CreditRow } from './view';
 
 const NOW = Date.parse('2026-12-19T10:00:00Z');
 const credit = (over: Partial<CreditRow>): CreditRow => ({
@@ -69,8 +70,8 @@ describe('referralStage', () => {
 
 describe('monthsSummary', () => {
   it('starts at 0 of 3 with nothing waiting', () => {
-    expect(monthsSummary([], NOW)).toEqual({ earned: 0, cap: REFERRAL_CAP, waiting: [], lapsed: 0 });
-    expect(REFERRAL_CAP).toBe(3);
+    expect(monthsSummary([], NOW)).toEqual({ earned: 0, cap: REFERRAL_CREDIT_CAP, waiting: [], lapsed: 0 });
+    expect(REFERRAL_CREDIT_CAP).toBe(3);
   });
 
   it('counts referral months that were not voided, lapsed ones too (D3: still count toward the cap)', () => {

@@ -8,6 +8,7 @@ import {
   codeStillAccepted,
   creditExpiresAt,
   creditState,
+  countedReferralMonths,
   grantVerdict,
   isFullPricePayment,
   linkStillValid,
@@ -83,6 +84,19 @@ describe('isFullPricePayment', () => {
 describe('referredQualification', () => {
   it.each(QUALIFICATION_CASES)('$name', ({ payments, status, now, expected }) => {
     expect(referredQualification(payments, status, at(now))).toEqual(expected);
+  });
+});
+
+describe('countedReferralMonths', () => {
+  const m = (source: string, status: string) => ({ source, status });
+  it('counts months earned by inviting that were not voided: pending, being used, used and lapsed', () => {
+    expect(countedReferralMonths([m('referral', 'pending'), m('referral', 'claiming'), m('referral', 'applied'), m('referral', 'expired')])).toBe(4);
+  });
+  it('leaves out void and hand-given (admin) months (D4)', () => {
+    expect(countedReferralMonths([m('referral', 'void'), m('admin', 'pending'), m('admin', 'applied')])).toBe(0);
+  });
+  it('is 0 with no months', () => {
+    expect(countedReferralMonths([])).toBe(0);
   });
 });
 

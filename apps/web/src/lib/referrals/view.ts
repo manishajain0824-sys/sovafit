@@ -5,15 +5,12 @@
 // no payment progress.
 import type { ChipTone } from '@/components/ui';
 import { SITE_HOST } from '@/lib/marketing/gate';
-import type { Database } from '@caltracker/shared';
+import { REFERRAL_CREDIT_CAP, countedReferralMonths, type Database } from '@caltracker/shared';
 
 export type ReferralRow = Database['public']['Functions']['my_referrals']['Returns'][number];
 type CreditReturn = Database['public']['Functions']['my_referral_credits']['Returns'][number];
 /** The generated type says every column is a string; a month not used yet has no applied_at or period_end_after. */
 export type CreditRow = Omit<CreditReturn, 'applied_at' | 'period_end_after'> & { applied_at: string | null; period_end_after: string | null };
-
-/** Free months a coach can earn by inviting, for ever (D4). */
-export const REFERRAL_CAP = 3;
 
 /**
  * The public site for a page served on `host` (the coach site's Host). Production: the configured root domain
@@ -64,10 +61,10 @@ export type MonthsSummary = {
 
 export function monthsSummary(credits: readonly CreditRow[], now: number): MonthsSummary {
   const lapsedRow = (c: CreditRow) => c.status === 'expired' || (c.status === 'pending' && Date.parse(c.expires_at) <= now);
-  const earned = credits.filter((c) => c.source === 'referral' && c.status !== 'void').length;
+  const earned = countedReferralMonths(credits);
   const waiting = credits
     .filter((c) => (c.status === 'pending' || c.status === 'claiming') && !lapsedRow(c))
     .sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at))
     .map((c) => ({ id: c.id, expiresAt: c.expires_at }));
-  return { earned: Math.min(earned, REFERRAL_CAP), cap: REFERRAL_CAP, waiting, lapsed: credits.filter(lapsedRow).length };
+  return { earned: Math.min(earned, REFERRAL_CREDIT_CAP), cap: REFERRAL_CREDIT_CAP, waiting, lapsed: credits.filter(lapsedRow).length };
 }

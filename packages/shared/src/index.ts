@@ -1838,6 +1838,7 @@ export {
   attachVerdict,
   canClaimCredit,
   codeStillAccepted,
+  countedReferralMonths,
   creditExpiresAt,
   creditState,
   grantVerdict,

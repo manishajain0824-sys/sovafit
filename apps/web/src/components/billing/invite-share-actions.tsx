@@ -45,7 +45,8 @@ export function InviteShareActions({ link }: { link: string }) {
           </Button>
         ) : (
           <a
-            className={buttonClassName('primary')}
+            // ph-no-capture: the link carries the owner's code, so PostHog autocapture must not record the href.
+            className={`${buttonClassName('primary')} ph-no-capture`}
             href={whatsAppUrl(shareMessage(link))}
             target="_blank"
             rel="noopener noreferrer"
