@@ -1,0 +1,191 @@
+// Add food › Recent: "Recent & frequent foods" (single foods, most used first, each at its usual amount) and
+// "Meals you logged" (past meals by what is in them), plus the numbers of the logged-meal picker. Pure functions over the
+// client's own logged items; the app only fetches the rows and draws them.
+
+import { addDays, diffDays, type IsoDate } from '../dates/dates';
+import { servingDisplay } from '../nutrition/food-client';
+import { shortDayLabel } from './food';
+import { mealTypeForTime, type MealType } from './meal-type';
+
+/** One food the client logged in a meal, with the numbers it was logged at. */
+export type LoggedItem = {
+  id: string;
+  mealId: string;
+  position: number;
+  /** The food's database id (the same for every version of it). */
+  foodId: string;
+  name: string;
+  servingLabel: string;
+  quantity: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  eatenOn: IsoDate;
+  eatenAt: string;
+};
+
+export type FoodAmount = { servingLabel: string; quantity: number };
+export type CoreMacros = { kcal: number; protein: number; carbs: number; fat: number };
+
+export type RecentFood = {
+  foodId: string;
+  name: string;
+  /** Meals it was in, within the window. */
+  count: number;
+  lastAt: string;
+  usual: FoodAmount;
+  /** The numbers last logged at the usual amount. */
+  macros: CoreMacros;
+};
+
+export type LoggedMealCard = {
+  mealId: string;
+  slot: MealType;
+  eatenOn: IsoDate;
+  eatenAt: string;
+  /** In the order they sit in the meal. */
+  items: LoggedItem[];
+  /** "Rolled oats, Banana, Semi-skimmed milk" (after 4: "+ 2 more"). */
+  contents: string;
+  kcal: number;
+};
+
+const WINDOW_FOODS = 90;
+const WINDOW_MEALS = 28;
+const COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
+const time = (iso: string) => Date.parse(iso);
+const amountKey = (a: FoodAmount) => `${a.servingLabel.trim().toLowerCase()}|${a.quantity}`;
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** The amount used most often; a tie goes to the most recent. Null with no uses. */
+export function usualAmount(uses: readonly (FoodAmount & { eatenAt: string })[]): FoodAmount | null {
+  const byKey = new Map<string, { count: number; last: FoodAmount & { eatenAt: string } }>();
+  for (const u of uses) {
+    const k = amountKey(u);
+    const g = byKey.get(k);
+    if (!g) byKey.set(k, { count: 1, last: u });
+    else {
+      g.count += 1;
+      if (time(u.eatenAt) > time(g.last.eatenAt)) g.last = u;
+    }
+  }
+  let best: { count: number; last: FoodAmount & { eatenAt: string } } | null = null;
+  for (const g of byKey.values()) {
+    if (!best || g.count > best.count || (g.count === best.count && time(g.last.eatenAt) > time(best.last.eatenAt))) best = g;
+  }
+  return best ? { servingLabel: best.last.servingLabel.trim(), quantity: best.last.quantity } : null;
+}
+
+/**
+ * Single foods from the last 90 days (default up to 10): most meals first, then the most recently eaten, then A to Z. A
+ * food logged twice in one meal counts once there.
+ */
+export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number } = {}): RecentFood[] {
+  const from = addDays(today, -((opts.days ?? WINDOW_FOODS) - 1));
+  const byFood = new Map<string, { meals: Set<string>; uses: LoggedItem[]; last: LoggedItem }>();
+  for (const i of items) {
+    if (i.eatenOn < from) continue;
+    const g = byFood.get(i.foodId);
+    if (!g) {
+      byFood.set(i.foodId, { meals: new Set([i.mealId]), uses: [i], last: i });
+      continue;
+    }
+    if (time(i.eatenAt) > time(g.last.eatenAt)) g.last = i;
+    if (g.meals.has(i.mealId)) continue;
+    g.meals.add(i.mealId);
+    g.uses.push(i);
+  }
+  const out: RecentFood[] = [];
+  for (const [foodId, g] of byFood) {
+    const usual = usualAmount(g.uses) ?? { servingLabel: g.last.servingLabel, quantity: g.last.quantity };
+    const at = g.uses.filter((u) => amountKey(u) === amountKey(usual)).sort((a, b) => time(b.eatenAt) - time(a.eatenAt))[0] ?? g.last;
+    out.push({ foodId, name: g.last.name, count: g.meals.size, lastAt: g.last.eatenAt, usual, macros: { kcal: at.kcal, protein: at.protein, carbs: at.carbs, fat: at.fat } });
+  }
+  return out
+    .sort((a, b) => b.count - a.count || time(b.lastAt) - time(a.lastAt) || COLLATOR.compare(a.name, b.name))
+    .slice(0, opts.limit ?? 10);
+}
+
+/** "A, B, C, D + 2 more". */
+function contentsLine(names: readonly string[]): string {
+  const shown = names.slice(0, 4).join(', ');
+  return names.length > 4 ? `${shown} + ${names.length - 4} more` : shown;
+}
+
+/**
+ * Past meals with two foods or more from the last 28 days (default up to 5), newest first. The same foods at the same
+ * amounts show once (the newest). Single-food meals are left out: that food is in the foods list.
+ */
+export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number; timeZone?: string } = {}): LoggedMealCard[] {
+  const from = addDays(today, -((opts.days ?? WINDOW_MEALS) - 1));
+  const byMeal = new Map<string, LoggedItem[]>();
+  for (const i of items) {
+    if (i.eatenOn < from) continue;
+    const list = byMeal.get(i.mealId);
+    if (list) list.push(i);
+    else byMeal.set(i.mealId, [i]);
+  }
+  const meals = [...byMeal.values()]
+    .filter((list) => list.length >= 2)
+    .map((list) => [...list].sort((a, b) => a.position - b.position))
+    .sort((a, b) => time(b[0]!.eatenAt) - time(a[0]!.eatenAt));
+  const seen = new Set<string>();
+  const out: LoggedMealCard[] = [];
+  for (const list of meals) {
+    if (out.length >= (opts.limit ?? 5)) break;
+    const sig = list.map((i) => `${i.foodId}|${amountKey(i)}`).sort().join('#');
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    const first = list[0]!;
+    out.push({
+      mealId: first.mealId,
+      slot: mealTypeForTime(first.eatenAt, opts.timeZone),
+      eatenOn: first.eatenOn,
+      eatenAt: first.eatenAt,
+      items: list,
+      contents: contentsLine(list.map((i) => i.name.trim())),
+      kcal: Math.round(list.reduce((s, i) => s + i.kcal, 0)),
+    });
+  }
+  return out;
+}
+
+/** "today", "yesterday", "last Wed" within a week, else the short date. */
+export function recentDayLabel(day: IsoDate, today: IsoDate): string {
+  const back = diffDays(day, today);
+  const label = shortDayLabel(day, today);
+  return back <= 0 ? 'today' : back === 1 ? 'yesterday' : back < 7 ? `last ${label.slice(0, 3)}` : label;
+}
+
+const WEIGHT_UNITS = new Set(['g', 'ml', 'oz']);
+const qtyText = (q: number) => String(round2(q));
+
+/** "40 g", "80 ml", "1 medium", "1.5 × 100 g". */
+export function amountLabel(a: FoodAmount): string {
+  const unit = servingDisplay(a.servingLabel).trim();
+  if (WEIGHT_UNITS.has(unit.toLowerCase())) return `${qtyText(a.quantity)} ${unit}`;
+  if (/^\d/.test(unit)) return `${qtyText(a.quantity)} × ${unit}`;
+  return `${qtyText(a.quantity)} ${unit}`;
+}
+
+/** The logged numbers of an item scaled to a new amount of the same serving. */
+export function scaleLoggedItem(item: Pick<LoggedItem, 'quantity' | 'kcal' | 'protein' | 'carbs' | 'fat'>, quantity: number): CoreMacros {
+  const f = item.quantity > 0 && quantity > 0 ? quantity / item.quantity : 0;
+  return { kcal: round2(item.kcal * f), protein: round2(item.protein * f), carbs: round2(item.carbs * f), fat: round2(item.fat * f) };
+}
+
+/** The picker's live total: ticked foods with a usable amount (null = not a number). */
+export function pickedTotal(rows: readonly { item: LoggedItem; on: boolean; quantity: number | null }[]): CoreMacros & { count: number } {
+  const t = { count: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  for (const r of rows) {
+    if (!r.on || r.quantity === null || !(r.quantity > 0)) continue;
+    const m = scaleLoggedItem(r.item, r.quantity);
+    t.count += 1;
+    t.kcal += m.kcal;
+    t.protein += m.protein;
+    t.carbs += m.carbs;
+    t.fat += m.fat;
+  }
+  return { count: t.count, kcal: round2(t.kcal), protein: round2(t.protein), carbs: round2(t.carbs), fat: round2(t.fat) };
+}
