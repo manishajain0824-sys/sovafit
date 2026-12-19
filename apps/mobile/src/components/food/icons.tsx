@@ -86,6 +86,15 @@ export function MoreIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+export function CalendarIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} {...hidden}>
+      <Rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </Svg>
+  );
+}
+
 export function CaretIcon({ size = 14 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.8} {...hidden}>

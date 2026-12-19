@@ -1,15 +1,8 @@
-import { addDays, foodDayLabel, searchMeals, suggestedMealForDate, type DefaultMeal, type IsoDate, type MealSearchItem } from '@caltracker/shared';
+import { addDays, searchMeals, suggestedMealForDate, type DefaultMeal, type IsoDate, type MealSearchItem } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
 export type LogTab = 'assigned' | 'search' | 'manual' | 'saved';
-export const LOG_TABS: readonly { key: LogTab; label: string }[] = [
-  { key: 'assigned', label: 'Assigned' },
-  { key: 'search', label: 'Search' },
-  { key: 'manual', label: 'Manual' },
-  { key: 'saved', label: 'Saved' },
-];
-
 /**
  * The three chips under the search box: Recent (the search list), Assigned and Saved. Manual (type the calories) is
  * no chip any more: the Create menu opens it, and no chip is on while it is shown.
@@ -88,12 +81,14 @@ export const kcalLabel = (item: MealSearchItem): string | null => (item.macros.c
 /** "520 kcal · 1 serving" for a recipe row. */
 export const recipeRowMeta = (r: RecipeItem): string => `${Math.round(r.perServing.kcal)} kcal · 1 serving`;
 
-/** Which day chip is on: Today, Yesterday, or "other" (a date picked with Go to date). */
-export type DayChip = 'today' | 'yesterday' | 'other';
-export const dayChipOf = (day: IsoDate, today: IsoDate): DayChip => (day === today ? 'today' : day === addDays(today, -1) ? 'yesterday' : 'other');
+/**
+ * What typing in the one search box does. Saved has its own text; typing on Assigned moves to Recent, where the search
+ * runs (the Assigned list is never filtered).
+ */
+export function searchTyped(tab: LogTab, text: string): { tab: LogTab; query?: string; savedQuery?: string } {
+  if (tab === 'saved') return { tab, savedQuery: text };
+  return { tab: tab === 'assigned' && text.trim() !== '' ? 'search' : tab, query: text };
+}
 
-/** The day a Today / Yesterday chip picks. */
-export const dayForChip = (chip: 'today' | 'yesterday', today: IsoDate): IsoDate => (chip === 'today' ? today : addDays(today, -1));
-
-/** The Go to date chip's words: "Go to date" until a date other than today or yesterday is picked, then that date ("Mon 8 Dec"). */
-export const goToDateLabel = (day: IsoDate, today: IsoDate): string => (dayChipOf(day, today) === 'other' ? foodDayLabel(day, today) : 'Go to date');
+/** Tapping a chip: Assigned is an unfiltered list, so it clears the search text (Recent and Saved keep theirs). */
+export const chipTapped = (key: LogTab): { tab: LogTab; clearQuery: boolean } => ({ tab: key, clearQuery: key === 'assigned' });

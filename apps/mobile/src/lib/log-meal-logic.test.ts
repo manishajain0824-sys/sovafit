@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, dayChipOf, dayForChip, goToDateLabel, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes, sheetDays } from './log-meal-logic';
+import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
 import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -74,26 +74,6 @@ describe('log meal tabs data', () => {
   });
 });
 
-describe('day chips', () => {
-  const today = '2026-12-24';
-  it('Today and Yesterday are the first two days; anything else is a picked date', () => {
-    expect(dayChipOf('2026-12-24', today)).toBe('today');
-    expect(dayChipOf('2026-12-23', today)).toBe('yesterday');
-    expect(dayChipOf('2026-12-22', today)).toBe('other');
-    expect(dayChipOf('2026-12-25', today)).toBe('other');
-  });
-  it('a chip picks its day, across a month and year edge', () => {
-    expect(dayForChip('today', today)).toBe('2026-12-24');
-    expect(dayForChip('yesterday', today)).toBe('2026-12-23');
-    expect(dayForChip('yesterday', '2027-01-01')).toBe('2026-12-31');
-  });
-  it('Go to date shows the picked date only when it is not today or yesterday', () => {
-    expect(goToDateLabel(today, today)).toBe('Go to date');
-    expect(goToDateLabel('2026-12-23', today)).toBe('Go to date');
-    expect(goToDateLabel('2026-12-20', today)).not.toBe('Go to date');
-  });
-});
-
 describe('log meal title and sheet', () => {
   const today = '2026-12-19'; // a Saturday
   it('has the three chips and the three Create entries, Manual only through Create', () => {
@@ -125,5 +105,21 @@ describe('log meal title and sheet', () => {
     expect(whenLabel(picked, today)).toBe('Dinner · Yesterday');
     expect(picked).toEqual(whenFor('Dinner', '2026-12-18', now));
     expect(whenLabel(pickWhen(picked, { day: '2026-12-17' }, now), today)).toBe('Dinner · Thu 17 Dec');
+  });
+});
+
+describe('one search box for the chips', () => {
+  it('Saved keeps its own text', () => {
+    expect(searchTyped('saved', 'dal')).toEqual({ tab: 'saved', savedQuery: 'dal' });
+  });
+  it('typing on Assigned moves to Recent, where the search runs; clearing stays put', () => {
+    expect(searchTyped('assigned', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+    expect(searchTyped('assigned', '  ')).toEqual({ tab: 'assigned', query: '  ' });
+    expect(searchTyped('search', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+  });
+  it('Assigned clears the search text; Recent and Saved keep it', () => {
+    expect(chipTapped('assigned')).toEqual({ tab: 'assigned', clearQuery: true });
+    expect(chipTapped('search')).toEqual({ tab: 'search', clearQuery: false });
+    expect(chipTapped('saved')).toEqual({ tab: 'saved', clearQuery: false });
   });
 });

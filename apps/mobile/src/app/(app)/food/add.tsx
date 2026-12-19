@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   compactMacroLine,
   formatMacro,
@@ -47,7 +47,7 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -66,6 +66,7 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
  */
 export default function AddMealScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; meal?: string }>();
@@ -190,12 +191,10 @@ export default function AddMealScreen() {
 
   // One search box for the chips: Saved has its own text; typing on Assigned goes to Recent, where the search runs.
   function searchChange(v: string) {
-    if (tab === 'saved') {
-      setSavedQuery(v);
-      return;
-    }
-    setQuery(v);
-    if (tab === 'assigned' && v.trim() !== '') setTab('search');
+    const next = searchTyped(tab, v);
+    if (next.savedQuery !== undefined) setSavedQuery(next.savedQuery);
+    if (next.query !== undefined) setQuery(next.query);
+    setTab(next.tab);
   }
 
   function pickCreate(entry: CreateEntry) {
@@ -315,7 +314,7 @@ export default function AddMealScreen() {
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
     <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 150 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
             <LogWhenTitle when={when} today={today} onChange={setPicked} testID="add-meal-when" />
@@ -347,17 +346,22 @@ export default function AddMealScreen() {
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
                     testID={`add-tab-${c.key}`}
-                    onPress={() => setTab(c.key)}
+                    onPress={() => {
+                      const next = chipTapped(c.key);
+                      if (next.clearQuery) setQuery('');
+                      setTab(next.tab);
+                    }}
                   />
                 ))}
               </View>
-              {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
             </>
           ) : (
             <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
               <Text style={font(700, 15)}>‹ Back to search</Text>
             </Pressable>
           )}
+
+          {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
           {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel> : null}
         </View>
@@ -570,7 +574,7 @@ export default function AddMealScreen() {
         </View>
         ) : null}
       </ScrollView>
-      <View style={styles.barWrap} pointerEvents="box-none">
+      <View style={[styles.barWrap, { paddingBottom: 8 + insets.bottom }]} pointerEvents="box-none">
         <View style={styles.bar} testID="add-meal-bar">
           <BarButton title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={18} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
           <BarButton title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={18} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
@@ -578,7 +582,7 @@ export default function AddMealScreen() {
         </View>
       </View>
       <CreateMenu visible={createOpen} onPick={pickCreate} onClose={() => setCreateOpen(false)} />
-      <View style={[styles.column, styles.toast]} pointerEvents="box-none">
+      <View style={[styles.column, styles.toast, { bottom: 76 + insets.bottom }]} pointerEvents="box-none">
         <UndoToast id={undo?.id ?? 0} message={undo?.message ?? null} onUndo={undoLast} onHide={() => setUndo(null)} />
       </View>
     </SafeAreaView>

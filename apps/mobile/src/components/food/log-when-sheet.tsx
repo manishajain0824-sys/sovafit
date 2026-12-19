@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +10,7 @@ import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/the
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { FoodChip } from './food-ui';
-import { CaretIcon } from './icons';
+import { CalendarIcon, CaretIcon } from './icons';
 
 /**
  * Log meal's title: "Dinner · Yesterday ▾". It says what the food is logged for; tapping it opens a small sheet to
@@ -21,18 +22,21 @@ export function LogWhenTitle({ when, today, onChange, testID = 'add-meal-when' }
   const label = whenLabel(when, today);
   return (
     <>
-      <Pressable
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Log meal for ${label}. Change day or meal`}
-        testID={testID}
-        style={({ pressed }) => [styles.title, pressed && { opacity: pressedOpacity }]}
-      >
-        <Text style={[foodText.title, styles.titleText]} numberOfLines={1} testID={`${testID}-label`} maxFontSizeMultiplier={1.3}>
-          {label}
-        </Text>
-        <CaretIcon size={16} />
-      </Pressable>
+      {/* The screen's heading (VoiceOver's headings rotor) and, inside it, the button that changes it. */}
+      <View style={styles.title} accessibilityRole="header">
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Log meal for ${label}. Change day or meal`}
+          testID={testID}
+          style={({ pressed }) => [styles.titleButton, pressed && { opacity: pressedOpacity }]}
+        >
+          <Text style={[foodText.title, styles.titleText]} numberOfLines={1} testID={`${testID}-label`} maxFontSizeMultiplier={1.3}>
+            {label}
+          </Text>
+          <CaretIcon size={16} />
+        </Pressable>
+      </View>
       <LogWhenSheet visible={open} when={when} today={today} onChange={onChange} onClose={() => setOpen(false)} />
     </>
   );
@@ -66,7 +70,7 @@ export function LogWhenSheet({ visible, when, today, onChange, onClose }: { visi
                 <DayButton key={d.day} top={d.top} sub={d.sub} selected={d.day === when.day} testID={`when-day-${d.day}`} onPress={() => onChange(pickWhen(when, { day: d.day }))} />
               ))}
               {rest.length > 0 ? (
-                <DayButton top="📅" sub="Pick" label="Pick another day" selected={calendar} testID="when-calendar" onPress={() => setCalendar((c) => !c)} />
+                <DayButton top={<CalendarIcon size={20} />} sub="Pick" label="Pick another day" expanded={calendar} narrow testID="when-calendar" onPress={() => setCalendar((c) => !c)} />
               ) : null}
             </View>
             {calendar ? (
@@ -96,19 +100,24 @@ export function LogWhenSheet({ visible, when, today, onChange, onClose }: { visi
   );
 }
 
-function DayButton({ top, sub, selected, onPress, testID, label }: { top: string; sub: string; selected: boolean; onPress: () => void; testID: string; label?: string }) {
+/** One button of the Day row. The calendar button is a toggle (`expanded`), the days are a choice (`selected`). */
+function DayButton({ top, sub, selected, expanded, narrow, onPress, testID, label }: { top: ReactNode; sub: string; selected?: boolean; expanded?: boolean; narrow?: boolean; onPress: () => void; testID: string; label?: string }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label ?? `${top}, ${sub}`}
-      accessibilityState={{ selected }}
+      accessibilityLabel={label ?? (typeof top === 'string' ? `${top}, ${sub}` : sub)}
+      accessibilityState={expanded === undefined ? { selected: !!selected } : { expanded }}
       testID={testID}
-      style={({ pressed }) => [styles.day, selected && styles.daySelected, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.day, narrow && styles.dayNarrow, selected && styles.daySelected, pressed && { opacity: pressedOpacity }]}
     >
-      <Text style={[font(700, 14), selected && styles.onPrimary]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-        {top}
-      </Text>
+      {typeof top === 'string' ? (
+        <Text style={[font(700, 14), selected && styles.onPrimary]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>
+          {top}
+        </Text>
+      ) : (
+        top
+      )}
       <Text style={[font(500, 12), selected ? styles.onPrimary : foodText.muted]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
         {sub}
       </Text>
@@ -117,7 +126,8 @@ function DayButton({ top, sub, selected, onPress, testID, label }: { top: string
 }
 
 const styles = StyleSheet.create({
-  title: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { flex: 1 },
+  titleButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   titleText: { flexShrink: 1, fontSize: 24, lineHeight: 28 },
   backdrop: { flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' },
   sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12, paddingHorizontal: 16 },
@@ -125,6 +135,7 @@ const styles = StyleSheet.create({
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line, marginBottom: 8 },
   days: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, minHeight: 56, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  dayNarrow: { flex: 0.6 },
   daySelected: { backgroundColor: palette.primary, borderColor: palette.primary },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   onPrimary: { color: palette.onPrimary },
