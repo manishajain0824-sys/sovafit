@@ -9,6 +9,7 @@ vi.mock('expo-image-picker', () => picker);
 vi.mock('expo-text-extractor', () => ocr);
 vi.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' } }));
 vi.mock('expo-file-system', () => ({
+  Paths: { cache: { uri: 'file:///cache/' } },
   File: class {
     constructor(private uri: string) {}
     delete() {
@@ -35,6 +36,21 @@ beforeEach(() => {
 });
 
 describe('scanLabel', () => {
+  it('never deletes a picked photo outside the app cache (it could be the person\'s own)', async () => {
+    picker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'content://media/external/images/1', width: 10, height: 10 }] });
+    await scanLabel('library');
+    picker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///storage/DCIM/label.jpg', width: 10, height: 10 }] });
+    await scanLabel('library');
+    picker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///cache/../DCIM/label.jpg', width: 10, height: 10 }] });
+    await scanLabel('library');
+    expect(deleted).toEqual(['file:///cache/upright.jpg', 'file:///cache/upright.jpg', 'file:///cache/upright.jpg']);
+  });
+
+  it('deletes a picked photo that is the picker\'s copy in the app cache', async () => {
+    await scanLabel('library');
+    expect(deleted).toContain('file:///cache/picked.jpg');
+  });
+
   it('reads an upright copy on the phone and deletes both copies', async () => {
     const r = await scanLabel('camera');
     expect(r?.values).toEqual({ kcal: 375, protein: 9.8 });

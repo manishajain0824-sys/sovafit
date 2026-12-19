@@ -2,7 +2,7 @@
 // (Apple Vision on iOS, ML Kit on Android, through expo-text-extractor). Free, no network: the photo is never uploaded,
 // and the copies made here are deleted after reading. The text becomes numbers in packages/shared (parseNutritionLabel).
 import * as ImagePicker from 'expo-image-picker';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { SaveFormat } from 'expo-image-manipulator';
 import { extractTextFromImage, isSupported } from 'expo-text-extractor';
 import { FULL_MAX_EDGE, fitWithin, parseNutritionLabel, type LabelScan } from '@caltracker/shared';
@@ -16,6 +16,12 @@ const drop = (uri: string) => {
   } catch {
     // Already gone, or the picker's own copy: the app cache is cleared anyway.
   }
+};
+
+/** Only a file:// copy inside the app cache: a content:// or any other path could be the person's own photo. */
+export const isCacheCopy = (uri: string, cacheUri: string): boolean => {
+  const root = cacheUri.endsWith('/') ? cacheUri : `${cacheUri}/`;
+  return uri.startsWith('file://') && uri.startsWith(root) && !/(^|\/)\.\.(\/|$)/.test(uri.slice(root.length));
 };
 
 /** The scan of the label photo, or null when the person cancels. Throws PhotoError with copy to show. */
@@ -40,7 +46,7 @@ export async function scanLabel(source: LabelSource): Promise<LabelScan | null> 
     throw new PhotoError("Couldn't read that photo. Please try again.");
   } finally {
     if (upright) drop(upright);
-    // The picker hands back its own cache copy for camera and library alike; the person's photo library is untouched.
-    drop(asset.uri);
+    // The picker's own copy in the app cache goes too; anything else is left alone.
+    if (isCacheCopy(asset.uri, Paths.cache.uri)) drop(asset.uri);
   }
 }
