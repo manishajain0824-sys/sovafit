@@ -20,8 +20,12 @@ import {
   effortLine,
   unfinishedLines,
   changesHeading,
-  bannerNote,
   foregroundCheck,
+  offerAfterStart,
+  offerOpen,
+  setAsideOffer,
+  setAsideText,
+  setAsideTooLateNote,
   formatTimeOfDay,
   stuckNote,
   parseActualInput,
@@ -161,28 +165,55 @@ describe('foregroundCheck', () => {
     const result = foregroundCheck(empty, Date.parse(lastTick) + AUTO_FINISH_IDLE_MS);
     expect(result!.log.status).toBe('discarded');
     expect(result!.banner).toBeNull();
-    expect(bannerNote('x', result!.log, Date.parse(lastTick) + AUTO_FINISH_IDLE_MS).reopenId).toBeNull();
+    expect(setAsideOffer(result!.log)).toBeNull();
   });
 
   // Audit R1 (19 Dec 2026): numbers typed but nothing ticked are set aside, never silently lost.
-  it('sets aside an idle log with typed, unticked sets, says so, and offers Reopen for 24 h', () => {
+  it('sets aside an idle log with typed, unticked sets, keeping its numbers, and makes an offer to reopen', () => {
     const typed = sampleLog({ name: 'Upper A', lastActivityAt: lastTick });
     typed.blocks[0].exercises[0].sets[0].completedAt = null; // 8 × 60 kg typed, not ticked
     const now = Date.parse(lastTick) + AUTO_FINISH_IDLE_MS;
-    const result = foregroundCheck(typed, now);
-    expect(result!.log.status).toBe('discarded');
-    expect(result!.log.blocks[0].exercises[0].sets[0].actualReps).toBe(8);
-    expect(result!.banner).toBe(
-      'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it within 24 hours to finish it.',
+    const result = foregroundCheck(typed, now)!;
+    expect(result.log.status).toBe('discarded');
+    expect(result.log.blocks[0].exercises[0].sets[0].actualReps).toBe(8);
+    expect(result.banner).toBeNull(); // the lasting card says it instead
+    const offer = setAsideOffer(result.log)!;
+    expect(offer).toEqual({ logId: typed.id, workoutId: typed.workoutId, name: 'Upper A', setAsideAt: new Date(now).toISOString() });
+    expect(offerOpen(offer, now)).toBe(true);
+    expect(setAsideText(offer, now)).toBe(
+      'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next 24 hours to finish it.',
     );
-    expect(bannerNote(result!.banner!, result!.log, now)).toEqual({ text: result!.banner, reopenId: typed.id });
-    expect(bannerNote(result!.banner!, result!.log, now + 24 * 60 * 60 * 1000).reopenId).toBeNull();
+    expect(setAsideText(offer, now + 23.5 * 60 * 60 * 1000)).toContain('in the next 1 hour');
+    expect(offerOpen(offer, now + 24 * 60 * 60 * 1000 - 1)).toBe(true);
+    expect(offerOpen(offer, now + 24 * 60 * 60 * 1000)).toBe(false);
   });
 
-  it('bannerNote never offers Reopen for a finished workout or a note with no log', () => {
+  it('makes no offer for a finished workout, a discard the client chose, or one with nothing typed', () => {
     const finished = foregroundCheck(log(), Date.parse(lastTick) + AUTO_FINISH_IDLE_MS)!;
-    expect(bannerNote(finished.banner!, finished.log).reopenId).toBeNull();
-    expect(bannerNote('Something').reopenId).toBeNull();
+    expect(setAsideOffer(finished.log)).toBeNull();
+    const typed = sampleLog({ status: 'discarded', autoFinished: false });
+    expect(setAsideOffer(typed)).toBeNull();
+    const empty = sampleLog({ status: 'discarded', autoFinished: true });
+    Object.assign(empty.blocks[0].exercises[0].sets[0], { completedAt: null, actualReps: null, actualWeightKg: null });
+    expect(setAsideOffer(empty)).toBeNull();
+  });
+
+  it('setAsideTooLateNote is honest that it can no longer be reopened', () => {
+    expect(setAsideTooLateNote('Upper A')).toBe(
+      'We set Upper A aside because no sets were ticked for 3 hours. That was over a day ago, so it can no longer be reopened.',
+    );
+  });
+});
+
+// Audit R1 review: reopening the set-aside copy after redoing the same workout would count it twice.
+describe('offerAfterStart', () => {
+  const offer = { logId: 'old', workoutId: 'w1', name: 'Upper A', setAsideAt: '2026-11-05T12:00:00.000Z' };
+  it('ends the offer when the same workout (or another unplanned one) starts, keeps it for a different one', () => {
+    expect(offerAfterStart(offer, sampleLog({ id: 'new', workoutId: 'w1' }))).toBeNull();
+    expect(offerAfterStart(offer, sampleLog({ id: 'new', workoutId: 'w2' }))).toBe(offer);
+    expect(offerAfterStart({ ...offer, workoutId: null }, sampleLog({ id: 'new', workoutId: null }))).toBeNull();
+    expect(offerAfterStart(offer, sampleLog({ id: 'old', workoutId: 'w1' }))).toBe(offer); // the reopen itself
+    expect(offerAfterStart(null, sampleLog())).toBeNull();
   });
 });
 

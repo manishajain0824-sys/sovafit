@@ -165,6 +165,39 @@ describe('parkAction', () => {
   });
 });
 
+// Audit R1 review: Today's Reopen offer must outlive the app, and other notes.
+describe('the set-aside offer', () => {
+  const offer = { logId: 'log-1', workoutId: null, name: 'Upper A', setAsideAt: '2026-11-05T12:00:00.000Z' };
+
+  it('survives a restart (a new store on the same storage) until forgotten', async () => {
+    const storage = memoryStorage();
+    await createLogStore(storage, 'user-1').saveSetAside(offer);
+    const again = createLogStore(storage, 'user-1');
+    expect(await again.loadSetAside()).toEqual(offer);
+    expect(await createLogStore(storage, 'user-2').loadSetAside()).toBeNull(); // per user
+    await again.saveSetAside(null);
+    expect(await createLogStore(storage, 'user-1').loadSetAside()).toBeNull();
+  });
+
+  it('is untouched by the active log, the pending list and another note (a refused copy kept)', async () => {
+    const store = createLogStore(memoryStorage(), 'user-1');
+    await store.saveSetAside(offer);
+    await store.save({ log: sampleLog({ status: 'completed', revision: 4 }), lastSyncedRevision: 1 });
+    await store.park();
+    await store.keepRejected(sampleLog());
+    await store.clear();
+    expect(await store.loadSetAside()).toEqual(offer);
+  });
+
+  it('reads an unreadable value as no offer', async () => {
+    const storage = memoryStorage();
+    await storage.setItem(`${logStoreKey('user-1')}.setAside`, '{"logId":1}');
+    expect(await createLogStore(storage, 'user-1').loadSetAside()).toBeNull();
+    await storage.setItem(`${logStoreKey('user-1')}.setAside`, 'not json');
+    expect(await createLogStore(storage, 'user-1').loadSetAside()).toBeNull();
+  });
+});
+
 describe('park and the pending list', () => {
   const finished = (n: number, revision = 3) =>
     sampleLog({ id: `00000000-0000-4000-8000-0000000009${String(n).padStart(2, '0')}`, status: 'completed', revision });

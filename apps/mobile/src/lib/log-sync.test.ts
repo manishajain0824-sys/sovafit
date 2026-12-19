@@ -758,13 +758,33 @@ describe('createLogSync: the pending list (I3)', () => {
     expect(rejectedCopy(storage.map)).toEqual(first);
   });
 
-  it('waits, sending nothing else, when a refused parked log has no readable server copy', async () => {
-    const { store, first } = await parked();
-    const save = vi.fn(() => Promise.resolve<SaveLogResult>({ applied: false, revision: 9, status: 'completed' }));
+  // Audit R2 review (item 4): this used to hold up every later log too.
+  it('keeps a refused parked log with no readable server copy, and still sends the new one', async () => {
+    const { store, first, second } = await parked();
+    const save = vi.fn((doc: WorkoutLogDoc) =>
+      doc.id === first.id
+        ? Promise.resolve<SaveLogResult>({ applied: false, revision: 9, status: 'completed' })
+        : Promise.resolve(applied(doc)),
+    );
     const sync = createLogSync({ save, fetchLog: vi.fn(() => Promise.resolve(null)), store });
     expect((await sync.flushNow()).status).toBe('pending');
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual([first.id, second.id]);
     expect(await store.loadPending()).toEqual([{ log: first, lastSyncedRevision: 2 }]);
+    expect((await store.load())?.lastSyncedRevision).toBe(second.revision);
+  });
+
+  it('a parked log whose server copy fails to load (not the connection) does not block the new one', async () => {
+    const { store, first, second } = await parked();
+    const save = vi.fn((doc: WorkoutLogDoc) =>
+      doc.id === first.id
+        ? Promise.resolve<SaveLogResult>({ applied: false, revision: 9, status: 'completed' })
+        : Promise.resolve(applied(doc)),
+    );
+    const fetchLog = vi.fn(() => Promise.reject(Object.assign(new Error('fetch log: boom'), { code: '42P01' })));
+    const sync = createLogSync({ save, fetchLog, store });
+    await sync.flushNow();
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual([first.id, second.id]);
+    expect(await store.loadPending()).toHaveLength(1);
   });
 
   it('drops a parked log of a removed client and tells the screen', async () => {
@@ -1002,6 +1022,16 @@ describe('a log the server refuses (not the connection)', () => {
     for (let i = 0; i < STUCK_AFTER; i++) expect((await sync.flushNow()).status).toBe('pending');
     expect(stuck).toEqual([[NOW, 'busy']]);
     expect((await store.load())?.log.id).toBe(NOW);
+  });
+
+  it('an error after the server took the active log (reading its copy) is not counted as a refusal', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    const save = vi.fn((): Promise<SaveLogResult> => Promise.resolve({ applied: false, revision: 9, status: 'in_progress' }));
+    const fetchLog = vi.fn(() => Promise.reject(Object.assign(new Error('fetch log: boom'), { code: '42P01' })));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog, store, onStuck });
+    for (let i = 0; i <= STUCK_AFTER; i++) await sync.flushNow();
+    expect(onStuck).not.toHaveBeenCalled();
   });
 
   it('never calls a paused account stuck (the paused screen says why)', async () => {

@@ -8,7 +8,10 @@
 //   * .rejected: the phone's copy of the latest log the server refused for good (a coach correction, a finish
 //     on another device, the client removed), kept so support can recover its sets. Latest only.
 //   * .corrupt: a stored value this version of the app could not read, kept instead of deleted.
+//   * .setAside: the latest workout set aside with numbers typed (audit R1), so Today keeps offering "Reopen"
+//     after a restart until it is reopened, discarded or 24 h old (SetAsideOffer).
 import { hasTypedData, parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
+import type { SetAsideOffer } from './active-log-logic';
 
 export type KeyValueStorage = {
   getItem(key: string): Promise<string | null>;
@@ -36,7 +39,27 @@ export type LogStore = {
   park(): Promise<StoredLog | null>;
   /** Keeps the phone's copy of a log the server refused for good (latest only). */
   keepRejected(log: WorkoutLogDoc): Promise<void>;
+  /** The set-aside workout Today offers to reopen, or null. */
+  loadSetAside(): Promise<SetAsideOffer | null>;
+  /** Remembers (or with null, forgets) that offer. */
+  saveSetAside(offer: SetAsideOffer | null): Promise<void>;
 };
+
+function parseSetAside(raw: string | null): SetAsideOffer | null {
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<Record<keyof SetAsideOffer, unknown>>;
+    const ok =
+      typeof v.logId === 'string' &&
+      typeof v.name === 'string' &&
+      typeof v.setAsideAt === 'string' &&
+      !Number.isNaN(Date.parse(v.setAsideAt)) &&
+      (v.workoutId === null || typeof v.workoutId === 'string');
+    return ok ? (v as SetAsideOffer) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** What park() does with the active log. Pure. */
 export function parkAction(s: StoredLog | null): 'keep' | 'drop' | 'park' {
@@ -144,6 +167,11 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
       }),
     keepRejected: (log) =>
       serial(() => storage.setItem(`${key}.rejected`, JSON.stringify({ log, keptAt: new Date().toISOString() }))),
+    loadSetAside: () => serial(async () => parseSetAside(await storage.getItem(`${key}.setAside`))),
+    saveSetAside: (offer) =>
+      serial(() =>
+        offer === null ? storage.removeItem(`${key}.setAside`) : storage.setItem(`${key}.setAside`, JSON.stringify(offer)),
+      ),
   };
 }
 

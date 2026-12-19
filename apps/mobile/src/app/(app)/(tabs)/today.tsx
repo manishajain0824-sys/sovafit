@@ -31,7 +31,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
+import { finishedIsLoaded, offerOpen, setAsideText, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -60,6 +60,7 @@ const START_FAILED = 'Couldn’t open this workout. Check your connection and tr
 
 const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as const;
 const NOTE_TEXT = { flex: 1 } as const;
+const BUTTON_ROW = { flexDirection: 'row', gap: 8, flexWrap: 'wrap' } as const;
 
 export default function Today() {
   useSurpriseReveal();
@@ -77,8 +78,9 @@ export default function Today() {
     log: active,
     pending,
     banner,
-    bannerReopenId,
     dismissBanner,
+    setAside,
+    discardSetAside,
     reopen,
     start,
     finished,
@@ -464,7 +466,6 @@ export default function Today() {
     setReopening(true);
     try {
       const open = await reopen(id);
-      dismissBanner();
       router.push({ pathname: '/log/[id]', params: { id: open.id } });
     } catch (e) {
       Alert.alert(e instanceof Error && e.message ? e.message : REOPEN_OFFLINE);
@@ -609,15 +610,30 @@ export default function Today() {
               </Text>
               <CloseButton testID="auto-finish-ok" accessibilityLabel="Dismiss" onPress={dismissBanner} />
             </View>
-            {bannerReopenId ? (
+          </Card>
+        ) : null}
+
+        {/* Audit R1: its own card, kept across restarts and never replaced by another note. */}
+        {setAside && offerOpen(setAside, Date.now()) ? (
+          <Card testID="set-aside-card">
+            <Text testID="set-aside-note" style={[text('sectionHeading'), NOTE_TEXT]}>
+              {setAsideText(setAside, Date.now())}
+            </Text>
+            <View style={BUTTON_ROW}>
+              <Button
+                title="Reopen"
+                testID="set-aside-reopen"
+                busy={reopening}
+                onPress={() => void reopenSetAside(setAside.logId)}
+              />
               <Button
                 variant="secondary"
-                title="Reopen"
-                testID="auto-finish-reopen"
-                busy={reopening}
-                onPress={() => void reopenSetAside(bannerReopenId)}
+                title="Discard it"
+                testID="set-aside-discard"
+                disabled={reopening}
+                onPress={() => void discardSetAside()}
               />
-            ) : null}
+            </View>
           </Card>
         ) : null}
 

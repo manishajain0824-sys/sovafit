@@ -85,7 +85,13 @@ export function autoFinish(log: WorkoutLogDoc): WorkoutLogDoc {
 export function hasTypedData(log: WorkoutLogDoc): boolean {
   if ((log.notes ?? '').trim() !== '') return true;
   return allSets(log).some(
-    ({ set }) => set.actualReps !== null || set.actualWeightKg !== null || set.actualDurationS !== null || set.actualDistanceM !== null,
+    ({ set }) =>
+      set.actualReps !== null ||
+      set.actualWeightKg !== null ||
+      set.actualDurationS !== null ||
+      set.actualDistanceM !== null ||
+      set.actualInclinePct != null ||
+      set.actualLevel != null,
   );
 }
 

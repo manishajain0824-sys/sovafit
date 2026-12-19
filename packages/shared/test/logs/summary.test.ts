@@ -134,6 +134,8 @@ describe('log summary', () => {
     expect(hasTypedData(withSets([{ actualReps: 8, completedAt: null }]))).toBe(true);
     expect(hasTypedData(withSets([{ actualWeightKg: 40, completedAt: null }]))).toBe(true);
     expect(hasTypedData(withSets([], [{ actualDurationS: 30, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([{ actualInclinePct: 4, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([{ actualLevel: 6, completedAt: null }]))).toBe(true);
     expect(hasTypedData({ ...base(), notes: 'knee sore' })).toBe(true);
     expect(hasTypedData({ ...base(), notes: '   ' })).toBe(false);
   });

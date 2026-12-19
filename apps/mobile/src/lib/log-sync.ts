@@ -318,7 +318,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
    * never blocks the logs behind it: 'stuck' then means "carry on, but retry later". A connection error still
    * throws: nothing else would get through either.
    */
-  async function flushPending(skip: Set<string>): Promise<'done' | 'retry' | 'stuck'> {
+  async function flushPending(skip: Set<string>): Promise<'done' | 'stuck'> {
     let stuck = false;
     for (const p of await store.loadPending()) {
       if (stopped) return 'done';
@@ -326,39 +326,47 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         stuck = true;
         continue;
       }
-      let result: SaveLogResult | Final;
       try {
-        result = await send(p.log);
+        if (await settlePending(p.log)) continue;
+        // Refused and its server copy can't settle it (none, or not one to adopt): kept, tried again later.
+        refused(p.log, null);
       } catch (e) {
         if (stopped || isNetworkError(e)) throw e;
         networkFailures = 0; // the server answered
         report(e);
         refused(p.log, e);
-        skip.add(p.log.id);
-        stuck = true;
-        continue;
       }
-      networkFailures = 0;
-      saved(p.log.id);
-      if (result === 'gone' || result === 'unavailable') {
-        await store.keepRejected(p.log);
-        await store.removePending(p.log.id);
-        notifyFinal(result, p.log);
-        continue;
-      }
-      if (result.applied) {
-        await store.removePending(p.log.id);
-        continue;
-      }
-      const server = await fetchLog(p.log.id);
-      const d = resolveRefusal(p.log, server, result.loggedByOther === true);
-      if (d.kind !== 'adopt') return 'retry';
-      // The server's copy settles it. Nothing to show: this log is not open on the phone any more.
-      const lost = lostCompletedSets(p.log, d.stored.log);
-      if (lost.length > 0) await reject(p.log, lost);
-      await store.removePending(p.log.id);
+      skip.add(p.log.id);
+      stuck = true;
     }
     return stuck ? 'stuck' : 'done';
+  }
+
+  /** Sends one pending log. True when it is settled (and has left the pending list); false when it must wait. */
+  async function settlePending(log: WorkoutLogDoc): Promise<boolean> {
+    const result = await send(log);
+    networkFailures = 0;
+    if (result === 'gone' || result === 'unavailable') {
+      saved(log.id);
+      await store.keepRejected(log);
+      await store.removePending(log.id);
+      notifyFinal(result, log);
+      return true;
+    }
+    if (result.applied) {
+      saved(log.id);
+      await store.removePending(log.id);
+      return true;
+    }
+    const server = await fetchLog(log.id);
+    const d = resolveRefusal(log, server, result.loggedByOther === true);
+    if (d.kind !== 'adopt') return false;
+    // The server's copy settles it. Nothing to show: this log is not open on the phone any more.
+    saved(log.id);
+    const lost = lostCompletedSets(log, d.stored.log);
+    if (lost.length > 0) await reject(log, lost);
+    await store.removePending(log.id);
+    return true;
   }
 
   function report(e: unknown) {
@@ -388,10 +396,6 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         if (stopped) return { status: current, adopted };
         lastSent = null;
         const pending = await flushPending(skip);
-        if (pending === 'retry') {
-          scheduleRetry();
-          return finish('pending');
-        }
         // Signed out while the pending list was uploading: the shared client may already belong to the next user.
         if (stopped) return { status: current, adopted };
         const stored = await prepare();
@@ -412,6 +416,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         lastSent = sent;
         const result = await send(sent);
         networkFailures = 0; // the server answered, so the phone is online
+        // Answered: an error after this point (reading its copy, the store) is not this log being refused.
+        lastSent = null;
         saved(sent.id);
 
         if (result === 'gone' || result === 'unavailable') {
