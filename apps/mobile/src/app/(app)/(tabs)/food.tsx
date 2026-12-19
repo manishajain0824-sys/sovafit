@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { dailyTotals, kcalCard, localToday, mealGroups, shortDayLabel, type IsoDate, type MealGroup } from '@caltracker/shared';
@@ -37,6 +37,13 @@ export default function FoodScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // N3: Day | Week, shown only while the coach's weekly plan applies to the selected week.
   const [view, setView] = useState<'day' | 'week'>('day');
+  // Today's Food card opens this tab on today, whatever day was picked before (foodTodayHref: `at` changes per tap).
+  const { at } = useLocalSearchParams<{ at?: string }>();
+  useEffect(() => {
+    if (!at) return;
+    setDay(localToday());
+    setView('day');
+  }, [at]);
 
   // N4: the coach's meal plan for the selected day (null view: no plan covers it).
   const plan = useMealPlan(day);
