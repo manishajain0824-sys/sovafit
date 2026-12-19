@@ -43,6 +43,28 @@ describe('parseFoodQueue', () => {
 });
 
 describe('food queue', () => {
+  it('a failed phone write leaves nothing behind, so trying again queues exactly one copy', async () => {
+    const storage = memoryStorage();
+    const real = storage.setItem.bind(storage);
+    let fail = true;
+    storage.setItem = async (k: string, v: string) => {
+      if (fail) {
+        fail = false;
+        throw new Error('disk full');
+      }
+      return real(k, v);
+    };
+    const send = vi.fn().mockResolvedValue(undefined);
+    const q = createFoodQueue({ storage, userId: 'u', workspaceId: 'ws', send });
+    await expect(q.enqueue(save('a'))).rejects.toThrow('disk full');
+    expect(q.items()).toEqual([]);
+    await q.flush();
+    expect(send).not.toHaveBeenCalled();
+    await q.enqueue(save('a'));
+    await q.flush();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a queued save on the phone and sends it', async () => {
     const storage = memoryStorage();
     const send = vi.fn().mockResolvedValue(undefined);

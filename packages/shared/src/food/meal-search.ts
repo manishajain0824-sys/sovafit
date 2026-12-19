@@ -42,6 +42,8 @@ export type MealSearchItem = {
   coachMealId: string | null;
   /** Times logged in the window (own meals; for a coach meal, the client's meals logged from it). */
   count: number;
+  /** True when the meal has no name of its own: `name` is only the title shown ("Lunch"), never to be saved as a name. */
+  unnamed?: boolean;
   lastEatenAt: string | null;
   lastEatenOn: IsoDate | null;
   /**
@@ -77,6 +79,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         key: `own:${key}`,
         source: 'own',
         name,
+        unnamed: !m.name?.trim(),
         macros: m.macros,
         coachMealId: m.coachMealId,
         count: 1,
@@ -94,6 +97,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
     }
     if (g.lastEatenAt === null || Date.parse(m.eatenAt) > Date.parse(g.lastEatenAt)) {
       g.name = name;
+      g.unnamed = !m.name?.trim();
       g.coachMealId = m.coachMealId;
       g.lastEatenAt = m.eatenAt;
       g.lastEatenOn = m.eatenOn;

@@ -44,3 +44,9 @@ export function parseFoodAmount(text: string, gramsPerServing: number): number |
   if (Number.isFinite(gramsPerServing) && gramsPerServing > 0 && n * gramsPerServing > AMOUNT_MAX_GRAMS) return null;
   return n;
 }
+
+/** True when one more step up would take the food past AMOUNT_MAX_GRAMS (`grams` is the food's weight at `quantity`). */
+export function moreExceedsCap(quantity: number, grams: number, label: string): boolean {
+  if (!(quantity > 0)) return false;
+  return (grams / quantity) * stepAmountFor(quantity, 1, label) > AMOUNT_MAX_GRAMS;
+}

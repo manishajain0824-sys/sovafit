@@ -27,6 +27,11 @@ export type MealRecord = {
   photo: StoredPhoto | null;
   /** The coach meal this was logged from (its numbers are copied, never referenced). */
   coachMealId: string | null;
+  /**
+   * Whether foods are attached (read with the meal). false = a plain meal (also every meal still queued on the phone), so
+   * Edit never waits for the foods list; true or missing (an older cached copy) = wait until the foods are read.
+   */
+  hasItems?: boolean;
 };
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */
@@ -109,9 +114,11 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
   let cancelTimer: (() => void) | null = null;
 
   async function persist(next: FoodOp[]): Promise<void> {
+    // Storage first, memory after: if the phone cannot write, nothing changed in memory either, so a "try again" cannot
+    // leave a ghost operation behind that later sends a second copy of the same meal.
+    await storage.setItem(key, JSON.stringify(next));
     list = next;
     deps.onChange?.(list);
-    await storage.setItem(key, JSON.stringify(list));
   }
 
   async function load(): Promise<FoodOp[]> {

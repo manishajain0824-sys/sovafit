@@ -131,13 +131,15 @@ export default function MealScreen() {
   // Foods added by search: the database sums them into the meal's numbers, so the four boxes give way to the list.
   // null = not known yet (an existing meal's foods are still loading, or could not be read): Save waits, so a meal built from
   // foods never looks like a plain one and silently reverts (audit R4).
-  const [itemCount, setItemCount] = useState<number | null>(before ? null : 0);
+  const [itemCount, setItemCount] = useState<number | null>(before && before.hasItems !== false ? null : 0);
   const itemsUnknown = itemCount === null;
   const hasItems = (itemCount ?? 0) > 0;
   // The last food removed: the boxes start again from the meal's zeros, not the numbers it had before the foods.
   const hadItems = useRef(false);
   useEffect(() => {
-    if (itemCount !== null && itemCount > 0) hadItems.current = true;
+    // null = not read yet (or the read failed): never treat it as "the last food was removed".
+    if (itemCount === null) return;
+    if (itemCount > 0) hadItems.current = true;
     else if (hadItems.current) {
       hadItems.current = false;
       const zeros = toMacroText({ calories: 0, protein: 0, carbs: 0, fat: 0 });
@@ -237,14 +239,15 @@ export default function MealScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
+          // The same once-at-a-time guard as Save, so a double tap cannot delete (or save) twice.
+          if (saving.current) return;
           setBusy(true);
-          void food.remove(before).then(
-            () => guard.leave(() => router.back()),
-            () => {
-              setBusy(false);
-              setQueueError("Couldn't delete this meal on your phone. Try again.");
-            },
-          );
+          void saveOnce(saving, () => food.remove(before), () => {
+            setBusy(false);
+            setQueueError("Couldn't delete this meal on your phone. Try again.");
+          }).then((ok) => {
+            if (ok) guard.leave(() => router.back());
+          });
         },
       },
     ]);

@@ -210,6 +210,10 @@ describe('unnamed meals in Saved (audit B5)', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.name).toMatch(title);
   });
+  it('marks the title as unnamed so it is never saved as a real name', () => {
+    expect(mealSearchItems([meal(null, mac(500, 30), '2026-11-07')], [], TODAY)[0]?.unnamed).toBe(true);
+    expect(mealSearchItems([meal('Shake', mac(180, 30), '2026-11-07')], [], TODAY)[0]?.unnamed).toBe(false);
+  });
   it('still leaves unnamed meals out of the three most logged', () => {
     const history = [...Array.from({ length: 5 }, () => meal(null, mac(500), '2026-11-07')), meal('Shake', mac(180, 30), '2026-11-06')];
     expect(frequentMeals(history, TODAY).map((m) => m.name)).toEqual(['Shake']);

@@ -82,6 +82,8 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       macros: draft.macros,
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
+      // A new meal has no foods; an edit keeps what was read with the meal.
+      ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -110,7 +112,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       workspaceId: ids.workspaceId,
       eatenAt: now.toISOString(),
       eatenOn: today,
-      name: item.name.trim() === '' ? null : item.name,
+      name: item.unnamed || item.name.trim() === '' ? null : item.name,
       note: '',
       macros: item.macros,
       photo: null,
