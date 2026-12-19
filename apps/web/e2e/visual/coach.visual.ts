@@ -19,17 +19,57 @@ type Screen = {
 const text = (t: string | RegExp) => (page: Page) => page.getByText(t).filter({ visible: true }).first();
 
 // The local Supabase gateway in CI now and then answers one server read with "An invalid response was received from
-// the upstream server" (a 502, its own connection race, not our code). Messages makes the most reads at once (inbox,
-// groups, unread counts, each group's last message, the thread), so it is the screen that hits it (flakes.log 15-19 Dec:
-// desktop and ipad-portrait, "Could not load groups" and "two-step state"). Its error panel then shows instead of the
-// thread: the coach crash panel (a layout read failed) or the messages one (a page read failed). Those panels only:
-// reload once (what Try again does), then the ready check and the picture are as strict as before.
-async function expectReady(page: Page, ready: Locator) {
+// the upstream server" (a 502). Those reads are RPCs, i.e. POSTs: when Kong's reused upstream connection was just
+// closed, nginx retries a GET by itself but never a POST, so the 502 reaches the page (flakes.log 15-19 Dec: "Could not
+// load groups", "two-step state", "Could not open the conversation"). Its error panel then shows instead of the screen.
+// Messages hits it most because it renders on the server two or three times per open: the first render, then once
+// more when the inbox's realtime channel joins (inbox.tsx onReady) and again ~200 ms after the coach's own read marker
+// lands (conversation_reads). Those later renders come AFTER the ready text is on screen, so checking for the panel at
+// that point (PR #662) missed them (#671: thread shown, then replaced by "Couldn't load messages" before the shot).
+// So: count the page's own requests from before it opens, wait until they have been quiet for a second (the late
+// renders included), and only then look for an error panel; reload once if one shows (what Try again does), settle
+// again, then the ready check and the picture are as strict as before.
+const QUIET_MS = 1_000;
+
+function watchRequests(page: Page) {
+  let inFlight = 0;
+  let last = Date.now();
+  const started = () => {
+    inFlight += 1;
+    last = Date.now();
+  };
+  const ended = () => {
+    inFlight = Math.max(0, inFlight - 1);
+    last = Date.now();
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  return {
+    quiet: () => expect.poll(() => inFlight === 0 && Date.now() - last >= QUIET_MS, { timeout: 20_000, intervals: [100] }).toBe(true),
+    stop: () => {
+      page.off('request', started);
+      page.off('requestfinished', ended);
+      page.off('requestfailed', ended);
+    },
+  };
+}
+
+async function openReady(page: Page, path: string, ready: Locator) {
   const failed = page.getByRole('heading', { name: /^(This page hit a problem|Couldn't load messages)$/ });
-  await expect(ready.or(failed)).toBeVisible();
-  if (await failed.isVisible()) {
-    test.info().annotations.push({ type: 'reloaded', description: 'server error panel (upstream 502), reloaded once' });
-    await page.reload();
+  const requests = watchRequests(page);
+  try {
+    await page.goto(path);
+    await expect(ready.or(failed)).toBeVisible();
+    await requests.quiet();
+    if (await failed.isVisible()) {
+      test.info().annotations.push({ type: 'reloaded', description: 'server error panel (upstream 502), reloaded once' });
+      await page.reload();
+      await expect(ready.or(failed)).toBeVisible();
+      await requests.quiet();
+    }
+  } finally {
+    requests.stop();
   }
   await expect(ready).toBeVisible();
 }
@@ -80,8 +120,7 @@ for (const screen of SCREENS) {
     test(`${screen.name} · ${viewport}`, async ({ page }) => {
       await page.setViewportSize(VIEWPORTS[viewport]);
       await useVisualCoach(page.context(), screen.coach ?? 'main');
-      await page.goto(screen.path(visualIds(), viewport));
-      await expectReady(page, screen.ready(page, viewport));
+      await openReady(page, screen.path(visualIds(), viewport), screen.ready(page, viewport));
       if (screen.act) await screen.act(page);
       // The logger has no header bell: on iPad the rail's steps in (after a short wait), so the shot waits for it.
       if (screen.name.startsWith('logger') && viewport.startsWith('ipad')) {
