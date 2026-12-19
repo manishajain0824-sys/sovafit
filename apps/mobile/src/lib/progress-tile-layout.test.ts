@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROGRESS_GRID_STYLE, PROGRESS_TILE_CARD_STYLE, PROGRESS_TILE_STYLE } from './progress-tile-layout';
+import { PROGRESS_GRID_STYLE, PROGRESS_TILE_CARD_STYLE, PROGRESS_TILE_STYLE, progressTileCardStyle } from './progress-tile-layout';
 
 /** Tiny flex model: two tiles per row, each content height given; returns the rendered card height per tile. */
 function rowHeights(contents: number[], perRow = 2): number[] {
@@ -15,9 +15,11 @@ function rowHeights(contents: number[], perRow = 2): number[] {
 }
 
 describe('progress tile layout', () => {
-  it("centres each tile's content block vertically (still left-aligned), so spare height is shared top and bottom", () => {
-    expect(PROGRESS_TILE_CARD_STYLE).toMatchObject({ justifyContent: 'center' });
-    expect(PROGRESS_TILE_CARD_STYLE).not.toHaveProperty('alignItems');
+  it("centres only the Metrics tile's content vertically (still left-aligned); every other tile is unchanged", () => {
+    expect(progressTileCardStyle('metrics')).toMatchObject({ ...PROGRESS_TILE_CARD_STYLE, justifyContent: 'center' });
+    expect(progressTileCardStyle('metrics')).not.toHaveProperty('alignItems');
+    for (const key of ['strength', 'bests', 'consistency', 'zoo', 'food']) expect(progressTileCardStyle(key)).toBe(PROGRESS_TILE_CARD_STYLE);
+    expect(PROGRESS_TILE_CARD_STYLE).not.toHaveProperty('justifyContent');
   });
   it('lays tiles out two per row, wrapping, stretched', () => {
     expect(PROGRESS_GRID_STYLE).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });

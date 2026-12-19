@@ -5,5 +5,12 @@
  */
 export const PROGRESS_GRID_STYLE = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch' } as const;
 export const PROGRESS_TILE_STYLE = { flexBasis: '47%', flexGrow: 1, flexDirection: 'column' } as const;
-/** The content block sits in the middle of the tile (left-aligned): a short tile beside a tall one shares the spare height top and bottom instead of leaving the bottom half empty. The bottom line is absolute, so it stays put. */
-export const PROGRESS_TILE_CARD_STYLE = { flex: 1, minHeight: 112, justifyContent: 'center' } as const;
+export const PROGRESS_TILE_CARD_STYLE = { flex: 1, minHeight: 112 } as const;
+/**
+ * The Metrics tile's content block sits in the vertical middle (still left-aligned), so the spare height beside a
+ * taller tile is shared top and bottom (MJ, 19 Dec: Metrics only; every other tile keeps its content at the top).
+ * The tile's bottom line is drawn absolutely, so it stays put.
+ */
+export const CENTRED_TILES: ReadonlySet<string> = new Set(['metrics']);
+export const progressTileCardStyle = (key: string) =>
+  CENTRED_TILES.has(key) ? ({ ...PROGRESS_TILE_CARD_STYLE, justifyContent: 'center' } as const) : PROGRESS_TILE_CARD_STYLE;
