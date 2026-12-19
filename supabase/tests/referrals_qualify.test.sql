@@ -5,7 +5,7 @@
 -- referrers, flags a shared card, voids an unused month after a refund, expires months after 90 days, and does nothing
 -- while switched off. Only pg_cron runs it.
 begin;
-select plan(42);
+select plan(50);
 
 -- A workspace with its own owner, on the INR price book 1.
 create or replace function tests.rq_ws(p_name text) returns uuid language plpgsql as $$
@@ -64,11 +64,11 @@ select tests.rq_ws('RQ V') as v \gset
 -- Structure, grants, the job -------------------------------------------------------------------------------------------
 select is((select count(*)::int from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
   cross join unnest(array['anon', 'authenticated', 'service_role']) r(role)
-  where ns.nspname = 'private' and p.proname in ('referral_qualify', 'billing_payments_snapshot')
+  where ns.nspname = 'private' and p.proname in ('referral_qualify', 'referral_qualify_one', 'billing_payments_snapshot')
     and has_function_privilege(r.role, p.oid, 'execute')), 0, 'no API role can run the job or the snapshot trigger');
 select is((select count(*)::int from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
-  where ns.nspname = 'private' and p.proname in ('referral_qualify', 'billing_payments_snapshot')
-    and p.prosecdef and p.proconfig @> array['search_path=""']), 2, 'both run as definer with an empty search_path');
+  where ns.nspname = 'private' and p.proname in ('referral_qualify', 'referral_qualify_one', 'billing_payments_snapshot')
+    and p.prosecdef and p.proconfig @> array['search_path=""']), 3, 'all three run as definer with an empty search_path');
 select is((select schedule || ' ' || command from cron.job where jobname = 'billing-referral-qualify'),
   '53 * * * * select private.referral_qualify()', 'hourly at :53 (off the quarter hours)');
 
@@ -220,7 +220,15 @@ update public.referral_credits set status = 'applied', applied_at = now(), perio
 where referral_id = (select id from public.referrals where referred_workspace = :'d');
 update public.billing_payments set status = 'dispute_lost'
 where id = (select id from public.billing_payments where workspace_id = :'d' order by paid_at desc limit 1);
-select is(private.referral_qualify(), 2, 'the job sees both');
+-- G's month is being claimed (R4) when G refunds: left alone, flagged.
+update public.referral_credits set status = 'claiming', claimed_at = now()
+where referral_id = (select id from public.referrals where referred_workspace = :'g');
+update public.billing_payments set status = 'refunded'
+where id = (select id from public.billing_payments where workspace_id = :'g' order by paid_at desc limit 1);
+select is(private.referral_qualify(), 3, 'the job sees all three');
+select is((select r.status || ':' || array_to_string(r.flags, ',') || ':' || c.status from public.referrals r
+  join public.referral_credits c on c.referral_id = r.id where r.referred_workspace = :'g'),
+  'rewarded:refund_after_reward:claiming', 'a month being claimed is never voided under the claim');
 select is((select c.status || ':' || c.void_reason from public.referral_credits c
   join public.referrals r on r.id = c.referral_id where r.referred_workspace = :'b'), 'void:refund',
   'B refunded: A''s unused month is void');
@@ -229,6 +237,75 @@ select is((select r.status || ':' || array_to_string(r.flags, ',') || ':' || c.s
   join public.referral_credits c on c.referral_id = r.id where r.referred_workspace = :'d'),
   'rewarded:refund_after_reward:applied', 'a used month is not taken back; the referral is flagged');
 select is(private.referral_qualify(), 0, 'flagged once, not every hour');
+
+-- Alias accounts: the referrer's other invited coaches count as the referrer (plan review M1)
+select tests.rq_ws('RQ Y') as y \gset
+select tests.rq_ws('RQ Y1') as y1 \gset
+select tests.rq_ws('RQ Y2') as y2 \gset
+select tests.rq_ws('RQ Y3') as y3 \gset
+select tests.rq_ws('RQ Y4') as y4 \gset
+select tests.rq_refer(:'y', :'y1');
+select tests.rq_refer(:'y', :'y2');
+select tests.rq_refer(:'y', :'y3');
+select tests.rq_refer(:'y', :'y4');
+select tests.rq_pay(:'y1', 'month', 149900, 20, 'captured', 'twin@okbank');
+select tests.rq_pay(:'y2', 'month', 149900, 20, 'captured', 'TWIN@okbank');
+select tests.rq_pay(:'y3', 'month', 149900, 20, 'captured', null, '1111');
+select tests.rq_pay(:'y4', 'month', 149900, 20, 'captured', null, '1111');
+select private.referral_qualify();
+select is(array[tests.rq_status(:'y1'), tests.rq_status(:'y2')], array['void:self', 'void:self'],
+  'two coaches A invited, paid from one UPI id: both void');
+select is((select array_agg(status || ':' || array_to_string(flags, ',') order by referred_workspace = :'y4')
+  from public.referrals where referred_workspace in (:'y3', :'y4')), array['paid_once:card_match', 'paid_once:card_match'],
+  'two of A''s invited coaches on one card: both flagged');
+
+-- A test workspace is never counted, even if it became one after signing up
+select tests.rq_ws('RQ Z') as z \gset
+select tests.rq_refer(:'y', :'z');
+select tests.rq_pay(:'z', 'month', 149900, 60);
+select tests.rq_pay(:'z', 'month', 149900, 30);
+update public.workspace_billing set status = 'active' where workspace_id = :'z';
+update public.workspaces set is_test = true where id = :'z';
+select private.referral_qualify();
+select is(tests.rq_status(:'z'), 'void:not_allowed', 'an invited test workspace: void');
+
+-- One failing referral is logged and skipped; the rest of the run goes on
+select tests.rq_ws('RQ O') as o \gset
+select tests.rq_ws('RQ O1') as o1 \gset
+select tests.rq_ws('RQ O2') as o2 \gset
+select tests.rq_refer(:'o', :'o1') as o1_ref \gset
+select tests.rq_refer(:'o', :'o2');
+select tests.rq_pay(:'o1', 'month', 149900, 60);
+select tests.rq_pay(:'o1', 'month', 149900, 30);
+select tests.rq_pay(:'o2', 'month', 149900, 60);
+select tests.rq_pay(:'o2', 'month', 149900, 30);
+update public.workspace_billing set status = 'active' where workspace_id in (:'o1', :'o2');
+create function tests.rq_boom() returns trigger language plpgsql as $$
+begin
+  if new.referral_id::text = current_setting('tests.rq_fail', true) then
+    raise exception 'boom';
+  end if;
+  return new;
+end;
+$$;
+create trigger rq_boom before insert on public.referral_credits for each row execute function tests.rq_boom();
+select set_config('tests.rq_fail', :'o1_ref', true);
+select lives_ok('select private.referral_qualify()', 'a referral that fails does not stop the hourly run');
+select is(array[tests.rq_status(:'o1'), tests.rq_status(:'o2')], array['signed_up', 'rewarded'],
+  'the failing one is left as it was, the next one is rewarded');
+select ok((select checked_at is not null from public.referrals where id = :'o1_ref'),
+  'the failing one is marked as looked at, so it can''t hold the front of the queue');
+drop trigger rq_boom on public.referral_credits;
+
+-- Small batches still reach every referral (least recently looked at first)
+select tests.rq_ws('RQ R1') as r1 \gset
+select tests.rq_ws('RQ R2') as r2 \gset
+select tests.rq_refer(:'y', :'r1');
+select tests.rq_refer(:'y', :'r2');
+select private.referral_qualify(1);
+select private.referral_qualify(1);
+select is((select count(*)::int from public.referrals where referred_workspace in (:'r1', :'r2') and checked_at is not null),
+  2, 'two runs of 1 look at both new referrals, not the same old one twice');
 
 -- 90 days (D3)
 insert into public.referral_credits (referrer_workspace, source, earned_at) values (:'u', 'admin', now() - interval '91 days');

@@ -7304,6 +7304,7 @@ export type Database = {
       }
       referrals: {
         Row: {
+          checked_at: string | null
           code_used: string | null
           first_paid_at: string | null
           flags: string[]
@@ -7321,6 +7322,7 @@ export type Database = {
           void_reason: string | null
         }
         Insert: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
@@ -7338,6 +7340,7 @@ export type Database = {
           void_reason?: string | null
         }
         Update: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
