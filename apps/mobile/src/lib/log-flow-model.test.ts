@@ -1302,19 +1302,38 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
   });
 
   it('Undo after Mark all also clears the cardio incline and level it filled (B1)', () => {
-    const before = mockLog();
-    const id = a(before, 0);
-    const find = (l: WorkoutLogDoc) => l.blocks.flatMap((b) => b.exercises).flatMap((e) => e.sets).find((x) => x.id === id)!;
-    // What Mark all leaves on a cardio set: ticked, with the plan's incline and level filled in.
-    const after = updateActual(toggleSet(before, id, NOW).log, id, { actualInclinePct: 6, actualLevel: 4 });
-    expect(find(after).actualInclinePct).toBe(6);
-    const undone = undoMarkAll(after, before, after, [id], NOW);
-    expect(find(undone).completedAt).toBeNull();
-    expect(find(undone).actualInclinePct ?? null).toBe(find(before).actualInclinePct ?? null);
-    expect(find(undone).actualLevel ?? null).toBe(find(before).actualLevel ?? null);
-    // Incline or level changed after Mark all: left alone, like the other numbers.
-    const edited = updateActual(after, id, { actualInclinePct: 8 });
-    expect(find(undoMarkAll(edited, before, after, [id], NOW)).actualInclinePct).toBe(8);
+    const cardio = (name: string, trackingType: string, over: Record<string, unknown>) =>
+      exercise(name, [set('normal', { targetRepsMin: null, targetRepsMax: null, targetWeightKg: null, targetDurationS: 600, ...over })], trackingType);
+    const before = startLogFromWorkout(
+      WorkoutDoc.parse({
+        id: uuid(),
+        name: 'Cardio',
+        notes: null,
+        blocks: [
+          { id: uuid(), kind: 'straight', exercises: [cardio('Walking, Treadmill', 'cardio_incline', { targetInclinePct: 6 })] },
+          { id: uuid(), kind: 'straight', exercises: [cardio('Bicycling, Stationary', 'cardio_level', { targetLevel: 4 })] },
+        ],
+      }),
+      uuid,
+      NOW,
+    );
+    const exIds = before.blocks.map((b) => b.exercises[0].id);
+    const sets = (l: WorkoutLogDoc) => l.blocks.map((b) => b.exercises[0].sets[0]);
+    // The real Mark all ticks both sets and fills the plan's incline and level.
+    const after = markAll(before, exIds, {}, NOW);
+    const ticked = newlyTicked(before, after);
+    expect(ticked).toHaveLength(2);
+    expect(sets(after)[0].actualInclinePct).toBe(6);
+    expect(sets(after)[1].actualLevel).toBe(4);
+    const undone = undoMarkAll(after, before, after, ticked, NOW);
+    expect(sets(undone).map((x) => x.completedAt)).toEqual([null, null]);
+    expect(sets(undone).map((x) => [x.actualInclinePct ?? null, x.actualLevel ?? null, x.actualDurationS])).toEqual([
+      [null, null, null],
+      [null, null, null],
+    ]);
+    // Incline changed after Mark all: left alone, like the other numbers.
+    const edited = updateActual(after, ticked[0], { actualInclinePct: 8 });
+    expect(sets(undoMarkAll(edited, before, after, ticked, NOW))[0].actualInclinePct).toBe(8);
   });
 
   it('Undo never wipes numbers the client edited after Mark all', () => {
