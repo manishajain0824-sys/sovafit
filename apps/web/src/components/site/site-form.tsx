@@ -234,7 +234,7 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
       </label>
       {country ? (
         <p className={cx('where')}>
-          Country: <b>{country}</b>, detected automatically.
+          Country: <b>{country}</b>
           <input type="hidden" name="country" value={country} />
         </p>
       ) : (
