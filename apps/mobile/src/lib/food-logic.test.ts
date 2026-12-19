@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayStrip, type IsoDate } from '@caltracker/shared';
+import { dayStrip } from '@caltracker/shared';
 import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 
@@ -234,9 +234,9 @@ describe('strip paging and history window', () => {
 });
 
 describe('Food day pills', () => {
-  const today = '2026-12-19' as IsoDate;
+  const today = '2026-12-19';
   it('shows four days ending on the selected one', () => {
-    const pills = pillDays('2026-12-17' as IsoDate, today, new Set(['2026-12-15' as IsoDate]));
+    const pills = pillDays('2026-12-17', today, new Set(['2026-12-15']));
     expect(pills.map((p) => p.day)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17']);
     expect(pills).toHaveLength(PILL_COUNT);
     expect(pills[1]?.hasMeals).toBe(true);
@@ -244,10 +244,10 @@ describe('Food day pills', () => {
   });
   it('marks today and never shows a later day', () => {
     expect(pillDays(today, today, new Set()).at(-1)?.isToday).toBe(true);
-    expect(pillDays('2027-01-05' as IsoDate, today, new Set()).at(-1)?.day).toBe(today);
+    expect(pillDays('2027-01-05', today, new Set()).at(-1)?.day).toBe(today);
   });
   it('steps a day at a time, stopping at today and at the oldest day', () => {
-    expect(stepDay('2026-12-18' as IsoDate, 1, today)).toBe(today);
+    expect(stepDay('2026-12-18', 1, today)).toBe(today);
     expect(stepDay(today, 1, today)).toBe(today);
     expect(stepDay(today, -1, today)).toBe('2026-12-18');
     expect(stepDay(oldestDay(today), -1, today)).toBe(oldestDay(today));
