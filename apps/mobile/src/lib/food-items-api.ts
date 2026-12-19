@@ -13,10 +13,11 @@ import {
   type FoodVersionRow,
   type IsoDate,
   type LoggableFood,
+  type LoggedItem,
   type MealRef,
   type RefFood,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -192,6 +193,73 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
   return recentFoodsFrom(data as unknown as RecentRow[]);
 }
 
+type Num = number | string;
+export type LoggedRow = {
+  id: string;
+  meal_id: string;
+  position: number;
+  name: string;
+  serving_label: string;
+  quantity: Num;
+  kcal: Num;
+  protein_g: Num;
+  carbs_g: Num;
+  fat_g: Num;
+  food_version_id: string | null;
+  meals: { eaten_at: string; eaten_on: string } | null;
+  food_versions: (FoodVersionRow & { foods: RecentFoodRef | null }) | null;
+};
+
+/** The client's logged items for the Recent lists, plus the version each re-adds at and each food to open its amount step. */
+export type LoggedFoods = { items: LoggedItem[]; versionOf: Record<string, string>; foodOf: Record<string, ListedFood> };
+
+/**
+ * Rows -> LoggedFoods. Like Recents, a food re-adds and opens at the version it has NOW (an edited custom food at its new
+ * numbers); deleted foods and items whose meal is not readable are left out.
+ */
+export function loggedFoodsFrom(rows: LoggedRow[]): LoggedFoods {
+  const out: LoggedFoods = { items: [], versionOf: {}, foodOf: {} };
+  for (const r of rows) {
+    const old = r.food_versions;
+    const f = old?.foods;
+    if (!old || !r.meals || f?.deleted_at) continue;
+    const v = f?.food_versions ?? old;
+    out.items.push({
+      id: r.id,
+      mealId: r.meal_id,
+      position: r.position,
+      foodId: old.food_id,
+      name: r.name,
+      servingLabel: r.serving_label,
+      quantity: Number(r.quantity),
+      kcal: Number(r.kcal),
+      protein: Number(r.protein_g),
+      carbs: Number(r.carbs_g),
+      fat: Number(r.fat_g),
+      eatenOn: r.meals.eaten_on,
+      eatenAt: r.meals.eaten_at,
+    });
+    out.versionOf[r.id] = v.id;
+    out.foodOf[old.food_id] ??= { ...foodFromVersionRow(v, f?.kind ?? 'usda', undefined, f?.source_id ?? null), dbFoodId: old.food_id };
+  }
+  return out;
+}
+
+/** The client's own food items logged since `since` (newest first, up to 400): Add food's Recent lists. */
+export async function fetchLoggedFoods(userId: string, workspaceId: string, since: IsoDate): Promise<LoggedFoods> {
+  const { data, error } = await supabase
+    .from('meal_items')
+    .select(LOGGED_ITEMS_SELECT)
+    .eq('client_id', userId)
+    .eq('workspace_id', workspaceId)
+    .not('food_version_id', 'is', null)
+    .gte('created_at', `${since}T00:00:00Z`)
+    .order('created_at', { ascending: false })
+    .limit(400);
+  if (error) throw toError(error);
+  return loggedFoodsFrom(data as unknown as LoggedRow[]);
+}
+
 type FavouriteRow = {
   serving_label: string;
   quantity: number | string;
@@ -312,9 +380,11 @@ export type NewItem = { versionId: string; servingLabel: string; quantity: numbe
  */
 export async function addFoodToMeal(
   target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
-  item: NewItem,
+  item: NewItem | readonly NewItem[],
 ): Promise<string> {
-  const items = [{ ...(item.recipe ? { recipe_version_id: item.versionId } : { food_version_id: item.versionId }), serving_label: item.servingLabel, quantity: item.quantity, ...(item.key ? { client_key: item.key } : {}) }];
+  // Several foods (a logged meal's "Add all") go in one call: all of them or none.
+  const list: readonly NewItem[] = Array.isArray(item) ? item : [item as NewItem];
+  const items = list.map((i) => ({ ...(i.recipe ? { recipe_version_id: i.versionId } : { food_version_id: i.versionId }), serving_label: i.servingLabel, quantity: i.quantity, ...(i.key ? { client_key: i.key } : {}) }));
   if ('mealId' in target) {
     const { error } = await supabase.rpc('add_meal_items', { p_meal_id: target.mealId, p_items: items });
     if (error) throw toError(error);
