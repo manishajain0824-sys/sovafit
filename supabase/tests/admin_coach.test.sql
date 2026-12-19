@@ -35,12 +35,14 @@ select is(
 -- Every foreign key to workspaces cascades, so deleting the workspace takes the rows with it. Reviewed exceptions
 -- (set null): billing_events, billing_payments and billing_invoices (payment and tax records outlive the workspace,
 -- with a name snapshot), workspace_billing.referred_by_workspace (the referrer leaving must not delete the referred coach's row).
+-- referrals and referral_credits (20261219600000): a referral that earned a free month and every credit stay with name
+-- snapshots; a referral that earned nothing is deleted by the referrals_party_deleted trigger.
 select is(
   (select array_agg(format('%s:%s', c.conrelid::regclass, c.confdeltype) order by c.conrelid::regclass::text)
    from pg_constraint c
    where c.contype = 'f' and c.confrelid = 'public.workspaces'::regclass and c.confdeltype <> 'c'),
   -- coach_signups and trial_claims: the sign-up record and the one-trial-per-person claim outlive the workspace.
-  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'trial_claims:n', 'workspace_billing:n']::text[],
+  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'referral_credits:n', 'referrals:n', 'referrals:n', 'trial_claims:n', 'workspace_billing:n']::text[],
   'every foreign key to workspaces is on delete cascade (reviewed set-null exceptions only)');
 
 -- A workspace_id column without a foreign key to workspaces must hang off a parent row that has one (children of
