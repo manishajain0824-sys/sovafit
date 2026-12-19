@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { amountText, foodErrorMessage, servingDisplay, moreExceedsCap, amountStepFor, stepAmountFor } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
@@ -72,22 +72,31 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
   const [editing, setEditing] = useState<MealItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The food whose sheet is open now: a save that fails after its sheet was closed shows its error on the list instead.
+  const openId = useRef<string | null>(null);
   function openEditor(i: MealItem) {
-    if (busyId) return;
+    if (busyId || saving) return;
     setEditError(null);
+    openId.current = i.id;
     setEditing(i);
+  }
+  function closeEditor() {
+    openId.current = null;
+    setEditing(null);
   }
   async function saveEdit(quantity: number, servingLabel: string) {
     if (!editing || saving) return;
+    const id = editing.id;
     setSaving(true);
     setEditError(null);
     try {
-      await updateMealItem(editing.id, quantity, servingLabel);
-      setEditing(null);
+      await updateMealItem(id, quantity, servingLabel);
+      if (openId.current === id) closeEditor();
       await load();
       onChanged?.();
     } catch (e) {
-      setEditError(errorText(e));
+      if (openId.current === id) setEditError(errorText(e));
+      else setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -134,7 +143,7 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
           {error}
         </ErrorText>
       ) : null}
-      <MealItemAmountSheet item={editing} busy={saving} error={editError} onSave={(q, label) => void saveEdit(q, label)} onClose={() => setEditing(null)} />
+      <MealItemAmountSheet item={editing} busy={saving} error={editError} onSave={(q, label) => void saveEdit(q, label)} onClose={closeEditor} />
     </View>
   );
 }

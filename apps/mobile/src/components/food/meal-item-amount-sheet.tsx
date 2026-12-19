@@ -7,7 +7,7 @@ import { Button, ErrorText } from '@/components/ui';
 import { Modal } from '@/components/ui/app-modal';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { fetchFoodVersion, type MealItem } from '@/lib/food-items-api';
-import { editAmountChoices, editAmountSave, editAmountStart } from '@/lib/meal-item-amount';
+import { editAmountChoices, editAmountForServing, editAmountSave, editAmountStart, sameServing } from '@/lib/meal-item-amount';
 import { contentMaxWidth, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { AmountPicker } from './amount-picker';
@@ -58,7 +58,7 @@ function Editor({ item, busy, error, onSave, onClose }: { item: MealItem; busy: 
   const start = useMemo(() => editAmountStart(item), [item]);
   const [servingLabel, setServingLabel] = useState(start.servingLabel);
   const [quantityText, setQuantityText] = useState(start.quantityText);
-  const serving = choices.find((c) => c.label === servingLabel) ?? choices[0];
+  const serving = choices.find((c) => sameServing(c.label, servingLabel)) ?? choices[0];
   const quantity = parseFoodAmount(quantityText, serving.grams);
   const save = editAmountSave(item, serving, quantityText);
 
@@ -76,7 +76,10 @@ function Editor({ item, busy, error, onSave, onClose }: { item: MealItem; busy: 
             <CloseButton testID="meal-item-amount-close" onPress={onClose} />
           </View>
           <ScrollView contentContainerStyle={{ padding: space[4], gap: space[6] }} keyboardShouldPersistTaps="handled">
-            <AmountPicker choices={choices} serving={serving} onServing={(s) => setServingLabel(s.label)} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+            <AmountPicker choices={choices} serving={serving} onServing={(s) => {
+                setServingLabel(s.label);
+                setQuantityText(editAmountForServing(item, s.label));
+              }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
             {error ? (
               <ErrorText testID="meal-item-amount-error" code="meal_item_failed">
                 {error}

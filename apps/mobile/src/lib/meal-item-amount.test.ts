@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { editAmountChoices, editAmountStart, editAmountSave } from './meal-item-amount';
+import { editAmountChoices, editAmountForServing, editAmountStart, editAmountSave, sameServing } from './meal-item-amount';
 
 const item = { quantity: 1.5, servingLabel: '1 cup', grams: 360, kcal: 300 };
 const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
@@ -22,6 +22,25 @@ describe('Meal screen: tap a food to change its amount (MJ, 19 Dec)', () => {
 
   it('opens prefilled with the current amount and serving', () => {
     expect(editAmountStart(item)).toEqual({ servingLabel: '1 cup', quantityText: '1.5' });
+  });
+
+  it('picking another serving resets the amount to its own start, never carrying 1.5 cups over as 1.5 g', () => {
+    expect(editAmountForServing(item, 'g')).toBe('100');
+    expect(editAmountForServing(item, '1 slice')).toBe('1');
+    expect(editAmountForServing(item, '1 cup')).toBe('1.5');
+    expect(editAmountForServing(item, ' 1 Cup ')).toBe('1.5');
+  });
+
+  it('matches serving labels whatever their case or outer spaces', () => {
+    expect(sameServing('1 Cup ', '1 cup')).toBe(true);
+    expect(sameServing('g', 'oz')).toBe(false);
+    expect(editAmountChoices({ ...item, servingLabel: '1 Cup' }, [{ label: '1 cup', grams: 240 }])).toEqual([{ label: '1 cup', grams: 240 }]);
+    expect(editAmountSave({ ...item, servingLabel: '1 Cup' }, { label: '1 cup', grams: 240 }, '1.5')).toBeNull();
+  });
+
+  it('a save that fails after the sheet was closed shows its error on the list', () => {
+    const rows = read('../components/food/meal-items.tsx');
+    expect(rows).toMatch(/if \(openId\.current === id\) setEditError\(errorText\(e\)\);\s*else setError\(errorText\(e\)\);/);
   });
 
   it('saves only a usable, changed amount', () => {
@@ -46,5 +65,6 @@ describe('Meal screen: tap a food to change its amount (MJ, 19 Dec)', () => {
     expect(sheet).toContain('<AmountPicker');
     expect(sheet).toContain('fetchFoodVersion');
     expect(sheet).toContain('sheetFill');
+    expect(sheet).toContain('setQuantityText(editAmountForServing(item, s.label))');
   });
 });
