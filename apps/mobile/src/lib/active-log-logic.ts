@@ -3,7 +3,10 @@
 import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
   parseDecimalText,
+  AUTO_FINISH_IDLE_MS,
   autoFinish,
+  hasTypedData,
+  REOPEN_WINDOW_MS,
   completedSetCount,
   emptyLog,
   formatLogDuration,
@@ -106,11 +109,54 @@ export function foregroundCheck(log: WorkoutLogDoc, nowMs: number): { log: Worko
   return { log: next, banner: autoFinishNote(next) };
 }
 
-/** "We finished Upper A for you at 10:40 AM." for a log finished automatically; null for anything else. */
+/**
+ * "We finished Upper A for you at 10:40 AM." for a log finished automatically; null for anything else. A workout
+ * set aside with numbers typed gets its own lasting card instead (setAsideOffer).
+ */
 function autoFinishNote(log: WorkoutLogDoc): string | null {
   return log.status === 'completed' && log.autoFinished && log.finishedAt !== null
     ? `We finished ${log.name} for you at ${formatTimeOfDay(log.finishedAt)}.`
     : null;
+}
+
+/**
+ * Audit R1 (19 Dec 2026): a forgotten workout set aside (discarded) after 3 h because nothing was ticked, although
+ * numbers or a note were typed. Kept in the log store (one, the latest) so Today offers "Reopen" on every open, after
+ * a restart and whatever other note shows, until it is reopened, discarded by the client, or 24 h have passed.
+ */
+export type SetAsideOffer = { logId: string; workoutId: string | null; name: string; setAsideAt: string };
+
+/** Pure. The offer for a log just set aside, or null (finished, discarded by the client, or nothing typed). */
+export function setAsideOffer(log: WorkoutLogDoc): SetAsideOffer | null {
+  if (log.status !== 'discarded' || !log.autoFinished || !hasTypedData(log)) return null;
+  const setAsideAt = new Date(Date.parse(log.lastActivityAt) + AUTO_FINISH_IDLE_MS).toISOString();
+  return { logId: log.id, workoutId: log.workoutId, name: log.name, setAsideAt };
+}
+
+/** Pure. Still reopenable: the same 24 h window as canReopen. */
+export function offerOpen(offer: SetAsideOffer, nowMs: number): boolean {
+  return nowMs - Date.parse(offer.setAsideAt) < REOPEN_WINDOW_MS;
+}
+
+/** Today's card for an open offer, with the hours left (rounded up, at least 1). */
+export function setAsideText(offer: SetAsideOffer, nowMs: number): string {
+  const hours = Math.max(1, Math.ceil((Date.parse(offer.setAsideAt) + REOPEN_WINDOW_MS - nowMs) / (60 * 60 * 1000)));
+  const left = hours === 1 ? '1 hour' : `${hours} hours`;
+  return `We set ${offer.name} aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next ${left} to finish it.`;
+}
+
+/** The one-time note when a workout is found set aside only after its 24 h window passed (no Reopen). */
+export function setAsideTooLateNote(name: string): string {
+  return `We set ${name} aside because no sets were ticked for 3 hours. That was over a day ago, so it can no longer be reopened.`;
+}
+
+/**
+ * Pure. Starting a workout ends the offer when it is the same workout (or both are unplanned), so reopening the old
+ * copy can never count the same session twice (two completed logs, two awards).
+ */
+export function offerAfterStart(offer: SetAsideOffer | null, started: WorkoutLogDoc): SetAsideOffer | null {
+  if (offer === null || offer.logId === started.id) return offer;
+  return offer.workoutId === started.workoutId ? null : offer;
 }
 
 /** The one-time note after the coach removed the client and a workout could not be saved. */
@@ -121,6 +167,16 @@ export function goneNote(coach: string | null): string {
 /** The one-time note after a workout could not be saved because one of its exercises was deleted. */
 export function unavailableNote(name: string): string {
   return `${name} couldn’t be saved because one of its exercises is no longer available. Ask your coach to check it.`;
+}
+
+/**
+ * The one-time note when the server keeps refusing a workout (log-sync onStuck). It stays on this phone and is
+ * still retried; the others save meanwhile. `busy`: another workout is in progress on another device.
+ */
+export function stuckNote(name: string, reason: 'busy' | 'refused'): string {
+  return reason === 'busy'
+    ? `${name} is saved on this phone only for now: another workout is open on another device. Finish that one and this one will save.`
+    : `${name} hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.`;
 }
 
 /** The one-time note after the server's copy of a workout replaced sets ticked on the phone. */

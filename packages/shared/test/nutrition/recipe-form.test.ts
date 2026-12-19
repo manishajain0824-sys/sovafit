@@ -50,6 +50,8 @@ describe('parseYield / parseCookedWeight', () => {
   it('accepts 1 to 100 servings, with a comma or a point, rounded to two decimals', () => {
     expect(parseYield('4')).toBe(4);
     expect(parseYield('2,5')).toBe(2.5);
+    expect(parseYield('1e1')).toBeNull();
+    expect(parseCookedWeight('1,200')).toBe(1200);
     expect(parseYield('1.333')).toBe(1.33);
     expect(parseYield('100')).toBe(100);
   });

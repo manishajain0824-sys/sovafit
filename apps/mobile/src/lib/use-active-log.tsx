@@ -38,6 +38,12 @@ import {
   finishedFrom,
   foregroundCheck,
   goneNote,
+  stuckNote,
+  offerAfterStart,
+  offerOpen,
+  setAsideOffer,
+  setAsideTooLateNote,
+  type SetAsideOffer,
   unavailableNote,
   keepEnded,
   keepFinished,
@@ -119,6 +125,12 @@ export type ActiveLog = {
    */
   banner: string | null;
   dismissBanner: () => void;
+  /**
+   * Audit R1: a forgotten workout set aside with numbers typed, which Today offers to reopen (Reopen / Discard it)
+   * until it is reopened, discarded, the same workout is started again, or 24 h have passed. Kept across restarts.
+   */
+  setAside: SetAsideOffer | null;
+  discardSetAside: () => Promise<void>;
   /** The planned workout last finished here, until Today's list from the server includes it. */
   finished: FinishedNote | null;
   forgetFinished: () => void;
@@ -247,6 +259,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [banner, setBanner] = useState<string | null>(null);
+  // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
+  const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
   // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
@@ -260,9 +274,27 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     cancelReminder();
   }, []);
 
+  /**
+   * Audit R1: a workout set aside with numbers typed. Remembered in the store, so Today offers Reopen after a restart
+   * and whatever note shows; found only after its 24 h, it gets an honest one-time note instead.
+   */
+  const rememberSetAside = useCallback(async (l: WorkoutLogDoc) => {
+    const me = current.current;
+    const offer = setAsideOffer(l);
+    if (!me || !offer) return;
+    if (!offerOpen(offer, Date.now())) {
+      if ((await me.store.loadSetAside())?.logId === offer.logId) await me.store.saveSetAside(null);
+      if (current.current === me) setBanner(setAsideTooLateNote(offer.name));
+      return;
+    }
+    await me.store.saveSetAside(offer);
+    if (current.current === me) setSetAside(offer);
+  }, []);
+
   /** A log just stopped being in progress: forget its timers and remember a finished planned one for Today. */
   const ended = useCallback(
     (l: WorkoutLogDoc) => {
+      void rememberSetAside(l);
       // Any end the client didn't choose (forgotten and auto-finished, finished elsewhere) gives up `log_workout`; a
       // finish the client is making right now is exempt (WorkoutTaskWatch.finishing).
       workoutTask.ended(l.id, 'other');
@@ -272,7 +304,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (note) setFinished(note);
       if (l.status === 'completed') setFinishedLog(l);
     },
-    [clearNotifications],
+    [clearNotifications, rememberSetAside],
   );
 
   useEffect(() => {
@@ -313,6 +345,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setReady(false);
     setSyncStatus('synced');
     setBanner(null);
+    setSetAside(null);
     setFinished(null);
     setFinishedLog(null);
     heldRef.current = null;
@@ -374,6 +407,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         setBanner(unavailableNote(local.name));
         void reload();
       },
+      // Audit R2: a log the server keeps refusing stays on the phone and is still retried; say so once.
+      onStuck: (doc, reason) => {
+        if (!mine()) return;
+        setBanner(stuckNote(doc.name, reason));
+      },
       onAutoFinish: (doc) => {
         if (!mine()) return;
         changedTo(doc);
@@ -402,6 +440,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       // right now is saved. The check runs when the client opens the app ('active' below), ticks included.
       const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
+      // The offer survives restarts; one past its 24 h is forgotten.
+      const offer = await store.loadSetAside();
+      if (offer && !offerOpen(offer, Date.now())) await store.saveSetAside(null);
+      if (!mine()) return;
+      setSetAside(offer && offerOpen(offer, Date.now()) ? offer : null);
       setLog(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
@@ -495,6 +538,12 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         const next = startOrResume(existing, await from, randomUUID, nowIso());
         if (next !== existing) {
           await me.store.save({ log: next, lastSyncedRevision: 0 });
+          // The same workout again: reopening the set-aside copy too would count the session twice.
+          const offer = await me.store.loadSetAside();
+          if (offer && offerAfterStart(offer, next) === null) {
+            await me.store.saveSetAside(null);
+            if (current.current === me) setSetAside(null);
+          }
           me.sync.push();
           // Never asked here (the worst moment): only Today's Turn on asks. Already allowed: push is on for this iPhone.
           void hasPermission().then((ok) => {
@@ -633,7 +682,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
     const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
+    if ((await me.store.loadSetAside())?.logId === logId) await me.store.saveSetAside(null);
     if (current.current === me) {
+      setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
       setFinished((f) => keepFinished(f, s.log));
       setFinishedLog((e) => keepEnded(e, s.log));
@@ -717,6 +768,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
   }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);
+  /** "Discard it" on the set-aside card: the client gives that workout up (it stays discarded). */
+  const discardSetAside = useCallback(async () => {
+    setSetAside(null);
+    await current.current?.store.saveSetAside(null);
+  }, []);
   const refreshFromServer = useCallback(async () => {
     const me = current.current;
     if (!me) return;
@@ -793,6 +849,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       syncStatus,
       banner,
       dismissBanner,
+      setAside,
+      discardSetAside,
       finished,
       forgetFinished,
       start,
@@ -822,6 +880,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       syncStatus,
       banner,
       dismissBanner,
+      setAside,
+      discardSetAside,
       finished,
       forgetFinished,
       start,

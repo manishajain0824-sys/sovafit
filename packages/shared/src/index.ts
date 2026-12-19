@@ -531,6 +531,7 @@ export {
   autoFinish,
   autoFinishTime,
   canReopen,
+  hasTypedData,
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
@@ -1598,13 +1599,16 @@ export {
   AMOUNT_MAX,
   AMOUNT_STEP,
   amountText,
+  calorieWarning,
   customFoodPayload,
   emptyCustomFoodForm,
+  naturalSugar,
   foodErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
   isUuid,
   parseAmount,
+  parseNutrient,
   parseOpenedFood,
   parseSearchHits,
   pickTargetMeal,
@@ -1612,6 +1616,7 @@ export {
   startingAmount,
   stepAmount,
 } from './nutrition/food-client';
+export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,

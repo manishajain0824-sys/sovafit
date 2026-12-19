@@ -8,7 +8,8 @@ import {
   localToday,
   microRows,
   nutrientsForServings,
-  parseAmount,
+  parseFoodAmount,
+  defaultAmountFor,
   servingChoices,
   suggestedMealForDate,
   amountText,
@@ -75,9 +76,10 @@ export default function FoodDetailScreen() {
     started.current = true;
     const s = startingAmount(choices, item.last);
     if (s.servingLabel) setServingLabel(s.servingLabel);
-    setQuantityText(amountText(s.quantity));
+    // No last amount: start at the first serving's own sensible amount (100 for grams, 1 for a cup or a piece).
+    setQuantityText(amountText(s.servingLabel ? s.quantity : defaultAmountFor(choices[0]?.label ?? '')));
   }, [item, choices]);
-  const quantity = parseAmount(quantityText);
+  const quantity = parseFoodAmount(quantityText, serving?.grams ?? 0);
   const shown = item && serving && quantity !== null ? nutrientsForServings(item.snapshot, serving, quantity) : null;
 
   const [cardOpen, setCardOpen] = useState(false);
@@ -246,7 +248,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           </FoodHero>
-          <AmountPicker choices={choices} serving={serving} onServing={(s) => setServingLabel(s.label)} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+          <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
           {shown ? (
             <View style={styles.micros} testID="food-micros">
               <FoodSectionLabel>Nutrition</FoodSectionLabel>

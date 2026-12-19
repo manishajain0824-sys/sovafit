@@ -14,7 +14,7 @@ import {
   type WeekRow,
   type WeekView,
 } from '@caltracker/shared';
-import { longCardImage, painterCardStyle } from '@/components/ui/painter-style';
+import { longCardImage, painterCardStyle, weekStatusPillLayout } from '@/components/ui/painter-style';
 import { dayKindChipColors } from '@/components/ui/painter-food';
 import { useTheme } from '@/theme/use-theme';
 import { weekPlanSubtitle } from '@/lib/week-plan-logic';
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
   fill: { height: '100%', borderRadius: 4 },
-  pill: { flexGrow: 1, flexShrink: 1, flexBasis: 104, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderStyle: 'dashed', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
+  pill: { ...weekStatusPillLayout, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderStyle: 'dashed', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
   kk: { textAlign: 'right', flexShrink: 0, marginLeft: 'auto' },
   stats: { flexDirection: 'row', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   stat: { flex: 1, gap: 2 },

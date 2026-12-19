@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { amountText, foodErrorMessage, servingDisplay, stepAmount } from '@caltracker/shared';
+import { amountText, foodErrorMessage, servingDisplay, moreExceedsCap, amountStepFor, stepAmountFor } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
@@ -17,7 +17,10 @@ export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 
  * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
  * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
  */
-export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number) => void; onChanged?: () => void }) {
+/** + is off when the next step would take the food past the 5,000 g a meal food can hold. */
+const moreWouldExceedCap = (i: MealItem): boolean => moreExceedsCap(i.quantity, i.grams, i.servingLabel);
+
+export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -27,15 +30,27 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
       const all = await fetchMealItems([mealId]);
       const list = all[mealId] ?? [];
       setItems(list);
+      setError(null);
+      setLoadFailed(false);
       onItems?.(list.length);
     } catch (e) {
       setItems((v) => v ?? []);
       setError(errorText(e));
+      setLoadFailed(true);
+      onItems?.(null);
     }
   }, [mealId, onItems]);
   useEffect(() => {
     void load();
   }, [load]);
+  // A list that could not be read (offline) is tried again every few seconds, so Save wakes up when the signal returns.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const failed = loadFailed;
+  useEffect(() => {
+    if (!failed) return;
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [failed, load]);
 
   async function run(id: string, change: () => Promise<void>) {
     if (busyId) return;
@@ -74,8 +89,8 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
             <Text style={[font(500, 13), foodText.muted]}>{itemAmountLabel(i)}</Text>
             <Text style={font(700, 13)}>{`${i.kcal} kcal`}</Text>
           </View>
-          <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= 0.25} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, -1), i.servingLabel))} text="−" />
-          <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, 1), i.servingLabel))} text="+" />
+          <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= amountStepFor(i.servingLabel)} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, -1, i.servingLabel), i.servingLabel))} text="−" />
+          <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null || moreWouldExceedCap(i)} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, 1, i.servingLabel), i.servingLabel))} text="+" />
           <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
         </View>
       ))}
