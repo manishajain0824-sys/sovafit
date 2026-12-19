@@ -1623,6 +1623,8 @@ export {
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
+export { LABEL_FIELDS, formFromLabelScan, parseNutritionLabel } from './nutrition/label-scan';
+export type { LabelBasis, LabelNutrient, LabelScan } from './nutrition/label-scan';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,
