@@ -23,7 +23,8 @@ describe('buildWeekView', () => {
     expect(mon.sessions[0]).toMatchObject({ minutes: 60, effort: 'Good', kcal: 320, flags: [] });
     expect(mon.base).toBe(2160); // 1800 x 1.2
     expect(mon.total).toBe(2480);
-    expect(v.energy).toMatchObject({ burn: 640, soFar: true });
+    // Mon-Thu only (today is Thu): the base of Fri-Sun is not counted yet, same days as the food target
+    expect(v.energy).toEqual({ base: 4 * 2160, burn: 640, total: 4 * 2160 + 640, soFar: true, days: 4, through: '2026-12-17', missingBmrDays: 0 });
   });
 
   it('flags a missing effort rating and a time that was estimated (auto-finished)', () => {
@@ -90,7 +91,7 @@ describe('buildWeekView', () => {
 
   it('a past week is whole: no "so far", all seven days counted', () => {
     const v = buildWeekView(fixture(), d('2026-12-07'));
-    expect(v.energy.soFar).toBe(false);
+    expect(v.energy).toMatchObject({ soFar: false, days: 7, through: '2026-12-13', base: 7 * 2160 });
     expect(v.targetKcal).toBe(2400 * 7);
   });
 });

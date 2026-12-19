@@ -307,6 +307,17 @@ li.searchResult { cursor: pointer; }
 .statValue { font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.625rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .statNote { font-size: 0.8125rem; font-weight: 500; color: var(--ct-ink-muted); }
 .healthList { display: flex; flex-direction: column; }
+.healthDetails { margin-top: 4px; }
+.healthSummary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0;
+  font-size: 0.9375rem; font-weight: 800; color: var(--ct-ink); cursor: pointer; list-style: none;
+}
+.healthSummary > span { text-decoration: underline; text-underline-offset: 3px; }
+.healthSummary::-webkit-details-marker { display: none; }
+.healthChevron { flex: none; transition: transform 0.15s; }
+.healthDetails[open] > .healthSummary .healthChevron { transform: rotate(90deg); }
+.healthDetails[open] > .healthSummary .whenClosed, .healthDetails:not([open]) > .healthSummary .whenOpen { display: none; }
+@media (prefers-reduced-motion: reduce) { .healthChevron { transition: none; } }
 .healthItem { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--ct-divider); }
 .healthItem > :first-child { flex: 0 0 58px; text-align: center; }
 .healthRun { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

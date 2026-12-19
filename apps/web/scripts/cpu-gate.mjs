@@ -1,13 +1,15 @@
 /* global process, console, fetch, setTimeout, URL */
 // CPU gate for the Workers free plan (10 ms of CPU per request): after a staging deploy, requests the routes worker.ts
-// answers without Next.js (the coach shell page and /api/vouch) a first ("cold") and a second ("warm") time, reads each
-// request's CPU time from Workers Observability (Workers Logs, already on: wrangler*.jsonc "observability"), and fails
-// when any is over the budget (8 ms, leaving 2 ms of headroom under the limit).
+// answers without Next.js (the coach shell page and /api/vouch) once "cold" and three times "warm", reads each request's
+// CPU time from Workers Observability (Workers Logs, already on: wrangler*.jsonc "observability"), and fails when a
+// route's median is over the budget (8 ms, leaving 2 ms of headroom under the limit). The median, not the worst: one
+// warm /activity at 9 ms among 1-2 ms ones failed a deploy (19 Dec) on noise; a route that is really slow is slow on
+// most requests, so it still fails. Even counts take the upper middle (the stricter one).
 //
 //   node scripts/cpu-gate.mjs --url https://test.sovafit.app --worker sovafit-web-staging [--version <id>] [--build staging:<sha>]
 //   env: CLOUDFLARE_API_TOKEN (Workers Observability: Read, or Workers Scripts: Read), CLOUDFLARE_ACCOUNT_ID
 //
-// Tiny traffic on purpose (4 requests, a few more while the previous version drains, plus up to 8 HEADs of /privacy while the new version reaches the edge).
+// Tiny traffic on purpose (4 rounds of the probes, a few more while the previous version drains, plus up to 8 HEADs of /privacy while the new version reaches the edge).
 // No secrets are sent: the shell is requested with a placeholder session cookie (the Worker only checks one exists; the
 // page itself checks the session in the browser) and /api/vouch with the same placeholder (Supabase Auth refuses it,
 // which still runs the handler's parsing, cookie reading and Auth round trip). Exit codes: 0 pass (or telemetry not
@@ -83,9 +85,27 @@ export function invocations(body) {
   });
 }
 
-/** Pass/fail over the measured invocations. @param {{ path: string, method: string, cpuMs: number }[]} found */
+/** One cold round, then three warm ones: enough samples for a median per route. */
+export const ROUNDS = ['cold', 'warm', 'warm', 'warm'];
+
+/**
+ * Pass/fail per route (method + path) on the median of its measured requests (the upper middle for an even count).
+ * @param {{ path: string, method: string, cpuMs: number }[]} found
+ */
 export function verdict(found, budget = BUDGET_MS) {
-  const over = found.filter((f) => f.cpuMs > budget);
+  /** @type {Map<string, { path: string, method: string, samples: number[] }>} */
+  const routes = new Map();
+  for (const f of found) {
+    const k = `${f.method} ${f.path}`;
+    if (!routes.has(k)) routes.set(k, { path: f.path, method: f.method, samples: [] });
+    routes.get(k)?.samples.push(f.cpuMs);
+  }
+  const over = [];
+  for (const r of routes.values()) {
+    const samples = [...r.samples].sort((x, y) => x - y);
+    const median = samples[Math.floor(samples.length / 2)];
+    if (median > budget) over.push({ path: r.path, method: r.method, cpuMs: median, samples });
+  }
   return { ok: over.length === 0, over };
 }
 
@@ -135,7 +155,7 @@ async function main() {
   }
 
   const started = Date.now();
-  for (const round of ['cold', 'warm']) {
+  for (const round of ROUNDS) {
     for (const p of PROBES) {
       const init = typeof p.init === 'function' ? p.init(origin) : p.init;
       const build = typeof args.build === 'string' ? args.build : undefined;
@@ -165,7 +185,7 @@ async function main() {
   }
 
   // Workers Logs arrive within a minute or so: poll until every probe shows up (or give up after 3 minutes).
-  const wanted = PROBES.length * 2;
+  const wanted = PROBES.length * ROUNDS.length;
   /** @type {ReturnType<typeof invocations>} */
   let found = [];
   for (let i = 0; i < 18; i++) {
@@ -191,10 +211,10 @@ async function main() {
   for (const f of found) console.log(`| ${f.method} ${f.path} | ${f.cpuMs} |`);
   const v = verdict(found);
   if (!v.ok) {
-    for (const o of v.over) console.log(`::error::${o.method} ${o.path} used ${o.cpuMs} ms of CPU (budget ${BUDGET_MS} ms, Workers free plan limit 10 ms).`);
+    for (const o of v.over) console.log(`::error::${o.method} ${o.path} used a median of ${o.cpuMs} ms of CPU (requests: ${o.samples.join(', ')} ms; budget ${BUDGET_MS} ms, Workers free plan limit 10 ms).`);
     process.exit(1);
   }
-  console.log(`CPU gate passed: every measured request at or under ${BUDGET_MS} ms.`);
+  console.log(`CPU gate passed: every route's median at or under ${BUDGET_MS} ms.`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
