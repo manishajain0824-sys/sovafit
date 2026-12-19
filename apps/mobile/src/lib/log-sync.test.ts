@@ -1034,6 +1034,42 @@ describe('a log the server refuses (not the connection)', () => {
     expect(onStuck).not.toHaveBeenCalled();
   });
 
+  it('reports a refused log to error tracking once per streak, not on every retry', async () => {
+    const store = await threeLogs();
+    const save = vi.fn((doc: WorkoutLogDoc) => (doc.id === BAD ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const onError = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onError });
+    for (let i = 0; i < 4; i++) await sync.flushNow();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports again on a new refusal streak, after the server took the log in between', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let refuse = true;
+    const save = vi.fn((doc: WorkoutLogDoc) => (refuse ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const onError = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onError });
+    await sync.flushNow();
+    await sync.flushNow();
+    expect(onError).toHaveBeenCalledTimes(1);
+    refuse = false;
+    await sync.flushNow(); // taken: the streak ends
+    const now = (await store.load())!;
+    await store.save({ ...now, log: { ...now.log, revision: now.log.revision + 1 } });
+    refuse = true;
+    await sync.flushNow();
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the screen each time a pending log leaves the list, even while another is stuck', async () => {
+    const store = await threeLogs();
+    const save = vi.fn((doc: WorkoutLogDoc) => (doc.id === BAD ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const onPendingChange = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onPendingChange });
+    expect((await sync.flushNow()).status).toBe('pending');
+    expect(onPendingChange).toHaveBeenCalledTimes(1); // GOOD left; BAD stays
+  });
+
   it('never calls a paused account stuck (the paused screen says why)', async () => {
     const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
     const paused = Object.assign(new Error('save_workout_log: client_paused'), { code: 'PT429' });

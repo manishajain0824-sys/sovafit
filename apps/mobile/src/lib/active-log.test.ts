@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -184,6 +184,8 @@ describe('foregroundCheck', () => {
       'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next 24 hours to finish it.',
     );
     expect(setAsideText(offer, now + 23.5 * 60 * 60 * 1000)).toContain('in the next 1 hour');
+    // The phone clock behind the set-aside time (clock skew): never more than the 24 h window.
+    expect(setAsideText(offer, now - 5 * 60 * 60 * 1000)).toContain('in the next 24 hours');
     expect(offerOpen(offer, now + 24 * 60 * 60 * 1000 - 1)).toBe(true);
     expect(offerOpen(offer, now + 24 * 60 * 60 * 1000)).toBe(false);
   });
@@ -196,6 +198,13 @@ describe('foregroundCheck', () => {
     const empty = sampleLog({ status: 'discarded', autoFinished: true });
     Object.assign(empty.blocks[0].exercises[0].sets[0], { completedAt: null, actualReps: null, actualWeightKg: null });
     expect(setAsideOffer(empty)).toBeNull();
+  });
+
+  it('makes no offer when a reopened set-aside workout is then discarded by hand (phone check D1b)', () => {
+    // Reopened via the server: in progress, typed and unticked, still carrying the stored auto_finished = true.
+    const reopened = sampleLog({ status: 'in_progress', autoFinished: true, lastActivityAt: lastTick });
+    reopened.blocks[0].exercises[0].sets[0].completedAt = null;
+    expect(setAsideOffer(discardLog(reopened, NOW))).toBeNull();
   });
 
   it('setAsideTooLateNote is honest that it can no longer be reopened', () => {

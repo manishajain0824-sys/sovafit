@@ -1,0 +1,123 @@
+// Razorpay client for Edge Functions (billing plan §1.3, §4). fetch only, no SDK. Keys come from the function's secrets
+// (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET) and are never logged or returned.
+
+type Env = { get(key: string): string | undefined };
+
+export type KeyMode = 'test' | 'live';
+
+/** rzp_test_... -> test, rzp_live_... -> live, anything else -> null. */
+export function keyMode(keyId: string | undefined | null): KeyMode | null {
+  if (!keyId) return null;
+  if (keyId.startsWith('rzp_test_')) return 'test';
+  if (keyId.startsWith('rzp_live_')) return 'live';
+  return null;
+}
+
+/**
+ * The key-mode guard: production only ever uses a live key, everything else (staging, local, SOVAFIT_ENV unset) only a
+ * test key. Returns the reason it refuses, or null when the key is allowed.
+ */
+export function keyModeProblem(env: Env): string | null {
+  const mode = keyMode(env.get('RAZORPAY_KEY_ID'));
+  if (!mode) return 'RAZORPAY_KEY_ID is missing or not a Razorpay key';
+  const production = env.get('SOVAFIT_ENV') === 'production';
+  if (production && mode !== 'live') return 'production refuses a test key';
+  if (!production && mode !== 'test') return 'a live key is refused outside production';
+  return null;
+}
+
+const enc = new TextEncoder();
+
+function hex(bytes: ArrayBuffer): string {
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** HMAC-SHA256 of the exact bytes received, hex. Never re-serialise the body first. */
+export async function hmacHex(raw: Uint8Array<ArrayBuffer>, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, raw));
+}
+
+/** Constant-time: compares SHA-256 digests (always 32 bytes) so neither content nor length leaks. */
+export async function sameSecret(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const da = new Uint8Array(x);
+  const db = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < da.length; i++) diff |= da[i]! ^ db[i]!;
+  return diff === 0;
+}
+
+export async function verifyWebhookSignature(raw: Uint8Array<ArrayBuffer>, signature: string | null, secret: string): Promise<boolean> {
+  if (!secret || !signature) return false;
+  return sameSecret((await hmacHex(raw, secret)).toLowerCase(), signature.trim().toLowerCase());
+}
+
+// The parts of Razorpay's objects the webhook reads. Everything is optional: the API's answer is checked, never assumed.
+export interface RzpSubscription {
+  id: string;
+  plan_id?: string;
+  status?: string;
+  current_end?: number | null;
+  current_start?: number | null;
+}
+export interface RzpPayment {
+  id: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  method?: string;
+  invoice_id?: string | null;
+  fee?: number | null;
+  created_at?: number;
+  amount_refunded?: number;
+  refund_status?: string | null;
+  vpa?: string | null;
+  card?: { network?: string; last4?: string; international?: boolean } | null;
+}
+export interface RzpDispute {
+  id: string;
+  payment_id?: string;
+  status?: string;
+}
+export interface RzpInvoice {
+  id: string;
+  subscription_id?: string | null;
+}
+
+export interface RazorpayApi {
+  getSubscription(id: string): Promise<RzpSubscription>;
+  getPayment(id: string): Promise<RzpPayment>;
+  getInvoice(id: string): Promise<RzpInvoice>;
+  getDispute(id: string): Promise<RzpDispute>;
+  /** Cancels at once (not at cycle end): used when a refund or lost dispute has already ended the coach's paid plan. */
+  cancelSubscriptionNow(id: string): Promise<void>;
+}
+
+/** Every Razorpay call gives up after this long (a hung API must not hold the webhook open). */
+export const API_TIMEOUT_MS = 4000;
+
+export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typeof fetch = fetch): RazorpayApi {
+  const auth = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
+  const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+    const res = await fetchFn(`https://api.razorpay.com/v1/${path}`, { ...init, headers: { ...init.headers, authorization: auth }, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+    // Status only: never the body (it can carry customer details) and never the key.
+    if (!res.ok) throw new Error(`razorpay ${path.split('/')[0]} call failed (${res.status})`);
+    return (await res.json()) as T;
+  };
+  const get = <T>(path: string) => call<T>(path);
+  const id = (s: string) => encodeURIComponent(s);
+  return {
+    getSubscription: (s) => get(`subscriptions/${id(s)}`),
+    getPayment: (p) => get(`payments/${id(p)}`),
+    getInvoice: (i) => get(`invoices/${id(i)}`),
+    getDispute: (d) => get(`disputes/${id(d)}`),
+    cancelSubscriptionNow: async (s) => {
+      await call(`subscriptions/${id(s)}/cancel`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cancel_at_cycle_end: 0 }),
+      });
+    },
+  };
+}

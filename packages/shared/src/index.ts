@@ -136,6 +136,7 @@ export {
   toMeters,
 } from './units/units';
 export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
+export { parseDecimalText } from './units/decimal';
 export {
   IsoDateSchema,
   addDays,
@@ -238,7 +239,7 @@ export {
 } from './workouts/autofill';
 export type { BlankExercise } from './workouts/autofill';
 export { setHasAnyValue } from './workouts/set-values';
-export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
+export { isOneImplement, loggedWeightEach, weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -423,7 +424,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { emptyLog, startLogFromWorkout } from './logs/start';
+export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
@@ -1615,6 +1616,7 @@ export {
   startingAmount,
   stepAmount,
 } from './nutrition/food-client';
+export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
