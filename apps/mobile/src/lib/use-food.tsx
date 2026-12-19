@@ -146,6 +146,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       onChange: setOps,
       onSent: (op) => {
         deletePhotoFiles(localFiles(op));
+        // The queue has dropped this copy and the refetch is still to come: put it into history now so "Copy yesterday" is never
+        // offered again in that gap (or for good when the refetch fails).
+        setHistory((h) => historyWithOps(h, [op]));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
         for (const day of loadedDays.current) void refreshDay(day);
         void refreshHistory();

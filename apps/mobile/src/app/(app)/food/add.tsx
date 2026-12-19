@@ -74,15 +74,20 @@ export default function AddMealScreen() {
   // every handler below opens its screen with the new day).
   const [today, setToday] = useState(() => localToday());
   const [initialToday] = useState(today);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    const roll = () => setToday((t) => rolledToday(t));
+    // Every roll re-arms the timer (also when the day did not change: a clock change or a daylight-saving shift).
+    const roll = () => {
+      setToday((t) => rolledToday(t));
+      setTick((n) => n + 1);
+    };
     const sub = AppState.addEventListener('change', (s) => s === 'active' && roll());
     const timer = setTimeout(roll, msUntilMidnight());
     return () => {
       sub.remove();
       clearTimeout(timer);
     };
-  }, [today]);
+  }, [tick]);
   // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
   const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
