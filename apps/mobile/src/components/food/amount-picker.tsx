@@ -1,6 +1,6 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { servingDisplay, stepAmount, type ServingOption } from '@caltracker/shared';
+import { servingDisplay, stepAmountFor, type ServingOption } from '@caltracker/shared';
 import { inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { FoodInput } from './food-input';
 import { FoodChip } from './food-ui';
@@ -26,7 +26,7 @@ export function AmountPicker({
   /** The typed amount as a number; null when it is not usable. */
   quantity: number | null;
 }) {
-  const step = (d: 1 | -1) => onQuantityText(String(stepAmount(quantity ?? 0, d)));
+  const step = (d: 1 | -1) => onQuantityText(String(stepAmountFor(quantity ?? 0, d, serving.label)));
   return (
     <View style={styles.wrap}>
       <Text style={foodText.overline} accessibilityRole="header">
@@ -69,7 +69,7 @@ export function AmountPicker({
       </View>
       {quantity === null ? (
         <Text style={[font(500, 13), foodText.muted]} testID="amount-hint">
-          Enter an amount above 0.
+          Enter an amount above 0 (up to 5,000 g in total).
         </Text>
       ) : (
         <Text style={[font(500, 13), foodText.muted]} testID="amount-grams">{`${Math.round(quantity * serving.grams * 10) / 10} g in total`}</Text>

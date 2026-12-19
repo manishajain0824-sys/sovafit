@@ -122,11 +122,12 @@ describe('micronutrient order', () => {
 });
 
 describe('suggestedMeal', () => {
-  it('breakfast until 10:30, lunch to 15:00, snack, dinner 17:00-22:00, late snack', () => {
+  it('breakfast until 11:00 (one rule everywhere), lunch to 15:00, snack, dinner 17:00-22:00, late snack', () => {
     const at = (h: number, m = 0) => suggestedMealForMinutes(h * 60 + m);
     expect(at(4)).toBe('Breakfast');
-    expect(at(10, 29)).toBe('Breakfast');
-    expect(at(10, 30)).toBe('Lunch');
+    expect(at(10, 30)).toBe('Breakfast');
+    expect(at(10, 59)).toBe('Breakfast');
+    expect(at(11)).toBe('Lunch');
     expect(at(14, 59)).toBe('Lunch');
     expect(at(15)).toBe('Snack');
     expect(at(17)).toBe('Dinner');

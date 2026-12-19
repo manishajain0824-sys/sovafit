@@ -1310,7 +1310,7 @@ export function newlyTicked(before: WorkoutLogDoc, after: WorkoutLogDoc): string
   return after.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.filter((x) => x.completedAt !== null && open.has(x.id)).map((x) => x.id)));
 }
 
-const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM'] as const;
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
 
 /**
  * Undo after "Mark all" (approved LG2 board: ticks at once, Undo for 5 seconds): each set it ticked goes back to open
@@ -1341,6 +1341,9 @@ export function undoMarkAll(
       actualWeightKg: old.actualWeightKg,
       actualDurationS: old.actualDurationS,
       actualDistanceM: old.actualDistanceM,
+      // Cardio incline and level: back to what they were (empty when the set had none), like the other numbers.
+      ...(marked.actualInclinePct !== old.actualInclinePct ? { actualInclinePct: old.actualInclinePct ?? null } : {}),
+      ...(marked.actualLevel !== old.actualLevel ? { actualLevel: old.actualLevel ?? null } : {}),
     });
   }
   return next;

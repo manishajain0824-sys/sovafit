@@ -18,6 +18,22 @@ type Screen = {
 
 const text = (t: string | RegExp) => (page: Page) => page.getByText(t).filter({ visible: true }).first();
 
+// The local Supabase gateway in CI now and then answers one server read with "An invalid response was received from
+// the upstream server" (a 502, its own connection race, not our code). Messages makes the most reads at once (inbox,
+// groups, unread counts, each group's last message, the thread), so it is the screen that hits it (flakes.log 15-19 Dec:
+// desktop and ipad-portrait, "Could not load groups" and "two-step state"). Its error panel then shows instead of the
+// thread: the coach crash panel (a layout read failed) or the messages one (a page read failed). Those panels only:
+// reload once (what Try again does), then the ready check and the picture are as strict as before.
+async function expectReady(page: Page, ready: Locator) {
+  const failed = page.getByRole('heading', { name: /^(This page hit a problem|Couldn't load messages)$/ });
+  await expect(ready.or(failed)).toBeVisible();
+  if (await failed.isVisible()) {
+    test.info().annotations.push({ type: 'reloaded', description: 'server error panel (upstream 502), reloaded once' });
+    await page.reload();
+  }
+  await expect(ready).toBeVisible();
+}
+
 const SCREENS: Screen[] = [
   { name: 'home', path: () => '/home', ready: (p) => p.getByRole('heading', { level: 1, name: /Maya/ }), viewports: ALL_VIEWPORTS },
   { name: 'clients', path: () => '/clients', ready: text('Ana Silva'), viewports: ALL_VIEWPORTS },
@@ -65,7 +81,7 @@ for (const screen of SCREENS) {
       await page.setViewportSize(VIEWPORTS[viewport]);
       await useVisualCoach(page.context(), screen.coach ?? 'main');
       await page.goto(screen.path(visualIds(), viewport));
-      await expect(screen.ready(page, viewport)).toBeVisible();
+      await expectReady(page, screen.ready(page, viewport));
       if (screen.act) await screen.act(page);
       // The logger has no header bell: on iPad the rail's steps in (after a short wait), so the shot waits for it.
       if (screen.name.startsWith('logger') && viewport.startsWith('ipad')) {

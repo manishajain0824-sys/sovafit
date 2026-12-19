@@ -11,7 +11,7 @@ export function presetName(current: string, preset: string): string {
 /** Route params for Log a meal prefilled with `item`. A coach meal goes by id (its numbers come from the saved list). */
 export function prefillParams(item: MealSearchItem): Record<string, string> {
   if (item.source === 'coach' && item.coachMealId) return { coachMealId: item.coachMealId };
-  const out: Record<string, string> = { prefillName: item.name };
+  const out: Record<string, string> = item.unnamed ? { prefillUnnamed: '1' } : { prefillName: item.name };
   for (const k of MACRO_KEYS) if (item.macros[k] !== null) out[`prefill_${k}`] = String(item.macros[k]);
   if (item.coachMealId) out.prefillCoachMealId = item.coachMealId;
   return out;
@@ -29,11 +29,12 @@ export function draftFromParams(params: Params, coachMeals: readonly CoachMeal[]
     return c ? { ...at, name: c.name, macros: c.macros, coachMealId: c.id } : {};
   }
   const name = one(params, 'prefillName');
-  if (!name) return {};
+  const unnamed = one(params, 'prefillUnnamed') === '1';
+  if (!name && !unnamed) return {};
   const macros = { calories: null, protein: null, carbs: null, fat: null } as MealMacros;
   for (const k of MACRO_KEYS) {
     const v = Number(one(params, `prefill_${k}`));
     if (one(params, `prefill_${k}`) !== undefined && Number.isFinite(v)) macros[k] = v;
   }
-  return { ...at, name, macros, coachMealId: one(params, 'prefillCoachMealId') ?? null };
+  return { ...at, name: name ?? '', macros, coachMealId: one(params, 'prefillCoachMealId') ?? null };
 }

@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { saveOnce } from '@/lib/save-once';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
@@ -128,11 +129,16 @@ export default function MealScreen() {
   const guard = useDiscardGuard(dirty);
   const [menuOpen, setMenuOpen] = useState(false);
   // Foods added by search: the database sums them into the meal's numbers, so the four boxes give way to the list.
-  const [itemCount, setItemCount] = useState(0);
-  const hasItems = itemCount > 0;
+  // null = not known yet (an existing meal's foods are still loading, or could not be read): Save waits, so a meal built from
+  // foods never looks like a plain one and silently reverts (audit R4).
+  const [itemCount, setItemCount] = useState<number | null>(before && before.hasItems !== false ? null : 0);
+  const itemsUnknown = itemCount === null;
+  const hasItems = (itemCount ?? 0) > 0;
   // The last food removed: the boxes start again from the meal's zeros, not the numbers it had before the foods.
   const hadItems = useRef(false);
   useEffect(() => {
+    // null = not read yet (or the read failed): never treat it as "the last food was removed".
+    if (itemCount === null) return;
     if (itemCount > 0) hadItems.current = true;
     else if (hadItems.current) {
       hadItems.current = false;
@@ -142,6 +148,13 @@ export default function MealScreen() {
     }
   }, [itemCount]);
 
+  // One save per screen: a second tap before the first returns is ignored (state would still read false until the next render).
+  const saving = useRef(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const SAVE_FAILED = "Couldn't keep this meal on your phone. Free up some space and try again.";
+
+  // Every hook above this line: the returns below must not change how many run (deleting the meal rerenders with
+  // `before` gone, and React throws "Rendered fewer hooks than expected").
   if (!food) return null;
   if (params.id && !before) {
     return (
@@ -198,16 +211,26 @@ export default function MealScreen() {
 
 
   function save() {
-    if (!food) return;
+    if (!food || itemsUnknown) return;
     const all = [...parsed.errors, ...mealProblems({ macros: parsed.macros, hasPhoto: hasPhoto || hasItems, name, note })];
     setProblems(all);
     if (all.length > 0) return;
     const choice: PhotoChoice = picked ? { kind: 'new', local: picked.local, width: picked.width, height: picked.height } : stored ? { kind: 'keep' } : { kind: 'none' };
+    setQueueError(null);
     setBusy(true);
-    completeMeal({ variant: hasPhoto ? 'photo' : 'macros' });
-    void food
-      .save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: parsed.macros, coachMealId }, choice)
-      .finally(() => guard.leave(leave));
+    void saveOnce(
+      saving,
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: parsed.macros, coachMealId }, choice),
+      // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
+      () => {
+        setBusy(false);
+        setQueueError(SAVE_FAILED);
+      },
+    ).then((done) => {
+      if (!done) return;
+      completeMeal({ variant: hasPhoto ? 'photo' : 'macros' });
+      guard.leave(leave);
+    });
   }
 
   function confirmDelete() {
@@ -218,8 +241,15 @@ export default function MealScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
+          // The same once-at-a-time guard as Save, so a double tap cannot delete (or save) twice.
+          if (saving.current) return;
           setBusy(true);
-          void food.remove(before).finally(() => guard.leave(() => router.back()));
+          void saveOnce(saving, () => food.remove(before), () => {
+            setBusy(false);
+            setQueueError("Couldn't delete this meal on your phone. Try again.");
+          }).then((ok) => {
+            if (ok) guard.leave(() => router.back());
+          });
         },
       },
     ]);
@@ -233,10 +263,10 @@ export default function MealScreen() {
         <View style={styles.footer}>
           <Pressable
             onPress={save}
-            disabled={busy}
+            disabled={busy || itemsUnknown}
             accessibilityRole="button"
             accessibilityLabel="Save meal"
-            accessibilityState={{ disabled: busy, busy }}
+            accessibilityState={{ disabled: busy || itemsUnknown, busy }}
             testID="meal-save"
             ph-label="log_meal_save"
             style={({ pressed }) => [styles.save, (pressed || busy) && { opacity: pressedOpacity }]}
@@ -310,6 +340,16 @@ export default function MealScreen() {
       </View>
 
       {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} /> : null}
+      {queueError ? (
+        <ErrorText testID="meal-queue-error" code="meal_item_failed">
+          {queueError}
+        </ErrorText>
+      ) : null}
+      {itemsUnknown ? (
+        <Text style={[font(500, 13), foodText.muted]} testID="meal-items-checking" accessibilityLiveRegion="polite">
+          Checking this meal’s foods… Save is on hold until they load (needs signal).
+        </Text>
+      ) : null}
       {hasItems ? (
         <Text style={[font(500, 13), foodText.muted]} testID="meal-items-total">
           {`Total ${before?.macros.calories ?? 0} kcal, from the foods above`}

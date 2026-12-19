@@ -63,6 +63,8 @@ describe('log meal tabs data', () => {
     expect(mealSlot(item({ name: 'A' }))).toBeNull();
     expect(mealSlot(item({ name: 'B', lastEatenAt: 'not a date' }))).toBeNull();
     expect(mealSlot(item({ name: 'C', lastEatenAt: new Date(2026, 11, 10, 8, 0).toISOString() }))).toBe('Breakfast');
+    expect(mealSlot(item({ name: 'E', lastEatenAt: new Date(2026, 11, 10, 10, 45).toISOString() }))).toBe('Breakfast');
+    expect(mealSlot(item({ name: 'F', lastEatenAt: new Date(2026, 11, 10, 11, 0).toISOString() }))).toBe('Lunch');
     expect(mealSlot(item({ name: 'D', lastEatenAt: new Date(2026, 11, 10, 19, 0).toISOString() }))).toBe('Dinner');
   });
 

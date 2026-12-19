@@ -34,6 +34,15 @@ export function PeopleIcon({ color, size = 20 }: P) {
   );
 }
 
+/** Rest day: a crescent moon. */
+export function MoonIcon({ color, size = 22 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.2 6.2 0 0 0 9.7 9.7z" />
+    </Svg>
+  );
+}
+
 export function ChevronRight({ color, size = 18 }: P) {
   return (
     <Svg {...frame(color, size)}>

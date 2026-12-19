@@ -654,6 +654,11 @@ jobs:
           # billing-trial (trial emails): the same value as that project's Vault secret billing_trial_secret
           # (docs/runbooks/coach-signup.md). Only needed once billing is switched on; unset leaves any earlier value alone.
           BILLING_TRIAL_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_BILLING_TRIAL_SECRET || secrets.PROD_BILLING_TRIAL_SECRET }}
+          # billing-webhook (Razorpay, billing PR 3). Test keys on staging, live keys on production. Each is set only when its
+          # GitHub secret exists, so a value the owner set by hand in Supabase is never blanked.
+          RAZORPAY_KEY_ID: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_ID || inputs.target == 'production' && secrets.PROD_RAZORPAY_KEY_ID || '' }}
+          RAZORPAY_KEY_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_SECRET || inputs.target == 'production' && secrets.PROD_RAZORPAY_KEY_SECRET || '' }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_WEBHOOK_SECRET || inputs.target == 'production' && secrets.PROD_RAZORPAY_WEBHOOK_SECRET || '' }}
           # send-push's FCM credential (Android push): a service-account JSON key, kept as an Environment secret of the
           # same name in `staging` and in `production` (each run sees only its own Environment's). Unset leaves any
           # earlier value alone; send-push skips Android devices while the function has none.
@@ -673,6 +678,13 @@ jobs:
           if [ -n "$BILLING_TRIAL_SECRET" ]; then
             supabase secrets set --project-ref "$REF" "BILLING_TRIAL_SECRET=$BILLING_TRIAL_SECRET"
           fi
+          # The key-mode guard in billing-webhook: only production may use a live Razorpay key.
+          supabase secrets set --project-ref "$REF" "SOVAFIT_ENV=$TARGET"
+          for name in RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET; do
+            if [ -n "${!name}" ]; then
+              supabase secrets set --project-ref "$REF" "$name=${!name}" > /dev/null
+            fi
+          done
           supabase secrets set --project-ref "$REF" \
             "PUBLIC_SITE_URL=$SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
