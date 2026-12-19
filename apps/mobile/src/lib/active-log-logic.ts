@@ -145,9 +145,13 @@ export function offerOpen(offer: SetAsideOffer, nowMs: number): boolean {
   return nowMs - Date.parse(offer.setAsideAt) < REOPEN_WINDOW_MS;
 }
 
-/** Today's card for an open offer, with the hours left (rounded up, at least 1). */
+/**
+ * Today's card for an open offer, with the hours left (rounded up, at least 1, at most the 24 h window even when the
+ * phone's clock is behind the set-aside time).
+ */
 export function setAsideText(offer: SetAsideOffer, nowMs: number): string {
-  const hours = Math.max(1, Math.ceil((Date.parse(offer.setAsideAt) + REOPEN_WINDOW_MS - nowMs) / (60 * 60 * 1000)));
+  const H = 60 * 60 * 1000;
+  const hours = Math.min(REOPEN_WINDOW_MS / H, Math.max(1, Math.ceil((Date.parse(offer.setAsideAt) + REOPEN_WINDOW_MS - nowMs) / H)));
   const left = hours === 1 ? '1 hour' : `${hours} hours`;
   return `We set ${offer.name} aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next ${left} to finish it.`;
 }

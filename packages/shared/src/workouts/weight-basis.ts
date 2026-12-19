@@ -30,6 +30,15 @@ export function weightIsEach(equipment: string | null | undefined, name?: string
 }
 
 /**
+ * Whether a logged exercise's weight reads "8 kg each" (not "/ side") on the coach site: its equipment says a pair
+ * (`equipmentEach`, from weightIsEach), or it is a one-implement move logged per side before B5. That old log was
+ * counted as a pair (setLiftedKg doubles it) and the phone reads it "each", so the coach site says the same.
+ */
+export function loggedWeightEach(equipmentEach: boolean, ex: { exerciseName: string; weightPerSide?: boolean | undefined }): boolean {
+  return equipmentEach || (ex.weightPerSide === true && isOneImplement(ex.exerciseName));
+}
+
+/**
  * The doc with each exercise's Weight per side set from its equipment (true for dumbbells and kettlebells). An
  * exercise whose equipment the reader didn't load (undefined) keeps what it has. Same doc when nothing changes.
  */

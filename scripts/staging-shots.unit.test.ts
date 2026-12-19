@@ -42,6 +42,19 @@ describe('staging-shots.sh refuses before sending anything', () => {
   });
 });
 
+describe('staging-shots.sh keeps the password private', () => {
+  const sh = readFileSync(join(dir, 'staging-shots.sh'), 'utf8');
+  it('never puts the password in a command argument (visible in ps)', () => {
+    expect(sh).not.toMatch(/--arg\w*\s+\w+\s+"?\$STAGING_SHOTS_PASSWORD/);
+    expect(sh).toContain('password: env.STAGING_SHOTS_PASSWORD');
+  });
+  it('sets the file to owner-only whether it made the file or found one', () => {
+    const afterIf = sh.slice(sh.indexOf('\nfi\n', sh.indexOf('FIXTURE=')));
+    expect(afterIf.indexOf('chmod 600 "$FIXTURE"')).toBeGreaterThanOrEqual(0);
+    expect(afterIf.indexOf('chmod 600 "$FIXTURE"')).toBeLessThan(afterIf.indexOf('-ge 8'));
+  });
+});
+
 describe('staging-shots.sql', () => {
   const sql = readFileSync(join(dir, 'staging-shots.sql'), 'utf8');
   it('only names the shot-* accounts, never demo-*, the test client or the smoke coach', () => {

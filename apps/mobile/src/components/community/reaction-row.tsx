@@ -6,6 +6,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ReactionKey } from '@caltracker/shared';
+import { shadow } from '@caltracker/design-tokens';
 
 /**
  * The Slack-style reaction row (MJ, 19 Dec): one chip per emoji in use (emoji and count; mine filled with the accent
@@ -46,7 +47,7 @@ export function ReactionChipRow({
           onLongPress={() => onWho(c.key)}
           style={({ pressed }) => [
             styles.chip,
-            { borderRadius: radius.pill, paddingHorizontal: space[3], backgroundColor: palette.fill },
+            { borderRadius: radius.pill, paddingHorizontal: space[3], backgroundColor: palette.fill, boxShadow: shadow.sm[scheme] },
             c.mine && { backgroundColor: colors.mine, borderColor: colors.mineEdge },
             pressed && { opacity: pressedOpacity },
           ]}
@@ -62,7 +63,7 @@ export function ReactionChipRow({
           accessibilityRole="button"
           accessibilityLabel={`${comment.accessibilityLabel}. Opens the post.`}
           onPress={onOpenComments}
-          style={({ pressed }) => [styles.chip, styles.comment, { borderRadius: radius.pill, paddingHorizontal: space[3], backgroundColor: palette.fill }, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.chip, styles.comment, { borderRadius: radius.pill, paddingHorizontal: space[3], backgroundColor: palette.fill, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
         >
           <Text style={text('sectionHeading')}>{comment.text}</Text>
         </Pressable>
@@ -73,7 +74,8 @@ export function ReactionChipRow({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  // A transparent 1.5 outline on every chip, so "mine" changes colour without moving anything.
+  // A transparent 1.5 outline on every chip, so "mine" changes colour without moving anything. The soft shadow.sm
+  // (ui-rules 8: every chip) is added where the chip is drawn, as it follows Light or Dark.
   chip: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1.5, borderColor: 'transparent' },
   emoji: { fontSize: 16 },
   count: { fontVariant: ['tabular-nums'], fontFamily: fontFamilyFor('sans', 700) },
