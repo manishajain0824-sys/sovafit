@@ -14,3 +14,10 @@ export async function coachAccountOf(userId: string): Promise<CoachAccount | nul
   const profile = await supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle();
   return { name: profile.data?.full_name ?? null };
 }
+
+/** True for a coach (owner or staff), false for a client, null when it can't be checked (callers then refuse). */
+export async function isCoachUser(userId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('workspace_members').select('role').eq('user_id', userId);
+  if (error || !data) return null;
+  return noCoachScreen(data.map((r) => r.role)) === 'coach-account';
+}

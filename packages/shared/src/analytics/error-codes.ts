@@ -414,6 +414,8 @@ export const ERROR_CODES = {
   reset_email_invalid: 'Enter the email you sign in with.',
   reset_rate_limited: 'Too many tries. Wait a minute, then try again.',
   reset_send_failed: "Couldn't send the link. Please try again.",
+  reset_link_expired: 'This link has expired or was already used. Ask for a new one with "Forgot password?".',
+  reset_coach_account: 'This is a coach account. Coaches reset their password on the website.',
   program_day_gone: "Couldn't find that day. It may have been removed.",
   request_invalid: 'Something went wrong. Reload the page and try again.',
   measure_add_failed: "Couldn't add the measure. Please try again.",

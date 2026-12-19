@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_BUNDLE_ID,
+  CLIENT_RESET_PATH,
+  clientResetRedirect,
   LEGACY_APP_BUNDLE_ID,
   appleAppId,
   APP_LINK_HOST,
@@ -8,6 +10,7 @@ import {
   LEGACY_SITE_HOST,
   SITE_HOST,
   UNIVERSAL_LINK_HOSTS,
+  UNIVERSAL_LINK_PATHS,
   appleAppSiteAssociation,
   inviteAppLinks,
   isAppleTeamId,
@@ -52,7 +55,10 @@ describe('universal links', () => {
         details: [
           {
             appIDs: ['ABCDE12345.app.sovafit.client'],
-            components: [{ '/': '/invite/*', comment: 'Invite links open the app (the token never goes through a custom URL scheme).' }],
+            components: [
+              { '/': '/invite/*', comment: 'Invite and client password-reset links open the app (the token never goes through a custom URL scheme).' },
+              { '/': '/app/reset', comment: 'Invite and client password-reset links open the app (the token never goes through a custom URL scheme).' },
+            ],
           },
         ],
       },
@@ -65,5 +71,12 @@ describe('universal links', () => {
       'OLDTEAM123.app.caltracker.client',
       '2FLKGUL793.app.sovafit.client',
     ]);
+  });
+});
+
+describe('client password reset link', () => {
+  it('is a universal link on the apex, and the app claims that path', () => {
+    expect(clientResetRedirect()).toBe('https://sovafit.app/app/reset');
+    expect(UNIVERSAL_LINK_PATHS).toContain(CLIENT_RESET_PATH);
   });
 });

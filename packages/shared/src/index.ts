@@ -16,6 +16,8 @@ export {
   LEGACY_APP_BUNDLE_ID,
   appleAppId,
   APP_LINK_HOST,
+  CLIENT_RESET_PATH,
+  clientResetRedirect,
   COACH_HOST,
   APP_SCHEME,
   LEGACY_SITE_HOST,

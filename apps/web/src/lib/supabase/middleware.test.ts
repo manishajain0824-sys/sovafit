@@ -65,6 +65,8 @@ describe('updateSession', () => {
     getClaims.mockResolvedValue({ data: null, error: null });
     const res = await updateSession(req('/invite/abc'));
     expect(res.headers.get('location')).toBeNull();
+    // A client's reset email lands here without a session (app/app/reset).
+    expect((await updateSession(req('/app/reset?token_hash=x'))).headers.get('location')).toBeNull();
   });
 
   it('passes refreshed session cookies on to the page', async () => {
@@ -106,7 +108,7 @@ describe('updateSession', () => {
   });
   it('lets a password-only session open the sign-in, security, set-password and not-a-coach pages', async () => {
     getClaims.mockResolvedValue({ data: { claims: passwordOnly }, error: null });
-    for (const path of ['/security', '/security/verify', '/security/setup', '/set-password', '/not-a-coach', '/sign-in', '/invite/abc']) {
+    for (const path of ['/security', '/security/verify', '/security/setup', '/set-password', '/not-a-coach', '/sign-in', '/invite/abc', '/app/reset']) {
       const res = await updateSession(req(path));
       expect(res.headers.get('location'), path).toBeNull();
     }

@@ -93,6 +93,8 @@ function RootStack() {
       <Stack.Screen name="account-deleted" options={{ gestureEnabled: false }} />
       {/* Reachable signed in or out: it handles both (see the screen). */}
       <Stack.Screen name="invite/[token]" />
+      {/* A client's password-reset email link (https://sovafit.app/app/reset?token_hash=...), signed in or out. */}
+      <Stack.Screen name="app/reset" />
     </Stack>
   );
 }
