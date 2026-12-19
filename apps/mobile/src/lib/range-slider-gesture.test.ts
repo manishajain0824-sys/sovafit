@@ -53,4 +53,31 @@ describe('thumb gesture', () => {
     const [lo3] = onChange.mock.calls.at(-1) as [number, number];
     expect(lo3).toBeGreaterThan(0);
   });
+
+  it('lets either direction pull the thumbs apart when they sit on the same spot', () => {
+    for (const grabbed of ['min', 'max'] as const) {
+      const left = setup(500, 500);
+      const gl = left.gesture(grabbed);
+      gl.onPanResponderGrant();
+      gl.onPanResponderMove({}, { dx: -60 });
+      const [lo, hi] = left.onChange.mock.calls.at(-1) as [number, number];
+      expect(lo).toBeLessThan(500);
+      expect(hi).toBe(500);
+
+      const right = setup(500, 500);
+      const gr = right.gesture(grabbed);
+      gr.onPanResponderGrant();
+      gr.onPanResponderMove({}, { dx: 60 });
+      const [lo2, hi2] = right.onChange.mock.calls.at(-1) as [number, number];
+      expect(lo2).toBe(500);
+      expect(hi2).toBeGreaterThan(500);
+    }
+  });
+  it('does not move anything on a tiny wobble while stacked', () => {
+    const { gesture, onChange } = setup(500, 500);
+    const g = gesture('max');
+    g.onPanResponderGrant();
+    g.onPanResponderMove({}, { dx: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
