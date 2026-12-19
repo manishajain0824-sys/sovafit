@@ -20,8 +20,10 @@ import {
   effortLine,
   unfinishedLines,
   changesHeading,
+  bannerNote,
   foregroundCheck,
   formatTimeOfDay,
+  stuckNote,
   parseActualInput,
   ambiguousComma,
   startOrResume,
@@ -153,12 +155,43 @@ describe('foregroundCheck', () => {
     expect(foregroundCheck({ ...log(), status: 'completed', finishedAt: lastTick }, Date.parse(lastTick) + 10 * AUTO_FINISH_IDLE_MS)).toBeNull();
   });
 
-  it('discards an idle log with no ticked set, with no note', () => {
+  it('discards an idle log with nothing typed or ticked, with no note', () => {
     const empty = sampleLog({ lastActivityAt: lastTick });
-    empty.blocks[0].exercises[0].sets[0].completedAt = null;
+    Object.assign(empty.blocks[0].exercises[0].sets[0], { completedAt: null, actualReps: null, actualWeightKg: null });
     const result = foregroundCheck(empty, Date.parse(lastTick) + AUTO_FINISH_IDLE_MS);
     expect(result!.log.status).toBe('discarded');
     expect(result!.banner).toBeNull();
+    expect(bannerNote('x', result!.log, Date.parse(lastTick) + AUTO_FINISH_IDLE_MS).reopenId).toBeNull();
+  });
+
+  // Audit R1 (19 Dec 2026): numbers typed but nothing ticked are set aside, never silently lost.
+  it('sets aside an idle log with typed, unticked sets, says so, and offers Reopen for 24 h', () => {
+    const typed = sampleLog({ name: 'Upper A', lastActivityAt: lastTick });
+    typed.blocks[0].exercises[0].sets[0].completedAt = null; // 8 × 60 kg typed, not ticked
+    const now = Date.parse(lastTick) + AUTO_FINISH_IDLE_MS;
+    const result = foregroundCheck(typed, now);
+    expect(result!.log.status).toBe('discarded');
+    expect(result!.log.blocks[0].exercises[0].sets[0].actualReps).toBe(8);
+    expect(result!.banner).toBe(
+      'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it within 24 hours to finish it.',
+    );
+    expect(bannerNote(result!.banner!, result!.log, now)).toEqual({ text: result!.banner, reopenId: typed.id });
+    expect(bannerNote(result!.banner!, result!.log, now + 24 * 60 * 60 * 1000).reopenId).toBeNull();
+  });
+
+  it('bannerNote never offers Reopen for a finished workout or a note with no log', () => {
+    const finished = foregroundCheck(log(), Date.parse(lastTick) + AUTO_FINISH_IDLE_MS)!;
+    expect(bannerNote(finished.banner!, finished.log).reopenId).toBeNull();
+    expect(bannerNote('Something').reopenId).toBeNull();
+  });
+});
+
+describe('stuckNote', () => {
+  it('says the log is kept and still tried, and names the other device for busy', () => {
+    expect(stuckNote('Upper A', 'refused')).toBe(
+      'Upper A hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.',
+    );
+    expect(stuckNote('Upper A', 'busy')).toContain('another workout is open on another device');
   });
 });
 

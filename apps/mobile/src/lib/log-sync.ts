@@ -21,9 +21,15 @@
 //     leaves the phone (a copy is kept), onGone tells the client, and it is never retried.
 //   * an error 42501 "Exercise … is not available in this workspace." (isExerciseUnavailable): the log names an
 //     exercise that was deleted or is not this workspace's. Final in the same way, but onUnavailable tells the client.
+//   * any other error that is not the connection (a check the server refuses, 23505 while another workout is in
+//     progress on another device, a server fault): the log stays on the phone and is retried with the backoff, but it
+//     never holds up the others. After STUCK_AFTER such failures in a row onStuck tells the client, once per log.
 // Finished logs waiting in the store's pending list (park(), so a new workout could start offline) are sent
-// first, oldest first, with the same rules; the active log follows.
+// first, oldest first, with the same rules; the active log follows. A pending log the server refuses is skipped
+// for the rest of the run (never removed), so the logs behind it and the active log still upload (audit R2,
+// 19 Dec 2026: one refused log used to block every later one, forever).
 import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
+import { isPausedRefusal } from './access';
 import type { LogStore, StoredLog } from './log-store';
 
 export const SYNC_DEBOUNCE_MS = 1000;
@@ -33,6 +39,25 @@ export const RETRY_BACKOFF_MS = [5000, 15000, 60000, 300000] as const;
 const MAX_ROUNDS = 5;
 /** Consecutive network failures after which the status reads "offline" rather than "pending". */
 const OFFLINE_AFTER_FAILURES = 2;
+/** Refusals in a row (not the connection) after which the client is told a log is stuck: about 80 s of backoff. */
+export const STUCK_AFTER = 3;
+
+/**
+ * Why a log is stuck: `busy` when the server refuses it because another workout is in progress (23505: one
+ * in-progress workout per client, e.g. started on a second phone), else `refused`.
+ */
+export type StuckReason = 'busy' | 'refused';
+
+/** The Postgres code of a refusal the server raised (log-api keeps it on the error), or null. */
+function errorCode(e: unknown): string | null {
+  const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : null;
+}
+
+/** Pure. */
+export function stuckReason(e: unknown): StuckReason {
+  return errorCode(e) === '23505' ? 'busy' : 'refused';
+}
 
 /**
  * `loggedByOther`: someone else logs this workout now (the coach took it over from the website). The phone must
@@ -80,6 +105,11 @@ export type LogSyncDeps = {
    * stops editing and cancels the "Still training?" reminder.
    */
   onHeldByOther?: (doc: WorkoutLogDoc) => void;
+  /**
+   * A log has been refused STUCK_AFTER times in a row for a reason other than the connection. It stays on the
+   * phone and is still retried; the screen tells the client once (per log, per sync instance).
+   */
+  onStuck?: (doc: WorkoutLogDoc, reason: StuckReason) => void;
   /**
    * Edits the phone's in-progress copy before the auto-finish check (the lock-screen card's queued ✓s, which are
    * activity too): a workout logged only from the lock screen is never finished, nor its sets dropped, by a sync.
@@ -172,6 +202,22 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
 
   let current: SyncStatus = 'synced';
   let stopped = false;
+  /** Refusals in a row per log id (not the connection); cleared when that log saves. */
+  const refusals = new Map<string, number>();
+  const toldStuck = new Set<string>();
+  function refused(doc: WorkoutLogDoc, e: unknown) {
+    const n = (refusals.get(doc.id) ?? 0) + 1;
+    refusals.set(doc.id, n);
+    // A paused account refuses every log alike, and the paused screen already says why.
+    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e)) {
+      toldStuck.add(doc.id);
+      notify('onStuck', deps.onStuck, doc, stuckReason(e));
+    }
+  }
+  function saved(id: string) {
+    refusals.delete(id);
+    toldStuck.delete(id);
+  }
   function setStatus(next: SyncStatus) {
     if (next === current) return;
     current = next;
@@ -267,13 +313,33 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
 
   /**
    * Sends the finished logs waiting in the pending list, oldest first. 'retry' when one could not be settled
-   * now (its server copy can't be read), so the active log waits too and the whole flush backs off.
+   * now (its server copy can't be read), so the active log waits too and the whole flush backs off. A log the
+   * server refuses with an error (not the connection) is reported, kept, added to `skip` and passed over, so it
+   * never blocks the logs behind it: 'stuck' then means "carry on, but retry later". A connection error still
+   * throws: nothing else would get through either.
    */
-  async function flushPending(): Promise<'done' | 'retry'> {
+  async function flushPending(skip: Set<string>): Promise<'done' | 'retry' | 'stuck'> {
+    let stuck = false;
     for (const p of await store.loadPending()) {
       if (stopped) return 'done';
-      const result = await send(p.log);
+      if (skip.has(p.log.id)) {
+        stuck = true;
+        continue;
+      }
+      let result: SaveLogResult | Final;
+      try {
+        result = await send(p.log);
+      } catch (e) {
+        if (stopped || isNetworkError(e)) throw e;
+        networkFailures = 0; // the server answered
+        report(e);
+        refused(p.log, e);
+        skip.add(p.log.id);
+        stuck = true;
+        continue;
+      }
       networkFailures = 0;
+      saved(p.log.id);
       if (result === 'gone' || result === 'unavailable') {
         await store.keepRejected(p.log);
         await store.removePending(p.log.id);
@@ -292,7 +358,15 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       if (lost.length > 0) await reject(p.log, lost);
       await store.removePending(p.log.id);
     }
-    return 'done';
+    return stuck ? 'stuck' : 'done';
+  }
+
+  function report(e: unknown) {
+    try {
+      deps.onError?.(e);
+    } catch {
+      // reporting never affects the upload
+    }
   }
 
   async function run(): Promise<SyncResult> {
@@ -306,10 +380,15 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       return { status: current, adopted };
     };
 
+    // Pending logs refused in this run: tried once per run, then passed over until the next retry.
+    const skip = new Set<string>();
+    let lastSent: WorkoutLogDoc | null = null;
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
         if (stopped) return { status: current, adopted };
-        if ((await flushPending()) === 'retry') {
+        lastSent = null;
+        const pending = await flushPending(skip);
+        if (pending === 'retry') {
           scheduleRetry();
           return finish('pending');
         }
@@ -319,14 +398,21 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         const recheck = recheckNext && stored !== null && stored.log.status === 'in_progress';
         recheckNext = false;
         if (stored === null || (isSynced(stored) && !recheck)) {
-          failures = 0;
           networkFailures = 0;
+          if (pending === 'stuck') {
+            // Everything else is up; a refused pending log is still on the phone and is tried again later.
+            scheduleRetry();
+            return finish('pending');
+          }
+          failures = 0;
           return finish('synced');
         }
 
         const sent = stored.log;
+        lastSent = sent;
         const result = await send(sent);
         networkFailures = 0; // the server answered, so the phone is online
+        saved(sent.id);
 
         if (result === 'gone' || result === 'unavailable') {
           // Removed by the coach, or an exercise is gone: final. The phone's latest copy is kept, then the log
@@ -389,11 +475,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       console.warn(`[log-sync] save failed: ${e instanceof Error ? e.message : String(e)}`);
       if (isNetworkError(e)) networkFailures += 1;
       else {
-        try {
-          deps.onError?.(e);
-        } catch {
-          // reporting never affects the upload
-        }
+        report(e);
+        if (lastSent && !stopped) refused(lastSent, e);
       }
       scheduleRetry();
       return finish(networkFailures >= OFFLINE_AFTER_FAILURES ? 'offline' : 'pending');

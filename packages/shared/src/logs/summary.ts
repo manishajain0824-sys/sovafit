@@ -65,7 +65,7 @@ export function autoFinishTime(log: WorkoutLogDoc): string {
 
 /**
  * Finishes a forgotten workout (shouldAutoFinish) the way the server's hourly job does: completed at its last
- * ticked set, or discarded when nothing was ticked. Both are marked autoFinished, like the job's result, so the
+ * ticked set, or discarded when nothing was ticked (kept, and reopenable for 24 h when numbers were typed: canReopen). Both are marked autoFinished, like the job's result, so the
  * server keeps accepting the phone's data for them.
  */
 export function autoFinish(log: WorkoutLogDoc): WorkoutLogDoc {
@@ -81,12 +81,28 @@ export function autoFinish(log: WorkoutLogDoc): WorkoutLogDoc {
   };
 }
 
+/** Numbers typed into any set being done (ticked or not), or a note: what the client would lose if it were thrown away. */
+export function hasTypedData(log: WorkoutLogDoc): boolean {
+  if ((log.notes ?? '').trim() !== '') return true;
+  return allSets(log).some(
+    ({ set }) => set.actualReps !== null || set.actualWeightKg !== null || set.actualDurationS !== null || set.actualDistanceM !== null,
+  );
+}
+
+/**
+ * Reopen ("Add missed sets") within 24 h: a workout finished automatically, or (audit R1, 19 Dec 2026) one the idle
+ * rule set aside as discarded because nothing was ticked although numbers or a note were typed. The discard keeps
+ * every row on the phone and the server; this keeps it reachable, counted from the discard (last activity + 3 h).
+ */
 export function canReopen(log: WorkoutLogDoc, nowMs: number): boolean {
+  if (!log.autoFinished) return false;
+  if (log.status === 'completed') {
+    return log.finishedAt !== null && nowMs - Date.parse(log.finishedAt) < REOPEN_WINDOW_MS;
+  }
   return (
-    log.status === 'completed' &&
-    log.autoFinished &&
-    log.finishedAt !== null &&
-    nowMs - Date.parse(log.finishedAt) < REOPEN_WINDOW_MS
+    log.status === 'discarded' &&
+    hasTypedData(log) &&
+    nowMs - (Date.parse(log.lastActivityAt) + AUTO_FINISH_IDLE_MS) < REOPEN_WINDOW_MS
   );
 }
 

@@ -3,6 +3,8 @@
 import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
   autoFinish,
+  canReopen,
+  hasTypedData,
   completedSetCount,
   emptyLog,
   formatLogDuration,
@@ -105,11 +107,27 @@ export function foregroundCheck(log: WorkoutLogDoc, nowMs: number): { log: Worko
   return { log: next, banner: autoFinishNote(next) };
 }
 
-/** "We finished Upper A for you at 10:40 AM." for a log finished automatically; null for anything else. */
+/**
+ * "We finished Upper A for you at 10:40 AM." for a log finished automatically; for one set aside after 3 h with
+ * numbers typed but nothing ticked (audit R1), a note that it can be reopened; null for anything else.
+ */
 function autoFinishNote(log: WorkoutLogDoc): string | null {
-  return log.status === 'completed' && log.autoFinished && log.finishedAt !== null
-    ? `We finished ${log.name} for you at ${formatTimeOfDay(log.finishedAt)}.`
-    : null;
+  if (log.status === 'completed' && log.autoFinished && log.finishedAt !== null) {
+    return `We finished ${log.name} for you at ${formatTimeOfDay(log.finishedAt)}.`;
+  }
+  if (log.status === 'discarded' && log.autoFinished && hasTypedData(log)) {
+    return `We set ${log.name} aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it within 24 hours to finish it.`;
+  }
+  return null;
+}
+
+/** The one-time note on Today and Home, and the log its "Reopen" button reopens (null: no button). */
+export type BannerNote = { text: string; reopenId: string | null };
+
+/** Pure. Offers "Reopen" only for a workout set aside with typed numbers (canReopen on a discard). */
+export function bannerNote(text: string, log?: WorkoutLogDoc | null, nowMs = Date.now()): BannerNote {
+  const reopenId = log && log.status === 'discarded' && canReopen(log, nowMs) ? log.id : null;
+  return { text, reopenId };
 }
 
 /** The one-time note after the coach removed the client and a workout could not be saved. */
@@ -120,6 +138,16 @@ export function goneNote(coach: string | null): string {
 /** The one-time note after a workout could not be saved because one of its exercises was deleted. */
 export function unavailableNote(name: string): string {
   return `${name} couldn’t be saved because one of its exercises is no longer available. Ask your coach to check it.`;
+}
+
+/**
+ * The one-time note when the server keeps refusing a workout (log-sync onStuck). It stays on this phone and is
+ * still retried; the others save meanwhile. `busy`: another workout is in progress on another device.
+ */
+export function stuckNote(name: string, reason: 'busy' | 'refused'): string {
+  return reason === 'busy'
+    ? `${name} is saved on this phone only for now: another workout is open on another device. Finish that one and this one will save.`
+    : `${name} hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.`;
 }
 
 /** The one-time note after the server's copy of a workout replaced sets ticked on the phone. */

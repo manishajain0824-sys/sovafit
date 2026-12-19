@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorkoutLogDoc } from '@caltracker/shared';
 import { reportError } from './error-reporting';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { applyEdit, applyLiveEdit, createLogStore, logStoreKey, parkAction } from './log-store';
@@ -132,6 +133,18 @@ describe('applyEdit', () => {
   });
 });
 
+/** The log with every set's numbers cleared and nothing ticked. */
+function untyped(log: WorkoutLogDoc): WorkoutLogDoc {
+  const clear = { actualReps: null, actualWeightKg: null, actualDurationS: null, actualDistanceM: null, completedAt: null };
+  return {
+    ...log,
+    blocks: log.blocks.map((b) => ({
+      ...b,
+      exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, ...clear })) })),
+    })),
+  };
+}
+
 describe('parkAction', () => {
   it('keeps nothing, a log in progress, or a finished log already uploaded', () => {
     expect(parkAction(null)).toBe('keep');
@@ -142,7 +155,13 @@ describe('parkAction', () => {
   it('parks a finished or discarded log waiting to upload, and drops a discard the server never saw', () => {
     expect(parkAction({ log: sampleLog({ status: 'completed', revision: 4 }), lastSyncedRevision: 0 })).toBe('park');
     expect(parkAction({ log: sampleLog({ status: 'discarded', revision: 4 }), lastSyncedRevision: 2 })).toBe('park');
-    expect(parkAction({ log: sampleLog({ status: 'discarded', revision: 2 }), lastSyncedRevision: 0 })).toBe('drop');
+    expect(parkAction({ log: untyped(sampleLog({ status: 'discarded', revision: 2 })), lastSyncedRevision: 0 })).toBe('drop');
+  });
+
+  it('audit R1: never drops a discard with numbers typed, even one the server never saw', () => {
+    expect(parkAction({ log: sampleLog({ status: 'discarded', revision: 2 }), lastSyncedRevision: 0 })).toBe('park');
+    const noted = { ...untyped(sampleLog({ status: 'discarded', revision: 2 })), notes: 'felt heavy' };
+    expect(parkAction({ log: noted, lastSyncedRevision: 0 })).toBe('park');
   });
 });
 
@@ -183,7 +202,7 @@ describe('park and the pending list', () => {
 
   it('drops a discarded log the server never saw, and leaves a log in progress where it is', async () => {
     const store = createLogStore(memoryStorage(), 'user-1');
-    await store.save({ log: sampleLog({ status: 'discarded', revision: 2 }), lastSyncedRevision: 0 });
+    await store.save({ log: untyped(sampleLog({ status: 'discarded', revision: 2 })), lastSyncedRevision: 0 });
     expect(await store.park()).toBeNull();
     expect(await store.loadPending()).toEqual([]);
     const live = { log: sampleLog({ revision: 2 }), lastSyncedRevision: 0 };

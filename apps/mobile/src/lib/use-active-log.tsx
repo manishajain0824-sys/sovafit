@@ -38,6 +38,9 @@ import {
   finishedFrom,
   foregroundCheck,
   goneNote,
+  bannerNote,
+  stuckNote,
+  type BannerNote,
   unavailableNote,
   keepEnded,
   keepFinished,
@@ -118,6 +121,8 @@ export type ActiveLog = {
    * wasn't saved, or the server's copy replaced sets ticked on the phone.
    */
   banner: string | null;
+  /** The log the note offers to reopen ("Reopen"), or null: a forgotten workout set aside with numbers typed. */
+  bannerReopenId: string | null;
   dismissBanner: () => void;
   /** The planned workout last finished here, until Today's list from the server includes it. */
   finished: FinishedNote | null;
@@ -246,7 +251,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<WorkoutLogDoc[]>([]);
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
-  const [banner, setBanner] = useState<string | null>(null);
+  // The one-time note, and the log it offers to reopen (a workout set aside with numbers typed, audit R1).
+  const [note, setBanner] = useState<BannerNote | null>(null);
+  const banner = note?.text ?? null;
+  const bannerReopenId = note?.reopenId ?? null;
   const [finished, setFinished] = useState<FinishedNote | null>(null);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
   // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
@@ -300,7 +308,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       });
       // Saved with the log now: off the queue at once, so a set un-ticked in the app later is never ticked again.
       if (s) lockCardNative.clearTicks(applied);
-      if (note.banner) setBanner(note.banner);
+      if (note.banner) setBanner(bannerNote(note.banner, s?.log));
       if (note.changed && s) ended(s.log);
       return s;
     },
@@ -333,7 +341,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const gone = endedBehindScreen(shown.current, next);
       if (gone) workoutTask.ended(gone, 'other');
       const change = logChange(shown.current, next);
-      if (change.banner) setBanner(change.banner);
+      if (change.banner) setBanner(bannerNote(change.banner, change.ended));
       if (change.ended) ended(change.ended);
       else if (change.clearTimers) clearNotifications();
     };
@@ -362,17 +370,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         if (s === 'synced') void reload();
       },
       onRejected: (local) => {
-        if (mine()) setBanner(rejectedNote(local.name));
+        if (mine()) setBanner(bannerNote(rejectedNote(local.name)));
       },
       onGone: () => {
         if (!mine()) return;
-        setBanner(goneNote(coachName.current));
+        setBanner(bannerNote(goneNote(coachName.current)));
         void reload();
       },
       onUnavailable: (local) => {
         if (!mine()) return;
-        setBanner(unavailableNote(local.name));
+        setBanner(bannerNote(unavailableNote(local.name)));
         void reload();
+      },
+      // Audit R2: a log the server keeps refusing stays on the phone and is still retried; say so once.
+      onStuck: (doc, reason) => {
+        if (!mine()) return;
+        setBanner(bannerNote(stuckNote(doc.name, reason)));
       },
       onAutoFinish: (doc) => {
         if (!mine()) return;
@@ -484,7 +497,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
             stored = { log: checked ? checked.log : remote, lastSyncedRevision: remote.revision };
             await me.store.save(stored);
             if (checked) {
-              if (checked.banner) setBanner(checked.banner);
+              if (checked.banner) setBanner(bannerNote(checked.banner, checked.log));
               ended(checked.log);
               me.sync.push();
             }
@@ -792,6 +805,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       ready,
       syncStatus,
       banner,
+      bannerReopenId,
       dismissBanner,
       finished,
       forgetFinished,
@@ -821,6 +835,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       ready,
       syncStatus,
       banner,
+      bannerReopenId,
       dismissBanner,
       finished,
       forgetFinished,

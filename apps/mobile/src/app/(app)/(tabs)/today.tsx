@@ -43,7 +43,7 @@ import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
-import { useActiveLog } from '@/lib/use-active-log';
+import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
@@ -73,8 +73,21 @@ export default function Today() {
     if (takeReopenSettings()) router.push(TODAY_TOP.profile);
   }, [router]);
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
-    useActiveLog();
+  const {
+    log: active,
+    pending,
+    banner,
+    bannerReopenId,
+    dismissBanner,
+    reopen,
+    start,
+    finished,
+    finishedLog,
+    forgetFinished,
+    syncStatus,
+    heldByOther,
+    refreshFromServer,
+  } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -101,6 +114,7 @@ export default function Today() {
   const [plans, setPlans] = useState<Plans>({});
   const [error, setError] = useState<ShownError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
   const startingRef = useRef(false);
@@ -445,6 +459,20 @@ export default function Today() {
     [data, statuses, coachLog, extras],
   );
 
+  // Audit R1: a workout set aside after 3 h with numbers typed but nothing ticked opens again from the note.
+  const reopenSetAside = async (id: string) => {
+    setReopening(true);
+    try {
+      const open = await reopen(id);
+      dismissBanner();
+      router.push({ pathname: '/log/[id]', params: { id: open.id } });
+    } catch (e) {
+      Alert.alert(e instanceof Error && e.message ? e.message : REOPEN_OFFLINE);
+    } finally {
+      setReopening(false);
+    }
+  };
+
   const openLog = useCallback(
     (id: string) => {
       if (navigating.current) return;
@@ -581,6 +609,15 @@ export default function Today() {
               </Text>
               <CloseButton testID="auto-finish-ok" accessibilityLabel="Dismiss" onPress={dismissBanner} />
             </View>
+            {bannerReopenId ? (
+              <Button
+                variant="secondary"
+                title="Reopen"
+                testID="auto-finish-reopen"
+                busy={reopening}
+                onPress={() => void reopenSetAside(bannerReopenId)}
+              />
+            ) : null}
           </Card>
         ) : null}
 

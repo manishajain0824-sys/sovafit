@@ -8,7 +8,7 @@
 //   * .rejected: the phone's copy of the latest log the server refused for good (a coach correction, a finish
 //     on another device, the client removed), kept so support can recover its sets. Latest only.
 //   * .corrupt: a stored value this version of the app could not read, kept instead of deleted.
-import { parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
+import { hasTypedData, parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
 
 export type KeyValueStorage = {
   getItem(key: string): Promise<string | null>;
@@ -30,7 +30,7 @@ export type LogStore = {
   removePending(logId: string): Promise<void>;
   /**
    * Frees the active slot for a new workout: a finished log still waiting to upload moves to the pending list,
-   * and a discarded one the server has never seen is dropped (there is nothing to send). Anything else stays.
+   * and a discarded one the server has never seen is dropped when nothing was typed (there is nothing to send). Anything else stays.
    * Returns what the active slot holds afterwards.
    */
   park(): Promise<StoredLog | null>;
@@ -41,7 +41,8 @@ export type LogStore = {
 /** What park() does with the active log. Pure. */
 export function parkAction(s: StoredLog | null): 'keep' | 'drop' | 'park' {
   if (s === null || s.log.status === 'in_progress' || s.log.revision <= s.lastSyncedRevision) return 'keep';
-  return s.log.status === 'discarded' && s.lastSyncedRevision === 0 ? 'drop' : 'park';
+  // A discard the server never saw is dropped only when nothing was typed (audit R1): typed numbers always upload.
+  return s.log.status === 'discarded' && s.lastSyncedRevision === 0 && !hasTypedData(s.log) ? 'drop' : 'park';
 }
 
 function parseStored(value: unknown): StoredLog | null {
