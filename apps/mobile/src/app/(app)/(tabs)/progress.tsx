@@ -20,7 +20,7 @@ import { useLargeText } from '@/lib/use-large-text';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
-import { PROGRESS_GRID_STYLE, PROGRESS_TILE_CARD_STYLE, PROGRESS_TILE_STYLE } from '@/lib/progress-tile-layout';
+import { PROGRESS_GRID_STYLE, PROGRESS_TILE_STYLE, progressTileCardStyle } from '@/lib/progress-tile-layout';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
@@ -177,7 +177,7 @@ export default function ProgressScreen() {
               accessibilityHint={`Opens ${r.title}`}
               style={({ pressed }) => [styles.tile, large && styles.tileFull, pressed && { opacity: pressedOpacity }]}
             >
-              <Card variant="tile" style={[styles.tileCard, { gap: 2 }]}>
+              <Card variant="tile" style={[progressTileCardStyle(r.key), { gap: 2 }]}>
                 <View style={styles.tileHead}>
                   {Icon ? <Icon color={colors.primary} size={18} /> : null}
                   <Text style={[ladderText('cardTitleSmall', scheme), styles.rowTitle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -248,7 +248,6 @@ const styles = StyleSheet.create({
   // The six sections: separate small cards, two per row (rule 20: all treated alike).
   grid: PROGRESS_GRID_STYLE,
   tile: PROGRESS_TILE_STYLE,
-  tileCard: PROGRESS_TILE_CARD_STYLE,
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowTitle: { flex: 1 },
   rowValue: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
