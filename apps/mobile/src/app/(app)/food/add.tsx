@@ -288,6 +288,8 @@ export default function AddMealScreen() {
       await addFoodToDayWithRetry({ workspaceId: ws, mealRefs: (d) => fetchMealRefs(me2, ws, d), add: addFoodToMeal }, target.meal, target.day, withKeys, {
         isTransient: (e) => e instanceof FoodCallError && e.offline,
       });
+      // Done: a later add of the same row (e.g. after picking this meal again) is a new add with new keys.
+      list.forEach((_, n) => delete addKeys.current[`${targetAt}|${key}|${n}`]);
       setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
       void food.loadDay(target.day);
     } catch (e) {
