@@ -106,7 +106,7 @@ export default function FoodDetailScreen() {
     setQuantityText(amountText(1));
   }, [packet, item]);
   // Saved first: only once the account has the serving does the chip appear (otherwise the next Add would be refused).
-  async function usePacket(grams: number) {
+  async function savePacket(grams: number) {
     if (!item) return;
     const p = packetServing(grams);
     if (!p) return;
@@ -305,7 +305,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           </FoodHero>
-          {noOwnServing && !packet ? <PacketServingField onSave={(g) => void usePacket(g)} /> : null}
+          {noOwnServing && !packet ? <PacketServingField onSave={(g) => void savePacket(g)} /> : null}
           <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
           {shown ? (
             <View style={styles.micros} testID="food-micros">
