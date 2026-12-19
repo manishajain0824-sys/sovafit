@@ -75,6 +75,12 @@ export interface RzpPayment {
   vpa?: string | null;
   card?: { network?: string; last4?: string; international?: boolean } | null;
 }
+export interface RzpPlan {
+  id: string;
+  period?: string;
+  interval?: number;
+  item?: { amount?: number; currency?: string };
+}
 export interface RzpDispute {
   id: string;
   payment_id?: string;
@@ -90,6 +96,8 @@ export interface RazorpayApi {
   getPayment(id: string): Promise<RzpPayment>;
   getInvoice(id: string): Promise<RzpInvoice>;
   getDispute(id: string): Promise<RzpDispute>;
+  getPlan(id: string): Promise<RzpPlan>;
+  createSubscription(input: { plan_id: string; total_count: number; start_at?: number; notes?: Record<string, string> }): Promise<RzpSubscription>;
   /** Cancels at once (not at cycle end): used when a refund or lost dispute has already ended the coach's paid plan. */
   cancelSubscriptionNow(id: string): Promise<void>;
 }
@@ -112,6 +120,13 @@ export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typ
     getPayment: (p) => get(`payments/${id(p)}`),
     getInvoice: (i) => get(`invoices/${id(i)}`),
     getDispute: (d) => get(`disputes/${id(d)}`),
+    getPlan: (p) => get(`plans/${id(p)}`),
+    createSubscription: (input) =>
+      call<RzpSubscription>('subscriptions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ quantity: 1, customer_notify: 1, ...input }),
+      }),
     cancelSubscriptionNow: async (s) => {
       await call(`subscriptions/${id(s)}/cancel`, {
         method: 'POST',

@@ -71,6 +71,7 @@ function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceS
       calls.push(`cancel:${id}`);
       return over.cancelFails ? Promise.reject(new Error('razorpay subscriptions call failed (500)')) : Promise.resolve();
     },
+    createSubscription: () => Promise.reject(new Error('not used by the webhook')),
   };
   return { api, calls };
 }
