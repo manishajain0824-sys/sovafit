@@ -1,4 +1,5 @@
 import type { IsoDate } from '@caltracker/shared';
+import { foodCachePrefix } from './device-cache-keys';
 import type { KeyValueStorage } from './log-store';
 
 /**
@@ -9,7 +10,8 @@ import type { KeyValueStorage } from './log-store';
 export type CopyMark = { day: IsoDate; source: string; mealId: string };
 
 const MAX_MARKS = 300;
-export const copyMarksKey = (userId: string, workspaceId: string) => `food-copy-marks:${userId}:${workspaceId}`;
+// Under the food prefix, so Sign out forgets it with the rest of the food data.
+export const copyMarksKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}copymarks.${workspaceId}`;
 export const markKey = (day: IsoDate, source: string): string => `${day}|${source}`;
 
 export function parseCopyMarks(raw: string | null): CopyMark[] {
