@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayStrip } from '@caltracker/shared';
+import { addDays, dayStrip } from '@caltracker/shared';
 import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 
@@ -245,6 +245,12 @@ describe('Food day pills', () => {
   it('marks today and never shows a later day', () => {
     expect(pillDays(today, today, new Set()).at(-1)?.isToday).toBe(true);
     expect(pillDays('2027-01-05', today, new Set()).at(-1)?.day).toBe(today);
+  });
+  it('never shows a pill older than the oldest day', () => {
+    const first = pillDays(oldestDay(today), today, new Set());
+    expect(first[0]?.day).toBe(oldestDay(today));
+    expect(first.at(-1)?.day).toBe(addDays(oldestDay(today), PILL_COUNT - 1));
+    expect(pillDays(addDays(oldestDay(today), 1), today, new Set())[0]?.day).toBe(oldestDay(today));
   });
   it('steps a day at a time, stopping at today and at the oldest day', () => {
     expect(stepDay('2026-12-18', 1, today)).toBe(today);

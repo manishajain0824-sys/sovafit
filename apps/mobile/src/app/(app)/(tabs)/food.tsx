@@ -13,7 +13,6 @@ import { PlanDayCard, PlanSlotCard, slotChipLabel } from '@/components/food/plan
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
-import { mealPhotoUrls } from '@/lib/food-api';
 import { msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
@@ -36,7 +35,6 @@ export default function FoodScreen() {
   const [today, setToday] = useState(() => localToday());
   const [day, setDay] = useState(today);
   const [refreshing, setRefreshing] = useState(false);
-  const [urls, setUrls] = useState<Record<string, string>>({});
   // N3: Day | Week, shown only while the coach's weekly plan applies to the selected week.
   const [view, setView] = useState<'day' | 'week'>('day');
 
@@ -84,18 +82,6 @@ export default function FoodScreen() {
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
   const groups = useMemo(() => mealGroups<ShownMeal>(meals), [meals]);
   const strip = useMemo(() => pillDays(day, today, food?.mealDays ?? new Set<IsoDate>()), [day, today, food?.mealDays]);
-
-  // Links for the stored photos not yet linked.
-  const missing = meals.flatMap((m) => (m.photo && !m.localPhoto && !urls[m.photo.thumbPath] ? [m.photo.thumbPath] : []));
-  const missingKey = missing.join('|');
-  useEffect(() => {
-    if (!missingKey) return;
-    let alive = true;
-    void mealPhotoUrls(missingKey.split('|')).then((u) => alive && setUrls((prev) => ({ ...prev, ...u })));
-    return () => {
-      alive = false;
-    };
-  }, [missingKey]);
 
   if (!food) return null;
   const status = food.statusOf(day);

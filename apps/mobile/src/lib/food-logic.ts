@@ -457,9 +457,11 @@ export function oldestDay(today: IsoDate): IsoDate {
   return addDays(today, -7 * MAX_WEEKS_BACK);
 }
 
-/** The four day pills: the three days before `selected`, then `selected` itself (never a day after today). */
+/** The four day pills: the three days before `selected`, then `selected` itself (never a day after today; the first pill never goes before the oldest day). */
 export function pillDays(selected: IsoDate, today: IsoDate, mealDays: ReadonlySet<IsoDate>): StripDay[] {
-  const end = clampDay(selected, today);
+  const earliestEnd = addDays(oldestDay(today), PILL_COUNT - 1);
+  const picked = clampDay(selected, today);
+  const end = picked < earliestEnd ? earliestEnd : picked;
   return Array.from({ length: PILL_COUNT }, (_, i) => {
     const day = addDays(end, i - (PILL_COUNT - 1));
     return { day, dow: formatPlainWeekday(day), num: Number(day.slice(8, 10)), hasMeals: mealDays.has(day), isToday: day === today };

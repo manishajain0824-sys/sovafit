@@ -8,16 +8,18 @@ vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'PlusMark' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 
-const { mealFoodLines } = await import('./meals-card');
+const { mealEntries } = await import('./meals-card');
 
-describe('mealFoodLines', () => {
-  it('lists up to two foods as they are', () => {
-    expect(mealFoodLines([])).toEqual([]);
-    expect(mealFoodLines(['Oats'])).toEqual(['Oats']);
-    expect(mealFoodLines(['Oats', 'Tea'])).toEqual(['Oats', 'Tea']);
+const meal = (id: string, name: string | null, calories: number, pending: 'sending' | 'failed' | null = null) =>
+  ({ id, name, macros: { calories }, pending }) as never;
+
+describe('mealEntries', () => {
+  it('gives one tappable entry per meal, so a second meal of a type can be opened too', () => {
+    const e = mealEntries([meal('a', 'Oats', 300), meal('b', 'Eggs', 200)]);
+    expect(e.map((x) => [x.id, x.label, x.calories])).toEqual([['a', 'Oats', 300], ['b', 'Eggs', 200]]);
   });
-  it('shows the first food and "+N more" past two', () => {
-    expect(mealFoodLines(['Oats', 'Tea', 'Egg'])).toEqual(['Oats', '+2 more']);
-    expect(mealFoodLines(['a', 'b', 'c', 'd'])).toEqual(['a', '+3 more']);
+  it('does not repeat the type for an unnamed entry and carries the save state', () => {
+    const e = mealEntries([meal('a', '  ', 100, 'failed'), meal('b', null, 50, 'sending'), meal('c', 'Tea', 5)]);
+    expect(e.map((x) => [x.label, x.status])).toEqual([['Meal', 'failed'], ['Meal', 'sending'], ['Tea', null]]);
   });
 });

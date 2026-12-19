@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { groupNumber, mealTitle, type MealGroup } from '@caltracker/shared';
+import { groupNumber, type MealGroup } from '@caltracker/shared';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { ShownMeal } from '@/lib/food-logic';
 import { mealKcalPill, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
@@ -9,18 +9,24 @@ import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { MealTypeIcon, PlusMark } from './meal-type-icon';
 
-/** Foods listed under a meal's name; more show as "+N more". */
-export const MEAL_FOODS_SHOWN = 2;
+/** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
+export type MealEntry = { id: string; label: string; calories: number; status: 'failed' | 'sending' | null; meal: ShownMeal };
 
-/** The short line under a meal's name: what was logged, e.g. ["Oats with milk", "+2 more"]. */
-export function mealFoodLines(titles: string[]): string[] {
-  if (titles.length <= MEAL_FOODS_SHOWN) return titles;
-  return [...titles.slice(0, MEAL_FOODS_SHOWN - 1), `+${titles.length - (MEAL_FOODS_SHOWN - 1)} more`];
+export function mealEntries(meals: readonly ShownMeal[]): MealEntry[] {
+  return meals.map((m) => ({
+    id: m.id,
+    // Unnamed entries sit under their type already ("Lunch"), so they don't repeat it.
+    label: m.name?.trim() || 'Meal',
+    calories: m.macros.calories,
+    status: m.pending === 'failed' ? 'failed' : m.pending === 'sending' ? 'sending' : null,
+    meal: m,
+  }));
 }
 
 /**
  * The day's meals as one card with a row each (Breakfast, Lunch, Dinner, Snack): the meal's icon on a beige tile, its name and a
- * short list of what was logged, its kcal, and a 44pt + that adds food to it. A row with food opens that meal.
+ * its kcal and a 44pt + that adds food to it, then one tappable line per logged entry (which opens that meal). Photos are left
+ * off the rows on purpose (approved Food mockup); a failed or saving entry still says so on its own line.
  */
 export function MealsCard({
   groups,
@@ -50,22 +56,10 @@ export function MealsCard({
 function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMeal>; onOpen: (meal: ShownMeal) => void; onAdd: () => void; planChip: string | null }) {
   const { type, meals, calories } = group;
   const key = type.toLowerCase();
-  const first = meals[0];
-  const titles = meals.map((m) => mealTitle(m));
-  const lines = mealFoodLines(titles);
-  const failed = meals.some((m) => m.pending === 'failed');
-  const sending = !failed && meals.some((m) => m.pending === 'sending');
+  const entries = mealEntries(meals);
   return (
     <View style={styles.row} testID={`food-group-${key}`}>
-      <Pressable
-        onPress={() => first && onOpen(first)}
-        disabled={!first}
-        accessibilityRole={first ? 'button' : 'text'}
-        accessibilityLabel={`${type}, ${groupNumber(calories)} kilocalories${titles.length ? `, ${titles.join(', ')}` : ', nothing logged yet'}${failed ? ", didn't save" : sending ? ', saving' : ''}`}
-        accessibilityHint={first ? 'Open this meal' : undefined}
-        testID={first ? `meal-${first.id}` : `food-group-${key}-open`}
-        style={({ pressed }) => [styles.open, pressed && { opacity: pressedOpacity }]}
-      >
+      <View style={styles.head}>
         <View style={styles.tile}>
           <MealTypeIcon type={type} size={22} />
         </View>
@@ -80,37 +74,51 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
               </View>
             ) : null}
           </View>
-          {lines.length === 0 ? (
+          {entries.length === 0 ? (
             <Text style={[font(500, 13), foodText.muted]} testID={`food-group-${key}-empty`}>
               Nothing logged yet
-            </Text>
-          ) : (
-            lines.map((l) => (
-              <Text key={l} style={[font(500, 13), foodText.muted]} numberOfLines={1}>
-                {l}
-              </Text>
-            ))
-          )}
-          {failed || sending ? (
-            <Text style={[font(700, 12), failed ? styles.failed : foodText.muted]} testID="meal-status">
-              {failed ? "Didn't save" : 'Saving…'}
             </Text>
           ) : null}
         </View>
         <Text style={[font(800, 15), styles.kcal]} testID={`food-group-${key}-kcal`} maxFontSizeMultiplier={1.3}>
           {groupNumber(calories)} <Text style={[font(700, 12), foodText.muted]}>kcal</Text>
         </Text>
-      </Pressable>
-      <Pressable
-        onPress={onAdd}
-        accessibilityRole="button"
-        accessibilityLabel={`Add food to ${type}`}
-        testID={`food-add-${key}`}
-        ph-label="log_add_meal"
-        style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-      >
-        <PlusMark size={18} />
-      </Pressable>
+        <Pressable
+          onPress={onAdd}
+          accessibilityRole="button"
+          accessibilityLabel={`Add food to ${type}`}
+          testID={`food-add-${key}`}
+          ph-label="log_add_meal"
+          style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
+        >
+          <PlusMark size={18} />
+        </Pressable>
+      </View>
+      {entries.map((e) => (
+        <Pressable
+          key={e.id}
+          onPress={() => onOpen(e.meal)}
+          accessibilityRole="button"
+          accessibilityLabel={`${e.label}, ${groupNumber(e.calories)} kilocalories${e.status === 'failed' ? ", didn't save" : e.status === 'sending' ? ', saving' : ''}`}
+          accessibilityHint="Open this meal"
+          testID={`meal-${e.id}`}
+          style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
+        >
+          <View style={styles.text}>
+            <Text style={[font(500, 13), foodText.muted]} numberOfLines={1}>
+              {e.label}
+            </Text>
+            {e.status ? (
+              <Text style={[font(700, 12), e.status === 'failed' ? styles.failed : foodText.muted]} testID={`meal-status-${e.id}`}>
+                {e.status === 'failed' ? "Didn't save" : 'Saving…'}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3}>
+            {groupNumber(e.calories)} kcal
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -118,8 +126,9 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
 const styles = StyleSheet.create({
   card: { paddingVertical: space[1], paddingHorizontal: space[2], backgroundColor: tileFill },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line, marginHorizontal: space[2] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 64, paddingVertical: space[1] },
-  open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: tapTarget.min },
+  row: { paddingVertical: space[1] },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 64 },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: tapTarget.min, paddingLeft: 40 + space[2], paddingRight: tapTarget.min + space[2] },
   tile: { width: 40, height: 40, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
