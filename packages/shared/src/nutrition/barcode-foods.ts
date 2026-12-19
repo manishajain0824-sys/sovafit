@@ -73,6 +73,7 @@ export function customFoodFormFrom(food: LoggableFood): CustomFoodForm {
     fat: text(p.fat),
     fiber: opt('fiber'),
     sugar: opt('sugar'),
+    addedSugar: typeof p.micros.addedSugar === 'number' ? text(p.micros.addedSugar) : '',
     satFat: opt('satFat'),
     sodium: opt('sodium'),
     servingLabel: serving?.label ?? '',

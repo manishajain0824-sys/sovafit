@@ -34,9 +34,9 @@ export function PencilIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function ChevronIcon({ size = 18 }: { size?: number }) {
+export function ChevronIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.4} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Path d="M9 6l6 6-6 6" />
     </Svg>
   );
@@ -82,6 +82,15 @@ export function MoreIcon({ size = 20 }: { size?: number }) {
       <Circle cx={5} cy={12} r={2} />
       <Circle cx={12} cy={12} r={2} />
       <Circle cx={19} cy={12} r={2} />
+    </Svg>
+  );
+}
+
+export function CalendarIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} {...hidden}>
+      <Rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
     </Svg>
   );
 }

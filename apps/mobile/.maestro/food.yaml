@@ -53,16 +53,12 @@ env:
 # Add a meal -> New meal. The meal type comes from the time.
 - tapOn:
     id: food-add-meal
-- assertVisible: 'Log meal'
 - assertVisible:
     id: add-meal-when-label
     text: '(Breakfast|Lunch|Dinner|Snack) · Today'
-# "When did you eat?" has only Meal and Day chips (b13: no time stepper); the line drops the time.
-# Today / Yesterday / Go to date chips and the meal chips sit on the page; Go to date opens the picker sheet.
-- assertVisible:
-    id: add-meal-when-today
+# The title ("Dinner · Yesterday ▾") opens a sheet with a Day row and a Meal row; the time comes from them (no time stepper).
 - tapOn:
-    id: add-meal-when-date
+    id: add-meal-when
 - assertVisible:
     id: when-sheet
 - assertNotVisible:
@@ -76,8 +72,11 @@ env:
 - assertVisible:
     id: add-meal-when-label
     text: '(Breakfast|Lunch|Dinner|Snack) · Today'
+# New meal now lives in the Create menu.
 - tapOn:
-    id: add-meal-new
+    id: add-meal-create
+- tapOn:
+    id: create-new_meal
 - assertVisible: 'New meal'
 - tapOn:
     id: meal-name

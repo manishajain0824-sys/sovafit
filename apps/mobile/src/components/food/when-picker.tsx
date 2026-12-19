@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
-import { dayChipOf, dayForChip, goToDateLabel } from '@/lib/log-meal-logic';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -35,35 +34,6 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
       </Pressable>
       <WhenSheet visible={open} when={when} today={today} onChange={onChange} onClose={() => setOpen(false)} />
     </>
-  );
-}
-
-/**
- * Log meal's "when": Today / Yesterday / Go to date chips for the day and the four meal chips. Go to date opens the
- * picker sheet (the last seven days); once a day other than today or yesterday is picked, that chip shows the date.
- * The summary line ("Lunch · Today") stays for screen readers and tests.
- */
-export function WhenChips({ when, today, onChange, testID = 'meal-when' }: { when: When; today: IsoDate; onChange: (w: When) => void; testID?: string }) {
-  const [open, setOpen] = useState(false);
-  const chip = dayChipOf(when.day, today);
-  const type = mealTypeForMinutes(when.minutes);
-  return (
-    <View style={styles.chipsBlock}>
-      <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Day">
-        <Chip label="Today" selected={chip === 'today'} testID={`${testID}-today`} onPress={() => onChange(pickWhen(when, { day: dayForChip('today', today) }))} />
-        <Chip label="Yesterday" selected={chip === 'yesterday'} testID={`${testID}-yesterday`} onPress={() => onChange(pickWhen(when, { day: dayForChip('yesterday', today) }))} />
-        <Chip label={goToDateLabel(when.day, today)} selected={chip === 'other'} testID={`${testID}-date`} onPress={() => setOpen(true)} />
-      </View>
-      <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Meal">
-        {MEAL_TYPES.map((t) => (
-          <Chip key={t} label={t} selected={t === type} testID={`${testID}-type-${t}`} onPress={() => onChange(pickWhen(when, { type: t }))} />
-        ))}
-      </View>
-      <Text style={[font(500, 13), foodText.muted]} testID={`${testID}-label`}>
-        {whenLabel(when, today)}
-      </Text>
-      <WhenSheet visible={open} when={when} today={today} onChange={onChange} onClose={() => setOpen(false)} />
-    </View>
   );
 }
 
@@ -121,7 +91,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
-  chipsBlock: { gap: 8, marginTop: 4 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { gap: 8 },
   onPrimary: { color: palette.onPrimary },

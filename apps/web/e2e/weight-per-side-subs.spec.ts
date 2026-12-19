@@ -66,7 +66,8 @@ for (const s of SIZES) {
     test(`dumbbells weigh "each", from the equipment, with no per-side box (${s.size})`, async ({ page }) => {
       test.slow();
       // Board WB4 (PO, 2026-11-23): dumbbell and kettlebell exercises are per dumbbell, everything else total; no choice.
-      const ex = await customExercise('Single-Arm Row', 'Dumbbell');
+      // A two-dumbbell move: one-implement names (Single-Arm Row, Goblet Squat...) weigh the one bell (audit B5).
+      const ex = await customExercise('Incline Press', 'Dumbbell');
       const name = `WPS Upper ${unique()}`;
       created.workoutNames.push(name);
       await signInAsCoach(page);

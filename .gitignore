@@ -72,3 +72,4 @@ supabase/functions/_shared/caltracker/
 
 # Marketing screenshot capture output (ids, scratch files)
 scripts/marketing-shots/.out/
+scripts/staging-shots.local.json

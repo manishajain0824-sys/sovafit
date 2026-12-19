@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
-import { canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, type CustomFoodForm } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { FoodInput } from '@/components/food/food-input';
@@ -15,31 +15,35 @@ import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-type Field = { key: keyof CustomFoodForm; label: string; unit?: string; numeric?: boolean; placeholder?: string };
+type Field = { key: keyof CustomFoodForm; label: string; unit?: string; numeric?: boolean; placeholder?: string; hint?: string };
 
 const BASICS: Field[] = [
   { key: 'name', label: 'Name', placeholder: 'e.g. Peanut crunch bar' },
   { key: 'brand', label: 'Brand (optional)' },
 ];
-const PER_100: Field[] = [
+const ENERGY: Field[] = [
   { key: 'kcal', label: 'Calories', unit: 'kcal', numeric: true },
   { key: 'protein', label: 'Protein', unit: 'g', numeric: true },
+];
+// Sugars and fiber belong to carbs, saturated fat to fat, as on a label.
+const CARBS: Field[] = [
   { key: 'carbs', label: 'Carbs', unit: 'g', numeric: true },
+  { key: 'sugar', label: 'Total sugars', unit: 'g', numeric: true, hint: 'Optional. "Sugars" on the label.' },
+  { key: 'addedSugar', label: 'Of which added sugars', unit: 'g', numeric: true, hint: 'Optional. "Includes added sugars" on the label.' },
+  { key: 'fiber', label: 'Fiber', unit: 'g', numeric: true, hint: 'Optional.' },
+];
+const FAT: Field[] = [
   { key: 'fat', label: 'Fat', unit: 'g', numeric: true },
+  { key: 'satFat', label: 'Of which saturated fat', unit: 'g', numeric: true, hint: 'Optional.' },
 ];
-const MORE: Field[] = [
-  { key: 'fiber', label: 'Fiber', unit: 'g', numeric: true },
-  { key: 'sugar', label: 'Sugar', unit: 'g', numeric: true },
-  { key: 'satFat', label: 'Saturated fat', unit: 'g', numeric: true },
-  { key: 'sodium', label: 'Sodium', unit: 'mg', numeric: true },
-];
+const SALT: Field[] = [{ key: 'sodium', label: 'Sodium', unit: 'mg', numeric: true, hint: 'Optional.' }];
 const SERVING: Field[] = [
   { key: 'servingLabel', label: 'Serving name', placeholder: '1 bar' },
   { key: 'servingGrams', label: 'Grams in one serving', unit: 'g', numeric: true },
 ];
 
 /**
- * Create a food: blocks in order (basics, numbers per 100 g, more nutrition, serving). Needs a signal.
+ * Create a food: blocks in order (basics, energy and protein, carbohydrate, fat, salt, serving), numbers per 100 g. Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
  */
@@ -53,6 +57,8 @@ export default function CustomFoodScreen() {
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
+  const [checked, setChecked] = useState(false);
   // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
   const [savedBarcode, setSavedBarcode] = useState<string | null>(null);
   const [loading, setLoading] = useState(editId !== null);
@@ -109,6 +115,7 @@ export default function CustomFoodScreen() {
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;
     // An edit leaves the barcode out, so the saved one is kept.
+    setChecked(true);
     const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
     if ('errors' in r) {
       setProblems(r.errors);
@@ -128,7 +135,7 @@ export default function CustomFoodScreen() {
     }
   }
 
-  const block = (title: string, fields: Field[], note?: string) => (
+  const block = (title: string, fields: Field[], note?: string, extra?: ReactNode) => (
     <View style={[painterCardStyle('l1', scheme), styles.block]} key={title}>
       <Text style={foodText.overline} accessibilityRole="header">
         {title}
@@ -137,6 +144,7 @@ export default function CustomFoodScreen() {
       {fields.map((f) => (
         <View key={f.key} style={styles.field}>
           <Text style={font(700, 15)}>{f.label}</Text>
+          {f.hint ? <Text style={[font(500, 13), foodText.muted]}>{f.hint}</Text> : null}
           <View style={styles.inputRow}>
             <FoodInput
               testID={`custom-${f.key}`}
@@ -146,6 +154,7 @@ export default function CustomFoodScreen() {
                 setForm((p) => ({ ...p, [f.key]: v }));
                 if (problems.length > 0) setProblems([]);
               }}
+              onBlur={f.numeric ? () => setChecked(true) : undefined}
               placeholder={f.placeholder ?? (f.numeric ? '0' : undefined)}
               {...(f.numeric ? numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad) : {})}
               wrapStyle={styles.flex}
@@ -155,8 +164,12 @@ export default function CustomFoodScreen() {
           </View>
         </View>
       ))}
+      {extra}
     </View>
   );
+
+  const natural = naturalSugar(form);
+  const calories = calorieWarning(form);
 
   return (
     <Screen
@@ -188,11 +201,18 @@ export default function CustomFoodScreen() {
       {loading || loadError ? null : (
         <>
           {block('Food', BASICS)}
-          {block('Nutrition per 100 g', PER_100, 'Read it off the label, per 100 g.')}
-          {block('More nutrition (optional)', MORE)}
+          {block('Energy and protein, per 100 g', ENERGY, 'Read it off the label, per 100 g.')}
+          {block('Carbohydrate', CARBS, undefined, natural !== null ? <Text style={[font(500, 13), foodText.muted]} testID="custom-natural-sugar">Natural sugar: {natural} g</Text> : null)}
+          {block('Fat', FAT)}
+          {block('Salt', SALT)}
           {block('Serving (optional)', SERVING, 'Lets you log "2 bars" instead of grams.')}
         </>
       )}
+      {checked && calories && problems.length === 0 ? (
+        <Text style={[font(500, 14), foodText.muted]} accessibilityLiveRegion="polite" testID="custom-calorie-warning">
+          {calories}
+        </Text>
+      ) : null}
       {problems.map((p) => (
         <ErrorText key={p} testID="custom-problem" code="custom_food_invalid">
           {p}

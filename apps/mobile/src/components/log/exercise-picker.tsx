@@ -150,6 +150,7 @@ export function ExercisePicker({
       id: r.id,
       name: r.name,
       trackingType: r.trackingType,
+      equipment: r.equipment,
       ...(r.defaultRows !== undefined ? { defaultRows: r.defaultRows } : {}),
       ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
     });
