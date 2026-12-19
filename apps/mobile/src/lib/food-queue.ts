@@ -27,7 +27,16 @@ export type MealRecord = {
   photo: StoredPhoto | null;
   /** The coach meal this was logged from (its numbers are copied, never referenced). */
   coachMealId: string | null;
+  /**
+   * The meal the client logged it as (stored by the database). Missing on a meal read before this field existed, or queued
+   * by an older app: left out of the save then, so a stored value is never cleared.
+   */
+  mealType?: StoredMealType | null;
 };
+
+export type StoredMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export const asStoredMealType = (v: string | null | undefined): StoredMealType | null =>
+  v === 'breakfast' || v === 'lunch' || v === 'dinner' || v === 'snack' ? v : null;
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */
 export type LocalMealPhoto = OutboxPhoto & { ext: MealPhotoExt };

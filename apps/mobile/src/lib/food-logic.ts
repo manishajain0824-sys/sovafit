@@ -20,7 +20,7 @@ import {
   type MealSearchItem,
   type MealType,
 } from '@caltracker/shared';
-import type { FoodOp, LocalMealPhoto, MealRecord, StoredPhoto } from './food-queue';
+import type { FoodOp, LocalMealPhoto, MealRecord, StoredMealType, StoredPhoto } from './food-queue';
 
 export type ShownMeal = MealRecord & { pending: 'sending' | 'failed' | null; localPhoto: LocalMealPhoto | null; opId: string | null };
 
@@ -42,6 +42,18 @@ export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArr
     });
   }
   return [...byId.values()];
+}
+
+/** The lower-case stored name of the meal a clock time falls in (the one rule: mealTypeForMinutes). */
+export const storedMealTypeOf = (minutes: number): StoredMealType => mealTypeForMinutes(minutes).toLowerCase() as StoredMealType;
+
+/**
+ * The meal_type of a save. A new meal, or an edit that moved the time, gets the type of its (new) clock time; an
+ * edit that did not move it keeps what is stored (left out when unknown, so nothing is cleared).
+ */
+function mealTypeField(before: MealRecord | null, movedToMinutes: number | null): { mealType?: StoredMealType | null } {
+  if (movedToMinutes !== null || before === null) return { mealType: storedMealTypeOf(movedToMinutes ?? 0) };
+  return before.mealType !== undefined ? { mealType: before.mealType } : {};
 }
 
 /** `coachMealId` left out keeps the edited meal's link (none for a new meal); null clears it. */
@@ -67,6 +79,10 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   }
   const keep = new Set(pathsOf(stored));
   const name = draft.name.trim();
+  // An edit that leaves the day and the clock time as the form showed them keeps the stored instant. Rebuilding it from the
+  // day and minutes would use the phone's time zone NOW: after travel it moves the meal by a day or by hours.
+  const timeUnchanged = before !== null && draft.day === before.eatenOn && draft.minutes === minutesOf(before.eatenAt);
+  const eatenAt = timeUnchanged ? before.eatenAt : mealInstant(draft.day, draft.minutes);
   return {
     opId: ids.opId,
     createdAt: ids.now,
@@ -75,8 +91,9 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
     meal: {
       id,
       workspaceId,
-      eatenAt: mealInstant(draft.day, draft.minutes),
+      eatenAt,
       eatenOn: draft.day,
+      ...mealTypeField(before, timeUnchanged ? null : draft.minutes),
       name: name === '' ? null : name,
       note: draft.note.trim(),
       macros: draft.macros,
@@ -110,6 +127,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       workspaceId: ids.workspaceId,
       eatenAt: now.toISOString(),
       eatenOn: today,
+      mealType: storedMealTypeOf(now.getHours() * 60 + now.getMinutes()),
       name: item.name.trim() === '' ? null : item.name,
       note: '',
       macros: item.macros,

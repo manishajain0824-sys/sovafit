@@ -1,5 +1,5 @@
 begin;
-select plan(32);
+select plan(33);
 
 -- 20261219900000_food_keep_what_was_eaten.sql
 select tests.create_user('fk-coach@t.local', 'Coach') as coach \gset
@@ -19,6 +19,8 @@ select ok(not has_column_privilege('authenticated', 'public.meals', 'sugar_g', '
   and not has_column_privilege('authenticated', 'public.meals', 'sodium_mg', 'insert')
   and not has_column_privilege('authenticated', 'public.meal_items', 'sugar_g', 'insert'), 'the totals and item numbers are not client-writable');
 select ok(not has_function_privilege('authenticated', 'private.meal_type_for_minutes(integer)', 'execute'), 'helpers are not callable by clients');
+select ok(not has_function_privilege('authenticated', 'private.food_step2_backfill()', 'execute') and not has_function_privilege('anon', 'private.food_step2_backfill()', 'execute')
+  and not has_function_privilege('service_role', 'private.food_step2_backfill()', 'execute'), 'clients cannot run the one-time backfill');
 
 -- meal_type rule (04-11 breakfast, 11-15 lunch, 15-17 snack, 17-22 dinner, else snack)
 select is(array(select private.meal_type_for_minutes(m) from unnest(array[239, 240, 659, 660, 899, 900, 1019, 1020, 1319, 1320]) m),
