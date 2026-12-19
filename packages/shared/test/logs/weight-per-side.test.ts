@@ -52,4 +52,17 @@ describe('weight per side from equipment and name (B5)', () => {
     delete a.equipment;
     expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(false);
   });
+
+  it('a plan saved before B5 (no equipment loaded) never doubles a one-implement move', () => {
+    const workout = fixtureWorkout();
+    const a = workout.blocks[0]!.exercises[0]!;
+    delete a.equipment;
+    a.weightPerSide = true;
+    a.exerciseName = 'Kettlebell Swing';
+    expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(false);
+    a.exerciseName = 'Kettlebell Sumo Deadlift';
+    expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(false);
+    a.exerciseName = 'Dumbbell Bench Press';
+    expect(first(startLogFromWorkout(workout, uuid, T0)).weightPerSide).toBe(true);
+  });
 });

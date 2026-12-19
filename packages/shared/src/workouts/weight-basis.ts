@@ -12,7 +12,7 @@ const PER_DUMBBELL = /\b(dumbbells?|kettlebells?)\b/i;
 // Pullover, Kettlebell Turkish Get-Up, Kettlebell Windmill, Suitcase Carry, Single Dumbbell Raise, ...). A name
 // that says "Double", "Two-Arm" or "Two-Dumbbell" is a pair again.
 const ONE_IMPLEMENT =
-  /\b(goblet|swings?|single|one[- ]arm(ed)?|one[- ]leg(ged)?|one[- ]hand(ed)?|pullovers?|turkish|get[- ]?ups?|windmills?|halos?|suitcase|around the worlds?|figure 8|pirate ships|pass between)\b/i;
+  /\b(goblet|swings?|single|one[- ]arm(ed)?|one[- ]leg(ged)?|one[- ]hand(ed)?|pullovers?|turkish|get[- ]?ups?|windmills?|halos?|suitcase|sumo|around the worlds?|figure 8|pirate ships|pass between)\b/i;
 const PAIR = /\b(double|two[- ]arm|two[- ]dumbbells?|two kettlebells)\b/i;
 
 /** True when the exercise name is a one-implement move (see ONE_IMPLEMENT). */

@@ -1,10 +1,13 @@
 import type { WorkoutDoc, WorkoutSetDoc } from '../workouts/schema';
-import { weightIsEach } from '../workouts/weight-basis';
+import { isOneImplement, weightIsEach } from '../workouts/weight-basis';
 import type { LogSetDoc, LogSetTarget, WorkoutLogDoc } from './schema';
 
-/** Weight per side of a planned exercise: from its equipment and name when the equipment is loaded (B5), else as saved. */
+/**
+ * Weight per side of a planned exercise: from its equipment and name when the equipment is loaded (B5), else as saved
+ * but never for a one-implement move (a plan saved before B5 may say true for a goblet squat or a swing).
+ */
 const planWeightPerSide = (e: Pick<WorkoutDoc['blocks'][number]['exercises'][number], 'equipment' | 'exerciseName' | 'weightPerSide'>): boolean =>
-  e.equipment !== undefined ? weightIsEach(e.equipment, e.exerciseName) : e.weightPerSide === true;
+  e.equipment !== undefined ? weightIsEach(e.equipment, e.exerciseName) : e.weightPerSide === true && !isOneImplement(e.exerciseName);
 
 function planSnapshot(s: WorkoutSetDoc): { setType: WorkoutSetDoc['setType']; target: LogSetTarget } {
   const target: LogSetTarget = {
