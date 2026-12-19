@@ -269,9 +269,10 @@ export {
 } from './workouts/cardio';
 export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
-export { BAR_MAX_HEIGHT, buildSummaryView, compareCard, exerciseRows, summaryHero, summarySentence, summaryStats, summaryTone } from './workouts/summary-view';
+export { BAR_MAX_HEIGHT, buildSummaryView, compareCard, exerciseRows, exerciseRowsFromTallies, summaryHero, summarySentence, summaryStats, summaryTone } from './workouts/summary-view';
 export type { CompareBar, CompareCardView, ExerciseRowView, StatsView, SummaryHeroView, SummaryTone, SummaryView } from './workouts/summary-view';
-export { compareWithLastSession } from './workouts/session-compare';
+export { SHARE_EXERCISES_MAX, ShareExercise, ShareExercises, ShareSummary, shareSummary, shareSummaryView } from './community/share-summary';
+export { compareTallies, compareWithLastSession, totalCompareFrom } from './workouts/session-compare';
 export type { CompareOptions, CompareStatus, ExerciseCompare, LastSessionCompare, SessionTotalCompare, TotalSide } from './workouts/session-compare';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';

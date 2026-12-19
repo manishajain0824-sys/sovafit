@@ -543,6 +543,9 @@ t('a reopened and re-finished log is recomputed on the next call, and its sticke
   const first = (await (await call(handler, { logId: log.logId }, asUser(client.token))).json()) as AwardResult;
   assertEquals(first.prs, []);
   assertEquals(first.volumeKg, 2500, 'the volume is stored with the award, for shared cards');
+  assertEquals(first.summary?.metric, 'load', 'the Workout Summary is stored with the award, for shared cards');
+  assertEquals(first.summary?.current, 2500);
+  assertEquals(first.summaryExercises?.length, 1);
   const stickersBefore = await stickers(client.id);
 
   // The client reopens the workout, adds weight to the last set and finishes again: the phone's revision goes up.
