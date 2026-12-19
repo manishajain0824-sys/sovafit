@@ -151,7 +151,7 @@ describe('the summary hero sticker', () => {
       key: 'giraffe',
       shiny: true,
       heading: 'New sticker: Giraffe',
-      card: { stickerKey: 'giraffe', pill: '3,175 lb', sub: 'Wednesday – Lower', badge: { lines: ['SHINY!'] }, shiny: true },
+      card: { stickerKey: 'giraffe', pill: '3,175 lb', sub: null, badge: { lines: ['SHINY!'] }, shiny: true },
     });
   });
   it('is the bonus sticker for a workout whose bonus took the place of the animal, so it can still be saved', () => {
