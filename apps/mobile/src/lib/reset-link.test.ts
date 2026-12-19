@@ -6,9 +6,9 @@ import { completeClientReset, resetTokenFromLink } from './reset-link';
 const HASH = 'a'.repeat(64);
 
 function fake(over: { verify?: unknown; update?: unknown } = {}) {
-  const verifyOtp = vi.fn(async () => (over.verify as never) ?? { data: { user: { id: 'u1' } }, error: null });
-  const updateUser = vi.fn(async () => (over.update as never) ?? { data: {}, error: null });
-  const signOut = vi.fn(async () => ({ error: null }));
+  const verifyOtp = vi.fn(() => Promise.resolve((over.verify as never) ?? { data: { user: { id: 'u1' } }, error: null }));
+  const updateUser = vi.fn(() => Promise.resolve((over.update as never) ?? { data: {}, error: null }));
+  const signOut = vi.fn(() => Promise.resolve({ error: null }));
   return { client: { auth: { verifyOtp, updateUser, signOut } } as never, verifyOtp, updateUser, signOut };
 }
 
