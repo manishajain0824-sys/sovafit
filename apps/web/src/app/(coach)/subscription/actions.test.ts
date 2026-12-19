@@ -39,6 +39,12 @@ describe('startCheckout', () => {
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_busy' });
     result = { error: refusal(409, 'billing_disabled') };
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_unavailable' });
+    result = { error: refusal(409, 'subscription_pending') };
+    expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_pending' });
+    result = { error: refusal(409, 'already_subscribed') };
+    expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_pending' });
+    result = { error: refusal(403, 'forbidden') };
+    expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_not_allowed' });
     result = { error: refusal(502, 'checkout_failed') };
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_failed' });
     result = { error: {} };

@@ -67,6 +67,12 @@ describe('ChoosePlan', () => {
     await settle();
     expect(host.textContent).toContain('being confirmed');
     expect(refresh).toHaveBeenCalled();
+    // After a payment nothing can be tapped: a second tap would create a second subscription.
+    expect(button('Choose Studio').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Choose Solo').getAttribute('aria-disabled')).toBe('true');
+    act(() => button('Choose Solo').click());
+    await settle();
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 
   it('closing the Checkout window frees the buttons again', async () => {

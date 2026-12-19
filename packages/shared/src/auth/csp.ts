@@ -53,7 +53,7 @@ export function buildCsp(site: CspSite): string {
     ['script-src', list("'self'", `'nonce-${site.nonce}'`, "'strict-dynamic'", turnstile, rzp && 'https://checkout.razorpay.com', site.dev && "'unsafe-eval'")],
     // React style={} props and CSS modules' runtime need inline styles; styles can't run code.
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com', site.youtube && 'https://i.ytimg.com', rzp && 'https://*.razorpay.com')],
+    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com', site.youtube && 'https://i.ytimg.com', rzp && 'https://cdn.razorpay.com')],
     ['font-src', "'self' data:"],
     ['connect-src', list("'self'", supabase, supabaseWs, posthog, posthog && 'https://*.posthog.com', turnstile, rzp && 'https://api.razorpay.com', rzp && 'https://lumberjack.razorpay.com')],
     ['media-src', list("'self'", 'blob:', supabase)],

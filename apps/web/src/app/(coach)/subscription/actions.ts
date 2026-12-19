@@ -33,8 +33,11 @@ export async function startCheckout(input: { tier: string; interval: string }): 
         reason = null;
       }
     }
-    if (reason === 'too_many_attempts') return fail('checkout_busy', 'action:subscription.startCheckout');
-    if (reason !== null && context instanceof globalThis.Response && context.status === 409) return fail('checkout_unavailable', 'action:subscription.startCheckout');
+    const where = 'action:subscription.startCheckout';
+    if (reason === 'too_many_attempts') return fail('checkout_busy', where);
+    if (reason === 'already_subscribed' || reason === 'subscription_pending') return fail('checkout_pending', where);
+    if (context instanceof globalThis.Response && context.status === 403) return fail('checkout_not_allowed', where);
+    if (reason !== null && context instanceof globalThis.Response && context.status === 409) return fail('checkout_unavailable', where);
     return fail('checkout_failed', 'action:subscription.startCheckout');
   }
   const data = invoked.data as { subscriptionId?: unknown; keyId?: unknown } | null;

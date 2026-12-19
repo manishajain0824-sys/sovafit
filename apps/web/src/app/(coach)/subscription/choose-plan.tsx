@@ -43,10 +43,13 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const lock = useRef(false);
-  const disabled = busy || pending;
+  // Once a payment went through, the buttons stay off until the page is reloaded: until the webhook links the new
+  // subscription, another tap would start (and charge) a second one.
+  const [paid, setPaid] = useState(false);
+  const disabled = busy || pending || paid;
 
   function choose(tier: Tier) {
-    if (lock.current) return;
+    if (lock.current || paid) return;
     lock.current = true;
     setBusy(true);
     setMessage(null);
@@ -67,8 +70,8 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
           subscription_id: started.subscriptionId,
           name: 'Sovafit',
           handler: () => {
+            setPaid(true);
             setMessage('Thank you! Your payment is being confirmed. Your plan switches on in a moment.');
-            release();
             router.refresh();
           },
           modal: { ondismiss: release },

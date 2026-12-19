@@ -25,7 +25,7 @@ describe('buildCsp', () => {
     expect(directive(rzp, 'script-src')).toContain('https://checkout.razorpay.com');
     expect(directive(rzp, 'frame-src')).toBe('frame-src https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com');
     expect(directive(rzp, 'connect-src')).toContain('https://api.razorpay.com https://lumberjack.razorpay.com');
-    expect(directive(rzp, 'img-src')).toContain('https://*.razorpay.com');
+    expect(directive(rzp, 'img-src')).toContain('https://cdn.razorpay.com');
   });
   it('the admin site gets no PostHog or YouTube, and dev allows eval', () => {
     const admin = buildCsp({ nonce: 'n', supabaseUrl: 'http://127.0.0.1:54321', dev: true });
