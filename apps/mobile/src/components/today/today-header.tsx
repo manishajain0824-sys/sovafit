@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { todayBackdropHeight } from '@/components/today/today-header-layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { heroDateText, space as SPACE, TITLE_MAX_SCALE } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
@@ -8,21 +9,18 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
 
-/** The header block's height (buttons, greeting, date) before the first card: the card overlaps the photo's foot. */
-export const TODAY_HEADER_MIN = 204;
-/** How far the first card sits over the bottom of the photo (TD1). */
-const CARD_OVERLAP = 74;
 /** The gap between Today's cards: 10 inside a section; SectionLabel adds the 28 above and 8 below (painter rule 26). */
 export const TODAY_GAP = SPACE[2.5];
 
 /**
  * Today's hero (TD1, ui-rules §2.10): our own mountain photo, full bleed behind the greeting and under the status bar,
  * Dark and Light versions. The peak sits a little below the greeting, the photo fades into the page at the bottom,
- * and in Dark a left-side fade keeps the greeting readable. Decorative: VoiceOver skips it.
+ * and in Dark a left-side fade keeps the greeting readable. Decorative: VoiceOver skips it. `headerHeight` is
+ * TodayHeader's measured height (0 until measured): the photo follows the header and never adds height of its own.
  */
-export function TodayBackdrop() {
-  const top = useSafeAreaInsets().top;
-  return <MountainHeader height={top + SPACE[1] + TODAY_HEADER_MIN + TODAY_GAP + CARD_OVERLAP} testID="today-hero" />;
+export function TodayBackdrop({ headerHeight = 0 }: { headerHeight?: number }) {
+  const topInset = useSafeAreaInsets().top;
+  return <MountainHeader height={todayBackdropHeight({ topInset, header: headerHeight, gap: TODAY_GAP })} testID="today-hero" />;
 }
 
 /**
@@ -31,7 +29,8 @@ export function TodayBackdrop() {
  * initials (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
  * greeting while Today shows the workouts saved on the phone; `updating`: "Updating…" there while Today shows its saved
  * copy and the fresh read is on its way (build 18). `workspaceName` / `onSignOut` are no longer used (kept
- * so Today's call stays as it is).
+ * so Today's call stays as it is). As tall as its content (no fixed minimum: MJ 19 Dec); `onHeight` reports that
+ * height so the backdrop can follow it.
  */
 export function TodayHeader({
   date,
@@ -39,6 +38,7 @@ export function TodayHeader({
   offline = false,
   updating = false,
   busy = false,
+  onHeight,
 }: {
   date: string;
   greeting: string;
@@ -48,11 +48,12 @@ export function TodayHeader({
   busy?: boolean;
   workspaceName?: string;
   onSignOut?: () => void;
+  onHeight?: (height: number) => void;
 }) {
   const { text, space, restyled } = useTheme();
 
   return (
-    <View style={{ minHeight: TODAY_HEADER_MIN, gap: space[3.5] }}>
+    <View style={{ gap: space[3.5] }} onLayout={onHeight ? (e) => onHeight(Math.round(e.nativeEvent.layout.height)) : undefined}>
       <View style={[styles.row, styles.end]}>
         <HeaderIcons idPrefix="today" />
       </View>

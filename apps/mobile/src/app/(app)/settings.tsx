@@ -285,7 +285,7 @@ function ShareUsageSwitch() {
     }
   };
   return (
-    <View style={{ paddingHorizontal: space[3], paddingBottom: error ? space[2] : 0 }}>
+    <View style={{ paddingHorizontal: space[3], paddingVertical: space[3] }}>
       <SwitchRow testID="settings-share-usage" label={SHARE_USAGE_LABEL} note={SHARE_USAGE_NOTE} on={on} disabled={saving} onToggle={() => void toggle()} last />
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
     </View>
