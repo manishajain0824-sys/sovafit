@@ -47,8 +47,11 @@ type Unit = 'kj' | 'kcal' | 'g' | 'mg' | 'ml' | null;
 type Token = { value: number; unit: Unit };
 type Row = { key: RowKey; hint: 'kj' | 'kcal' | 'pair' | null; tokens: Token[] };
 
-// A number ("12", "12,5", "1,569", "<0.5"), an optional unit; percentages and micrograms are dropped.
-const NUMBER = /(<\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(kj|kcal|cal|mg|mcg|µg|g|ml|%)?(?![a-z])/g;
+// A number ("12", "12,5", "1,569", "<0.5"), an optional unit ("gm" is g); percentages and micrograms are dropped.
+// Nothing may follow but a separator, so "15gm" is never cut to 1 and an OCR slip like "15q" is not read at all.
+const NUMBER = /(<\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(kj|kcal|cal|mg|mcg|µg|gm|g|ml|%)?(?![a-z\d]|[.,]\d)/g;
+/** "gm" is g. */
+const perUnit = (u: string | undefined): PerUnit | null => (u === undefined ? null : u === 'ml' ? 'ml' : 'g');
 
 function toNumber(raw: string, unit: Unit): number {
   // "1,569 kJ" / "1.569 kJ": a thousands separator. Anywhere else a comma is a decimal point.
@@ -61,7 +64,7 @@ function tokensOf(line: string): Token[] {
   for (const m of line.matchAll(NUMBER)) {
     const unitRaw = m[3];
     if (unitRaw === '%' || unitRaw === 'mcg' || unitRaw === 'µg') continue;
-    const unit: Unit = unitRaw === 'cal' ? 'kcal' : ((unitRaw ?? null) as Unit);
+    const unit: Unit = unitRaw === 'cal' ? 'kcal' : unitRaw === 'gm' ? 'g' : ((unitRaw ?? null) as Unit);
     const value = m[1] ? 0 : toNumber(m[2] ?? '', unit);
     if (Number.isFinite(value)) out.push({ value, unit });
   }
@@ -84,18 +87,21 @@ const isValuesOnly = (line: string) => /\d/.test(line) && line.replace(NUMBER, '
 
 type Header = { at: number; kind: 'per100'; unit: PerUnit; text: string } | { at: number; kind: 'serving'; amount: number | null; unit: PerUnit | null; text: string };
 
-const PER_100 = /\bper\s*100\s*(g|ml)\b/g;
+const PER_100 = /\bper\s*100\s*(gm|g|ml)\b/g;
+const BARE_100 = /^100\s*(gm|g|ml)$/;
 // "per bar (40 g)", "Amount per serving", "per 30 g"; not "servings per container" or "per 100 g".
-const PER_SERVING = /\bper\s+(?!container|cent|100\s*(?:g|ml)\b)(?:[a-z]+(?:\s[a-z]+)?(?:\s*\(\s*(\d+(?:[.,]\d+)?)\s*(g|ml)\s*\))?|(\d+(?:[.,]\d+)?)\s*(g|ml)\b)/g;
-const SERVING_SIZE = /serving size\b.*?(\d+(?:[.,]\d+)?)\s*(g|ml)\b/;
+const PER_SERVING = /\bper\s+(?!container|cent|100\s*(?:gm|g|ml)\b)(?:[a-z]+(?:\s[a-z]+)?(?:\s*\(\s*(\d+(?:[.,]\d+)?)\s*(gm|g|ml)\s*\))?|(\d+(?:[.,]\d+)?)\s*(gm|g|ml)\b)/g;
+const SERVING_SIZE = /serving size\b.*?(\d+(?:[.,]\d+)?)\s*(gm|g|ml)\b/;
 
 function headersOf(original: string, lower: string): Header[] {
   const out: Header[] = [];
-  for (const m of lower.matchAll(PER_100)) out.push({ at: m.index, kind: 'per100', unit: m[1] as PerUnit, text: original.slice(m.index, m.index + m[0].length) });
-  if (out.length === 0 && /^100\s*(g|ml)$/.test(lower)) out.push({ at: 0, kind: 'per100', unit: lower.endsWith('ml') ? 'ml' : 'g', text: original });
+  for (const m of lower.matchAll(PER_100)) out.push({ at: m.index, kind: 'per100', unit: perUnit(m[1]) ?? 'g', text: original.slice(m.index, m.index + m[0].length) });
+  if (out.length === 0 && BARE_100.test(lower)) out.push({ at: 0, kind: 'per100', unit: lower.endsWith('ml') ? 'ml' : 'g', text: original });
   for (const m of lower.matchAll(PER_SERVING)) {
+    // "2 servings per pack" says how many servings, it is not a column.
+    if (/servings?\s*$/.test(lower.slice(0, m.index))) continue;
     const amount = m[1] ?? m[3];
-    const unit = (m[2] ?? m[4] ?? null) as PerUnit | null;
+    const unit = perUnit(m[2] ?? m[4]);
     out.push({ at: m.index, kind: 'serving', amount: amount ? Number(amount.replace(',', '.')) : null, unit, text: original.slice(m.index, m.index + m[0].length) });
   }
   return out.sort((a, b) => a.at - b.at);
@@ -118,6 +124,9 @@ export function parseNutritionLabel(blocks: readonly string[]): LabelScan {
   let servingSize: { amount: number; unit: PerUnit; text: string } | null = null;
   const rows = new Map<RowKey, Row>();
   let current: Row | null = null;
+  // Label lines in a row with no value on them. Two or more, then values: OCR read the labels column first and the
+  // values after, so which value belongs to which label is unknown and nothing is taken.
+  let bareLabels = 0;
 
   for (const original of lines) {
     const lower = original.toLowerCase();
@@ -127,15 +136,18 @@ export function parseNutritionLabel(blocks: readonly string[]): LabelScan {
     }
     const size = SERVING_SIZE.exec(lower);
     if (size) {
-      servingSize ??= { amount: Number((size[1] ?? '').replace(',', '.')), unit: size[2] as PerUnit, text: original };
+      servingSize ??= { amount: Number((size[1] ?? '').replace(',', '.')), unit: perUnit(size[2]) ?? 'g', text: original };
       current = null;
       continue;
     }
     const key = rowKeyOf(lower);
     if (key === null) {
-      if (isValuesOnly(lower) && !/^100\s*(g|ml)$/.test(lower)) {
-        // A cell on its own line belongs to the row above it.
-        if (current) current.tokens.push(...withHint(tokensOf(lower), energyHint(lower) ?? current.hint, current.key));
+      if (isValuesOnly(lower) && !BARE_100.test(lower)) {
+        // A cell on its own line belongs to the row above it, up to one cell per column (kJ and kcal for energy).
+        const cells = current ? withHint(tokensOf(lower), energyHint(lower) ?? current.hint, current.key) : [];
+        if (current && fits(current, cells, Math.max(1, columns.length), bareLabels)) current.tokens.push(...cells);
+        else current = null;
+        bareLabels = 0;
         continue;
       }
       if (rows.size === 0) columns.push(...headersOf(original, lower));
@@ -148,6 +160,7 @@ export function parseNutritionLabel(blocks: readonly string[]): LabelScan {
       continue;
     }
     const hint = key === 'energy' ? energyHint(lower) : null;
+    bareLabels = tokensOf(lower).length === 0 ? bareLabels + 1 : 0;
     const existing = rows.get(key);
     if (existing && key === 'energy') {
       // "kJ 1569 628" then "kcal 375 150": one energy row.
@@ -164,6 +177,14 @@ export function parseNutritionLabel(blocks: readonly string[]): LabelScan {
   const basis = chooseBasis(columns, servingSize);
   const column = basis === null ? 0 : basis.column === 'per100' ? columns.findIndex((c) => c.kind === 'per100') : Math.max(0, columns.findIndex((c) => c.kind === 'serving'));
   return { values: readColumn(rows, column, basis), basis };
+}
+
+/** Whether cells read on their own line can join `row`: right kind of unit, not more cells than columns. */
+function fits(row: Row, cells: Token[], columnCount: number, bareLabels: number): boolean {
+  if (cells.length === 0 || (row.tokens.length === 0 && bareLabels >= 2)) return false;
+  const energy = row.key === 'energy';
+  if (cells.some((t) => (t.unit === 'kj' || t.unit === 'kcal') !== energy && t.unit !== null)) return false;
+  return row.tokens.length + cells.length <= columnCount * (energy ? 2 : 1);
 }
 
 /** Unitless numbers in an energy row take the printed "kJ/kcal" (alternating for a pair); elsewhere they stay unitless. */

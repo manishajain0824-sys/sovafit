@@ -174,6 +174,40 @@ Vitamin D 2mcg 10%
   });
 });
 
+describe('parseNutritionLabel: review fixes (PR #678)', () => {
+  it('reads "gm" as grams and never shortens a number with trailing letters', () => {
+    const r = parseNutritionLabel(lines('Per 100gm\nProtein 15gm\nFat 9.8gm\nCarbohydrate 15q'));
+    expect(r.basis).toEqual({ amount: 100, unit: 'g', text: 'Per 100gm', column: 'per100' });
+    expect(r.values).toEqual({ protein: 15, fat: 9.8 });
+  });
+
+  it('reads "per bar (40gm)" as a 40 g serving', () => {
+    expect(parseNutritionLabel(lines('Nutrition per bar (40gm)\nProtein 15gm')).basis).toEqual({ amount: 40, unit: 'g', text: 'per bar (40gm)', column: 'serving' });
+  });
+
+  it('gives no wrong value when OCR reads every label first and every value after', () => {
+    const r = parseNutritionLabel(
+      lines('Per 100g Per bar (40g)\nEnergy\nFat\nCarbohydrate\nProtein\nSalt\n1569kJ/375kcal\n628kJ/150kcal\n15 g\n6 g\n45 g\n18 g\n37.5 g\n15 g\n0.75 g\n0.3 g'),
+    );
+    expect(r.values).toEqual({});
+  });
+
+  it('takes no more cells on a row than the label has columns', () => {
+    expect(parseNutritionLabel(lines('Per 100g\nSalt\n0.75 g\n15 g\n6 g')).values).toEqual({ sodium: 300 });
+  });
+
+  it('does not take an energy value onto a grams row', () => {
+    expect(parseNutritionLabel(lines('Per 100g\nSalt\n375 kcal')).values).toEqual({ kcal: 375 });
+    expect(parseNutritionLabel(lines('Per 100g\nSalt\n1569kJ/375kcal')).values).toEqual({});
+  });
+
+  it('does not count "2 servings per pack" as a column', () => {
+    const r = parseNutritionLabel(lines('2 servings per pack\nPer serving (30g) Per 100g\nProtein 2.9g 9.8g'));
+    expect(r.basis?.column).toBe('per100');
+    expect(r.values).toEqual({ protein: 9.8 });
+  });
+});
+
 describe('formFromLabelScan', () => {
   it('fills what was read, leaves the rest empty and lists it, and keeps name and brand', () => {
     const form = { ...emptyCustomFoodForm(), name: 'Protein bar', brand: 'Acme', fiber: '9' };
