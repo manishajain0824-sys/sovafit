@@ -92,6 +92,8 @@ export default function Today() {
   } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
+  // TodayHeader's measured height: the mountain backdrop follows it (0 until the first layout).
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
@@ -553,7 +555,7 @@ export default function Today() {
     <Screen
       inTabs
       maxWidth={device === 'tablet' ? tabletColumnMaxWidth : undefined}
-      backdrop={<TodayBackdrop />}
+      backdrop={<TodayBackdrop headerHeight={headerHeight} />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={
@@ -582,6 +584,7 @@ export default function Today() {
           busy={savedBusy}
           updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
+          onHeight={setHeaderHeight}
         />
 
         {/* The coach's form, at the very top (QN6); gone once she sends it. */}
