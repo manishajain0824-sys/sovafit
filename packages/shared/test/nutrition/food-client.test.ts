@@ -124,7 +124,7 @@ describe('serving and empty-meal rules', () => {
   it('refuses an amount under 1 g and a kept serving name over 40 characters', () => {
     const base = { ...emptyCustomFoodForm(), name: 'x', kcal: '1', protein: '0', carbs: '0', fat: '0' };
     expect(customFoodPayload({ ...base, per: '0.5' }, 'ws')).toMatchObject({ fields: { per: 'Type an amount from 1 to 5000.' } });
-    expect(customFoodPayload({ ...base, servingLabel: 'x'.repeat(41) }, 'ws')).toMatchObject({ fields: { per: 'Keep the serving name to 40 characters.' } });
+    expect(customFoodPayload({ ...base, servingLabel: 'x'.repeat(41), servingFor: '100' }, 'ws')).toMatchObject({ fields: { per: 'Keep the serving name to 40 characters.' } });
   });
   it('reuses an empty leftover meal but not a photo or typed meal', () => {
     const type = () => 'Lunch';

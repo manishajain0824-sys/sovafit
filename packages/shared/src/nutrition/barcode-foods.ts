@@ -2,7 +2,7 @@
 // Stored on the workspace's custom foods (foods.barcode, digits only); RLS decides who sees which row
 // (the coach sees the workspace's, a client sees the coach pantry and their own). Pure rules only: no I/O here.
 import type { FoodSource } from './food-nutrients';
-import { emptyCustomFoodForm, foodFromVersionRow, fromPer100, isValidBarcode, type CustomFoodForm, type FoodVersionRow, type LoggableFood, type PerUnit } from './food-client';
+import { emptyCustomFoodForm, foodFromVersionRow, isValidBarcode, perValueText, type CustomFoodField, type CustomFoodForm, type FoodVersionRow, type LoggableFood, type PerUnit } from './food-client';
 
 export { BARCODE_PATTERN, isValidBarcode } from './food-client';
 
@@ -68,24 +68,26 @@ export function customFoodFormFrom(food: LoggableFood): CustomFoodForm {
   const perUnit: PerUnit = made?.[2] === 'ml' ? 'ml' : 'g';
   // An older food's own name ("1 bar") is kept; the old plain "1 serving" and a made label are rebuilt on save.
   const kept = serving && !made && serving.label.trim().toLowerCase() !== '1 serving' ? serving.label.trim() : '';
-  const v = (n: number) => text(fromPer100(n, per));
-  const opt = (k: 'fiber' | 'sugar' | 'satFat' | 'sodium') => (unknown.has(k) ? '' : v(p[k]));
+  // The fewest decimals that save back to the same stored number (no 110 -> 110.01 drift from the server's rounding).
+  const v = (n: number, key: CustomFoodField) => perValueText(n, per, key);
+  const opt = (k: 'fiber' | 'sugar' | 'satFat' | 'sodium') => (unknown.has(k) ? '' : v(p[k], k));
   return {
     ...emptyCustomFoodForm(),
     name: food.snapshot.name,
     brand: food.snapshot.brand ?? '',
-    kcal: v(p.kcal),
-    protein: v(p.protein),
-    carbs: v(p.carbs),
-    fat: v(p.fat),
+    kcal: v(p.kcal, 'kcal'),
+    protein: v(p.protein, 'protein'),
+    carbs: v(p.carbs, 'carbs'),
+    fat: v(p.fat, 'fat'),
     fiber: opt('fiber'),
     sugar: opt('sugar'),
-    addedSugar: typeof p.micros.addedSugar === 'number' ? v(p.micros.addedSugar) : '',
+    addedSugar: typeof p.micros.addedSugar === 'number' ? v(p.micros.addedSugar, 'addedSugar') : '',
     satFat: opt('satFat'),
     sodium: opt('sodium'),
     per: text(per),
     perUnit,
     servingLabel: kept,
+    servingFor: kept ? text(per) : '',
   };
 }
 
