@@ -21,11 +21,17 @@ export function retryingFetch(fetchImpl: typeof fetch, delayMs = RETRY_DELAY_MS)
     try {
       const res = await fetchImpl(input, init);
       if (!TRANSIENT.has(res.status) || signal?.aborted) return res;
+      // Free the failed answer's connection before asking again.
+      await res.body?.cancel().catch(() => undefined);
     } catch (e) {
       // An abort is the caller's choice, not a dropped connection.
       if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e;
     }
     await wait(delayMs);
-    return fetchImpl(input, init);
+    // The second try must differ from the first: Next memoizes identical GET/HEAD fetches during a render (same URL,
+    // method and headers), and would hand back the cached 502. postgrest-js marks its own retries the same way.
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set('X-Retry-Count', '1');
+    return fetchImpl(input, { ...init, headers });
   };
 }

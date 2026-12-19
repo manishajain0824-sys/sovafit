@@ -73,6 +73,33 @@ describe('retryingFetch', () => {
     expect(g).toHaveBeenCalledTimes(1);
   });
 
+  it('marks the second try (X-Retry-Count: 1) and keeps the first try\'s headers, so a memoized fetch cannot return the cached 502', async () => {
+    const f = fake(502, 200);
+    await retryingFetch(f, 0)(url, { method: 'GET', headers: { apikey: 'k', Authorization: 'Bearer t' } });
+    const first = new Headers(f.mock.calls[0]![1]?.headers);
+    const second = new Headers(f.mock.calls[1]![1]?.headers);
+    expect(first.has('X-Retry-Count')).toBe(false);
+    expect(second.get('X-Retry-Count')).toBe('1');
+    expect(second.get('apikey')).toBe('k');
+    expect(second.get('Authorization')).toBe('Bearer t');
+    expect(f.mock.calls[1]![1]?.method).toBe('GET');
+    // A Request's own headers are kept too.
+    const g = fake(502, 200);
+    await retryingFetch(g, 0)(new Request(url, { headers: { apikey: 'r' } }));
+    const retried = new Headers(g.mock.calls[1]![1]?.headers);
+    expect(retried.get('apikey')).toBe('r');
+    expect(retried.get('X-Retry-Count')).toBe('1');
+  });
+
+  it('cancels the failed answer\'s body before trying again', async () => {
+    const cancel = vi.fn(() => Promise.resolve());
+    const failed = new Response('bad gateway', { status: 502 });
+    Object.defineProperty(failed, 'body', { value: { cancel } });
+    const f = vi.fn<typeof fetch>().mockResolvedValueOnce(failed).mockResolvedValueOnce(res(200));
+    expect((await retryingFetch(f, 0)(url)).status).toBe(200);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the method from a Request', async () => {
     const f = fake(502, 200);
     expect((await retryingFetch(f, 0)(new Request(url, { method: 'POST', body: '{}' }))).status).toBe(502);
