@@ -34,12 +34,25 @@ const UNITS: ReadonlyArray<{ value: PerUnit; label: string }> = [
 /** "2 fields need attention above." beside Save, so a message under a field scrolled out of view is not missed. */
 export const fieldSummary = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 field needs attention above.' : `${n} fields need attention above.`);
 
-type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void };
+/** After a label scan: the boxes it could not read ("Couldn't read this. Type it or leave it."). */
+type Missed = ReadonlySet<CustomFoodField>;
+type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void; missed?: Missed };
+export const MISSED_NOTE = "Couldn't read this. Type it or leave it.";
+
+/** The note under a box a label scan left empty; a field's own message takes its place. */
+function MissedNote({ field }: { field: CustomFoodField }) {
+  return (
+    <Text style={[font(700, 13), styles.missed]} testID={`custom-${field}-missed`}>
+      {MISSED_NOTE}
+    </Text>
+  );
+}
 const decimalKeys = () => numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad);
 
 /** One number: label, an empty box (no "0" placeholder), its unit, and a short message under it when it needs one. */
-function NumberInput({ field, form, errors, onChange, onBlur }: Common & { field: NumberField }) {
+function NumberInput({ field, form, errors, onChange, onBlur, missed }: Common & { field: NumberField }) {
   const error = errors[field.key];
+  const unread = !error && missed?.has(field.key) === true;
   return (
     <View style={styles.field}>
       <Text style={font(700, 15)}>{field.label}</Text>
@@ -52,7 +65,7 @@ function NumberInput({ field, form, errors, onChange, onBlur }: Common & { field
           onBlur={onBlur}
           {...decimalKeys()}
           wrapStyle={styles.flex}
-          style={[font(500, 17), styles.input, error ? styles.inputError : null]}
+          style={[font(500, 17), styles.input, error ? styles.inputError : unread ? styles.inputMissed : null]}
         />
         <Text style={[font(700, 14), foodText.muted]}>{field.unit}</Text>
       </View>
@@ -60,14 +73,17 @@ function NumberInput({ field, form, errors, onChange, onBlur }: Common & { field
         <ErrorText testID={`custom-${field.key}-error`} code="custom_food_invalid">
           {error}
         </ErrorText>
+      ) : unread ? (
+        <MissedNote field={field.key} />
       ) : null}
     </View>
   );
 }
 
 /** "Values per [100] [g|ml]": the amount the label's column is for. It also becomes 1 serving when logging. */
-export function PerAmountCard({ form, errors, onChange, onUnit, scheme }: Omit<Common, 'onBlur'> & { onUnit: (u: PerUnit) => void; scheme: ThemeName }) {
+export function PerAmountCard({ form, errors, onChange, onUnit, scheme, missed, readFrom }: Omit<Common, 'onBlur'> & { onUnit: (u: PerUnit) => void; scheme: ThemeName; readFrom?: string | null }) {
   const error = errors.per;
+  const unread = !error && missed?.has('per') === true;
   return (
     <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-per-card">
       <View style={styles.perRow}>
@@ -79,17 +95,23 @@ export function PerAmountCard({ form, errors, onChange, onUnit, scheme }: Omit<C
           onChangeText={(v) => onChange('per', v)}
           {...decimalKeys()}
           wrapStyle={styles.perInputWrap}
-          style={[font(800, 22), styles.input, styles.perInput, error ? styles.inputError : null]}
+          style={[font(800, 22), styles.input, styles.perInput, error ? styles.inputError : unread ? styles.inputMissed : null]}
         />
         <View style={styles.unitWrap}>
           <Segment testID="custom-per-unit" options={UNITS} value={form.perUnit} onChange={onUnit} />
         </View>
       </View>
-      <Text style={[font(500, 13), foodText.muted]}>The amount the label&apos;s column is for. This also becomes 1 serving when you log it.</Text>
+      <Text style={[font(500, 13), foodText.muted]} testID="custom-per-note">
+        {readFrom
+          ? `Read from the label: “${readFrom}”. Becomes 1 serving when you log it.`
+          : 'The amount the label’s column is for. This also becomes 1 serving when you log it.'}
+      </Text>
       {error ? (
         <ErrorText testID="custom-per-error" code="custom_food_invalid">
           {error}
         </ErrorText>
+      ) : unread ? (
+        <MissedNote field="per" />
       ) : null}
     </View>
   );
@@ -140,4 +162,6 @@ const styles = StyleSheet.create({
   unitWrap: { width: 112 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
   inputError: { borderColor: palette.danger },
+  inputMissed: { borderColor: palette.warning, borderWidth: 2 },
+  missed: { color: palette.warning },
 });

@@ -1,16 +1,19 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, formFromLabelScan, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { fieldSummary, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
 import { FoodInput } from '@/components/food/food-input';
+import { ScanBanner, ScanLabelButton } from '@/components/food/label-scan-ui';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
+import { PhotoError } from '@/lib/compress-photo';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
+import { scanLabel, type LabelSource } from '@/lib/label-scan';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -26,6 +29,7 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
+ * "Scan the label" reads the nutrition panel on the phone (lib/label-scan) and fills the form; never saves by itself.
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
@@ -45,6 +49,10 @@ export default function CustomFoodScreen() {
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
+  // After a label scan: what it read the amount from, and the boxes it left empty. Null before a scan.
+  const [scan, setScan] = useState<{ readFrom: string | null; missed: ReadonlySet<CustomFoodField> } | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
   const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
 
   useEffect(() => {
@@ -118,9 +126,40 @@ export default function CustomFoodScreen() {
     }
   }
 
+  const askScan = () =>
+    Alert.alert('Scan the label', 'A clear, flat photo of the nutrition panel. It is read on your phone and never uploaded.', [
+      { text: 'Take photo', onPress: () => void runScan('camera') },
+      { text: 'Choose photo', onPress: () => void runScan('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
+  async function runScan(source: LabelSource) {
+    setScanError(null);
+    setScanning(true);
+    try {
+      const read = await scanLabel(source);
+      if (!read) return;
+      const next = formFromLabelScan(form, read);
+      if (!next.found) {
+        setScanError("Couldn't read a nutrition table in that photo. Try again close up, flat and in good light, or type the numbers.");
+        return;
+      }
+      // Applied to the latest form, so name and brand typed meanwhile stay.
+      setForm((p) => formFromLabelScan(p, read).form);
+      setScan({ readFrom: read.basis?.amount != null ? read.basis.text : null, missed: new Set(next.missed) });
+      setFieldErrors({});
+      setProblems([]);
+    } catch (e) {
+      setScanError(e instanceof PhotoError ? e.message : "Couldn't read that photo. Please try again.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
   // Typing clears that field's message and the whole-food ones (they are checked again on Save).
   const change = (key: CustomFoodField, v: string) => {
     setForm((p) => ({ ...p, [key]: v }));
+    if (scan?.missed.has(key)) setScan((s) => (s ? { ...s, missed: new Set([...s.missed].filter((k) => k !== key)) } : s));
     if (fieldErrors[key]) setFieldErrors((e) => ({ ...e, [key]: undefined }));
     if (problems.length > 0) setProblems([]);
   };
@@ -182,9 +221,15 @@ export default function CustomFoodScreen() {
       ) : null}
       {loading || loadError ? null : (
         <>
+          {scan ? <ScanBanner onScanAgain={askScan} busy={scanning} scheme={scheme} /> : <ScanLabelButton onPress={askScan} busy={scanning} scheme={scheme} />}
+          {scanError ? (
+            <ErrorText testID="custom-scan-error" code="label_scan_failed">
+              {scanError}
+            </ErrorText>
+          ) : null}
           {basics}
-          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => setForm((p) => ({ ...p, perUnit: u }))} scheme={scheme} />
-          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} />
+          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => setForm((p) => ({ ...p, perUnit: u }))} scheme={scheme} missed={scan?.missed} readFrom={scan?.readFrom} />
+          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} missed={scan?.missed} />
         </>
       )}
       {summary ? (
