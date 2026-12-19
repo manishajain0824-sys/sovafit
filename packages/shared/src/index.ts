@@ -1601,8 +1601,12 @@ export {
   amountText,
   calorieWarning,
   customFoodPayload,
+  defaultServing,
   emptyCustomFoodForm,
+  fromPer100,
   naturalSugar,
+  parsePerAmount,
+  perValueText,
   foodErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
@@ -1613,11 +1617,14 @@ export {
   parseSearchHits,
   pickTargetMeal,
   servingDisplay,
+  servingLabelFor,
   startingAmount,
   stepAmount,
+  toPer100,
+  toPer100Saved,
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
-export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,

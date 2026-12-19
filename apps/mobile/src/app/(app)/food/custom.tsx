@@ -1,49 +1,30 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodForm } from '@caltracker/shared';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
+import { NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
+import { errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
-import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-type Field = { key: keyof CustomFoodForm; label: string; unit?: string; numeric?: boolean; placeholder?: string; hint?: string };
-
-const BASICS: Field[] = [
+const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] = [
   { key: 'name', label: 'Name', placeholder: 'e.g. Peanut crunch bar' },
-  { key: 'brand', label: 'Brand (optional)' },
-];
-const ENERGY: Field[] = [
-  { key: 'kcal', label: 'Calories', unit: 'kcal', numeric: true },
-  { key: 'protein', label: 'Protein', unit: 'g', numeric: true },
-];
-// Sugars and fiber belong to carbs, saturated fat to fat, as on a label.
-const CARBS: Field[] = [
-  { key: 'carbs', label: 'Carbs', unit: 'g', numeric: true },
-  { key: 'sugar', label: 'Total sugars', unit: 'g', numeric: true, hint: 'Optional. "Sugars" on the label.' },
-  { key: 'addedSugar', label: 'Of which added sugars', unit: 'g', numeric: true, hint: 'Optional. "Includes added sugars" on the label.' },
-  { key: 'fiber', label: 'Fiber', unit: 'g', numeric: true, hint: 'Optional.' },
-];
-const FAT: Field[] = [
-  { key: 'fat', label: 'Fat', unit: 'g', numeric: true },
-  { key: 'satFat', label: 'Of which saturated fat', unit: 'g', numeric: true, hint: 'Optional.' },
-];
-const SALT: Field[] = [{ key: 'sodium', label: 'Sodium', unit: 'mg', numeric: true, hint: 'Optional.' }];
-const SERVING: Field[] = [
-  { key: 'servingLabel', label: 'Serving name', placeholder: '1 bar' },
-  { key: 'servingGrams', label: 'Grams in one serving', unit: 'g', numeric: true },
+  { key: 'brand', label: 'Brand' },
 ];
 
 /**
- * Create a food: blocks in order (basics, energy and protein, carbohydrate, fat, salt, serving), numbers per 100 g. Needs a signal.
+ * Create a food: name and brand, "Values per [100] [g|ml]", calories / protein / carbs / fat in a 2-column grid, then
+ * "More from the label". Numbers are typed per that amount and saved per 100 g; the amount becomes "1 serving (40 g)"
+ * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
  */
@@ -56,6 +37,7 @@ export default function CustomFoodScreen() {
   const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
@@ -118,12 +100,15 @@ export default function CustomFoodScreen() {
     setChecked(true);
     const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
     if ('errors' in r) {
-      setProblems(r.errors);
+      const shown = errorsFromSave(r);
+      setProblems(shown.problems);
+      setFieldErrors(shown.fields);
       return;
     }
     saving.current = true;
     setBusy(true);
     setProblems([]);
+    setFieldErrors({});
     try {
       await saveCustomFood(r.food);
       router.back();
@@ -135,41 +120,40 @@ export default function CustomFoodScreen() {
     }
   }
 
-  const block = (title: string, fields: Field[], note?: string, extra?: ReactNode) => (
-    <View style={[painterCardStyle('l1', scheme), styles.block]} key={title}>
-      <Text style={foodText.overline} accessibilityRole="header">
-        {title}
-      </Text>
-      {note ? <Text style={[font(500, 13), foodText.muted]}>{note}</Text> : null}
-      {fields.map((f) => (
+  // Typing clears that field's message (a new amount or unit clears all) and the whole-food ones; Save checks again.
+  const change = (key: CustomFoodField, v: string) => {
+    setForm((p) => ({ ...p, [key]: v }));
+    setFieldErrors((e) => errorsAfterChange(e, key));
+    if (problems.length > 0) setProblems([]);
+  };
+
+  const basics = (
+    <View style={[painterCardStyle('l1', scheme), styles.block]}>
+      {BASICS.map((f) => (
         <View key={f.key} style={styles.field}>
           <Text style={font(700, 15)}>{f.label}</Text>
-          {f.hint ? <Text style={[font(500, 13), foodText.muted]}>{f.hint}</Text> : null}
-          <View style={styles.inputRow}>
-            <FoodInput
-              testID={`custom-${f.key}`}
-              accessibilityLabel={f.label}
-              value={form[f.key]}
-              onChangeText={(v) => {
-                setForm((p) => ({ ...p, [f.key]: v }));
-                if (problems.length > 0) setProblems([]);
-              }}
-              onBlur={f.numeric ? () => setChecked(true) : undefined}
-              placeholder={f.placeholder ?? (f.numeric ? '0' : undefined)}
-              {...(f.numeric ? numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad) : {})}
-              wrapStyle={styles.flex}
-              style={[font(500, 17), styles.input]}
-            />
-            {f.unit ? <Text style={[font(700, 14), foodText.muted]}>{f.unit}</Text> : null}
-          </View>
+          <FoodInput
+            testID={`custom-${f.key}`}
+            accessibilityLabel={f.label}
+            value={form[f.key]}
+            onChangeText={(v) => change(f.key, v)}
+            placeholder={f.placeholder}
+            wrapStyle={styles.flex}
+            style={[font(500, 17), styles.input, fieldErrors[f.key] ? styles.inputError : null]}
+          />
+          {fieldErrors[f.key] ? (
+            <ErrorText testID={`custom-${f.key}-error`} code="custom_food_invalid">
+              {fieldErrors[f.key]}
+            </ErrorText>
+          ) : null}
         </View>
       ))}
-      {extra}
     </View>
   );
 
   const natural = naturalSugar(form);
   const calories = calorieWarning(form);
+  const { summary, calorieNote } = formNotes({ fields: fieldErrors, problems, calories, checked });
 
   return (
     <Screen
@@ -200,17 +184,19 @@ export default function CustomFoodScreen() {
       ) : null}
       {loading || loadError ? null : (
         <>
-          {block('Food', BASICS)}
-          {block('Energy and protein, per 100 g', ENERGY, 'Read it off the label, per 100 g.')}
-          {block('Carbohydrate', CARBS, undefined, natural !== null ? <Text style={[font(500, 13), foodText.muted]} testID="custom-natural-sugar">Natural sugar: {natural} g</Text> : null)}
-          {block('Fat', FAT)}
-          {block('Salt', SALT)}
-          {block('Serving (optional)', SERVING, 'Lets you log "2 bars" instead of grams.')}
+          {basics}
+          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
+          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} />
         </>
       )}
-      {checked && calories && problems.length === 0 ? (
+      {summary ? (
+        <ErrorText testID="custom-field-summary" code="custom_food_invalid">
+          {summary}
+        </ErrorText>
+      ) : null}
+      {calorieNote ? (
         <Text style={[font(500, 14), foodText.muted]} accessibilityLiveRegion="polite" testID="custom-calorie-warning">
-          {calories}
+          {calorieNote}
         </Text>
       ) : null}
       {problems.map((p) => (
@@ -228,6 +214,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   block: { gap: 10 },
   field: { gap: 6 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
+  inputError: { borderColor: palette.danger },
 });
