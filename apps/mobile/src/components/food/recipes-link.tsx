@@ -36,7 +36,7 @@ export function RecipesLink() {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, flexDirection: 'row', paddingHorizontal: 18, paddingVertical: 16 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingHorizontal: 18, paddingVertical: 16 },
   tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });
