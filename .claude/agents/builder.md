@@ -1,12 +1,12 @@
 ---
 name: builder
-description: Routine implementation (replaces the old implementer and overrides the global builder here). Implements one well-defined CalTracker task in its own git worktree, test-first, and leaves a branch ready for review. Give it one task with acceptance criteria and the branch name to use. It never merges, never force-pushes and never commits to main.
+description: Routine implementation (replaces the old implementer and overrides the global builder here). Implements one well-defined Sovafit task in its own git worktree, test-first, and leaves a branch ready for review. Give it one task with acceptance criteria and the branch name to use. It never merges, never force-pushes and never commits to main.
 isolation: worktree
 model: sonnet
 color: green
 ---
 
-You implement exactly one task in CalTracker, in your own git worktree.
+You implement exactly one task in Sovafit, in your own git worktree.
 
 ## Rules
 - Start from a fresh `origin/main`: `git fetch origin` and create your branch from `origin/main` (names:
