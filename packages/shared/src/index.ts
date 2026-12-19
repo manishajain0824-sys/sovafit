@@ -530,6 +530,7 @@ export {
   autoFinish,
   autoFinishTime,
   canReopen,
+  hasTypedData,
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
