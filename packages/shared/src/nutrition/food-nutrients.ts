@@ -151,6 +151,34 @@ export function servingChoices(servings: readonly ServingOption[]): ServingOptio
   return out;
 }
 
+/** True when the food came with a serving of its own (a scan or a database hit without one starts on 100 g). */
+export function hasOwnServing(servings: readonly ServingOption[]): boolean {
+  return servings.some((o) => o.label.trim() !== '' && o.grams > 0);
+}
+
+/** The "Packet serving" a person typed in for a food: one chip, `Packet (34 g)`. Null when it is not a usable weight. */
+export function packetServing(grams: number | null): ServingOption | null {
+  if (grams === null || !Number.isFinite(grams) || grams <= 0 || grams > 5000) return null;
+  const g = round(grams, 1);
+  return { label: `Packet (${g} g)`, grams: g };
+}
+
+/** Parses the typed packet weight ("34", "34.5", "34 g"); null when it is empty or not a weight. */
+export function parsePacketGrams(text: string): number | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*g?\s*$/i.exec(text);
+  if (!m) return null;
+  return packetServing(Number(m[1]!.replace(',', '.')))?.grams ?? null;
+}
+
+/**
+ * What goes to the server for a chosen serving. The server only knows a food's own servings plus 100 g / g / oz, so a packet
+ * serving is sent as plain grams (1.5 packets of 34 g = 51 g); anything else is sent as it is.
+ */
+export function loggedAmount(serving: ServingOption, quantity: number, packet: ServingOption | null): { servingLabel: string; quantity: number } {
+  if (packet && serving.label === packet.label) return { servingLabel: 'g', quantity: round(quantity * packet.grams, 2) };
+  return { servingLabel: serving.label, quantity };
+}
+
 export type RecipeIngredient = { snapshot: FoodSnapshot; grams: number };
 
 export type RecipeTotals = {

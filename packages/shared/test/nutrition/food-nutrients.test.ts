@@ -7,6 +7,10 @@ import {
   emptyNutrients,
   fromGrams,
   gramsForServing,
+  hasOwnServing,
+  loggedAmount,
+  packetServing,
+  parsePacketGrams,
   microRows,
   nutrientsForServings,
   recipeServingGrams,
@@ -159,5 +163,34 @@ describe('sortByRecency', () => {
     const out = sortByRecency(items, (i) => i.t);
     expect(out.map((i) => i.n)).toEqual(['z', 'x', 'y']);
     expect(items[0]?.n).toBe('x');
+  });
+});
+
+describe('packet serving', () => {
+  it('knows whether a food came with a serving of its own', () => {
+    expect(hasOwnServing([])).toBe(false);
+    expect(hasOwnServing([{ label: '1 serving (40 g)', grams: 40 }])).toBe(true);
+  });
+  it('turns a typed weight into one serving chip, and refuses nonsense', () => {
+    expect(packetServing(34)).toEqual({ label: 'Packet (34 g)', grams: 34 });
+    expect(packetServing(0)).toBeNull();
+    expect(packetServing(6000)).toBeNull();
+    expect(packetServing(null)).toBeNull();
+    expect(parsePacketGrams(' 34 g ')).toBe(34);
+    expect(parsePacketGrams('34,5')).toBe(34.5);
+    expect(parsePacketGrams('abc')).toBeNull();
+    expect(parsePacketGrams('')).toBeNull();
+  });
+  it('logs a packet as plain grams (the server knows only g, 100 g, oz and the food’s own servings)', () => {
+    const p = packetServing(34);
+    expect(loggedAmount(p!, 1, p)).toEqual({ servingLabel: 'g', quantity: 34 });
+    expect(loggedAmount(p!, 1.5, p)).toEqual({ servingLabel: 'g', quantity: 51 });
+    expect(loggedAmount({ label: '100 g', grams: 100 }, 2, p)).toEqual({ servingLabel: '100 g', quantity: 2 });
+    expect(loggedAmount({ label: '100 g', grams: 100 }, 2, null)).toEqual({ servingLabel: '100 g', quantity: 2 });
+  });
+  it('the 34 g Milk Bikis case: 500 kcal per 100 g is 170 kcal for one packet', () => {
+    const food = snap('Milk Bikis', { ...oats, kcal: 500 });
+    const p = packetServing(34)!;
+    expect(nutrientsForServings(food, p, 1).kcal).toBe(170);
   });
 });
