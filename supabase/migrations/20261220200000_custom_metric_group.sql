@@ -7,7 +7,8 @@
 -- 2. Writable on insert and update by `authenticated` (column grants, as name and kind). RLS is unchanged: the same
 --    policies decide who may write the row at all (coaches of the workspace; a client only their own metric).
 -- 3. private.custom_metrics_before_write: a client may now change metric_group too, besides name and archived_at; any
---    other change on their own metric is still refused (42501). The rest of the function is unchanged.
+--    other change on their own metric is still refused (42501). Whoever made the metric sets its group: a coach may
+--    not regroup a client-made metric (42501). The rest of the function is unchanged.
 --
 -- Deploy before the app update (OTA) that reads metric_group: the app asks for this column.
 
@@ -40,6 +41,10 @@ begin
       and to_jsonb(new) - 'name' - 'archived_at' - 'created_by' - 'metric_group'
         is distinct from to_jsonb(old) - 'name' - 'archived_at' - 'created_by' - 'metric_group' then
       raise exception 'You can only rename, regroup or remove this metric.' using errcode = '42501';
+    end if;
+    -- Whoever made the metric sets its group: a coach never regroups one a client made.
+    if v_is_coach and old.created_by_role = 'client' and new.metric_group is distinct from old.metric_group then
+      raise exception 'Only the client who made this metric can change its group.' using errcode = '42501';
     end if;
     -- Nothing that decides a name clash changed.
     if new.name = old.name and new.client_id is not distinct from old.client_id

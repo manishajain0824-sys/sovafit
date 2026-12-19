@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(20);
 
 -- Metric group (20261220200000_custom_metric_group.sql): a client puts a metric they added in Body / Fitness /
 -- Heart and sleep / Other and changes it later. Only on their own metric; never another client's, another workspace's
@@ -17,6 +17,8 @@ select tests.add_client(:'ws_a', :'a2');
 select tests.add_client(:'ws_b', :'b1');
 insert into public.custom_metrics (workspace_id, client_id, name, kind, unit_label, min, max)
 values (:'ws_a', :'a1', 'Coach made A1', 'length', 'cm', 1, 100) returning id as a1_coach \gset
+insert into public.custom_metrics (workspace_id, name, kind, unit_label, min, max)
+values (:'ws_a', 'All clients', 'number', '', 1, 100) returning id as all_m \gset
 
 -- ---------- Structure ----------
 select col_default_is('public', 'custom_metrics', 'metric_group', 'other', 'a metric goes to Other unless put elsewhere');
@@ -62,6 +64,21 @@ select tests.act_as(:'coach_b');
 update public.custom_metrics set metric_group = 'heart_sleep' where id = :'a1_own';
 reset role;
 select is((select metric_group from public.custom_metrics where id = :'a1_own'), 'body', 'another workspace''s coach cannot regroup it');
+
+-- ---------- Whoever made the metric sets its group ----------
+select tests.act_as(:'coach_a');
+select throws_ok(format($$update public.custom_metrics set metric_group = 'fitness' where id = %L$$, :'a1_own'), '42501', null,
+  'the same workspace''s coach cannot regroup a client-made metric');
+select lives_ok(format($$update public.custom_metrics set metric_group = 'fitness' where id = %L$$, :'a1_coach'),
+  'the coach regroups a metric the coach made');
+reset role;
+select is((select metric_group from public.custom_metrics where id = :'a1_coach'), 'fitness', 'the coach''s metric is now in Fitness');
+select is((select metric_group from public.custom_metrics where id = :'a1_own'), 'body', 'the client''s metric is still in Body');
+select tests.act_as(:'a1');
+update public.custom_metrics set metric_group = 'heart_sleep' where id = :'all_m';
+reset role;
+select is((select metric_group from public.custom_metrics where id = :'all_m'), 'other',
+  'a client cannot regroup an all-client coach metric');
 
 select * from finish();
 rollback;
