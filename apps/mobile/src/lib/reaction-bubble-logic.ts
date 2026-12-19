@@ -1,10 +1,7 @@
 // The LinkedIn-style reaction bubble on community posts (RB1–RB3, PO-approved for build 13). Pure, so the geometry
 // (where the bubble sits, which emoji is under the finger) and the chip's text are unit tested. The reaction rules
 // themselves (several per person, a tap toggles one) stay in @caltracker/shared.
-import { REACTIONS, summarizeReactions, type ReactionKey, type ReactionRow } from '@caltracker/shared';
-
-/** A quick tap on the feed chip toggles this one for the viewer. */
-export const QUICK_REACTION: ReactionKey = 'muscle';
+import { REACTIONS } from '@caltracker/shared';
 
 /** Press and hold this long (ms) to open the bubble. */
 export const HOLD_MS = 350;
@@ -78,39 +75,6 @@ export type ReleaseAction = { kind: 'pick'; index: number } | { kind: 'stay' } |
 export function bubbleRelease(s: { hovered: number | null; slid: boolean }): ReleaseAction {
   if (s.hovered !== null) return { kind: 'pick', index: s.hovered };
   return s.slid ? { kind: 'close' } : { kind: 'stay' };
-}
-
-export type FeedChipSummary = { text: string; mine: boolean; accessibilityLabel: string; accessibilityHint: string };
-
-/**
- * The feed's one reaction chip: the viewer's own reactions first, then the most used, at least two ("❤️ 3 · 🔥 2");
- * "+ React" with none. `mine` gives it the mine fill and copper ring.
- */
-export function feedChipSummary(rows: readonly ReactionRow[], me: string): FeedChipSummary {
-  const summary = summarizeReactions(rows, me);
-  const quick = REACTIONS.find((r) => r.key === QUICK_REACTION)!;
-  const haveQuick = summary.some((s) => s.key === QUICK_REACTION && s.mine);
-  const accessibilityHint = haveQuick ? `Double-tap to remove your ${quick.label} reaction` : `Double-tap to react with ${quick.label}`;
-  if (summary.length === 0) return { text: '+ React', mine: false, accessibilityLabel: 'No reactions yet', accessibilityHint };
-
-  const mineOnes = summary.filter((s) => s.mine);
-  const others = summary
-    .filter((s) => !s.mine)
-    .map((s, i) => ({ s, i }))
-    .sort((a, b) => b.s.count - a.s.count || a.i - b.i)
-    .map(({ s }) => s);
-  const shown = [...mineOnes, ...others.slice(0, Math.max(0, 2 - mineOnes.length))];
-  const byCount = summary
-    .map((s, i) => ({ s, i }))
-    .sort((a, b) => b.s.count - a.s.count || a.i - b.i)
-    .map(({ s }) => `${s.label} ${s.count}`);
-  const yours = mineOnes.length > 0 ? `. Yours: ${mineOnes.map((s) => s.label).join(', ')}` : '';
-  return {
-    text: shown.map((s) => `${s.emoji} ${s.count}`).join(' · '),
-    mine: mineOnes.length > 0,
-    accessibilityLabel: `Reactions: ${byCount.join(', ')}${yours}`,
-    accessibilityHint,
-  };
 }
 
 /** One emoji in the bubble, for VoiceOver (each toggles the viewer's reaction). */
