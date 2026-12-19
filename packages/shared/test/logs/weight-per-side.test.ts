@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addLogExercise, swapLogExercise } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
-import { startLogFromWorkout } from '../../src/logs/start';
+import { planWeightPerSide, startLogFromWorkout } from '../../src/logs/start';
+import { loggedWeightEach } from '../../src/workouts/weight-basis';
 import { setLiftedKg } from '../../src/logs/volume';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
 import { fixtureWorkout, uuid } from './fixture';
@@ -94,5 +95,21 @@ describe('volume of one-bell and pair moves (B5, setLiftedKg)', () => {
       expect(setLiftedKg(ex, { actualWeightKg: 0, actualReps: 10 })).toBe(0);
       expect(setLiftedKg(ex, { actualWeightKg: null, actualReps: 10 })).toBe(0);
     }
+  });
+});
+
+describe('one wording for one-bell moves on every screen (B5)', () => {
+  it('a plan reads per side from equipment and name, never for a one-implement move saved per side', () => {
+    expect(planWeightPerSide({ exerciseName: 'Goblet Squat', equipment: 'kettlebells', weightPerSide: true })).toBe(false);
+    expect(planWeightPerSide({ exerciseName: 'Goblet Squat', weightPerSide: true })).toBe(false);
+    expect(planWeightPerSide({ exerciseName: 'Dumbbell Bench Press', equipment: 'dumbbell', weightPerSide: false })).toBe(true);
+    expect(planWeightPerSide({ exerciseName: 'Bench Press', weightPerSide: true })).toBe(true);
+  });
+
+  it('an old one-bell log saved per side reads "each" (it was counted as a pair), like the phone', () => {
+    expect(loggedWeightEach(false, { exerciseName: 'Goblet Squat', weightPerSide: true })).toBe(true);
+    expect(loggedWeightEach(false, { exerciseName: 'Goblet Squat', weightPerSide: false })).toBe(false);
+    expect(loggedWeightEach(false, { exerciseName: 'Bench Press', weightPerSide: true })).toBe(false);
+    expect(loggedWeightEach(true, { exerciseName: 'Dumbbell Bench Press', weightPerSide: true })).toBe(true);
   });
 });

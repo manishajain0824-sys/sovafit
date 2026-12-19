@@ -16,6 +16,7 @@ import {
   formatDuration,
   formatSideWeight,
   openPick,
+  planWeightPerSide,
   showsWeightPerSide,
   groupDropSets,
   planSetRange,
@@ -268,10 +269,13 @@ function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutEx
 
 /**
  * "each" beside a dumbbell or kettlebell exercise's name on the preview (next build, PO-approved "lb on every set,
- * each once"): its weights are per dumbbell. Null for anything else (barbells and machines show plain lb).
+ * each once"): its weights are per dumbbell. Null for anything else (barbells and machines show plain lb). Per side
+ * as the log it starts will have it (shared planWeightPerSide), so a goblet squat saved "each" before B5 reads plain.
  */
-export function weightUnitNote(e: Pick<WorkoutExerciseDoc, 'trackingType' | 'weightPerSide'>): 'each' | null {
-  return showsWeightPerSide(e) ? 'each' : null;
+export function weightUnitNote(
+  e: Pick<WorkoutExerciseDoc, 'trackingType' | 'weightPerSide' | 'exerciseName'> & Partial<Pick<WorkoutExerciseDoc, 'equipment'>>,
+): 'each' | null {
+  return showsWeightPerSide({ trackingType: e.trackingType, weightPerSide: planWeightPerSide(e) }) ? 'each' : null;
 }
 
 /**
