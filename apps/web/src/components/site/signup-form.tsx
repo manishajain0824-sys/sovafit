@@ -136,7 +136,7 @@ export function SignupForm({ siteKey, country, legal }: Props) {
         <input type="hidden" name="timezone" defaultValue="" />
         {country ? (
           <p className={cx('where')}>
-            Country: <b>{country}</b>, detected automatically.
+            Country: <b>{country}</b>
           </p>
         ) : null}
         {siteKey && step === 'details' ? <Turnstile ref={detailsTurnstile} siteKey={siteKey} action="sign_up" onToken={setDetailsToken} /> : null}
