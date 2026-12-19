@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const KEY = 'food-packet-servings-v1';
+const KEY = 'caltracker.packetServings.v1';
 
 /** Reads the saved map (food version id → grams) defensively: anything odd is dropped. */
 export function parsePacketMap(raw: string | null): Record<string, number> {
