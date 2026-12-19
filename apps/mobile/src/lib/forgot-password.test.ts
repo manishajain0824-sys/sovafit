@@ -12,9 +12,8 @@ describe('requestPasswordReset', () => {
   it('sends the trimmed email and reports success', async () => {
     const { client, resetPasswordForEmail } = fakeClient({ error: null });
     expect(await requestPasswordReset(client, '  sam@x.com ')).toEqual({ ok: true });
-    // No redirectTo: the recovery email template builds the link from the project's Site URL (the website's
-    // /auth/confirm -> /set-password), exactly like the web's forgot-password form.
-    expect(resetPasswordForEmail).toHaveBeenCalledWith('sam@x.com');
+    // The app's universal link: the recovery template then points the email at the app's own set-password screen.
+    expect(resetPasswordForEmail).toHaveBeenCalledWith('sam@x.com', { redirectTo: 'https://sovafit.app/app/reset' });
   });
 
   it('refuses an empty or malformed email without calling the server', async () => {

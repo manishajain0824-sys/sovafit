@@ -1,9 +1,10 @@
-import type { ErrorCode } from '@caltracker/shared';
+import { clientResetRedirect, type ErrorCode } from '@caltracker/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isNetworkFailure } from './network-failure';
 
-// "Forgot password?" from the sign-in screen. The email's link opens the website (/auth/confirm -> /set-password);
-// the client sets a new password there, then signs in on the app.
+// "Forgot password?" from the sign-in screen. The email's link is the universal link https://sovafit.app/app/reset, which
+// opens this app's own set-password screen (app/app/reset.tsx). Without the app it lands on the website's page of the same
+// path, which offers the App Store and, on a computer, setting the password on the website.
 
 /** Shown after every send, whether or not the email has an account (the web shows the same words). */
 export const RESET_SENT = "If that email has an account, we've sent a link. It can take a minute to arrive.";
@@ -23,14 +24,14 @@ export function resetErrorCode(err: unknown): ErrorCode {
 
 /**
  * Asks Supabase to send the "Reset password" email. Never throws.
- * No redirectTo: the recovery template builds its link from the project's Site URL (the website), the same as the
- * web's forgot-password form, so the link always matches the environment the app talks to.
+ * redirectTo is the app's universal link; the recovery template uses it when present (supabase/templates/recovery.html).
+ * The web's forgot-password form sends none, so coach emails stay exactly as before.
  */
 export async function requestPasswordReset(client: Pick<SupabaseClient, 'auth'>, rawEmail: string): Promise<ResetResult> {
   const email = rawEmail.trim();
   if (!EMAIL.test(email)) return { ok: false, code: 'reset_email_invalid' };
   try {
-    const { error } = await client.auth.resetPasswordForEmail(email);
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: clientResetRedirect() });
     return error ? { ok: false, code: resetErrorCode(error) } : { ok: true };
   } catch (e) {
     return { ok: false, code: resetErrorCode(e) };

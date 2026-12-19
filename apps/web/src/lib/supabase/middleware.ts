@@ -12,7 +12,7 @@ import { readSecurityCookies, sessionClaims } from '@/lib/coach-security/server'
 export function skipsSecurityCheck(path: string): boolean {
   return (
     path === '/sign-in' || path === '/forgot-password' || path === '/set-password' || path === '/not-a-coach' ||
-    path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/') ||
+    path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/') || path === '/app/reset' ||
     path === '/csp-report' || path === '/api/vouch'
   );
 }
@@ -48,7 +48,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // row-level security on every query, which is the real guard.
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  const isPublic = path === '/sign-in' || path === '/forgot-password' || path === '/auth/confirm' || path === '/csp-report' || path.startsWith('/invite/');
+  const isPublic = path === '/sign-in' || path === '/forgot-password' || path === '/auth/confirm' || path === '/csp-report' || path.startsWith('/invite/') || path === '/app/reset';
 
   const redirectTo = (pathname: string, next?: string) => {
     const url = request.nextUrl.clone();

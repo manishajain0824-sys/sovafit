@@ -1815,3 +1815,4 @@ export { weekdayPattern, weekdayPatterns, PATTERN_SLOTS } from './insights/weekd
 export type { PatternDay, PatternSlot, PatternWeekState, WeekdayPatternOpts, WeekdayPatternResult } from './insights/weekday-pattern';
 export { suggestedSendTime } from './insights/send-time';
 export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
+export { CLIENT_RESET_PATH, clientAppSiteAssociation, clientResetRedirect } from './invites/client-reset-link';

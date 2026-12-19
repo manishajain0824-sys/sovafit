@@ -13,7 +13,7 @@ describe('GET /.well-known/apple-app-site-association', () => {
     expect(res.headers.get('location')).toBeNull();
     const body = (await res.json()) as { applinks: { details: { appIDs: string[]; components: { '/': string }[] }[] } };
     expect(body.applinks.details[0]?.appIDs).toEqual(['ABCDE12345.app.caltracker.client']);
-    expect(body.applinks.details[0]?.components.map((c) => c['/'])).toEqual(['/invite/*']);
+    expect(body.applinks.details[0]?.components.map((c) => c['/'])).toEqual(['/invite/*', '/app/reset']);
   });
 
   it('lists the old and the new app while both teams are set, and only the new one once the old id is removed', async () => {
