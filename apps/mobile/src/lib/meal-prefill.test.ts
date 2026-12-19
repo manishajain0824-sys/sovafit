@@ -51,6 +51,11 @@ describe('draftFromParams', () => {
     };
     expect(draftFromParams(prefillParams(item), [], '2026-11-09', now)).toMatchObject({ name: 'Chicken & rice', macros: item.macros, coachMealId: null });
   });
+  it('an unnamed meal prefills numbers only, never the made-up title as its name', () => {
+    const item = { key: 'k', source: 'own' as const, name: 'Lunch', unnamed: true, macros: { calories: 500, protein: null, carbs: null, fat: null }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
+    expect(prefillParams(item)).not.toHaveProperty('prefillName');
+    expect(draftFromParams(prefillParams(item), [], '2026-11-09', now)).toMatchObject({ name: '', macros: item.macros });
+  });
   it('a coach item becomes just its id', () => {
     expect(prefillParams({ key: 'k', source: 'coach', name: 'Protein oats', macros: c1.macros, coachMealId: 'c1', count: 0, lastEatenAt: null, lastEatenOn: null })).toEqual({
       coachMealId: 'c1',

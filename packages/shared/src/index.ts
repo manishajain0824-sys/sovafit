@@ -136,6 +136,7 @@ export {
   toMeters,
 } from './units/units';
 export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
+export { parseDecimalText } from './units/decimal';
 export {
   IsoDateSchema,
   addDays,
@@ -238,7 +239,7 @@ export {
 } from './workouts/autofill';
 export type { BlankExercise } from './workouts/autofill';
 export { setHasAnyValue } from './workouts/set-values';
-export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
+export { isOneImplement, loggedWeightEach, weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -423,7 +424,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { emptyLog, startLogFromWorkout } from './logs/start';
+export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
@@ -530,6 +531,7 @@ export {
   autoFinish,
   autoFinishTime,
   canReopen,
+  hasTypedData,
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
@@ -1329,6 +1331,11 @@ export {
   EMAIL_LOGO_URL,
   EMAIL_LOGO_WIDTH,
   EMAIL_SITE_URL,
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_PATH,
+  EMAIL_HEADER_LOGO_URL,
+  EMAIL_HEADER_LOGO_WIDTH,
+  emailButton,
   emailLayout,
 } from './email/brand';
 export * from './auth/session-cookies';
@@ -1592,13 +1599,16 @@ export {
   AMOUNT_MAX,
   AMOUNT_STEP,
   amountText,
+  calorieWarning,
   customFoodPayload,
   emptyCustomFoodForm,
+  naturalSugar,
   foodErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
   isUuid,
   parseAmount,
+  parseNutrient,
   parseOpenedFood,
   parseSearchHits,
   pickTargetMeal,
@@ -1606,6 +1616,7 @@ export {
   startingAmount,
   stepAmount,
 } from './nutrition/food-client';
+export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
@@ -1816,3 +1827,36 @@ export type { PatternDay, PatternSlot, PatternWeekState, WeekdayPatternOpts, Wee
 export { suggestedSendTime } from './insights/send-time';
 export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
 export { CLIENT_RESET_PATH, clientAppSiteAssociation, clientResetRedirect } from './invites/client-reset-link';
+export {
+  CODE_ENTRY_DAYS,
+  CREDIT_KEPT_DAYS,
+  GRANT_DELAY_DAYS,
+  LINK_VALID_DAYS,
+  MONTHLY_PAYMENTS_TO_QUALIFY,
+  REFERRAL_CREDIT_CAP,
+  YEARLY_WAIT_DAYS,
+  attachVerdict,
+  canClaimCredit,
+  codeStillAccepted,
+  creditExpiresAt,
+  creditState,
+  grantVerdict,
+  isFullPricePayment,
+  linkStillValid,
+  normaliseReferralCode,
+  referredQualification,
+  selfReferralVerdict,
+  addOneCalendarMonth,
+  normaliseEmail,
+  referrerVisibleStage,
+} from './billing/referrals';
+export type {
+  AttachVerdict,
+  ReferralCredit,
+  ReferralIdentity,
+  ReferralPair,
+  ReferralParty,
+  Referrer,
+  ReferredPayment,
+  ReferredQualification,
+} from './billing/referrals';

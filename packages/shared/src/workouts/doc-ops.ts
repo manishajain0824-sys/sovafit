@@ -62,7 +62,7 @@ function newSet(makeId: () => string, rest: number, from?: WorkoutSetDoc): Worko
 
 /** Equipment and Weight per side for a picked exercise: from its equipment when known (WB4), else its last choice. */
 const weightOf = (ex: ExercisePick): Pick<WorkoutExerciseDoc, 'weightPerSide' | 'equipment'> =>
-  ex.equipment !== undefined ? { weightPerSide: weightIsEach(ex.equipment), equipment: ex.equipment } : { weightPerSide: ex.weightPerSide === true };
+  ex.equipment !== undefined ? { weightPerSide: weightIsEach(ex.equipment, ex.name), equipment: ex.equipment } : { weightPerSide: ex.weightPerSide === true };
 
 function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () => string): WorkoutExerciseDoc {
   return {

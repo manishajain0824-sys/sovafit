@@ -9,6 +9,7 @@ import {
   liveExercises,
   needsPick,
   sectionRuns,
+  loggedWeightEach,
   showsWeightPerSide,
   substituteStatus,
   formatResult,
@@ -154,8 +155,9 @@ export function PlannedVsActual({
                 // ("Doing the substitute" while the workout is going on, as the live view says it).
                 const substitute = substituteStatus(ex, log.status !== 'in_progress');
                 // Weight per side: every weight reads "/ side", the per-side number as logged.
-                // A dumbbell or kettlebell exercise reads "8 lb each" instead (board WB4).
-                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex), weightEach: eachIds.has(ex.exerciseId), perSide: ex.perSide };
+                // A dumbbell or kettlebell exercise reads "8 lb each" instead (board WB4), as does an old one-bell log
+                // saved per side (shared loggedWeightEach), like the phone.
+                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex), weightEach: loggedWeightEach(eachIds.has(ex.exerciseId), ex), perSide: ex.perSide };
                 const swapped =
                   !substitute && ex.swappedFromExerciseId ? (swappedFrom[ex.swappedFromExerciseId] ?? 'another exercise') : null;
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is

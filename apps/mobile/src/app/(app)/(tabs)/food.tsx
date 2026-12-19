@@ -152,6 +152,8 @@ export default function FoodScreen() {
         </View>
       </View>
 
+      <RecipesLink />
+
       <DayStrip
         days={strip}
         selected={day}
@@ -185,8 +187,6 @@ export default function FoodScreen() {
 
       {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
       <Toast message={plan.error} onHide={plan.clearError} testID="plan-error" />
-
-      <RecipesLink />
 
       {food.failed.map((op) => (
         <View key={op.opId} style={styles.failedBox} testID="food-failed">

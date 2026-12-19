@@ -9,6 +9,7 @@ import {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  hasTypedData,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
   addToSupersetLine,
@@ -22,6 +23,7 @@ import {
   shouldAutoFinish,
 } from '../../src/logs/summary';
 import { MAX_LOG_BLOCKS } from '../../src/logs/schema';
+import { reopenLog } from '../../src/logs/ops';
 import { fixtureWorkout, uuid } from './fixture';
 
 const T0 = '2026-11-05T10:00:00.000Z';
@@ -124,6 +126,43 @@ describe('log summary', () => {
     expect(canReopen(log, Date.parse(fin) + 24 * H)).toBe(false);
     expect(canReopen({ ...log, autoFinished: false }, Date.parse(fin) + H)).toBe(false);
     expect(canReopen({ ...log, status: 'discarded' }, Date.parse(fin) + H)).toBe(false);
+  });
+
+  // Audit R1 (19 Dec 2026): typed but unticked sets are never thrown away.
+  it('hasTypedData: numbers in any set (ticked or not) or a note; planned targets alone are not typed', () => {
+    expect(hasTypedData(base())).toBe(false);
+    expect(hasTypedData(withSets([{ actualReps: 8, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([{ actualWeightKg: 40, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([], [{ actualDurationS: 30, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([{ actualInclinePct: 4, completedAt: null }]))).toBe(true);
+    expect(hasTypedData(withSets([{ actualLevel: 6, completedAt: null }]))).toBe(true);
+    expect(hasTypedData({ ...base(), notes: 'knee sore' })).toBe(true);
+    expect(hasTypedData({ ...base(), notes: '   ' })).toBe(false);
+  });
+
+  it('a workout set aside with typed, unticked sets keeps its numbers and stays reopenable for 24 h', () => {
+    const typed = withSets([{ actualReps: 8, actualWeightKg: 60, completedAt: null }]);
+    const out = autoFinish(typed);
+    expect(out.status).toBe('discarded');
+    expect(out.blocks[0]!.exercises[0]!.sets[0]!.actualReps).toBe(8);
+    const setAside = Date.parse(out.lastActivityAt) + AUTO_FINISH_IDLE_MS;
+    expect(canReopen(out, setAside + H)).toBe(true);
+    expect(canReopen(out, setAside + 24 * H - M)).toBe(true);
+    expect(canReopen(out, setAside + 24 * H)).toBe(false);
+    // Nothing typed: nothing to keep, as before.
+    expect(canReopen(autoFinish(base()), setAside + H)).toBe(false);
+    // A discard the client chose (not automatic) is never offered.
+    expect(canReopen({ ...out, autoFinished: false }, setAside + H)).toBe(false);
+  });
+
+  it('reopenLog takes a set-aside log back to in progress with its numbers', () => {
+    const out = autoFinish(withSets([{ actualReps: 8, completedAt: null }]));
+    const now = new Date(Date.parse(out.lastActivityAt) + AUTO_FINISH_IDLE_MS + H).toISOString();
+    const back = reopenLog(out, now);
+    expect(back.status).toBe('in_progress');
+    expect(back.autoFinished).toBe(false);
+    expect(back.blocks[0]!.exercises[0]!.sets[0]!.actualReps).toBe(8);
+    expect(back.revision).toBe(out.revision + 1);
   });
 });
 

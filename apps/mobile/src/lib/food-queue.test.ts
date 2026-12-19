@@ -43,6 +43,59 @@ describe('parseFoodQueue', () => {
 });
 
 describe('food queue', () => {
+  it('a meal queued while another send finishes is not lost', async () => {
+    const storage = memoryStorage();
+    const real = storage.setItem.bind(storage);
+    const gate: { release: (() => void) | null; finishA: (() => void) | null } = { release: null, finishA: null };
+    let hold = false;
+    storage.setItem = async (k: string, v: string) => {
+      if (hold) await new Promise<void>((r) => (gate.release = r));
+      return real(k, v);
+    };
+    const sent: string[] = [];
+    const send = vi.fn(async (op: FoodOp) => {
+      sent.push(op.opId);
+      if (op.opId === 'a') await new Promise<void>((r) => (gate.finishA = r));
+    });
+    const q = createFoodQueue({ storage, userId: 'u', workspaceId: 'ws', send });
+    await q.enqueue(save('a'));
+    const running = q.flush();
+    await vi.waitFor(() => expect(gate.finishA).not.toBeNull());
+    hold = true;
+    const second = q.enqueue(save('b')); // its write is held
+    gate.finishA?.(); // A's send returns while B's write is pending
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    hold = false;
+    gate.release?.();
+    await second;
+    await running;
+    await q.flush();
+    expect(sent.filter((x) => x === 'b')).toHaveLength(1);
+    expect(q.items()).toEqual([]);
+  });
+
+  it('a failed phone write leaves nothing behind, so trying again queues exactly one copy', async () => {
+    const storage = memoryStorage();
+    const real = storage.setItem.bind(storage);
+    let fail = true;
+    storage.setItem = async (k: string, v: string) => {
+      if (fail) {
+        fail = false;
+        throw new Error('disk full');
+      }
+      return real(k, v);
+    };
+    const send = vi.fn().mockResolvedValue(undefined);
+    const q = createFoodQueue({ storage, userId: 'u', workspaceId: 'ws', send });
+    await expect(q.enqueue(save('a'))).rejects.toThrow('disk full');
+    expect(q.items()).toEqual([]);
+    await q.flush();
+    expect(send).not.toHaveBeenCalled();
+    await q.enqueue(save('a'));
+    await q.flush();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a queued save on the phone and sends it', async () => {
     const storage = memoryStorage();
     const send = vi.fn().mockResolvedValue(undefined);

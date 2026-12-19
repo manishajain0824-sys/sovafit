@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, groupNumber, kcalCard } from '@caltracker/shared';
 import { applyFoodOps, logAgainOp } from './food-logic';
-import { EMPTY_FEEDBACK, EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, parsePlanCache, trainingSetFor, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { EMPTY_FEEDBACK, weekPlanSubtitle, EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, parsePlanCache, trainingSetFor, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 const zig = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag' as const, highDays: [5, 6], extra: { protein: 0, carbs: 60, fat: 10 } } };
 
@@ -131,5 +131,12 @@ describe('hint and praise cards', () => {
     const week = foodWeekOf({ ...args, history: [meals('2026-12-07', mon + 10), meals('2026-12-08', tue - 10)], shown: [meals('2026-12-09', 400)] });
     expect(week).not.toBeNull();
     expect(weekFeedbackOf(plan, week!)?.key).toBe('praise_week');
+  });
+});
+
+describe("weekPlanSubtitle", () => {
+  it("names the pattern and when the plan began, without a stray unit", () => {
+    expect(weekPlanSubtitle("Zigzag", "Mon 14 Dec")).toBe("Zigzag plan · since Mon 14 Dec");
+    expect(weekPlanSubtitle("Zigzag", null)).toBe("Zigzag plan");
   });
 });

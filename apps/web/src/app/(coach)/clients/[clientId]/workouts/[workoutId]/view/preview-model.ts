@@ -21,7 +21,7 @@ export function previewGroups(doc: WorkoutDoc, units: UnitsLike): PreviewGroup[]
       exercises: block.exercises.map((e) => {
         const s = formatSetsSummary(e.sets, e.trackingType, units, {
           weightPerSide: e.weightPerSide === true,
-          weightEach: weightIsEach(e.equipment),
+          weightEach: weightIsEach(e.equipment, e.exerciseName),
           perSide: e.perSide ?? null,
         });
         const rest = e.sets.find((x) => x.restSeconds > 0)?.restSeconds ?? 0;

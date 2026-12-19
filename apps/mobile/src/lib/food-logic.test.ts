@@ -48,6 +48,15 @@ describe('applyFoodOps', () => {
   });
 });
 
+describe('logAgainOp unnamed', () => {
+  it('saves null, not the display title', () => {
+    const item = { key: 'k', source: 'own' as const, name: 'Lunch', unnamed: true, macros: { ...none, calories: 400 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
+    const op = logAgainOp(item, { opId: 'o', mealId: 'm', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' }, '2026-11-07', new Date(2026, 10, 7, 12));
+    expect(op.kind === 'save' && op.meal.name).toBeNull();
+    expect(op.meal.hasItems).toBe(false);
+  });
+});
+
 describe('buildSaveOp', () => {
   const ids = { opId: 'op', mealId: 'm1', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' };
   const draft = { day: '2026-11-07', minutes: 8 * 60 + 15, name: '  Lunch ', note: ' tasty ', macros: { ...none, protein: 30 } };
@@ -69,6 +78,14 @@ describe('buildSaveOp', () => {
     if (op.kind !== 'save') throw new Error('save expected');
     expect(op.meal.photo).toEqual({ path: 'ws/me/m1-p.webp', thumbPath: 'ws/me/m1-p-thumb.webp', width: 1200, height: 1600 });
     expect(op.localPhoto).toEqual(local);
+  });
+  it('a new meal has no foods; an edit keeps what the meal said (so offline Edit does not wait for a foods list)', () => {
+    const fresh = buildSaveOp(null, draft, { kind: 'none' }, ids);
+    expect(fresh.kind === 'save' && fresh.meal.hasItems).toBe(false);
+    const withFoods = buildSaveOp(meal('a', { hasItems: true }), draft, { kind: 'none' }, ids);
+    expect(withFoods.kind === 'save' && withFoods.meal.hasItems).toBe(true);
+    const unknown = buildSaveOp(meal('b'), draft, { kind: 'none' }, ids);
+    expect(unknown.kind === 'save' && 'hasItems' in unknown.meal).toBe(false);
   });
   it('keeps the meal id and photo on an edit', () => {
     const before = meal('old', { photo: { path: 'ws/me/old.jpg', thumbPath: 'ws/me/old-thumb.jpg', width: 10, height: 10 } });

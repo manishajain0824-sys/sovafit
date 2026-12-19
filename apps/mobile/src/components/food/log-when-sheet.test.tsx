@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// Called as a function (no renderer): React Native's primitives are plain tags and state is a fixed value.
+let calendarOpen = false;
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [typeof v === 'boolean' ? calendarOpen : v, () => undefined] }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('@/lib/food-logic', () => import('../../lib/food-logic'));
+vi.mock('@/lib/log-meal-logic', () => import('../../lib/log-meal-logic'));
+vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, contentMaxWidth: 600, sheetFill: 'x' }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ bigLabel: () => ({}) }) }));
+vi.mock('./food-type', () => ({ font: () => ({}), foodText: { title: {}, overline: {} } }));
+vi.mock('./food-ui', () => ({ FoodChip: 'FoodChip' }));
+vi.mock('./icons', () => ({ CalendarIcon: 'CalendarIcon', CaretIcon: 'CaretIcon' }));
+
+const { LogWhenSheet, LogWhenTitle } = await import('./log-when-sheet');
+const { whenFor } = await import('@/lib/food-logic');
+
+type P = { testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean; expanded?: boolean }; accessibilityViewIsModal?: boolean; animationType?: string; label?: string; onPress?: () => void; children?: unknown };
+type El = { type: unknown; props: P };
+const walk = (n: unknown, out: El[] = []): El[] => {
+  if (Array.isArray(n)) n.forEach((c) => walk(c, out));
+  else if (n && typeof n === 'object' && 'props' in n) {
+    if (typeof (n as El).type !== 'function') out.push(n as El);
+    // A small function component (DayButton) renders to its own tree.
+    const t = (n as El).type;
+    walk(typeof t === 'function' ? (t as (p: P) => unknown)((n as El).props) : (n as El).props.children, out);
+  }
+  return out;
+};
+
+const today = '2026-12-19';
+const now = new Date(2026, 11, 19, 10, 0);
+const when = whenFor('Dinner', '2026-12-18', now);
+const sheet = (onChange = vi.fn(), onClose = vi.fn()) => walk(LogWhenSheet({ visible: true, when, today, onChange, onClose }));
+
+describe('LogWhenSheet', () => {
+  it('fades in with the scrim beside the sheet', () => {
+    const els = sheet();
+    expect(els.find((e) => e.type === 'Modal')?.props.animationType).toBe('fade');
+    const backdrop = els.find((e) => e.props.testID === 'when-backdrop');
+    expect(backdrop?.props.children).toBeUndefined();
+    expect(els.find((e) => e.props.accessibilityViewIsModal)).toBeDefined();
+  });
+
+  it('shows four days and marks the chosen one (Yesterday) and meal (Dinner)', () => {
+    const els = sheet();
+    const days = els.filter((e) => /^when-day-/.test(e.props.testID ?? ''));
+    expect(days.map((e) => e.props.testID)).toEqual(['when-day-2026-12-19', 'when-day-2026-12-18', 'when-day-2026-12-17', 'when-day-2026-12-16']);
+    expect(days.filter((e) => e.props.accessibilityState?.selected).map((e) => e.props.accessibilityLabel)).toEqual(['Yesterday, Fri 18']);
+    expect(els.filter((e) => e.type === 'FoodChip' && e.props.accessibilityState === undefined && e.props.label === 'Dinner')).toHaveLength(1);
+  });
+
+  it('a day button changes the day only; Done closes', () => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const els = sheet(onChange, onClose);
+    els.find((e) => e.props.testID === 'when-day-2026-12-17')?.props.onPress?.();
+    expect(onChange).toHaveBeenCalledWith(whenFor('Dinner', '2026-12-17', now));
+    els.find((e) => e.props.testID === 'when-done')?.props.onPress?.();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('the calendar button is a toggle (expanded), with an icon not an emoji, and opens the rest of the week', () => {
+    calendarOpen = false;
+    const closed = sheet();
+    const cal = closed.find((e) => e.props.testID === 'when-calendar');
+    expect(cal?.props.accessibilityState).toEqual({ expanded: false });
+    expect(closed.some((e) => e.type === 'CalendarIcon')).toBe(true);
+    expect(closed.find((e) => e.props.testID === 'when-calendar-days')).toBeUndefined();
+    calendarOpen = true;
+    const open = sheet();
+    expect(open.find((e) => e.props.testID === 'when-calendar')?.props.accessibilityState).toEqual({ expanded: true });
+    expect(open.filter((e) => e.type === 'FoodChip' && /^when-day-/.test(e.props.testID ?? '')).map((e) => e.props.testID)).toEqual(['when-day-2026-12-15', 'when-day-2026-12-14', 'when-day-2026-12-13']);
+    calendarOpen = false;
+  });
+});
+
+describe('LogWhenTitle', () => {
+  it('is a heading with a button inside that names the choice', () => {
+    const els = walk(LogWhenTitle({ when, today, onChange: () => undefined }));
+    expect(els.some((e) => e.props.accessibilityRole === 'header')).toBe(true);
+    expect(els.find((e) => e.props.testID === 'add-meal-when')?.props.accessibilityLabel).toBe('Log meal for Dinner · Yesterday. Change day or meal');
+  });
+});
