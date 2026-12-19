@@ -238,25 +238,88 @@ export type CustomFoodForm = {
   addedSugar: string;
   satFat: string;
   sodium: string;
-  /** Grams in one serving ("1 serving"); blank = no serving, only 100 g / g / oz. */
-  servingGrams: string;
+  /** "Values per [per] [perUnit]": the amount the label's column is for (default 100). It also becomes "1 serving". */
+  per: string;
+  perUnit: PerUnit;
+  /** A serving name kept from a food saved before the amount box ("1 bar"); '' for a new food. */
   servingLabel: string;
+  /** The grams that name was saved for: it is kept only while the amount box still says this, in g. */
+  servingFor: string;
 };
 
+/** g for solids, ml for drinks. A database row is per 100 g; 1 ml is counted as 1 g (no density). */
+export type PerUnit = 'g' | 'ml';
+export type CustomFoodField = keyof CustomFoodForm;
+
 export const emptyCustomFoodForm = (): CustomFoodForm => ({
-  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', servingGrams: '', servingLabel: '',
+  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '',
 });
 
-const NUMBER_FIELDS: { key: keyof CustomFoodForm; label: string; max: number; required: boolean }[] = [
-  { key: 'kcal', label: 'Calories', max: 1000, required: true },
-  { key: 'protein', label: 'Protein', max: 100, required: true },
-  { key: 'carbs', label: 'Carbs', max: 100, required: true },
-  { key: 'fat', label: 'Fat', max: 100, required: true },
-  { key: 'fiber', label: 'Fiber', max: 100, required: false },
-  { key: 'sugar', label: 'Sugar', max: 100, required: false },
-  { key: 'satFat', label: 'Saturated fat', max: 100, required: false },
-  { key: 'sodium', label: 'Sodium', max: 40000, required: false },
+/** Limits are per 100 g (the database's), checked after the conversion. `unit` is the value's own unit. */
+const NUMBER_FIELDS: { key: CustomFoodField; dbKey: string; unit: string; max: number; required: boolean }[] = [
+  { key: 'kcal', dbKey: 'kcal', unit: 'kcal', max: 1000, required: true },
+  { key: 'protein', dbKey: 'protein', unit: 'g', max: 100, required: true },
+  { key: 'carbs', dbKey: 'carbs', unit: 'g', max: 100, required: true },
+  { key: 'fat', dbKey: 'fat', unit: 'g', max: 100, required: true },
+  { key: 'fiber', dbKey: 'fiber', unit: 'g', max: 100, required: false },
+  { key: 'sugar', dbKey: 'sugar', unit: 'g', max: 100, required: false },
+  { key: 'satFat', dbKey: 'sat_fat', unit: 'g', max: 100, required: false },
+  { key: 'sodium', dbKey: 'sodium', unit: 'mg', max: 40000, required: false },
 ];
+
+const PER_MIN = 1;
+const PER_MAX = 5000;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The "Values per" amount typed (1 to 5000, 2 decimals); null when it is not usable. */
+export function parsePerAmount(text: string): number | null {
+  const n = parseNutrient(text);
+  if (n === null) return null;
+  const r = round2(n);
+  return r >= PER_MIN && r <= PER_MAX ? r : null;
+}
+
+/** A value typed for `per` g (or ml) as the database keeps it: per 100, 2 decimals. */
+export const toPer100 = (value: number, per: number): number => round2((value * 100) / per);
+
+/** A saved per-100 value shown for `per` g (or ml), 2 decimals (editing a food). */
+export const fromPer100 = (value: number, per: number): number => round2((value * per) / 100);
+
+// save_custom_food keeps kcal and sodium per 100 g to 1 decimal, everything else to 2.
+const SAVED_DECIMALS: Partial<Record<CustomFoodField, number>> = { kcal: 1, sodium: 1 };
+const roundTo = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
+
+/** A value typed for `per` g as the database ends up keeping it (per 100, rounded like the server for that field). */
+export const toPer100Saved = (key: CustomFoodField, value: number, per: number): number => roundTo((value * 100) / per, SAVED_DECIMALS[key] ?? 2);
+
+/**
+ * A saved per-100 value shown for `per` g when editing: the fewest decimals (0, 1 or 2) that save back to the same
+ * stored number, so 110 kcal per 30 g (kept as 366.7) reopens as "110", not "110.01".
+ */
+export function perValueText(saved: number, per: number, key: CustomFoodField): string {
+  const exact = (saved * per) / 100;
+  const stored = roundTo(saved, SAVED_DECIMALS[key] ?? 2);
+  for (const dp of [0, 1, 2]) {
+    const v = roundTo(exact, dp);
+    if (toPer100Saved(key, v, per) === stored) return String(v);
+  }
+  return String(roundTo(exact, 2));
+}
+
+/** The label of the serving the amount box makes: "1 serving (40 g)". */
+export const servingLabelFor = (per: number, unit: PerUnit): string => `1 serving (${amountText(per)} ${unit})`;
+
+/**
+ * The food's default serving from the "Values per" amount: "1 serving (40 g)", shown that way when logging. None at
+ * exactly 100 g, because every food already offers "100 g". `kept` (an older food's "1 bar" = 40 g) keeps its name only
+ * while the amount is still those grams in g: "1 bar" for a new amount would make every later log wrong.
+ */
+export function defaultServing(per: number, unit: PerUnit, kept?: { label: string; grams: number } | null): { label: string; grams: number } | null {
+  const name = kept?.label.trim() ?? '';
+  if (name && kept?.grams === per && unit === 'g') return { label: name, grams: per };
+  if (per === 100 && unit === 'g') return null;
+  return { label: servingLabelFor(per, unit), grams: per };
+}
 
 /**
  * One strict reader for every number typed in food and recipe forms: digits with one optional decimal point. A comma
@@ -287,55 +350,64 @@ export function naturalSugar(form: Pick<CustomFoodForm, 'sugar' | 'addedSugar'>)
   return Math.round((sugar - added) * 10) / 10;
 }
 
+export type CustomFoodPayloadResult = { food: Record<string, unknown> } | { errors: string[]; fields: Partial<Record<CustomFoodField, string>> };
+
 /**
- * The form checked and turned into the save_custom_food payload. Numbers are per 100 g (the database's limits are
- * repeated here so the message shows before the call). `existingId` edits a food (adds a version).
+ * The form checked and turned into the save_custom_food payload. Numbers are typed per `form.per` g (or ml) and saved
+ * per 100 g (toPer100); the database's limits are checked on the converted values so the message shows before the
+ * call. The amount becomes the default serving (defaultServing). `existingId` edits a food (adds a version).
+ * `fields`: a short message under a field (an empty required one, a bad number). `errors`: problems with the whole food.
  */
-export function customFoodPayload(
-  form: CustomFoodForm,
-  workspaceId: string,
-  existingId?: string | null,
-  barcode?: string | null,
-): { food: Record<string, unknown> } | { errors: string[] } {
+export function customFoodPayload(form: CustomFoodForm, workspaceId: string, existingId?: string | null, barcode?: string | null): CustomFoodPayloadResult {
   const errors: string[] = [];
+  const fields: Partial<Record<CustomFoodField, string>> = {};
   // A barcode from a scan that missed: saved with the food so the next scan finds it. Left out, an edit keeps the saved one.
-  if (barcode != null && !isValidBarcode(barcode)) return { errors: ['That barcode is not valid. Scan it again.'] };
+  if (barcode != null && !isValidBarcode(barcode)) return { errors: ['That barcode is not valid. Scan it again.'], fields };
   const name = form.name.trim();
   const brand = form.brand.trim();
-  if (name === '') errors.push('Give the food a name.');
-  else if (name.length > 120) errors.push('Keep the name to 120 characters.');
-  if (brand.length > 80) errors.push('Keep the brand to 80 characters.');
+  if (name === '') fields.name = 'Give the food a name.';
+  else if (name.length > 120) fields.name = 'Keep the name to 120 characters.';
+  if (brand.length > 80) fields.brand = 'Keep the brand to 80 characters.';
   const food: Record<string, unknown> = { workspace_id: workspaceId, name, ...(brand ? { brand } : {}), ...(existingId ? { id: existingId } : {}), ...(barcode ? { barcode } : {}) };
-  const keyOf: Record<string, string> = { kcal: 'kcal', protein: 'protein', carbs: 'carbs', fat: 'fat', fiber: 'fiber', sugar: 'sugar', satFat: 'sat_fat', sodium: 'sodium' };
-  for (const f of NUMBER_FIELDS) {
-    const text = form[f.key].trim();
+  const per = parsePerAmount(form.per);
+  if (per === null) fields.per = `Type an amount from ${PER_MIN} to ${PER_MAX}.`;
+  const unit: PerUnit = form.perUnit === 'ml' ? 'ml' : 'g';
+  // One number: blank (null), a field message, or the per-100 value. Without a usable amount nothing is converted.
+  const read = (key: CustomFoodField, max: number, valueUnit: string, required: boolean): number | null => {
+    const text = form[key].trim();
     if (text === '') {
-      if (f.required) errors.push(`${f.label} is needed (0 is fine).`);
-      continue;
+      if (required) fields[key] = 'Needed (0 is fine).';
+      return null;
     }
     const n = parseNutrient(text);
-    if (n === null || n > f.max) errors.push(`${f.label} must be a number between 0 and ${f.max}.`);
-    else food[keyOf[f.key] as string] = n;
+    if (n === null) {
+      fields[key] = 'Type a number, like 12.5.';
+      return null;
+    }
+    if (per === null) return null;
+    const v = toPer100(n, per);
+    if (v > max) {
+      fields[key] = `That is more than ${max} ${valueUnit} per 100 ${unit}. Check it and the amount above.`;
+      return null;
+    }
+    return v;
+  };
+  for (const f of NUMBER_FIELDS) {
+    const v = read(f.key, f.max, f.unit, f.required);
+    if (v !== null) food[f.dbKey] = v;
   }
   // Added sugars are stored beside the other extras (no new column).
-  const addedText = form.addedSugar.trim();
-  if (addedText !== '') {
-    const added = parseNutrient(addedText);
-    if (added === null || added > 100) errors.push('Added sugars must be a number between 0 and 100.');
-    else food.micros = { addedSugar: added };
+  const addedPer100 = read('addedSugar', 100, 'g', false);
+  if (addedPer100 !== null) food.micros = { addedSugar: addedPer100 };
+  if (per !== null) {
+    const serving = defaultServing(per, unit, { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN });
+    if (serving && serving.label.length > 40) fields.per = 'Keep the serving name to 40 characters.';
+    else if (serving) food.servings = [serving];
   }
-  const g = form.servingGrams.trim();
-  if (g === '' && form.servingLabel.trim() !== '') errors.push('Add the grams in one serving, or clear the serving name.');
-  if (g !== '') {
-    const grams = parseNutrient(g);
-    const label = form.servingLabel.trim() || '1 serving';
-    if (grams === null || grams < 1 || grams > 5000) errors.push('A serving is between 1 and 5000 grams.');
-    else if (label.length > 40) errors.push('Keep the serving name to 40 characters.');
-    else food.servings = [{ label, grams }];
-  }
-  // 100 g cannot hold more than 100 g of macros.
+  // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
-  if (macros > 100) errors.push('Protein, carbs and fat together cannot be more than 100 g in 100 g.');
+  // 0.05 of slack: per-100 values are rounded, so 2.33 + 2.33 + 2.34 g in 7 g comes to 100.01.
+  if (macros > 100.05) errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
   // Parts cannot outweigh the whole (hard errors, checked here only).
   const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];
@@ -343,7 +415,7 @@ export function customFoodPayload(
   if (carbs !== null && sugar !== null && sugar > carbs) errors.push('Total sugars cannot be more than carbs.');
   if (sugar !== null && added !== null && added > sugar) errors.push('Added sugars cannot be more than total sugars.');
   else if (sugar === null && carbs !== null && added !== null && added > carbs) errors.push('Added sugars cannot be more than carbs.');
-  return errors.length > 0 ? { errors } : { food };
+  return errors.length > 0 || Object.keys(fields).length > 0 ? { errors, fields } : { food };
 }
 
 // ---- Errors in plain words -----------------------------------------------------------------------------------------
