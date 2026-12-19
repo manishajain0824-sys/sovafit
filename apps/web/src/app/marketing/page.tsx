@@ -216,7 +216,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-findings-phone"
-                    size={{ w: 917, h: 924 }}
+                    size={{ w: 917, h: 952 }}
                     alt="Findings: calves, adductors, TFL and hamstrings each confirmed on the left and the right"
                   />
                 </div>
@@ -405,13 +405,13 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Screen
               className={`${s.shot} ${s.mStrength}`}
               name="cw-strength"
-              size={{ w: 1464, h: 528 }}
+              size={{ w: 1512, h: 528 }}
               alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
             />
             <Screen
               className={s.shot}
               name="cw-weight"
-              size={{ w: 735, h: 259 }}
+              size={{ w: 725, h: 247 }}
               alt="Weight card: 178.5 lb, down 1.5 lb over a year, logged by Dana"
             />
             <p className={s.cap}>From Dana&apos;s Metrics tab on the coach website.</p>
@@ -478,7 +478,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <Screen
                 className={s.shot}
                 name="cw-intake"
-                size={{ w: 1234, h: 845 }}
+                size={{ w: 1226, h: 822 }}
                 phone={{ w: 873, h: 621 }}
                 alt="The ready-made Initial client interview: 33 questions in four sections, Goals and Motivation, Exercise History, Barriers and Health and Lifestyle"
               />
