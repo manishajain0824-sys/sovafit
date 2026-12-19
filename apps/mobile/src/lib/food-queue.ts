@@ -32,6 +32,8 @@ export type MealRecord = {
    * Edit never waits for the foods list; true or missing (an older cached copy) = wait until the foods are read.
    */
   hasItems?: boolean;
+  /** The attached foods' names in order (for the meal's line on the Food tab); missing on an older cached copy. */
+  foodNames?: string[];
 };
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */

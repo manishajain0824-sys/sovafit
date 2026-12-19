@@ -86,6 +86,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
+      ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
