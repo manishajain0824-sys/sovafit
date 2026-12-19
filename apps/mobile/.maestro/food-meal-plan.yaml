@@ -103,7 +103,8 @@ env:
 # A future day can't be opened any more (#674): the day strip stops at today. The swap/"Log this is off" check on a future day
 # is gone with it (logged in ~/sovafit-ops/later.md); this keeps the stop-at-today rule covered.
 # Tomorrow in the phone's own calendar (local date parts, not toISOString: that is UTC and is wrong just after midnight in India).
-- evalScript: ${var d = new Date(Date.now() + 86400000); output.tomorrow = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)}
+- runScript:
+    file: helpers/tomorrow.js
 - assertVisible:
     id: food-newer-day
     enabled: false
