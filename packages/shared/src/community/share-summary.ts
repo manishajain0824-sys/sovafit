@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { exerciseTallies, previousComparableLog, totalOf, type ExerciseTally } from '../progress/recap';
 import type { UnitsLike } from '../units/units';
-import { compareTallies, totalCompareFrom } from '../workouts/session-compare';
+import { compareTallies, totalCompareFrom, type CompareStatus } from '../workouts/session-compare';
 import { compareCard, exerciseRowsFromTallies, summaryHero, summaryStats, type SummaryView } from '../workouts/summary-view';
 
 // What a shared workout card carries of the Workout Summary, so the post looks like the summary the client saw.
@@ -101,7 +101,8 @@ export function shareSummaryView(summary: ShareSummary, exercises: readonly Shar
   const total = totalCompareFrom(summary.metric, summary.current, summary.previous, units);
   const compare = compareTallies([...now.values()], summary.hasPrevious ? before : null, total, units);
   // The headline reads the stored counts, so it is the same with or without the exercise list.
-  const statuses = [...Array(summary.up).fill('up'), ...Array(summary.same).fill('same'), ...Array(Math.max(0, summary.total - summary.up - summary.same)).fill('down')] as const;
+  const rep = (n: number, status: CompareStatus): CompareStatus[] => Array.from({ length: Math.max(0, n) }, () => status);
+  const statuses = [...rep(summary.up, 'up'), ...rep(summary.same, 'same'), ...rep(summary.total - summary.up - summary.same, 'down')];
   const counted = {
     ...compare,
     hasPrevious: summary.hasPrevious,

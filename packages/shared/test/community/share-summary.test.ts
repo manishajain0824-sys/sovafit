@@ -6,7 +6,6 @@ import { ShareExercises, ShareSummary, shareSummary, shareSummaryView } from '..
 
 let counter = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`;
-const LB = { weight: 'lb', distance: 'mi' } as const;
 
 const TARGET = {
   repsMin: null,
@@ -71,15 +70,8 @@ const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')
 const BENCH = id(1);
 const SQUAT = id(2);
 const ROW = id(3);
-const DEAD = id(4);
-const PUSH = id(5);
-const PLANK = id(6);
-const RUN = id(7);
-const BAND = id(8);
 
 const times = (n: number, s: SetSpec): SetSpec[] => Array.from({ length: n }, () => s);
-const LAST = '2026-12-01T10:00:00.000Z';
-const NOW = '2026-12-08T10:00:00.000Z';
 
 const LB_UNITS = { weight: 'lb', distance: 'mi' } as const;
 const UNITS = [LB_UNITS, { weight: 'kg', distance: 'km' } as const] as const;
@@ -104,7 +96,7 @@ describe('the summary a shared workout card carries', () => {
 
   it('is the same after a round trip through JSON and the card schema', () => {
     const { summary, exercises } = shareSummary(finished, [earlierLog]);
-    const stored = JSON.parse(JSON.stringify({ summary, exercises }));
+    const stored = JSON.parse(JSON.stringify({ summary, exercises })) as { summary: unknown; exercises: unknown };
     const view = shareSummaryView(ShareSummary.parse(stored.summary), ShareExercises.parse(stored.exercises), LB_UNITS);
     expect(view).toEqual(buildSummaryView(finished, [earlierLog], LB_UNITS));
   });
