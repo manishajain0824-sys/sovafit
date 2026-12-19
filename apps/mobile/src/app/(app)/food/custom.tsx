@@ -39,6 +39,7 @@ export default function CustomFoodScreen() {
   const [problems, setProblems] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
   // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
@@ -186,7 +187,7 @@ export default function CustomFoodScreen() {
         <>
           {basics}
           <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
-          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} />
+          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
         </>
       )}
       {summary ? (
