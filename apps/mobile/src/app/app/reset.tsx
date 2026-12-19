@@ -8,7 +8,7 @@ import { authLeadStyle } from '@/components/ui/painter-auth';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { isCoachUser } from '@/lib/coach-account';
 import { completeClientReset, resetTokenFromLink } from '@/lib/reset-link';
-import { holdSessionForReset } from '@/lib/reset-hold';
+import { holdSessionForReset, type Hold } from '@/lib/reset-hold';
 import { SIGN_OUT_FAILED, signOutAndForget } from '@/lib/sign-out';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/use-theme';
@@ -48,13 +48,13 @@ export default function ResetPassword() {
   // The link signs the phone in before the password is saved: the app's session listener waits (reset-hold.ts) so this
   // screen stays up to show the result. The hold is let go when the screen is left (blur, unmount, Back, Continue),
   // but never while the save is in flight: the save's own end lets go if the person has already left.
-  const release = useRef<(() => Promise<void>) | null>(null);
+  const release = useRef<Hold | null>(null);
   const saving = useRef(false);
   const left = useRef(false);
   const letGo = (): Promise<void> => {
     const end = release.current;
     release.current = null;
-    return end ? end() : Promise.resolve();
+    return end ? end.end() : Promise.resolve();
   };
   useFocusEffect(
     useCallback(() => {
@@ -97,14 +97,17 @@ export default function ResetPassword() {
     setBusy(true);
     setError(null);
     release.current ??= holdSessionForReset();
+    release.current.busy(true);
     try {
       const result = await completeClientReset(supabase, { tokenHash, password }, isCoachUser);
       // Every failure has already signed the phone out again (reset-link.ts): let go and stay here with the message.
       // Success keeps holding until Continue, so "Password set" shows. If the person left meanwhile, let go either way.
       if (!result.ok || left.current) await letGo();
       if (left.current) return;
-      if (result.ok) setDoneEmail(result.email);
-      else setError({ code: result.code });
+      if (result.ok) {
+        release.current?.busy(false);
+        setDoneEmail(result.email);
+      } else setError({ code: result.code });
     } finally {
       saving.current = false;
       setBusy(false);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyAuthEvent, HOLD_LIMIT_MS, holdSessionForReset, onResetReleased, reReadSession, resetHeld } from './reset-hold';
+import { applyAuthEvent, HOLD_IDLE_LIMIT_MS, holdSessionForReset, onResetReleased, reReadSession, resetHeld } from './reset-hold';
 
 afterEach(() => vi.useRealTimers());
 
@@ -8,7 +8,7 @@ describe('reset hold', () => {
     const seen = vi.fn();
     const off = onResetReleased(seen);
     expect(resetHeld()).toBe(false);
-    const end = holdSessionForReset();
+    const { end } = holdSessionForReset();
     expect(resetHeld()).toBe(true);
     expect(seen).not.toHaveBeenCalled();
     await end();
@@ -21,8 +21,8 @@ describe('reset hold', () => {
   it('stays held until the last of two holds ends', async () => {
     const seen = vi.fn();
     const off = onResetReleased(seen);
-    const a = holdSessionForReset();
-    const b = holdSessionForReset();
+    const a = holdSessionForReset().end;
+    const b = holdSessionForReset().end;
     await a();
     expect(resetHeld()).toBe(true);
     expect(seen).not.toHaveBeenCalled();
@@ -35,7 +35,7 @@ describe('reset hold', () => {
   it('stops telling a provider that unsubscribed', async () => {
     const seen = vi.fn();
     onResetReleased(seen)();
-    await holdSessionForReset()();
+    await holdSessionForReset().end();
     expect(seen).not.toHaveBeenCalled();
   });
 
@@ -45,16 +45,32 @@ describe('reset hold', () => {
       await new Promise((r) => setTimeout(r, 5));
       done = true;
     });
-    await holdSessionForReset()();
+    await holdSessionForReset().end();
     expect(done).toBe(true);
     off();
   });
 
-  it('lets go by itself if the save hangs', async () => {
+  it('a slow save (four 20 s requests) keeps the hold; it only times out once idle', async () => {
     vi.useFakeTimers();
-    holdSessionForReset();
+    const hold = holdSessionForReset(); // busy from the start: no timer
+    await vi.advanceTimersByTimeAsync(4 * 20_000);
     expect(resetHeld()).toBe(true);
-    await vi.advanceTimersByTimeAsync(HOLD_LIMIT_MS + 1);
+    hold.busy(false); // saved, waiting on "Password set"
+    await vi.advanceTimersByTimeAsync(HOLD_IDLE_LIMIT_MS - 1);
+    expect(resetHeld()).toBe(true);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(resetHeld()).toBe(false);
+  });
+
+  it('a new save pauses the idle timer again', async () => {
+    vi.useFakeTimers();
+    const hold = holdSessionForReset();
+    hold.busy(false);
+    await vi.advanceTimersByTimeAsync(HOLD_IDLE_LIMIT_MS - 10);
+    hold.busy(true);
+    await vi.advanceTimersByTimeAsync(HOLD_IDLE_LIMIT_MS * 2);
+    expect(resetHeld()).toBe(true);
+    await hold.end();
     expect(resetHeld()).toBe(false);
   });
 });
@@ -65,7 +81,7 @@ describe('session listener decisions', () => {
 
   it('a SIGNED_IN while held is ignored', async () => {
     const apply = vi.fn();
-    const end = holdSessionForReset();
+    const { end } = holdSessionForReset();
     expect(applyAuthEvent<S>(link, apply)).toBe(false);
     expect(apply).not.toHaveBeenCalled();
     await end();
@@ -80,7 +96,7 @@ describe('session listener decisions', () => {
   it('releasing after success applies the session the phone now has', async () => {
     const apply = vi.fn();
     const off = onResetReleased(() => reReadSession<S>(() => Promise.resolve({ data: { session: link } }), apply));
-    await holdSessionForReset()();
+    await holdSessionForReset().end();
     expect(apply).toHaveBeenCalledWith(link);
     off();
   });
@@ -88,7 +104,7 @@ describe('session listener decisions', () => {
   it('releasing after a failed reset leaves the phone signed out (null)', async () => {
     const apply = vi.fn();
     const off = onResetReleased(() => reReadSession<S>(() => Promise.resolve({ data: { session: null } }), apply));
-    const end = holdSessionForReset();
+    const { end } = holdSessionForReset();
     applyAuthEvent<S>(link, apply); // the link's sign-in arrives while held and is ignored
     await end();
     expect(apply).toHaveBeenCalledTimes(1);
