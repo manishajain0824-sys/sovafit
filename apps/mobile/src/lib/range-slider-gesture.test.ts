@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest';
+import { thumbGesture, type SliderLatest } from './range-slider-gesture';
+
+const scale = { min: 0, max: 1000, step: 10 };
+const setup = (lo = 0, hi = 1000) => {
+  const onChange = vi.fn();
+  const latest = { current: { lo, hi, track: 200, scale, onChange } as SliderLatest };
+  const start = { current: 0 };
+  const onDragging = vi.fn();
+  const gesture = (which: 'min' | 'max') => thumbGesture(which, latest, start, { current: onDragging });
+  return { latest, start, onDragging, onChange, gesture };
+};
+
+describe('thumb gesture', () => {
+  it('claims the touch on the way down and the way up and never gives it back', () => {
+    const g = setup().gesture('max');
+    expect(g.onStartShouldSetPanResponder()).toBe(true);
+    expect(g.onStartShouldSetPanResponderCapture()).toBe(true);
+    expect(g.onMoveShouldSetPanResponderCapture()).toBe(true);
+    expect(g.onPanResponderTerminationRequest()).toBe(false);
+    expect(g.onShouldBlockNativeResponder()).toBe(true);
+  });
+  it('holds the sheet while a thumb is down and lets go when the finger lifts or the touch is taken', () => {
+    const { gesture, onDragging } = setup();
+    const g = gesture('max');
+    g.onPanResponderGrant();
+    expect(onDragging).toHaveBeenLastCalledWith(true);
+    g.onPanResponderRelease();
+    expect(onDragging).toHaveBeenLastCalledWith(false);
+    g.onPanResponderGrant();
+    g.onPanResponderTerminate();
+    expect(onDragging).toHaveBeenLastCalledWith(false);
+  });
+  it('drags the same thumb again after letting go (from where it now is), then the other one', () => {
+    const { gesture, latest, onChange } = setup();
+    const max = gesture('max');
+    max.onPanResponderGrant();
+    max.onPanResponderMove({}, { dx: -100 });
+    const [lo1, hi1] = onChange.mock.calls.at(-1) as [number, number];
+    expect(hi1).toBeLessThan(1000);
+    max.onPanResponderRelease();
+    // The slider re-renders with the new values; the next drag starts from them.
+    latest.current = { ...latest.current, lo: lo1, hi: hi1 };
+    max.onPanResponderGrant();
+    max.onPanResponderMove({}, { dx: -50 });
+    const [, hi2] = onChange.mock.calls.at(-1) as [number, number];
+    expect(hi2).toBeLessThan(hi1);
+    max.onPanResponderRelease();
+    latest.current = { ...latest.current, hi: hi2 };
+    const min = gesture('min');
+    min.onPanResponderGrant();
+    min.onPanResponderMove({}, { dx: 40 });
+    const [lo3] = onChange.mock.calls.at(-1) as [number, number];
+    expect(lo3).toBeGreaterThan(0);
+  });
+});
