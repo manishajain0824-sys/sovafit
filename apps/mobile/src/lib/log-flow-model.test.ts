@@ -1301,6 +1301,22 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     expect(markAllToast(5, 1, 2)).toBe('5 sets ticked · 2 with no weight · 1 left open');
   });
 
+  it('Undo after Mark all also clears the cardio incline and level it filled (B1)', () => {
+    const before = mockLog();
+    const id = a(before, 0);
+    const find = (l: WorkoutLogDoc) => l.blocks.flatMap((b) => b.exercises).flatMap((e) => e.sets).find((x) => x.id === id)!;
+    // What Mark all leaves on a cardio set: ticked, with the plan's incline and level filled in.
+    const after = updateActual(toggleSet(before, id, NOW).log, id, { actualInclinePct: 6, actualLevel: 4 });
+    expect(find(after).actualInclinePct).toBe(6);
+    const undone = undoMarkAll(after, before, after, [id], NOW);
+    expect(find(undone).completedAt).toBeNull();
+    expect(find(undone).actualInclinePct ?? null).toBe(find(before).actualInclinePct ?? null);
+    expect(find(undone).actualLevel ?? null).toBe(find(before).actualLevel ?? null);
+    // Incline or level changed after Mark all: left alone, like the other numbers.
+    const edited = updateActual(after, id, { actualInclinePct: 8 });
+    expect(find(undoMarkAll(edited, before, after, [id], NOW)).actualInclinePct).toBe(8);
+  });
+
   it('Undo never wipes numbers the client edited after Mark all', () => {
     const before = mockLog();
     const ids = before.blocks[1].exercises.map((e) => e.id);

@@ -7,12 +7,26 @@ import type { WorkoutDoc } from './schema';
 
 const PER_DUMBBELL = /\b(dumbbells?|kettlebells?)\b/i;
 
+// Moves done with ONE implement (or one at a time): the entered weight is the whole load, never doubled and never
+// "each". From the library names (Goblet Squat, One-Arm Kettlebell Swings, Kettlebell Halo, Bent-Arm Dumbbell
+// Pullover, Kettlebell Turkish Get-Up, Kettlebell Windmill, Suitcase Carry, Single Dumbbell Raise, ...). A name
+// that says "Double", "Two-Arm" or "Two-Dumbbell" is a pair again.
+const ONE_IMPLEMENT =
+  /\b(goblet|swings?|single|one[- ]arm(ed)?|one[- ]leg(ged)?|one[- ]hand(ed)?|pullovers?|turkish|get[- ]?ups?|windmills?|halos?|suitcase|sumo|around the worlds?|figure 8|pirate ships|pass between)\b/i;
+const PAIR = /\b(double|two[- ]arm|two[- ]dumbbells?|two kettlebells)\b/i;
+
+/** True when the exercise name is a one-implement move (see ONE_IMPLEMENT). */
+export function isOneImplement(name: string | null | undefined): boolean {
+  return typeof name === 'string' && ONE_IMPLEMENT.test(name) && !PAIR.test(name);
+}
+
 /**
- * True for a dumbbell or kettlebell exercise (its equipment names one, any case, custom exercises' text included):
- * its weight is per dumbbell, "8 lb each".
+ * True for a dumbbell or kettlebell exercise (its equipment names one, any case, custom exercises' text included)
+ * done with a pair: its weight is per dumbbell, "8 lb each". With the exercise name, one-implement moves (goblet,
+ * swing, one-arm, pullover, Turkish get-up...) are false: one weight is the whole load.
  */
-export function weightIsEach(equipment: string | null | undefined): boolean {
-  return typeof equipment === 'string' && PER_DUMBBELL.test(equipment);
+export function weightIsEach(equipment: string | null | undefined, name?: string | null): boolean {
+  return typeof equipment === 'string' && PER_DUMBBELL.test(equipment) && !isOneImplement(name);
 }
 
 /**
@@ -25,7 +39,7 @@ export function withWeightBasis(doc: WorkoutDoc): WorkoutDoc {
     let blockChanged = false;
     const exercises = b.exercises.map((e) => {
       if (e.equipment === undefined) return e;
-      const want = weightIsEach(e.equipment);
+      const want = weightIsEach(e.equipment, e.exerciseName);
       if ((e.weightPerSide === true) === want) return e;
       blockChanged = true;
       return { ...e, weightPerSide: want };

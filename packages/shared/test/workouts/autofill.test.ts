@@ -206,6 +206,19 @@ describe('weight basis from equipment (WB4)', () => {
     for (const e of ['barbell', 'machine', 'cable', 'body only', 'e-z curl bar', null, undefined, '']) expect(weightIsEach(e)).toBe(false);
   });
 
+  it('one-implement moves are never "each", pairs still are (B5)', () => {
+    const one = ['Goblet Squat', 'One-Arm Kettlebell Swings', 'Kettlebell Halo', 'Bent-Arm Dumbbell Pullover', 'Kettlebell Turkish Get-Up (Squat style)', 'Kettlebell Windmill', 'Suitcase Carry', 'Single Dumbbell Raise', 'One-Arm Dumbbell Row', 'Heel-Elevated Goblet Squat', 'Vertical Swing'];
+    for (const n of one) expect(weightIsEach('kettlebells', n)).toBe(false);
+    for (const n of ['Dumbbell Bench Press', 'Dumbbell Bicep Curl', 'Double Kettlebell Windmill', 'Two-Arm Kettlebell Row', 'Bent Over Two-Dumbbell Row', 'Hammer Curls']) expect(weightIsEach('dumbbell', n)).toBe(true);
+    expect(weightIsEach('barbell', 'Bent-Arm Barbell Pullover')).toBe(false);
+  });
+
+  it('withWeightBasis keeps a goblet squat un-doubled (B5)', () => {
+    const { doc } = oneExercise(1, { equipment: 'kettlebells', weightPerSide: true });
+    const goblet = { ...doc, blocks: doc.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, exerciseName: 'Goblet Squat' })) })) };
+    expect(withWeightBasis(goblet).blocks[0]!.exercises[0]!.weightPerSide).toBe(false);
+  });
+
   it('a picked exercise takes Weight per side from its equipment, overriding the remembered choice', () => {
     const db = oneExercise(1, { equipment: 'dumbbell', weightPerSide: false });
     expect(db.doc.blocks[0]!.exercises[0]).toMatchObject({ weightPerSide: true, equipment: 'dumbbell' });
