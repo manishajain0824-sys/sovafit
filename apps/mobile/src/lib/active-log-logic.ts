@@ -2,6 +2,7 @@
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
 import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
+  parseDecimalText,
   AUTO_FINISH_IDLE_MS,
   autoFinish,
   hasTypedData,
@@ -244,8 +245,8 @@ export function parseActualInput(text: string, field: ActualField): number | nul
     const l = parseLevel(t);
     return l === null || Number.isNaN(l) ? undefined : l;
   }
-  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return undefined;
-  const v = Number(t);
+  const v = parseDecimalText(t);
+  if (v === null || v === undefined) return undefined;
   if (field === 'reps') return Number.isInteger(v) && v <= 1000 ? v : undefined;
   return v <= (field === 'weight' ? 2000 : 1000) ? v : undefined;
 }

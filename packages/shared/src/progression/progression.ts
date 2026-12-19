@@ -4,6 +4,7 @@
 import type { TrackingType } from '../exercises/tracking';
 import type { ResultSet } from '../logs/format';
 import type { LogExerciseDoc, WorkoutLogDoc } from '../logs/schema';
+import { loadStyleOf, type LoadStyle } from '../awards/load-style';
 import { kgToInput, toKg, type Units } from '../units/units';
 import type { SetType, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { countsWeightTimesReps } from '../workouts/targets';
@@ -52,6 +53,9 @@ export type Prescription = {
   sets: readonly PrescribedSet[];
   /** The weights are the plates on each side. */
   weightPerSide?: boolean | undefined;
+  /** The load style when known; else it is read from `exerciseName`. An assisted lift gets no suggestion (less help is better). */
+  loadStyle?: LoadStyle | undefined;
+  exerciseName?: string | undefined;
 };
 
 export type Suggestion = {
@@ -162,6 +166,10 @@ export function nextSuggestion(
   holdUp = false,
 ): Suggestion | null {
   if (!countsWeightTimesReps(prescription.trackingType)) return null;
+  // Assisted lifts (assisted pull-up, band-assisted): the weight is help, and more help is easier, so "+5" or "-10%" would
+  // move the wrong way.
+  const style = prescription.loadStyle ?? (prescription.exerciseName ? loadStyleOf(prescription.exerciseName) : 'weight');
+  if (style === 'assisted') return null;
   if (working(prescription.sets).some((s) => s.weightKg !== null)) return null;
   const r = ranges(prescription);
   const last = history[0];
@@ -257,17 +265,19 @@ export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | n
   return out;
 }
 
-export function prescriptionOfLogExercise(ex: Pick<LogExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'>): Prescription {
+export function prescriptionOfLogExercise(ex: Pick<LogExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'> & { exerciseName?: string }): Prescription {
   return {
     trackingType: ex.trackingType,
+    exerciseName: ex.exerciseName,
     weightPerSide: ex.weightPerSide,
     sets: ex.sets.map((s) => ({ setType: s.setType, repsMin: s.target.repsMin, repsMax: s.target.repsMax, weightKg: s.target.weightKg })),
   };
 }
 
-export function prescriptionOfWorkoutExercise(ex: Pick<WorkoutExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'>): Prescription {
+export function prescriptionOfWorkoutExercise(ex: Pick<WorkoutExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'> & { exerciseName?: string }): Prescription {
   return {
     trackingType: ex.trackingType,
+    exerciseName: ex.exerciseName,
     weightPerSide: ex.weightPerSide,
     sets: ex.sets.map((s) => ({ setType: s.setType, repsMin: s.targetRepsMin, repsMax: s.targetRepsMax, weightKg: s.targetWeightKg })),
   };
