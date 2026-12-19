@@ -116,7 +116,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <div className={`${s.readCard} ${s.shot}`}>
               <Screen
                 name="cw-bodymap-phone"
-                size={{ w: 1086, h: 688 }}
+                size={{ w: 1086, h: 672 }}
                 eager
                 alt="The body map those ratings build: muscles marked possibly overactive and possibly underactive, front and back, left and right"
               />
@@ -182,8 +182,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-score"
-                    size={{ w: 1086, h: 833 }}
-                    phone={{ w: 1086, h: 403 }}
+                    size={{ w: 1086, h: 817 }}
+                    phone={{ w: 1086, h: 387 }}
                     alt="Movement score 87 out of 100 for the overhead squat, and what to work on first: calves, shins, adductors, TFL and hamstrings, left and right"
                   />
                 </div>

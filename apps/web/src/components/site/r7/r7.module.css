@@ -110,6 +110,9 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 /* ---------- frames ---------- */
 .shot{background:var(--card);border-radius:18px;padding:12px;box-shadow:var(--lift);outline:1px solid var(--edge);outline-offset:-1px}
 .shot img{width:100%;border-radius:10px}
+/* The body-map capture is already a card with its own rounded border (about 30 of its 1086 px). Putting it in the usual padded frame drew a second frame around it, with the page colour showing in its corners. So this one has no frame: the picture is the card, rounded to match. */
+.readCard.shot{padding:0;background:none;outline:0;box-shadow:none;border-radius:0}
+.readCard.shot img{border-radius:2.8% / 4.8%;box-shadow:var(--lift)}
 .phone{border-radius:30px;overflow:hidden;background:var(--card);box-shadow:var(--lift);outline:1px solid var(--edge);outline-offset:-1px}
 .phone img{width:100%}
 .photo{border-radius:24px;overflow:hidden;background:var(--well)}

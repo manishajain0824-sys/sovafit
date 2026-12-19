@@ -188,8 +188,8 @@ export default async function Page({ searchParams }: SitePageProps) {
               <Screen
                 className={s.shot}
                 name="cw-bodymap"
-                size={{ w: 1086, h: 1033 }}
-                phone={{ w: 1086, h: 688 }}
+                size={{ w: 1086, h: 1017 }}
+                phone={{ w: 1086, h: 672 }}
                 alt="Muscles confirmed by the coach on a front and back body map: possibly overactive and underactive, with TFL, adductors and hamstrings listed"
               />
               <figcaption className={s.cap}>A body map after the first assessment. Sample data.</figcaption>
