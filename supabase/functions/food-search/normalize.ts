@@ -68,7 +68,7 @@ function serving(label: unknown, grams: unknown): ServingOption | null {
 const FDC_ENERGY = [1008, 2047, 2048];
 const FDC = {
   protein: 1003, fat: 1004, carbs: 1005, fiber: 1079, sugar: 2000, sugarAlt: 1063, satFat: 1258, sodium: 1093,
-  potassium: 1092, calcium: 1087, iron: 1089, vitaminC: 1162, vitaminD: 1114, cholesterol: 1253,
+  addedSugar: 1235, potassium: 1092, calcium: 1087, iron: 1089, vitaminC: 1162, vitaminD: 1114, cholesterol: 1253,
 } as const;
 
 /** id → amount per 100 g, from either shape (search: {nutrientId, value}; detail: {nutrient: {id, unitName}, amount}). */
@@ -131,7 +131,7 @@ export function usdaSnapshot(f: unknown): FoodSnapshot | null {
       sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: g(FDC.satFat), sodium: g(FDC.sodium),
     },
     {
-      potassium: g(FDC.potassium), calcium: g(FDC.calcium), iron: g(FDC.iron), vitaminC: g(FDC.vitaminC),
+      addedSugar: g(FDC.addedSugar), potassium: g(FDC.potassium), calcium: g(FDC.calcium), iron: g(FDC.iron), vitaminC: g(FDC.vitaminC),
       vitaminD: g(FDC.vitaminD), cholesterol: g(FDC.cholesterol),
     },
     fdcServings(f),
@@ -200,7 +200,8 @@ export function offSnapshot(p: unknown): FoodSnapshot | null {
       satFat: v('saturated-fat'), sodium: scale(v('sodium'), 1000),
     },
     {
-      // OFF lists these in grams per 100 g: mg = ×1000, mcg = ×1,000,000.
+      // OFF lists these in grams per 100 g: mg = ×1000, mcg = ×1,000,000. Added sugars stay in grams.
+      addedSugar: v('added-sugars'),
       potassium: scale(v('potassium'), 1000), calcium: scale(v('calcium'), 1000), iron: scale(v('iron'), 1000),
       vitaminC: scale(v('vitamin-c'), 1000), vitaminD: scale(v('vitamin-d'), 1e6), cholesterol: scale(v('cholesterol'), 1000),
     },
