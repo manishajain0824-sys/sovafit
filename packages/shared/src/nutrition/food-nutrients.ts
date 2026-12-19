@@ -169,16 +169,6 @@ export function parsePacketGrams(text: string): number | null {
   if (!m) return null;
   return packetServing(Number(m[1]!.replace(',', '.')))?.grams ?? null;
 }
-
-/**
- * What goes to the server for a chosen serving. The server only knows a food's own servings plus 100 g / g / oz, so a packet
- * serving is sent as plain grams (1.5 packets of 34 g = 51 g); anything else is sent as it is.
- */
-export function loggedAmount(serving: ServingOption, quantity: number, packet: ServingOption | null): { servingLabel: string; quantity: number } {
-  if (packet && serving.label === packet.label) return { servingLabel: 'g', quantity: round(quantity * packet.grams, 2) };
-  return { servingLabel: serving.label, quantity };
-}
-
 export type RecipeIngredient = { snapshot: FoodSnapshot; grams: number };
 
 export type RecipeTotals = {

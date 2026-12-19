@@ -8,7 +8,6 @@ import {
   fromGrams,
   gramsForServing,
   hasOwnServing,
-  loggedAmount,
   packetServing,
   parsePacketGrams,
   microRows,

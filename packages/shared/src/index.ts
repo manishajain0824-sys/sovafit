@@ -1554,7 +1554,6 @@ export {
   recipeTotals,
   scaleNutrients,
   hasOwnServing,
-  loggedAmount,
   packetServing,
   parsePacketGrams,
   servingChoices,

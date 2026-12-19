@@ -102,7 +102,6 @@ const KNOWN_NAMES = new Set([
  */
 const KNOWN_WRITERS = new Set([
   'lib/logger-v2-flag.ts',
-  'lib/packet-serving.ts', // caltracker.packetServings.v1 (a packet weight per food version: not personal)
   'lib/use-access.ts',
   'components/today/push-card.tsx',
   'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>

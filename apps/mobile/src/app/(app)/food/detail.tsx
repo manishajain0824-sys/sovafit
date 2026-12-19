@@ -11,7 +11,6 @@ import {
   parseFoodAmount,
   defaultAmountFor,
   hasOwnServing,
-  loggedAmount,
   packetServing,
   servingChoices,
   suggestedMealForDate,
@@ -29,7 +28,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { PacketServingField } from '@/components/food/packet-serving-field';
-import { readPacketGrams, savePacketGrams } from '@/lib/packet-serving';
+import { readSavedServing, saveServing } from '@/lib/food-items-api';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -70,7 +69,7 @@ export default function FoodDetailScreen() {
   }, [params.fdcId]);
   useEffect(load, [load]);
 
-  // A food with no serving of its own starts on 100 g: the packet weight typed in once becomes its first serving (kept on the phone).
+  // A food with no serving of its own starts on 100 g: the packet weight typed in once becomes its first serving (saved to the account).
   const [packetGrams, setPacketGrams] = useState<number | null>(null);
   const packet = useMemo(() => packetServing(packetGrams), [packetGrams]);
   const noOwnServing = !!item && !hasOwnServing(item.snapshot.servings);
@@ -78,7 +77,7 @@ export default function FoodDetailScreen() {
   useEffect(() => {
     if (!itemVersion) return;
     let alive = true;
-    void readPacketGrams(itemVersion).then((g) => alive && g !== null && setPacketGrams(g));
+    void readSavedServing(itemVersion).then((g) => alive && g !== null && setPacketGrams(g)).catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -111,7 +110,7 @@ export default function FoodDetailScreen() {
     const p = packetServing(grams);
     if (!p) return;
     setPacketGrams(p.grams);
-    void savePacketGrams(item.versionId, p.grams);
+    void saveServing(item.versionId, p.label, p.grams).catch(() => undefined);
     packetStarted.current = true;
     setServingLabel(p.label);
     setQuantityText(amountText(1));
@@ -154,8 +153,7 @@ export default function FoodDetailScreen() {
     try {
       if (fav) await removeFavourite(me, item.versionId);
       else {
-        const out = loggedAmount(serving, quantity, packet);
-        await saveFavourite(me, item.versionId, out.servingLabel, out.quantity);
+        await saveFavourite(me, item.versionId, serving.label, quantity);
       }
       setFav(!fav);
     } catch {
@@ -171,15 +169,14 @@ export default function FoodDetailScreen() {
     lastType.current = type;
     setBusy(true);
     setError(null);
-    const out = loggedAmount(serving, quantity, packet);
-    const what = `${item.versionId}|${out.servingLabel}|${out.quantity}`;
+    const what = `${item.versionId}|${serving.label}|${quantity}`;
     if (addKey.current?.for !== what) addKey.current = { for: what, key: randomUUID() };
     try {
       const mealId = await addFoodToDayWithRetry(
         { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
         type,
         day,
-        { versionId: item.versionId, servingLabel: out.servingLabel, quantity: out.quantity, key: addKey.current.key },
+        { versionId: item.versionId, servingLabel: serving.label, quantity, key: addKey.current.key },
         { isTransient: (e) => e instanceof FoodCallError && e.offline },
       );
       setCardOpen(false);
@@ -203,8 +200,7 @@ export default function FoodDetailScreen() {
   const picking = params.pick === 'recipe';
   function addToRecipe() {
     if (!item || !serving || quantity === null) return;
-    const out = loggedAmount(serving, quantity, packet);
-    setPendingIngredient({ foodVersionId: item.versionId, snapshot: item.snapshot, servingLabel: out.servingLabel, quantity: out.quantity });
+    setPendingIngredient({ foodVersionId: item.versionId, snapshot: item.snapshot, servingLabel: serving.label, quantity });
     router.dismiss(2);
   }
   return (
