@@ -34,8 +34,11 @@ export interface TierRow {
 
 /** Everything the handler needs from the database, so tests can fake it. */
 export interface BillingStore {
-  /** True when the event is new; false when this event id is already stored. */
-  storeEvent(e: { id: string; type: string; payload: unknown }): Promise<boolean>;
+  /**
+   * 'new' when stored now; otherwise the event id was stored before: 'processed' (done, or ignored on purpose) or
+   * 'unprocessed' (stored but never finished: the function died, or a failure was never recorded).
+   */
+  storeEvent(e: { id: string; type: string; payload: unknown }): Promise<'new' | 'processed' | 'unprocessed'>;
   workspaceForSubscription(subscriptionId: string): Promise<string | null>;
   workspaceForPayment(paymentId: string): Promise<StoredWorkspace | null>;
   tierForPlan(planId: string): Promise<TierRow | null>;
@@ -203,15 +206,17 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
     if (!eventId || !type) return json({ error: 'bad_request' }, 400);
 
     // 2. Store (idempotent).
-    let isNew: boolean;
+    let stored: 'new' | 'processed' | 'unprocessed';
     try {
-      isNew = await store.storeEvent({ id: eventId, type, payload: body });
+      stored = await store.storeEvent({ id: eventId, type, payload: body });
     } catch (err) {
       // Not stored: let Razorpay retry this one (the only 5xx here).
       console.error('billing-webhook: could not store event', err instanceof Error ? err.message : String(err));
       return json({ error: 'retry' }, 500);
     }
-    if (!isNew) return json({ ok: true, duplicate: true });
+    // A repeat of an event that finished changes nothing. A repeat of one that never finished is the retry: processing it
+    // again is safe (billing_apply does nothing twice for the same event id) and without it the event stays stuck forever.
+    if (stored === 'processed') return json({ ok: true, duplicate: true });
 
     // 3-5. Process (after the 200 where the runtime allows); whatever happens the answer is 200 (the event is stored).
     const work = (async () => {
@@ -244,7 +249,10 @@ export function supabaseStore(admin: SupabaseClient): BillingStore {
         .upsert({ razorpay_event_id: id, event_type: type, payload }, { onConflict: 'razorpay_event_id', ignoreDuplicates: true })
         .select('id');
       if (error) throw new Error(error.message);
-      return (data?.length ?? 0) > 0;
+      if ((data?.length ?? 0) > 0) return 'new';
+      const old = await admin.from('billing_events').select('processed_at').eq('razorpay_event_id', id).limit(1);
+      if (old.error) throw new Error(old.error.message);
+      return old.data?.[0]?.processed_at ? 'processed' : 'unprocessed';
     },
     async workspaceForSubscription(sub) {
       for (const column of ['razorpay_subscription_id', 'replacement_subscription_id']) {

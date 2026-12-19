@@ -11,9 +11,10 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
   const applied: { ws: string; intent: string; facts: Record<string, unknown>; eventId: string }[] = [];
   const store: BillingStore = {
     storeEvent(e) {
-      if (events.has(e.id)) return Promise.resolve(false);
+      const old = events.get(e.id);
+      if (old) return Promise.resolve(old.processed ? 'processed' : 'unprocessed');
       events.set(e.id, { type: e.type, attempts: 0 });
-      return Promise.resolve(true);
+      return Promise.resolve('new');
     },
     workspaceForSubscription: () => Promise.resolve(over.ws === undefined ? 'ws-1' : over.ws),
     workspaceForPayment: () => Promise.resolve(over.payWs === undefined ? { workspaceId: 'ws-1', subscriptionId: 'sub_1' } : over.payWs),
@@ -138,6 +139,18 @@ Deno.test('duplicate event id: second delivery is 200, changes nothing, calls no
   assertEquals((await res.json()).duplicate, true);
   assertEquals(t.applied.length, 1);
   assertEquals(t.calls.length, callsBefore);
+});
+
+Deno.test('duplicate of an event that was stored but never processed: processed now, not dropped (audit shared 1)', async () => {
+  const t = setup();
+  // First delivery was stored, then the function died before processing (no processed_at, no retry scheduled).
+  t.events.set('evt_1', { type: 'subscription.charged', attempts: 0 });
+  const res = await send(t.handler, chargedEvent());
+  assertEquals(res.status, 200);
+  assertEquals(t.applied.length, 1);
+  // ...and a further delivery after it was processed changes nothing.
+  assertEquals((await (await send(t.handler, chargedEvent())).json()).duplicate, true);
+  assertEquals(t.applied.length, 1);
 });
 
 Deno.test('charged: re-fetches subscription, payment and invoice; facts come from the API, never from notes', async () => {
