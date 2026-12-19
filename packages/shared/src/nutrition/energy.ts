@@ -212,12 +212,13 @@ export function dayExpenditure(bmr: number | null, factor: number, burn: number)
   return { base, burn, total: base + burn };
 }
 
-/** `days` = how many days were counted; `soFar` = some days come after `today` and were left out. */
+/** `days` = how many days were counted; `soFar` = the week is not over yet (today or a later day is in it). */
 export type WeekEnergy = { base: number; burn: number; total: number; soFar: boolean; days: number; missingBmrDays: number };
 
 /**
  * Totals over the days on or before `today` (all of them once the week is over). Days after `today` are left out
- * entirely (no base, no burn) and mark the totals "so far", so they line up with a food target over the same days.
+ * entirely (no base, no burn), so the totals line up with a food target over the same days. While the week still has
+ * today in it (Sunday included) the totals are "so far": today is not over.
  */
 export function weekEnergy(days: readonly { date: IsoDate; bmr: number | null; burn: number }[], factor: number, today: IsoDate): WeekEnergy {
   let base = 0;
@@ -226,10 +227,8 @@ export function weekEnergy(days: readonly { date: IsoDate; bmr: number | null; b
   let counted = 0;
   let soFar = false;
   for (const d of days) {
-    if (d.date > today) {
-      soFar = true;
-      continue;
-    }
+    if (d.date >= today) soFar = true;
+    if (d.date > today) continue;
     counted++;
     const e = dayExpenditure(d.bmr, factor, d.burn);
     if (e.base == null) missing++;

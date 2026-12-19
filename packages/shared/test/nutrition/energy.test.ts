@@ -199,6 +199,9 @@ describe('dayExpenditure and weekEnergy', () => {
     // a week that has not started yet counts nothing
     expect(weekEnergy(days, 1.2, '2026-12-06')).toEqual({ base: 0, burn: 0, total: 0, soFar: true, days: 0, missingBmrDays: 0 });
   });
+  it("on the week's last day (today Sunday) all seven days count, but it is still so far: the day is not over", () => {
+    expect(weekEnergy(days, 1.2, '2026-12-13')).toEqual({ base: 13272, burn: 870, total: 14142, soFar: true, days: 7, missingBmrDays: 0 });
+  });
   it('a missing resting energy on a future day is not counted as missing', () => {
     const gap = days.map((x) => (x.date > '2026-12-09' ? { ...x, bmr: null } : x));
     expect(weekEnergy(gap, 1.2, '2026-12-09').missingBmrDays).toBe(0);
