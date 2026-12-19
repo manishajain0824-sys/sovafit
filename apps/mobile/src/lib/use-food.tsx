@@ -19,6 +19,7 @@ import {
   type WeekView,
 } from '@caltracker/shared';
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
+import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
@@ -70,6 +71,10 @@ type FoodState = {
   /** Logs meals like `items` in one tap, at `when` (default: now). Returns the meals queued, for Undo. */
   logMeals: (items: readonly MealSearchItem[], when?: When) => Promise<MealRecord[]>;
   loadCoachMeals: () => Promise<void>;
+  /** "day|sourceMealId" of the copies already made (kept on the phone): "Copy yesterday" never offers these again. */
+  copied: ReadonlySet<string>;
+  /** Undo of a copy: these meals' copies are offered again. */
+  unmarkCopies: (mealIds: readonly string[]) => Promise<void>;
 };
 
 const FoodContext = createContext<FoodState | null>(null);
@@ -107,6 +112,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const coach = useCoachProfile();
   const coachName = coach ? (coach.name.trim().split(/\s+/)[0] ?? null) : null;
   const boxRef = useRef<FoodQueue | null>(null);
+  const [copied, setCopied] = useState<ReadonlySet<string>>(() => new Set());
+  const marks = useMemo(() => createCopyMarks(AsyncStorage, copyMarksKey(me, workspaceId), setCopied), [me, workspaceId]);
+  useEffect(() => {
+    void marks.load().catch(() => undefined);
+  }, [marks]);
   const loadedDays = useRef(new Set<IsoDate>());
 
   const refreshDay = useCallback(
@@ -146,9 +156,6 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       onChange: setOps,
       onSent: (op) => {
         deletePhotoFiles(localFiles(op));
-        // The queue has dropped this copy and the refetch is still to come: put it into history now so "Copy yesterday" is never
-        // offered again in that gap (or for good when the refetch fails).
-        setHistory((h) => historyWithOps(h, [op]));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
         for (const day of loadedDays.current) void refreshDay(day);
         void refreshHistory();
@@ -264,6 +271,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       coachMeals,
       coachName,
       loadCoachMeals,
+      copied,
+      unmarkCopies: (ids) => marks.removeMeals(ids),
       async logMeals(items, when) {
         const box = boxRef.current;
         if (!box) return [];
@@ -272,6 +281,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           const now = new Date();
           const at = when ? whenInstant(when) : now;
           const op = logAgainOp(item, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: now.toISOString() }, when?.day ?? localDateOf(now), at);
+          // A copy of an earlier meal is written down on the phone first: if that fails nothing is queued, and once it is
+          // written no refetch, restart or retry can offer the same copy again.
+          if (item.key.startsWith('copy:')) await marks.add([{ day: op.meal.eatenOn, source: item.key.slice(5), mealId: op.meal.id }]);
           await box.enqueue(op);
           out.push(op.meal);
         }

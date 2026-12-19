@@ -351,7 +351,7 @@ export const rolledToday = (shown: IsoDate, now: Date = new Date()): IsoDate => 
 };
 
 /** The meals "Copy yesterday's lunch" logs again: the day before's meals of the same type, earliest first. */
-export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When): HistoryMeal[] {
+export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When, copied: ReadonlySet<string> = new Set()): HistoryMeal[] {
   const type = mealTypeForMinutes(when.minutes);
   const before = addDays(when.day, -1);
   const sameKind = (m: HistoryMeal) => `${(m.name ?? '').trim().toLowerCase()}|${[m.macros.calories, m.macros.protein, m.macros.carbs, m.macros.fat].map((v) => v ?? '').join('|')}`;
@@ -365,6 +365,8 @@ export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When): Hi
   return history
     .filter((m) => m.eatenOn === before && (hasAnyMacro(m.macros) || !!m.name?.trim()) && mealTypeForMinutes(minutesOf(m.eatenAt)) === type)
     .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt))
+    // Copies made on this phone are on record (copy-marks.ts); the history match below also catches copies made elsewhere.
+    .filter((m) => !copied.has(`${when.day}|${m.id}`))
     .filter((m) => {
       const k = sameKind(m);
       const n = have.get(k) ?? 0;

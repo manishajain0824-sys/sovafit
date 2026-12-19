@@ -154,7 +154,7 @@ export default function AddMealScreen() {
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
   // Already-copied meals (saved or still queued) drop out of the list, so the row cannot be tapped twice for duplicates.
-  const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
+  const copies = useMemo(() => (food ? mealsToCopy(food.history, when, food.copied) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
   const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
@@ -286,6 +286,7 @@ export default function AddMealScreen() {
   function undoLast() {
     if (!food || !undo) return;
     for (const m of undo.meals) void food.remove(m);
+    void food.unmarkCopies(undo.meals.map((m) => m.id));
     setUndo(null);
   }
 
