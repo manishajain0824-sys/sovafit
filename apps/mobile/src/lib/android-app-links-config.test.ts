@@ -13,14 +13,14 @@ const base = { name: 'Sovafit', slug: 'sovafit', ios: { bundleIdentifier: 'app.c
 const built = appConfig({ config: base } as unknown as ConfigContext);
 
 describe('Android App Links (app.config.ts)', () => {
-  it('claims /invite/ and /app/reset on every universal-link host, verified (autoVerify), https only', () => {
+  it('claims /invite/ on every universal-link host, verified (autoVerify), https only', () => {
     const filters = built.android?.intentFilters ?? [];
     expect(filters).toHaveLength(1);
     const [f] = filters;
     expect(f?.action).toBe('VIEW');
     expect(f?.autoVerify).toBe(true);
     expect(f?.category).toEqual(['BROWSABLE', 'DEFAULT']);
-    expect(f?.data).toEqual(UNIVERSAL_LINK_HOSTS.flatMap((host) => ['/invite/', '/app/reset'].map((pathPrefix) => ({ scheme: 'https', host, pathPrefix }))));
+    expect(f?.data).toEqual(UNIVERSAL_LINK_HOSTS.map((host) => ({ scheme: 'https', host, pathPrefix: '/invite/' })));
   });
 
   it('keeps the rest of the Android config and the iOS associated domains (same hosts)', () => {

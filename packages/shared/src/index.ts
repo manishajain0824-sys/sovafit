@@ -16,8 +16,6 @@ export {
   LEGACY_APP_BUNDLE_ID,
   appleAppId,
   APP_LINK_HOST,
-  CLIENT_RESET_PATH,
-  clientResetRedirect,
   COACH_HOST,
   APP_SCHEME,
   LEGACY_SITE_HOST,
@@ -1817,3 +1815,4 @@ export { weekdayPattern, weekdayPatterns, PATTERN_SLOTS } from './insights/weekd
 export type { PatternDay, PatternSlot, PatternWeekState, WeekdayPatternOpts, WeekdayPatternResult } from './insights/weekday-pattern';
 export { suggestedSendTime } from './insights/send-time';
 export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
+export { CLIENT_RESET_PATH, clientAppSiteAssociation, clientResetRedirect } from './invites/client-reset-link';

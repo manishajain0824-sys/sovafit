@@ -39,17 +39,7 @@ export const LEGACY_APP_BUNDLE_ID = 'app.caltracker.client';
 export const APP_SCHEME = 'caltracker';
 
 /** The paths the app claims. Everything else on the site stays in Safari. */
-export const UNIVERSAL_LINK_PATHS = ['/invite/*', '/app/reset'] as const;
-
-/**
- * Where a client's "Reset password" email link points when the request came from the phone app: a universal link, so
- * it opens Sovafit itself (never another app that registered the custom scheme). Without the app the apex sends the
- * browser to the coach site's page of the same path. The token travels as ?token_hash=.
- */
-export const CLIENT_RESET_PATH = '/app/reset';
-export function clientResetRedirect(host: string = APP_LINK_HOST): string {
-  return `https://${host}${CLIENT_RESET_PATH}`;
-}
+export const UNIVERSAL_LINK_PATHS = ['/invite/*'] as const;
 
 /** How the invite web page opens the app: the https universal link first, the custom scheme as a fallback. */
 export function inviteAppLinks(token: string, host: string = APP_LINK_HOST): { universal: string; fallback: string } {
@@ -76,7 +66,7 @@ export function appleAppSiteAssociation(appIds: readonly string[]) {
           appIDs: [...appIds],
           components: UNIVERSAL_LINK_PATHS.map((path) => ({
             '/': path,
-            comment: 'Invite and client password-reset links open the app (the token never goes through a custom URL scheme).',
+            comment: 'Invite links open the app (the token never goes through a custom URL scheme).',
           })),
         },
       ],

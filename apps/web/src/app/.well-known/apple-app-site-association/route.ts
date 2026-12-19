@@ -1,4 +1,4 @@
-import { appleAppId, appleAppSiteAssociation, isAppleTeamId, LEGACY_APP_BUNDLE_ID } from '@caltracker/shared';
+import { appleAppId, clientAppSiteAssociation, isAppleTeamId, LEGACY_APP_BUNDLE_ID } from '@caltracker/shared';
 
 // iOS universal links (security review 2026-11-28, M2): Apple's CDN fetches this file to learn that the invite paths
 // open the Sovafit app. It must be JSON, served directly over https with no redirect (proxy.ts leaves it out of its
@@ -17,7 +17,7 @@ export function GET(): Response {
     ...(isAppleTeamId(newTeam) ? [appleAppId(newTeam)] : []),
   ];
   if (appIds.length === 0) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  return new Response(JSON.stringify(appleAppSiteAssociation(appIds)), {
+  return new Response(JSON.stringify(clientAppSiteAssociation(appIds)), {
     status: 200,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
   });
