@@ -100,8 +100,14 @@ env:
     notVisible:
       id: plan-slot-dinner
     timeout: 10000
-# The "future day: Swap is saved, Log this is off with the reason" check is gone: since the Food tab redesign (#674) no future
-# day can be opened (the pills and arrows stop at today), so it can't be driven here. Logged in ~/sovafit-ops/later.md.
+# A future day can't be opened any more (#674): the day strip stops at today. The swap/"Log this is off" check on a future day
+# is gone with it (logged in ~/sovafit-ops/later.md); this keeps the stop-at-today rule covered.
+- evalScript: ${output.tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+- assertVisible:
+    id: food-newer-day
+    enabled: false
+- assertNotVisible:
+    id: 'food-day-${output.tomorrow}'
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }

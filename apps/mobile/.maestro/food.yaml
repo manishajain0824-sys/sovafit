@@ -224,18 +224,21 @@ env:
 # Just after the edit sheet closes a tap can be lost (the scroll is still settling): tap until the day changes.
 - repeat:
     while:
-      notVisible: 'No meals logged this day.'
+      visible:
+        id: food-day-today
     times: 4
     commands:
       - tapOn:
           id: 'food-day-\d{4}-\d{2}-\d{2}'
           index: 2
       - waitForAnimationToEnd
-- assertVisible: 'No meals logged this day.'
+- extendedWaitUntil:
+    visible: 'No meals logged this day.'
+    timeout: 10000
 # The pills end on the selected day, so today's pill is gone: step forward a day.
 - tapOn:
     id: food-newer-day
-- assertVisible: 'No meals yet today.|Maestro toast.*'
+- assertVisible: 'Maestro toast, .*'
 
 # Delete all three.
 - repeat:
