@@ -143,9 +143,10 @@ export default function FoodDetailScreen() {
       );
       setCardOpen(false);
       await food?.loadDay(day);
-      // Back to Food, then the meal it went to (the next screen is the meal view).
+      // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
+      // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
       router.dismissAll();
-      router.push({ pathname: '/food/meal', params: { id: mealId } });
+      router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
     } catch (e) {
       setCardOpen(false);
       setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));

@@ -26,7 +26,7 @@ import { MenuSheet } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { PhotoError } from '@/lib/compress-photo';
-import { defaultMinutes, minutesOf, savedTime, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
+import { defaultMinutes, minutesOf, missingMealView, savedMacros, savedTime, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
@@ -157,9 +157,16 @@ export default function MealScreen() {
   // `before` gone, and React throws "Rendered fewer hooks than expected").
   if (!food) return null;
   if (params.id && !before) {
+    // Audit 9: "gone" only once its day was read; a day not read yet (or that couldn't be) offers a retry instead, so a
+    // food just added is never added a second time.
+    const missing = missingMealView(params.day ? food.statusOf(params.day) : undefined);
+    const day = params.day;
     return (
       <Screen>
-        <Text style={text('body')}>This meal isn’t here any more.</Text>
+        <Text style={text('body')} testID="meal-missing">
+          {missing === 'gone' ? 'This meal isn’t here any more.' : missing === 'loading' ? 'Loading…' : 'Couldn’t load this meal. Check your connection and try again.'}
+        </Text>
+        {missing === 'offline' && day ? <Button title="Try again" testID="meal-missing-retry" onPress={() => void food.loadDay(day)} /> : null}
         <Button title="Back to Food" onPress={() => router.back()} />
       </Screen>
     );
@@ -220,7 +227,7 @@ export default function MealScreen() {
     setBusy(true);
     void saveOnce(
       saving,
-      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: parsed.macros, coachMealId }, choice),
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId }, choice),
       // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
       () => {
         setBusy(false);

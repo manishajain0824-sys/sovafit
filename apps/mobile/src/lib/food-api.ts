@@ -8,7 +8,7 @@ import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
 import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
-import { emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
+import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 import { isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
@@ -53,13 +53,18 @@ export async function readFoodCache(userId: string, workspaceId: string): Promis
   }
 }
 
-async function writeCache(userId: string, workspaceId: string, change: (c: FoodCache) => FoodCache): Promise<void> {
-  try {
-    const next = change(await readFoodCache(userId, workspaceId));
-    await AsyncStorage.setItem(cacheKey(userId, workspaceId), JSON.stringify(next));
-  } catch {
-    // the cache is a convenience
-  }
+// Audit 4: every change to the copy reads, changes and writes it one after another (overlapping ones lost updates).
+const cacheWrites = createWriteChain();
+
+function writeCache(userId: string, workspaceId: string, change: (c: FoodCache) => FoodCache): Promise<void> {
+  return cacheWrites(async () => {
+    try {
+      const next = change(await readFoodCache(userId, workspaceId));
+      await AsyncStorage.setItem(cacheKey(userId, workspaceId), JSON.stringify(next));
+    } catch {
+      // the cache is a convenience
+    }
+  });
 }
 
 /** The client's meals on one of their days, and keeps a copy on the phone. */

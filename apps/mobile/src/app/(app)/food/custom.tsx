@@ -4,7 +4,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
-import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
+import { NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -39,7 +39,6 @@ export default function CustomFoodScreen() {
   const [problems, setProblems] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
   // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
@@ -123,8 +122,6 @@ export default function CustomFoodScreen() {
 
   // Typing clears that field's message (a new amount or unit clears all) and the whole-food ones; Save checks again.
   const change = (key: CustomFoodField, v: string) => {
-    // Typing under "More from the label" keeps it open, even if clearing the box would otherwise fold it shut.
-    if (isMoreField(key)) setMoreOpen(true);
     setForm((p) => ({ ...p, [key]: v }));
     setFieldErrors((e) => errorsAfterChange(e, key));
     if (problems.length > 0) setProblems([]);
@@ -189,7 +186,7 @@ export default function CustomFoodScreen() {
         <>
           {basics}
           <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
-          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
+          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} />
         </>
       )}
       {summary ? (

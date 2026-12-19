@@ -13,7 +13,7 @@ import { PlanDayCard, PlanSlotCard, slotChipLabel } from '@/components/food/plan
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
-import { msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
+import { foodEmptyText, msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { dayCardLine } from '@/lib/meal-plan-logic';
@@ -124,7 +124,7 @@ export default function FoodScreen() {
     >
       <View style={[styles.titlePad, styles.titleRow]}>
         <View style={styles.titleBox}>
-          <OfflineTitle offline={status === 'offline'}>
+          <OfflineTitle offline={status === 'offline' || status === 'failed'}>
             <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Food
             </Text>
@@ -197,8 +197,11 @@ export default function FoodScreen() {
 
       {meals.length === 0 ? (
         <Text style={[text('body'), styles.titlePad]} testID="food-empty">
-          {status === 'loading' ? 'Loading…' : day === today ? 'No meals yet today.' : 'No meals logged this day.'}
+          {foodEmptyText(status, day === today)}
         </Text>
+      ) : null}
+      {meals.length === 0 && status === 'failed' ? (
+        <TextButton title="Try again" testID="food-load-retry" onPress={() => void food.loadDay(day)} />
       ) : null}
       {mealBlocks.map((block) =>
         block.kind === 'slot' ? (

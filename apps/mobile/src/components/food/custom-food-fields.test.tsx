@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { emptyCustomFoodForm, type CustomFoodForm } from '@caltracker/shared';
 
 // Called as functions (no renderer): React Native's primitives and the hook-using kit parts are plain tags here.
-vi.mock('react-native', () => ({ Platform: { OS: 'ios', isPad: false }, StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios', isPad: false }, StyleSheet: { create: (s: unknown) => s }, Text: 'Text', View: 'View' }));
 vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}), foodText: { overline: {}, muted: {} } }));
 vi.mock('@/components/ui', () => ({ ErrorText: 'ErrorText', Segment: 'Segment' }));
@@ -10,7 +10,7 @@ vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
 vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger' } }));
 
-const { NutrientCards, PerAmountCard, isMoreField } = await import('./custom-food-fields');
+const { NutrientCards, PerAmountCard } = await import('./custom-food-fields');
 
 type El = { type: unknown; props: Record<string, unknown> & { testID?: string; children?: unknown } };
 // Expands the hook-free NumberInput so its box and message show up; leaves everything else as a tag.
@@ -49,35 +49,14 @@ describe('Create a food form', () => {
     ]);
   });
 
-  it('folds "More from the label" away until opened', () => {
-    const closed = walk(byId(cards(), 'custom-more')?.props.children);
-    expect(texts(closed)).toMatch(/^More from the label/);
-    expect(closed.filter((e) => e.type === 'FoodInput')).toEqual([]);
-    expect(byId(closed, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: false, disabled: false });
-  });
-
-  it('puts everything else under "More from the label" once opened', () => {
-    const els = walk(NutrientCards({ ...common(), natural: null, moreOpen: true }));
-    const more = walk(byId(els, 'custom-more')?.props.children);
+  it('puts everything else under "More from the label"', () => {
+    const more = walk(byId(cards(), 'custom-more')?.props.children);
+    expect(texts(more)).toMatch(/^More from the label/);
     expect(more.filter((e) => e.type === 'FoodInput').map((e) => e.props.testID)).toEqual(['custom-sugar', 'custom-addedSugar', 'custom-fiber', 'custom-satFat', 'custom-sodium']);
   });
 
-  it('stays open when one of its numbers is filled in or has a problem', () => {
-    const filled = walk(byId(cards({ fiber: '3' }), 'custom-more')?.props.children);
-    expect(filled.filter((e) => e.type === 'FoodInput')).toHaveLength(5);
-    const bad = walk(byId(cards({}, { sodium: 'Too big' }), 'custom-more')?.props.children);
-    expect(bad.filter((e) => e.type === 'FoodInput')).toHaveLength(5);
-    // The toggle reads as disabled while a number holds it open.
-    expect(byId(filled, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: true });
-  });
-
-  it('knows which fields sit under "More from the label"', () => {
-    expect(['sugar', 'addedSugar', 'fiber', 'satFat', 'sodium'].every((k) => isMoreField(k as never))).toBe(true);
-    expect(['kcal', 'protein', 'carbs', 'fat'].some((k) => isMoreField(k as never))).toBe(false);
-  });
-
   it('starts every number box empty, with no "0" placeholder and no "Optional." hint', () => {
-    const els = [...walk(NutrientCards({ ...common(), natural: null, moreOpen: true })), ...perCard()];
+    const els = [...cards(), ...perCard()];
     const boxes = els.filter((e) => e.type === 'FoodInput' && e.props.testID !== 'custom-per');
     expect(boxes).toHaveLength(9);
     for (const b of boxes) {
