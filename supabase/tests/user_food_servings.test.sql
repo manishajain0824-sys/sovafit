@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(23);
 
 -- Saved serving per person and food (20261220300000_user_food_servings.sql): owner-only; logging accepts the caller's own label.
 select tests.create_user('ufs-coach@t.local', 'Coach') as coach \gset
