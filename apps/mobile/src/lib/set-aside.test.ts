@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, autoFinish, type WorkoutLogDoc } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, autoFinish, discardLog, type WorkoutLogDoc } from '@caltracker/shared';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { createLogStore } from './log-store';
 import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
@@ -78,6 +78,19 @@ describe('the set-aside offer, as the provider uses it (audit R1, #635 review)',
     const later = setAside({ lastActivityAt: new Date(SET_ASIDE + 2 * H).toISOString() });
     const r = await rememberSetAside(s, later, SET_ASIDE + 6 * H);
     expect(r && 'offer' in r).toBe(true);
+  });
+
+  it('reopened, then thrown away by hand: no offer comes back (phone check D1b, #652)', async () => {
+    const s = store();
+    const log = setAside();
+    await rememberSetAside(s, log, SET_ASIDE);
+    await closeOnReopen(s, log.id);
+    // Reopened via the server: in progress again, still carrying the stored auto_finished = true.
+    const reopened: WorkoutLogDoc = { ...log, status: 'in_progress', autoFinished: true, lastActivityAt: new Date(SET_ASIDE + H).toISOString() };
+    const gone = discardLog(reopened, new Date(SET_ASIDE + 2 * H).toISOString());
+    expect(await rememberSetAside(s, gone, SET_ASIDE + 2 * H)).toBeNull();
+    // Nor on the next open, with the discarded log still in the active slot.
+    expect(await openOffer(s, gone, SET_ASIDE + 3 * H)).toBeNull();
   });
 
   it('makes no offer for a finished workout', async () => {
