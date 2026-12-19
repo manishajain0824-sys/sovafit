@@ -49,6 +49,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCommunity } from '@/lib/use-community';
 import { useFood } from '@/lib/use-food';
+import { foodTodayHref } from '@/lib/food-logic';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
@@ -592,40 +593,56 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
   // N4: the next planned meal as one neutral line ("Next: Lunch, Chicken rice bowl"), only while a plan has one open today.
   const plan = useMealPlan(today).view;
   const planLine = plan && !plan.plan.free && plan.next ? dayCardLine(plan, today) : null;
+  const [pressed, setPressed] = useState(false);
   if (!card || !line) return null;
 
+  const label = ['Food today', line.label, card.meals, planLine].filter(Boolean).join('. ');
   return (
-    <Card variant="l1" testID="today-food" style={{ gap: space[3] }}>
+    <Card variant="l1" testID="today-food" style={[{ gap: space[3] }, pressed && styles.pressed]}>
+      {/* The whole card opens Food for today (MJ, 19 Dec). The button is drawn under the content as a sibling, never
+          around Add meal, so the two taps can't nest; the content lets taps through to it, except on the Add pill. */}
+      <Pressable
+        testID="today-food-open"
+        onPress={() => router.navigate(foodTodayHref(Date.now()))}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint="Opens Food for today"
+        style={StyleSheet.absoluteFill}
+      />
       {/* Large text: the title and Add meal stack, so neither is squeezed. */}
-      <View style={[stacked ? styles.foodStack : styles.row, { gap: space[2] }]}>
-        <Text style={[text('sectionHeading'), styles.cardTitle, !stacked && styles.flex]} accessibilityRole="header">
-          Food today
-        </Text>
+      <View pointerEvents="box-none" style={[stacked ? styles.foodStack : styles.row, { gap: space[2] }]}>
+        <View pointerEvents="none" style={!stacked && styles.flex} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[text('sectionHeading'), styles.cardTitle]}>Food today</Text>
+        </View>
         <AddPill testID="today-add-meal" ph-label="log_add_meal" label="Add meal" onPress={() => router.push(ADD_MEAL_HREF)} />
       </View>
-      <View testID="today-food-line" accessible accessibilityLabel={line.label} style={[stacked ? styles.column : styles.row, styles.top, { gap: space[4] }]}>
-        {[card.calories, card.protein].map((bar, i) => (
-          <View key={i} style={[stacked ? undefined : styles.flex, { gap: 6 }]}>
-            <Text style={[text('body'), styles.barText]} numberOfLines={1}>
-              <Text style={styles.heavy}>{i === 0 ? 'Calories ' : 'Protein '}</Text>
-              <Text style={styles.muted}>{bar.value}</Text>
-            </Text>
-            {bar.fraction !== null ? (
-              <View style={styles.track}>
-                <View style={[styles.fill, { width: `${Math.round(Math.min(1, bar.fraction) * 100)}%` }]} />
-              </View>
-            ) : null}
-          </View>
-        ))}
-      </View>
-      <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
-        {card.meals}
-      </Text>
-      {planLine ? (
-        <Text style={text('caption')} numberOfLines={1} testID="today-plan-line">
-          {planLine}
+      <View pointerEvents="none" style={{ gap: space[3] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View testID="today-food-line" style={[stacked ? styles.column : styles.row, styles.top, { gap: space[4] }]}>
+          {[card.calories, card.protein].map((bar, i) => (
+            <View key={i} style={[stacked ? undefined : styles.flex, { gap: 6 }]}>
+              <Text style={[text('body'), styles.barText]} numberOfLines={1}>
+                <Text style={styles.heavy}>{i === 0 ? 'Calories ' : 'Protein '}</Text>
+                <Text style={styles.muted}>{bar.value}</Text>
+              </Text>
+              {bar.fraction !== null ? (
+                <View style={styles.track}>
+                  <View style={[styles.fill, { width: `${Math.round(Math.min(1, bar.fraction) * 100)}%` }]} />
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </View>
+        <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
+          {card.meals}
         </Text>
-      ) : null}
+        {planLine ? (
+          <Text style={text('caption')} numberOfLines={1} testID="today-plan-line">
+            {planLine}
+          </Text>
+        ) : null}
+      </View>
     </Card>
   );
 }
