@@ -147,8 +147,8 @@ describe('addStartWhen (Add food opened from a meal card)', () => {
 
 describe('copyKeyFor (copy yesterday’s lunch only once)', () => {
   it('is the same for the same day and meal, different otherwise', () => {
-    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).toBe(copyKeyFor({ day: '2026-11-19' as never, minutes: 14 * 60 }));
-    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-19' as never, minutes: 19 * 60 }));
-    expect(copyKeyFor({ day: '2026-11-19' as never, minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-18' as never, minutes: 12 * 60 }));
+    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).toBe(copyKeyFor({ day: '2026-11-19', minutes: 14 * 60 }));
+    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-19', minutes: 19 * 60 }));
+    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-18', minutes: 12 * 60 }));
   });
 });
