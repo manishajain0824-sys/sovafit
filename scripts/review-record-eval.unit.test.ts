@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -212,6 +212,20 @@ describe('review-record-eval.sh', () => {
     git('checkout', '-q', '-B', 'pr');
     const workout = onPr({ 'apps/web/src/app/(coach)/clients/c/log/w/session-logger.tsx': 'x\n', 'packages/shared/src/logs/coach-session.ts': 'x\n' });
     expect(run(workout, [rec(workout, 'approve', 'scoped')])).toMatch(/^success/);
+  });
+
+  it('fails closed when the risky-path regex is invalid (grep exit 2 is never "no risky path")', () => {
+    const broken = join(dir, '.broken-eval.sh');
+    writeFileSync(broken, readFileSync(script, 'utf8').replace(/^RISKY_RE=.*$/m, "RISKY_RE='a('"));
+    writeFileSync(join(dir, '.git', 'info', 'exclude'), '.records\n.broken-eval.sh\n');
+    const h = onPr({ 'c.txt': 'c\n' });
+    writeFileSync(join(dir, '.records'), `${rec(h)}\n`);
+    const out = execFileSync('bash', [broken, h, 'main', join(dir, '.records')], {
+      cwd: dir,
+      env: { ...env, MAIN_REF: 'refs/heads/main' },
+      encoding: 'utf8',
+    }).trim();
+    expect(out).toBe('failure Could not verify: the risky-path regex is invalid');
   });
 
   describe('rule 2 scope of a full record', () => {

@@ -25,6 +25,8 @@ while [ $# -gt 0 ]; do case "$1" in
 RISKY_RE=$(sed -n "s/^RISKY_RE='\(.*\)'\$/\1/p" "$S/review-record-eval.sh")
 [ -n "$RISKY_RE" ] || { echo "build-batch: cannot read RISKY_RE from review-record-eval.sh" >&2; exit 2; }
 RISKY_RE="$RISKY_RE|^\""   # git still quotes paths with " \\ or control chars: any quoted path counts as risky
+rc=0; printf 'x\n' | grep -iE "$RISKY_RE" >/dev/null 2>&1 || rc=$?   # a regex grep cannot read never means "safe"
+[ "$rc" -le 1 ] || { echo "build-batch: RISKY_RE is not a valid regex" >&2; exit 2; }
 
 if ! out=$(bash "$S/sessions/lock.sh" acquire main-merge "build-batch $$"); then echo "build-batch: $out" >&2; exit 3; fi
 WT=""; BR=""; KEEP=0
@@ -47,7 +49,7 @@ while read -r pr sha; do
   if ! git fetch -q "$REMOTE" "refs/pull/$pr/head" 2>/dev/null || [ "$(git rev-parse FETCH_HEAD)" != "$sha" ]; then
     dropped+=("#$pr: head is not $sha (moved or unfetchable)"); continue; fi
   mb=$(git merge-base "$M" "$sha") || { dropped+=("#$pr: no merge base"); continue; }
-  rk=$(git -c core.quotePath=false diff --no-renames --name-only "$mb" "$sha" | { grep -iE "$RISKY_RE" || true; } | head -1)
+  rk=$(git -c core.quotePath=false diff --no-renames --name-only "$mb" "$sha" | { rc=0; grep -iE "$RISKY_RE" || rc=$?; [ "$rc" -le 1 ] || echo "(risky-path regex error)"; } | head -1)
   if [ -n "$rk" ]; then dropped+=("#$pr: risky path $rk (ships alone)"); continue; fi
   members+=("$pr@$sha"); n=$((n+1))
 done <<<"$plan"
