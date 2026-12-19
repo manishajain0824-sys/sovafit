@@ -8,7 +8,9 @@ import { SITE_HOST } from '@/lib/marketing/gate';
 import type { Database } from '@caltracker/shared';
 
 export type ReferralRow = Database['public']['Functions']['my_referrals']['Returns'][number];
-export type CreditRow = Database['public']['Functions']['my_referral_credits']['Returns'][number];
+type CreditReturn = Database['public']['Functions']['my_referral_credits']['Returns'][number];
+/** The generated type says every column is a string; a month not used yet has no applied_at or period_end_after. */
+export type CreditRow = Omit<CreditReturn, 'applied_at' | 'period_end_after'> & { applied_at: string | null; period_end_after: string | null };
 
 /** Free months a coach can earn by inviting, for ever (D4). */
 export const REFERRAL_CAP = 3;
