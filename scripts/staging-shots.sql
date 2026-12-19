@@ -139,7 +139,7 @@ declare
   v_msg uuid;
 begin
   if length(c_password) < 8 or left(c_password, 6) = '__SHOTS' then
-    raise exception 'staging-shots: the shots password is missing or too short (STAGING_SHOTS_PASSWORD).';
+    raise exception 'staging-shots: the shots password is missing or too short (scripts/staging-shots.local.json).';
   end if;
 
   -- 1. Accounts (as postgres: auth.users cannot be written through RLS) ---------------------------------------------
@@ -167,6 +167,10 @@ begin
         jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), 'email', now(), now(), now()
       from auth.users u where u.email = v_who.email;
       v_created := v_created || ('account ' || v_who.email);
+    else
+      -- Re-runs set the three shot-* accounts back to the password in the local fixture file (shot-* rows only).
+      update auth.users u set encrypted_password = extensions.crypt(c_password, extensions.gen_salt('bf')), updated_at = now()
+      where u.email = v_who.email;
     end if;
   end loop;
   select id into v_coach from auth.users where email = 'shot-coach@sovafit.app';

@@ -3,10 +3,11 @@
 # Staging only: refuses every project but the staging one, and production by name. Safe to run again (adds only what is missing).
 #
 #   STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) \
-#   STAGING_SHOTS_PASSWORD='...' bash scripts/staging-shots.sh
+#   bash scripts/staging-shots.sh
 #
-# STAGING_SHOTS_PASSWORD (8+ characters) is the sign-in password of the three shots accounts; it is read from the
-# environment, sent to the SQL, and never printed (any API error text is scrubbed of it first).
+# The sign-in password of the three shot-* accounts is random: the first run writes it to scripts/staging-shots.local.json
+# in the main checkout (git-ignored, chmod 600, never printed or logged); re-runs reuse it and set the accounts back to it.
+# Chats that need to sign in read it from that file. It is never committed (the repo is public).
 # STAGING_SUPABASE_PROJECT_REF is optional locally (defaults to the staging ref).
 # Exit 1 when the SQL fails or anything is missing afterwards.
 set -euo pipefail
@@ -15,7 +16,7 @@ STAGING_REF=ebyatnchismchxdlgjnl
 PRODUCTION_REF=vfjnnofocxbpnhwpvkva
 REF=${STAGING_SUPABASE_PROJECT_REF:-$STAGING_REF}
 TOKEN=${STAGING_SUPABASE_ACCESS_TOKEN:-}
-API=${SUPABASE_MANAGEMENT_API:-https://api.supabase.com}
+API=https://api.supabase.com   # fixed on purpose: the staging token must never go anywhere else
 
 fail() { echo "staging-shots: $1" >&2; exit 1; }
 bash "$(dirname "$0")/assert-not-production.sh" "$REF" || exit 1   # shared guard, on top of the checks below
@@ -24,19 +25,31 @@ bash "$(dirname "$0")/assert-not-production.sh" "$REF" || exit 1   # shared guar
 [ "$REF" != "$PRODUCTION_REF" ] || fail "refusing: $REF is the PRODUCTION project. These accounts are for staging only."
 [ "$REF" = "$STAGING_REF" ] || fail "refusing: $REF is not the staging project ($STAGING_REF)."
 [ -n "$TOKEN" ] || fail "STAGING_SUPABASE_ACCESS_TOKEN is not set."
-[ -n "${STAGING_SHOTS_PASSWORD:-}" ] || fail "STAGING_SHOTS_PASSWORD is not set."
-[ "${#STAGING_SHOTS_PASSWORD}" -ge 8 ] || fail "STAGING_SHOTS_PASSWORD must be at least 8 characters."
 command -v jq >/dev/null || fail "jq is needed."
+
+# Password fixture: read it, or make one on the first run (random, 24 characters, owner-only file).
+FIXTURE=${STAGING_SHOTS_FIXTURE:-$HOME/sovafit/scripts/staging-shots.local.json}
+if [ -s "$FIXTURE" ]; then
+  STAGING_SHOTS_PASSWORD=$(jq -r '.password // empty' "$FIXTURE") || fail "$FIXTURE is not valid JSON."
+else
+  STAGING_SHOTS_PASSWORD=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 || true)
+  [ "${#STAGING_SHOTS_PASSWORD}" -eq 24 ] || fail "could not make a random password."
+  (umask 077; jq -n --arg p "$STAGING_SHOTS_PASSWORD" '{password: $p, accounts: ["shot-coach@sovafit.app", "shot-marco@sovafit.app", "shot-priya@sovafit.app"]}' > "$FIXTURE")
+  chmod 600 "$FIXTURE"
+  echo "Made a new password file: $FIXTURE"
+fi
+[ "${#STAGING_SHOTS_PASSWORD}" -ge 8 ] || fail "the password in $FIXTURE is missing or shorter than 8 characters."
+export STAGING_SHOTS_PASSWORD
 
 dir=$(cd "$(dirname "$0")" && pwd)
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
 # Runs one SQL text on staging as postgres (Management API); prints the result rows (JSON array).
-# $1 = "demo" puts the password into the placeholder of the SQL (SQL-quoted; it never appears in a command line).
+# $1 = "shots" puts the password into the placeholder of the SQL (SQL-quoted; it never appears in a command line).
 run_sql() {
   local code
-  code=$(jq -Rs --arg mode "$1" '{query: (if $mode == "demo"
+  code=$(jq -Rs --arg mode "$1" '{query: (if $mode == "shots"
       then gsub("__SHOTS_PASSWORD__"; (env.STAGING_SHOTS_PASSWORD | gsub("'"'"'"; "'"'"''"'"'")))
       else . end)}' \
     | curl -sS -o "$out" -w '%{http_code}' --max-time 120 --retry 2 --retry-delay 5 \
@@ -91,4 +104,4 @@ SQL
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
 missing=$(jq -r '[.[0] | to_entries[] | select(.value != true) | .key] | join(" ")' <<<"$verify")
 [ -z "$missing" ] || fail "missing after the run: $missing"
-echo "All shots data present. Sign in as shot-coach@, shot-marco@ or shot-priya@sovafit.app with STAGING_SHOTS_PASSWORD."
+echo "All shots data present. Sign in as shot-coach@, shot-marco@ or shot-priya@sovafit.app with the password in $FIXTURE."

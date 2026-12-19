@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -16,17 +17,28 @@ const run = (env: Record<string, string>) => {
 
 describe('staging-shots.sh refuses before sending anything', () => {
   it('refuses the production project', () => {
-    const r = run({ STAGING_SUPABASE_PROJECT_REF: 'vfjnnofocxbpnhwpvkva', STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_PASSWORD: 'longenough1' });
+    const r = run({ STAGING_SUPABASE_PROJECT_REF: 'vfjnnofocxbpnhwpvkva', STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_FIXTURE: '/nonexistent/x.json' });
     expect(r.code).toBe(1);
   });
   it('refuses any other project', () => {
-    const r = run({ STAGING_SUPABASE_PROJECT_REF: 'someotherprojectref00', STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_PASSWORD: 'longenough1' });
+    const r = run({ STAGING_SUPABASE_PROJECT_REF: 'someotherprojectref00', STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_FIXTURE: '/nonexistent/x.json' });
     expect(r.code).toBe(1);
   });
-  it('needs the token and a password of 8+ characters', () => {
-    expect(run({ STAGING_SHOTS_PASSWORD: 'longenough1' }).err).toMatch(/ACCESS_TOKEN/);
-    expect(run({ STAGING_SUPABASE_ACCESS_TOKEN: 't' }).err).toMatch(/STAGING_SHOTS_PASSWORD is not set/);
-    expect(run({ STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_PASSWORD: 'short' }).err).toMatch(/at least 8/);
+  it('needs the access token, and sends nothing without it', () => {
+    expect(run({}).err).toMatch(/ACCESS_TOKEN/);
+  });
+  it('makes no password file when it refuses', () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'shots-')), 'p.json');
+    run({ STAGING_SUPABASE_PROJECT_REF: 'vfjnnofocxbpnhwpvkva', STAGING_SUPABASE_ACCESS_TOKEN: 't', STAGING_SHOTS_FIXTURE: f });
+    expect(existsSync(f)).toBe(false);
+  });
+  it('never takes the API address from the environment', () => {
+    expect(readFileSync(join(dir, 'staging-shots.sh'), 'utf8')).toMatch(/^API=https:\/\/api\.supabase\.com/m);
+  });
+  it('uses the shots placeholder mode (the password reaches the SQL)', () => {
+    const sh = readFileSync(join(dir, 'staging-shots.sh'), 'utf8');
+    expect(sh).toContain('run_sql shots <');
+    expect(sh).toContain('$mode == "shots"');
   });
 });
 
@@ -36,6 +48,9 @@ describe('staging-shots.sql', () => {
     const emails = [...new Set(sql.match(/[a-z-]+@sovafit\.app/g))].sort();
     expect(emails).toEqual(['shot-coach@sovafit.app', 'shot-marco@sovafit.app', 'shot-priya@sovafit.app', 'shotcoach@sovafit.app']);
     expect(sql).not.toMatch(/demo-|test-client|smoke@/);
+  });
+  it('resets the shot-* passwords on a re-run', () => {
+    expect(sql).toMatch(/update auth\.users u set encrypted_password[\s\S]*?where u\.email = v_who\.email/);
   });
   it('keeps the password out of the file (placeholder only)', () => {
     expect(sql).toContain('__SHOTS_PASSWORD__');
