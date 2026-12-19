@@ -277,7 +277,16 @@ test.describe('signed-in coach', () => {
     const context = await browser.newContext({ storageState: signedIn });
     const page = await context.newPage();
     await page.goto('/activity');
-    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    // A shell page: the heading shows once the browser has read the feed from staging Supabase, which can take more than
+    // the 5 s default (19 Dec deploy). On failure, print what the page showed (text only: screenshots stay off, see
+    // playwright.staging.config.ts) so the run log says whether it was still loading, an error page or signed out.
+    try {
+      await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible({ timeout: 15_000 });
+    } catch (e) {
+      const snapshot = await page.locator('body').ariaSnapshot({ timeout: 2_000 }).catch(() => '(no snapshot)');
+      console.log(`/activity page at failure (${new URL(page.url()).pathname}):\n${snapshot}`);
+      throw e;
+    }
     await context.close();
   });
 
