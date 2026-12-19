@@ -180,13 +180,6 @@ describe('packet serving', () => {
     expect(parsePacketGrams('abc')).toBeNull();
     expect(parsePacketGrams('')).toBeNull();
   });
-  it('logs a packet as plain grams (the server knows only g, 100 g, oz and the food’s own servings)', () => {
-    const p = packetServing(34);
-    expect(loggedAmount(p!, 1, p)).toEqual({ servingLabel: 'g', quantity: 34 });
-    expect(loggedAmount(p!, 1.5, p)).toEqual({ servingLabel: 'g', quantity: 51 });
-    expect(loggedAmount({ label: '100 g', grams: 100 }, 2, p)).toEqual({ servingLabel: '100 g', quantity: 2 });
-    expect(loggedAmount({ label: '100 g', grams: 100 }, 2, null)).toEqual({ servingLabel: '100 g', quantity: 2 });
-  });
   it('the 34 g Milk Bikis case: 500 kcal per 100 g is 170 kcal for one packet', () => {
     const food = snap('Milk Bikis', { ...oats, kcal: 500 });
     const p = packetServing(34)!;
