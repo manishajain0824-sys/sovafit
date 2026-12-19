@@ -12,6 +12,8 @@ export default tseslint.config(
       '**/android/**',
       '**/dist/**',
       '**/.turbo/**',
+      // Local capture tooling (README there): runs through tsx against apps/web, not part of the scripts project.
+      'scripts/marketing-shots/**',
       '**/node_modules/**',
       '.superpowers/**',
       '**/.open-next/**',
