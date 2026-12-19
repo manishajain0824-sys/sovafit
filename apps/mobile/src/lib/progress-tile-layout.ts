@@ -5,4 +5,5 @@
  */
 export const PROGRESS_GRID_STYLE = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch' } as const;
 export const PROGRESS_TILE_STYLE = { flexBasis: '47%', flexGrow: 1, flexDirection: 'column' } as const;
-export const PROGRESS_TILE_CARD_STYLE = { flex: 1, minHeight: 112 } as const;
+/** The content block sits in the middle of the tile (left-aligned): a short tile beside a tall one shares the spare height top and bottom instead of leaving the bottom half empty. The bottom line is absolute, so it stays put. */
+export const PROGRESS_TILE_CARD_STYLE = { flex: 1, minHeight: 112, justifyContent: 'center' } as const;

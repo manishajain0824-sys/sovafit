@@ -15,6 +15,10 @@ function rowHeights(contents: number[], perRow = 2): number[] {
 }
 
 describe('progress tile layout', () => {
+  it("centres each tile's content block vertically (still left-aligned), so spare height is shared top and bottom", () => {
+    expect(PROGRESS_TILE_CARD_STYLE).toMatchObject({ justifyContent: 'center' });
+    expect(PROGRESS_TILE_CARD_STYLE).not.toHaveProperty('alignItems');
+  });
   it('lays tiles out two per row, wrapping, stretched', () => {
     expect(PROGRESS_GRID_STYLE).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
     expect(PROGRESS_TILE_STYLE).toMatchObject({ flexBasis: '47%', flexGrow: 1, flexDirection: 'column' });
