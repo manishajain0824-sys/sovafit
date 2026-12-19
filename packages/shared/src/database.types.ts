@@ -1149,12 +1149,17 @@ export type Database = {
           fee_minor: number | null
           id: string
           initiated_by: string | null
+          interval: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor: number | null
           method: string | null
           paid_at: string | null
+          price_book: number | null
+          promo_code: string | null
           razorpay_payment_id: string
           razorpay_subscription_id: string | null
           status: string
           tax_minor: number | null
+          tier_code: Database["public"]["Enums"]["billing_tier"] | null
           upi_id: string | null
           workspace_id: string | null
           workspace_name: string | null
@@ -1169,12 +1174,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id: string
           razorpay_subscription_id?: string | null
           status: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
@@ -1189,12 +1199,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id?: string
           razorpay_subscription_id?: string | null
           status?: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
