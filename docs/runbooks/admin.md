@@ -1,7 +1,7 @@
 # Admin site runbook
 
 The admin site is at **https://admin.sovafit.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`), on the
-**production** database (the project once called `caltracker-staging` is production; docs/runbooks/environments.md).
+**production** database (the project once called `caltracker-staging` is now named `sovafit-production`; docs/runbooks/environments.md).
 Deploy production builds it with `NEXT_PUBLIC_APP_ENV=production`, so the yellow **STAGING** tag is gone from the
 first production deploy on. An optional staging copy is https://test-admin.sovafit.app (Worker
 `sovafit-admin-staging`, staging Environment variable `STAGING_DEPLOY_ADMIN=true`), on the staging project, with
@@ -18,7 +18,7 @@ Do the steps below in order, once, after the first deploy has finished.
 
 ## 1. Turn on two-step sign-in (TOTP) for the staging project
 
-Supabase Dashboard -> project `caltracker-staging` -> Authentication -> Multi-Factor (MFA): turn on
+Supabase Dashboard -> project `sovafit-production` -> Authentication -> Multi-Factor (MFA): turn on
 **TOTP (authenticator app)**, so it allows both setting up a factor and verifying one. Save.
 
 Without this, admins can't finish signing in. They get stuck on the "Set up two-step sign-in" page.
@@ -92,7 +92,7 @@ once.
 
 1. Make sure the owner's own email address (shown here as `owner@example.com`) has a **confirmed** CalTracker account on staging. If not, sign up in the app and
    confirm the email first.
-2. Supabase Dashboard -> project `caltracker-staging` -> SQL Editor -> run:
+2. Supabase Dashboard -> project `sovafit-production` -> SQL Editor -> run:
 
    ```sql
    insert into public.admin_users (user_id, role)
