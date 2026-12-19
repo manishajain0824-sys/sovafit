@@ -238,7 +238,7 @@ export {
 } from './workouts/autofill';
 export type { BlankExercise } from './workouts/autofill';
 export { setHasAnyValue } from './workouts/set-values';
-export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
+export { isOneImplement, weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,

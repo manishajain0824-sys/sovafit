@@ -444,7 +444,7 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
         onAddDrop={(setId) => actions.onAddDrop(ex.id, setId)}
         compact={stacked}
-        weightEach={weightIsEach(ex.equipment)}
+        weightEach={weightIsEach(ex.equipment, ex.exerciseName)}
         perSide={ex.perSide}
         autoFill
       />
