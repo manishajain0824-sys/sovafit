@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { newSharesLine } from '@/lib/recipes-logic';
 import { useNewRecipeCount } from '@/lib/use-new-recipes';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { palette, pressedOpacity, primaryPressed, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font } from './food-type';
 import { ChevronIcon, PlateIcon } from './icons';
@@ -36,6 +36,6 @@ export function RecipesLink() {
 
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingHorizontal: 18, paddingVertical: 16, borderRadius: radius.card, backgroundColor: palette.primary },
-  tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
+  tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: primaryPressed },
   flex: { flex: 1 },
 });
