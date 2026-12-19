@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { amountText, foodErrorMessage, servingDisplay, stepAmount } from '@caltracker/shared';
+import { amountText, foodErrorMessage, servingDisplay, amountStepFor, stepAmountFor } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
@@ -74,8 +74,8 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
             <Text style={[font(500, 13), foodText.muted]}>{itemAmountLabel(i)}</Text>
             <Text style={font(700, 13)}>{`${i.kcal} kcal`}</Text>
           </View>
-          <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= 0.25} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, -1), i.servingLabel))} text="−" />
-          <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, 1), i.servingLabel))} text="+" />
+          <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= amountStepFor(i.servingLabel)} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, -1, i.servingLabel), i.servingLabel))} text="−" />
+          <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmountFor(i.quantity, 1, i.servingLabel), i.servingLabel))} text="+" />
           <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
         </View>
       ))}

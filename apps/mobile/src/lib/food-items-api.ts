@@ -155,6 +155,29 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
   return out;
 }
 
+type RecentFoodRef = { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null };
+export type RecentRow = { serving_label: string; quantity: number | string; food_versions: (FoodVersionRow & { foods: RecentFoodRef | null }) | null };
+
+/**
+ * Recents from the client's newest items: each food once, at the version it has NOW (an edited custom food re-logs at its new
+ * numbers, not the old ones the item was logged with), and foods that were deleted are left out.
+ */
+export function recentFoodsFrom(rows: RecentRow[]): ListedFood[] {
+  const seen = new Set<string>();
+  const out: ListedFood[] = [];
+  for (const row of rows) {
+    const old = row.food_versions;
+    if (!old || seen.has(old.food_id)) continue;
+    seen.add(old.food_id);
+    const f = old.foods;
+    if (f?.deleted_at) continue;
+    const v = f?.food_versions ?? old;
+    out.push({ ...foodFromVersionRow(v, f?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }, f?.source_id ?? null), dbFoodId: old.food_id });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 /** Foods the client logged lately (most recent first, each food once), from their own items. */
 export async function fetchRecentFoods(userId: string, workspaceId: string): Promise<ListedFood[]> {
   const { data, error } = await supabase
@@ -166,16 +189,7 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
     .order('created_at', { ascending: false })
     .limit(60);
   if (error) throw toError(error);
-  const seen = new Set<string>();
-  const out: ListedFood[] = [];
-  for (const row of data) {
-    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null }) | null;
-    if (!v || seen.has(v.food_id)) continue;
-    seen.add(v.food_id);
-    out.push({ ...foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }, v.foods?.source_id), dbFoodId: v.food_id });
-    if (out.length >= 20) break;
-  }
-  return out;
+  return recentFoodsFrom(data as unknown as RecentRow[]);
 }
 
 type FavouriteRow = {

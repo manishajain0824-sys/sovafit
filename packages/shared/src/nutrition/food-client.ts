@@ -315,6 +315,8 @@ export function foodErrorMessage(code: string | null | undefined, offline = fals
       return "You can't change this any more. Pull down to refresh and try again.";
     case '22023':
       return 'That amount or serving is not valid.';
+    case '23514':
+      return 'That is more food than one meal can hold. Lower the amount and try again.';
     case '23505':
       return 'You already saved a food for this barcode. Scan it to find it.';
     case 'not_configured':
