@@ -10,6 +10,49 @@ export const LOG_TABS: readonly { key: LogTab; label: string }[] = [
   { key: 'saved', label: 'Saved' },
 ];
 
+/**
+ * The three chips under the search box: Recent (the search list), Assigned and Saved. Manual (type the calories) is
+ * no chip any more: the Create menu opens it, and no chip is on while it is shown.
+ */
+export const LOG_CHIPS: readonly { key: Exclude<LogTab, 'manual'>; label: string }[] = [
+  { key: 'search', label: 'Recent' },
+  { key: 'assigned', label: 'Assigned' },
+  { key: 'saved', label: 'Saved' },
+];
+
+/** The Create menu: what each entry opens. Custom food and New meal open their screens; Type calories shows the Manual form. */
+export type CreateEntry = 'custom_food' | 'new_meal' | 'type_calories';
+export const CREATE_ENTRIES: readonly { key: CreateEntry; label: string; hint: string }[] = [
+  { key: 'custom_food', label: 'Custom food', hint: 'Add a food with its own nutrition' },
+  { key: 'new_meal', label: 'New meal', hint: 'Build a meal from foods, a photo or numbers' },
+  { key: 'type_calories', label: 'Type calories', hint: 'Log a name and calories without searching' },
+];
+
+/** One day button in the When sheet: "Today / Sat 19", "Yesterday / Fri 18", "Thu / 17". */
+export type SheetDay = { day: IsoDate; top: string; sub: string };
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const weekdayOf = (day: IsoDate): string => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] ?? '';
+const dateNumber = (day: IsoDate): string => String(Number(day.slice(8, 10)));
+
+/**
+ * The day row of the When sheet: today, yesterday and the two days before them; the calendar button shows the rest of
+ * the week (`pickerDays`). A day outside the four (picked from the calendar) takes the fourth button, so the choice
+ * stays visible when the sheet is opened again.
+ */
+export function sheetDays(today: IsoDate, chosen: IsoDate = today): SheetDay[] {
+  const four = Array.from({ length: 4 }, (_, i) => addDays(today, -i));
+  const days = four.includes(chosen) || chosen > today ? four : [...four.slice(0, 3), chosen];
+  return days.map((day) => {
+    const ago = day === today ? 0 : day === addDays(today, -1) ? 1 : 2;
+    return {
+      day,
+      top: ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : weekdayOf(day),
+      sub: ago < 2 ? `${weekdayOf(day)} ${dateNumber(day)}` : dateNumber(day),
+    };
+  });
+}
+
 /** Saved holds what the client logged by hand ("Logged meals") and their recipes. */
 export type SavedKind = 'meals' | 'recipes';
 export const SAVED_KINDS: readonly { key: SavedKind; label: string }[] = [

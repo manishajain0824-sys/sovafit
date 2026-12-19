@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -25,11 +26,13 @@ import {
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
+import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
-import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { Segmented } from '@/components/progress/parts';
-import { WhenChips } from '@/components/food/when-picker';
+import { CreateMenu } from '@/components/food/create-menu';
+import { LogWhenTitle } from '@/components/food/log-when-sheet';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
@@ -44,7 +47,7 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_TABS, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -71,8 +74,9 @@ export default function AddMealScreen() {
   const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
-  // Log meal's four tabs; Search (the old Add a meal) opens first.
+  // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
   const [tab, setTab] = useState<LogTab>('search');
+  const [createOpen, setCreateOpen] = useState(false);
   const [savedKind, setSavedKind] = useState<SavedKind>('meals');
   const [savedQuery, setSavedQuery] = useState('');
   const [manualName, setManualName] = useState('');
@@ -182,6 +186,25 @@ export default function AddMealScreen() {
   function openFoodSearch() {
     setFoodTarget(targetForWhen(when));
     router.push({ pathname: '/food/search', params: { day: when.day } });
+  }
+
+  // One search box for the chips: Saved has its own text; typing on Assigned goes to Recent, where the search runs.
+  function searchChange(v: string) {
+    if (tab === 'saved') {
+      setSavedQuery(v);
+      return;
+    }
+    setQuery(v);
+    if (tab === 'assigned' && v.trim() !== '') setTab('search');
+  }
+
+  function pickCreate(entry: CreateEntry) {
+    setCreateOpen(false);
+    if (entry === 'custom_food') {
+      setFoodTarget(targetForWhen(when));
+      router.push({ pathname: '/food/custom', params: { day: when.day } });
+    } else if (entry === 'new_meal') router.push({ pathname: '/food/meal', params: formParams() });
+    else setTab('manual');
   }
 
   function openScan() {
@@ -295,50 +318,48 @@ export default function AddMealScreen() {
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
-              Log meal
-            </Text>
+            <LogWhenTitle when={when} today={today} onChange={setPicked} testID="add-meal-when" />
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
           </View>
 
-          <WhenChips when={when} today={today} onChange={setPicked} testID="add-meal-when" />
-
-          <View style={styles.tabs}>
-            <Segmented options={LOG_TABS} value={tab} onChange={setTab} label="Log meal" testIDPrefix="add-tab" kit />
-          </View>
-
-          {tab === 'search' ? (
+          {tab !== 'manual' ? (
             <>
-          <View style={styles.search}>
-            <SearchIcon />
-            <FoodInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search meals"
-              accessibilityLabel="Search meals"
-              testID="meal-search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              wrapStyle={styles.flex}
-              style={[font(500, 16), styles.searchInput]}
-            />
-          </View>
-
-          <View style={styles.actions}>
-            {copies.length > 0 ? (
-              <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
-            ) : null}
-            <FoodPill add title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
-            <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
-            <FoodPill title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={16} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
-            <FoodPill title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={16} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
-          </View>
-          {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
-
-          <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel>
+              <View style={styles.search}>
+                <SearchIcon />
+                <FoodInput
+                  value={tab === 'saved' ? savedQuery : query}
+                  onChangeText={searchChange}
+                  placeholder={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+                  accessibilityLabel={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+                  testID={tab === 'saved' ? 'add-saved-search' : 'meal-search'}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  wrapStyle={styles.flex}
+                  style={[font(500, 16), styles.searchInput]}
+                />
+              </View>
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+                {LOG_CHIPS.map((c) => (
+                  <FoodChip
+                    key={c.key}
+                    label={c.key === 'assigned' && assigned.length > 0 ? `${c.label} ${assigned.length}` : c.label}
+                    accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
+                    selected={tab === c.key}
+                    testID={`add-tab-${c.key}`}
+                    onPress={() => setTab(c.key)}
+                  />
+                ))}
+              </View>
+              {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
             </>
-          ) : null}
+          ) : (
+            <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
+              <Text style={font(700, 15)}>‹ Back to search</Text>
+            </Pressable>
+          )}
+
+          {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel> : null}
         </View>
 
         {tab !== 'search' ? <View style={styles.column}>
@@ -348,10 +369,10 @@ export default function AddMealScreen() {
               {assigned.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-assigned-empty">
                   <Text style={font(800, 16)}>Nothing assigned yet</Text>
-                  <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or use Manual.</Text>
+                  <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or type calories from Create.</Text>
                   <View style={styles.actions}>
                     <Pill title="Search" testID="add-assigned-search" ph="log_assigned_search" onPress={() => setTab('search')} />
-                    <Pill title="Manual" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
+                    <Pill title="Type calories" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
                   </View>
                 </View>
               ) : (
@@ -363,6 +384,7 @@ export default function AddMealScreen() {
 
           {tab === 'manual' ? (
             <View style={styles.manual} testID="add-manual">
+              <Text style={foodText.heading} accessibilityRole="header">Type calories</Text>
               <View style={styles.field}>
                 <Text style={font(700, 15)}>Meal name</Text>
                 <FoodInput
@@ -423,21 +445,6 @@ export default function AddMealScreen() {
             <>
               <View>
                 <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
-                <View style={[styles.search, styles.savedSearch]}>
-                  <SearchIcon />
-                  <FoodInput
-                    value={savedQuery}
-                    onChangeText={setSavedQuery}
-                    placeholder="Search saved"
-                    accessibilityLabel="Search saved"
-                    testID="add-saved-search"
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    returnKeyType="search"
-                    wrapStyle={styles.flex}
-                    style={[font(500, 16), styles.searchInput]}
-                  />
-                </View>
               </View>
               {savedKind === 'meals' ? (
                 logged.length === 0 ? (
@@ -478,13 +485,26 @@ export default function AddMealScreen() {
         {tab === 'search' ? (
         <View style={styles.column}>
           <FoodGroup testID="add-meal-list">
+          {!searching && copies.length > 0 ? (
+            <Pressable
+              onPress={copy}
+              disabled={isLogging}
+              accessibilityRole="button"
+              accessibilityLabel={copyLabel(when, today)}
+              testID="add-meal-copy"
+              ph-label="log_meal_copy_yesterday"
+              style={({ pressed }) => [styles.foodRow, (pressed || isLogging) && { opacity: pressedOpacity }]}
+            >
+              <Text style={font(700, 16)}>{copyLabel(when, today)}</Text>
+            </Pressable>
+          ) : null}
           {list.length === 0 && !searching ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
-              No meals yet
+              Search above or scan a barcode
             </Text>
           ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
-              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Tap Add food or New meal.'}
+              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Try Search all foods below, or Create.'}
             </Text>
           ) : (
             list.map((m) => {
@@ -542,10 +562,22 @@ export default function AddMealScreen() {
               </Pressable>
             </View>
           ) : null}
+          <Pressable onPress={() => openFoodSearch()} accessibilityRole="button" accessibilityLabel="Search all foods" testID="add-meal-food" ph-label="log_add_food" style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+            <Text style={font(700, 16)}>Search all foods</Text>
+            <Text style={[font(500, 13), foodText.muted]}>Brands, regional foods and more</Text>
+          </Pressable>
           </FoodGroup>
         </View>
         ) : null}
       </ScrollView>
+      <View style={styles.barWrap} pointerEvents="box-none">
+        <View style={styles.bar} testID="add-meal-bar">
+          <BarButton title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={18} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
+          <BarButton title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={18} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
+          <BarButton title="Create" label="Create: custom food, new meal or type calories" icon={<PlusMark size={18} />} testID="add-meal-create" ph="log_create_menu" onPress={() => setCreateOpen(true)} />
+        </View>
+      </View>
+      <CreateMenu visible={createOpen} onPick={pickCreate} onClose={() => setCreateOpen(false)} />
       <View style={[styles.column, styles.toast]} pointerEvents="box-none">
         <UndoToast id={undo?.id ?? 0} message={undo?.message ?? null} onUndo={undoLast} onHide={() => setUndo(null)} />
       </View>
@@ -555,9 +587,30 @@ export default function AddMealScreen() {
 
 const Pill = FoodPill;
 
+/** One of the three buttons on the bottom bar: Scan, Photo, Create. */
+function BarButton({ title, label, icon, onPress, testID, ph, disabled = false }: { title: string; label: string; icon: ReactNode; onPress: () => void; testID: string; ph: string; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      testID={testID}
+      ph-label={ph}
+      style={({ pressed }) => [styles.barButton, (pressed || disabled) && { opacity: pressedOpacity }]}
+    >
+      {icon}
+      <Text style={font(700, 15)} maxFontSizeMultiplier={1.3}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
-  scroll: { paddingTop: 16, paddingBottom: 96 },
+  scroll: { paddingTop: 8, paddingBottom: 150 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -575,6 +628,11 @@ const styles = StyleSheet.create({
   },
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: 8 },
+  bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
+  barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
   heading: { marginTop: 18, marginBottom: 6 },
@@ -598,5 +656,5 @@ const styles = StyleSheet.create({
   cell: { width: '47%', flexGrow: 1 },
   logButton: { minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   onPrimary: { color: palette.onPrimary },
-  toast: { position: 'absolute', left: 0, right: 0, bottom: 30 },
+  toast: { position: 'absolute', left: 0, right: 0, bottom: 76 },
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MealSearchItem } from '@caltracker/shared';
-import { assignedMeals, dayChipOf, dayForChip, goToDateLabel, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes } from './log-meal-logic';
+import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, dayChipOf, dayForChip, goToDateLabel, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes, sheetDays } from './log-meal-logic';
+import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
 const item = (over: Partial<MealSearchItem> & { name: string }): MealSearchItem => ({
@@ -90,5 +91,39 @@ describe('day chips', () => {
     expect(goToDateLabel(today, today)).toBe('Go to date');
     expect(goToDateLabel('2026-12-23', today)).toBe('Go to date');
     expect(goToDateLabel('2026-12-20', today)).not.toBe('Go to date');
+  });
+});
+
+describe('log meal title and sheet', () => {
+  const today = '2026-12-19'; // a Saturday
+  it('has the three chips and the three Create entries, Manual only through Create', () => {
+    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Assigned', 'Saved']);
+    expect(LOG_CHIPS.map((c) => c.key)).not.toContain('manual');
+    expect(CREATE_ENTRIES.map((c) => c.label)).toEqual(['Custom food', 'New meal', 'Type calories']);
+  });
+  it('offers today, yesterday and two earlier days', () => {
+    expect(sheetDays(today)).toEqual([
+      { day: '2026-12-19', top: 'Today', sub: 'Sat 19' },
+      { day: '2026-12-18', top: 'Yesterday', sub: 'Fri 18' },
+      { day: '2026-12-17', top: 'Thu', sub: '17' },
+      { day: '2026-12-16', top: 'Wed', sub: '16' },
+    ]);
+  });
+  it('keeps a day picked from the calendar visible in the fourth slot', () => {
+    const days = sheetDays(today, '2026-12-14');
+    expect(days.map((d) => d.day)).toEqual(['2026-12-19', '2026-12-18', '2026-12-17', '2026-12-14']);
+    expect(days[3]).toEqual({ day: '2026-12-14', top: 'Mon', sub: '14' });
+    expect(sheetDays(today, '2026-12-16').map((d) => d.day)).toContain('2026-12-16');
+  });
+  it('crosses a month and year end', () => {
+    expect(sheetDays('2027-01-01').map((d) => d.day)).toEqual(['2027-01-01', '2026-12-31', '2026-12-30', '2026-12-29']);
+  });
+  it('titles the screen "Dinner · Yesterday" and does not change what a pick saves', () => {
+    const now = new Date(2026, 11, 19, 10, 0);
+    const lunchToday = whenFor('Lunch', today, now);
+    const picked = pickWhen(lunchToday, { type: 'Dinner', day: '2026-12-18' }, now);
+    expect(whenLabel(picked, today)).toBe('Dinner · Yesterday');
+    expect(picked).toEqual(whenFor('Dinner', '2026-12-18', now));
+    expect(whenLabel(pickWhen(picked, { day: '2026-12-17' }, now), today)).toBe('Dinner · Thu 17 Dec');
   });
 });
