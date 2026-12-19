@@ -1,4 +1,4 @@
--- Billing step 3, PR 4 review fix (20261219600000): at most 5 checkout subscriptions per workspace per hour; reusing an
+-- Billing step 3, PR 4 review fix (20261219700000): at most 5 checkout subscriptions per workspace per hour; reusing an
 -- unpaid one is never counted; only the owner can ask; other workspaces are unaffected.
 begin;
 select plan(7);
