@@ -71,6 +71,7 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
       ref={turnstile}
       siteKey={siteKey}
       action={SITE_FORM_ACTION[kind]}
+      theme="site"
       onToken={setToken}
       appearance={kind === 'gym' ? 'interaction-only' : 'always'}
     />
