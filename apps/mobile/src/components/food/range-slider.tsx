@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { dragValue, moveThumb, nudgeThumb, thumbText, valueToFraction, type SliderScale, type Thumb } from '@/lib/range-slider';
+import { nudgeThumb, thumbText, valueToFraction, type SliderScale, type Thumb } from '@/lib/range-slider';
+import { thumbGesture } from '@/lib/range-slider-gesture';
 import { palette, tileOnEdge } from '@/theme/theme';
 
 const THUMB = tapTarget.min; // 44 pt hit area; the dot drawn inside is 24 pt
@@ -15,6 +16,8 @@ type Props = {
   /** Called with the new (lo, hi), both snapped, lo <= hi. */
   onChange: (lo: number, hi: number) => void;
   testID: string;
+  /** True while a thumb is held: the sheet holds its scroll still so it cannot take the touch. */
+  onDragging?: (dragging: boolean) => void;
 };
 
 /**
@@ -22,30 +25,18 @@ type Props = {
  * and snaps to the scale's step; for VoiceOver / TalkBack it is an adjustable element with increment and decrement.
  * The thumbs keep 44 pt of room at both ends, so the track is the width minus one thumb.
  */
-export function RangeSlider({ label, scale, lo, hi, onChange, testID }: Props) {
+export function RangeSlider({ label, scale, lo, hi, onChange, testID, onDragging }: Props) {
   const [width, setWidth] = useState(0);
   const track = Math.max(width - THUMB, 0);
   const latest = useRef({ lo, hi, track, scale, onChange });
   latest.current = { lo, hi, track, scale, onChange };
   const start = useRef(0);
 
-  const responders = useMemo(() => {
-    const make = (which: Thumb) =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          start.current = which === 'min' ? latest.current.lo : latest.current.hi;
-        },
-        onPanResponderMove: (_e, g) => {
-          const c = latest.current;
-          const [nlo, nhi] = moveThumb(which, dragValue(start.current, g.dx, c.track, c.scale), c.lo, c.hi, c.scale);
-          if (nlo !== c.lo || nhi !== c.hi) c.onChange(nlo, nhi);
-        },
-      });
-    return { min: make('min'), max: make('max') };
-  }, []);
+  const dragging = useRef(onDragging);
+  dragging.current = onDragging;
+  // A slider that goes away mid-drag must not leave its sheet locked.
+  useEffect(() => () => dragging.current?.(false), []);
+  const responders = useMemo(() => ({ min: PanResponder.create(thumbGesture('min', latest, start, dragging)), max: PanResponder.create(thumbGesture('max', latest, start, dragging)) }), []);
 
   const frac = (v: number) => valueToFraction(v, scale);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
