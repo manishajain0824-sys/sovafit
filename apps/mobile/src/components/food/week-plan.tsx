@@ -14,9 +14,10 @@ import {
   type WeekRow,
   type WeekView,
 } from '@caltracker/shared';
-import { longCardImage, onGradientTileFill, painterCardStyle } from '@/components/ui/painter-style';
+import { longCardImage, painterCardStyle } from '@/components/ui/painter-style';
 import { dayKindChipColors } from '@/components/ui/painter-food';
 import { useTheme } from '@/theme/use-theme';
+import { weekPlanSubtitle } from '@/lib/week-plan-logic';
 import { font } from './food-type';
 
 // N3 (mockup nutrition-n3 v63, frames 1-2): the day-kind chip and the read-only "This week" card. Training / Rest are
@@ -134,7 +135,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
     middle = (
       <View style={[styles.pill, { borderColor: colors.line }]}>
         <AlertCircle color={colors.text2} />
-        <Text style={[font(700, 12), { color: colors.text2 }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
+        <Text style={[font(700, 12), { color: colors.text2 }]} maxFontSizeMultiplier={1.4}>
           {DAY_STATUS_LABELS.not_logged}
         </Text>
       </View>
@@ -143,7 +144,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
     middle = (
       <View style={[styles.pill, { borderColor: colors.line }]} testID="food-week-below-floor">
         <AlertCircle color={colors.text} />
-        <Text style={[font(700, 12), { color: colors.text }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
+        <Text style={[font(700, 12), { color: colors.text }]} maxFontSizeMultiplier={1.4}>
           Under {groupNumber(floor)}
         </Text>
       </View>
@@ -173,7 +174,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
       <Text style={[font(800, 14), styles.dow, { color: colors.text }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
         {r.dow}
       </Text>
-      <View style={styles.chipCol}>
+      <View style={r.kind === 'training' || r.kind === 'rest' ? styles.chipCol : styles.chipColArrow}>
         <DayKindChip kind={r.kind} />
       </View>
       {middle}
@@ -189,7 +190,7 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
   const { colors, text, scheme } = useTheme();
   const sunday = week.rows[6].date;
   const range = `${formatPlainDayMonth(week.monday)} – ${formatPlainDayMonth(sunday)}`;
-  const from = week.planFrom ? ` · from ${formatPlainWeekday(week.planFrom)} ${formatPlainDayMonth(week.planFrom)}` : '';
+  const subtitle = weekPlanSubtitle(WEEK_PATTERN_LABELS[week.pattern], week.planFrom ? `${formatPlainWeekday(week.planFrom)} ${formatPlainDayMonth(week.planFrom)}` : null);
   return (
     <View
       testID="food-week-card"
@@ -200,7 +201,7 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
     >
       <AccentEdge radius={20} width={6} tint={colors.accentText} />
       <View style={styles.head}>
-        <View style={[styles.iconTile, { backgroundColor: onGradientTileFill(scheme) }]}>
+        <View style={[styles.iconTile, { backgroundColor: colors.card }]}>
           <CalendarIcon color={colors.accentText} />
         </View>
         <View style={styles.flex}>
@@ -208,7 +209,7 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
             {range}
           </Text>
           <Text style={[font(700, 13), { color: colors.text2 }]} testID="food-week-plan">
-            {WEEK_PATTERN_LABELS[week.pattern]} plan{from} · kcal
+            {subtitle}
           </Text>
         </View>
       </View>
@@ -247,17 +248,18 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', flexShrink: 0, gap: 5, borderWidth: 1.5, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 },
   arrowChip: { paddingHorizontal: 9, paddingVertical: 3 },
   kindMark: { width: 8, height: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
   todayRow: { overflow: 'hidden', paddingLeft: 9 },
   dow: { minWidth: 36 },
   // Fits the widest chip ("Training") up to the chips' 1.4x text cap.
   chipCol: { width: 104 },
+  chipColArrow: { width: 44 },
   barWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
   fill: { height: '100%', borderRadius: 4 },
-  pill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderStyle: 'dashed', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
-  kk: { textAlign: 'right' },
+  pill: { flexGrow: 1, flexShrink: 1, flexBasis: 104, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderStyle: 'dashed', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
+  kk: { textAlign: 'right', flexShrink: 0, marginLeft: 'auto' },
   stats: { flexDirection: 'row', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   stat: { flex: 1, gap: 2 },
 });

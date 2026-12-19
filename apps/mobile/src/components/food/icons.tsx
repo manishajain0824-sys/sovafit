@@ -34,9 +34,9 @@ export function PencilIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function ChevronIcon({ size = 18 }: { size?: number }) {
+export function ChevronIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.4} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Path d="M9 6l6 6-6 6" />
     </Svg>
   );
