@@ -1,7 +1,7 @@
 import { PASSWORD_MIN_LENGTH } from '@caltracker/shared';
 import * as Linking from 'expo-linking';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { authLeadStyle } from '@/components/ui/painter-auth';
@@ -46,17 +46,36 @@ export default function ResetPassword() {
   }, []);
 
   // The link signs the phone in before the password is saved: the app's session listener waits (reset-hold.ts) so this
-  // screen stays up to show the result. Let go when leaving the screen however that happens.
-  const release = useRef<(() => void) | null>(null);
-  const letGo = () => {
-    release.current?.();
+  // screen stays up to show the result. The hold is let go when the screen is left (blur, unmount, Back, Continue),
+  // but never while the save is in flight: the save's own end lets go if the person has already left.
+  const release = useRef<(() => Promise<void>) | null>(null);
+  const saving = useRef(false);
+  const left = useRef(false);
+  const letGo = (): Promise<void> => {
+    const end = release.current;
     release.current = null;
+    return end ? end() : Promise.resolve();
   };
-  useEffect(() => letGo, []);
+  useFocusEffect(
+    useCallback(() => {
+      left.current = false;
+      return () => {
+        left.current = true;
+        if (!saving.current) void letGo();
+      };
+    }, []),
+  );
+  useEffect(
+    () => () => {
+      left.current = true;
+      if (!saving.current) void letGo();
+    },
+    [],
+  );
 
   const goSignIn = () => {
-    letGo();
-    router.replace('/sign-in');
+    if (saving.current) return;
+    void letGo().then(() => router.replace('/sign-in'));
   };
 
   async function signOutFirst() {
@@ -69,22 +88,26 @@ export default function ResetPassword() {
   }
 
   async function submit() {
-    if (busy || !tokenHash) return;
+    if (saving.current || !tokenHash) return;
     if (password !== confirm) {
       setError({ code: 'password_mismatch' });
       return;
     }
+    saving.current = true;
     setBusy(true);
     setError(null);
     release.current ??= holdSessionForReset();
-    const result = await completeClientReset(supabase, { tokenHash, password }, isCoachUser);
-    setBusy(false);
-    // Password set: show it, and keep holding until Continue (then the phone is signed in and goes to the app).
-    if (result.ok) setDoneEmail(result.email);
-    else {
-      // Every failure has already signed the phone out again (reset-link.ts): stay here with the message.
-      letGo();
-      setError({ code: result.code });
+    try {
+      const result = await completeClientReset(supabase, { tokenHash, password }, isCoachUser);
+      // Every failure has already signed the phone out again (reset-link.ts): let go and stay here with the message.
+      // Success keeps holding until Continue, so "Password set" shows. If the person left meanwhile, let go either way.
+      if (!result.ok || left.current) await letGo();
+      if (left.current) return;
+      if (result.ok) setDoneEmail(result.email);
+      else setError({ code: result.code });
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
   }
 
@@ -100,7 +123,7 @@ export default function ResetPassword() {
     return (
       <AuthShell title="Password set">
         <Text style={authLeadStyle(scheme)}>{doneEmail ? `Password set for ${doneEmail}.` : 'Your password is set.'}</Text>
-        <Button testID="continue-after-reset" title="Continue" onPress={() => { letGo(); router.replace('/'); }} />
+        <Button testID="continue-after-reset" title="Continue" onPress={() => void letGo().then(() => router.replace('/'))} />
       </AuthShell>
     );
   }

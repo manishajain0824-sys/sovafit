@@ -1,39 +1,104 @@
-import { describe, expect, it, vi } from 'vitest';
-import { holdSessionForReset, onResetReleased, resetHeld } from './reset-hold';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyAuthEvent, HOLD_LIMIT_MS, holdSessionForReset, onResetReleased, reReadSession, resetHeld } from './reset-hold';
+
+afterEach(() => vi.useRealTimers());
 
 describe('reset hold', () => {
-  it('holds until the hold is ended, then tells the session provider once', () => {
+  it('holds until the hold is ended, then tells the session provider once', async () => {
     const seen = vi.fn();
     const off = onResetReleased(seen);
     expect(resetHeld()).toBe(false);
     const end = holdSessionForReset();
     expect(resetHeld()).toBe(true);
     expect(seen).not.toHaveBeenCalled();
-    end();
-    end(); // ending twice does nothing
+    await end();
+    await end(); // ending twice does nothing
     expect(resetHeld()).toBe(false);
     expect(seen).toHaveBeenCalledTimes(1);
     off();
   });
 
-  it('stays held until the last of two holds ends', () => {
+  it('stays held until the last of two holds ends', async () => {
     const seen = vi.fn();
     const off = onResetReleased(seen);
     const a = holdSessionForReset();
     const b = holdSessionForReset();
-    a();
+    await a();
     expect(resetHeld()).toBe(true);
     expect(seen).not.toHaveBeenCalled();
-    b();
+    await b();
     expect(resetHeld()).toBe(false);
     expect(seen).toHaveBeenCalledTimes(1);
     off();
   });
 
-  it('stops telling a provider that unsubscribed', () => {
+  it('stops telling a provider that unsubscribed', async () => {
     const seen = vi.fn();
     onResetReleased(seen)();
-    holdSessionForReset()();
+    await holdSessionForReset()();
     expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('ending resolves only after the provider has re-read', async () => {
+    let done = false;
+    const off = onResetReleased(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      done = true;
+    });
+    await holdSessionForReset()();
+    expect(done).toBe(true);
+    off();
+  });
+
+  it('lets go by itself if the save hangs', async () => {
+    vi.useFakeTimers();
+    holdSessionForReset();
+    expect(resetHeld()).toBe(true);
+    await vi.advanceTimersByTimeAsync(HOLD_LIMIT_MS + 1);
+    expect(resetHeld()).toBe(false);
+  });
+});
+
+describe('session listener decisions', () => {
+  type S = { id: string };
+  const link: S = { id: 'link-session' };
+
+  it('a SIGNED_IN while held is ignored', async () => {
+    const apply = vi.fn();
+    const end = holdSessionForReset();
+    expect(applyAuthEvent<S>(link, apply)).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+    await end();
+  });
+
+  it('with no hold the event is applied', () => {
+    const apply = vi.fn();
+    expect(applyAuthEvent<S>(link, apply)).toBe(true);
+    expect(apply).toHaveBeenCalledWith(link);
+  });
+
+  it('releasing after success applies the session the phone now has', async () => {
+    const apply = vi.fn();
+    const off = onResetReleased(() => reReadSession<S>(() => Promise.resolve({ data: { session: link } }), apply));
+    await holdSessionForReset()();
+    expect(apply).toHaveBeenCalledWith(link);
+    off();
+  });
+
+  it('releasing after a failed reset leaves the phone signed out (null)', async () => {
+    const apply = vi.fn();
+    const off = onResetReleased(() => reReadSession<S>(() => Promise.resolve({ data: { session: null } }), apply));
+    const end = holdSessionForReset();
+    applyAuthEvent<S>(link, apply); // the link's sign-in arrives while held and is ignored
+    await end();
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenLastCalledWith(null);
+    off();
+  });
+
+  it('a failed re-read changes nothing and does not throw', async () => {
+    const apply = vi.fn();
+    await expect(reReadSession<S>(() => Promise.reject(new Error('offline')), apply)).resolves.toBeUndefined();
+    expect(apply).not.toHaveBeenCalled();
   });
 });
