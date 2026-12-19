@@ -52,6 +52,25 @@ export async function closeOnStart(store: LogStore, started: WorkoutLogDoc): Pro
   return offer;
 }
 
+/**
+ * A workout started or resumed: closeOnStart, and `shown`, which turns the offer on Today's card into the one to show
+ * next (for a state setter). When the store fails (reported through `onError`), the card still drops an offer for the
+ * same workout (offerAfterStart), so the old copy can never be reopened beside the new one and counted twice.
+ */
+export async function endOfferOnStart(
+  store: LogStore,
+  started: WorkoutLogDoc,
+  onError: (e: unknown) => void,
+): Promise<{ closed: SetAsideOffer | null; shown: (offer: SetAsideOffer | null) => SetAsideOffer | null }> {
+  let failed = false;
+  const closed = await carryOn(() => closeOnStart(store, started), null, (e) => {
+    failed = true;
+    onError(e);
+  });
+  if (closed) return { closed, shown: () => null };
+  return { closed: null, shown: (offer) => (failed ? offerAfterStart(offer, started) : offer) };
+}
+
 /** The client tapped "Discard it": the workout stays discarded and is not offered again. */
 export async function discardOffer(store: LogStore): Promise<void> {
   const offer = await store.loadSetAside();
