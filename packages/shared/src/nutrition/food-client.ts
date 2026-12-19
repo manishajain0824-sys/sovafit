@@ -270,7 +270,10 @@ export function parseNutrient(text: string): number | null {
 
 /** Warn (never block) when the calories typed are far from what protein, carbs and fat add up to (4, 4 and 9 kcal per g). */
 export function calorieWarning(form: Pick<CustomFoodForm, 'kcal' | 'protein' | 'carbs' | 'fat'>): string | null {
-  const [kcal, p, c, f] = [form.kcal, form.protein, form.carbs, form.fat].map((t) => parseNutrient(t));
+  const kcal = parseNutrient(form.kcal);
+  const p = parseNutrient(form.protein);
+  const c = parseNutrient(form.carbs);
+  const f = parseNutrient(form.fat);
   if (kcal === null || p === null || c === null || f === null) return null;
   const expected = 4 * p + 4 * c + 9 * f;
   if (Math.abs(kcal - expected) <= Math.max(25, expected * 0.2)) return null;
