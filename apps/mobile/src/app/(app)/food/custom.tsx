@@ -43,7 +43,7 @@ const SERVING: Field[] = [
 ];
 
 /**
- * Create a food: blocks in order (basics, numbers per 100 g, more nutrition, serving). Needs a signal.
+ * Create a food: blocks in order (basics, energy and protein, carbohydrate, fat, salt, serving), numbers per 100 g. Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
  */
@@ -57,6 +57,8 @@ export default function CustomFoodScreen() {
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
+  const [checked, setChecked] = useState(false);
   // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
   const [savedBarcode, setSavedBarcode] = useState<string | null>(null);
   const [loading, setLoading] = useState(editId !== null);
@@ -113,6 +115,7 @@ export default function CustomFoodScreen() {
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;
     // An edit leaves the barcode out, so the saved one is kept.
+    setChecked(true);
     const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
     if ('errors' in r) {
       setProblems(r.errors);
@@ -151,6 +154,7 @@ export default function CustomFoodScreen() {
                 setForm((p) => ({ ...p, [f.key]: v }));
                 if (problems.length > 0) setProblems([]);
               }}
+              onBlur={f.numeric ? () => setChecked(true) : undefined}
               placeholder={f.placeholder ?? (f.numeric ? '0' : undefined)}
               {...(f.numeric ? numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad) : {})}
               wrapStyle={styles.flex}
@@ -204,7 +208,7 @@ export default function CustomFoodScreen() {
           {block('Serving (optional)', SERVING, 'Lets you log "2 bars" instead of grams.')}
         </>
       )}
-      {calories && problems.length === 0 ? (
+      {checked && calories && problems.length === 0 ? (
         <Text style={[font(500, 14), foodText.muted]} accessibilityLiveRegion="polite" testID="custom-calorie-warning">
           {calories}
         </Text>

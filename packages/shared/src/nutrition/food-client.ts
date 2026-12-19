@@ -12,6 +12,7 @@ import {
   type Nutrients,
   type ServingOption,
 } from './food-nutrients';
+import { parseDecimal } from '../calculators/input';
 import { refAttribution } from '../food/ref-food';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -178,8 +179,8 @@ export function stepAmount(quantity: number, direction: 1 | -1): number {
 
 /** What the client typed in the amount box ("1.5", "1,5"); null when it is not a usable amount. */
 export function parseAmount(text: string): number | null {
-  const n = Number(text.trim().replace(',', '.'));
-  if (!Number.isFinite(n) || n <= 0 || n > AMOUNT_MAX) return null;
+  const n = parseNutrient(text);
+  if (n === null || n <= 0 || n > AMOUNT_MAX) return null;
   return Math.round(n * 100) / 100;
 }
 
@@ -258,14 +259,13 @@ const NUMBER_FIELDS: { key: keyof CustomFoodForm; label: string; max: number; re
 ];
 
 /**
- * One strict reader for every number typed in Create a food: digits with one optional decimal point (a comma counts as
- * the point). Anything else (letters, "1e3", "0x10", "1,000.5", a minus sign, blanks) is null. Never NaN or Infinity.
+ * One strict reader for every number typed in food and recipe forms: digits with one optional decimal point. A comma
+ * is read the way it was meant (typedNumberText): "1,200" is 1200 and "12,5" is 12.5. Anything else (letters, "1e3",
+ * "0x10", "1,234,5", a minus sign, blanks) is null. Never NaN or Infinity.
  */
 export function parseNutrient(text: string): number | null {
-  const t = text.trim();
-  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(t)) return null;
-  const n = Number(t.replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
+  const n = parseDecimal(text);
+  return n !== null && Number.isFinite(n) ? n : null;
 }
 
 /** Warn (never block) when the calories typed are far from what protein, carbs and fat add up to (4, 4 and 9 kcal per g). */
@@ -333,10 +333,10 @@ export function customFoodPayload(
     else if (label.length > 40) errors.push('Keep the serving name to 40 characters.');
     else food.servings = [{ label, grams }];
   }
-  // 100 g cannot hold more than 100 g of macros (the database refuses it too).
+  // 100 g cannot hold more than 100 g of macros.
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   if (macros > 100) errors.push('Protein, carbs and fat together cannot be more than 100 g in 100 g.');
-  // Parts cannot outweigh the whole (hard errors; the database does not check these).
+  // Parts cannot outweigh the whole (hard errors, checked here only).
   const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];
   if (fat !== null && satFat !== null && satFat > fat) errors.push('Saturated fat cannot be more than total fat.');

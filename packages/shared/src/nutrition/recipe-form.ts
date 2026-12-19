@@ -10,6 +10,7 @@ import {
   type FoodSnapshot,
   type RecipeTotals,
 } from './food-nutrients';
+import { parseNutrient } from './food-client';
 import {
   RECIPE_DESCRIPTION_MAX,
   isRecipeDescriptionValid,
@@ -49,12 +50,7 @@ export type RecipeForm = {
 
 export const emptyRecipeForm = (): RecipeForm => ({ name: '', yieldServings: '4', cookedWeightG: '', howTo: '', description: '', categories: [], prepMinutes: '', cookMinutes: '', ingredients: [] });
 
-const numberOf = (text: string): number | null => {
-  const t = text.trim().replace(',', '.');
-  if (t === '' || t.length > 20 || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-};
+const numberOf = (text: string): number | null => (text.trim().length > 20 ? null : parseNutrient(text));
 
 /** Servings the recipe makes: 1 to 100, two decimals at most; null when the text is not a usable number. */
 export function parseYield(text: string): number | null {

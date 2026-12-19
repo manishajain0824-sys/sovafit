@@ -143,7 +143,22 @@ describe('Create a food: strict numbers and parts of a whole', () => {
     expect(parseNutrient(' 12,5 ')).toBe(12.5);
     expect(parseNutrient('0')).toBe(0);
     expect(parseNutrient('.5')).toBe(0.5);
-    for (const bad of ['', 'abc', '1e3', '0x10', '1,000.5', '-1', 'Infinity', '1 2', '5g']) expect(parseNutrient(bad), bad).toBeNull();
+    for (const bad of ['', 'abc', '1e3', '0x10', '1,234,5', '-1', 'Infinity', '1 2', '5g']) expect(parseNutrient(bad), bad).toBeNull();
+  });
+  it('reads a comma the way it was meant: thousands or decimal', () => {
+    expect(parseNutrient('1,200')).toBe(1200);
+    expect(parseNutrient('0,125')).toBe(0.125);
+    expect(parseNutrient('1,000.5')).toBe(1000.5);
+    expect(parseNutrient('80,5')).toBe(80.5);
+  });
+  it('sodium typed as 1,200 mg is 1200, not 1.2', () => {
+    const r = customFoodPayload({ ...base, sodium: '1,200' }, 'ws');
+    expect(r).toMatchObject({ food: { sodium: 1200 } });
+  });
+  it('amounts and recipe numbers use the same strict reader', () => {
+    expect(parseAmount('1,200')).toBe(1200);
+    expect(parseAmount('0,125')).toBe(0.13);
+    for (const bad of ['1e2', '0x10', 'Infinity', '-2']) expect(parseAmount(bad), bad).toBeNull();
   });
   it('refuses scientific, hex and thousands separators in a field', () => {
     expect(errs({ fiber: '1e1' })).toMatch(/Fiber must be a number/);
