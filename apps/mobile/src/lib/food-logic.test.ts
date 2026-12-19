@@ -53,6 +53,7 @@ describe('logAgainOp unnamed', () => {
     const item = { key: 'k', source: 'own' as const, name: 'Lunch', unnamed: true, macros: { ...none, calories: 400 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
     const op = logAgainOp(item, { opId: 'o', mealId: 'm', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' }, '2026-11-07', new Date(2026, 10, 7, 12));
     expect(op.kind === 'save' && op.meal.name).toBeNull();
+    expect(op.meal.hasItems).toBe(false);
   });
 });
 

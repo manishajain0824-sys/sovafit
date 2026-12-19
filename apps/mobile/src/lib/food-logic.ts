@@ -117,6 +117,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       macros: item.macros,
       photo: null,
       coachMealId: item.coachMealId,
+      hasItems: false,
     },
     localPhoto: null,
     dropPaths: [],

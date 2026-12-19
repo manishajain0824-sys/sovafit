@@ -31,10 +31,12 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
       const list = all[mealId] ?? [];
       setItems(list);
       setError(null);
+      setLoadFailed(false);
       onItems?.(list.length);
     } catch (e) {
       setItems((v) => v ?? []);
       setError(errorText(e));
+      setLoadFailed(true);
       onItems?.(null);
     }
   }, [mealId, onItems]);
@@ -42,7 +44,8 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
     void load();
   }, [load]);
   // A list that could not be read (offline) is tried again every few seconds, so Save wakes up when the signal returns.
-  const failed = error !== null && items !== null && items.length === 0;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const failed = loadFailed;
   useEffect(() => {
     if (!failed) return;
     const t = setInterval(() => void load(), 5000);
