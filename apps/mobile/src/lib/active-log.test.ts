@@ -184,6 +184,8 @@ describe('foregroundCheck', () => {
       'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next 24 hours to finish it.',
     );
     expect(setAsideText(offer, now + 23.5 * 60 * 60 * 1000)).toContain('in the next 1 hour');
+    // The phone clock behind the set-aside time (clock skew): never more than the 24 h window.
+    expect(setAsideText(offer, now - 5 * 60 * 60 * 1000)).toContain('in the next 24 hours');
     expect(offerOpen(offer, now + 24 * 60 * 60 * 1000 - 1)).toBe(true);
     expect(offerOpen(offer, now + 24 * 60 * 60 * 1000)).toBe(false);
   });

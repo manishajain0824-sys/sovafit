@@ -129,7 +129,7 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Thanks coach!'
     timeout: 10000
-# React to the comment from its own "+ React" (the post's is index 0).
+# React to the comment from its own "React" button (index 1; the post's "+" chip is index 0).
 - tapOn:
     id: reaction-add
     index: 1

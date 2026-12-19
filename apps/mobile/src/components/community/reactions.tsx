@@ -17,6 +17,7 @@ import { reactionChips, whoReacted } from '@/lib/reaction-chips';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { shadow } from '@caltracker/design-tokens';
 import { ReactionTrigger } from './reaction-bubble';
 import { ReactionChipRow } from './reaction-row';
 
@@ -128,7 +129,7 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
             onPick={toggle}
             accessibilityLabel="Add a reaction"
             accessibilityHint="Opens the six reactions"
-            style={[styles.addChip, { borderRadius: radius.pill, backgroundColor: palette.fill }]}
+            style={[styles.addChip, { borderRadius: radius.pill, backgroundColor: palette.fill, boxShadow: shadow.sm[scheme] }]}
           >
             <Smiley color={palette.text2} />
             <Text style={[text('sectionHeading'), styles.plus]}>+</Text>
