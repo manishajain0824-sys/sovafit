@@ -132,7 +132,7 @@ describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)',
     ({ id: `${mealId}-${position}`, versionId: 'v', mealId, position, foodId: name, name, servingLabel: 'g', quantity: 100, kcal: 100, protein: 1, carbs: 1, fat: 1, eatenOn: '2026-12-18', eatenAt }) satisfies LoggedItem;
 
   it('an unnamed meal shows its foods, with the meal word and kcal underneath (not the word twice)', () => {
-    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
+    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
     const rows = savedMealRows([lunch], [food('m1', 'Venchi Chocolate', 2), food('m1', 'Paneer paratha', 0), food('m1', 'Mala kulfi', 1)]);
     expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal' }]);
   });
@@ -144,13 +144,23 @@ describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)',
   });
 
   it('a named meal keeps its name, with the meal word above it', () => {
-    const named = item({ name: 'Chicken rice bowl', lastEatenAt: at, macros: { calories: 520, protein: 40, carbs: 50, fat: 12 } });
+    const named = item({ name: 'Chicken rice bowl', lastEatenAt: at, lastMealId: 'm2', macros: { calories: 520, protein: 40, carbs: 50, fat: 12 } });
     expect(savedMealRows([named], [food('m2', 'Rice', 0)])[0]).toMatchObject({ title: 'Chicken rice bowl', overline: mealSlot(named), meta: '520 kcal' });
   });
 
-  it('hides empty meals (every number 0 or blank)', () => {
-    const empty = item({ name: 'Snack', unnamed: true, lastEatenAt: at, macros: { calories: 0, protein: 0, carbs: null, fat: 0 } });
-    const water = item({ name: 'Water', lastEatenAt: at, macros: { calories: 0, protein: 0, carbs: 0, fat: 0 } });
-    expect(savedMealRows([empty, water], [])).toEqual([]);
+  it('finds the foods by meal id, not by time: another meal at the same moment is not mixed in', () => {
+    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 300, protein: 1, carbs: 1, fat: 1 } });
+    expect(savedMealRows([lunch], [food('m1', 'Poha', 0), food('other', 'Chai', 0)])[0].title).toBe('Poha');
+  });
+
+  it('hides empty meals (no foods and every number 0 or blank), keeps a 0 kcal meal with foods', () => {
+    const zero = { calories: 0, protein: 0, carbs: null, fat: 0 };
+    const empty = item({ name: 'Snack', unnamed: true, lastEatenAt: at, lastMealId: 'm3', macros: zero });
+    const coffee = item({ name: 'Snack', key: 'coffee', unnamed: true, lastEatenAt: at, lastMealId: 'm4', macros: zero });
+    const water = item({ name: 'Water', lastEatenAt: at, lastMealId: 'm5', macros: zero });
+    const rows = savedMealRows([empty, coffee, water], [food('m4', 'Black coffee', 0), food('m5', 'Water', 0)]);
+    expect(rows.map((r) => r.title)).toEqual(['Black coffee', 'Water']);
+    // Foods not loaded: nothing is hidden for having none.
+    expect(savedMealRows([empty], null)).toHaveLength(1);
   });
 });

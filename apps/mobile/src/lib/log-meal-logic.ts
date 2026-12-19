@@ -97,31 +97,30 @@ export const chipTapped = (key: LogTab): { tab: LogTab; clearQuery: boolean } =>
 /** One row of Saved › Logged meals: what it is called, the small meal word above it (named meals) and the line under it. */
 export type SavedMealRow = { item: MealSearchItem; title: string; overline: string | null; meta: string };
 
-/** Every number blank or 0: nothing to log again. */
-const isEmptyMeal = (m: MealSearchItem): boolean => Object.values(m.macros).every((v) => v === null || v === 0);
+/** Every number blank or 0. */
+const noMacros = (m: MealSearchItem): boolean => Object.values(m.macros).every((v) => v === null || v === 0);
 
 /**
  * Saved › Logged meals (MJ, 19 Dec): an unnamed meal is titled by its foods, as Meals you logged does ("Paneer paratha,
  * Mala kulfi, …"), with its meal word and kcal underneath; one with no foods (typed calories) keeps its meal word. A
- * named meal keeps its name with the meal word above it. Empty meals are left out. `logged` is the client's recent foods.
+ * named meal keeps its name with the meal word above it. Empty meals (no foods and every number blank or 0) are left
+ * out; a 0 kcal meal with foods (black coffee) stays. `logged` is the client's recent foods (null: not loaded, so
+ * nothing is hidden for having no foods); a meal's foods are found by its id.
  */
 export function savedMealRows(items: readonly MealSearchItem[], logged: readonly LoggedItem[] | null): SavedMealRow[] {
-  const foodsAt = new Map<string, LoggedItem[]>();
+  const byMeal = new Map<string, LoggedItem[]>();
   for (const f of logged ?? []) {
-    const list = foodsAt.get(f.eatenAt);
+    const list = byMeal.get(f.mealId);
     if (list) list.push(f);
-    else foodsAt.set(f.eatenAt, [f]);
+    else byMeal.set(f.mealId, [f]);
   }
+  const foodsOf = (m: MealSearchItem): LoggedItem[] => (m.lastMealId ? (byMeal.get(m.lastMealId) ?? []) : []);
   return items
-    .filter((m) => !isEmptyMeal(m))
+    .filter((m) => !(noMacros(m) && logged !== null && foodsOf(m).length === 0))
     .map((m): SavedMealRow => {
       const kcal = kcalLabel(m);
       if (!m.unnamed) return { item: m, title: m.name, overline: mealSlot(m), meta: kcal ?? '' };
-      // Foods of the latest meal of this kind: the one eaten at its lastEatenAt (one meal, so one mealId).
-      const at = m.lastEatenAt ? Date.parse(m.lastEatenAt) : NaN;
-      const foods = [...foodsAt.entries()].find(([t]) => Date.parse(t) === at)?.[1] ?? [];
-      const mealId = foods[0]?.mealId;
-      const names = foods.filter((f) => f.mealId === mealId).sort((a, b) => a.position - b.position).map((f) => f.name.trim());
+      const names = [...foodsOf(m)].sort((a, b) => a.position - b.position).map((f) => f.name.trim());
       return names.length > 0
         ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · ') }
         : { item: m, title: m.name, overline: null, meta: kcal ?? '' };
