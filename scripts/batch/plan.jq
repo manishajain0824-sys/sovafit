@@ -1,7 +1,9 @@
 # Pure analysis: input = JSON array of PR objects (see batch-plan.sh), output = report text. No I/O, no writes.
 def risk_reasons:
   [ (if any(.paths[]; test("^supabase/migrations/")) then "migration" else empty end),
-    (if any(.paths[]; test("(^|/)auth|login|signup|session";"i")) then "auth" else empty end),
+    # Sign-in paths, not workout "sessions" (session-logger, coach-session, past-sessions are logging): (auth) routes,
+    # auth-*, login/signup, password, OTP, recovery and MFA, middleware, the phone's auth session.tsx, session cookies.
+    (if any(.paths[]; test("(^|[/(_.-])auth|login|sign-?up|password|(^|[/_.-])otp([/_.-]|$)|recovery|authenticator|mfa|(^|/)middleware\\.ts$|(^|/)session\\.tsx?$|session-cookies";"i")) then "auth" else empty end),
     (if any(.paths[]; test("billing|razorpay|payment|subscription";"i")) then "billing" else empty end),
     (if any(.paths[]; test("^\\.github/|^supabase/functions/|^scripts/review-bot/|/security|^\\.claude/")) or .scope == "security" then "security" else empty end),
     (if (.labels|any(.==("hold","owner-decision","needs-owner","waiting-owner"))) or .isDraft then "owner-waiting" else empty end) ];

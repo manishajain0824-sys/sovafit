@@ -32,6 +32,15 @@ hasnt "cancelled check: not in --order" "aaaaaaaa"
 OUT=$(bash "$B/batch-plan.sh" --order --input "$HERE/fixture.json")
 has "--order lists #1 with head" "1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 hasnt "--order omits risky #3" "3 "
+# Auth risk is sign-in paths only: a workout "session" is not auth (session-logger false positive), the phone's auth
+# session.tsx, (auth) routes, passwords and OTP are.
+AUTHF="${TMPDIR:-/tmp}/bp-auth.$$.json"
+jq '[.[0] as $t | {"11":"apps/web/src/app/(coach)/clients/[clientId]/log/[workoutId]/session-logger.tsx","12":"packages/shared/src/logs/coach-session.ts","13":"apps/mobile/src/lib/past-sessions.ts",
+  "21":"apps/mobile/src/lib/session.tsx","22":"apps/mobile/src/app/(auth)/forgot-password.tsx","23":"apps/web/src/lib/otp-type.ts","24":"apps/web/src/lib/auth.ts","25":"packages/shared/src/auth/session-cookies.ts"}
+  | to_entries[] | $t + {number: (.key|tonumber), files: [{path: .value}]}]' "$HERE/fixture.json" > "$AUTHF"
+OUT=$(bash "$B/batch-plan.sh" --input "$AUTHF"); rm -f "$AUTHF"
+for n in 11 12 13; do hasnt "workout session #$n not auth" "#$n [RISKY: auth]"; done
+for n in 21 22 23 24 25; do has "sign-in path #$n is auth" "#$n [RISKY: auth]"; done
 OUT=$(bash "$B/batch-plan.sh" 2>&1); has "no args = usage" "Usage"
 OUT=$(bash "$B/batch-plan.sh" abc 2>&1); has "non-numeric PR refused" "PR must be a number"
 # read-only guarantee: no write verbs anywhere in the scripts
