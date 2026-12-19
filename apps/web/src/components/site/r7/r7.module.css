@@ -386,7 +386,8 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .stepSumText span{font-size:14.5px;line-height:1.35;color:var(--muted)}
   .stepCard[open] .pm::after{transform:rotate(0)}
   .stepBody{padding:4px 16px 20px;gap:16px}
-  .stepCopy .stepHead{display:none}
+  /* the card's summary already shows number and name; keep the step's h3 for screen readers (visually hidden, not display:none) */
+  .stepCopy .stepHead{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}
   .stepCopy .say{margin-top:0}
   .stepPanel:not([data-on]){visibility:visible}
   .say{font-size:18px}

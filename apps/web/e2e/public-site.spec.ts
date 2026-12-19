@@ -54,6 +54,29 @@ test('with the preview link every page renders, says noindex, and fits a phone',
   }
 });
 
+test.describe('home page step cards on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('keep every step heading for screen readers', async ({ page }) => {
+    await preview(page);
+    await page.goto(`${SITE}/`);
+    const heads = page.locator('details[data-step-card] .stepHead h3, details[data-step-card] h3');
+    expect(await heads.count()).toBeGreaterThanOrEqual(5);
+    for (const display of await heads.evaluateAll((els) => els.map((e) => getComputedStyle(e.closest('[class*="stepHead"]') ?? e).display))) {
+      expect(display).not.toBe('none');
+    }
+  });
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+    test('all five steps are open and readable', async ({ page }) => {
+      await preview(page);
+      await page.goto(`${SITE}/`);
+      await expect(page.locator('details[data-step-card][open]')).toHaveCount(5);
+    });
+  });
+});
+
 test('the coach site is unchanged: /pricing on localhost is not the public site', async ({ request }) => {
   const res = await request.get(`http://localhost:${port}/marketing/pricing`, { maxRedirects: 0 });
   expect(res.status()).toBe(404);
