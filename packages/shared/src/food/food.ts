@@ -44,6 +44,14 @@ export function hasAnyMacro(m: MealMacros): boolean {
   return MACRO_KEYS.some((k) => m[k] !== null);
 }
 
+/**
+ * A meal with nothing in it: no foods, no photo and every number blank or 0 (MJ, 19 Dec: a meal whose every food was
+ * removed). It is not "a meal logged". A 0 kcal meal with foods (black coffee) or a photo-only log is a real meal.
+ */
+export function isEmptyMeal(m: { macros: MealMacros; foodCount: number; hasPhoto?: boolean }): boolean {
+  return m.foodCount === 0 && !m.hasPhoto && MACRO_KEYS.every((k) => m.macros[k] === null || m.macros[k] === 0);
+}
+
 export function hasAnyTarget(t: MacroTargets | null | undefined): boolean {
   return !!t && hasAnyMacro(t);
 }

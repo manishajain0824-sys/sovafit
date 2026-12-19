@@ -322,3 +322,19 @@ describe('dayStrip', () => {
     expect(dayStrip('2026-11-09', new Set(), -3)[6]?.day).toBe('2026-11-09');
   });
 });
+
+describe('isEmptyMeal (MJ, 19 Dec: a meal emptied of every food is not "1 meal logged")', () => {
+  const none = { calories: null, protein: null, carbs: null, fat: null };
+  const zero = { calories: 0, protein: 0, carbs: null, fat: 0 };
+  it('a meal with no foods, no photo and every number blank or 0 is empty', async () => {
+    const { isEmptyMeal } = await import('../../src/food/food');
+    expect(isEmptyMeal({ macros: none, foodCount: 0 })).toBe(true);
+    expect(isEmptyMeal({ macros: zero, foodCount: 0, hasPhoto: false })).toBe(true);
+  });
+  it('foods, a photo or any number make it a real meal (black coffee, a photo-only log)', async () => {
+    const { isEmptyMeal } = await import('../../src/food/food');
+    expect(isEmptyMeal({ macros: zero, foodCount: 1 })).toBe(false);
+    expect(isEmptyMeal({ macros: none, foodCount: 0, hasPhoto: true })).toBe(false);
+    expect(isEmptyMeal({ macros: { ...none, calories: 120 }, foodCount: 0 })).toBe(false);
+  });
+});
