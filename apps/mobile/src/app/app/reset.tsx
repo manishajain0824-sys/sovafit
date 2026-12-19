@@ -31,6 +31,7 @@ export default function ResetPassword() {
   // password on a phone that is still signed in), the person signs out first, with the normal wiping sign-out.
   const [signedInEmail, setSignedInEmail] = useState<string | null | undefined>(undefined); // undefined = checking
   const [signingOut, setSigningOut] = useState(false);
+  const [doneEmail, setDoneEmail] = useState<string | null | undefined>(undefined); // set once saved
   const [signOutError, setSignOutError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -65,7 +66,7 @@ export default function ResetPassword() {
     const result = await completeClientReset(supabase, { tokenHash, password }, isCoachUser);
     setBusy(false);
     // Signed in by the link and password set: on to the app (the session listener has claimed the workspace).
-    if (result.ok) router.replace('/');
+    if (result.ok) setDoneEmail(result.email);
     else setError({ code: result.code });
   }
 
@@ -74,6 +75,14 @@ export default function ResetPassword() {
       <AuthShell title="This link didn't work">
         <Text style={authLeadStyle(scheme)}>Ask for a new one with “Forgot password?” on the sign-in screen.</Text>
         <Button testID="go-sign-in" title="Back to sign in" onPress={goSignIn} />
+      </AuthShell>
+    );
+  }
+  if (doneEmail !== undefined) {
+    return (
+      <AuthShell title="Password set">
+        <Text style={authLeadStyle(scheme)}>{doneEmail ? `Password set for ${doneEmail}.` : 'Your password is set.'}</Text>
+        <Button testID="continue-after-reset" title="Continue" onPress={() => router.replace('/')} />
       </AuthShell>
     );
   }

@@ -6,7 +6,7 @@ import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supaba
 // nothing and an abandoned screen leaves the link usable until it expires. Coaches use the website only: a coach
 // account is signed straight out again and its password is never changed here.
 
-export type ClientResetResult = { ok: true } | { ok: false; code: ErrorCode };
+export type ClientResetResult = { ok: true; email: string | null } | { ok: false; code: ErrorCode };
 
 /** token_hash values are long hex strings; anything else (paths, scripts, short junk) is not one. */
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
@@ -43,13 +43,23 @@ export async function completeClientReset(
     if (verified.error || !verified.data.user) {
       return { ok: false, code: isNetworkFailure(verified.error) ? 'network_offline' : 'reset_link_expired' };
     }
+    // The link has signed this phone in. Until the password is saved, any failure ends that session again.
+    const dropSession = () => client.auth.signOut({ scope: 'local' }).catch(() => undefined);
     const coach = await isCoach(verified.data.user.id).catch(() => null);
     if (coach !== false) {
-      await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await dropSession();
       return { ok: false, code: coach ? 'reset_coach_account' : 'password_save_failed' };
     }
-    const { error } = await client.auth.updateUser({ password });
+    let updated: Awaited<ReturnType<typeof client.auth.updateUser>>;
+    try {
+      updated = await client.auth.updateUser({ password });
+    } catch (e) {
+      await dropSession();
+      return { ok: false, code: isNetworkFailure(e) ? 'network_offline' : 'password_save_failed' };
+    }
+    const { error } = updated;
     if (error) {
+      await dropSession();
       if (isNetworkFailure(error)) return { ok: false, code: 'network_offline' };
       const errCode = (error as { code?: string }).code;
       if (errCode === 'insufficient_aal') return { ok: false, code: 'reset_needs_second_step' };
@@ -57,7 +67,7 @@ export async function completeClientReset(
     }
     // Whoever knew the old password is out everywhere else; this phone, just signed in by the link, stays.
     await client.auth.signOut({ scope: 'others' }).catch(() => undefined);
-    return { ok: true };
+    return { ok: true, email: verified.data.user.email ?? null };
   } catch (e) {
     return { ok: false, code: isNetworkFailure(e) ? 'network_offline' : 'password_save_failed' };
   }

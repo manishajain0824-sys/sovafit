@@ -6,7 +6,7 @@ import { completeClientReset, resetTokenFromLink } from './reset-link';
 const HASH = 'a'.repeat(64);
 
 function fake(over: { verify?: unknown; update?: unknown } = {}) {
-  const verifyOtp = vi.fn(() => Promise.resolve((over.verify as never) ?? { data: { user: { id: 'u1' } }, error: null }));
+  const verifyOtp = vi.fn(() => Promise.resolve((over.verify as never) ?? { data: { user: { id: 'u1', email: 'c@example.com' } }, error: null }));
   const updateUser = vi.fn(() => Promise.resolve((over.update as never) ?? { data: {}, error: null }));
   const signOut = vi.fn(() => Promise.resolve({ error: null }));
   return { client: { auth: { verifyOtp, updateUser, signOut } } as never, verifyOtp, updateUser, signOut };
@@ -36,7 +36,7 @@ describe('completeClientReset', () => {
   });
   it('verifies the recovery token, sets the password and ends the other sessions', async () => {
     const f = fake();
-    expect(await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, ok)).toEqual({ ok: true });
+    expect(await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, ok)).toEqual({ ok: true, email: 'c@example.com' });
     expect(f.verifyOtp).toHaveBeenCalledWith({ token_hash: HASH, type: 'recovery' });
     expect(f.updateUser).toHaveBeenCalledWith({ password: 'a long new password' });
     expect(f.signOut).toHaveBeenCalledWith({ scope: 'others' });
@@ -58,6 +58,25 @@ describe('completeClientReset', () => {
     const res = await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, () => Promise.resolve(null));
     expect(res).toEqual({ ok: false, code: 'password_save_failed' });
     expect(f.updateUser).not.toHaveBeenCalled();
+    expect(f.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+  it('ends the link session again on every failure after the link was accepted', async () => {
+    const cases: unknown[] = [
+      { data: {}, error: new AuthRetryableFetchError('Network request failed', 0) },
+      { data: {}, error: new AuthApiError('aal2', 401, 'insufficient_aal') },
+      { data: {}, error: new AuthApiError('boom', 500, 'unexpected_failure') },
+      { data: {}, error: new AuthApiError('same', 422, 'same_password') },
+    ];
+    for (const update of cases) {
+      const f = fake({ update });
+      const r = await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, ok);
+      expect(r.ok).toBe(false);
+      expect(f.signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(f.signOut).not.toHaveBeenCalledWith({ scope: 'others' });
+    }
+    const f = fake();
+    f.client.auth.updateUser = vi.fn(() => Promise.reject(new TypeError('Network request failed')));
+    expect(await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, ok)).toEqual({ ok: false, code: 'network_offline' });
     expect(f.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
   it('maps offline and reused-password failures to catalogue codes', async () => {
