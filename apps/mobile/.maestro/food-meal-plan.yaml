@@ -2,7 +2,7 @@
 # Needs the helper actions seed-meal-plan (the seed coach assigns "E2E Meal plan" to client@demo.local from today: Lunch "E2E Chicken bowl"
 # today and "E2E Tuna wrap" on other days, Dinner "pick from recipe book", "E2E Rice bowl" in the recipe book) and cleanup-meal-plan
 # (ends it). Covers: Swap saved with a Swapped marker and Undo, Log this logs the swap, Pick -> Review -> Confirm saved then Log this,
-# and a future day (Swap and Pick open and saved, Log this off with a reason).
+# and that the day strip stops at today (no future day can be opened since #674).
 appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
@@ -102,7 +102,8 @@ env:
     timeout: 10000
 # A future day can't be opened any more (#674): the day strip stops at today. The swap/"Log this is off" check on a future day
 # is gone with it (logged in ~/sovafit-ops/later.md); this keeps the stop-at-today rule covered.
-- evalScript: ${output.tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+# Tomorrow in the phone's own calendar (local date parts, not toISOString: that is UTC and is wrong just after midnight in India).
+- evalScript: ${var d = new Date(Date.now() + 86400000); output.tomorrow = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)}
 - assertVisible:
     id: food-newer-day
     enabled: false
