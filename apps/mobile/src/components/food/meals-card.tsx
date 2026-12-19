@@ -75,7 +75,7 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
         </View>
         <View style={styles.text}>
           <View style={styles.titleRow}>
-            <Text style={[font(700, 15), styles.titleText]} accessibilityRole="header">
+            <Text style={[font(700, 15), styles.titleText]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {type}
             </Text>
             {planChip ? (
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   card: { paddingVertical: space[1], paddingHorizontal: space[2], backgroundColor: tileFill },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line, marginHorizontal: space[2] },
   row: { paddingVertical: space[1] },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 64 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 52 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: tapTarget.min, paddingVertical: space[1], paddingLeft: 40 + space[2], paddingRight: tapTarget.min + space[2] },
   tile: { width: 40, height: 40, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
   text: { flex: 1, gap: 1 },
