@@ -10,7 +10,7 @@ vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
 vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger' } }));
 
-const { NutrientCards, PerAmountCard, fieldSummary } = await import('./custom-food-fields');
+const { NutrientCards, PerAmountCard } = await import('./custom-food-fields');
 
 type El = { type: unknown; props: Record<string, unknown> & { testID?: string; children?: unknown } };
 // Expands the hook-free NumberInput so its box and message show up; leaves everything else as a tag.
@@ -98,11 +98,5 @@ describe('Create a food form', () => {
     const grid = walk(NutrientCards({ ...c, natural: null }));
     (byId(grid, 'custom-fat')?.props.onChangeText as (v: string) => void)('6');
     expect(c.onChange).toHaveBeenCalledWith('fat', '6');
-  });
-
-  it('sums up field messages beside Save', () => {
-    expect(fieldSummary(0)).toBeNull();
-    expect(fieldSummary(1)).toBe('1 field needs attention above.');
-    expect(fieldSummary(5)).toBe('5 fields need attention above.');
   });
 });

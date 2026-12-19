@@ -4,12 +4,13 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
-import { fieldSummary, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
+import { NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
+import { errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
@@ -36,7 +37,7 @@ export default function CustomFoodScreen() {
   const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CustomFoodField, string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
@@ -99,8 +100,9 @@ export default function CustomFoodScreen() {
     setChecked(true);
     const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
     if ('errors' in r) {
-      setProblems(r.errors);
-      setFieldErrors(r.fields);
+      const shown = errorsFromSave(r);
+      setProblems(shown.problems);
+      setFieldErrors(shown.fields);
       return;
     }
     saving.current = true;
@@ -118,10 +120,10 @@ export default function CustomFoodScreen() {
     }
   }
 
-  // Typing clears that field's message and the whole-food ones (they are checked again on Save).
+  // Typing clears that field's message (a new amount or unit clears all) and the whole-food ones; Save checks again.
   const change = (key: CustomFoodField, v: string) => {
     setForm((p) => ({ ...p, [key]: v }));
-    if (fieldErrors[key]) setFieldErrors((e) => ({ ...e, [key]: undefined }));
+    setFieldErrors((e) => errorsAfterChange(e, key));
     if (problems.length > 0) setProblems([]);
   };
 
@@ -151,7 +153,7 @@ export default function CustomFoodScreen() {
 
   const natural = naturalSugar(form);
   const calories = calorieWarning(form);
-  const summary = fieldSummary(Object.values(fieldErrors).filter(Boolean).length);
+  const { summary, calorieNote } = formNotes({ fields: fieldErrors, problems, calories, checked });
 
   return (
     <Screen
@@ -183,7 +185,7 @@ export default function CustomFoodScreen() {
       {loading || loadError ? null : (
         <>
           {basics}
-          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => setForm((p) => ({ ...p, perUnit: u }))} scheme={scheme} />
+          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
           <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} />
         </>
       )}
@@ -192,9 +194,9 @@ export default function CustomFoodScreen() {
           {summary}
         </ErrorText>
       ) : null}
-      {checked && calories && problems.length === 0 && !summary ? (
+      {calorieNote ? (
         <Text style={[font(500, 14), foodText.muted]} accessibilityLiveRegion="polite" testID="custom-calorie-warning">
-          {calories}
+          {calorieNote}
         </Text>
       ) : null}
       {problems.map((p) => (

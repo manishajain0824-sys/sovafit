@@ -31,9 +31,6 @@ const UNITS: ReadonlyArray<{ value: PerUnit; label: string }> = [
   { value: 'ml', label: 'ml' },
 ];
 
-/** "2 fields need attention above." beside Save, so a message under a field scrolled out of view is not missed. */
-export const fieldSummary = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 field needs attention above.' : `${n} fields need attention above.`);
-
 type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void };
 const decimalKeys = () => numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad);
 
