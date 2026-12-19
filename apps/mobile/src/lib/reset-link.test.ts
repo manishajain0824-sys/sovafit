@@ -75,7 +75,7 @@ describe('completeClientReset', () => {
       expect(f.signOut).not.toHaveBeenCalledWith({ scope: 'others' });
     }
     const f = fake();
-    f.client.auth.updateUser = vi.fn(() => Promise.reject(new TypeError('Network request failed')));
+    f.updateUser.mockImplementationOnce(() => Promise.reject(new TypeError('Network request failed')));
     expect(await completeClientReset(f.client, { tokenHash: HASH, password: 'a long new password' }, ok)).toEqual({ ok: false, code: 'network_offline' });
     expect(f.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
