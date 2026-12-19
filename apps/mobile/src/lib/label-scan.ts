@@ -40,6 +40,7 @@ export async function scanLabel(source: LabelSource): Promise<LabelScan | null> 
     throw new PhotoError("Couldn't read that photo. Please try again.");
   } finally {
     if (upright) drop(upright);
-    if (source === 'camera') drop(asset.uri);
+    // The picker hands back its own cache copy for camera and library alike; the person's photo library is untouched.
+    drop(asset.uri);
   }
 }
