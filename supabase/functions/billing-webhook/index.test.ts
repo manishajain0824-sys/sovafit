@@ -60,6 +60,7 @@ function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceS
       calls.push(`cancel:${id}`);
       return Promise.resolve();
     },
+    createSubscription: () => Promise.reject(new Error('not used by the webhook')),
   };
   return { api, calls };
 }
