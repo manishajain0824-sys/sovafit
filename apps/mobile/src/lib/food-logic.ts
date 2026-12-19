@@ -344,17 +344,37 @@ export function pickerDays(today: IsoDate, count = 7): IsoDate[] {
   return Array.from({ length: count }, (_, i) => addDays(today, -i));
 }
 
+/** The day to treat as today: `shown` stays until the phone's clock is on another day (midnight passed, or the app was in the background). */
+export const rolledToday = (shown: IsoDate, now: Date = new Date()): IsoDate => {
+  const d = whenNow(now).day;
+  return d === shown ? shown : d;
+};
+
 /** The meals "Copy yesterday's lunch" logs again: the day before's meals of the same type, earliest first. */
 export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When): HistoryMeal[] {
   const type = mealTypeForMinutes(when.minutes);
   const before = addDays(when.day, -1);
+  const sameKind = (m: HistoryMeal) => `${(m.name ?? '').trim().toLowerCase()}|${[m.macros.calories, m.macros.protein, m.macros.carbs, m.macros.fat].map((v) => v ?? '').join('|')}`;
+  // What is already on the chosen day for this meal type (saved or still queued on the phone): a copy that was logged once
+  // is not offered again, a half-finished copy offers only what is missing. One match uses up one source meal.
+  const have = new Map<string, number>();
+  for (const m of history) {
+    if (m.eatenOn !== when.day || mealTypeForMinutes(minutesOf(m.eatenAt)) !== type) continue;
+    have.set(sameKind(m), (have.get(sameKind(m)) ?? 0) + 1);
+  }
   return history
     .filter((m) => m.eatenOn === before && (hasAnyMacro(m.macros) || !!m.name?.trim()) && mealTypeForMinutes(minutesOf(m.eatenAt)) === type)
-    .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt));
+    .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt))
+    .filter((m) => {
+      const k = sameKind(m);
+      const n = have.get(k) ?? 0;
+      if (n > 0) {
+        have.set(k, n - 1);
+        return false;
+      }
+      return true;
+    });
 }
-
-/** One key per day and meal type: once that copy has worked, the same copy is not offered again (no duplicates). */
-export const copyKeyFor = (when: When): string => `${when.day}|${mealTypeForMinutes(when.minutes)}`;
 
 /** "Copy yesterday's lunch" when logging for today, otherwise "Copy lunch from the day before". */
 export function copyLabel(when: When, today: IsoDate): string {

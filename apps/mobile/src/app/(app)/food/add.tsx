@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   compactMacroLine,
@@ -50,7 +50,7 @@ import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
-import { addStartWhen, copyItem, copyKeyFor, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -70,9 +70,19 @@ export default function AddMealScreen() {
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; meal?: string }>();
-  // Read every render (a cheap string): a sheet left open past midnight must not keep calling yesterday "today".
-  const today = localToday();
+  // A sheet left open past midnight, or the app coming back to the front on a new day, moves "today" on (and re-renders, so
+  // every handler below opens its screen with the new day).
+  const [today, setToday] = useState(() => localToday());
   const [initialToday] = useState(today);
+  useEffect(() => {
+    const roll = () => setToday((t) => rolledToday(t));
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && roll());
+    const timer = setTimeout(roll, msUntilMidnight());
+    return () => {
+      sub.remove();
+      clearTimeout(timer);
+    };
+  }, [today]);
   // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
   const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
@@ -138,10 +148,8 @@ export default function AddMealScreen() {
   const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
-  // "Copy yesterday's lunch" once per day and meal: after it worked the row is gone, so a second tap cannot log duplicates.
-  const [copiedKeys, setCopiedKeys] = useState<readonly string[]>([]);
-  const copyKey = copyKeyFor(when);
-  const copies = useMemo(() => (food && !copiedKeys.includes(copyKey) ? mealsToCopy(food.history, when) : []), [food, when, copiedKeys, copyKey]);
+  // Already-copied meals (saved or still queued) drop out of the list, so the row cannot be tapped twice for duplicates.
+  const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
   const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
@@ -171,6 +179,7 @@ export default function AddMealScreen() {
   async function log(chosen: MealSearchItem[], message: string): Promise<boolean> {
     if (!food || logging.current) return false;
     logging.current = true;
+    setError(null);
     // The Undo bar sits at the bottom: close the keyboard so it is seen.
     Keyboard.dismiss();
     setIsLogging(true);
@@ -266,10 +275,7 @@ export default function AddMealScreen() {
   function copy() {
     const n = copies.length;
     const first = copies[0];
-    const key = copyKey;
-    void log(copies.map(copyItem), n === 1 && first?.name ? `Logged ${first.name.trim()}` : `Logged ${n} meals`).then((ok) => {
-      if (ok) setCopiedKeys((k) => [...k, key]);
-    });
+    void log(copies.map(copyItem), n === 1 && first?.name ? `Logged ${first.name.trim()}` : `Logged ${n} meals`);
   }
 
   function undoLast() {

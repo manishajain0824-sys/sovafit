@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
-import { addStartWhen, copyItem, copyKeyFor, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -99,6 +99,16 @@ describe('mealsToCopy', () => {
     expect(mealsToCopy(history, { day: TODAY, minutes: 1200 }).map((m) => m.id)).toEqual(['dinner']);
     expect(mealsToCopy(history, { day: TODAY, minutes: 480 })).toEqual([]);
   });
+  it('does not offer a copy again once it is on the day (also still queued), and offers only what is missing', () => {
+    const w = { day: TODAY, minutes: 795 };
+    const copied = [...history, hist('c1', local(2026, 11, 19, 13, 0), { name: 'lunch' }), hist('c2', local(2026, 11, 19, 13, 0), { name: 'lunch-late' })];
+    expect(mealsToCopy(copied, w)).toEqual([]);
+    const partial = [...history, hist('c1', local(2026, 11, 19, 13, 0), { name: 'lunch' })];
+    expect(mealsToCopy(partial, w).map((m) => m.id)).toEqual(['lunch-late']);
+    // a different meal type today does not count as the copy
+    const dinnerOnly = [...history, hist('d', local(2026, 11, 19, 19, 0), { name: 'lunch' })];
+    expect(mealsToCopy(dinnerOnly, w).map((m) => m.id)).toEqual(['lunch', 'lunch-late']);
+  });
   it('logs a copy at the picked time without a photo, and an unnamed one stays unnamed', () => {
     const item = copyItem(hist('x', local(2026, 11, 18, 12, 0), { name: null, coachMealId: 'c1', hasPhoto: true }));
     const at = whenInstant({ day: TODAY, minutes: 795 });
@@ -145,10 +155,15 @@ describe('addStartWhen (Add food opened from a meal card)', () => {
   });
 });
 
-describe('copyKeyFor (copy yesterday’s lunch only once)', () => {
-  it('is the same for the same day and meal, different otherwise', () => {
-    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).toBe(copyKeyFor({ day: '2026-11-19', minutes: 14 * 60 }));
-    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-19', minutes: 19 * 60 }));
-    expect(copyKeyFor({ day: '2026-11-19', minutes: 12 * 60 })).not.toBe(copyKeyFor({ day: '2026-11-18', minutes: 12 * 60 }));
+describe('midnight', () => {
+  it('today rolls to the new day once the clock passes midnight', () => {
+    expect(rolledToday('2026-11-19', local(2026, 11, 19, 23, 59))).toBe('2026-11-19');
+    expect(rolledToday('2026-11-19', local(2026, 11, 20, 0, 1))).toBe('2026-11-20');
+    expect(rolledToday('2026-11-19', local(2026, 11, 22, 9, 0))).toBe('2026-11-22');
+  });
+  it('the timer fires just after midnight', () => {
+    const ms = msUntilMidnight(local(2026, 11, 19, 23, 59));
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThanOrEqual(61_000);
   });
 });
