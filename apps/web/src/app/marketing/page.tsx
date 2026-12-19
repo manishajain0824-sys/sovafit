@@ -5,6 +5,7 @@ import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
 import { StepCard } from '@/components/site/r7/step-card';
 import { TabSet } from '@/components/site/r7/tab-set';
+import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
 
 // The home page, r7 (8 Dec 2026): the loop (assess, find, fix, protect, re-assess) first, then live sessions,
@@ -446,6 +447,27 @@ export default async function Page({ searchParams }: SitePageProps) {
               </li>
             </ul>
           </div>
+        </div>
+      </section>
+
+      {/* 4b. Food */}
+      <section className={s.sec} id="food" aria-labelledby="food-h">
+        <div className={s.wrap}>
+          <div className={s.head}>
+            <h2 className={s.h2} id="food-h">
+              {FOOD_TITLE}
+            </h2>
+            <p className={s.sub}>{FOOD_SUB}</p>
+          </div>
+          <ul className={s.metrics}>
+            {FOOD_ITEMS.map((it) => (
+              <li key={it.name}>
+                <b>{it.name}</b>
+                <span>{it.line}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={s.cap}>{FOOD_NOTE}</p>
         </div>
       </section>
 
