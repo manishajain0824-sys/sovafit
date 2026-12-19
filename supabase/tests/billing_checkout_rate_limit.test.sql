@@ -1,7 +1,7 @@
 -- Billing step 3, PR 4 review fix (20261219700000): at most 5 checkout subscriptions per workspace per hour; reusing an
 -- unpaid one is never counted; only the owner can ask; other workspaces are unaffected.
 begin;
-select plan(7);
+select plan(9);
 
 select tests.create_user('rl-o@t.local', 'RL Owner') as owner_in \gset
 select tests.create_workspace('RL INR', :'owner_in') as ws \gset
@@ -29,6 +29,9 @@ update public.billing_checkout_attempts set status = 'created', tier_code = 'stu
 where razorpay_subscription_id = 'sub_rl_1';
 select is(public.billing_checkout_prepare(:'ws', :'owner_in', 'studio', 'year') ->> 'reuse_subscription_id', 'sub_rl_1',
   'at the limit, an unpaid same-plan subscription is reused, not refused');
+select is(public.billing_checkout_prepare(:'ws', :'owner_in', 'studio', 'year') -> 'recent_subscription_ids', '["sub_rl_1"]'::jsonb,
+  'the recent unpaid attempts are listed (so a paid-but-unlinked one can be refused by the function)');
+select is(public.billing_checkout_prepare(:'ws2', :'owner2', 'solo', 'month') -> 'recent_subscription_ids', '[]'::jsonb, 'none for a workspace without attempts');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws', :'owner2'),
   '42501', null, 'not the owner: refused');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws', :'owner_in'),

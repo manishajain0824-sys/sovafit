@@ -38,12 +38,13 @@ type Prepared = {
   market: string;
   start_at: string | null;
   reuse_subscription_id: string | null;
+  recent_subscription_ids?: string[];
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 // The database enum is 'month' | 'year'; the request says monthly / yearly.
 const DB_INTERVAL = { monthly: 'month', yearly: 'year' } as const;
-const REASONS = new Set(['too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
+const REASONS = new Set(['subscription_pending', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
 
 export function createHandler(deps: HandlerDeps) {
   const { supabaseAdmin: admin } = deps;
@@ -99,6 +100,12 @@ export function createHandler(deps: HandlerDeps) {
       ) {
         console.error('billing-checkout: Razorpay plan does not match the catalog');
         return json({ error: 'plan_not_configured' }, 409);
+      }
+      // A subscription we handed out earlier may already be paid at Razorpay while the webhook has not linked it yet:
+      // then nothing new is created (a second tap would be a second subscription, a second payment).
+      for (const recent of plan.recent_subscription_ids ?? []) {
+        const earlier = await deps.api.getSubscription(recent);
+        if (earlier.status !== 'created') return json({ error: 'subscription_pending' }, 409);
       }
       // An unpaid subscription of the same plan from the last day is reused, not duplicated.
       if (plan.reuse_subscription_id) {
