@@ -6,7 +6,7 @@ vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absolu
 vi.mock('expo-camera', () => ({ CameraView: 'CameraView' }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}) }));
 vi.mock('@/lib/barcode-scan', () => ({ BARCODE_TYPES: ['ean13'] }));
-vi.mock('@/theme/theme', () => ({ viewfinder: { fill: '#000', ink: '#fff', scrim: 'rgba(0,0,0,0.55)' } }));
+vi.mock('@/theme/theme', () => ({ viewfinder: { fill: 'fill', ink: 'ink', scrim: 'scrim' } }));
 
 const { ScanViewfinder } = await import('./scan-viewfinder');
 
