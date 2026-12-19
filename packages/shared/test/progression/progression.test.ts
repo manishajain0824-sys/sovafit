@@ -401,6 +401,7 @@ describe('prescriptions', () => {
     const ex = logExercise(1, uuid(100), [logSet(2, { setType: 'warmup', target: { ...target, weightKg: 20 } }), logSet(3)]);
     expect(prescriptionOfLogExercise(ex)).toEqual({
       trackingType: 'weight_reps',
+      exerciseName: ex.exerciseName,
       sets: [
         { setType: 'warmup', repsMin: 8, repsMax: 10, weightKg: 20 },
         { setType: 'normal', repsMin: 8, repsMax: 10, weightKg: null },
