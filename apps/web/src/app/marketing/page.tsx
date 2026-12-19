@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
+import { StepCard } from '@/components/site/r7/step-card';
 import { TabSet } from '@/components/site/r7/tab-set';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
 
@@ -157,7 +158,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               ),
             }))}
           >
-            <>
+            <StepCard n={1} name={STEPS[0].name} say={STEPS[0].say}>
               <div className={s.stepCopy}>
                 <StepHead n={1} name="Assess" />
                 <p className={s.say}>Nine movement tests, done in person.</p>
@@ -189,8 +190,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s movement score after the overhead squat.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={2} name={STEPS[1].name} say={STEPS[1].say}>
               <div className={s.stepCopy}>
                 <StepHead n={2} name="Find" />
                 <p className={s.say}>Tight and weak muscles, per side, on one body map.</p>
@@ -221,8 +222,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Possible contributors the coach confirmed, not a diagnosis.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={3} name={STEPS[2].name} say={STEPS[2].say}>
               <div className={s.stepCopy}>
                 <StepHead n={3} name="Fix" />
                 <p className={s.say}>A suggested corrective workout from your library.</p>
@@ -251,8 +252,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Picking correctives for each confirmed muscle.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={4} name={STEPS[3].name} say={STEPS[3].say}>
               <div className={s.stepCopy}>
                 <StepHead n={4} name="Protect" />
                 <p className={s.say}>Pains and injuries follow the client everywhere.</p>
@@ -283,8 +284,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s flags: left knee, right shoulder.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={5} name={STEPS[4].name} say={STEPS[4].say}>
               <div className={s.stepCopy}>
                 <StepHead n={5} name="Re-assess" />
                 <p className={s.say}>Run the tests again and compare.</p>
@@ -312,7 +313,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s cycle: Retest 1 is due on 28 Dec.</figcaption>
               </figure>
-            </>
+            </StepCard>
           </TabSet>
         </div>
       </section>
