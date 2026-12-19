@@ -91,6 +91,12 @@ OUT=$(cd "$T/work" && bash "$T/fs/scripts/batch/build-batch.sh" 1 2>&1); RC=$?
 [ $RC = 2 ] && ok "rc 2 when RISKY_RE unreadable" || bad "rc $RC: $OUT"; has "says why" "cannot read RISKY_RE"
 [ -z "$(git -C "$T/work" branch --list 'batch/*')" ] && ok "no branch built" || bad "built without a risky list"
 rm -rf "$T/fs"
+echo "regex invalid: refuse, never treat PRs as safe"
+mkdir -p "$T/fs/scripts" && cp -R "$B" "$T/fs/scripts/batch" && cp -R "$B/../sessions" "$T/fs/scripts/sessions" && sed "s/^RISKY_RE=.*/RISKY_RE='a('/" "$B/../review-record-eval.sh" > "$T/fs/scripts/review-record-eval.sh"
+OUT=$(cd "$T/work" && bash "$T/fs/scripts/batch/build-batch.sh" 1 2>&1); RC=$?
+[ $RC = 2 ] && ok "rc 2 when RISKY_RE invalid" || bad "rc $RC: $OUT"; has "says why" "not a valid regex"
+[ -z "$(git -C "$T/work" branch --list 'batch/*')" ] && ok "no branch built" || bad "built with a broken risky list"
+rm -rf "$T/fs"
 echo "not ready (cancelled, no record) refused"
 new_repo; mkpr 1 apps/web/one.ts one; mkpr 2 apps/web/two.ts two; mkpr 3 apps/web/three.ts three
 jq '.checks+=[{"name":"e2e","bucket":"cancel"}]' "$FAKE/pr-2.json" > "$T/x" && mv "$T/x" "$FAKE/pr-2.json"
