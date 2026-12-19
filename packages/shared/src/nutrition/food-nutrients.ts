@@ -5,6 +5,7 @@
  */
 
 import { KG_PER_LB } from '../units/units';
+import { mealTypeForMinutes } from '../food/meal-type';
 
 export const GRAMS_PER_OZ = 28.349523125;
 export const GRAMS_PER_LB = KG_PER_LB * 1000;
@@ -226,22 +227,13 @@ export function recipeServingGrams(gramsPerServing: number, servings: number): {
 }
 
 /**
- * The meal preselected on the "Add to" card when a food is added (owner mockup: Breakfast until 10:30, Lunch to 15:00,
- * Dinner 17:00–22:00, else Snack). Only a suggestion at add time, never used to label stored meals: unnamed meals are
- * labelled by mealTypeForMinutes (food/meal-type.ts), whose Breakfast runs until 11:00. The 30-minute difference is an
- * open owner question.
+ * The meal preselected on the "Add to" card when a food is added. It follows the one rule everywhere (mealTypeForMinutes,
+ * food/meal-type.ts): Breakfast 04:00-11:00, Lunch 11:00-15:00, Dinner 17:00-22:00, else Snack (owner, 19 Dec: 11:00, not 10:30).
  */
 export type DefaultMeal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 export const DEFAULT_MEALS: readonly DefaultMeal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
-export function suggestedMealForMinutes(minutes: number): DefaultMeal {
-  const day = 24 * 60;
-  const m = ((Math.floor(minutes) % day) + day) % day;
-  if (m >= 4 * 60 && m < 10 * 60 + 30) return 'Breakfast';
-  if (m >= 10 * 60 + 30 && m < 15 * 60) return 'Lunch';
-  if (m >= 17 * 60 && m < 22 * 60) return 'Dinner';
-  return 'Snack';
-}
+export const suggestedMealForMinutes = (minutes: number): DefaultMeal => mealTypeForMinutes(minutes);
 
 export function suggestedMealForDate(date: Date): DefaultMeal {
   return suggestedMealForMinutes(date.getHours() * 60 + date.getMinutes());

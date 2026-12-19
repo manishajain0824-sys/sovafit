@@ -9,6 +9,7 @@ import { cacheClaim, parseStoredSession, readCachedClaim } from './launch-cache'
 import { readStoredSessionRaw, supabase } from './supabase';
 import { reportError } from './error-reporting';
 import { isNetworkFailure } from './network-failure';
+import { applyAuthEvent, onResetReleased, reReadSession } from './reset-hold';
 
 type SessionState = {
   /**
@@ -59,9 +60,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
       settled = true;
-      setSession(next);
+      // A password-reset screen is saving (the emailed link signs the phone in first): it shows its own result, and the
+      // session is re-read when it lets go (reset-hold.ts).
+      applyAuthEvent(next, setSession);
     });
-    return () => data.subscription.unsubscribe();
+    const off = onResetReleased(() => reReadSession(() => supabase.auth.getSession(), setSession));
+    return () => {
+      data.subscription.unsubscribe();
+      off();
+    };
   }, []);
 
   const userId = session?.user.id ?? null;

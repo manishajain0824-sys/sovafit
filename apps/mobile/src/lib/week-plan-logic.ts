@@ -183,3 +183,8 @@ export function weekFeedbackOf(plan: PlanState, week: WeekView): Feedback | null
   const asOf = [...week.rows].reverse().find((r) => r.status !== 'upcoming')?.date ?? week.monday;
   return feedbackFor(plan, 'week', past.map((r) => ({ eaten: r.eaten, target: r.target })), asOf);
 }
+
+/** The week card second line: the plan pattern and when the current plan began ("Zigzag plan · since Mon 14 Dec"). */
+export function weekPlanSubtitle(patternLabel: string, fromLabel: string | null): string {
+  return fromLabel ? `${patternLabel} plan · since ${fromLabel}` : `${patternLabel} plan`;
+}

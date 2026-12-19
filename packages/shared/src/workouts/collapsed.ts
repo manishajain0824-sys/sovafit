@@ -64,6 +64,8 @@ export function exerciseCollapsedLine(
     weightPerSide?: boolean | undefined;
     /** The library equipment: a dumbbell or kettlebell exercise's weight reads "@ 8 lb each" (WB4). */
     equipment?: string | null | undefined;
+    /** With the equipment: a one-implement move (goblet squat, swing) is not "each". */
+    exerciseName?: string | undefined;
     substitutes?: readonly unknown[];
   },
   units: UnitsLike,
@@ -107,7 +109,7 @@ export function exerciseCollapsedLine(
   if (exercise.eachSide) head += ' each side';
   const weight = fields.includes('weight') ? weightSpan(working, units) : null;
   // Dumbbells and kettlebells read "each" (from the equipment, WB4); an older Weight per side on anything else "/ side".
-  const suffix = weightIsEach(exercise.equipment) ? EACH_SUFFIX : exercise.equipment === undefined && exercise.weightPerSide === true ? perSideSuffix() : '';
+  const suffix = weightIsEach(exercise.equipment, exercise.exerciseName) ? EACH_SUFFIX : exercise.equipment === undefined && exercise.weightPerSide === true ? perSideSuffix() : '';
   if (weight) head += ` @ ${weight}${suffix}`;
   if (empty > 0) head += ` + ${plural(empty, 'empty set')}`;
   if (warmups > 0 && hasNormal) head = `${plural(warmups, 'warm-up')} + ${head}`;

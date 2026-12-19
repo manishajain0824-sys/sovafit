@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -21,7 +21,13 @@ import {
   unfinishedLines,
   changesHeading,
   foregroundCheck,
+  offerAfterStart,
+  offerOpen,
+  setAsideOffer,
+  setAsideText,
+  setAsideTooLateNote,
   formatTimeOfDay,
+  stuckNote,
   parseActualInput,
   ambiguousComma,
   startOrResume,
@@ -153,12 +159,79 @@ describe('foregroundCheck', () => {
     expect(foregroundCheck({ ...log(), status: 'completed', finishedAt: lastTick }, Date.parse(lastTick) + 10 * AUTO_FINISH_IDLE_MS)).toBeNull();
   });
 
-  it('discards an idle log with no ticked set, with no note', () => {
+  it('discards an idle log with nothing typed or ticked, with no note', () => {
     const empty = sampleLog({ lastActivityAt: lastTick });
-    empty.blocks[0].exercises[0].sets[0].completedAt = null;
+    Object.assign(empty.blocks[0].exercises[0].sets[0], { completedAt: null, actualReps: null, actualWeightKg: null });
     const result = foregroundCheck(empty, Date.parse(lastTick) + AUTO_FINISH_IDLE_MS);
     expect(result!.log.status).toBe('discarded');
     expect(result!.banner).toBeNull();
+    expect(setAsideOffer(result!.log)).toBeNull();
+  });
+
+  // Audit R1 (19 Dec 2026): numbers typed but nothing ticked are set aside, never silently lost.
+  it('sets aside an idle log with typed, unticked sets, keeping its numbers, and makes an offer to reopen', () => {
+    const typed = sampleLog({ name: 'Upper A', lastActivityAt: lastTick });
+    typed.blocks[0].exercises[0].sets[0].completedAt = null; // 8 × 60 kg typed, not ticked
+    const now = Date.parse(lastTick) + AUTO_FINISH_IDLE_MS;
+    const result = foregroundCheck(typed, now)!;
+    expect(result.log.status).toBe('discarded');
+    expect(result.log.blocks[0].exercises[0].sets[0].actualReps).toBe(8);
+    expect(result.banner).toBeNull(); // the lasting card says it instead
+    const offer = setAsideOffer(result.log)!;
+    expect(offer).toEqual({ logId: typed.id, workoutId: typed.workoutId, name: 'Upper A', setAsideAt: new Date(now).toISOString() });
+    expect(offerOpen(offer, now)).toBe(true);
+    expect(setAsideText(offer, now)).toBe(
+      'We set Upper A aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next 24 hours to finish it.',
+    );
+    expect(setAsideText(offer, now + 23.5 * 60 * 60 * 1000)).toContain('in the next 1 hour');
+    // The phone clock behind the set-aside time (clock skew): never more than the 24 h window.
+    expect(setAsideText(offer, now - 5 * 60 * 60 * 1000)).toContain('in the next 24 hours');
+    expect(offerOpen(offer, now + 24 * 60 * 60 * 1000 - 1)).toBe(true);
+    expect(offerOpen(offer, now + 24 * 60 * 60 * 1000)).toBe(false);
+  });
+
+  it('makes no offer for a finished workout, a discard the client chose, or one with nothing typed', () => {
+    const finished = foregroundCheck(log(), Date.parse(lastTick) + AUTO_FINISH_IDLE_MS)!;
+    expect(setAsideOffer(finished.log)).toBeNull();
+    const typed = sampleLog({ status: 'discarded', autoFinished: false });
+    expect(setAsideOffer(typed)).toBeNull();
+    const empty = sampleLog({ status: 'discarded', autoFinished: true });
+    Object.assign(empty.blocks[0].exercises[0].sets[0], { completedAt: null, actualReps: null, actualWeightKg: null });
+    expect(setAsideOffer(empty)).toBeNull();
+  });
+
+  it('makes no offer when a reopened set-aside workout is then discarded by hand (phone check D1b)', () => {
+    // Reopened via the server: in progress, typed and unticked, still carrying the stored auto_finished = true.
+    const reopened = sampleLog({ status: 'in_progress', autoFinished: true, lastActivityAt: lastTick });
+    reopened.blocks[0].exercises[0].sets[0].completedAt = null;
+    expect(setAsideOffer(discardLog(reopened, NOW))).toBeNull();
+  });
+
+  it('setAsideTooLateNote is honest that it can no longer be reopened', () => {
+    expect(setAsideTooLateNote('Upper A')).toBe(
+      'We set Upper A aside because no sets were ticked for 3 hours. That was over a day ago, so it can no longer be reopened.',
+    );
+  });
+});
+
+// Audit R1 review: reopening the set-aside copy after redoing the same workout would count it twice.
+describe('offerAfterStart', () => {
+  const offer = { logId: 'old', workoutId: 'w1', name: 'Upper A', setAsideAt: '2026-11-05T12:00:00.000Z' };
+  it('ends the offer when the same workout (or another unplanned one) starts, keeps it for a different one', () => {
+    expect(offerAfterStart(offer, sampleLog({ id: 'new', workoutId: 'w1' }))).toBeNull();
+    expect(offerAfterStart(offer, sampleLog({ id: 'new', workoutId: 'w2' }))).toBe(offer);
+    expect(offerAfterStart({ ...offer, workoutId: null }, sampleLog({ id: 'new', workoutId: null }))).toBeNull();
+    expect(offerAfterStart(offer, sampleLog({ id: 'old', workoutId: 'w1' }))).toBe(offer); // the reopen itself
+    expect(offerAfterStart(null, sampleLog())).toBeNull();
+  });
+});
+
+describe('stuckNote', () => {
+  it('says the log is kept and still tried, and names the other device for busy', () => {
+    expect(stuckNote('Upper A', 'refused')).toBe(
+      'Upper A hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.',
+    );
+    expect(stuckNote('Upper A', 'busy')).toContain('another workout is open on another device');
   });
 });
 

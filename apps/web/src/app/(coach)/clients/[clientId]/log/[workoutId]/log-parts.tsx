@@ -15,6 +15,7 @@ import {
   kgToInput,
   otherSubstituteOptions,
   parseClock,
+  parseDecimalText,
   resolveSetValues,
   substituteOptionLine,
   substitutedFrom,
@@ -99,8 +100,8 @@ export function fromText(field: Field, text: string, units: UnitsLike): number |
     const n = field === 'incline' ? parseIncline(t) : parseLevel(t);
     return n === null || Number.isNaN(n) ? undefined : n;
   }
-  if (!/^\d*\.?\d+$/.test(t)) return undefined;
-  const n = Number(t);
+  const n = parseDecimalText(t);
+  if (n === null || n === undefined) return undefined;
   if (field === 'reps') return Number.isInteger(n) && n <= 1000 ? n : undefined;
   if (field === 'weight') {
     const kg = toKg(n, weightUnitOf(units));

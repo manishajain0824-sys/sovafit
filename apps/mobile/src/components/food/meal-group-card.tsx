@@ -5,9 +5,10 @@ import type { ShownMeal } from '@/lib/food-logic';
 import { useLargeText } from '@/lib/use-large-text';
 import { photoUri } from '@/lib/outbox-files';
 
-import { mealIconTile as TILE, mealKcalPill as PILL, palette, pressedOpacity, tileFill } from '@/theme/theme';
+import { mealKcalPill as PILL, palette, pressedOpacity, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { MealTypeIcon } from './meal-type-icon';
+import { longCardImage } from '@/components/ui/painter-style';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { font, foodText } from './food-type';
 import { MealThumb } from './meal-thumb';
@@ -42,12 +43,12 @@ export function MealGroupCard({
   /** N4: how this meal compares with the plan ("As planned", "Swapped within plan", "Something else"). */
   planChip?: string | null;
 }) {
-  const { lift } = useTheme();
+  const { lift, scheme } = useTheme();
   const large = useLargeText();
   const { type, meals, calories } = group;
   const key = type.toLowerCase();
   return (
-    <View style={[styles.card, lift()]} testID={`food-group-${key}`}>
+    <View style={[styles.card, { backgroundImage: longCardImage(scheme) }, lift()]} testID={`food-group-${key}`}>
       <AccentEdge radius={18} width={5} tint={palette.primary} />
       <View style={styles.tile}>
         <MealTypeIcon type={type} />
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     backgroundColor: tileFill,
     overflow: 'hidden',
   },
-  tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: TILE },
+  tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: PILL },
   divider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: palette.line },
   // Room on the right for the kcal pill (top) and the + (bottom).
   body: { flex: 1, gap: 6 },
