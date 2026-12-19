@@ -45,13 +45,14 @@ function redirectToCoach(request: NextRequest, status: 301 | 307 | 308): NextRes
 }
 
 /** A fresh nonce-based CSP for a page (report-only), on the request (Next.js reads its nonce from there) and response. */
-function pageCsp(request: NextRequest): string {
+function pageCsp(request: NextRequest, razorpay = false): string {
   const nonce = makeNonce();
   const csp = buildCsp({
     nonce,
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
     youtube: true,
+    razorpay,
     dev: process.env.NODE_ENV === 'development',
   });
   request.headers.set('x-nonce', nonce);
@@ -148,7 +149,7 @@ export async function proxy(request: NextRequest) {
     return redirectToCoach(request, request.method === 'GET' || request.method === 'HEAD' ? 301 : 308);
   }
   // A fresh nonce per page: Next.js reads it from the request's CSP header and puts it on its own scripts.
-  const csp = pageCsp(request);
+  const csp = pageCsp(request, true); // the signed-in coach site only (Razorpay Checkout); the public site never gets it
   const response = await updateSession(request);
   response.headers.set(CSP_HEADER, csp);
   response.headers.set('Reporting-Endpoints', REPORTING_ENDPOINTS);
