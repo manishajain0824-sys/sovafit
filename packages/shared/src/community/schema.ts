@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ShareExercises, ShareSummary } from './share-summary';
 
 // Limits and input checks for the community. The database enforces the same limits (20261106013000_community.sql);
 // these give the apps friendly messages before a round trip.
@@ -35,7 +36,7 @@ export type CardPr = z.infer<typeof CardPr>;
  */
 export const CardRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sticker'), stickerKey: z.string().min(1).max(100) }),
-  z.strictObject({ kind: z.literal('workout'), logId: uuid }),
+  z.strictObject({ kind: z.literal('workout'), logId: uuid, exercises: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('pr'), logId: uuid }),
 ]);
 export type CardRequest = z.infer<typeof CardRequest>;
@@ -75,6 +76,13 @@ export const CommunityCard = z.discriminatedUnion('kind', [
      * (false), or unknown (null). Missing on cards built before then: the apps show no NEW bubble.
      */
     firstEarn: z.boolean().nullable().optional(),
+    /**
+     * The Workout Summary the author saw, so the post looks like it (the 20261220… migration): the headline and the total
+     * this time against last time. Copied from the stored award (award-workout works it out). Missing on cards built before.
+     */
+    summary: ShareSummary.nullable().optional(),
+    /** Each exercise's best set this time and last time: a separate field so it can be dropped on its own. */
+    summaryExercises: ShareExercises.nullable().optional(),
   }),
   z.object({
     kind: z.literal('pr'),
