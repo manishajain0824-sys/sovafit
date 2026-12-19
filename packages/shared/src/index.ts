@@ -1675,6 +1675,9 @@ export {
   normaliseReferralCode,
   referredQualification,
   selfReferralVerdict,
+  creditAmountMinor,
+  creditDays,
+  CREDIT_DAYS_MAX,
 } from './billing/referrals';
 export type {
   AttachVerdict,

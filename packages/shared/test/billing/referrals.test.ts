@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachVerdict,
+  creditAmountMinor,
+  creditDays,
   canClaimCredit,
   codeStillAccepted,
   creditExpiresAt,
@@ -153,5 +155,39 @@ describe('selfReferralVerdict', () => {
   it('never matches on missing facts', () => {
     const none: ReferralIdentity = { ownerUserId: 'u9', email: 'n@gmail.com' };
     expect(selfReferralVerdict({ ownerUserId: 'u8', email: 'm@gmail.com' }, none)).toBe('ok');
+  });
+});
+
+describe('creditAmountMinor and creditDays (D8: a cheaper invited plan gives fewer days)', () => {
+  const usd = (referrerMonthlyMinor: number, referredMonthlyMinor: number) => ({ referrerMonthlyMinor, referrerCurrency: 'USD' as const, referredMonthlyMinor, referredCurrency: 'USD' as const, usdInr: 83 });
+  it('is the lower of the two monthly prices', () => {
+    expect(creditAmountMinor(usd(4900, 2900))).toBe(2900);
+    expect(creditAmountMinor(usd(2900, 4900))).toBe(2900);
+  });
+  it('converts the invited price into the referrer currency at the locked rate, rounding down', () => {
+    // India Solo 149900 paise ex-GST is 1499.00 INR = 18.06 USD at 83: a USD Studio coach gets 18.06, not 49.
+    expect(creditAmountMinor({ referrerMonthlyMinor: 4900, referrerCurrency: 'USD', referredMonthlyMinor: 149900, referredCurrency: 'INR', usdInr: 83 })).toBe(1806);
+    // And the other way round: USD 29 is 2407 INR.
+    expect(creditAmountMinor({ referrerMonthlyMinor: 299900, referrerCurrency: 'INR', referredMonthlyMinor: 2900, referredCurrency: 'USD', usdInr: 83 })).toBe(240700);
+  });
+  it('refuses a rate that is not positive', () => {
+    expect(() => creditAmountMinor({ ...usd(4900, 2900), usdInr: 0 })).toThrow();
+  });
+  it('gives a full 30 days when the invited plan costs the same or more', () => {
+    expect(creditDays(2900, 2900)).toBe(30);
+    expect(creditDays(4900, 4900)).toBe(30);
+  });
+  it('gives fewer days when the credit is smaller than the referrer price, rounding down', () => {
+    expect(creditDays(1806, 4900)).toBe(11);
+    expect(creditDays(1, 4900)).toBe(0);
+  });
+  it('never gives more than 30 days, and none for a bad price', () => {
+    expect(creditDays(9900, 4900)).toBe(30);
+    expect(creditDays(2900, 0)).toBe(0);
+    expect(creditDays(0, 2900)).toBe(0);
+  });
+  it('closes the cross-market farm: three India Solo aliases cannot pay a USD Studio coach more than they spend', () => {
+    const per = creditDays(creditAmountMinor({ referrerMonthlyMinor: 4900, referrerCurrency: 'USD', referredMonthlyMinor: 149900, referredCurrency: 'INR', usdInr: 83 }), 4900);
+    expect(per).toBeLessThan(30);
   });
 });

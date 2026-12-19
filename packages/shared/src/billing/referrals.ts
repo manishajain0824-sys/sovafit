@@ -1,4 +1,4 @@
-// Coach referrals: a coach earns one full free month when a coach they invited becomes a real, paying customer.
+// Coach referrals: a coach earns a free month (the next payment date moves later, up to 30 days) when a coach they invited becomes a real, paying customer.
 // The invited coach gets no bonus. Pure rules only: the database (a later PR) mirrors them.
 import { instantMs } from '../awards/ladder';
 import { isDisposableEmail } from './disposable-domains';
@@ -168,4 +168,33 @@ export function selfReferralVerdict(a: ReferralIdentity, b: ReferralIdentity): '
     return 'void';
   }
   return shared(a.card, b.card) || shared(a.signupIp, b.signupIp) || isDisposableEmail(b.email) ? 'flag' : 'ok';
+}
+
+export const CREDIT_DAYS_MAX = 30;
+
+export type CreditAmountInput = {
+  /** The referrer's current monthly list price, in minor units of their currency. */
+  referrerMonthlyMinor: number;
+  referrerCurrency: 'USD' | 'INR';
+  /** The invited coach's monthly list price for their tier, before GST, in minor units of their currency. */
+  referredMonthlyMinor: number;
+  referredCurrency: 'USD' | 'INR';
+  /** Rupees per dollar, set by the owner and locked when the credit is granted. */
+  usdInr: number;
+};
+
+/** The lower of the two monthly prices in the referrer's currency, rounded down. Cents and paise both have 100 to the unit. */
+export function creditAmountMinor(i: CreditAmountInput): number {
+  if (!(i.usdInr > 0)) throw new Error('usdInr must be positive');
+  let referred = i.referredMonthlyMinor;
+  if (i.referredCurrency !== i.referrerCurrency) {
+    referred = i.referredCurrency === 'INR' ? referred / i.usdInr : referred * i.usdInr;
+  }
+  return Math.max(0, Math.min(i.referrerMonthlyMinor, Math.floor(referred)));
+}
+
+/** Days the next payment date moves later: 30 for a full month, fewer when the credit is smaller than the referrer's price. */
+export function creditDays(creditMinor: number, referrerMonthlyMinor: number): number {
+  if (!(creditMinor > 0) || !(referrerMonthlyMinor > 0)) return 0;
+  return Math.min(CREDIT_DAYS_MAX, Math.floor((CREDIT_DAYS_MAX * creditMinor) / referrerMonthlyMinor));
 }
