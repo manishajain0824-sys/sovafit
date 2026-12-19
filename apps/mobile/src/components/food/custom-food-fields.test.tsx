@@ -18,7 +18,7 @@ const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
   else if (n && typeof n === 'object' && 'props' in n) {
     const el = n as El;
-    if (typeof el.type === 'function' && el.type.name === 'NumberInput') return walk((el.type as (p: unknown) => unknown)(el.props), out);
+    if (typeof el.type === 'function' && ['NumberInput', 'MissedNote'].includes(el.type.name)) return walk((el.type as (p: unknown) => unknown)(el.props), out);
     out.push(el);
     walk(el.props.children, out);
   }
@@ -99,4 +99,20 @@ describe('Create a food form', () => {
     (byId(grid, 'custom-fat')?.props.onChangeText as (v: string) => void)('6');
     expect(c.onChange).toHaveBeenCalledWith('fat', '6');
   });
+
+  it('after a label scan: "Couldn\'t read this" under each box it left empty, a field\'s own message first', () => {
+    const missed = new Set(['addedSugar', 'protein', 'per'] as const);
+    const els = walk(NutrientCards({ ...common({}, { protein: 'Needed (0 is fine).' }), missed, natural: null }));
+    expect(byId(els, 'custom-addedSugar-missed')?.props.children).toBe("Couldn't read this. Type it or leave it.");
+    expect(byId(els, 'custom-protein-missed')).toBeUndefined();
+    expect(byId(els, 'custom-sugar-missed')).toBeUndefined();
+    const per = walk(PerAmountCard({ ...common({ per: '' }), missed, onUnit: vi.fn() }));
+    expect(byId(per, 'custom-per-missed')).toBeDefined();
+  });
+
+  it('says where "Values per" came from after a scan', () => {
+    const els = walk(PerAmountCard({ ...common({ per: '40' }), onUnit: vi.fn(), readFrom: 'per bar (40 g)' }));
+    expect(byId(els, 'custom-per-note')?.props.children).toBe('Read from the label: \u201cper bar (40 g)\u201d. Becomes 1 serving when you log it.');
+  });
+
 });

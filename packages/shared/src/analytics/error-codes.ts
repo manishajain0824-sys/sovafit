@@ -267,6 +267,7 @@ export const ERROR_CODES = {
   food_list_failed: "Couldn't load your foods. Please try again.",
   food_search_failed: "Couldn't search foods. Please try again.",
   custom_food_invalid: 'Check the food details and try again.',
+  label_scan_failed: "Couldn't read the label. Type the numbers, or scan again close up, flat and in good light.",
   meal_item_failed: "Couldn't change that food. Please try again.",
   meal_details_invalid: 'Check the meal details and try again.',
   meal_photo_failed: "Couldn't save the photo. Please try again.",

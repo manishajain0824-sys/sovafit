@@ -52,15 +52,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
-          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
+          "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community, log your meals and read nutrition labels.",
+          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos, scan food barcodes and read nutrition labels. Barcodes and labels are read on your phone; only a barcode number is looked up, and label photos are never uploaded.",
           "microphonePermission": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
+          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos, scan food barcodes and read nutrition labels. Barcodes and labels are read on your phone; only a barcode number is looked up, and label photos are never uploaded.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -68,7 +68,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
+          "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community, log your meals and read nutrition labels.",
           "savePhotosPermission": "Save your sticker cards to Photos.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
