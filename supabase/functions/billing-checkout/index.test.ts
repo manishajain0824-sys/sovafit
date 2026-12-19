@@ -141,3 +141,13 @@ Deno.test('too many attempts (database) is 409; a failing coach check is 403', a
   assertEquals([res.status, (await res.json()).error], [409, 'too_many_attempts']);
   assertEquals((await setup({ coachError: true }).call(good)).status, 403);
 });
+
+Deno.test('an earlier subscription is already paid at Razorpay (webhook not here yet): 409 subscription_pending, nothing created', async () => {
+  const t = setup({
+    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, recent_subscription_ids: ['sub_paid'] } },
+    reuse: { id: 'sub_paid', status: 'authenticated', plan_id: 'plan_solo_m' },
+  });
+  const res = await t.call(good);
+  assertEquals([res.status, (await res.json()).error], [409, 'subscription_pending']);
+  assertEquals(t.created.length, 0);
+});
