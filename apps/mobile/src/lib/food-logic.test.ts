@@ -296,6 +296,12 @@ describe('meal type and time-zone safe edits (food step 2 app step)', () => {
     expect('mealType' in saved(op)).toBe(false);
     expect('meal_type' in mealFields(op)).toBe(false);
   });
+  it('a time-unchanged edit of a meal read with a null type is saved without the field', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 8, 0).toISOString(), mealType: null });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 8 * 60 }, { kind: 'keep' }, ids);
+    expect('mealType' in saved(op)).toBe(false);
+    expect('meal_type' in mealFields(op)).toBe(false);
+  });
   it('the type goes into the save, and a read value is checked', () => {
     const op = buildSaveOp(null, { ...base, day: '2026-11-07', minutes: 12 * 60 }, { kind: 'none' }, ids);
     expect(mealFields(op).meal_type).toBe('lunch');

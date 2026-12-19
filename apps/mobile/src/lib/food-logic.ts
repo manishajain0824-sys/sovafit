@@ -52,11 +52,11 @@ export const storedMealTypeOf = (minutes: number): StoredMealType => mealTypeFor
 
 /**
  * The meal_type of a save. A new meal, or an edit that moved the time, gets the type of its (new) clock time; an
- * edit that did not move it keeps what is stored (left out when unknown, so nothing is cleared).
+ * edit that did not move it keeps what is stored (left out when null or unknown, so a type set elsewhere later is never cleared).
  */
 function mealTypeField(before: MealRecord | null, movedToMinutes: number | null): { mealType?: StoredMealType | null } {
   if (movedToMinutes !== null || before === null) return { mealType: storedMealTypeOf(movedToMinutes ?? 0) };
-  return before.mealType !== undefined ? { mealType: before.mealType } : {};
+  return before.mealType != null ? { mealType: before.mealType } : {};
 }
 
 /** `coachMealId` left out keeps the edited meal's link (none for a new meal); null clears it. */
