@@ -1,4 +1,4 @@
-import { addDays, searchMeals, mealTypeForTime, type DefaultMeal, type IsoDate, type MealSearchItem } from '@caltracker/shared';
+import { addDays, contentsLine, searchMeals, mealTypeForTime, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
@@ -93,3 +93,37 @@ export function searchTyped(tab: LogTab, text: string): { tab: LogTab; query?: s
 
 /** Tapping a chip: Assigned is an unfiltered list, so it clears the search text (Recent and Saved keep theirs). */
 export const chipTapped = (key: LogTab): { tab: LogTab; clearQuery: boolean } => ({ tab: key, clearQuery: key === 'assigned' });
+
+/** One row of Saved › Logged meals: what it is called, the small meal word above it (named meals) and the line under it. */
+export type SavedMealRow = { item: MealSearchItem; title: string; overline: string | null; meta: string };
+
+/** Every number blank or 0: nothing to log again. */
+const isEmptyMeal = (m: MealSearchItem): boolean => Object.values(m.macros).every((v) => v === null || v === 0);
+
+/**
+ * Saved › Logged meals (MJ, 19 Dec): an unnamed meal is titled by its foods, as Meals you logged does ("Paneer paratha,
+ * Mala kulfi, …"), with its meal word and kcal underneath; one with no foods (typed calories) keeps its meal word. A
+ * named meal keeps its name with the meal word above it. Empty meals are left out. `logged` is the client's recent foods.
+ */
+export function savedMealRows(items: readonly MealSearchItem[], logged: readonly LoggedItem[] | null): SavedMealRow[] {
+  const foodsAt = new Map<string, LoggedItem[]>();
+  for (const f of logged ?? []) {
+    const list = foodsAt.get(f.eatenAt);
+    if (list) list.push(f);
+    else foodsAt.set(f.eatenAt, [f]);
+  }
+  return items
+    .filter((m) => !isEmptyMeal(m))
+    .map((m): SavedMealRow => {
+      const kcal = kcalLabel(m);
+      if (!m.unnamed) return { item: m, title: m.name, overline: mealSlot(m), meta: kcal ?? '' };
+      // Foods of the latest meal of this kind: the one eaten at its lastEatenAt (one meal, so one mealId).
+      const at = m.lastEatenAt ? Date.parse(m.lastEatenAt) : NaN;
+      const foods = [...foodsAt.entries()].find(([t]) => Date.parse(t) === at)?.[1] ?? [];
+      const mealId = foods[0]?.mealId;
+      const names = foods.filter((f) => f.mealId === mealId).sort((a, b) => a.position - b.position).map((f) => f.name.trim());
+      return names.length > 0
+        ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · ') }
+        : { item: m, title: m.name, overline: null, meta: kcal ?? '' };
+    });
+}

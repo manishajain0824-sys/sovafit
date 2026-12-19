@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
+import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
+import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedMealRows, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
 import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -123,5 +123,34 @@ describe('one search box for the chips', () => {
     expect(chipTapped('assigned')).toEqual({ tab: 'assigned', clearQuery: true });
     expect(chipTapped('search')).toEqual({ tab: 'search', clearQuery: false });
     expect(chipTapped('saved')).toEqual({ tab: 'saved', clearQuery: false });
+  });
+});
+
+describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)', () => {
+  const at = '2026-12-18T13:05:00.000Z';
+  const food = (mealId: string, name: string, position: number, eatenAt = at) =>
+    ({ id: `${mealId}-${position}`, versionId: 'v', mealId, position, foodId: name, name, servingLabel: 'g', quantity: 100, kcal: 100, protein: 1, carbs: 1, fat: 1, eatenOn: '2026-12-18', eatenAt }) satisfies LoggedItem;
+
+  it('an unnamed meal shows its foods, with the meal word and kcal underneath (not the word twice)', () => {
+    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
+    const rows = savedMealRows([lunch], [food('m1', 'Venchi Chocolate', 2), food('m1', 'Paneer paratha', 0), food('m1', 'Mala kulfi', 1)]);
+    expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal' }]);
+  });
+
+  it('an unnamed meal with no foods (typed calories) keeps its meal word as the title', () => {
+    const snack = item({ name: 'Snack', unnamed: true, lastEatenAt: at, macros: { calories: 200, protein: null, carbs: null, fat: null } });
+    expect(savedMealRows([snack], [])[0]).toMatchObject({ title: 'Snack', overline: null, meta: '200 kcal' });
+    expect(savedMealRows([snack], null)[0]).toMatchObject({ title: 'Snack', meta: '200 kcal' });
+  });
+
+  it('a named meal keeps its name, with the meal word above it', () => {
+    const named = item({ name: 'Chicken rice bowl', lastEatenAt: at, macros: { calories: 520, protein: 40, carbs: 50, fat: 12 } });
+    expect(savedMealRows([named], [food('m2', 'Rice', 0)])[0]).toMatchObject({ title: 'Chicken rice bowl', overline: mealSlot(named), meta: '520 kcal' });
+  });
+
+  it('hides empty meals (every number 0 or blank)', () => {
+    const empty = item({ name: 'Snack', unnamed: true, lastEatenAt: at, macros: { calories: 0, protein: 0, carbs: null, fat: 0 } });
+    const water = item({ name: 'Water', lastEatenAt: at, macros: { calories: 0, protein: 0, carbs: 0, fat: 0 } });
+    expect(savedMealRows([empty, water], [])).toEqual([]);
   });
 });

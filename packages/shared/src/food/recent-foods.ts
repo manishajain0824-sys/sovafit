@@ -114,7 +114,7 @@ export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate
 }
 
 /** "A, B, C, D + 2 more". */
-function contentsLine(names: readonly string[]): string {
+export function contentsLine(names: readonly string[]): string {
   const shown = names.slice(0, 4).join(', ');
   return names.length > 4 ? `${shown} + ${names.length - 4} more` : shown;
 }
