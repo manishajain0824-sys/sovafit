@@ -1,4 +1,4 @@
-# CalTracker Sticker Fun Facts
+# Sovafit Sticker Fun Facts
 
 **Status: the first 60 entries verified on 2026-11-04, the 44 dinosaurs and Legends on 2026-11-24 (see last section for notes).**
 
