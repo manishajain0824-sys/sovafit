@@ -178,6 +178,9 @@ describe('packet serving', () => {
     expect(parsePacketGrams(' 34 g ')).toBe(34);
     expect(parsePacketGrams('34,5')).toBe(34.5);
     expect(parsePacketGrams('abc')).toBeNull();
+    expect(parsePacketGrams('0' + ' '.repeat(5000) + 'x')).toBeNull();
+    expect(parsePacketGrams('34g')).toBe(34);
+    expect(parsePacketGrams('34  g')).toBeNull();
     expect(parsePacketGrams('')).toBeNull();
   });
   it('the 34 g Milk Bikis case: 500 kcal per 100 g is 170 kcal for one packet', () => {

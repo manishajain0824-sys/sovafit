@@ -165,7 +165,10 @@ export function packetServing(grams: number | null): ServingOption | null {
 
 /** Parses the typed packet weight ("34", "34.5", "34 g"); null when it is empty or not a weight. */
 export function parsePacketGrams(text: string): number | null {
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*g?\s*$/i.exec(text);
+  // Trim first and cap the length, so the pattern has no run of spaces to backtrack over (CodeQL: polynomial regex).
+  const t = text.trim();
+  if (t.length > 20) return null;
+  const m = /^(\d+(?:[.,]\d+)?) ?g?$/i.exec(t);
   if (!m) return null;
   return packetServing(Number(m[1]!.replace(',', '.')))?.grams ?? null;
 }
