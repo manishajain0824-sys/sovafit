@@ -306,7 +306,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-cycle"
-                    size={{ w: 1351, h: 456 }}
+                    size={{ w: 1351, h: 438 }}
                     phone={{ w: 838, h: 325 }}
                     alt="Dana's assessment cycle: Initial done on 30 November with score 87, Retest 1 due 28 December with a Start button, Retest 2 optional"
                   />
