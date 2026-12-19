@@ -5,9 +5,9 @@ import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupMetrics, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricGroupId, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, customMetricGroups, formatMetricValue, formatShortDate, groupMetrics, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricGroupId, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
-import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
+import { AddMetricSheet, ChangeMetricGroupSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
@@ -85,6 +85,7 @@ export function MetricsScreenV2() {
   const [logNext, setLogNext] = useState<PendingLog | null>(null);
   const [menu, setMenu] = useState<{ row: MetricRow; anchor: MenuAnchor | null } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [regrouping, setRegrouping] = useState<{ id: string; name: string; group: MetricGroupId } | null>(null);
   const today = localToday();
   const entries = metrics.data?.entries ?? null;
   // "Typical for your age" (resting heart rate, VO2 max, body fat): undefined while the date of birth loads.
@@ -112,7 +113,9 @@ export function MetricsScreenV2() {
     [entries, units, range, today, coachFirst, shownDefs],
   );
   const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
-  const groups = useMemo(() => (rows ? groupMetrics(rows, (r) => r.key) : []), [rows]);
+  // A custom metric shows under the group it was put in (Add a metric, Change group…); built-in ones keep theirs.
+  const chosenGroups = useMemo(() => customMetricGroups(metrics.data?.customs ?? []), [metrics.data]);
+  const groups = useMemo(() => (rows ? groupMetrics(rows, (r) => r.key, chosenGroups) : []), [rows, chosenGroups]);
   // Folded groups, remembered on this phone per user (corrupt data reads as all open).
   const [collapsed, setCollapsed] = useState<MetricGroupId[]>([]);
   useEffect(() => {
@@ -361,6 +364,7 @@ export function MetricsScreenV2() {
       ) : null}
 
       <RenameMetricSheet metric={renaming} customs={metrics.data?.customs ?? []} onClose={() => setRenaming(null)} onRenamed={reload} />
+      <ChangeMetricGroupSheet metric={regrouping} onClose={() => setRegrouping(null)} onChanged={reload} />
 
       <MenuSheet
         title={menu ? menu.row.label : null}
@@ -371,6 +375,12 @@ export function MetricsScreenV2() {
           menu
             ? [
                 { label: 'Rename…', icon: 'pencil', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
+                {
+                  label: 'Change group…',
+                  icon: 'swap',
+                  testID: 'metric-menu-group',
+                  onPress: () => setRegrouping({ id: customId(menu.row.key), name: menu.row.label, group: chosenGroups[menu.row.key] ?? 'other' }),
+                },
                 { label: 'Delete…', icon: 'bin', testID: 'metric-menu-delete', destructive: true, onPress: () => confirmDelete(menu.row) },
               ]
             : []
