@@ -10,7 +10,7 @@
 --   * "Today" is client_today, a day either way, in every swap function.
 --   * A log counts as the alternate swap only when its exercises come from that alternate.
 begin;
-select plan(75);
+select plan(76);
 
 -- Fixtures (as postgres): workspace A (coach A, Client A, Client B), workspace B (coach B, Client C).
 select tests.create_user('wsa-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -25,6 +25,7 @@ select tests.add_client(:'ws_a', :'client_a');
 select tests.add_client(:'ws_a', :'client_b');
 select tests.add_client(:'ws_b', :'client_c');
 select tests.create_exercise(null, 'WSA Row') as ex \gset
+update public.exercises set equipment = 'Dumbbell' where id = :'ex';
 -- Library workouts.
 select tests.create_workout(:'ws_a', 'Upper B - Pull', null, null, :'ex') as lib_main \gset
 select tests.create_workout(:'ws_a', 'Zone 2 Cardio', null, null, :'ex') as lib_alt1 \gset
@@ -113,6 +114,8 @@ select results_eq(format($$select alternate_id, name, exercise_count from public
 select is((public.swap_alternate_workout(:'w_today', :'lib_alt1')) ->> 'name', 'Zone 2 Cardio', 'and an alternate''s workout tree');
 select is(jsonb_array_length(public.swap_alternate_workout(:'w_today', :'lib_alt1') -> 'workout_blocks' -> 0 -> 'workout_exercises' -> 0 -> 'workout_sets'), 2,
   'the tree has its sets');
+select is(public.swap_alternate_workout(:'w_today', :'lib_alt1') #>> '{workout_blocks,0,workout_exercises,0,exercises,equipment}', 'Dumbbell',
+  'each exercise carries its library equipment (one-bell weight per side on the swap path, as WORKOUT_TREE_SELECT)');
 select is(public.swap_alternate_workout(:'w_today', :'lib_other'), null, 'a library workout that isn''t an alternate stays hidden');
 -- The today window: tomorrow is in, the day after isn't.
 select results_eq(format($$select distinct workout_id from public.swap_alternates(array[%L, %L]::uuid[])$$, :'w_edge', :'w_far'),
