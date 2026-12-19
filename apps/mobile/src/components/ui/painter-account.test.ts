@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cardLevels, colors, shadow } from '@caltracker/design-tokens';
+import { cardLevels, colors, groupSpace, shadow, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
 const { ACCOUNT_ROW_MIN, ACCOUNT_SKELETON, accountGroupTitle, accountListCard, accountTickColor } = await import('./painter-account');
@@ -10,7 +10,10 @@ describe.each(['light', 'dark'] as const)('account lists in %s', (t) => {
     expect(accountListCard(t)).toMatchObject({ backgroundColor: colors[t].card, borderColor: cardLevels[t].edge, borderWidth: 1, borderRadius: 20, padding: 0, gap: 0, overflow: 'hidden', boxShadow: shadow.md[t] });
   });
   it('group title is the text2 section label with its spacing', () => {
-    expect(accountGroupTitle(t)).toMatchObject({ color: colors[t].text2, fontSize: 12, textTransform: 'uppercase', ...sectionLabelSpacing });
+    expect(accountGroupTitle(t)).toMatchObject({ color: colors[t].text2, textTransform: 'uppercase', marginTop: sectionLabelSpacing.marginTop, marginHorizontal: sectionLabelSpacing.marginHorizontal });
+  });
+  it('group title is one ladder step bigger than the section label, with more room below', () => {
+    expect(accountGroupTitle(t)).toMatchObject({ fontSize: typeLadder.secondary.size, lineHeight: typeLadder.secondary.lineHeight, marginBottom: sectionLabelSpacing.marginBottom + groupSpace.insideRows });
   });
   it('tick is primary', () => {
     expect(accountTickColor(t)).toBe(colors[t].primary);
