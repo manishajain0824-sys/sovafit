@@ -61,7 +61,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
-import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
+import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
@@ -544,13 +544,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
           });
         }
         // Started or resumed (from this phone or another): the same workout ends the set-aside offer, so the old copy
-        // can never be reopened beside it and counted twice.
-        const closed = await carryOn(() => closeOnStart(me.store, next), null, (e) => reportError('sync', e));
+        // can never be reopened beside it and counted twice. A storage failure still hides it on Today (#644 review).
+        const offerEnd = await endOfferOnStart(me.store, next, (e) => reportError('sync', e));
         if (current.current === me) {
-          if (closed) {
-            setSetAside(null);
-            setBanner(setAsideClosedNote(closed.name));
-          }
+          setSetAside(offerEnd.shown);
+          if (offerEnd.closed) setBanner(setAsideClosedNote(offerEnd.closed.name));
           setLog(next);
         }
         return next;

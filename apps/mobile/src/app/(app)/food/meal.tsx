@@ -148,6 +148,13 @@ export default function MealScreen() {
     }
   }, [itemCount]);
 
+  // One save per screen: a second tap before the first returns is ignored (state would still read false until the next render).
+  const saving = useRef(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const SAVE_FAILED = "Couldn't keep this meal on your phone. Free up some space and try again.";
+
+  // Every hook above this line: the returns below must not change how many run (deleting the meal rerenders with
+  // `before` gone, and React throws "Rendered fewer hooks than expected").
   if (!food) return null;
   if (params.id && !before) {
     return (
@@ -202,11 +209,6 @@ export default function MealScreen() {
   // Back to where Add a meal or a coach meal was opened from; an edit goes back one step.
   const leave = () => (params.coachMealId ? router.dismissTo('/food') : params.minutes && !before ? router.dismissAll() : router.back());
 
-
-  // One save per screen: a second tap before the first returns is ignored (state would still read false until the next render).
-  const saving = useRef(false);
-  const [queueError, setQueueError] = useState<string | null>(null);
-  const SAVE_FAILED = "Couldn't keep this meal on your phone. Free up some space and try again.";
 
   function save() {
     if (!food || itemsUnknown) return;

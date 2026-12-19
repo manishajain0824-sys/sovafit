@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { addStraightBlock, addSubstitute, emptyWorkout, replaceExercise, toggleExerciseMeasurement, updateExerciseOptions, updateSet } from '../../src/workouts/doc-ops';
 import { WorkoutDoc } from '../../src/workouts/schema';
-import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '../../src/workouts/tree';
+import { WORKOUT_BUILDER_SELECT, WORKOUT_TREE_SELECT, workoutRowToDoc } from '../../src/workouts/tree';
 import type { WorkoutTreeRow } from '../../src/workouts/tree';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { chooseSubstitute, clearSubstitute } from '../../src/logs/substitutes';
@@ -138,7 +138,18 @@ describe('workoutRowToDoc', () => {
   });
 
   it('selects the new columns', () => {
-    expect(WORKOUT_TREE_SELECT).toContain('note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side)');
+    expect(WORKOUT_TREE_SELECT).toContain('note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side, equipment)');
+  });
+
+  it('every reader (phone too) loads the equipment, so weight per side is derived the same everywhere (B5)', () => {
+    expect(WORKOUT_BUILDER_SELECT).toContain('client_picks, exercises(name, tracking_type, tracking_type_v2, per_side, equipment)');
+    expect(WORKOUT_BUILDER_SELECT).toContain('auto_filled)))');
+    // A goblet squat saved per side before B5: the phone starts it as one weight, like the web.
+    const goblet = row({ weight_per_side: true });
+    goblet.workout_blocks[0]!.workout_exercises[0]!.exercises = { name: 'Goblet Squat', tracking_type: 'weight_reps', equipment: 'kettlebells' };
+    const doc = workoutRowToDoc(goblet);
+    expect(doc.blocks[0]!.exercises[0]!.equipment).toBe('kettlebells');
+    expect(startLogFromWorkout(doc, makeId, T).blocks[0]!.exercises[0]!.weightPerSide).toBe(false);
   });
 
   it('uses the workout exercise’s own measurements over the library kind', () => {

@@ -33,6 +33,7 @@ import {
   liveExercises,
   needsPick,
   logSetCount,
+  loggedWeightEach,
   showsWeightPerSide,
   weightUnitLabel,
   setProgressText,
@@ -174,8 +175,9 @@ function ExerciseTable({
   const fields = FIELDS[toTrackingType(exercise.trackingType)];
   // Weight per side: "LB / SIDE", and every weight below reads "/ side" (the per-side number, never a total).
   const perSide = showsWeightPerSide(exercise);
-  // A dumbbell or kettlebell exercise reads "LB EACH" / "8 lb each" instead (board WB4).
-  const each = useWeightEach(exercise.exerciseId);
+  // A dumbbell or kettlebell exercise reads "LB EACH" / "8 lb each" instead (board WB4), as does an old one-bell log
+  // saved per side (shared loggedWeightEach), like the phone.
+  const each = loggedWeightEach(useWeightEach(exercise.exerciseId), exercise);
   const header = fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide);
   // A cardio exercise is a session: "+ Add interval", no drop sets (rowWords).
   const cardio = isCardio(exercise.trackingType);

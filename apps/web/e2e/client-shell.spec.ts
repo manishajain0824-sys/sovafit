@@ -128,6 +128,10 @@ test('opened from Home it starts at the top, and Back returns to where Home was'
   await page.evaluate(() => window.scrollBy(0, 120));
   const homeY = await page.evaluate(() => window.scrollY);
   expect(homeY).toBeGreaterThan(0);
+  await expect(row).toBeInViewport();
+  // The row sits below the first screen, so seeing it again after Back means Home kept its place (not the top).
+  const rowTop = await row.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  expect(rowTop).toBeGreaterThan(640);
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -136,6 +140,9 @@ test('opened from Home it starts at the top, and Back returns to where Home was'
 
   await page.goBack();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(row).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(homeY - 40);
+  // Where Home was, by the row the coach tapped rather than exact pixels: on the shared CI workspace other tests change
+  // Home's rows between the two visits, so its height (and the restored scrollY) can move by a row (flaked 16, 19 Dec).
+  // Pinned to the client tapped (not "the last row", which could be a different one after Back), and not at the top.
+  await expect(list.locator(`a[href="${href}"]`).first()).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 });
