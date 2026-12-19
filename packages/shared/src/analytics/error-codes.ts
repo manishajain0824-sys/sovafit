@@ -142,6 +142,7 @@ export const ERROR_CODES = {
   password_too_short: 'Use at least 10 characters.',
   password_too_long: 'That password is too long. Use 72 bytes or fewer.',
   password_mismatch: 'The two passwords do not match.',
+  reset_needs_second_step: 'This account needs its second sign-in step first. Sign in, then change your password in Settings.',
   password_save_failed: 'We could not save your password. Please try again, or ask for a new link.',
   client_no_longer: 'This person is no longer your client.',
   session_log_denied: "You can't log this workout.",

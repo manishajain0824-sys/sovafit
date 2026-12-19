@@ -35,9 +35,6 @@ export default async function ClientResetPage({ searchParams }: { searchParams: 
           Open in Sovafit
         </a>
       </div>
-      <p className={styles.lead}>
-        App didn&apos;t open? <a href={links.fallback}>Try this link</a>.
-      </p>
       {stores.length > 0 ? (
         <>
           <p className={styles.lead}>Don&apos;t have it yet? Install Sovafit, then tap the link in your email again.</p>

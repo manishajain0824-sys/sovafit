@@ -51,7 +51,9 @@ export async function completeClientReset(
     const { error } = await client.auth.updateUser({ password });
     if (error) {
       if (isNetworkFailure(error)) return { ok: false, code: 'network_offline' };
-      return { ok: false, code: (error as { code?: string }).code === 'same_password' ? 'password_reused' : 'password_save_failed' };
+      const errCode = (error as { code?: string }).code;
+      if (errCode === 'insufficient_aal') return { ok: false, code: 'reset_needs_second_step' };
+      return { ok: false, code: errCode === 'same_password' ? 'password_reused' : 'password_save_failed' };
     }
     // Whoever knew the old password is out everywhere else; this phone, just signed in by the link, stays.
     await client.auth.signOut({ scope: 'others' }).catch(() => undefined);

@@ -14,10 +14,10 @@ describe('resetTokenFrom', () => {
 });
 
 describe('resetLinks', () => {
-  it('builds the app link on the apex, the scheme fallback and the website path', () => {
+  it('builds the app link on the apex and the website path, and no custom-scheme link', () => {
     const l = resetLinks(T);
     expect(l.universal).toBe(`https://sovafit.app/app/reset?token_hash=${T}`);
-    expect(l.fallback).toBe(`caltracker://app/reset?token_hash=${T}`);
+    expect(JSON.stringify(l)).not.toContain('caltracker://');
     expect(l.web).toBe(`/auth/confirm?token_hash=${T}&type=recovery&next=/set-password`);
   });
 });

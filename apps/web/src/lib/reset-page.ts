@@ -1,4 +1,4 @@
-import { APP_SCHEME, CLIENT_RESET_PATH, APP_LINK_HOST } from '@caltracker/shared';
+import { CLIENT_RESET_PATH, APP_LINK_HOST } from '@caltracker/shared';
 
 // The page behind a client's "Reset password" email link when the app did not open it (no app installed, or a
 // computer). It never spends the token: it only passes it on, in the same URL form the email used.
@@ -10,12 +10,11 @@ export function resetTokenFrom(value: string | string[] | undefined): string | n
   return typeof value === 'string' && TOKEN_SHAPE.test(value) ? value : null;
 }
 
-/** The three ways on: the app (universal link, then the custom scheme), and the website's own set-password page. */
-export function resetLinks(token: string): { universal: string; fallback: string; web: string } {
+/** The ways on: the app (universal link only: a custom scheme could be claimed by another app) and the website's own set-password page. */
+export function resetLinks(token: string): { universal: string; web: string } {
   const t = encodeURIComponent(token);
   return {
     universal: `https://${APP_LINK_HOST}${CLIENT_RESET_PATH}?token_hash=${t}`,
-    fallback: `${APP_SCHEME}://app/reset?token_hash=${t}`,
     web: `/auth/confirm?token_hash=${t}&type=recovery&next=/set-password`,
   };
 }

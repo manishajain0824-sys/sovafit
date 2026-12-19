@@ -1,13 +1,14 @@
 import { PASSWORD_MIN_LENGTH } from '@caltracker/shared';
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { authLeadStyle } from '@/components/ui/painter-auth';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { isCoachUser } from '@/lib/coach-account';
 import { completeClientReset, resetTokenFromLink } from '@/lib/reset-link';
+import { SIGN_OUT_FAILED, signOutAndForget } from '@/lib/sign-out';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
@@ -26,7 +27,32 @@ export default function ResetPassword() {
   const [error, setError] = useState<ShownError | null>(null);
   const confirmRef = useRef<TextFieldHandle>(null);
 
+  // A reset link must never quietly switch accounts: if this phone is signed in (someone else's link, or a forgotten
+  // password on a phone that is still signed in), the person signs out first, with the normal wiping sign-out.
+  const [signedInEmail, setSignedInEmail] = useState<string | null | undefined>(undefined); // undefined = checking
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => live && setSignedInEmail(data.session ? (data.session.user.email ?? 'this account') : null))
+      .catch(() => live && setSignedInEmail(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const goSignIn = () => router.replace('/sign-in');
+
+  async function signOutFirst() {
+    setSigningOut(true);
+    setSignOutError(null);
+    const done = await signOutAndForget();
+    setSigningOut(false);
+    if (done) setSignedInEmail(null);
+    else setSignOutError(SIGN_OUT_FAILED);
+  }
 
   async function submit() {
     if (busy || !tokenHash) return;
@@ -48,6 +74,17 @@ export default function ResetPassword() {
       <AuthShell title="This link didn't work">
         <Text style={authLeadStyle(scheme)}>Ask for a new one with “Forgot password?” on the sign-in screen.</Text>
         <Button testID="go-sign-in" title="Back to sign in" onPress={goSignIn} />
+      </AuthShell>
+    );
+  }
+  if (signedInEmail === undefined) return <AuthShell title="Set a new password">{null}</AuthShell>;
+  if (signedInEmail !== null) {
+    return (
+      <AuthShell title="You're signed in">
+        <Text style={authLeadStyle(scheme)}>This phone is signed in as {signedInEmail}. Sign out to reset a password for a different account.</Text>
+        {signOutError ? <Text style={authLeadStyle(scheme)}>{signOutError}</Text> : null}
+        <Button testID="sign-out-first" title={signingOut ? 'Signing out...' : 'Sign out and continue'} onPress={() => void signOutFirst()} busy={signingOut} />
+        <TextButton testID="go-home" title="Cancel" onPress={() => router.replace('/')} />
       </AuthShell>
     );
   }

@@ -66,6 +66,8 @@ describe('completeClientReset', () => {
     const same = fake({ update: { data: {}, error: new AuthApiError('same', 422, 'same_password') } });
     const r = await completeClientReset(same.client, { tokenHash: HASH, password: 'a long new password' }, ok);
     expect(r).toEqual({ ok: false, code: 'password_reused' });
-    for (const c of ['reset_link_expired', 'reset_coach_account', 'password_save_failed']) expect(isErrorCode(c)).toBe(true);
+    const aal = fake({ update: { data: {}, error: new AuthApiError('aal2 required', 401, 'insufficient_aal') } });
+    expect(await completeClientReset(aal.client, { tokenHash: HASH, password: 'a long new password' }, ok)).toEqual({ ok: false, code: 'reset_needs_second_step' });
+    for (const c of ['reset_link_expired', 'reset_coach_account', 'reset_needs_second_step', 'password_save_failed']) expect(isErrorCode(c)).toBe(true);
   });
 });
