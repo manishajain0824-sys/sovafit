@@ -92,10 +92,8 @@ export default function SwapFromPlanScreen() {
       footer={
         options && slot && (options.sameSlot.length > 0 || options.other.length > 0) ? (
           <View style={styles.footer}>
-            {/* Nothing picked: the same primary button at 50% (UI rules 4.2); it stays focusable and does nothing, the line below says why. */}
-            <View style={!picked ? styles.notReady : undefined}>
-              <Button title="Swap meal" onPress={() => { if (picked) void confirm(); }} busy={plan.busy !== null} testID="swap-confirm" />
-            </View>
+            {/* Nothing picked: the same primary button at 50% (UI rules 4.2); focusable, reports disabled, a tap does nothing but say why. */}
+            <Button title="Swap meal" onPress={() => void confirm()} ariaDisabled={!picked} ariaHint="Pick a meal first" busy={plan.busy !== null} testID="swap-confirm" />
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
               {picked ? `${coach} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
@@ -142,7 +140,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  notReady: { opacity: 0.5 },
   planned: { gap: 6, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
   section: { gap: 8 },
   up: { textTransform: 'uppercase', letterSpacing: 0.6 },

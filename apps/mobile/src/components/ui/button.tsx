@@ -5,7 +5,7 @@ import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from 
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
 import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { buttonState } from './button-state';
+import { buttonState, softDisabled } from './button-state';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
 
@@ -80,13 +80,20 @@ type ButtonProps = {
    * the workout summary's Done, to sit with the progress recap (head coach #46).
    */
   copper?: boolean;
+  /**
+   * Soft disabled (UI rules 4.2): keeps its own look at 50%, stays focusable and reports itself as disabled to VoiceOver;
+   * a tap does nothing but announce `ariaHint` ("Pick a meal first"). Use it instead of `disabled` when the reason is shown.
+   */
+  ariaDisabled?: boolean;
+  /** Read after the label; said again when a soft-disabled button is tapped. */
+  ariaHint?: string;
 };
 
 /**
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
@@ -99,6 +106,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   // look and fades. Busy is not disabled-looking: it keeps its fill and shows a spinner (audit D3, UI rules §4.3).
   const state = buttonState({ disabled, busy, photoPill });
   const off = !state.interactive;
+  const soft = softDisabled({ ariaDisabled, disabled, busy });
   const muted = state.muted;
   const offColors = disabledButtonColors(colors);
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
@@ -108,11 +116,15 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
+      onPress={() => {
+        if (soft.tapActs) onPress();
+        else if (ariaHint) AccessibilityInfo.announceForAccessibility(ariaHint);
+      }}
       disabled={off}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !state.interactive, busy }}
-      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, state.faded && styles.disabled]}
+      accessibilityState={{ disabled: soft.reportsDisabled || !state.interactive, busy }}
+      {...(ariaHint ? { accessibilityHint: ariaHint } : {})}
+      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, state.faded && styles.disabled, soft.soft && styles.soft]}
     >
       {({ pressed }) => (
         <>
@@ -135,9 +147,9 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               variant === 'secondary' && !photoPill && !muted && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               photoPill && styles.photoPill,
               // Pressed: the fill deepens (Dark Deep Copper, Light darker Deep Slate) and the label turns white; disabled is muted (above).
-              variant !== 'secondary' && pressed && !off && styles.pressedFill,
+              variant !== 'secondary' && pressed && !off && !soft.soft && styles.pressedFill,
               muted && { backgroundColor: offColors.fill, borderWidth: DISABLED_OUTLINE_WIDTH, borderColor: offColors.outline },
-              pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
+              pressed && !off && !soft.soft && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
             {icon || state.spinner ? (
@@ -199,6 +211,7 @@ const styles = StyleSheet.create({
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },
+  soft: { opacity: 0.5 },
   faded: { opacity: 0.75 },
   textButton: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 8 },
   textButtonStart: { alignSelf: 'flex-start', paddingHorizontal: 0 },

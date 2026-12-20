@@ -16,7 +16,7 @@ import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components
 import { foodEmptyText, msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
-import { dayCardLine, heroSlot } from '@/lib/meal-plan-logic';
+import { dayCardLine, heroSlot, showDayCard } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -183,7 +183,7 @@ export default function FoodScreen() {
       {!showWeek ? <AddMealRow day={day} onGo={(r) => router.push(r)} /> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
 
-      {planView && !showWeek && !hero ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
+      {planView && showDayCard(showWeek, hero) ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
       {planView?.plan.free && !showWeek ? (
         <FreeDayActions
           onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
