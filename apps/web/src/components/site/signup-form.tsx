@@ -136,10 +136,10 @@ export function SignupForm({ siteKey, country, legal }: Props) {
         <input type="hidden" name="timezone" defaultValue="" />
         {country ? (
           <p className={cx('where')}>
-            Country: <b>{country}</b>, detected automatically.
+            Country: <b>{country}</b>
           </p>
         ) : null}
-        {siteKey && step === 'details' ? <Turnstile ref={detailsTurnstile} siteKey={siteKey} action="sign_up" onToken={setDetailsToken} /> : null}
+        {siteKey && step === 'details' ? <Turnstile ref={detailsTurnstile} siteKey={siteKey} action="sign_up" theme="site" onToken={setDetailsToken} /> : null}
         <button className={cx('btn')} type="submit" disabled={starting}>
           {starting ? 'Sending your code…' : 'Start free trial'}
         </button>
@@ -176,7 +176,7 @@ export function SignupForm({ siteKey, country, legal }: Props) {
               {...invalid('code')}
             />
           </label>
-          {siteKey ? <Turnstile ref={codeTurnstile} siteKey={siteKey} action="sign_up_code" onToken={setCodeToken} /> : null}
+          {siteKey ? <Turnstile ref={codeTurnstile} siteKey={siteKey} action="sign_up_code" theme="site" onToken={setCodeToken} /> : null}
           <button className={cx('btn')} type="submit" disabled={finishing}>
             {finishing ? 'Creating your account…' : 'Create my account'}
           </button>

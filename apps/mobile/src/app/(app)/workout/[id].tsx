@@ -6,6 +6,7 @@ import {
   formatRest,
   formatSetTarget,
   formatSetsSummary,
+  planWeightPerSide,
   showsWeightPerSide,
   sectionRuns,
   setLabels,
@@ -262,11 +263,13 @@ function ExerciseSection({
   const { text, space, radius } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const labels = setLabels(exercise.sets);
-  // Weight per side (LG3): every weight reads "35 lb each" (shared rule: only when it measures weight).
-  const side = { weightPerSide: showsWeightPerSide(exercise) };
+  // Weight per side (LG3): every weight reads "35 lb each" (shared rule: only when it measures weight). Worked out
+  // from the equipment as the log it starts will be (planWeightPerSide), not the saved flag, which can be stale (B5).
+  const planned = { ...exercise, weightPerSide: planWeightPerSide(exercise) };
+  const side = { weightPerSide: showsWeightPerSide(planned) };
   const summary = formatSetsSummary(exercise.sets, exercise.trackingType, units, side);
   const setsWord = `${summary.count} ${summary.count === 1 ? 'set' : 'sets'}`;
-  const badges = exerciseBadges(exercise);
+  const badges = exerciseBadges(planned);
   return (
     <View style={{ gap: space[2] }}>
       <View style={[styles.exerciseHeader, { gap: space[2] }]}>

@@ -187,11 +187,11 @@ test('Energy card: estimate label, no resting energy without data, base factor s
   await expect(card.getByTestId('energy-source')).toContainText('No resting energy yet');
   await expect(card.getByRole('link', { name: 'Calculator' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'Week plan' })).toHaveAttribute('href', '#week-plan');
-  await card.getByLabel('Base factor').fill('1.35');
+  await card.getByLabel('Base factor', { exact: true }).fill('1.35');
   await card.getByRole('button', { name: 'Save' }).click();
   await expect(card.getByRole('button', { name: 'Use 1.20' })).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId('energy-card').getByLabel('Base factor')).toHaveValue('1.35');
-  await page.getByTestId('energy-card').getByLabel('Base factor').fill('2');
+  await expect(page.getByTestId('energy-card').getByLabel('Base factor', { exact: true })).toHaveValue('1.35');
+  await page.getByTestId('energy-card').getByLabel('Base factor', { exact: true }).fill('2');
   await expect(page.getByTestId('energy-card').getByRole('button', { name: 'Save' })).toBeDisabled();
 });

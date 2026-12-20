@@ -13,7 +13,7 @@ const EXPECTED: Record<string, string[]> = {
   'components/log/set-table.tsx': ['log_set_done', 'log_add_set'],
   'components/log/section-start.tsx': ['log_finish_workout'],
   'components/log/log-sheets.tsx': ['log_finish_confirm'],
-  'components/food/meal-group-card.tsx': ['log_add_meal'],
+  'components/food/meals-card.tsx': ['log_add_meal'],
   'app/(app)/food/meal.tsx': ['log_meal_save'],
 };
 

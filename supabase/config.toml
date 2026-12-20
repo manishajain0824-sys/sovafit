@@ -459,6 +459,12 @@ import_map = "./functions/deno.json"
 verify_jwt = true
 import_map = "./functions/deno.json"
 
+# Called only by the pg_cron retry job (public.billing_retry_dispatch), which has no JWT and sends the x-billing-secret
+# header instead (checked in the function against BILLING_RETRY_SECRET). So the gateway check is off.
+[functions.billing-retry]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Called only by the pg_cron insights jobs (public.insights_dispatch), which have no JWT and send the
 # x-insights-secret header instead (checked in the function against INSIGHTS_RUN_SECRET). So the gateway check is off.
 [functions.insights-run]

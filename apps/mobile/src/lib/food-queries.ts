@@ -10,11 +10,21 @@ export const MY_FOODS_SELECT = `id, kind, created_at, owner_id, barcode, food_ve
 /** foods saved for a barcode in the workspace -> current version (same key as My foods). */
 export const BARCODE_FOODS_SELECT = `id, owner_id, owner_role, barcode, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
 
-/** meal_items -> the version used -> that version's food kind (the food_versions_food_id_fkey side). */
-export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id))`;
+/**
+ * meal_items -> the version used -> its food (kind, deleted_at) -> that food's CURRENT version, so Recents re-log an edited
+ * custom food at its new numbers and can leave deleted foods out. Both embeds name their key (see the note at the top).
+ */
+export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})))`;
 
 /** food_favourites -> its food -> that food's current version (both embeds name their key, like the lists above). */
 export const FAVOURITE_FOODS_SELECT = `serving_label, quantity, created_at, foods!food_favourites_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS}))`;
 
 /** food_versions by id -> the food's kind (for an ingredient list): the numbers and servings of the version a recipe line points at. */
 export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id)`;
+
+/**
+ * meal_items -> its meal (when it was eaten) and the version used -> its food's id and whether it was deleted: Add food's
+ * "Recent & frequent foods" and "Meals you logged". Small on purpose (up to 400 rows per open): no version numbers, the
+ * logged numbers are on the item; a food's own version is read only when its row is opened.
+ */
+export const LOGGED_ITEMS_SELECT = `id, meal_id, position, name, serving_label, quantity, kcal, protein_g, carbs_g, fat_g, food_version_id, meals!meal_items_meal_id_fkey(eaten_at, eaten_on), food_versions(food_id, foods!food_versions_food_id_fkey(deleted_at))`;

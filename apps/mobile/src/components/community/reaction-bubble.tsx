@@ -31,6 +31,7 @@ import {
   type BubbleLayout,
   type Point,
 } from '@/lib/reaction-bubble-logic';
+import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { floatingTrayStyle } from '@/components/ui/painter-community';
 import { useTheme } from '@/theme/use-theme';
@@ -162,7 +163,7 @@ function Bubble({ shown }: { shown: Shown }) {
           );
         })}
         {a11y ? (
-          <Pressable testID="bubble-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[styles.item, { borderRadius: radius.pill }]}>
+          <Pressable testID="bubble-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={withPressed([styles.item, { borderRadius: radius.pill }])}>
             <CloseIcon size={16} />
           </Pressable>
         ) : null}
@@ -230,9 +231,10 @@ function BubbleItem({
 }
 
 /**
- * What opens the bubble: the feed's reaction chip and the "+ React" chips. A quick tap runs `onTap`; press and hold
- * (0.35 s) opens the bubble anchored here, and sliding the finger across picks an emoji on letting go. VoiceOver gets a
- * "React…" action that opens it too. Each emoji toggles the viewer's reaction (several per person, as before).
+ * What opens the bubble: the post's "+" chip (reaction-row) and a comment's "React" / smiley (reactions.tsx). A quick
+ * tap runs `onTap` (every caller opens the bubble with it); press and hold (0.35 s) opens it anchored here, and sliding
+ * the finger across picks an emoji on letting go. VoiceOver gets a "React…" action that opens it too. Each emoji
+ * toggles the viewer's reaction (several per person).
  */
 export function ReactionTrigger({
   mine,

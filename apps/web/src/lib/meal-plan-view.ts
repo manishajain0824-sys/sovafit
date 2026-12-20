@@ -54,3 +54,12 @@ export function planBarsForRange(spans: readonly PlanSpan[], start: IsoDate, end
   }
   return out;
 }
+
+export type WeekCounts = { asPlanned: number; swapped: number; other: number; notLogged: number; freeDays: number };
+
+/** The numbers under the grid: planned meals by what happened (they add up to the planned meals) and the free days. */
+export function weekCounts(days: readonly DayComparison[]): WeekCounts {
+  const a = planAdherence(days);
+  const freeDays = days.filter((d) => d.slots.every((s) => s.state === 'free')).length;
+  return { asPlanned: a.asPlanned, swapped: a.swapped, other: a.other, notLogged: a.notLogged, freeDays };
+}

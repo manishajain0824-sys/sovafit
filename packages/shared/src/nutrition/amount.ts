@@ -1,0 +1,52 @@
+// The amount box of a food, by serving: how far + and - move it, what a serving starts at, and the size limit.
+import { AMOUNT_MAX, AMOUNT_STEP, parseAmount, servingDisplay, stepAmount } from './food-client';
+
+/** The most food one item can be, in grams (the database refuses more; this stops it on the screen first). */
+export const AMOUNT_MAX_GRAMS = 5000;
+
+type Unit = 'weight' | 'ounce' | 'other';
+
+/** "g" / "ml" (and "100 g" style labels count as pieces of a serving, not a weight), "oz", or anything else. */
+function unitOf(servingLabel: string): Unit {
+  const t = servingDisplay(servingLabel).trim().toLowerCase();
+  if (t === 'g' || t === 'gram' || t === 'grams' || t === 'ml') return 'weight';
+  if (t === 'oz' || t === 'ounce' || t === 'ounces') return 'ounce';
+  return 'other';
+}
+
+/** One tap of + or -: 10 for grams and ml, 0.5 for ounces, 0.25 for a cup, a katori, a piece or any other serving. */
+export function amountStepFor(servingLabel: string): number {
+  const u = unitOf(servingLabel);
+  return u === 'weight' ? 10 : u === 'ounce' ? 0.5 : AMOUNT_STEP;
+}
+
+/** The amount a serving starts at when it is chosen: 100 for grams/ml, 1 for everything else (1 cup, 1 oz, 1 piece). */
+export function defaultAmountFor(servingLabel: string): number {
+  return unitOf(servingLabel) === 'weight' ? 100 : 1;
+}
+
+/** One tap of + or - on the amount, stepping by the serving (never below one step, never above the database limit). */
+export function stepAmountFor(quantity: number, direction: 1 | -1, servingLabel: string): number {
+  const step = amountStepFor(servingLabel);
+  if (step === AMOUNT_STEP) return stepAmount(quantity, direction);
+  const q = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
+  const next = Math.round((q + direction * step) * 100) / 100;
+  return Math.min(AMOUNT_MAX, Math.max(step, next));
+}
+
+/**
+ * What was typed in the amount box, or null when it is not usable: not a number, zero, or more than 5,000 g in total
+ * (gramsPerServing is how many grams one of the chosen serving is).
+ */
+export function parseFoodAmount(text: string, gramsPerServing: number): number | null {
+  const n = parseAmount(text);
+  if (n === null) return null;
+  if (Number.isFinite(gramsPerServing) && gramsPerServing > 0 && n * gramsPerServing > AMOUNT_MAX_GRAMS) return null;
+  return n;
+}
+
+/** True when one more step up would take the food past AMOUNT_MAX_GRAMS (`grams` is the food's weight at `quantity`). */
+export function moreExceedsCap(quantity: number, grams: number, label: string): boolean {
+  if (!(quantity > 0)) return false;
+  return (grams / quantity) * stepAmountFor(quantity, 1, label) > AMOUNT_MAX_GRAMS;
+}

@@ -27,7 +27,7 @@ sending codes straight to Supabase Auth (which has no per-account limit) is sent
 `/security/check` is for passkey sign-ins only.
 
 1 (and 2, inside the code step) also need the **method check** once per session (`/security/check`): every passkey and authenticator on the
-account must have been added through CalTracker (`coach_passkeys`, `coach_security.totp_factor_id`). Supabase lets a
+account must have been added through Sovafit (`coach_passkeys`, `coach_security.totp_factor_id`). Supabase lets a
 password-only session add a passkey, or enrol an authenticator, on an account that doesn't have one yet; anything not
 approved is removed and that sign-in is ended. Passing it sets a session-bound cookie `ct_session_step` (signed, tied
 to the token's `session_id`).
@@ -55,9 +55,9 @@ logged in `coach_security_events` (service role only).
 A recovery code and a password change end every **other** session and trusted device (the epoch moves on, keeping the
 session that made the change, and Supabase signs the others out); "Sign out everywhere" ends all of them, this one too.
 
-### CalTracker admins who also coach
+### Sovafit admins who also coach
 
-Their admin-site authenticator is never removed by the coach site (only the authenticator CalTracker itself approved
+Their admin-site authenticator is never removed by the coach site (only the authenticator Sovafit itself approved
 is) and never approved by it at runtime: authenticators that existed before this change were approved by the migration.
 While an unapproved one exists, a sign-in that used a code only counts when the code was checked on the coach site
 against the approved authenticator. In the set-up such an admin can use their existing app: its code proves it. The

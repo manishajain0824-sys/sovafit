@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { groupNumber, type DayKind, type DayTargetView, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
@@ -10,14 +9,10 @@ import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
 import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
 import { font } from './food-type';
-import { ringSize } from './kcal-ring-size';
 import { DayKindChip, dayKindNote } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
-
-/** From this text scale the Target column drops under the ring (full width) so its words never split. */
-const STACK_SCALE = 1.5;
 
 const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
 
@@ -48,7 +43,6 @@ export function KcalCard({
   dateLabel?: string | null;
 }) {
   const { restyled, lift, scheme } = useTheme();
-  const { fontScale } = useWindowDimensions();
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
   const on = lt ? { color: lt.on } : styles.on;
@@ -60,53 +54,55 @@ export function KcalCard({
   const note = dayKindNote(kind, highSource);
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
-      {dateLabel ? (
-        <View style={styles.kindRow}>
-          <Text style={[font(800, 15), on, styles.flexShrink]} accessibilityRole="header">
-            {dateLabel}
-          </Text>
-          <DayKindChip kind={kind} />
-        </View>
-      ) : null}
       <View style={styles.top}>
-        <Ring size={ringSize(fontScale)} track={lt?.track} stroke={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
-          <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-            {card.headline}
-          </Text>
-          <Text style={[font(700, 12), muted, styles.center]} testID="food-kcal-caption" maxFontSizeMultiplier={1.2}>
-            {card.caption}
-          </Text>
-        </Ring>
-        <View style={[styles.target, fontScale >= STACK_SCALE && styles.targetStacked]} testID="food-kcal-target">
-          <Text style={[font(800, 12), muted, styles.caps]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Target</Text>
-          <Text style={[styles.targetNum, restyled && styles.bigRefresh, styles.targetSize, on]} maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-            {kcalTarget === null ? '–' : groupNumber(kcalTarget)}
-          </Text>
-          <Text style={[font(700, 14), muted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>kcal · eaten {groupNumber(eaten)}</Text>
+        <View style={styles.headRow}>
+          <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${card.headline} ${card.caption}`} />
+          <View style={styles.headText}>
+            <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+              {card.headline}
+            </Text>
+            <Text style={[font(700, 12), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
+              {card.caption}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.bars}>
+          {card.bars.map((b) => {
+            const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
+            const color = lt ? lt.macro[b.key] : macroColor[b.key];
+            return (
+              <View key={b.key} style={styles.bar}>
+                <View style={styles.barHead}>
+                  <MacroIcon kind={b.key} color={color} />
+                  <Text style={[font(800, 13), { color }, styles.flexShrink]}>{NAMES[b.key]}</Text>
+                  {/* Accessibility text sizes: the numbers wrap under the name instead of clipping. */}
+                  <Text style={[font(700, 12), muted, styles.grow, styles.right]} testID={`food-bar-${b.key}`}>
+                    <Text style={[font(800, 12), on]}>{b.eaten}</Text>
+                    {b.target !== null ? ` / ${b.target}` : ''} g
+                  </Text>
+                </View>
+                {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
+                {pct !== null ? (
+                  <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
+                    <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
       </View>
-      {card.bars.map((b) => {
-        const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
-        const color = lt ? lt.macro[b.key] : macroColor[b.key];
-        return (
-          <View key={b.key} style={styles.bar}>
-            <View style={styles.barHead}>
-              <MacroIcon kind={b.key} color={color} />
-              <Text style={[font(800, 14), { color }, styles.flexShrink]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{NAMES[b.key]}</Text>
-              <Text style={[font(700, 13), muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                <Text style={[font(800, 13), on]}>{b.eaten}</Text>
-                {b.target !== null ? ` / ${b.target}` : ''} g
-              </Text>
-            </View>
-            {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
-            {pct !== null ? (
-              <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
-                <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
+      <View style={styles.kindRow}>
+        {dateLabel ? (
+          <Text style={[font(800, 14), on, styles.flexShrink]} accessibilityRole="header">
+            {dateLabel}
+          </Text>
+        ) : null}
+        <DayKindChip kind={kind} />
+        <Text style={[font(700, 13), muted, styles.grow]} testID="food-kcal-target">
+          Target {kcalTarget === null ? '–' : groupNumber(kcalTarget)} kcal · eaten {groupNumber(eaten)}
+        </Text>
+      </View>
       {note ? (
         <View style={styles.kindRow} testID="food-day-kind">
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={lt ? lt.on2 : onFeature2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
@@ -124,23 +120,25 @@ export function KcalCard({
   );
 }
 
-const STROKE = 12;
+const RING_STROKE = 6;
 
 /** The kcal ring: a track, the eaten share in copper starting at the top, the kcal left in the middle. */
-function Ring({ size, fraction, track = trackOnFeature, stroke = palette.primary, children }: { size: number; fraction: number; track?: ColorValue; stroke?: ColorValue; children: ReactNode }) {
-  const r = (size - STROKE) / 2;
+/** The ring is a progress mark only: a fixed size at every text size, the number sits beside it. */
+const RING_FIXED = 52;
+function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.primary, label }: { size: number; fraction: number; stroke: number; track?: ColorValue; color?: ColorValue; label: string }) {
+  const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   return (
-    <View style={[styles.ring, { width: size, height: size }]}>
+    <View style={[styles.ring, { width: size, height: size }]} accessible accessibilityRole="progressbar" accessibilityLabel={label}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no">
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={STROKE} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
         {fraction > 0 ? (
           <Circle
             cx={size / 2}
             cy={size / 2}
             r={r}
-            stroke={stroke}
-            strokeWidth={STROKE}
+            stroke={color}
+            strokeWidth={stroke}
             strokeLinecap="round"
             fill="none"
             strokeDasharray={`${circ * fraction} ${circ}`}
@@ -149,7 +147,6 @@ function Ring({ size, fraction, track = trackOnFeature, stroke = palette.primary
           />
         ) : null}
       </Svg>
-      {children}
     </View>
   );
 }
@@ -168,24 +165,23 @@ function MacroIcon({ kind, color }: { kind: 'protein' | 'carbs' | 'fat'; color: 
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 12 },
+  card: { gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 8, flexWrap: 'wrap' },
-  ring: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: STROKE + 4 },
+  ring: { alignItems: 'center', justifyContent: 'center' },
+  headRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  headText: { flex: 1, minWidth: 0 },
+  bars: { flex: 1, minWidth: 150, gap: 8 },
   center: { textAlign: 'center' },
-  target: { flex: 1, minWidth: 120, gap: 2 },
-  targetStacked: { flexBasis: '100%' },
-  caps: { textTransform: 'uppercase', letterSpacing: 0.6 },
-  targetNum: { fontFamily: fontFamilyFor('sans', 800), color: onFeature },
-  targetSize: { fontSize: 40, lineHeight: 48 },
   right: { textAlign: 'right' },
   // The big number in the serif (UI rules §1.10).
-  big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 30, lineHeight: 36, color: onFeature },
+  big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 26, lineHeight: 30, color: onFeature },
   bigRefresh: { fontFamily: fontFamilyFor('sans', 800) },
   feature: { backgroundColor: featureFill },
   on: { color: onFeature },
   muted: { color: onFeature2 },
   bar: { gap: 4 },
-  barHead: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
+  barHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

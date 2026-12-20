@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import { Toast } from '@/components/ui';
+import { Toast, ToastLayer } from '@/components/ui';
 import type { RevealCardView } from '@/lib/awards-logic';
 import { lateShinyMotion, revealMotion, revealTier } from '@/lib/reveal-motion';
 import { revealCardLabel } from '@/lib/sticker-card-logic';
@@ -67,40 +67,46 @@ export function RevealCard({
       testID="reveal-card"
     >
       {/* The card scrolls (small phones); the buttons below stay pinned and always reachable. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {card.card ? (
-          // The old reveal's words stay: the lead ("Surprise!", "A Legend appears!") above the card, the fun fact below;
-          // the card itself says the rest (what was lifted, new or again, why it was earned).
-          <Text style={[stage.lead, { marginBottom: space[3] }]} testID="reveal-lead">
-            {card.lead}
-          </Text>
-        ) : null}
-        {card.card ? (
-          <StickerCard
-            data={card.card}
-            width={cardWidth}
-            testID="reveal-sticker-card"
-            label={revealCardLabel(card.lead, card.headline, card.card)}
-            art={(node, size) => (
-              <View style={[styles.stage, { left: (size - size * stickerTheme.burstScale) / 2, top: (size - size * stickerTheme.burstScale) / 2 }]}>
-                <RevealStage run={run} late={lateRun} size={size}>
-                  {node}
-                </RevealStage>
-              </View>
-            )}
-          />
-        ) : (
-          // A card with no sticker (none today): its headline alone.
-          <Text style={[text('screenTitle'), stage.words]} accessibilityRole="header" testID="reveal-headline">
-            {card.headline}
-          </Text>
-        )}
-        {card.card && card.fact ? (
-          <Text style={[text('body'), stage.quiet, { marginTop: space[3], maxWidth: cardWidth }]} testID="reveal-fact">
-            {card.fact}
-          </Text>
-        ) : null}
-      </ScrollView>
+      <View style={styles.scroll}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {card.card ? (
+            // The old reveal's words stay: the lead ("Surprise!", "A Legend appears!") above the card, the fun fact below;
+            // the card itself says the rest (what was lifted, new or again, why it was earned).
+            <Text style={[stage.lead, { marginBottom: space[3] }]} testID="reveal-lead">
+              {card.lead}
+            </Text>
+          ) : null}
+          {card.card ? (
+            <StickerCard
+              data={card.card}
+              width={cardWidth}
+              testID="reveal-sticker-card"
+              label={revealCardLabel(card.lead, card.headline, card.card)}
+              art={(node, size) => (
+                <View style={[styles.stage, { left: (size - size * stickerTheme.burstScale) / 2, top: (size - size * stickerTheme.burstScale) / 2 }]}>
+                  <RevealStage run={run} late={lateRun} size={size}>
+                    {node}
+                  </RevealStage>
+                </View>
+              )}
+            />
+          ) : (
+            // A card with no sticker (none today): its headline alone.
+            <Text style={[text('screenTitle'), stage.words]} accessibilityRole="header" testID="reveal-headline">
+              {card.headline}
+            </Text>
+          )}
+          {card.card && card.fact ? (
+            <Text style={[text('body'), stage.quiet, { marginTop: space[3], maxWidth: cardWidth }]} testID="reveal-fact">
+              {card.fact}
+            </Text>
+          ) : null}
+        </ScrollView>
+        {/* "Saved to Photos" floats just above the buttons instead of pushing them (audit D1). */}
+        <ToastLayer bottom={SPACE[2]}>
+          <Toast message={toast} onHide={clearToast} testID="reveal-save-toast" />
+        </ToastLayer>
+      </View>
 
       <View style={{ gap: space[2] }}>
         {waiting ? (
@@ -154,7 +160,6 @@ export function RevealCard({
           <Text style={[text('button'), stage.onPrimary]}>{buttonTitle}</Text>
         </Pressable>
       </View>
-      <Toast message={toast} onHide={clearToast} testID="reveal-save-toast" />
       {card.card && shotOn ? (
         <OffScreen>
           <ShareCard ref={shot} data={card.card} onReady={onReady} />

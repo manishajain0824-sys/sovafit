@@ -8,7 +8,7 @@ import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
 import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
-import { emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
+import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 import { isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
@@ -20,14 +20,14 @@ type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
 const MEAL_COLUMNS =
-  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id';
+  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_items(name, position)';
 const SIGNED_URL_SECONDS = 3600;
 
 const cacheKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}${workspaceId}`;
 
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
 
-export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'>): MealRecord {
+export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'> & { meal_items?: { name: string; position: number }[] | null }): MealRecord {
   return {
     id: r.id,
     workspaceId: r.workspace_id,
@@ -41,6 +41,7 @@ export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at'
         ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0 }
         : null,
     coachMealId: r.coach_meal_id,
+    ...(r.meal_items ? { hasItems: r.meal_items.length > 0, foodNames: [...r.meal_items].sort((a, b) => a.position - b.position).map((i) => i.name.trim()) } : {}),
   };
 }
 
@@ -52,16 +53,26 @@ export async function readFoodCache(userId: string, workspaceId: string): Promis
   }
 }
 
-async function writeCache(userId: string, workspaceId: string, change: (c: FoodCache) => FoodCache): Promise<void> {
-  try {
-    const next = change(await readFoodCache(userId, workspaceId));
-    await AsyncStorage.setItem(cacheKey(userId, workspaceId), JSON.stringify(next));
-  } catch {
-    // the cache is a convenience
-  }
+// Audit 4: every change to the copy reads, changes and writes it one after another (overlapping ones lost updates).
+const cacheWrites = createWriteChain();
+
+function writeCache(userId: string, workspaceId: string, change: (c: FoodCache) => FoodCache): Promise<void> {
+  return cacheWrites(async () => {
+    try {
+      const next = change(await readFoodCache(userId, workspaceId));
+      await AsyncStorage.setItem(cacheKey(userId, workspaceId), JSON.stringify(next));
+    } catch {
+      // the cache is a convenience
+    }
+  });
 }
 
-/** The client's meals on one of their days, and keeps a copy on the phone. */
+/** Keeps a day's meals on the phone; called only by the read that lands (audit 3: a stale read must not write the copy). */
+export function keepDayCopy(userId: string, workspaceId: string, day: IsoDate, meals: MealRecord[]): Promise<void> {
+  return writeCache(userId, workspaceId, (c) => withDay(c, day, meals));
+}
+
+/** The client's meals on one of their days (the caller keeps the copy with keepDayCopy). */
 export async function fetchMealsOn(userId: string, workspaceId: string, day: IsoDate): Promise<MealRecord[]> {
   const { data, error } = await supabase
     .from('meals')
@@ -71,9 +82,7 @@ export async function fetchMealsOn(userId: string, workspaceId: string, day: Iso
     .eq('eaten_on', day)
     .order('eaten_at');
   if (error) throw new Error(FOOD_LOAD_FAILED);
-  const meals = data.map(toMealRecord);
-  await writeCache(userId, workspaceId, (c) => withDay(c, day, meals));
-  return meals;
+  return data.map(toMealRecord);
 }
 
 /** The client's meals since a day (newest first, at most 1000), for search and "log again"; kept on the phone. */

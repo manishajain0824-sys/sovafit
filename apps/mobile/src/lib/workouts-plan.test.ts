@@ -272,10 +272,16 @@ describe('planLineParts weight and time', () => {
 
 describe('"lb" on every set, "each" once beside the name (next build)', () => {
   it('is "each" for a dumbbell (weight_per_side) exercise, none otherwise', () => {
-    expect(weightUnitNote({ trackingType: 'weight_reps', weightPerSide: true })).toBe('each');
-    expect(weightUnitNote({ trackingType: 'weight_reps', weightPerSide: false })).toBeNull();
-    expect(weightUnitNote({ trackingType: 'reps', weightPerSide: true })).toBeNull();
-    expect(weightUnitNote({ trackingType: 'time', weightPerSide: false })).toBeNull();
+    expect(weightUnitNote({ trackingType: 'weight_reps', exerciseName: 'Dumbbell Bench Press', weightPerSide: true })).toBe('each');
+    expect(weightUnitNote({ trackingType: 'weight_reps', exerciseName: 'Bench Press', weightPerSide: false })).toBeNull();
+    expect(weightUnitNote({ trackingType: 'reps', exerciseName: 'Push-Up', weightPerSide: true })).toBeNull();
+    expect(weightUnitNote({ trackingType: 'time', exerciseName: 'Plank', weightPerSide: false })).toBeNull();
+  });
+
+  it('follows the shared rule: a goblet squat saved "each" before B5 reads plain, a dumbbell pair "each" (B5)', () => {
+    expect(weightUnitNote({ trackingType: 'weight_reps', exerciseName: 'Goblet Squat', equipment: 'kettlebells', weightPerSide: true })).toBeNull();
+    expect(weightUnitNote({ trackingType: 'weight_reps', exerciseName: 'Goblet Squat', weightPerSide: true })).toBeNull();
+    expect(weightUnitNote({ trackingType: 'weight_reps', exerciseName: 'Dumbbell Bench Press', equipment: 'dumbbell', weightPerSide: false })).toBe('each');
   });
 
   it('reads a dumbbell superset row like the approved board: "35 lb × 12, 45 lb × 12, 60 lb to failure", drop "35 lb × 6"', () => {

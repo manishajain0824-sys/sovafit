@@ -1,21 +1,22 @@
-import { CameraView, PermissionStatus, useCameraPermissions } from 'expo-camera';
+import { PermissionStatus, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodErrorMessage, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
+import { ScanViewfinder } from '@/components/food/scan-viewfinder';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { shadow } from '@caltracker/design-tokens';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { BARCODE_TYPES, resolveScan, type ScanResult } from '@/lib/barcode-scan';
+import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
 import { FoodCallError, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
-import { palette, pressedOpacity, viewfinder } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 
 type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; code: string } | { kind: 'invalid' } | { kind: 'error'; text: string };
 
@@ -121,22 +122,7 @@ export default function ScanFoodScreen() {
   } else {
     body = (
       <>
-        <View style={styles.camera} accessible accessibilityLabel="Camera view. Point it at a food barcode.">
-          <CameraView
-            style={styles.fill}
-            facing="back"
-            enableTorch={torch}
-            barcodeScannerSettings={{ barcodeTypes: [...BARCODE_TYPES] }}
-            onBarcodeScanned={phase.kind === 'looking' ? undefined : (r) => void onScanned(r)}
-          />
-          <View style={styles.frame} pointerEvents="none" />
-          {phase.kind === 'looking' ? (
-            <View style={styles.looking}>
-              <ActivityIndicator color={viewfinder.ink} />
-              <Text style={[font(700, 15), styles.onCamera]}>Looking it up…</Text>
-            </View>
-          ) : null}
-        </View>
+        <ScanViewfinder torch={torch} looking={phase.kind === 'looking'} onScanned={(r) => void onScanned(r)} />
         <Text style={[font(500, 15), foodText.muted, styles.hint]}>Point the camera at the barcode on the pack.</Text>
         <View style={styles.row}>
           <Pressable
@@ -171,11 +157,6 @@ const styles = StyleSheet.create({
   column: { padding: 16, gap: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   panel: { gap: 12 },
-  // The viewfinder stays dark in both themes: it shows the camera.
-  camera: { flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: viewfinder.fill, alignItems: 'center', justifyContent: 'center' },
-  frame: { position: 'absolute', width: '78%', height: 120, borderRadius: 16, borderWidth: 3, borderColor: viewfinder.ink },
-  looking: { ...StyleSheet.absoluteFill, backgroundColor: viewfinder.scrim, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  onCamera: { color: viewfinder.ink },
   hint: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   flash: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },

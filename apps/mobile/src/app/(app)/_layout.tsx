@@ -89,6 +89,7 @@ export default function AppLayout() {
         <Stack.Screen name="food/meal" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/search" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/detail" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/logged-meal" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/custom" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/scan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
@@ -96,7 +97,8 @@ export default function AppLayout() {
         <Stack.Screen name="recipes/[id]" />
         <Stack.Screen name="recipes/edit" />
         <Stack.Screen name="meal-plan/index" />
-        <Stack.Screen name="meal-plan/swap" />
+        <Stack.Screen name="meal-plan/swap" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="meal-plan/from-plan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="meal-plan/pick" />
         <Stack.Screen name="meal-plan/review" />
         <Stack.Screen name="coach-meals/index" />

@@ -1,11 +1,15 @@
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, SUPPORT_EMAIL, TRIAL_CLIENT_LIMIT } from '@caltracker/shared';
 import { SeatLine } from '@/components/billing/billing-banner';
 import billingStyles from '@/components/billing/billing.module.css';
+import { InviteCoachCard } from '@/components/billing/invite-coach-card';
 import { PendingInvites } from '@/components/billing/pending-invites';
 import { ButtonLink, Card, Chip, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
-import { loadBilling, loadOpenInvites, loadWorkspaceBilling } from '@/lib/billing';
+import { loadBilling, loadOpenInvites, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
+import { loadReferrals } from '@/lib/referrals/load';
+import { siteOrigin } from '@/lib/referrals/view';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ChoosePlan } from './choose-plan';
 import styles from './subscription.module.css';
@@ -19,15 +23,19 @@ const longDate = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numer
 /**
  * Settings → Subscription. Step 2: where the coach's trial stands. Step 4: seats in use (pending invites included, each
  * with Cancel invite) and who is active, once client limits are enforced. Choosing and paying for a plan comes in
- * Step 3 (Razorpay). Not there at all while billing is switched off (404).
+ * Step 3 (Razorpay). Not there at all while billing is switched off (404). Referrals R6: the owner's "Invite a coach"
+ * card, only while referrals are switched on.
  */
 export default async function SubscriptionPage() {
   const coach = await requireCoach();
   const supabase = await createServerSupabase();
-  const [{ state, status }, limits, invites] = await Promise.all([
+  const [{ state, status }, limits, invites, referrals, h] = await Promise.all([
     loadWorkspaceBilling(supabase, coach.workspaceId),
     loadBilling(supabase, coach.workspaceId),
     loadOpenInvites(supabase, coach.workspaceId),
+    // Null (no card) for staff, test and comped workspaces, and while referrals are switched off.
+    loadReferrals(supabase, coach.workspaceId),
+    headers(),
   ]);
   if (status === null) notFound();
 
@@ -82,6 +90,10 @@ export default async function SubscriptionPage() {
             <Chip tone="warning">{`${limits.paused} paused`}</Chip>
           </div>
         </Card>
+      ) : null}
+
+      {referrals ? (
+        <InviteCoachCard data={referrals} origin={siteOrigin(h.get('host'))} now={renderedAt()} className={styles.card} />
       ) : null}
 
       <p className={styles.note} data-ph-safe="">

@@ -1,20 +1,20 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_LOGO_URL } from '@caltracker/shared';
+import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_HEADER_LOGO_URL, EMAIL_HEADER_LOGO_WIDTH, EMAIL_HEADER_LOGO_HEIGHT } from '@caltracker/shared';
 import { renderInviteEmail } from './email.ts';
 
 const params = {
   clientFirstName: 'Sam',
   coachName: 'Alex Coach',
   workspaceName: 'Fit & Co',
-  acceptUrl: 'https://caltracker.app/invite/abc',
+  acceptUrl: 'https://sovafit.app/invite/abc',
   expiresAt: new Date('2026-11-19T10:00:00Z'),
 };
 
 Deno.test('the invite button says "Join {business}" and links to the invite page', () => {
   const { subject, html, text } = renderInviteEmail(params);
   assertEquals(subject, 'Alex Coach invited you to Sovafit');
-  assert(/<a href="https:\/\/caltracker\.app\/invite\/abc"[^>]*>Join Fit &amp; Co<\/a>/.test(html), html);
-  assertStringIncludes(text, 'Join Fit & Co: https://caltracker.app/invite/abc');
+  assert(/<a href="https:\/\/sovafit\.app\/invite\/abc"[^>]*>Join Fit &amp; Co<\/a>/.test(html), html);
+  assertStringIncludes(text, 'Join Fit & Co: https://sovafit.app/invite/abc');
   assertStringIncludes(text, 'This link expires on 2026-11-19.');
 });
 
@@ -25,13 +25,13 @@ Deno.test('the button is a table-based button in brand ink and lime', () => {
   assertStringIncludes(html, 'background-color:#121212');
   assertStringIncludes(html, '#C8F169');
   // The button link carries its own colour so clients that drop the cell background still show readable text.
-  assert(/<a href="https:\/\/caltracker\.app\/invite\/abc"[^>]*style="[^"]*color:#FFFFFF/.test(html), html);
+  assert(/<a href="https:\/\/sovafit\.app\/invite\/abc"[^>]*style="[^"]*color:#FFFFFF/.test(html), html);
 });
 
 Deno.test('the plain link is printed under the button for clients that strip styles', () => {
   const { html } = renderInviteEmail(params);
   const buttonEnd = html.indexOf('</table>');
-  const plain = html.indexOf('>https://caltracker.app/invite/abc</a>');
+  const plain = html.indexOf('>https://sovafit.app/invite/abc</a>');
   assert(buttonEnd > 0 && plain > buttonEnd, html);
 });
 
@@ -56,7 +56,7 @@ Deno.test('the workspace name, names and URL are escaped in the HTML', () => {
     clientFirstName: '<b>Sam</b>',
     coachName: 'Alex "The Coach"',
     workspaceName: `<script>alert('x')</script> & Co`,
-    acceptUrl: 'https://caltracker.app/invite/abc"><img src=x>',
+    acceptUrl: 'https://sovafit.app/invite/abc"><img src=x>',
   });
   assert(!html.includes('<script>'), html);
   // The only image is our logo: the URL's injected <img> stays escaped.
@@ -65,7 +65,7 @@ Deno.test('the workspace name, names and URL are escaped in the HTML', () => {
   assert(!html.includes('<b>Sam'), html);
   assertStringIncludes(html, 'Join &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; Co</a>');
   assertStringIncludes(html, 'Alex &quot;The Coach&quot;');
-  assertStringIncludes(html, 'href="https://caltracker.app/invite/abc&quot;&gt;&lt;img src=x&gt;"');
+  assertStringIncludes(html, 'href="https://sovafit.app/invite/abc&quot;&gt;&lt;img src=x&gt;"');
   // The plain-text version is not HTML, so it keeps the name as typed.
   assertStringIncludes(text, `Join <script>alert('x')</script> & Co: `);
 });
@@ -74,6 +74,6 @@ Deno.test('starts with the Sovafit owl logo (absolute https PNG, size, alt) in t
   const { html } = renderInviteEmail(params);
   assert(html.startsWith(EMAIL_LAYOUT_START), html);
   assert(html.endsWith(EMAIL_LAYOUT_END), html);
-  assertStringIncludes(html, `<img src="${EMAIL_LOGO_URL}" width="276" height="80" alt="Sovafit"`);
-  assert(EMAIL_LOGO_URL.startsWith('https://'));
+  assertStringIncludes(html, `<img src="${EMAIL_HEADER_LOGO_URL}" width="${EMAIL_HEADER_LOGO_WIDTH}" height="${EMAIL_HEADER_LOGO_HEIGHT}" alt="Sovafit"`);
+  assert(EMAIL_HEADER_LOGO_URL.startsWith('https://'));
 });

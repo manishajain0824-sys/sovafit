@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { MealSearchItem } from '@caltracker/shared';
-import { assignedMeals, dayChipOf, dayForChip, goToDateLabel, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedRecipes } from './log-meal-logic';
+import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
+import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedMealRows, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
+import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
 const item = (over: Partial<MealSearchItem> & { name: string }): MealSearchItem => ({
@@ -62,6 +63,8 @@ describe('log meal tabs data', () => {
     expect(mealSlot(item({ name: 'A' }))).toBeNull();
     expect(mealSlot(item({ name: 'B', lastEatenAt: 'not a date' }))).toBeNull();
     expect(mealSlot(item({ name: 'C', lastEatenAt: new Date(2026, 11, 10, 8, 0).toISOString() }))).toBe('Breakfast');
+    expect(mealSlot(item({ name: 'E', lastEatenAt: new Date(2026, 11, 10, 10, 45).toISOString() }))).toBe('Breakfast');
+    expect(mealSlot(item({ name: 'F', lastEatenAt: new Date(2026, 11, 10, 11, 0).toISOString() }))).toBe('Lunch');
     expect(mealSlot(item({ name: 'D', lastEatenAt: new Date(2026, 11, 10, 19, 0).toISOString() }))).toBe('Dinner');
   });
 
@@ -73,22 +76,91 @@ describe('log meal tabs data', () => {
   });
 });
 
-describe('day chips', () => {
-  const today = '2026-12-24';
-  it('Today and Yesterday are the first two days; anything else is a picked date', () => {
-    expect(dayChipOf('2026-12-24', today)).toBe('today');
-    expect(dayChipOf('2026-12-23', today)).toBe('yesterday');
-    expect(dayChipOf('2026-12-22', today)).toBe('other');
-    expect(dayChipOf('2026-12-25', today)).toBe('other');
+describe('log meal title and sheet', () => {
+  const today = '2026-12-19'; // a Saturday
+  it('has the three chips and the three Create entries, Manual only through Create', () => {
+    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Assigned', 'Saved']);
+    expect(LOG_CHIPS.map((c) => c.key)).not.toContain('manual');
+    expect(CREATE_ENTRIES.map((c) => c.label)).toEqual(['Custom food', 'New meal', 'Type calories']);
   });
-  it('a chip picks its day, across a month and year edge', () => {
-    expect(dayForChip('today', today)).toBe('2026-12-24');
-    expect(dayForChip('yesterday', today)).toBe('2026-12-23');
-    expect(dayForChip('yesterday', '2027-01-01')).toBe('2026-12-31');
+  it('offers today, yesterday and two earlier days', () => {
+    expect(sheetDays(today)).toEqual([
+      { day: '2026-12-19', top: 'Today', sub: 'Sat 19' },
+      { day: '2026-12-18', top: 'Yesterday', sub: 'Fri 18' },
+      { day: '2026-12-17', top: 'Thu', sub: '17' },
+      { day: '2026-12-16', top: 'Wed', sub: '16' },
+    ]);
   });
-  it('Go to date shows the picked date only when it is not today or yesterday', () => {
-    expect(goToDateLabel(today, today)).toBe('Go to date');
-    expect(goToDateLabel('2026-12-23', today)).toBe('Go to date');
-    expect(goToDateLabel('2026-12-20', today)).not.toBe('Go to date');
+  it('keeps a day picked from the calendar visible in the fourth slot', () => {
+    const days = sheetDays(today, '2026-12-14');
+    expect(days.map((d) => d.day)).toEqual(['2026-12-19', '2026-12-18', '2026-12-17', '2026-12-14']);
+    expect(days[3]).toEqual({ day: '2026-12-14', top: 'Mon', sub: '14' });
+    expect(sheetDays(today, '2026-12-16').map((d) => d.day)).toContain('2026-12-16');
+  });
+  it('crosses a month and year end', () => {
+    expect(sheetDays('2027-01-01').map((d) => d.day)).toEqual(['2027-01-01', '2026-12-31', '2026-12-30', '2026-12-29']);
+  });
+  it('titles the screen "Dinner · Yesterday" and does not change what a pick saves', () => {
+    const now = new Date(2026, 11, 19, 10, 0);
+    const lunchToday = whenFor('Lunch', today, now);
+    const picked = pickWhen(lunchToday, { type: 'Dinner', day: '2026-12-18' }, now);
+    expect(whenLabel(picked, today)).toBe('Dinner · Yesterday');
+    expect(picked).toEqual(whenFor('Dinner', '2026-12-18', now));
+    expect(whenLabel(pickWhen(picked, { day: '2026-12-17' }, now), today)).toBe('Dinner · Thu 17 Dec');
+  });
+});
+
+describe('one search box for the chips', () => {
+  it('Saved keeps its own text', () => {
+    expect(searchTyped('saved', 'dal')).toEqual({ tab: 'saved', savedQuery: 'dal' });
+  });
+  it('typing on Assigned moves to Recent, where the search runs; clearing stays put', () => {
+    expect(searchTyped('assigned', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+    expect(searchTyped('assigned', '  ')).toEqual({ tab: 'assigned', query: '  ' });
+    expect(searchTyped('search', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+  });
+  it('Assigned clears the search text; Recent and Saved keep it', () => {
+    expect(chipTapped('assigned')).toEqual({ tab: 'assigned', clearQuery: true });
+    expect(chipTapped('search')).toEqual({ tab: 'search', clearQuery: false });
+    expect(chipTapped('saved')).toEqual({ tab: 'saved', clearQuery: false });
+  });
+});
+
+describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)', () => {
+  const at = '2026-12-18T13:05:00.000Z';
+  const food = (mealId: string, name: string, position: number, eatenAt = at) =>
+    ({ id: `${mealId}-${position}`, versionId: 'v', mealId, position, foodId: name, name, servingLabel: 'g', quantity: 100, kcal: 100, protein: 1, carbs: 1, fat: 1, eatenOn: '2026-12-18', eatenAt }) satisfies LoggedItem;
+
+  it('an unnamed meal shows its foods, with the meal word and kcal underneath (not the word twice)', () => {
+    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
+    const rows = savedMealRows([lunch], [food('m1', 'Venchi Chocolate', 2), food('m1', 'Paneer paratha', 0), food('m1', 'Mala kulfi', 1)]);
+    expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal' }]);
+  });
+
+  it('an unnamed meal with no foods (typed calories) keeps its meal word as the title', () => {
+    const snack = item({ name: 'Snack', unnamed: true, lastEatenAt: at, macros: { calories: 200, protein: null, carbs: null, fat: null } });
+    expect(savedMealRows([snack], [])[0]).toMatchObject({ title: 'Snack', overline: null, meta: '200 kcal' });
+    expect(savedMealRows([snack], null)[0]).toMatchObject({ title: 'Snack', meta: '200 kcal' });
+  });
+
+  it('a named meal keeps its name, with the meal word above it', () => {
+    const named = item({ name: 'Chicken rice bowl', lastEatenAt: at, lastMealId: 'm2', macros: { calories: 520, protein: 40, carbs: 50, fat: 12 } });
+    expect(savedMealRows([named], [food('m2', 'Rice', 0)])[0]).toMatchObject({ title: 'Chicken rice bowl', overline: mealSlot(named), meta: '520 kcal' });
+  });
+
+  it('finds the foods by meal id, not by time: another meal at the same moment is not mixed in', () => {
+    const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 300, protein: 1, carbs: 1, fat: 1 } });
+    expect(savedMealRows([lunch], [food('m1', 'Poha', 0), food('other', 'Chai', 0)])[0].title).toBe('Poha');
+  });
+
+  it('hides empty meals (no foods and every number 0 or blank), keeps a 0 kcal meal with foods', () => {
+    const zero = { calories: 0, protein: 0, carbs: null, fat: 0 };
+    const empty = item({ name: 'Snack', unnamed: true, lastEatenAt: at, lastMealId: 'm3', macros: zero });
+    const coffee = item({ name: 'Snack', key: 'coffee', unnamed: true, lastEatenAt: at, lastMealId: 'm4', macros: zero });
+    const water = item({ name: 'Water', lastEatenAt: at, lastMealId: 'm5', macros: zero });
+    const rows = savedMealRows([empty, coffee, water], [food('m4', 'Black coffee', 0), food('m5', 'Water', 0)]);
+    expect(rows.map((r) => r.title)).toEqual(['Black coffee', 'Water']);
+    // Foods not loaded: nothing is hidden for having none.
+    expect(savedMealRows([empty], null)).toHaveLength(1);
   });
 });

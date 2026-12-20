@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+import { contrastRatio, chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, recipesCardFill, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -135,6 +135,7 @@ describe.each(themes)('Add pill and section hairline in %s', (t) => {
   it('section hairline: a whole-pixel 2 px box of two 1 px rows, text2 at 30% then 6%', () => {
     const r = sectionRuleStyle(t);
     expect(r.box.height).toBe(2);
+    expect(r.box.marginRight ?? 0).toBe(0); // ends on the card edge, never past it
     expect(r.strong.height).toBe(1);
     expect(r.soft.height).toBe(1);
     expect(r.strong.backgroundColor).toMatch(/, 0\.3\)$/);
@@ -181,5 +182,29 @@ describe.each(themes)('chart styles in %s', (t) => {
     expect(calendarDayStyle(true, false, t)).toMatchObject({ box: { backgroundColor: c.primary }, textColor: c.onPrimary });
     expect(calendarDayStyle(false, true, t).box).toMatchObject({ borderWidth: 2, borderColor: c.primary });
     expect(calendarDayStyle(false, false, t)).toMatchObject({ box: { backgroundColor: 'transparent' }, textColor: c.text });
+  });
+});
+
+describe('Recipes card fill (#622)', () => {
+  it('Dark is copper-filled with Obsidian text at >= 4.5 : 1; Light keeps the hero card', () => {
+    const d = recipesCardFill('dark')!;
+    expect(d.card).toMatchObject({ backgroundColor: colors.dark.primary, borderColor: colors.dark.primary });
+    expect(d.ink).toBe(colors.dark.onPrimary);
+    expect(contrastRatio(d.ink, colors.dark.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(recipesCardFill('light')).toBeNull();
+  });
+});
+
+describe('Food week status pill (#622 phone check)', () => {
+  it('is sized by its words and never shrinks, so text cannot spill out or break mid-word', async () => {
+    const { weekStatusPillLayout } = await import('./painter-style');
+    expect(weekStatusPillLayout).toMatchObject({ flexShrink: 0, flexBasis: 'auto' });
+    expect(weekStatusPillLayout).not.toHaveProperty('minWidth');
+  });
+
+  it('the week card uses it, and its rows wrap', () => {
+    const src = readFileSync(join(__dirname, '../food/week-plan.tsx'), 'utf8');
+    expect(src).toMatch(/pill: \{ \.\.\.weekStatusPillLayout,/);
+    expect(src).toMatch(/row: \{[^}]*flexWrap: 'wrap'/);
   });
 });

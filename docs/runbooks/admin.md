@@ -1,7 +1,7 @@
 # Admin site runbook
 
 The admin site is at **https://admin.sovafit.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`), on the
-**production** database (the project once called `caltracker-staging` is production; docs/runbooks/environments.md).
+**production** database (the project once called `caltracker-staging` is now named `sovafit-production`; docs/runbooks/environments.md).
 Deploy production builds it with `NEXT_PUBLIC_APP_ENV=production`, so the yellow **STAGING** tag is gone from the
 first production deploy on. An optional staging copy is https://test-admin.sovafit.app (Worker
 `sovafit-admin-staging`, staging Environment variable `STAGING_DEPLOY_ADMIN=true`), on the staging project, with
@@ -18,7 +18,7 @@ Do the steps below in order, once, after the first deploy has finished.
 
 ## 1. Turn on two-step sign-in (TOTP) for the staging project
 
-Supabase Dashboard -> project `caltracker-staging` -> Authentication -> Multi-Factor (MFA): turn on
+Supabase Dashboard -> project `sovafit-production` -> Authentication -> Multi-Factor (MFA): turn on
 **TOTP (authenticator app)**, so it allows both setting up a factor and verifying one. Save.
 
 Without this, admins can't finish signing in. They get stuck on the "Set up two-step sign-in" page.
@@ -90,9 +90,9 @@ Each command asks you to type the value at a hidden prompt.
 The first owner can't be added from the site, because adding admins needs an owner. So it's one SQL statement, run
 once.
 
-1. Make sure the owner's own email address (shown here as `owner@example.com`) has a **confirmed** CalTracker account on staging. If not, sign up in the app and
+1. Make sure the owner's own email address (shown here as `owner@example.com`) has a **confirmed** Sovafit account on staging. If not, sign up in the app and
    confirm the email first.
-2. Supabase Dashboard -> project `caltracker-staging` -> SQL Editor -> run:
+2. Supabase Dashboard -> project `sovafit-production` -> SQL Editor -> run:
 
    ```sql
    insert into public.admin_users (user_id, role)
@@ -104,7 +104,7 @@ once.
 
 ## 4. The owner sets up the authenticator app
 
-1. Open https://admin.sovafit.app and sign in with the CalTracker email and password.
+1. Open https://admin.sovafit.app and sign in with the Sovafit email and password.
 2. The site shows "Set up two-step sign-in" with a QR code. Scan it with an authenticator app (Google Authenticator,
    1Password, Authy…), or type in the key shown under it.
 3. Enter the 6-digit code and press **Verify**. You land on Overview. From then on, every sign-in asks for a code from
@@ -118,7 +118,7 @@ remove your factor in Supabase -> Authentication -> Users -> your user -> MFA fa
 An account can only be added once it has **exactly one verified authenticator**, so that nobody who only knows the
 password can set one up first and become the admin.
 
-1. They need a confirmed CalTracker account with exactly one authenticator set up. A coach can use the coach site's
+1. They need a confirmed Sovafit account with exactly one authenticator set up. A coach can use the coach site's
    Security page. Anyone else opens `/set-up-two-step` on the admin site, signs in and scans the code; this gives no
    access. Check with them that they did it themselves.
 2. Owner: Admins page -> enter their email, pick a role -> **Add admin** -> confirm. The roles:
@@ -137,7 +137,7 @@ you remove or demote the last owner.
 Both live on the **Coaches** page and are shown only to owners. Support and readonly don't see them, and the database
 and the `admin-coach` Edge Function refuse them anyway. Both go in the **Audit log** (`Added a coach`, `Deleted a coach`).
 
-**Add a coach:** enter first name, last name, email and workspace name, then press **Add coach**. CalTracker creates
+**Add a coach:** enter first name, last name, email and workspace name, then press **Add coach**. Sovafit creates
 their account and workspace, and Supabase sends them the "You have been invited" email with a link to set a password
 (the same email as `pnpm provision:coach`). Their workspace starts with the standard exercise library. An email that
 already belongs to a coach, staff member, admin or client is refused with a message saying so.
@@ -149,7 +149,7 @@ exactly (same capitals and spaces), then press **Delete coach**. This can't be u
   and their files.
 - It deletes the coach's account, and any staff account that isn't in another workspace. A coach who also coaches in
   another workspace keeps their account.
-- **Clients keep their accounts.** Each gets the email "Your coach has closed their CalTracker workspace". They show
+- **Clients keep their accounts.** Each gets the email "Your coach has closed their Sovafit workspace". They show
   under **No coach** on the Clients page, and another coach can invite them.
 - You can't delete a workspace you belong to, or one whose coach is an admin (remove them on the Admins page first).
 

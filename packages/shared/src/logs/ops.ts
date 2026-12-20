@@ -1,4 +1,5 @@
 import type { ExercisePick } from '../workouts/doc-ops';
+import { weightIsEach } from '../workouts/weight-basis';
 import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
@@ -319,7 +320,7 @@ export function swapLogExercise(
       trackingType: ex.trackingType,
       // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
       eachSide: false,
-      weightPerSide: false,
+      weightPerSide: weightIsEach(ex.equipment, ex.name),
       tempo: null,
       substituteId: null,
       substituteOptions: [],
@@ -451,6 +452,7 @@ export function addLogExercise(
         substituteId: null,
         substituteOptions: [],
         ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
+        ...(ex.equipment !== undefined ? { weightPerSide: weightIsEach(ex.equipment, ex.name) } : {}),
         sets: Array.from({ length: startingRows(ex.trackingType, DEFAULT_SETS, ex.defaultRows) }, () => ({
           id: makeId(),
           setType: 'normal' as const,
@@ -531,6 +533,7 @@ export function addLogExerciseToSuperset(
     substituteId: null,
     substituteOptions: [],
     ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
+    ...(ex.equipment !== undefined ? { weightPerSide: weightIsEach(ex.equipment, ex.name) } : {}),
     sets: sets.slice(0, MAX_SETS),
   };
   return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
@@ -761,10 +764,14 @@ export function finishLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   };
 }
 
-/** Throws an in-progress log away. Refused (same object back) once it is finished or discarded. */
+/**
+ * Throws an in-progress log away by hand. Refused (same object back) once it is finished or discarded.
+ * A hand discard is never auto-finished (like finishLog): a reopened log still carries the server's stored
+ * auto_finished = true, and keeping it would bring the "set aside" card back for the workout just thrown away.
+ */
 export function discardLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   if (log.status !== 'in_progress') return log;
-  return { ...log, status: 'discarded', lastActivityAt: nowIso, revision: log.revision + 1 };
+  return { ...log, status: 'discarded', lastActivityAt: nowIso, autoFinished: false, revision: log.revision + 1 };
 }
 
 /**

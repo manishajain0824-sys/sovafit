@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
+import { StepCard } from '@/components/site/r7/step-card';
 import { TabSet } from '@/components/site/r7/tab-set';
+import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
 
 // The home page, r7 (8 Dec 2026): the loop (assess, find, fix, protect, re-assess) first, then live sessions,
@@ -116,7 +118,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <div className={`${s.readCard} ${s.shot}`}>
               <Screen
                 name="cw-bodymap-phone"
-                size={{ w: 1086, h: 688 }}
+                size={{ w: 1086, h: 672 }}
                 eager
                 alt="The body map those ratings build: muscles marked possibly overactive and possibly underactive, front and back, left and right"
               />
@@ -157,7 +159,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               ),
             }))}
           >
-            <>
+            <StepCard n={1} name={STEPS[0].name} say={STEPS[0].say}>
               <div className={s.stepCopy}>
                 <StepHead n={1} name="Assess" />
                 <p className={s.say}>Nine movement tests, done in person.</p>
@@ -182,15 +184,15 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-score"
-                    size={{ w: 1086, h: 833 }}
-                    phone={{ w: 1086, h: 403 }}
+                    size={{ w: 1086, h: 817 }}
+                    phone={{ w: 1086, h: 387 }}
                     alt="Movement score 87 out of 100 for the overhead squat, and what to work on first: calves, shins, adductors, TFL and hamstrings, left and right"
                   />
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s movement score after the overhead squat.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={2} name={STEPS[1].name} say={STEPS[1].say}>
               <div className={s.stepCopy}>
                 <StepHead n={2} name="Find" />
                 <p className={s.say}>Tight and weak muscles, per side, on one body map.</p>
@@ -215,14 +217,14 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-findings-phone"
-                    size={{ w: 917, h: 924 }}
+                    size={{ w: 917, h: 952 }}
                     alt="Findings: calves, adductors, TFL and hamstrings each confirmed on the left and the right"
                   />
                 </div>
                 <figcaption className={s.cap}>Possible contributors the coach confirmed, not a diagnosis.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={3} name={STEPS[2].name} say={STEPS[2].say}>
               <div className={s.stepCopy}>
                 <StepHead n={3} name="Fix" />
                 <p className={s.say}>A suggested corrective workout from your library.</p>
@@ -251,8 +253,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Picking correctives for each confirmed muscle.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={4} name={STEPS[3].name} say={STEPS[3].say}>
               <div className={s.stepCopy}>
                 <StepHead n={4} name="Protect" />
                 <p className={s.say}>Pains and injuries follow the client everywhere.</p>
@@ -283,8 +285,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s flags: left knee, right shoulder.</figcaption>
               </figure>
-            </>
-            <>
+            </StepCard>
+            <StepCard n={5} name={STEPS[4].name} say={STEPS[4].say}>
               <div className={s.stepCopy}>
                 <StepHead n={5} name="Re-assess" />
                 <p className={s.say}>Run the tests again and compare.</p>
@@ -305,14 +307,14 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <Screen
                     className={s.shot}
                     name="cw-cycle"
-                    size={{ w: 1351, h: 456 }}
+                    size={{ w: 1351, h: 438 }}
                     phone={{ w: 838, h: 325 }}
                     alt="Dana's assessment cycle: Initial done on 30 November with score 87, Retest 1 due 28 December with a Start button, Retest 2 optional"
                   />
                 </div>
                 <figcaption className={s.cap}>Dana&apos;s cycle: Retest 1 is due on 28 Dec.</figcaption>
               </figure>
-            </>
+            </StepCard>
           </TabSet>
         </div>
       </section>
@@ -404,13 +406,13 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Screen
               className={`${s.shot} ${s.mStrength}`}
               name="cw-strength"
-              size={{ w: 1464, h: 528 }}
+              size={{ w: 1512, h: 528 }}
               alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
             />
             <Screen
               className={s.shot}
               name="cw-weight"
-              size={{ w: 735, h: 259 }}
+              size={{ w: 725, h: 247 }}
               alt="Weight card: 178.5 lb, down 1.5 lb over a year, logged by Dana"
             />
             <p className={s.cap}>From Dana&apos;s Metrics tab on the coach website.</p>
@@ -448,6 +450,27 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
 
+      {/* 4b. Food */}
+      <section className={s.sec} id="food" aria-labelledby="food-h">
+        <div className={s.wrap}>
+          <div className={s.head}>
+            <h2 className={s.h2} id="food-h">
+              {FOOD_TITLE}
+            </h2>
+            <p className={s.sub}>{FOOD_SUB}</p>
+          </div>
+          <ul className={s.metrics}>
+            {FOOD_ITEMS.map((it) => (
+              <li key={it.name}>
+                <b>{it.name}</b>
+                <span>{it.line}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={s.cap}>{FOOD_NOTE}</p>
+        </div>
+      </section>
+
       {/* 5. Check-ins and the client app */}
       <section className={s.sec} id="checkins">
         <div className={s.wrap}>
@@ -477,7 +500,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <Screen
                 className={s.shot}
                 name="cw-intake"
-                size={{ w: 1234, h: 845 }}
+                size={{ w: 1226, h: 822 }}
                 phone={{ w: 873, h: 621 }}
                 alt="The ready-made Initial client interview: 33 questions in four sections, Goals and Motivation, Exercise History, Barriers and Health and Lifestyle"
               />

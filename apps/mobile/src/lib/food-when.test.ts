@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
-import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import type { FoodOp, MealRecord } from './food-queue';
+import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, historyWithOps, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -99,6 +100,16 @@ describe('mealsToCopy', () => {
     expect(mealsToCopy(history, { day: TODAY, minutes: 1200 }).map((m) => m.id)).toEqual(['dinner']);
     expect(mealsToCopy(history, { day: TODAY, minutes: 480 })).toEqual([]);
   });
+  it('does not offer a copy again once it is on the day (also still queued), and offers only what is missing', () => {
+    const w = { day: TODAY, minutes: 795 };
+    const copied = [...history, hist('c1', local(2026, 11, 19, 13, 0), { name: 'lunch' }), hist('c2', local(2026, 11, 19, 13, 0), { name: 'lunch-late' })];
+    expect(mealsToCopy(copied, w)).toEqual([]);
+    const partial = [...history, hist('c1', local(2026, 11, 19, 13, 0), { name: 'lunch' })];
+    expect(mealsToCopy(partial, w).map((m) => m.id)).toEqual(['lunch-late']);
+    // a different meal type today does not count as the copy
+    const dinnerOnly = [...history, hist('d', local(2026, 11, 19, 19, 0), { name: 'lunch' })];
+    expect(mealsToCopy(dinnerOnly, w).map((m) => m.id)).toEqual(['lunch', 'lunch-late']);
+  });
   it('logs a copy at the picked time without a photo, and an unnamed one stays unnamed', () => {
     const item = copyItem(hist('x', local(2026, 11, 18, 12, 0), { name: null, coachMealId: 'c1', hasPhoto: true }));
     const at = whenInstant({ day: TODAY, minutes: 795 });
@@ -142,5 +153,42 @@ describe('addStartWhen (Add food opened from a meal card)', () => {
   it('ignores an unknown meal and a future day', () => {
     expect(addStartWhen({ meal: 'Brunch' }, TODAY, now)).toBeNull();
     expect(addStartWhen({ meal: 'Lunch', day: '2026-11-25' }, TODAY, now)).toEqual({ day: TODAY, minutes: 12 * 60 + 40 });
+  });
+});
+
+describe('midnight', () => {
+  it('today rolls to the new day once the clock passes midnight', () => {
+    expect(rolledToday('2026-11-19', local(2026, 11, 19, 23, 59))).toBe('2026-11-19');
+    expect(rolledToday('2026-11-19', local(2026, 11, 20, 0, 1))).toBe('2026-11-20');
+    expect(rolledToday('2026-11-19', local(2026, 11, 22, 9, 0))).toBe('2026-11-22');
+  });
+  it('the timer fires just after midnight', () => {
+    const ms = msUntilMidnight(local(2026, 11, 19, 23, 59));
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThanOrEqual(61_000);
+  });
+});
+
+describe('copy once through the queue', () => {
+  const w = { day: TODAY, minutes: 795 };
+  const yesterday = [hist('lunch', local(2026, 11, 18, 12, 0))];
+  const queued = (at: Date): FoodOp => {
+    const h = hist('copy1', at, { name: 'lunch' });
+    const meal: MealRecord = { id: h.id, workspaceId: 'ws', eatenAt: h.eatenAt, eatenOn: h.eatenOn, name: h.name, note: '', macros: h.macros, photo: null, coachMealId: null };
+    return { opId: 'o', createdAt: h.eatenAt, state: 'sending', kind: 'save', meal, localPhoto: null, dropPaths: [] };
+  };
+  it('a queued copy, and the same copy after it was sent (before the refetch), both hide the row', () => {
+    const op = queued(local(2026, 11, 19, 13, 0));
+    expect(mealsToCopy(historyWithOps(yesterday, [op]), w)).toEqual([]);
+    // sent: the queue is empty, but use-food has put the sent op into history until the refetch lands
+    const afterSent = historyWithOps(yesterday, [op]);
+    expect(mealsToCopy(historyWithOps(afterSent, []), w)).toEqual([]);
+    // without that step the row would come back
+    expect(mealsToCopy(yesterday, w).map((m) => m.id)).toEqual(['lunch']);
+  });
+  it('a sent delete of the copy brings the row back', () => {
+    const op = queued(local(2026, 11, 19, 13, 0));
+    const del: FoodOp = { opId: 'd', createdAt: op.createdAt, state: 'sending', kind: 'delete', mealId: 'copy1', dropPaths: [] };
+    expect(mealsToCopy(historyWithOps(historyWithOps(yesterday, [op]), [del]), w).map((m) => m.id)).toEqual(['lunch']);
   });
 });

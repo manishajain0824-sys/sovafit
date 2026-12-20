@@ -45,6 +45,13 @@ describe('frequentMeals', () => {
     expect(frequentMeals(history, TODAY).map((m) => m.name)).toEqual(['Greek yogurt bowl', 'Chicken & rice', 'Protein shake']);
   });
 
+  it('keeps the id of the latest meal of each kind, so its foods can be listed (Saved › Logged meals)', () => {
+    const older = meal('Greek yogurt bowl', mac(320, 28), '2026-11-01');
+    const newer = meal('Greek yogurt bowl', mac(320, 28), '2026-11-05');
+    expect(frequentMeals([newer, older], TODAY)[0]!.lastMealId).toBe(newer.id);
+    expect(frequentMeals([older, newer], TODAY)[0]!.lastMealId).toBe(newer.id);
+  });
+
   it('keeps meals with the same name but different numbers apart', () => {
     const out = frequentMeals([meal('Breakfast', mac(400), '2026-11-08'), meal('Breakfast', mac(450), '2026-11-07')], TODAY);
     expect(out.map((m) => [m.name, m.count, m.macros.calories])).toEqual([
@@ -200,5 +207,22 @@ describe('recentAndFrequentMeals', () => {
     const withPhoto: CoachMeal = { ...coach('c1', 'Bowl', mac(500)), photo: { path: 'c.webp', thumbPath: 'c-thumb.webp', width: 1, height: 1 } };
     const out = recentAndFrequentMeals(history, [withPhoto], TODAY);
     expect(out.map((m) => m.thumbPath)).toEqual(['new-thumb.webp', 'c-thumb.webp']);
+  });
+});
+
+describe('unnamed meals in Saved (audit B5)', () => {
+  const title = /^(Breakfast|Lunch|Dinner|Snack)$/;
+  it('lists a Manual meal with no name under its type, so it can be logged again', () => {
+    const items = mealSearchItems([meal(null, mac(500, 30), '2026-11-07')], [], TODAY);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.name).toMatch(title);
+  });
+  it('marks the title as unnamed so it is never saved as a real name', () => {
+    expect(mealSearchItems([meal(null, mac(500, 30), '2026-11-07')], [], TODAY)[0]?.unnamed).toBe(true);
+    expect(mealSearchItems([meal('Shake', mac(180, 30), '2026-11-07')], [], TODAY)[0]?.unnamed).toBe(false);
+  });
+  it('still leaves unnamed meals out of the three most logged', () => {
+    const history = [...Array.from({ length: 5 }, () => meal(null, mac(500), '2026-11-07')), meal('Shake', mac(180, 30), '2026-11-06')];
+    expect(frequentMeals(history, TODAY).map((m) => m.name)).toEqual(['Shake']);
   });
 });
