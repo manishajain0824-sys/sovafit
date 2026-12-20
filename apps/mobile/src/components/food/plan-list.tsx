@@ -2,11 +2,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { mealFactsLine, planListTitle, planRowStatus, planTotalsLine, type IsoDate, type PlanRowKind } from '@caltracker/shared';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
+import { Skeleton } from '@/components/ui/skeleton';
 import { recipeMediaOf, type BookRecipe, type DayView, type MobilePlanItem, type RecipeMedia, type SlotView } from '@/lib/meal-plan-logic';
 import { contentMaxWidth, palette, pressedOpacity, radius, sheetFill, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
-import { CheckIcon, MealTile, PlanHero, PlanSlotCard } from './plan-parts';
+import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './plan-parts';
 import { ThinChevron } from './tab-icons';
 
 /** What a row of the plan list shows for one meal of the day. */
@@ -119,13 +120,37 @@ function Chip({ kind, label, testID }: { kind: PlanRowKind; label: string; testI
   );
 }
 
+/** Loading: the list's shape in grey (a title, then three rows with a tile, two lines and a chip). */
+export function PlanListSkeleton() {
+  return (
+    <View style={styles.card} accessible accessibilityLabel="Loading" testID="plan-list-loading">
+      <View style={styles.skelHead}>
+        <Skeleton width="40%" height={16} />
+        <Skeleton width="62%" height={12} />
+      </View>
+      {[0, 1, 2].map((n) => (
+        <View key={n} style={styles.skelRow}>
+          <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+          <Skeleton width={44} height={44} radius={12} />
+          <View style={styles.skelLines}>
+            <Skeleton width="30%" height={10} />
+            <Skeleton width="70%" height={14} />
+          </View>
+          <Skeleton width={72} height={24} radius={12} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /**
  * Tap any planned row: the same actions as the Next up card, in a short sheet (mockup board "m-sheet"). A meal with two
- * items, a choice or a recipe-book slot keeps its full card (a Log per item, Pick meals).
+ * items or a choice shows a Log per item (PlanChoiceCard); a recipe-book slot keeps its card (Pick meals).
  */
 export function PlanSlotSheet({
   slot,
   heading,
+  logLabel,
   media,
   busy,
   book,
@@ -139,6 +164,7 @@ export function PlanSlotSheet({
 }: {
   slot: SlotView | null;
   heading: string;
+  logLabel: string;
   media: Record<string, RecipeMedia> | undefined;
   busy: string | null;
   book: readonly BookRecipe[];
@@ -151,6 +177,7 @@ export function PlanSlotSheet({
   onViewRecipe: (recipeId: string) => void;
 }) {
   const simple = slot && !slot.pick && !slot.several && slot.shown.length === 1;
+  const several = slot && !slot.pick && slot.shown.length > 1;
   return (
     <BottomSheet visible={slot !== null} onClose={onClose} dragToDismiss sheetTestID="plan-row-sheet" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
       <View style={styles.sheetColumn}>
@@ -161,12 +188,15 @@ export function PlanSlotSheet({
             media={media}
             busy={busy}
             heading={heading}
+            logLabel={logLabel}
             onLog={(item) => onLog(slot, item)}
             onSwap={() => onSwap(slot)}
             onUndo={() => onUndo(slot)}
             onElse={() => onElse(slot)}
             onViewRecipe={onViewRecipe}
           />
+        ) : slot && several ? (
+          <PlanChoiceCard slot={slot} media={media} busy={busy} onLog={(item) => onLog(slot, item)} onSwap={() => onSwap(slot)} onUndo={() => onUndo(slot)} onElse={() => onElse(slot)} />
         ) : slot ? (
           <PlanSlotCard
             slot={slot}
@@ -185,6 +215,9 @@ export function PlanSlotSheet({
 }
 
 const styles = StyleSheet.create({
+  skelHead: { gap: 8, paddingVertical: 12, paddingHorizontal: 12 },
+  skelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingHorizontal: 12 },
+  skelLines: { flex: 1, gap: 6 },
   card: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

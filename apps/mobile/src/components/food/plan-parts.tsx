@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { MEAL_PLAN_TEXT, mealFactsLine, type FitChip as FitChipData } from '@caltracker/shared';
+import { MEAL_PLAN_TEXT, mealFactsLine, slotGroupHead, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
 import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
@@ -142,7 +142,7 @@ export function PillButton({ label, primary, big, disabled, onPress, testID, ico
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
       testID={testID}
-      style={({ pressed }) => [styles.pill, big && styles.pillBig, primary && styles.pillPrimary, disabled && styles.pillOff, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.pill, big && styles.pillBig, primary && styles.pillPrimary, disabled && (primary ? styles.pillOffFilled : styles.pillOff), pressed && { opacity: pressedOpacity }]}
     >
       {icon}
       <Text style={[font(800, 14), primary && !disabled && styles.onPrimary, disabled && foodText.muted]}>{label}</Text>
@@ -260,6 +260,7 @@ export function PlanHero({
   media,
   busy,
   heading,
+  logLabel = MEAL_PLAN_TEXT.logThis,
   inline = false,
   onLog,
   onSwap,
@@ -272,6 +273,8 @@ export function PlanHero({
   busy: string | null;
   /** "Next up", or the day's name. */
   heading: string;
+  /** "Log this", or "Log on Wednesday" on a day that has not come (heroLogLabel). */
+  logLabel?: string;
   inline?: boolean;
   onLog: (item: MobilePlanItem) => void;
   onSwap: () => void;
@@ -286,6 +289,8 @@ export function PlanHero({
   const key = slot.slot.toLowerCase();
   const { photoUrl, minutes, recipeId } = recipeMediaOf(media, item);
   const off = !!slot.logReason || busy !== null;
+  // A day that has not come: the button names the day, so no reason line and no "more" (mockup v18 s1-state6).
+  const ahead = logLabel !== MEAL_PLAN_TEXT.logThis;
   const facts = mealFactsLine(item.kcal, item.protein, minutes);
   const menuItems = [...(recipeId ? [{ label: 'View recipe', testID: `plan-more-recipe-${key}`, icon: 'link' as const, onPress: () => onViewRecipe(recipeId) }] : []), { label: MEAL_PLAN_TEXT.logSomethingElse, testID: `plan-more-else-${key}`, icon: 'plus' as const, onPress: onElse }];
   return (
@@ -305,20 +310,20 @@ export function PlanHero({
       </View>
       <View style={styles.actions}>
         <View style={styles.logFirst}>
-          <PillButton primary big label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
+          <PillButton primary big label={logLabel} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
         </View>
         {slot.swapped ? (
           <PillButton big label="Undo swap" testID={`plan-undo-${key}`} disabled={busy !== null} onPress={onUndo} />
         ) : (
           <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
         )}
-        {inline ? null : (
+        {inline || ahead ? null : (
           <Pressable onPress={() => setMoreOpen(true)} accessibilityRole="button" accessibilityLabel="More: view recipe, log other" testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
             <MoreIcon />
           </Pressable>
         )}
       </View>
-      {inline ? (
+      {inline && !ahead ? (
         <View style={styles.links}>
           <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
           {menuItems.map((m) => (
@@ -330,11 +335,125 @@ export function PlanHero({
       ) : (
         <MenuSheet title={moreOpen ? '' : null} items={menuItems} onClose={() => setMoreOpen(false)} />
       )}
-      {slot.logReason ? (
+      {slot.logReason && !ahead ? (
         <Text style={[font(500, 13), foodText.muted]} testID={`plan-reason-${key}`}>
           {slot.logReason}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A planned meal with several items, in the row sheet (mockup v18 s1-state2/3). Alternatives ("Choose one"): a box per
+ * meal, each with its own small Log and an OR line between them, so it reads as a choice and neither is the main button.
+ * The items of one meal ("2 items", the total in the heading): one tinted box with a thin line between the items and a
+ * Log each. Swap meal and Log other act on the whole meal, so they sit below the boxes.
+ */
+export function PlanChoiceCard({
+  slot,
+  media,
+  busy,
+  onLog,
+  onSwap,
+  onUndo,
+  onElse,
+}: {
+  slot: SlotView;
+  media: Record<string, RecipeMedia> | undefined;
+  busy: string | null;
+  onLog: (item: MobilePlanItem) => void;
+  onSwap: () => void;
+  onUndo: () => void;
+  onElse: () => void;
+}) {
+  const key = slot.slot.toLowerCase();
+  const off = !!slot.logReason || busy !== null;
+  const head = slotGroupHead(slot.shown);
+  const row = (i: MobilePlanItem) => (
+    <View style={styles.choiceRow}>
+      <MealTile url={recipeMediaOf(media, i).photoUrl} size={44} radius={12} />
+      <View style={styles.flex}>
+        <Text style={font(800, 15)} testID={`plan-item-${i.id}`}>
+          {i.name}
+        </Text>
+        <Text style={[font(500, 13), foodText.muted]}>{head.choice ? mealFactsLine(i.kcal, i.protein) : itemLine(i)}</Text>
+      </View>
+      <Pressable onPress={() => onLog(i)} disabled={off} accessibilityRole="button" accessibilityLabel={`Log ${i.name}`} accessibilityState={{ disabled: off }} testID={`plan-log-${i.id}`} style={({ pressed }) => [styles.logSmall, off && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}>
+        <Text style={font(800, 14)}>Log</Text>
+      </Pressable>
+    </View>
+  );
+  // An OR line between two alternatives of the same choice; a thin line between items eaten together.
+  const orBefore = (n: number) => n > 0 && slot.shown[n]?.altGroup != null && slot.shown[n]?.altGroup === slot.shown[n - 1]?.altGroup;
+  return (
+    <View style={styles.choiceCard} testID={`plan-slot-${key}`}>
+      <View style={styles.choiceHead}>
+        <Text style={font(800, 16)} accessibilityRole="header">
+          {slot.slot}
+        </Text>
+        <Text style={[font(500, 13), foodText.muted, styles.flex]} testID={`plan-group-note-${key}`}>
+          {slot.swapped ? 'Swapped' : head.note}
+        </Text>
+        {head.total ? (
+          <Text style={[font(500, 13), foodText.muted]}>
+            <Text style={[font(800, 13), styles.ink]}>{head.total.kcal}</Text>
+            {head.total.rest ? ` · ${head.total.rest}` : ''}
+          </Text>
+        ) : null}
+      </View>
+      {head.choice ? (
+        slot.shown.map((i, n) => (
+          <Fragment key={i.id}>
+            {n > 0 ? <OrLine /> : null}
+            <View style={styles.choiceBox}>{row(i)}</View>
+          </Fragment>
+        ))
+      ) : (
+        <View style={styles.andBox}>
+          {slot.shown.map((i, n) => (
+            <View key={i.id}>
+              {orBefore(n) ? <OrLine /> : n > 0 ? <Divider edge="top" thickness={StyleSheet.hairlineWidth} /> : null}
+              {row(i)}
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={styles.choiceFoot}>
+        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+        <Pressable onPress={onSwap} disabled={busy !== null} accessibilityRole="button" testID={`plan-swap-${key}`} hitSlop={6} style={({ pressed }) => [styles.footBtn, pressed && { opacity: pressedOpacity }]}>
+          <SwapIcon />
+          <Text style={font(800, 14)}>Swap meal</Text>
+        </Pressable>
+        {slot.choice ? (
+          <Pressable onPress={onUndo} disabled={busy !== null} accessibilityRole="button" accessibilityLabel={`Undo swap for ${slot.slot}`} testID={`plan-undo-${key}`} hitSlop={6} style={({ pressed }) => [styles.footBtn, pressed && { opacity: pressedOpacity }]}>
+            <Text style={font(800, 14)}>Undo</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={onElse} accessibilityRole="button" testID={`plan-else-${key}`} hitSlop={6} style={({ pressed }) => [styles.footBtn, styles.footEnd, pressed && { opacity: pressedOpacity }]}>
+          <Text style={font(800, 14)}>Log other</Text>
+        </Pressable>
+      </View>
+      {slot.logReason ? (
+        <Text style={[font(500, 12), foodText.muted]} testID={`plan-reason-${key}`}>
+          {slot.logReason}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** "——— OR ———" between two alternatives. */
+function OrLine() {
+  return (
+    <View style={styles.orLine} accessibilityRole="text" accessibilityLabel="or">
+      <View style={styles.orRule}>
+        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+      </View>
+      <Text style={[font(800, 11), foodText.muted, styles.orWord]}>OR</Text>
+      <View style={styles.orRule}>
+        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+      </View>
     </View>
   );
 }
@@ -378,8 +497,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   or: { paddingVertical: 2 },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  // Outlined in brand copper, as the screen's one hero card (mockup .card.hero).
-  hero: { padding: 12, gap: 10, borderWidth: 1.5, borderColor: palette.brand },
+  // Outlined in the theme accent (the main button's colour: slate in Light, copper in Dark), as the screen's one hero card.
+  hero: { padding: 12, gap: 10, borderWidth: 1.5, borderColor: palette.primary },
   heroInline: { gap: 12 },
   serifName: { fontFamily: fontFamilyFor('serif', 700), fontSize: 19, lineHeight: 23, color: palette.text },
   tile: { backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
@@ -392,6 +511,20 @@ const styles = StyleSheet.create({
   pill: { minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pillPrimary: { backgroundColor: palette.primary, borderColor: palette.primary },
   pillOff: { backgroundColor: 'transparent', borderColor: palette.line },
+  pillOffFilled: { backgroundColor: palette.fill, borderColor: palette.fill },
+  ink: { color: palette.text },
+  choiceCard: { gap: 10 },
+  choiceHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 12, paddingVertical: 10 },
+  choiceBox: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: palette.fill },
+  andBox: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: palette.fill },
+  logSmall: { minWidth: 56, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
+  orLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 2 },
+  orRule: { flex: 1, height: 1 },
+  orWord: { letterSpacing: 1 },
+  choiceFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
+  footBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 4 },
+  footEnd: { marginLeft: 'auto' },
   onPrimary: { color: palette.onPrimary },
   quiet: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
   mcs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

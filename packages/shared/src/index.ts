@@ -986,7 +986,7 @@ export {
   weekDays,
 } from './food/food';
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
-export { dayInitial, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, stripTitle, weeksBackOf } from './food/food-tab';
+export { dayInitial, heroLogLabel, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';

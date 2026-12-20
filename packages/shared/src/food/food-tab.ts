@@ -71,12 +71,12 @@ export function heroLogLabel(day: IsoDate, today: IsoDate): string {
  * The heading of a meal with several items (mockup v18 s1-state2/3): alternatives read "Choose one" with no total; the
  * items of one meal read "2 items" with the total ("615 kcal" in bold, "43 g protein" only when every item has protein).
  */
-export function slotGroupHead(items: readonly { kcal: number; protein: number | null; altGroup: number | null }[]): {
+export function slotGroupHead(items: readonly { kcal: number; protein: number | null; altGroup?: number | null }[]): {
   choice: boolean;
   note: string;
   total: { kcal: string; rest: string | null } | null;
 } {
-  if (items.length > 1 && items.every((i) => i.altGroup !== null)) return { choice: true, note: 'Choose one', total: null };
+  if (items.length > 1 && items.every((i) => i.altGroup != null)) return { choice: true, note: 'Choose one', total: null };
   const kcal = items.reduce((n, i) => n + i.kcal, 0);
   const known = items.every((i) => i.protein !== null);
   const protein = items.reduce((n, i) => n + (i.protein ?? 0), 0);

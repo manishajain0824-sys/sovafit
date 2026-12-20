@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, kcalCard, localToday, mealGroups, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
+import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
@@ -10,7 +10,7 @@ import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { FreeDayActions, PlanHero } from '@/components/food/plan-parts';
-import { PlanList, PlanSlotSheet } from '@/components/food/plan-list';
+import { PlanList, PlanListSkeleton, PlanSlotSheet } from '@/components/food/plan-list';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
@@ -115,6 +115,9 @@ export default function FoodScreen() {
     router.push(to);
   };
   const dayName = day === today ? 'Next up' : formatPlainLongWeekday(day);
+  const logLabel = heroLogLabel(day, today);
+  // Loading (mockup rule): grey rows in the list's shape, never "Loading…" or the meals card flashing before the plan.
+  const loading = !showWeek && ((plan.status === 'loading' && !plan.data) || (status === 'loading' && meals.length === 0 && !showList));
   const earlier = weeksBack < MAX_WEEKS_BACK - 1 ? () => setDay(addDays(day, -7)) : null;
   const later = weeksBack > 0 ? () => setDay((d) => { const n = addDays(d, 7); return n > today ? today : n; }) : null;
 
@@ -202,6 +205,7 @@ export default function FoodScreen() {
           media={plan.data?.media}
           busy={plan.busy}
           heading={dayName}
+          logLabel={logLabel}
           onLog={(item) => void plan.log(hero.slot, item.id)}
           onSwap={() => go({ pathname: '/meal-plan/swap', params: { day, slot: hero.slot } })}
           onUndo={() => void plan.undo(hero.slot)}
@@ -220,6 +224,7 @@ export default function FoodScreen() {
           onOpenMeal={(id, on) => router.push({ pathname: '/food/meal', params: { id, day: on } })}
         />
       ) : null}
+      {loading ? <PlanListSkeleton /> : null}
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
 
@@ -236,7 +241,7 @@ export default function FoodScreen() {
       ))}
 
       {/* With Today's plan showing, the list already says nothing is eaten; the line stays for loading and errors. */}
-      {meals.length === 0 && (!showList || status === 'failed') ? (
+      {meals.length === 0 && !loading && (!showList || status === 'failed') ? (
         <Text style={[text('body'), styles.titlePad]} testID="food-empty">
           {foodEmptyText(status, day === today)}
         </Text>
@@ -244,7 +249,7 @@ export default function FoodScreen() {
       {meals.length === 0 && status === 'failed' ? (
         <TextButton title="Try again" testID="food-load-retry" onPress={() => void food.loadDay(day)} />
       ) : null}
-      {otherGroups.length > 0 ? (
+      {otherGroups.length > 0 && !loading ? (
         <MealsCard
           groups={otherGroups}
           planChips={{}}
@@ -257,6 +262,7 @@ export default function FoodScreen() {
       <PlanSlotSheet
         slot={sheet}
         heading={formatPlainDay(day)}
+        logLabel={logLabel}
         media={plan.data?.media}
         busy={plan.busy}
         book={plan.book}
