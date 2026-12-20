@@ -2,12 +2,14 @@
 -- (processed_at null) once they are due, leases them for 15 minutes so two runs never take the same one, and stops
 -- after 10 attempts. The dispatcher posts to the billing-retry function and does nothing while billing is off.
 begin;
-select plan(14);
+select plan(17);
 
 select ok(not has_function_privilege('anon', 'public.claim_billing_events_for_retry(integer)', 'execute')
   and not has_function_privilege('authenticated', 'public.claim_billing_events_for_retry(integer)', 'execute')
   and has_function_privilege('service_role', 'public.claim_billing_events_for_retry(integer)', 'execute'), 'only the service role may claim events');
 select ok(not has_function_privilege('service_role', 'public.billing_retry_dispatch()', 'execute'), 'the dispatcher runs from pg_cron only');
+select ok(not has_function_privilege('anon', 'public.billing_retry_dispatch()', 'execute')
+  and not has_function_privilege('authenticated', 'public.billing_retry_dispatch()', 'execute'), 'anon and authenticated cannot run the dispatcher');
 
 insert into public.billing_events (razorpay_event_id, event_type, payload, received_at, next_retry_at, attempts, processed_at) values
   ('r_due',     't', '{"a":1}', now() - interval '1 hour',    now() - interval '1 minute', 1, null),
@@ -26,6 +28,8 @@ select is((select array_agg(razorpay_event_id order by razorpay_event_id) from p
   array['r_due', 'r_stuck'], 'due ones and ones stuck 10+ minutes with no retry are claimed; future, fresh, done and given-up ones are not');
 select is((select next_retry_at > now() + interval '14 minutes' from public.billing_events where razorpay_event_id = 'r_due'), true, 'a claimed event is leased for about 15 minutes');
 select is((select count(*) from public.claim_billing_events_for_retry(20)), 0::bigint, 'a second run takes nothing: the first one holds the lease');
+select is((select attempts from public.billing_events where razorpay_event_id = 'r_due'), 2, 'claiming counts the attempt');
+select is((select attempts from public.billing_events where razorpay_event_id = 'r_fresh'), 0, 'an event not claimed keeps its count');
 select is((select payload ->> 'a' from public.billing_events where razorpay_event_id = 'r_due'), '1', 'the stored event body is untouched');
 
 select is((select count(*) from public.claim_billing_events_for_retry(0)), 0::bigint, 'a limit of 0 still works (clamped to 1) and finds nothing new');

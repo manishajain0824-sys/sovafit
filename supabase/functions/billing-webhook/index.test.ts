@@ -359,3 +359,17 @@ Deno.test('supabaseStore: subscription lookup uses plain equality filters per co
   assertEquals(await supabaseStore(admin).workspaceForSubscription('sub_1'), 'ws-9');
   assertEquals(seen, ['razorpay_subscription_id=sub_1', 'replacement_subscription_id=sub_1']);
 });
+
+Deno.test('supabaseStore.markFailed: a failed read of the attempt count throws instead of resetting it to 1', async () => {
+  let updated = false;
+  const admin = {
+    from: () => ({
+      select: () => ({ eq: () => ({ limit: () => Promise.resolve({ data: null, error: { message: 'read failed' } }) }) }),
+      update: () => { updated = true; return { eq: () => Promise.resolve({ error: null }) }; },
+    }),
+  } as unknown as SupabaseClient;
+  let message = '';
+  try { await supabaseStore(admin).markFailed('e1', 'x', new Date()); } catch (e) { message = (e as Error).message; }
+  assertEquals(message, 'read failed');
+  assertEquals(updated, false);
+});

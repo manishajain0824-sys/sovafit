@@ -63,12 +63,12 @@ Deno.test('processes each claimed event from its stored body', async () => {
   assertEquals(calls.failed.length, 0);
 });
 
-Deno.test('a failure counts and backs off, and the others still run', async () => {
+Deno.test('a failure backs off from the attempt number, and the others still run', async () => {
   const { post, calls } = setup([row('e1', 2), row('e2')], { failIds: ['e1'] });
   const res = await post('s3cret');
   assertEquals(await res.json(), { claimed: 2, failed: 1 });
   assertEquals(calls.process.length, 2);
-  assertEquals(calls.failed, [['e1', 'razorpay down', '2026-12-20T10:20:00.000Z']]);
+  assertEquals(calls.failed, [['e1', 'razorpay down', '2026-12-20T10:10:00.000Z']]);
 });
 
 Deno.test('nothing due (or billing off): 200 and no work', async () => {

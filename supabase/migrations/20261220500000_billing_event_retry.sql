@@ -6,8 +6,9 @@
 
 -- Due events: unfinished, fewer than 10 attempts, and either their retry time has come or (never scheduled: the
 -- function died before recording a failure) they are 10+ minutes old. Each claimed event is leased for 15 minutes
--- by moving next_retry_at, so two overlapping runs never take the same one; the function sets the real next time
--- on failure (billing-webhook's markFailed) and billing_apply sets processed_at on success.
+-- by moving next_retry_at, so two overlapping runs never take the same one, and the attempt is counted right here, so a
+-- crash mid-batch cannot repeat an event forever (10 claims at most). The function sets the real next time on failure
+-- and billing_apply sets processed_at on success.
 create function public.claim_billing_events_for_retry(p_limit integer default 20)
 returns table (razorpay_event_id text, event_type text, payload jsonb, received_at timestamptz, attempts integer)
 language plpgsql security definer set search_path = '' as $$
@@ -26,7 +27,7 @@ begin
     limit greatest(1, least(coalesce(p_limit, 20), 50))
     for update skip locked
   )
-  update public.billing_events e set next_retry_at = now() + interval '15 minutes'
+  update public.billing_events e set next_retry_at = now() + interval '15 minutes', attempts = e.attempts + 1
   from due where e.id = due.id
   returning e.razorpay_event_id, e.event_type, e.payload, e.received_at, e.attempts;
 end;

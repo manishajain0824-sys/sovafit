@@ -8,7 +8,7 @@ import { createRazorpayApi, keyModeProblem } from '../_shared/razorpay.ts';
 // (public.billing_retry_dispatch, migration 20261220500000) with the x-billing-secret header (BILLING_RETRY_SECRET).
 // The database hands out the due events (public.claim_billing_events_for_retry: unfinished, under 10 attempts, leased
 // for 15 minutes) and returns nothing while app_config.billing_enabled is false. Each is processed again by the same
-// code the webhook uses (billing_apply does nothing twice per event id); a failure counts an attempt and backs off.
+// code the webhook uses (billing_apply does nothing twice per event id); the claim counts the attempt and a failure backs off.
 //
 // POST {} -> 200 { claimed, failed }   401 bad secret   405 not POST   500 database error
 
@@ -26,7 +26,7 @@ export interface RetryDeps {
   cronSecret: string;
   /** Processes one stored event body the way the webhook does; throws on failure. */
   process: (eventId: string, type: string, payload: Record<string, unknown>, createdAt: string | null) => Promise<void>;
-  /** Records a failed attempt and when to try next. */
+  /** Records the failure and when to try next. The attempt itself was already counted when the event was claimed. */
   markFailed: (eventId: string, error: string, retryAt: Date) => Promise<void>;
   now?: () => Date;
 }
@@ -75,7 +75,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
         const message = err instanceof Error ? err.message : String(err);
         console.error('billing-retry: processing failed', message);
         try {
-          await markFailed(e.razorpay_event_id, message.slice(0, 200), new Date(now().getTime() + backoffMs(e.attempts)));
+          await markFailed(e.razorpay_event_id, message.slice(0, 200), new Date(now().getTime() + backoffMs(e.attempts - 1)));
         } catch (inner) {
           console.error('billing-retry: could not record failure', inner instanceof Error ? inner.message : String(inner));
         }
@@ -105,7 +105,14 @@ if (import.meta.main) {
         supabaseAdmin: admin,
         cronSecret: env.get('BILLING_RETRY_SECRET') ?? '',
         process: webhook.process,
-        markFailed: store.markFailed,
+        markFailed: async (eventId, message, retryAt) => {
+          const { error } = await admin
+            .from('billing_events')
+            .update({ error: message, next_retry_at: retryAt.toISOString() })
+            .eq('razorpay_event_id', eventId)
+            .is('processed_at', null);
+          if (error) throw new Error(error.message);
+        },
       }),
     ),
   );
