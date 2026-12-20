@@ -65,7 +65,7 @@ export function FreeDayActions({ onFromPlan, onFromRecipes, onType }: { onFromPl
     <View style={styles.actions} testID="plan-free-actions">
       <PillButton label="From my plan" testID="plan-free-from-plan" onPress={onFromPlan} />
       <PillButton label="From recipes" testID="plan-free-from-recipes" onPress={onFromRecipes} />
-      <PillButton label="Type macros" testID="plan-free-type" onPress={onType} />
+      <PillButton label="Quick add" testID="plan-free-type" onPress={onType} />
     </View>
   );
 }

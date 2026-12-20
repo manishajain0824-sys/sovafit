@@ -13,7 +13,7 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
   const buttons: { kind: AddMealKind; label: string; word: string; icon: React.ReactNode; dot?: boolean }[] = [
     { kind: 'search', label: 'Search foods', word: 'Search', icon: <SearchIcon size={22} /> },
     { kind: 'scan', label: 'Scan a barcode', word: 'Scan', icon: <BarcodeIcon size={22} /> },
-    { kind: 'manual', label: 'Type calories and macros', word: 'Type', icon: <PencilIcon size={22} /> },
+    { kind: 'manual', label: 'Quick add: type calories and macros', word: 'Quick add', icon: <PencilIcon size={22} /> },
     { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newRecipesLabel(fresh)}` : 'Recipes', word: 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
   ];
   return (
