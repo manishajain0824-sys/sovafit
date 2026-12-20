@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_FOOD_NOTES } from '@caltracker/shared';
+import { foodNotesButton, foodNotesCopy, startingFoodNotes } from './food-notes-screen';
+
+describe('foodNotesCopy', () => {
+  it("names the coach by first name (mockup v17 screen 4)", () => {
+    const c = foodNotesCopy('Maya');
+    expect(c.intro).toBe('Tell Coach Maya once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.footnote).toBe('Only you and Coach Maya see this. If you have an allergy, always check the ingredients yourself.');
+    expect(c.send).toBe('Send to Coach Maya');
+    expect(c.sent).toBe('Sent to Coach Maya');
+  });
+
+  it('says "your coach" with no coach name', () => {
+    const c = foodNotesCopy(null);
+    expect(c.intro).toBe('Tell your coach once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.footnote).toBe('Only you and your coach see this. If you have an allergy, always check the ingredients yourself.');
+    expect(c.send).toBe('Send to your coach');
+  });
+});
+
+describe('startingFoodNotes', () => {
+  it('first visit: nothing picked, the time on 30 min', () => {
+    expect(startingFoodNotes(null)).toEqual({ ...EMPTY_FOOD_NOTES, weeknightMinutes: 30 });
+  });
+
+  it('return visit: the saved answers, a missing time shown as 30 min', () => {
+    const saved = { ...EMPTY_FOOD_NOTES, cannotEat: ['shellfish' as const], weeknightMinutes: 45 as const };
+    expect(startingFoodNotes(saved)).toEqual(saved);
+    expect(startingFoodNotes({ ...saved, weeknightMinutes: null }).weeknightMinutes).toBe(30);
+  });
+});
+
+describe('foodNotesButton', () => {
+  const copy = foodNotesCopy('Maya');
+
+  it('first visit: "Send to Coach Maya", on even with nothing picked', () => {
+    expect(foodNotesButton({ firstTime: true, dirty: false, busy: false, copy })).toEqual({ label: 'Send to Coach Maya', enabled: true, reason: null });
+    expect(foodNotesButton({ firstTime: true, dirty: true, busy: true, copy })).toEqual({ label: 'Sending…', enabled: false, reason: null });
+  });
+
+  it('return visit: "Save changes", off with a reason until something changes', () => {
+    expect(foodNotesButton({ firstTime: false, dirty: false, busy: false, copy })).toEqual({ label: 'Save changes', enabled: false, reason: 'Change an answer to save.' });
+    expect(foodNotesButton({ firstTime: false, dirty: true, busy: false, copy })).toEqual({ label: 'Save changes', enabled: true, reason: null });
+    expect(foodNotesButton({ firstTime: false, dirty: true, busy: true, copy })).toEqual({ label: 'Saving…', enabled: false, reason: null });
+  });
+});
