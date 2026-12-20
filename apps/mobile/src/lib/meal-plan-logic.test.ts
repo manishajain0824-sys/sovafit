@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_RECIPE_FILTERS, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
+import { NO_RECIPE_FILTERS, swapCompareChip, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
   bookFromRow,
   filterBook,
@@ -20,6 +20,8 @@ import {
   slotChipLabel,
   stepServings,
   swapOptions,
+  recipeMediaFromRows,
+  recipeMediaOf,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -136,6 +138,33 @@ describe('dayView', () => {
   });
 });
 
+describe('recipe media', () => {
+  it('keeps the recipe version id of recipe items only', () => {
+    expect(itemFromRow({ ...row('r1', 1, 'Lunch', 'Bowl', 500, { kind: 'recipe' }), recipe_version_id: 'rv1' })!.recipeVersionId).toBe('rv1');
+    expect(itemFromRow(row('f1', 1, 'Lunch', 'Banana', 100, { kind: 'food' }))!.recipeVersionId).toBeNull();
+  });
+  it('reads the photo path and total minutes per version, and skips broken rows', () => {
+    const m = recipeMediaFromRows([
+      { id: 'rv1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
+      { id: 'rv2', recipes: { photo_thumb_path: null, prep_minutes: null, cook_minutes: null } },
+      { id: 'rv3', recipes: [{ photo_thumb_path: 'w/r-3-thumb.webp', prep_minutes: null, cook_minutes: 20 }] },
+      { id: 'rv4', recipes: null },
+      { nope: true },
+    ]);
+    expect(m).toEqual({
+      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15 },
+      rv2: { thumbPath: null, minutes: null },
+      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20 },
+    });
+  });
+  it('finds the picture and minutes of an item, and nothing for items without a recipe', () => {
+    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15 } };
+    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15 });
+    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null });
+    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null });
+  });
+});
+
 describe('swapOptions', () => {
   it('lists the same slot first, then other slots, without repeats or the planned meal', () => {
     const d = data();
@@ -146,6 +175,18 @@ describe('swapOptions', () => {
     expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
     expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
     expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
+  });
+  it('says how each option compares with the planned meal', () => {
+    const d = data();
+    const day = dayView(d, WED, WED, [], undefined).plan;
+    const o = swapOptions(d, day, 'Lunch');
+    const planned = o.planned.reduce((n, i) => n + i.kcal, 0);
+    for (const i of [...o.sameSlot, ...o.other]) expect(i.compare).toBe(swapCompareChip(planned, i.kcal));
+    expect(o.sameSlot[0].compare).toBe('About the same kcal');
+    const alt = data();
+    alt.items = alt.items.map((i) => (i.slot === 'Lunch' && i.week === 1 ? { ...i, altGroup: 1 } : i));
+    const altDay = dayView(alt, WED, WED, [], undefined).plan;
+    for (const i of swapOptions(alt, altDay, 'Lunch').sameSlot) expect(i.compare).toBeNull();
   });
   it('leaves out recipe-book slots', () => {
     const d = data();
