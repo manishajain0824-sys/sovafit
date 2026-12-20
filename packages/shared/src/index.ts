@@ -1885,6 +1885,7 @@ export {
   newOwnItems,
   planShoppingLines,
   shoppingFromText,
+  shoppingIsLiquid,
   shoppingLineKey,
   shoppingListText,
   shoppingSummary,

@@ -45,14 +45,14 @@ export async function fetchShoppingSources(versionIds: string[], coachMealIds: s
   if (meals?.error) throw toError(meals.error);
   const vrows = versions?.data ?? [];
   const recipeIds = [...new Set(vrows.map((v) => v.recipe_id))];
-  const ing = recipeIds.length ? await supabase.from('recipe_ingredients').select('recipe_id, name, grams, position').in('recipe_id', recipeIds).order('position').limit(60 * recipeIds.length) : null;
+  const ing = recipeIds.length ? await supabase.from('recipe_ingredients').select('recipe_id, name, grams, serving_label, position').in('recipe_id', recipeIds).order('position').limit(60 * recipeIds.length) : null;
   if (ing?.error) throw toError(ing.error);
   const recipes: Record<string, ShoppingRecipe> = {};
   for (const v of vrows) {
     recipes[v.id] = {
       totalGrams: Number(v.total_grams),
       yieldServings: Number(v.yield_servings),
-      ingredients: (ing?.data ?? []).filter((i) => i.recipe_id === v.recipe_id).map((i) => ({ name: i.name, grams: Number(i.grams) })),
+      ingredients: (ing?.data ?? []).filter((i) => i.recipe_id === v.recipe_id).map((i) => ({ name: i.name, grams: Number(i.grams), servingLabel: i.serving_label })),
     };
   }
   const coachMeals: Record<string, string> = {};

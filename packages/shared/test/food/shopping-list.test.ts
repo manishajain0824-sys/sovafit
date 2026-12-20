@@ -9,6 +9,7 @@ import {
   newOwnItems,
   planShoppingLines,
   shoppingFromText,
+  shoppingIsLiquid,
   shoppingLineKey,
   shoppingListText,
   shoppingSummary,
@@ -224,5 +225,38 @@ describe('listNameProblem', () => {
     expect(listNameProblem('  ')).toBe('Give the list a name.');
     expect(listNameProblem('x'.repeat(41))).toBe('Keep the name to 40 characters.');
     expect(listNameProblem(' Weekend guests ')).toBeNull();
+  });
+});
+
+describe('liquids (ml)', () => {
+  it('knows a liquid by its serving label first, then by its name', () => {
+    expect(shoppingIsLiquid('Olive oil', null)).toBe(true);
+    expect(shoppingIsLiquid('Semi-skimmed milk', '1 cup')).toBe(true);
+    expect(shoppingIsLiquid('Orange juice', null)).toBe(true);
+    expect(shoppingIsLiquid('Chicken stock', 'tbsp')).toBe(true);
+    expect(shoppingIsLiquid('Oat drink', '250 ml')).toBe(true);
+    expect(shoppingIsLiquid('Coconut water', null)).toBe(true);
+    // A weight label wins: the coach weighed it.
+    expect(shoppingIsLiquid('Olive oil', '100 g')).toBe(false);
+    expect(shoppingIsLiquid('Milk powder', null)).toBe(false);
+    expect(shoppingIsLiquid('Oil-packed tuna', null)).toBe(false);
+    expect(shoppingIsLiquid('Broccoli', null)).toBe(false);
+    expect(shoppingIsLiquid('Greek yogurt, plain', null)).toBe(false);
+  });
+
+  it('lists recipe liquids in ml (1 ml counted as 1 g) and shows them as ml or l', () => {
+    const dressing: ShoppingRecipe = {
+      totalGrams: 400,
+      yieldServings: 2,
+      ingredients: [{ name: 'Olive oil', grams: 30 }, { name: 'Milk', grams: 600, servingLabel: '1 cup' }, { name: 'Spinach', grams: 100 }],
+    };
+    const salad: ShoppingMeal = { kind: 'recipe', name: 'Salad', versionId: 'v', servings: 2 };
+    const lines = mergeShoppingLines(planShoppingLines([[salad], [salad]], { v: dressing }, {}));
+    expect(lines.map((l) => [l.name, l.unit, formatShoppingAmount(l.qty, l.unit)])).toEqual([
+      ['Milk', 'ml', '1.2 l'],
+      ['Olive oil', 'ml', '60 ml'],
+      ['Spinach', 'g', '200 g'],
+    ]);
+    expect(lines[1]!.key).toBe('ml:olive oil');
   });
 });

@@ -26,7 +26,8 @@ export type ShoppingMeal =
   /** Quick entries and picks with nothing chosen: nothing to buy. */
   | { kind: 'skip' };
 
-export type ShoppingIngredient = { name: string; grams: number };
+/** `servingLabel`: the recipe ingredient's serving ("1 cup", "100 ml", "g"), which tells a liquid from a weighed food. */
+export type ShoppingIngredient = { name: string; grams: number; servingLabel?: string | null };
 /** A recipe version the client can read, with its recipe's ingredients. */
 export type ShoppingRecipe = { totalGrams: number; yieldServings: number; ingredients: readonly ShoppingIngredient[] };
 
@@ -34,6 +35,25 @@ export type ShoppingRecipe = { totalGrams: number; yieldServings: number; ingred
 export type ShoppingRawLine = { name: string; unit: ShoppingUnit; qty: number | null; meal: string; occ: string; unavailable: boolean };
 /** Raw lines with the same food and unit, summed. */
 export type ShoppingLine = { key: string; name: string; unit: ShoppingUnit; qty: number | null; meals: string[]; mealCount: number; unavailable: boolean };
+
+const LIQUID_WORDS = new Set(['oil', 'milk', 'juice', 'water', 'stock', 'broth', 'vinegar', 'drink', 'wine', 'kefir', 'buttermilk', 'lassi', 'syrup', 'smoothie']);
+
+/**
+ * Whether an ingredient is bought by volume (shown in ml). The serving label decides first: a weight ("100 g", "oz") is
+ * not, a volume ("250 ml", "1 l") is. Otherwise the name's main word (before a comma, the last word) does: "Olive oil",
+ * "Orange juice", "Soy sauce" are liquids; "Milk powder", "Tuna in oil" are not. Plan data is grams only; 1 ml is counted
+ * as 1 g, as for foods logged in ml.
+ */
+export function shoppingIsLiquid(name: string, servingLabel: string | null | undefined): boolean {
+  const unit = (servingLabel ?? '').trim().toLowerCase().replace(/^[\d.,\s×x]+/, '');
+  if (/^(g|gram|grams|kg|oz|lb|lbs)$/.test(unit)) return false;
+  if (/^(ml|l|litre|litres|liter|liters|cl|dl)$/.test(unit)) return true;
+  const head = name.toLowerCase().split(',')[0]!.replace(/\([^)]*\)/g, ' ').trim();
+  if (/\s(in|with)\s/.test(` ${head} `)) return false;
+  const words = head.split(/[\s-]+/).filter(Boolean);
+  const last = words[words.length - 1] ?? '';
+  return LIQUID_WORDS.has(last) || (last === 'sauce' && words[words.length - 2] === 'soy');
+}
 
 const cap = (name: string): string => name.trim().replace(/\s+/g, ' ').slice(0, SHOPPING_LIMITS.itemName).trim();
 
@@ -69,7 +89,7 @@ export function planShoppingLines(
       const r = m.versionId ? recipes[m.versionId] : undefined;
       if (!r || r.ingredients.length === 0) return whole(true);
       const scale = m.grams != null && m.grams > 0 ? m.grams / r.totalGrams : (m.servings ?? 1) / r.yieldServings;
-      for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: 'g', qty: ing.grams * scale, meal, occ, unavailable: false });
+      for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: shoppingIsLiquid(ing.name, ing.servingLabel) ? 'ml' : 'g', qty: ing.grams * scale, meal, occ, unavailable: false });
     }),
   );
   return out;
