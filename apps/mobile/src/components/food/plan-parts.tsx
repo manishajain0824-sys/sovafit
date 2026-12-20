@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
@@ -6,6 +6,7 @@ import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, typ
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
+import { MoreIcon } from './icons';
 import { PlanPhoto } from './plan-photo';
 
 // N4 mockups 7-8 (owner approved v45): the "Next" card, planned meal cards with Log this / Swap / Log something else,
@@ -212,9 +213,10 @@ export function PlanSlotCard({
 }
 
 /**
- * The Food tab's lead card (nutrition mockup 1): the next planned meal with its recipe picture (no photo, no picture
- * area), one main button (Log this), Swap, and Log something else. "Next up" shows for today; another day shows the
- * day's name. "Coach X's recipe" only on recipe items, "Your coach" when no name is loaded.
+ * The Food tab's lead card (nutrition mockup 1, v7): the next planned meal as a 64 pt picture beside the text (no photo,
+ * no picture), one main button (Log this), Swap and a "more" button holding View recipe and Log something else.
+ * "Next up" shows for today; another day shows the day's name. "Coach X's recipe" only on recipe items, "Your coach" when
+ * no name is loaded. Large text: the buttons wrap ("Log this" first and full width), nothing is cut.
  */
 export function PlanHero({
   slot,
@@ -225,6 +227,7 @@ export function PlanHero({
   onLog,
   onSwap,
   onElse,
+  onViewRecipe,
   onOpenPlan,
 }: {
   slot: SlotView;
@@ -235,36 +238,45 @@ export function PlanHero({
   onLog: (item: MobilePlanItem) => void;
   onSwap: () => void;
   onElse: () => void;
+  onViewRecipe: (recipeId: string) => void;
   onOpenPlan: () => void;
 }) {
   const { lift } = useTheme();
   const item = slot.shown[0];
   if (!item) return null;
   const key = slot.slot.toLowerCase();
-  const { photoUrl, minutes } = recipeMediaOf(media, item);
+  const { photoUrl, minutes, recipeId } = recipeMediaOf(media, item);
   const off = !!slot.logReason || busy !== null;
   const facts = [itemLine(item), minutes !== null ? `${minutes} min` : null].filter(Boolean).join(' · ');
+  const choices = [...(recipeId ? [{ text: 'View recipe', onPress: () => onViewRecipe(recipeId) }] : []), { text: MEAL_PLAN_TEXT.logSomethingElse, onPress: onElse }];
+  const openMore = () => Alert.alert(item.name, undefined, [...choices, { text: 'Cancel', style: 'cancel' as const }]);
   return (
     <View style={[styles.card, lift()]} testID="plan-hero">
       <View style={styles.head}>
-        <Text style={[font(800, 13), foodText.muted]} testID="plan-hero-heading">
+        <Text style={[font(800, 13), foodText.muted, styles.flex]} testID="plan-hero-heading">
           {heading} · {slot.slot}
         </Text>
         <Pressable onPress={onOpenPlan} accessibilityRole="button" accessibilityLabel="See my plan" testID="plan-hero-open" hitSlop={6} style={({ pressed }) => [styles.quiet, pressed && { opacity: pressedOpacity }]}>
           <Text style={[font(700, 14), foodText.muted]}>See my plan</Text>
         </Pressable>
       </View>
-      <PlanPhoto url={photoUrl} height={120} testID="plan-hero-photo" />
-      {item.kind === 'recipe' ? <Text style={[font(700, 12), foodText.muted]}>{coachName ? `Coach ${coachName}’s recipe` : 'Your coach’s recipe'}</Text> : null}
-      <Text style={font(800, 18)} testID={`plan-item-${item.id}`}>
-        {item.name}
-      </Text>
-      <Text style={[font(500, 13), foodText.muted]}>{facts}</Text>
+      <View style={styles.heroBody}>
+        <PlanPhoto url={photoUrl} height={64} width={64} testID="plan-hero-photo" />
+        <View style={styles.flex}>
+          {item.kind === 'recipe' ? <Text style={[font(700, 12), foodText.muted]}>{coachName ? `Coach ${coachName}’s recipe` : 'Your coach’s recipe'}</Text> : null}
+          <Text style={font(800, 17)} testID={`plan-item-${item.id}`}>
+            {item.name}
+          </Text>
+          <Text style={[font(500, 13), foodText.muted]}>{facts}</Text>
+        </View>
+      </View>
       <View style={styles.actions}>
-        <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
+        <View style={styles.logFirst}>
+          <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
+        </View>
         <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
-        <Pressable onPress={onElse} accessibilityRole="button" testID={`plan-else-${key}`} hitSlop={6} style={({ pressed }) => [styles.quiet, pressed && { opacity: pressedOpacity }]}>
-          <Text style={[font(700, 14), foodText.muted]}>{MEAL_PLAN_TEXT.logSomethingElse}</Text>
+        <Pressable onPress={openMore} accessibilityRole="button" accessibilityLabel={`More for ${item.name}`} testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
+          <MoreIcon />
         </Pressable>
       </View>
       {slot.logReason ? (
@@ -302,8 +314,11 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: palette.line },
   fill: { height: 8, borderRadius: 4, backgroundColor: palette.primary },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   or: { paddingVertical: 2 },
+  heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  logFirst: { flexGrow: 1, flexBasis: 140 },
+  moreBtn: { width: 44, height: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   pill: { minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pillPrimary: { backgroundColor: palette.primary, borderColor: palette.primary },

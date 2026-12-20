@@ -1,33 +1,41 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { addMealRoute, type AddMealKind } from '@/lib/meal-plan-logic';
-import { font, foodText } from './food-type';
-import { PillButton } from './plan-parts';
+import { newSharesLine } from '@/lib/recipes-logic';
+import { useNewRecipeCount } from '@/lib/use-new-recipes';
+import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { BarcodeIcon, ChefHatIcon, PencilIcon, SearchIcon } from './icons';
 
-const BUTTONS: { kind: AddMealKind; label: string }[] = [
-  { kind: 'search', label: 'Search foods' },
-  { kind: 'scan', label: 'Scan' },
-  { kind: 'photo', label: 'Photo' },
-  { kind: 'manual', label: 'Type macros' },
-];
-
-/** "Add a meal": one row of four ways to log something that is not on the plan (nutrition mockup 1). */
+/** Add a meal (nutrition mockup 1, v7): four icon-only buttons, each 44 pt with a spoken label. A dot marks new recipes. */
 export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnType<typeof addMealRoute>) => void }) {
+  const fresh = useNewRecipeCount();
+  const buttons: { kind: AddMealKind; label: string; icon: React.ReactNode; dot?: boolean }[] = [
+    { kind: 'search', label: 'Search foods', icon: <SearchIcon size={22} /> },
+    { kind: 'scan', label: 'Scan a barcode', icon: <BarcodeIcon size={22} /> },
+    { kind: 'manual', label: 'Type calories and macros', icon: <PencilIcon size={22} /> },
+    { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newSharesLine(fresh)}` : 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
+  ];
   return (
-    <View style={styles.wrap} testID="food-add-row">
-      <Text style={[font(800, 13), foodText.muted]} accessibilityRole="header">
-        Add a meal
-      </Text>
-      <View style={styles.row}>
-        {BUTTONS.map((b) => (
-          <PillButton key={b.kind} label={b.label} testID={`food-add-${b.kind}`} onPress={() => onGo(addMealRoute(b.kind, day))} />
-        ))}
-      </View>
+    <View style={styles.row} accessibilityLabel="Add a meal" testID="food-add-row">
+      {buttons.map((b) => (
+        <Pressable
+          key={b.kind}
+          onPress={() => onGo(addMealRoute(b.kind, day))}
+          accessibilityRole="button"
+          accessibilityLabel={b.label}
+          testID={`food-add-${b.kind}`}
+          style={({ pressed }) => [styles.btn, pressed && { opacity: pressedOpacity }]}
+        >
+          {b.icon}
+          {b.dot ? <View style={styles.dot} /> : null}
+        </Pressable>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  row: { flexDirection: 'row', gap: 8 },
+  btn: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 8, right: '28%', width: 9, height: 9, borderRadius: 5, backgroundColor: palette.primary },
 });

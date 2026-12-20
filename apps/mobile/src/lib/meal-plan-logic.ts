@@ -116,8 +116,8 @@ export function choiceFromRow(r: ChoiceRow): PlanChoice | null {
 export type PlanAssignmentView = { id: string; name: string; versionId: string; cycleWeeks: number; startsOn: IsoDate; endsOn: IsoDate };
 export type PlanData = { assignment: PlanAssignmentView; items: MobilePlanItem[]; overrides: PlanOverride[]; choices: PlanChoice[]; /** Picture link and minutes by recipe version id (empty until read). */ media?: Record<string, RecipeMedia> };
 
-export type RecipeMedia = { photoUrl: string | null; minutes: number | null };
-const NO_MEDIA: RecipeMedia = { photoUrl: null, minutes: null };
+export type RecipeMedia = { photoUrl: string | null; minutes: number | null; /** The recipe behind this version, for "View recipe". */ recipeId: string | null };
+const NO_MEDIA: RecipeMedia = { photoUrl: null, minutes: null, recipeId: null };
 
 /** The picture and minutes of a plan item; nothing for items that are not recipes (no picture area is drawn then). */
 export function recipeMediaOf(media: Record<string, RecipeMedia> | undefined, item: { recipeVersionId: string | null }): RecipeMedia {
@@ -125,15 +125,15 @@ export function recipeMediaOf(media: Record<string, RecipeMedia> | undefined, it
 }
 
 /** Rows of recipe_versions with their recipe -> photo thumbnail path and total minutes (prep + cook) by version id. */
-export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath: string | null; minutes: number | null }> {
-  const out: Record<string, { thumbPath: string | null; minutes: number | null }> = {};
+export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath: string | null; minutes: number | null; recipeId: string | null }> {
+  const out: Record<string, { thumbPath: string | null; minutes: number | null; recipeId: string | null }> = {};
   for (const r of rows) {
     if (!isRec(r) || typeof r.id !== 'string') continue;
     const rec: unknown = Array.isArray(r.recipes) ? (r.recipes as unknown[])[0] : r.recipes;
     if (!isRec(rec)) continue;
     const prep = typeof rec.prep_minutes === 'number' ? rec.prep_minutes : null;
     const cook = typeof rec.cook_minutes === 'number' ? rec.cook_minutes : null;
-    out[r.id] = { thumbPath: typeof rec.photo_thumb_path === 'string' ? rec.photo_thumb_path : null, minutes: prep === null && cook === null ? null : (prep ?? 0) + (cook ?? 0) };
+    out[r.id] = { thumbPath: typeof rec.photo_thumb_path === 'string' ? rec.photo_thumb_path : null, minutes: prep === null && cook === null ? null : (prep ?? 0) + (cook ?? 0), recipeId: typeof r.recipe_id === 'string' ? r.recipe_id : null };
   }
   return out;
 }
@@ -479,11 +479,12 @@ export function planErrorText(code: string | null, offline: boolean): string {
   return "Couldn't save. Please try again.";
 }
 
-export type AddMealKind = 'search' | 'scan' | 'photo' | 'manual';
+export type AddMealKind = 'search' | 'scan' | 'manual' | 'recipes';
 
-/** Where each "Add a meal" button on the Food tab goes. Photo and Type macros open the Add sheet already on that step. */
-export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add'; params: Record<string, string> } {
+/** Where each "Add a meal" icon on the Food tab goes. Type calories and macros opens the Add sheet already on that step. */
+export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add' | '/recipes'; params: Record<string, string> } {
   if (kind === 'search') return { pathname: '/food/search', params: { day } };
   if (kind === 'scan') return { pathname: '/food/scan', params: { day } };
+  if (kind === 'recipes') return { pathname: '/recipes', params: {} };
   return { pathname: '/food/add', params: { day, start: kind } };
 }

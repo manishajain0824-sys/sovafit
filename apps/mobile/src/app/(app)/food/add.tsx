@@ -111,13 +111,12 @@ export default function AddMealScreen() {
   // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
   const [tab, setTab] = useState<LogTab>('search');
   const [createOpen, setCreateOpen] = useState(false);
-  // "Add a meal" on the Food tab can open this sheet already on Type macros, or asking for a photo.
+  // "Add a meal" on the Food tab can open this sheet already on Type calories and macros.
   const startedRef = useRef(false);
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
     if (params.start === 'manual') setTab('manual');
-    else if (params.start === 'photo') askPhoto();
   }, []);
   const [savedKind, setSavedKind] = useState<SavedKind>('meals');
   const [savedQuery, setSavedQuery] = useState('');

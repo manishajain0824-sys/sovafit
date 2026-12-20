@@ -8,7 +8,6 @@ import { KcalCard } from '@/components/food/kcal-card';
 import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
-import { RecipesLink } from '@/components/food/recipes-link';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { PlanDayCard, PlanHero, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
@@ -153,8 +152,6 @@ export default function FoodScreen() {
         </View>
       </View>
 
-      <RecipesLink />
-
       <DayStrip
         days={strip}
         selected={day}
@@ -196,6 +193,7 @@ export default function FoodScreen() {
           onLog={(item) => void plan.log(hero.slot, item.id)}
           onSwap={() => router.push({ pathname: '/meal-plan/swap', params: { day, slot: hero.slot } })}
           onElse={() => router.push({ pathname: '/food/add', params: { day, meal: hero.slot } })}
+          onViewRecipe={(id) => router.push({ pathname: '/recipes/[id]', params: { id } })}
           onOpenPlan={() => router.push({ pathname: '/meal-plan', params: { day } })}
         />
       ) : null}

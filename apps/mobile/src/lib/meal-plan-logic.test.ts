@@ -161,23 +161,23 @@ describe('recipe media', () => {
   });
   it('reads the photo path and total minutes per version, and skips broken rows', () => {
     const m = recipeMediaFromRows([
-      { id: 'rv1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
+      { id: 'rv1', recipe_id: 'r1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
       { id: 'rv2', recipes: { photo_thumb_path: null, prep_minutes: null, cook_minutes: null } },
       { id: 'rv3', recipes: [{ photo_thumb_path: 'w/r-3-thumb.webp', prep_minutes: null, cook_minutes: 20 }] },
       { id: 'rv4', recipes: null },
       { nope: true },
     ]);
     expect(m).toEqual({
-      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15 },
-      rv2: { thumbPath: null, minutes: null },
-      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20 },
+      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15, recipeId: 'r1' },
+      rv2: { thumbPath: null, minutes: null, recipeId: null },
+      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20, recipeId: null },
     });
   });
   it('finds the picture and minutes of an item, and nothing for items without a recipe', () => {
-    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15 } };
-    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15 });
-    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null });
-    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null });
+    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' } };
+    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' });
+    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
+    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
   });
 });
 
@@ -366,10 +366,10 @@ describe('choices (swap and pick are stored, not logged)', () => {
 });
 
 describe('addMealRoute', () => {
-  it('sends search and scan to their screens and photo / manual to the Add sheet with a start step', () => {
+  it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
     expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
     expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
-    expect(addMealRoute('photo', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'photo' } });
+    expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: {} });
     expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
   });
 });
