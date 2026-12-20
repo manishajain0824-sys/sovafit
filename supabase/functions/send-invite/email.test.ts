@@ -13,7 +13,7 @@ const params = {
 Deno.test('the invite button says "Join {business}" and links to the invite page', () => {
   const { subject, html, text } = renderInviteEmail(params);
   assertEquals(subject, 'Alex Coach invited you to Sovafit');
-  assert(/<a href="https:\/\/caltracker\.app\/invite\/abc"[^>]*>Join Fit &amp; Co<\/a>/.test(html), html);
+  assert(/<a href="https:\/\/sovafit\.app\/invite\/abc"[^>]*>Join Fit &amp; Co<\/a>/.test(html), html);
   assertStringIncludes(text, 'Join Fit & Co: https://sovafit.app/invite/abc');
   assertStringIncludes(text, 'This link expires on 2026-11-19.');
 });
@@ -25,7 +25,7 @@ Deno.test('the button is a table-based button in brand ink and lime', () => {
   assertStringIncludes(html, 'background-color:#121212');
   assertStringIncludes(html, '#C8F169');
   // The button link carries its own colour so clients that drop the cell background still show readable text.
-  assert(/<a href="https:\/\/caltracker\.app\/invite\/abc"[^>]*style="[^"]*color:#FFFFFF/.test(html), html);
+  assert(/<a href="https:\/\/sovafit\.app\/invite\/abc"[^>]*style="[^"]*color:#FFFFFF/.test(html), html);
 });
 
 Deno.test('the plain link is printed under the button for clients that strip styles', () => {
