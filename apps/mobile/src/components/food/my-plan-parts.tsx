@@ -1,6 +1,6 @@
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
+import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, futureLogReason, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
 import { BottomSheet, Skeleton } from '@/components/ui';
 import { bottomSheetStyle } from '@/components/ui/painter-logger';
 import type { MealCard } from '@/lib/my-meal-plan-cards';
@@ -129,10 +129,15 @@ export function MealPictureCard({ card, onOpen, onSwap, onUndo, onPick, busy }: 
         <Text style={[font(500, 13), foodText.muted]}>{card.line}</Text>
         {card.plannedNote ? <Text style={[font(500, 13), foodText.muted]}>{card.plannedNote}</Text> : null}
         {card.undo ? (
-          <Pressable onPress={onUndo} disabled={busy} accessibilityRole="button" accessibilityLabel={`Undo swap for ${card.slot}`} accessibilityHint={MY_PLAN_TEXT.undoNote} testID={`meal-card-undo-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
+          <Pressable onPress={onUndo} disabled={busy} accessibilityRole="button" accessibilityLabel={`Undo swap for ${card.slot}`} testID={`meal-card-undo-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
             <UndoIcon />
             <Text style={font(800, 14)}>Undo</Text>
           </Pressable>
+        ) : null}
+        {card.undo ? (
+          <Text style={[font(500, 12), foodText.muted]} testID={`meal-card-undo-note-${key}`}>
+            {MY_PLAN_TEXT.undoNote}
+          </Text>
         ) : null}
         {card.pick ? (
           <Pressable onPress={onPick} disabled={busy} accessibilityRole="button" testID={`meal-card-pick-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
@@ -203,7 +208,8 @@ export function MealSheet({
 }) {
   const { scheme } = useTheme();
   const s = card?.view;
-  const reason = s?.logReason ?? null;
+  // A day that has not come names its weekday (Fable v16): "You can log this on Wednesday."
+  const reason = s?.logReason ? futureLogReason(day) : null;
   const off = !!reason || busy !== null;
   const saving = (id: string) => busy === `log:${card?.slot}:${id}`;
   const one = s && s.shown.length === 1 && s.logItemId ? s.shown[0] : null;
@@ -281,6 +287,40 @@ export function MealSheet({
 }
 
 /** "Your coach set this plan. Want a change?" left, an outlined "Message coach" right, on one row (wraps at large text). */
+function ForkKnifeIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M5 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M7 12v9M17 21V3c-2.2 1.2-3 3.6-3 6.5V13h3" />
+    </Svg>
+  );
+}
+function CalculatorIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 6h8v4H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 18h.01M12 18h.01M15.5 18h.01" />
+    </Svg>
+  );
+}
+
+/** The free day / outside-plan buttons as drawn (s2-state5): icon over the word, three equal outlined tiles in a row. */
+export function FreeDayButtons({ onFromPlan, onFromRecipes, onType }: { onFromPlan: () => void; onFromRecipes: () => void; onType: () => void }) {
+  const tile = (label: string, icon: React.ReactNode, onPress: () => void, testID: string) => (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={({ pressed }) => [styles.freeTile, pressed && { opacity: pressedOpacity }]}>
+      {icon}
+      <Text style={font(800, 13)} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.freeRow} testID="plan-free-actions">
+      {tile('From my plan', <ForkKnifeIcon />, onFromPlan, 'plan-free-from-plan')}
+      {tile('From recipes', <BookIcon size={20} />, onFromRecipes, 'plan-free-from-recipes')}
+      {tile('Quick add', <CalculatorIcon />, onType, 'plan-free-type')}
+    </View>
+  );
+}
+
 export function ChangeCard({ onMessage }: { onMessage: () => void }) {
   const accent = useAccent();
   return (
@@ -354,4 +394,6 @@ const styles = StyleSheet.create({
   halfRule: { borderRightWidth: StyleSheet.hairlineWidth, borderColor: palette.line },
   changeCard: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill },
   changeText: { minWidth: 140 },
+  freeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  freeTile: { flexGrow: 1, flexBasis: 90, minHeight: 64, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', gap: 4 },
 });

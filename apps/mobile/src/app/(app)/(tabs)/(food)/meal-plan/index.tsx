@@ -2,9 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MY_PLAN_TEXT, addDays, cycleWeekOf, fitChip, fitCheck, localToday, longDayLabel, planMadeForLine, planRunsLine, plannedDayLine, startOfWeek, type IsoDate } from '@caltracker/shared';
-import { FitChipView, FreeDayActions } from '@/components/food/plan-parts';
+import { FitChipView } from '@/components/food/plan-parts';
 import { font, foodText } from '@/components/food/food-type';
-import { ChangeCard, FitsPill, MealGrid, MealPictureCard, MealSheet, MyPlanSkeleton, PlanDayStrip } from '@/components/food/my-plan-parts';
+import { ChangeCard, FitsPill, FreeDayButtons, MealGrid, MealPictureCard, MealSheet, MyPlanSkeleton, PlanDayStrip } from '@/components/food/my-plan-parts';
 import { useOneColumn } from '@/components/food/plan-photo';
 import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { Screen, Toast } from '@/components/ui';
@@ -44,7 +44,7 @@ export default function MyMealPlanScreen() {
   const dayPlan = view?.plan ?? null;
   const goSwap = (slot: string) => router.push({ pathname: '/meal-plan/swap', params: { day, slot } });
   const freeActions = (
-    <FreeDayActions
+    <FreeDayButtons
       onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
       onFromRecipes={() => router.push('/recipes')}
       onType={() => router.push({ pathname: '/food/add', params: { day, start: 'manual' } })}

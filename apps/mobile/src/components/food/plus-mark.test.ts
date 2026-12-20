@@ -10,6 +10,6 @@ describe('PlusMark colour', () => {
     expect(read('meal-type-icon.tsx')).toMatch(/PlusMark\(\{ size = 18, color = palette\.onPrimary \}/);
   });
   it('the Create bar button (a surface button) draws it in ink', () => {
-    expect(read('../../app/(app)/food/add.tsx')).toMatch(/icon=\{<PlusMark size=\{18\} color=\{palette\.ink\} \/>\} testID="add-meal-create"/);
+    expect(read('../../app/(app)/(tabs)/(food)/food/add.tsx')).toMatch(/icon=\{<PlusMark size=\{18\} color=\{palette\.ink\} \/>\} testID="add-meal-create"/);
   });
 });

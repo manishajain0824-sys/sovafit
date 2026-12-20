@@ -90,7 +90,7 @@ describe('D6 one push per double tap', () => {
     'app/(app)/(tabs)/workouts.tsx',
     'app/(app)/(tabs)/community.tsx',
     'app/(app)/messages/index.tsx',
-    'app/(app)/recipes/index.tsx',
+    'app/(app)/(tabs)/(food)/recipes/index.tsx',
   ])('%s opens rows and tiles through usePushOnce', (file) => {
     const s = src(file);
     expect(s).toContain("from '@/lib/use-push-once'");

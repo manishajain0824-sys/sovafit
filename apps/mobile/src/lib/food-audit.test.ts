@@ -50,7 +50,7 @@ describe('1: a meal emptied of every food is not counted (MJ, 19 Dec: "1 meal lo
     expect(deleteWhenEmptied({ name: 'Lunch', note: '', hasPhoto: false })).toBe(false);
     expect(deleteWhenEmptied({ name: '', note: 'ate out', hasPhoto: false })).toBe(false);
     expect(deleteWhenEmptied({ name: '', note: '', hasPhoto: true })).toBe(false);
-    const m = src('../app/(app)/food/meal.tsx');
+    const m = src('../app/(app)/(tabs)/(food)/food/meal.tsx');
     expect(m).toMatch(/deleteWhenEmptied\(\{ name, note, hasPhoto: picked !== null \|\| \(!removedPhoto && Boolean\(before\?\.photo\)\) \}\)/);
     expect(m).toMatch(/food\.remove\(before\)/);
   });
@@ -173,10 +173,10 @@ describe('9: a meal the phone could not read yet is not "gone" (no second copy r
     expect(missingMealView('failed')).toBe('offline');
   });
   it('the add screens open the meal with its day; the meal screen uses it', () => {
-    for (const f of ['../app/(app)/food/detail.tsx', '../app/(app)/food/logged-meal.tsx']) {
+    for (const f of ['../app/(app)/(tabs)/(food)/food/detail.tsx', '../app/(app)/(tabs)/(food)/food/logged-meal.tsx']) {
       expect(src(f)).toMatch(/router\.push\(\{ pathname: '\/food\/meal', params: \{ id: mealId, day: [a-zA-Z.]+ \} \}\)/);
     }
-    const m = src('../app/(app)/food/meal.tsx');
+    const m = src('../app/(app)/(tabs)/(food)/food/meal.tsx');
     expect(m).toMatch(/missingMealView\(params\.day \? food\.statusOf\(params\.day\) : undefined\)/);
     expect(m).toMatch(/testID="meal-missing-retry"/);
   });
@@ -190,7 +190,7 @@ describe('10: saving a meal made of foods sends the foods\' total, not the numbe
     expect(savedMacros(true, typed, null)).toBe(typed);
   });
   it('the meal screen saves with it', () => {
-    expect(src('../app/(app)/food/meal.tsx')).toMatch(/macros: savedMacros\(hasItems, parsed\.macros, before\)/);
+    expect(src('../app/(app)/(tabs)/(food)/food/meal.tsx')).toMatch(/macros: savedMacros\(hasItems, parsed\.macros, before\)/);
   });
 });
 

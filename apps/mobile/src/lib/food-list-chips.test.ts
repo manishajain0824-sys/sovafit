@@ -31,7 +31,7 @@ describe('Add food list chips', () => {
 
 // The app has no component renderer in unit tests: check the screen's wiring from its source.
 describe('Add food screen wiring', () => {
-  const src = readFileSync(join(__dirname, '..', 'app/(app)/food/search.tsx'), 'utf8');
+  const src = readFileSync(join(__dirname, '..', 'app/(app)/(tabs)/(food)/food/search.tsx'), 'utf8');
 
   it('renders the chips with the same FoodChip as the main Add food tabs, one testID per chip', () => {
     expect(src).toContain('FOOD_LIST_CHIPS.map(');
