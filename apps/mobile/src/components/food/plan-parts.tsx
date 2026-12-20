@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { MEAL_PLAN_TEXT, mealFactsLine, slotGroupHead, type FitChip as FitChipData } from '@caltracker/shared';
+import { heroMoreLinks, MEAL_PLAN_TEXT, mealFactsLine, slotGroupHead, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
 import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
@@ -11,7 +11,7 @@ import { font, foodText } from './food-type';
 import { MenuSheet } from '@/components/ui/menu-sheet';
 import { Divider } from '@/components/ui/divider';
 import { MoreIcon } from './icons';
-import { MealIcon } from './tab-icons';
+import { BookIcon, MealIcon } from './tab-icons';
 
 // N4 mockups 7-8 (owner approved v45): the "Next" card, planned meal cards with Log this / Swap / Log something else,
 // and the tick / arrow chips. Wording is neutral; no red for a difference. A chip tap tells what it means (a toast).
@@ -145,7 +145,7 @@ export function PillButton({ label, primary, big, disabled, onPress, testID, ico
       style={({ pressed }) => [styles.pill, big && styles.pillBig, primary && styles.pillPrimary, disabled && (primary ? styles.pillOffFilled : styles.pillOff), pressed && { opacity: pressedOpacity }]}
     >
       {icon}
-      <Text style={[font(800, 14), primary && !disabled && styles.onPrimary, disabled && foodText.muted]}>{label}</Text>
+      <Text style={[font(800, big ? 16 : 14), primary && !disabled && styles.onPrimary, disabled && foodText.muted]}>{label}</Text>
     </Pressable>
   );
 }
@@ -292,9 +292,13 @@ export function PlanHero({
   // A day that has not come: the button names the day, so no reason line and no "more" (mockup v18 s1-state6).
   const ahead = logLabel !== MEAL_PLAN_TEXT.logThis;
   const facts = mealFactsLine(item.kcal, item.protein, minutes);
-  const menuItems = [...(recipeId ? [{ label: 'View recipe', testID: `plan-more-recipe-${key}`, icon: 'link' as const, onPress: () => onViewRecipe(recipeId) }] : []), { label: MEAL_PLAN_TEXT.logSomethingElse, testID: `plan-more-else-${key}`, icon: 'plus' as const, onPress: onElse }];
+  const menuItems = heroMoreLinks(recipeId !== null && recipeId !== undefined).map((l) =>
+    l.key === 'recipe' && recipeId
+      ? { label: l.label, testID: `plan-more-recipe-${key}`, icon: 'link' as const, onPress: () => onViewRecipe(recipeId) }
+      : { label: l.label, testID: `plan-more-else-${key}`, icon: 'plus' as const, onPress: onElse },
+  );
   return (
-    <View style={inline ? styles.heroInline : [styles.card, styles.hero, lift()]} testID={inline ? `plan-sheet-${key}` : 'plan-hero'}>
+    <View style={[styles.card, lift(), styles.hero]} testID={inline ? `plan-sheet-${key}` : 'plan-hero'}>
       <View style={styles.heroBody}>
         <MealTile url={photoUrl} size={64} radius={16} testID="plan-hero-photo" />
         <View style={styles.flex}>
@@ -326,9 +330,11 @@ export function PlanHero({
       {inline && !ahead ? (
         <View style={styles.links}>
           <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
-          {menuItems.map((m) => (
+          {menuItems.map((m, n) => (
             <Pressable key={m.testID} onPress={m.onPress} accessibilityRole="button" testID={m.testID} style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}>
-              <Text style={font(700, 14)}>{m.label}</Text>
+              {n > 0 ? <Divider edge="left" thickness={StyleSheet.hairlineWidth} /> : null}
+              {m.icon === 'link' ? <BookIcon /> : null}
+              <Text style={font(800, 14)}>{m.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -497,13 +503,13 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   or: { paddingVertical: 2 },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  // Outlined in the theme accent (the main button's colour: slate in Light, copper in Dark), as the screen's one hero card.
+  // After lift() (its hairline would hide the outline in Light). Outlined in the theme accent (the main button's colour: slate in Light, copper in Dark), as the screen's one hero card.
   hero: { padding: 12, gap: 10, borderWidth: 1.5, borderColor: palette.primary },
-  heroInline: { gap: 12 },
   serifName: { fontFamily: fontFamilyFor('serif', 700), fontSize: 19, lineHeight: 23, color: palette.text },
   tile: { backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
-  links: { flexDirection: 'row' },
-  link: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  // The sheet's footer: two equal halves (View recipe | Log other) across the card, or one centred Log other.
+  links: { flexDirection: 'row', marginHorizontal: -12, marginBottom: -12 },
+  link: { flex: 1, flexDirection: 'row', gap: 8, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   pillBig: { minHeight: 48 },
   logFirst: { flexGrow: 1, flexBasis: 140 },
   moreBtn: { width: 48, height: 48, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },

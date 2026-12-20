@@ -12,7 +12,7 @@ import { FeedbackCard } from '@/components/food/feedback-card';
 import { FreeDayActions, PlanHero } from '@/components/food/plan-parts';
 import { PlanList, PlanListSkeleton, PlanSlotSheet } from '@/components/food/plan-list';
 import { WeekPlanCard } from '@/components/food/week-plan';
-import { Segmented } from '@/components/progress/parts';
+import { DayWeekSwitch } from '@/components/food/day-week';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { foodEmptyText, MAX_WEEKS_BACK, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
@@ -171,16 +171,7 @@ export default function FoodScreen() {
         onLater={later}
         right={
           week ? (
-            <Segmented
-              options={[
-                { key: 'day', label: 'Day' },
-                { key: 'week', label: 'Week' },
-              ]}
-              value={view}
-              onChange={setView}
-              label="Day or week"
-              testIDPrefix="food-view"
-            />
+            <DayWeekSwitch value={view} onChange={setView} />
           ) : null
         }
       />

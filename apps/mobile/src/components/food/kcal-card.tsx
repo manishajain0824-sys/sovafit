@@ -2,15 +2,15 @@ import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { groupNumber, kcalLeftLine, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
+import { DAY_KIND_LABELS, groupNumber, kcalLeftLine, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, macroColor, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
-import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
+import { kcalCardLight } from '@/components/ui/painter-food';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { font } from './food-type';
-import { DayKindChip } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
@@ -42,6 +42,7 @@ export function KcalCard({
   children?: ReactNode;
 }) {
   const { restyled, lift, scheme } = useTheme();
+  const chip = kind !== null && kind !== 'standard' ? DAY_KIND_LABELS[kind] : null;
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
   const on = lt ? { color: lt.on } : styles.on;
@@ -50,19 +51,24 @@ export function KcalCard({
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
   const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
+  // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
-    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
+    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">
       <View style={styles.headRow}>
         <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${line.headline} ${line.caption}`} />
         <View style={styles.headText}>
-          <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+          <Text style={[styles.big, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
             {line.headline}
           </Text>
           <Text style={[font(500, 13), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
             {line.caption}
           </Text>
         </View>
-        <DayKindChip kind={kind} testID="food-day-kind" />
+        {chip ? (
+          <View style={styles.chip} testID="food-day-kind">
+            <Text style={[font(800, 12), on]}>{chip}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.macros}>
         {card.bars.map((b) => {
@@ -128,12 +134,14 @@ function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.
 
 const styles = StyleSheet.create({
   card: { gap: 10, padding: 12 },
+  plain: { borderRadius: 18 },
+  // The day kind (mockup v19): a plain neutral chip, no icon, no outline.
+  chip: { minHeight: 24, paddingHorizontal: 10, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
   ring: { alignItems: 'center', justifyContent: 'center' },
   headRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 },
   headText: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
   // The big number (UI rules §1.10).
   big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 26, lineHeight: 30, color: onFeature },
-  bigRefresh: { fontFamily: fontFamilyFor('sans', 800) },
   feature: { backgroundColor: featureFill },
   on: { color: onFeature },
   muted: { color: onFeature2 },

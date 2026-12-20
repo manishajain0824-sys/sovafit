@@ -4,7 +4,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { recipeMediaOf, type BookRecipe, type DayView, type MobilePlanItem, type RecipeMedia, type SlotView } from '@/lib/meal-plan-logic';
-import { contentMaxWidth, palette, pressedOpacity, radius, sheetFill, tileFill } from '@/theme/theme';
+import { contentMaxWidth, nextRowFill, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './plan-parts';
@@ -181,6 +181,7 @@ export function PlanSlotSheet({
   return (
     <BottomSheet visible={slot !== null} onClose={onClose} dragToDismiss sheetTestID="plan-row-sheet" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
       <View style={styles.sheetColumn}>
+        <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
         {slot && simple ? (
           <PlanHero
             inline
@@ -224,13 +225,15 @@ const styles = StyleSheet.create({
   seePlan: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12 },
-  rowNext: { backgroundColor: palette.fill },
+  rowNext: { backgroundColor: nextRowFill },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 10, borderRadius: 99, backgroundColor: palette.fill },
   chipOk: { backgroundColor: palette.successBg },
   chipNext: { backgroundColor: tileFill },
   chipSwapped: { backgroundColor: tileFill, borderWidth: 1.5, borderColor: palette.primary },
   okText: { color: palette.successText },
   swappedText: { color: palette.copperText },
-  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 16, paddingHorizontal: 16 },
+  // The page colour, so the outlined card stands out (mockup v19 state 1).
+  sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 8, paddingHorizontal: 16 },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.line, marginBottom: 12 },
   sheetColumn: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
 });
