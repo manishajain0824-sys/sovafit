@@ -103,6 +103,8 @@ export function searchRecipes(list: readonly RecipeItem[], query: string): Recip
   return q ? list.filter((r) => r.name.toLowerCase().includes(q)) : [...list];
 }
 
+/** The Recipes button's spoken label with a count badge: "2 new recipes from your coach". */
+export const newRecipesLabel = (n: number): string => `${n} new ${n === 1 ? 'recipe' : 'recipes'} from your coach`;
 export const newSharesLine = (n: number): string => `Your coach shared ${n} new ${n === 1 ? 'recipe' : 'recipes'}.`;
 
 export function toggleFavourite(favs: ReadonlySet<string>, id: string): Set<string> {

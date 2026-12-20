@@ -7430,6 +7430,91 @@ export type Database = {
           },
         ]
       }
+      shopping_list_items: {
+        Row: {
+          amount: string | null
+          checked: boolean
+          created_at: string
+          id: string
+          list_id: string
+          name: string
+          plan_key: string | null
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: string | null
+          checked?: boolean
+          created_at?: string
+          id?: string
+          list_id: string
+          name: string
+          plan_key?: string | null
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: string | null
+          checked?: boolean
+          created_at?: string
+          id?: string
+          list_id?: string
+          name?: string
+          plan_key?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_list_items_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_lists: {
+        Row: {
+          client_id: string
+          created_at: string
+          id: string
+          kind: string
+          name: string | null
+          updated_at: string
+          week_start: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          name?: string | null
+          updated_at?: string
+          week_start?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string | null
+          updated_at?: string
+          week_start?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_lists_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sticker_awards: {
         Row: {
           client_id: string

@@ -1,13 +1,15 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
 import { MEAL_PLAN_TEXT } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ButtonLink, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, buttonClassName, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
 import { endPlanLastDay, type NewItem } from '@/lib/meal-plan-builder';
 import type { ClientMealPlan, PlanMeal } from '@/lib/meal-plan-client';
-import { gridCell, weekSummary, type GridMark } from '@/lib/meal-plan-view';
+import { gridCell, weekCounts, weekSummary, type GridMark } from '@/lib/meal-plan-view';
 import { useAfterAction } from '@/lib/page-refresh';
 import { endMealPlan, searchPlanSources, setMealPlanDay } from '@/app/(coach)/nutrition/plans/actions';
 import styles from './nutrition.module.css';
@@ -20,17 +22,18 @@ const shortDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateStri
 
 const GLYPH: Record<GridMark, string> = {
   tick: 'M5 12.5l4.5 4.5L19 7.5',
-  swap: 'M5 9h13l-3-3M19 15H6l3 3',
-  pencil: 'M5 19l1-4L16 5l3 3L9 18z',
+  // Replace icon (a meal swapped within the plan) and Shuffle icon (something else was logged), as on the phone.
+  swap: 'M14 4a2 2 0 0 1 2-2M16 10a2 2 0 0 1-2-2M20 2a2 2 0 0 1 2 2M22 8a2 2 0 0 1-2 2M3 7l3 3 3-3M6 10V5a3 3 0 0 1 3-3h1M4 14h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z',
+  pencil: 'M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22M18 2l4 4-4 4M2 6h1.9c1.5 0 2.9.9 3.6 2.2M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8M18 14l4 4-4 4',
   none: '',
   dash: 'M7 12h10',
 };
 
 function Mark({ mark, label }: { mark: GridMark; label: string }) {
   return (
-    <span className={cx(planStyles.mark, mark === 'none' && planStyles.markNone, mark === 'dash' && planStyles.markDash)} role="img" aria-label={label} title={label}>
+    <span className={cx(planStyles.mark, mark === 'none' && planStyles.markNone, mark === 'dash' && planStyles.markDash)} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} title={label}>
       {mark === 'none' ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="6" /></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="7" strokeDasharray="2.5 3" strokeLinecap="round" /></svg>
       ) : (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" strokeDasharray={mark === 'dash' ? '3 3' : undefined}>
           <path d={GLYPH[mark]} />
@@ -43,6 +46,7 @@ function Mark({ mark, label }: { mark: GridMark; label: string }) {
 /** Client Nutrition tab, N4 (mockup 5): the meal plan card, this week planned vs eaten, and meals swapped within the plan. */
 export function MealPlanSection({ clientId, firstName, data, readOnly }: { clientId: string; firstName: string; data: ClientMealPlan; readOnly: boolean }) {
   const after = useAfterAction();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [ending, setEnding] = useState(false);
   const { assignment } = data;
@@ -62,6 +66,7 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
   }
 
   const summary = weekSummary(data.week);
+  const counts = weekCounts(data.week);
   return (
     <>
       <Card className={styles.card} data-testid="meal-plan-card">
@@ -70,9 +75,17 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
           <span className={styles.spacer} />
           {!readOnly ? (
             <>
+              <ButtonLink href={`/nutrition/plans/${assignment.planId}`} variant="secondary" size="compact" phSafe data-testid="meal-plan-edit-plan">Edit plan</ButtonLink>
               <Button variant="secondary" size="compact" onClick={() => setEditing(true)} phSafe data-testid="meal-plan-edit-day">Edit a day</Button>
-              <ButtonLink href={`/nutrition/plans?assign=${clientId}`} variant="secondary" size="compact" phSafe>Replace plan</ButtonLink>
-              <Button variant="quiet" size="compact" onClick={() => setEnding(true)} phSafe data-testid="meal-plan-end">End plan</Button>
+              <MoreMenu
+                label="More plan actions"
+                trigger={{ text: 'More', className: buttonClassName('quiet', 'compact') }}
+                items={[
+                  { label: 'Replace plan', onSelect: () => router.push(`/nutrition/plans?assign=${clientId}`) },
+                  { label: 'Assign to others', onSelect: () => router.push(`/nutrition/plans/${assignment.planId}?assign=1`) },
+                  { label: 'End plan', danger: true, onSelect: () => setEnding(true) },
+                ]}
+              />
             </>
           ) : null}
         </div>
@@ -80,6 +93,7 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
           <strong>{assignment.planName}</strong> · {shortDate(assignment.startsOn)} to {shortDate(assignment.endsOn)}
           {assignment.cycleWeeks > 1 ? ` · repeats every ${assignment.cycleWeeks} weeks` : ''}
         </p>
+        {!readOnly ? <p className={styles.muted} data-testid="meal-plan-edit-note">Edits reach {name} when you assign the plan again. For one meal, use Edit a day.</p> : null}
       </Card>
 
       <Card className={styles.card} data-testid="plan-vs-eaten">
@@ -111,19 +125,20 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
             ))}
             <div role="row" style={{ display: 'contents' }}>
               <span role="rowheader" className={cx(planStyles.slotName, planStyles.divider)}>{MEAL_PLAN_TEXT.planned}</span>
-              {data.week.map((d) => <span key={d.date} role="cell" className={cx(planStyles.divider, planStyles.totalsRow)}>{d.planned ? groupNumber(Math.round(d.planned.kcal)) : '–'}</span>)}
+              {data.week.map((d) => <span key={d.date} role="cell" className={cx(planStyles.divider, planStyles.totalsRow, planStyles.plannedBand)}>{d.planned ? Math.round(d.planned.kcal) : '–'}</span>)}
             </div>
             <div role="row" style={{ display: 'contents' }}>
               <span role="rowheader" className={planStyles.slotName}>{MEAL_PLAN_TEXT.eaten}</span>
-              {data.week.map((d) => <span key={d.date} role="cell" className={planStyles.totalsRow}>{d.eaten ? groupNumber(Math.round(d.eaten.kcal)) : MEAL_PLAN_TEXT.notLogged}</span>)}
+              {data.week.map((d) => <span key={d.date} role="cell" className={cx(planStyles.totalsRow, planStyles.eatenNum)}>{d.eaten ? Math.round(d.eaten.kcal) : <span aria-label={MEAL_PLAN_TEXT.notLogged}>–</span>}</span>)}
             </div>
           </div>
         </div>
-        <ul className={planStyles.legend} aria-label="Key">
-          <li><Mark mark="tick" label={MEAL_PLAN_TEXT.asPlanned} /> {MEAL_PLAN_TEXT.asPlanned}</li>
-          <li><Mark mark="swap" label={MEAL_PLAN_TEXT.swapped} /> {MEAL_PLAN_TEXT.swapped}</li>
-          <li><Mark mark="pencil" label={MEAL_PLAN_TEXT.other} /> {MEAL_PLAN_TEXT.other}</li>
-          <li><Mark mark="none" label={MEAL_PLAN_TEXT.notLogged} /> {MEAL_PLAN_TEXT.notLogged}</li>
+        <ul className={planStyles.counts} aria-label="This week in numbers" data-testid="plan-counts">
+          <li><Mark mark="tick" label="" /><span>{MEAL_PLAN_TEXT.asPlanned}</span><strong>{counts.asPlanned}</strong></li>
+          <li><Mark mark="swap" label="" /><span>{MEAL_PLAN_TEXT.swapped}</span><strong>{counts.swapped}</strong></li>
+          <li><Mark mark="pencil" label="" /><span>{MEAL_PLAN_TEXT.other}</span><strong>{counts.other}</strong></li>
+          <li><Mark mark="none" label="" /><span>{MEAL_PLAN_TEXT.notLogged}</span><strong>{counts.notLogged}</strong></li>
+          {counts.freeDays > 0 ? <li><Mark mark="dash" label="" /><span>Free {counts.freeDays === 1 ? 'day' : 'days'}</span><strong>{counts.freeDays}</strong></li> : null}
         </ul>
         {summary.plannedPerDay !== null ? (
           <p className={cx(styles.muted, planStyles.num)}>
