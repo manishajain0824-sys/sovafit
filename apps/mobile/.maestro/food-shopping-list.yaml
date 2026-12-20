@@ -1,4 +1,4 @@
-# Shopping list (nutrition screen 6, mockup v18). Needs the helper action seed-meal-plan (see food-meal-plan.yaml) and
+# Shopping list (nutrition screen 6, mockup v19). Needs the helper action seed-meal-plan (see food-meal-plan.yaml) and
 # cleans up after itself through the app (the service role has no access to shopping lists: client-only tables).
 # Covers: open from My meal plan, tick and untick a plan line, Add items (Bananas and Milk in one go), make a list and
 # delete it, remove the own items again. Share opens the phone's share sheet, so it is only checked to be there.
@@ -75,17 +75,17 @@ env:
     timeout: 10000
 - assertVisible:
     id: shopping-row-milk-open
-# Items already on the list are not offered again
+# Items already on the list show greyed with a tick, and a tap adds nothing
 - tapOn:
     id: shopping-add-item
 - extendedWaitUntil:
     visible:
       id: add-items-search
     timeout: 5000
-- assertVisible:
-    id: 'add-items-chip-none:eggs'
-- assertNotVisible:
+- assertVisible: Bananas, already on your list
+- tapOn:
     id: 'add-items-chip-none:bananas'
+- assertNotVisible: Add 1 item
 - tapOn:
     id: add-items-close
 # A list of my own, then delete it

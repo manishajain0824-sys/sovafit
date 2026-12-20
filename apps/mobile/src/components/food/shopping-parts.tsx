@@ -10,7 +10,7 @@ import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { AddMark, CloseIcon, SearchIcon, TickMark } from './icons';
 
-// Shopping list (screen 6, mockup v18): the list chips, the ticked rows and the sheets (Add items, list name, item amount).
+// Shopping list (screen 6, mockup v19): the list chips, the ticked rows and the sheets (Add items, list name, item amount).
 
 const HIT = { top: 4, bottom: 4, left: 2, right: 2 };
 
@@ -149,6 +149,15 @@ function SheetFrame({ visible, onClose, title, sub, testID, children }: { visibl
 
 function PickChip({ chip, on, onPress }: { chip: AddItemChip; on: boolean; onPress: () => void }) {
   const { lift } = useTheme();
+  // Mockup v19 (MJ, 20 Dec): already on the list, so greyed with a tick and a tap does nothing.
+  if (chip.added) {
+    return (
+      <View style={[styles.chip, styles.chipAdded]} accessible accessibilityLabel={`${chip.name}, already on your list`} accessibilityState={{ disabled: true }} testID={`add-items-chip-${chip.key}`}>
+        <TickMark size={14} color={palette.text2} />
+        <Text style={[font(700, 14), styles.addedText]}>{chip.name}</Text>
+      </View>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
@@ -356,6 +365,8 @@ const styles = StyleSheet.create({
   chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipOff: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.line },
   chipOn: { backgroundColor: palette.primary, borderWidth: 1, borderColor: palette.primary },
+  chipAdded: { borderWidth: 1, borderColor: palette.divider },
+  addedText: { color: palette.text2 },
   chipAdd: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line, borderRadius: 16 },

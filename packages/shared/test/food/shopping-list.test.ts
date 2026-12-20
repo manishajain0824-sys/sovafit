@@ -187,11 +187,14 @@ describe('shoppingListText', () => {
 });
 
 describe('Add items sheet', () => {
-  it('starts with the common items and de-duplicated recipe names, leaving out what is already on the list', () => {
-    const s = addItemsSuggestions('', ['Salmon fillet', 'Chicken breast', 'chicken breast', 'Milk', 'Greek yogurt'], ['Bananas', 'salmon fillet']);
-    expect(s.common.map((c) => c.name)).toEqual(COMMON_SHOPPING_ITEMS.filter((n) => n !== 'Bananas'));
-    expect(s.recipes.map((c) => c.name)).toEqual(['Chicken breast', 'Greek yogurt']);
-    expect(addItemsSuggestions('bananas', [], ['Bananas']).typed).toBeNull();
+  it('starts with the common items and de-duplicated recipe names, marking what is on the list', () => {
+    const s = addItemsSuggestions('', ['Salmon fillet', 'Chicken breast', 'chicken breast', 'Milk', 'Greek yogurt'], ['Bananas']);
+    expect(s.common.map((c) => c.name)).toEqual([...COMMON_SHOPPING_ITEMS]);
+    expect(s.common.find((c) => c.name === 'Bananas')!.added).toBe(true);
+    // Mockup v19 (MJ, 20 Dec): things already on the list stay in place, greyed with a tick.
+    expect(s.common.filter((c) => c.added).map((c) => c.name)).toEqual(['Bananas']);
+    expect(addItemsSuggestions('', ['Salmon fillet'], ['salmon fillet']).recipes).toEqual([{ name: 'Salmon fillet', key: 'none:salmon fillet', added: true }]);
+    expect(s.recipes.map((c) => c.name)).toEqual(['Chicken breast', 'Greek yogurt', 'Salmon fillet']);
     expect(s.typed).toBeNull();
   });
 
@@ -199,13 +202,13 @@ describe('Add items sheet', () => {
     const s = addItemsSuggestions('ban', ['Chicken breast'], []);
     expect(s.common.map((c) => c.name)).toEqual(['Bananas']);
     expect(s.recipes).toEqual([]);
-    expect(s.typed).toEqual({ name: 'ban', key: 'none:ban' });
+    expect(s.typed).toEqual({ name: 'ban', key: 'none:ban', added: false });
     expect(addItemsSuggestions('  bananas ', [], []).typed).toBeNull();
   });
 
   it('keeps typed names the client picked as chips', () => {
     const s = addItemsSuggestions('', [], [], ['Oat milk']);
-    expect(s.common[0]).toEqual({ name: 'Oat milk', key: 'none:oat milk' });
+    expect(s.common[0]).toEqual({ name: 'Oat milk', key: 'none:oat milk', added: false });
   });
 });
 
