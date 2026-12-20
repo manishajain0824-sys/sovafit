@@ -6,8 +6,8 @@
 // up and down (header, dots and button pinned) when the content is taller than the screen under the status bar.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -24,7 +24,7 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const SET_COLUMN = 32;
 const BEST_COLUMN = 64;
 
-/** The backdrop never shrinks below the status bar / Dynamic Island, so a tall sheet stops under it, not behind it. */
+/** Room kept above the sheet for the status bar / Dynamic Island, so a tall sheet stops under it, not behind it. */
 export function backdropClearance(topInset: number): number {
   return Math.max(0, topInset);
 }
@@ -205,75 +205,78 @@ export function HistorySheet({
   const page = pages[at];
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => setIndex(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)));
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setIndex(0)}>
-      <Pressable style={[styles.backdrop, { minHeight: backdropClearance(insets.top) }]} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { maxHeight: sheetMaxHeight(windowHeight, insets.top), borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
-        <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
-          <View style={styles.handle} />
-          <View style={[styles.head, { gap: space[2] }]}>
-            <View style={styles.flex}>
-              <Text testID="history-title" accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-                {page ? page.title : 'History'}
-              </Text>
-              <Text testID="history-when" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
-                {page ? page.when : exerciseName}
-              </Text>
-            </View>
-            <CloseButton testID="history-close" onPress={onClose} />
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      onShow={() => setIndex(0)}
+      // Only the grab-bar strip: a drag down on the sessions scrolls them.
+      dragToDismiss="handle"
+      sheetStyle={[styles.sheet, bottomSheetStyle(scheme), { maxHeight: sheetMaxHeight(windowHeight, insets.top), borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}
+    >
+      <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
+        <View style={styles.handle} />
+        <View style={[styles.head, { gap: space[2] }]}>
+          <View style={styles.flex}>
+            <Text testID="history-title" accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
+              {page ? page.title : 'History'}
+            </Text>
+            <Text testID="history-when" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
+              {page ? page.when : exerciseName}
+            </Text>
           </View>
-          {pages.length === 0 ? (
-            <Text style={[text('body'), styles.soft]}>{loading ? 'Loading…' : 'First time. Your numbers will show here next time.'}</Text>
-          ) : (
-            <>
-              <ScrollView testID="history-scroll" style={styles.tall} showsVerticalScrollIndicator={false}>
-              <ScrollView
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                onMomentumScrollEnd={onEnd}
-                style={{ width }}
-                accessibilityHint={pages.length > 1 ? 'Swipe sideways for older sessions' : undefined}
-              >
-                {pages.map((p, i) => (
-                  <SessionCard key={i} page={p} exerciseName={exerciseName} bodyweight={bodyweight} units={units} width={width} />
-                ))}
-              </ScrollView>
-              </ScrollView>
-              {pages.length > 1 ? (
-                <View testID="history-dots" accessibilityLabel={`Session ${at + 1} of ${pages.length}`} style={[styles.dots, { gap: 6 }]}>
-                  {pages.map((_, i) => (
-                    <View key={i} style={[styles.dot, i === at && styles.dotOn]} />
-                  ))}
-                </View>
-              ) : null}
-              {canUse ? (
-                <Pressable
-                  testID="history-use"
-                  onPress={() => onUse(at)}
-                  accessibilityRole="button"
-                  accessibilityHint="Fills today's sets not yet ticked with these numbers, in order. Undo puts them back."
-                  style={({ pressed }) => [styles.use, { borderRadius: radius.pill }, pressed && { opacity: pressedOpacity }]}
-                >
-                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary, bigLabel()]}>
-                    Use these numbers
-                  </Text>
-                </Pressable>
-              ) : null}
-              {note ? (
-                <Text testID="history-note" accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft, styles.centre]}>
-                  {note}
-                </Text>
-              ) : null}
-            </>
-          )}
+          <CloseButton testID="history-close" onPress={onClose} />
         </View>
-      </SafeAreaView>
-    </Modal>
+        {pages.length === 0 ? (
+          <Text style={[text('body'), styles.soft]}>{loading ? 'Loading…' : 'First time. Your numbers will show here next time.'}</Text>
+        ) : (
+          <>
+            <ScrollView testID="history-scroll" style={styles.tall} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={onEnd}
+              style={{ width }}
+              accessibilityHint={pages.length > 1 ? 'Swipe sideways for older sessions' : undefined}
+            >
+              {pages.map((p, i) => (
+                <SessionCard key={i} page={p} exerciseName={exerciseName} bodyweight={bodyweight} units={units} width={width} />
+              ))}
+            </ScrollView>
+            </ScrollView>
+            {pages.length > 1 ? (
+              <View testID="history-dots" accessibilityLabel={`Session ${at + 1} of ${pages.length}`} style={[styles.dots, { gap: 6 }]}>
+                {pages.map((_, i) => (
+                  <View key={i} style={[styles.dot, i === at && styles.dotOn]} />
+                ))}
+              </View>
+            ) : null}
+            {canUse ? (
+              <Pressable
+                testID="history-use"
+                onPress={() => onUse(at)}
+                accessibilityRole="button"
+                accessibilityHint="Fills today's sets not yet ticked with these numbers, in order. Undo puts them back."
+                style={({ pressed }) => [styles.use, { borderRadius: radius.pill }, pressed && { opacity: pressedOpacity }]}
+              >
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary, bigLabel()]}>
+                  Use these numbers
+                </Text>
+              </Pressable>
+            ) : null}
+            {note ? (
+              <Text testID="history-note" accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft, styles.centre]}>
+                {note}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </View>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: palette.scrim },
   // A hairline edge: in Dark the sheet is the same colour as the dimmed page and its top edge vanished (Fable review).
   sheet: { backgroundColor: sheetFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', flexShrink: 1 },
