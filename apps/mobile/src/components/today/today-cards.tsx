@@ -2,6 +2,7 @@
 // Newest sticker tiles, Food today and Community. Each card below the workout loads its own data (from the phone's
 // copy first), so one slow read never holds up the rest.
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { borderWidth, tapTarget, typeScale, type ThemeName } from '@caltracker/design-tokens';
@@ -151,7 +152,7 @@ export function WorkoutCard({
   onPreview?: () => void;
 }) {
   const { text, space, radius, lift, restyled, hairline, scheme, colors } = useTheme();
-  const router = useRouter();
+  const push = usePushOnce();
   const photo = useCardPhoto(photoIn);
   // No photo: the kit hero card in the theme's own colours (Light: white with slate; Dark: graphite with copper). A photo keeps the dark photo card.
   const plain = !photo;
@@ -175,7 +176,7 @@ export function WorkoutCard({
   const going = status?.kind === 'in_progress';
   const fraction = progress ? progress.done / Math.max(1, progress.total.max) : 0;
   // Tapping the card (not the button) opens the preview; while it is going, it carries on instead.
-  const onCard = going ? onStart : (onPreview ?? (() => router.push(previewHref(workout.id))));
+  const onCard = going ? onStart : (onPreview ?? (() => push(previewHref(workout.id))));
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   const body = (
@@ -386,12 +387,12 @@ function DoneRow({
 /** "UP NEXT · SATURDAY / Lower · Preview ›": the whole row opens the workout's preview (no Start: it's another day). */
 function UpNextRow({ upNext, overPhoto = false }: { upNext: UpNext; overPhoto?: boolean }) {
   const { text, space } = useTheme();
-  const router = useRouter();
+  const push = usePushOnce();
   const stacked = useStacked();
   return (
     <Pressable
       testID="today-up-next"
-      onPress={() => router.push(previewHref(upNext.id))}
+      onPress={() => push(previewHref(upNext.id))}
       accessibilityRole="button"
       accessibilityLabel={upNext.accessibilityLabel}
       style={({ pressed }) => [
@@ -507,7 +508,7 @@ export function RestCard({
   compact?: boolean;
 }) {
   const { text, space, colors, lift, restyled } = useTheme();
-  const router = useRouter();
+  const push = usePushOnce();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
   const body = (
@@ -533,7 +534,7 @@ export function RestCard({
           </Text>
           <Pressable
             testID="today-next-preview"
-            onPress={() => router.push(previewHref(next.id))}
+            onPress={() => push(previewHref(next.id))}
             accessibilityRole="button"
             accessibilityLabel={`View ${next.name}`}
             style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}

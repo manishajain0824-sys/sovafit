@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +19,8 @@ import {
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
+import { usePushOnce } from '@/lib/use-push-once';
+import { useRefreshing } from '@/lib/use-refreshing';
 import { colors, groupSpace, radius } from '@caltracker/design-tokens';
 import { chatRowStyle, filterPillStyle } from '@/components/ui/painter-coach';
 import { ladderText } from '@/components/ui/painter-style';
@@ -43,11 +45,13 @@ const GROUP_RADIUS = radius.button;
 export default function ChatsList() {
   const { text, scheme } = useTheme();
   const c = colors[scheme];
-  const router = useRouter();
+  const push = usePushOnce();
   const state = useGroups();
   const chat = useMessages();
   const coachProfile = useCoachProfile();
   const refresh = state?.refresh;
+  // Pull to refresh spins until the reload ends (audit D4).
+  const pull = useRefreshing(refresh);
   const [filter, setFilter] = useState<ChatFilter>('all');
   useFocusEffect(
     useCallback(() => {
@@ -117,7 +121,7 @@ export default function ChatsList() {
             data={shown}
             keyExtractor={(r) => `${r.kind}:${r.id}`}
             contentContainerStyle={styles.list}
-            refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refresh?.()} />}
+            refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={palette.ink} />}
             ListHeaderComponent={
               <>
                 {state?.failed && groups === null ? (
@@ -129,7 +133,7 @@ export default function ChatsList() {
               </>
             }
             ListEmptyComponent={<Text testID="chat-list-empty" style={[text('body'), styles.empty]}>{emptyCopy(filter)}</Text>}
-            renderItem={({ item }) => <Row row={item} onOpen={() => router.push(item.href)} />}
+            renderItem={({ item }) => <Row row={item} onOpen={() => push(item.href)} />}
           />
         )}
       </View>

@@ -558,6 +558,8 @@ export default function Today() {
       backdrop={<TodayBackdrop headerHeight={headerHeight} />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
+      // After Send to Luca: a short "Sent to Luca" floating above the tab bar (b11 review; audit D1).
+      toast={<Toast message={formNotice.notice} onHide={formNotice.clear} testID="today-form-sent" />}
       footer={
         swapState.undoVisible ? (
           <UndoBar
@@ -588,8 +590,6 @@ export default function Today() {
         />
 
         {/* The coach's form, at the very top (QN6); gone once she sends it. */}
-        {/* After Send to Luca: a short "Sent to Luca" where the form's tile was (b11 review). */}
-        <Toast message={formNotice.notice} onHide={formNotice.clear} testID="today-form-sent" />
         {data !== null && formTile ? (
           <FormTileCard tile={formTile} coach={coachFirstName} coachName={coach?.name ?? null} coachAvatarUrl={coach?.avatarUrl ?? null} />
         ) : null}

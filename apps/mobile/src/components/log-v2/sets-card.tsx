@@ -14,6 +14,7 @@ import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
+import { withPressed } from '@/theme/pressed';
 import { currentEdge, palette, pillFill, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
@@ -284,7 +285,7 @@ export function SetsCard({
             {model.title}
           </Text>
           {model.pill ? (
-            <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
+            <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={withPressed([styles.pill, { borderRadius: radius.pill }])}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
                 {model.pill}
               </Text>
