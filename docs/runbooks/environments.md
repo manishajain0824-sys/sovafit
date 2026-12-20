@@ -455,10 +455,14 @@ For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smo
 - an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
   counts days), each with Walking (treadmill), a `cardio_incline` exercise;
 - a meal plan on every day from Dana's today to the Sunday of next week (so the Shopping list has this week and next):
-  the coach plan `Fixture · Shopping week`, every day Milk (Breakfast), the coach recipe `Fixture · Olive oil rice bowl`
-  (rice, chicken, olive oil; Lunch) and Orange juice (Snack), so the list shows recipe lines and ml amounts. It is
+  the coach plan `Fixture · Shopping week`, Mon-Sat: Breakfast Milk + Orange juice (two items), Lunch
+  `Fixture · Olive oil rice bowl` or `Fixture · Salmon tray bake` (an "or" slot), Dinner the tray bake, Snack "Pick from
+  recipe book"; Sunday free. Both recipes have prep and cook minutes and olive oil, so the Shopping list shows recipe
+  lines and ml amounts. No recipe photos (SQL cannot upload to Storage). It is
   assigned for 4 weeks from the first day none of Dana's plans covers. If another plan of hers runs on or after that
-  day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again.
+  day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again;
+- a swapped meal: while Dana has no swap from today to the Sunday of next week, she swaps Dinner for the rice bowl on
+  the first Mon-Sat of the fixture plan whose Dinner nobody has changed (the coach gets a bell line, no push).
 
 Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
 carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write

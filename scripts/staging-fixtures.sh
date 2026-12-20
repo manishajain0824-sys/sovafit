@@ -46,7 +46,7 @@ echo "Topping up fixtures on staging ($REF)..."
 result=$(run_sql < "$dir/staging-fixtures.sql") || fail "the fixtures SQL failed (nothing was changed: it runs in one transaction)."
 echo "Created: $(jq -r '.[0].created' <<<"$result")"
 
-# Read-only check of everything the SQL guarantees (a-g in staging-fixtures.sql).
+# Read-only check of everything the SQL guarantees (a-h in staging-fixtures.sql).
 verify=$(run_sql <<'SQL'
 with who as (
   select c.workspace_id as ws, c.user_id as client, k.user_id as coach
@@ -98,6 +98,20 @@ select
         join public.recipe_versions rv on rv.id = i.recipe_version_id
         join public.recipe_ingredients ri on ri.recipe_id = rv.recipe_id
         where i.version_id = plans.version_id and i.kind = 'recipe' and ri.name ilike 'Oil, olive%')) as g_meal_plan_liquids,
+  exists (select 1 from plans
+    where exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.alt_group is null
+        group by i.week, i.day, i.slot having count(*) >= 2)
+      and exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.alt_group is not null
+        group by i.week, i.day, i.slot, i.alt_group having count(*) >= 2)
+      and exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.kind = 'pick')
+      and exists (select 1 from generate_series(1, 7) wd where not exists (select 1 from public.meal_plan_items i
+        where i.version_id = plans.version_id and i.week = 1 and i.day = wd))
+      and (select count(distinct r.id) from public.meal_plan_items i
+        join public.recipe_versions rv on rv.id = i.recipe_version_id join public.recipes r on r.id = rv.recipe_id
+        where i.version_id = plans.version_id and r.cook_minutes is not null) >= 2) as g_meal_plan_slot_kinds,
+  exists (select 1 from public.client_meal_plan_choices c join public.client_meal_plans a on a.id = c.assignment_id, d
+    where a.workspace_id = d.ws and a.client_id = d.client and c.kind = 'swap'
+      and c.day between d.today and d.today - (extract(isodow from d.today)::integer - 1) + 13) as h_meal_swapped,
   (select count(*) from planned) as unstarted_fixture_workouts,
   exists (select 1 from public.coach_secure_sessions s, d where s.user_id = d.coach and s.expires_at > now())
     as coach_session_live
@@ -105,14 +119,14 @@ SQL
 ) || fail "the verify query failed."
 
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
-missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-g]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
+missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-h]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
 if [ -n "$missing" ]; then
   echo "staging-fixtures: missing after the top-up: $missing" >&2
   if [ "$(jq -r '.[0].coach_session_live' <<<"$verify")" != true ]; then
     echo "staging-fixtures: the smoke coach has no live secure session, so coach-side fixtures could not be written." \
       "Sign in as smoke@sovafit.app on https://test.sovafit.app (or run Deploy staging, whose smoke test signs in), then rerun." >&2
   fi
-  case "$missing" in *_meal_plan_*)
+  case "$missing" in *_meal_*)
     echo "staging-fixtures: the meal plan is assigned only where Dana has no other plan from that day on (see \"Created\" above)." \
       "End her other plan on https://test.sovafit.app, then rerun." >&2 ;;
   esac
