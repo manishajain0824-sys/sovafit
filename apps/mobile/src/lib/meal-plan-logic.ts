@@ -14,6 +14,7 @@ import {
   planDayTotals,
   plannedVsEaten,
   sumMacros,
+  swapCompareChip,
   type DayComparison,
   type Fit,
   type IsoDate,
@@ -242,7 +243,7 @@ const trimNum = (n: number) => String(Math.round(n * 100) / 100);
 // ---- Swap from your plan ----------------------------------------------------------------------------------------------
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string };
+export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string; /** "About the same" or "+60 kcal" against the planned meal. */ compare: string };
 export type SwapOptions = { planned: MobilePlanItem[]; sameSlot: SwapOption[]; other: SwapOption[] };
 const MAX_OTHER = 12;
 
@@ -255,6 +256,7 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
   const planned = day.slots.find((s) => s.slot === slot)?.items ?? [];
   const key = (i: { name: string; kcal: number }) => `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
   const seen = new Set(planned.map(key));
+  const plannedKcal = planned[0]?.kcal ?? 0;
   const sameSlot: SwapOption[] = [];
   const other: SwapOption[] = [];
   const dayChanges = data.overrides.filter((o) => o.day === day.date).flatMap((o) => (o.items ?? []) as MobilePlanItem[]);
@@ -263,7 +265,7 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
     const k = key(i);
     if (seen.has(k)) continue;
     seen.add(k);
-    const base = { id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), slot: i.slot };
+    const base = { id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), slot: i.slot, compare: swapCompareChip(plannedKcal, Math.round(i.kcal)) };
     if (i.slot === slot) sameSlot.push({ ...base, meta: `${base.kcal} kcal · ${base.protein} g protein` });
     else if (other.length < MAX_OTHER) other.push({ ...base, meta: `${base.kcal} kcal · ${i.slot} on ${WEEKDAYS[(i.day || 1) - 1] ?? ''}`.trim() });
   }

@@ -995,6 +995,7 @@ export {
   SLOT_STATE_LABELS,
   closerRecipe,
   countedItems,
+  cookOnceNote,
   cycleWeekOf,
   dayFit,
   dayPickFit,
@@ -1011,6 +1012,7 @@ export {
   planWeekDates,
   plannedVsEaten,
   sumMacros,
+  swapCompareChip,
   validateMealPlan,
 } from './food/meal-plan';
 export type {

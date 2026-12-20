@@ -371,3 +371,34 @@ export function planWeekDates(date: IsoDate): IsoDate[] {
   const m = startOfWeek(date);
   return [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(m, n));
 }
+
+/** How a swap option compares with the planned meal, in plain words: "About the same" or "+60 kcal" (no colour, no warning). */
+export function swapCompareChip(plannedKcal: number, optionKcal: number): string {
+  const diff = optionKcal - plannedKcal;
+  if (Math.abs(diff) < 50) return 'About the same';
+  const rounded = Math.round(Math.abs(diff) / 10) * 10;
+  return `${diff > 0 ? '+' : '-'}${rounded} kcal`;
+}
+
+const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * "Cook once · also Tue lunch" for a planned meal that appears on other days of the same days list (same name and
+ * calories = the same recipe). At most two are named, the rest counted. Null when it appears once. Nothing is stored.
+ */
+export function cookOnceNote(days: readonly PlanDay[], date: IsoDate, slot: MealPlanSlot, item: { name: string; kcal: number }): string | null {
+  const key = `${item.name.trim().toLowerCase()}|${Math.round(item.kcal)}`;
+  const others: string[] = [];
+  for (const d of days) {
+    if (d.date === date) continue;
+    for (const s of d.slots) {
+      if (s.items.some((i) => `${i.name.trim().toLowerCase()}|${Math.round(i.kcal)}` === key)) {
+        others.push(`${WEEKDAY_SHORT[isoWeekday(d.date) - 1] ?? ''} ${s.slot.toLowerCase()}`.trim());
+      }
+    }
+  }
+  if (others.length === 0) return null;
+  const shown = others.slice(0, 2).join(', ');
+  const more = others.length - 2;
+  return `Cook once · also ${shown}${more > 0 ? ` and ${more} more` : ''}`;
+}

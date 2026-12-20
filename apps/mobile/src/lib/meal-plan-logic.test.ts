@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_RECIPE_FILTERS, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
+import { NO_RECIPE_FILTERS, swapCompareChip, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
   bookFromRow,
   filterBook,
@@ -146,6 +146,14 @@ describe('swapOptions', () => {
     expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
     expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
     expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
+  });
+  it('says how each option compares with the planned meal', () => {
+    const d = data();
+    const day = dayView(d, WED, WED, [], undefined).plan;
+    const o = swapOptions(d, day, 'Lunch');
+    const planned = o.planned[0]!.kcal;
+    for (const i of [...o.sameSlot, ...o.other]) expect(i.compare).toBe(swapCompareChip(planned, i.kcal));
+    expect(o.sameSlot[0]!.compare).toBe('About the same');
   });
   it('leaves out recipe-book slots', () => {
     const d = data();
