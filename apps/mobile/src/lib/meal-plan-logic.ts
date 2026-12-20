@@ -478,3 +478,12 @@ export function planErrorText(code: string | null, offline: boolean): string {
   if (code === '22023') return 'That is not possible for this day. Pull down to refresh.';
   return "Couldn't save. Please try again.";
 }
+
+export type AddMealKind = 'search' | 'scan' | 'photo' | 'manual';
+
+/** Where each "Add a meal" button on the Food tab goes. Photo and Type macros open the Add sheet already on that step. */
+export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add'; params: Record<string, string> } {
+  if (kind === 'search') return { pathname: '/food/search', params: { day } };
+  if (kind === 'scan') return { pathname: '/food/scan', params: { day } };
+  return { pathname: '/food/add', params: { day, start: kind } };
+}

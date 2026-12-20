@@ -5,6 +5,7 @@ import { dailyTotals, kcalCard, localToday, mealGroups, shortDayLabel, type IsoD
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
+import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { RecipesLink } from '@/components/food/recipes-link';
@@ -180,6 +181,7 @@ export default function FoodScreen() {
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} highSource={dayTarget.highSource} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} dateLabel={shortDayLabel(day, today)} />
       )}
+      {!showWeek ? <AddMealRow day={day} onGo={(r) => router.push(r)} /> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 

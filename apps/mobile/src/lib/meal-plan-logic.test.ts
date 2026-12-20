@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_RECIPE_FILTERS, swapCompareChip, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
+  addMealRoute,
   bookFromRow,
   filterBook,
   choiceFromRow,
@@ -361,5 +362,14 @@ describe('choices (swap and pick are stored, not logged)', () => {
     const v = dayView(data([], [c]), '2026-12-24', WED, [], undefined);
     expect(v.slots[1].logReason).toBe(FUTURE_REASON);
     expect(v.slots[1].swapped).toBe(true);
+  });
+});
+
+describe('addMealRoute', () => {
+  it('sends search and scan to their screens and photo / manual to the Add sheet with a start step', () => {
+    expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
+    expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
+    expect(addMealRoute('photo', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'photo' } });
+    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
   });
 });

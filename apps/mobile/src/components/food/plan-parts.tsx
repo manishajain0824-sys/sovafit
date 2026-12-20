@@ -95,7 +95,7 @@ export function PlanDayCard({ view, line: heading, onOpen }: { view: DayView; li
   );
 }
 
-function PillButton({ label, primary, disabled, onPress, testID, icon, hint }: { label: string; primary?: boolean; disabled?: boolean; onPress: () => void; testID: string; icon?: React.ReactNode; hint?: string }) {
+export function PillButton({ label, primary, disabled, onPress, testID, icon, hint }: { label: string; primary?: boolean; disabled?: boolean; onPress: () => void; testID: string; icon?: React.ReactNode; hint?: string }) {
   return (
     <Pressable
       onPress={onPress}
