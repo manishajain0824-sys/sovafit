@@ -1,7 +1,7 @@
 -- Audit 2026-12-19 db 1: a trial / Free workspace whose subscription was authenticated and then cancelled, halted or
 -- completed before the first charge must be able to start a new checkout (it used to stay "subscription_pending" forever).
 begin;
-select plan(13);
+select plan(12);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
