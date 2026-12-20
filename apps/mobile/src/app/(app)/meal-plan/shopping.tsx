@@ -162,6 +162,7 @@ export default function ShoppingListScreen() {
               <Button
                 title="Share list"
                 icon={<ShareIcon size={20} color={palette.onPrimary} />}
+                iconBefore
                 ariaDisabled={s.rows.total === 0}
                 ariaHint={s.rows.total === 0 ? 'Add an item first.' : undefined}
                 onPress={share}

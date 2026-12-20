@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SHOPPING_LIMITS, addItemsSuggestions, listNameProblem, type AddItemChip } from '@caltracker/shared';
 import { tapTarget } from '@caltracker/design-tokens';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -103,10 +103,30 @@ export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: Shoppin
 }
 
 /** Sheet frame: grab bar, title (and a line under it) with the round close button. */
+/**
+ * The keyboard's height while it is up. The sheet sits on the bottom of a full-screen transparent modal, so padding it by
+ * this keeps its fields and button above the keyboard (React Native's KeyboardAvoidingView left it under the keyboard
+ * inside the modal on the iOS simulator, 20 Dec).
+ */
+function useKeyboardHeight(): number {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(e.endCoordinates.height));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return h;
+}
+
 function SheetFrame({ visible, onClose, title, sub, testID, children }: { visible: boolean; onClose: () => void; title: string; sub?: string; testID: string; children: React.ReactNode }) {
+  const keyboard = useKeyboardHeight();
   return (
     <BottomSheet visible={visible} onClose={onClose} dragToDismiss="handle" sheetTestID={testID} bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ paddingBottom: keyboard }}>
         <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={styles.column}>
           <View style={styles.head}>
@@ -122,7 +142,7 @@ function SheetFrame({ visible, onClose, title, sub, testID, children }: { visibl
           </View>
           {children}
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </BottomSheet>
   );
 }
