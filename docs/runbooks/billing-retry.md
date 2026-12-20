@@ -1,6 +1,6 @@
 # Billing event retry job
 
-Every 5 minutes pg_cron runs `public.billing_retry_dispatch()` (migration 20261220500000), which posts to the `billing-retry`
+Every 5 minutes pg_cron runs `public.billing_retry_dispatch()` (migration 20261220900000), which posts to the `billing-retry`
 Edge Function. The function asks the database for due webhook events (`claim_billing_events_for_retry`) and processes each
 again with the same code as `billing-webhook`. Nothing runs while `app_config.billing_enabled` is false.
 
