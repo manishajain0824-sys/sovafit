@@ -42,6 +42,15 @@ describe('the BottomSheet shell', () => {
     expect(shell).toContain('useSafeAreaInsets');
     expect(shell).toContain('sheetBottomPad(');
   });
+  it('hides the scrim from VoiceOver (the escape gesture and the sheet close it; no second "Close")', () => {
+    expect(shell).toMatch(/<Pressable[^>]*accessibilityElementsHidden[^>]*importantForAccessibility="no"/);
+  });
+  it('starts sliding only once the sheet is measured', () => {
+    expect(shell).toContain('sheetReadyToEnter(');
+  });
+  it('tells the caller once it has fully gone on Android too (iOS: the Modal onDismiss)', () => {
+    expect(shell).toMatch(/Platform\.OS !== 'ios'\) onDismiss/);
+  });
   it('offers drag to dismiss, on the whole sheet or only its grab-bar strip', () => {
     expect(shell).toContain('PanResponder');
     expect(shell).toContain('sheetDragRelease(');
@@ -72,6 +81,24 @@ describe('every transparent bottom sheet uses the shell', () => {
   });
   it('the page-sheet Finish sheet stays a page sheet', () => {
     expect(read('components/log/log-sheets.tsx')).toContain('presentationStyle="pageSheet"');
+  });
+});
+
+describe('nothing opens a new screen while a sheet is still closing', () => {
+  it('the sticker sheet opens Share only once it has gone', () => {
+    const s = read('components/stickers/sticker-sheet.tsx');
+    expect(s).toContain('onDismiss={runPending}');
+    expect(s).toMatch(/pending\.current = \(\) => router\.push\(/);
+  });
+  it('the group chat menu stays mounted, so Report message reaches its reasons step', () => {
+    const s = read('app/(app)/messages/group/[groupId].tsx');
+    expect(s).not.toContain('{sheet ? <ChoiceSheet');
+    expect(s).not.toContain("'Why are you reporting this?' : null");
+  });
+  it('the group members Mute menu stays mounted, so the chosen mute runs (iOS runs it on dismiss)', () => {
+    const s = read('app/(app)/messages/members/[groupId].tsx');
+    expect(s).not.toMatch(/\{muting \? \(\s*<ChoiceSheet/);
+    expect(s).toContain("title={muting ? 'Mute notifications' : null}");
   });
 });
 
