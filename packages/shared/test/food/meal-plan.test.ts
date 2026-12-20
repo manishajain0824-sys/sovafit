@@ -17,6 +17,7 @@ import {
   planDay,
   planDayTotals,
   planWeekDates,
+  swapCompareChip,
   plannedVsEaten,
   validateMealPlan,
   type PlanAssignment,
@@ -246,5 +247,22 @@ describe('wording and helpers', () => {
   });
   it('week dates are Monday-first', () => {
     expect(planWeekDates('2026-12-17')).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
+  });
+});
+
+describe('swapCompareChip', () => {
+  it('says "About the same" within 10%, else the rounded kcal difference', () => {
+    expect(swapCompareChip(610, 640)).toBe('About the same');
+    expect(swapCompareChip(610, 550)).toBe('About the same');
+    expect(swapCompareChip(500, 560)).toBe('+60 kcal');
+    expect(swapCompareChip(500, 563)).toBe('+60 kcal');
+    expect(swapCompareChip(600, 470)).toBe('-130 kcal');
+  });
+  it('never says "+0 kcal" for a small meal', () => {
+    expect(swapCompareChip(30, 34)).toBe('About the same');
+    expect(swapCompareChip(30, 26)).toBe('About the same');
+  });
+  it('gives no chip when nothing is planned to compare with', () => {
+    expect(swapCompareChip(0, 400)).toBeNull();
   });
 });

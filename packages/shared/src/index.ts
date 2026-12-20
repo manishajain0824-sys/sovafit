@@ -1012,6 +1012,7 @@ export {
   planWeekDates,
   plannedVsEaten,
   sumMacros,
+  swapCompareChip,
   validateMealPlan,
 } from './food/meal-plan';
 export type {
