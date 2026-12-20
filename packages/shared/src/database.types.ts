@@ -8760,6 +8760,7 @@ export type Database = {
         }[]
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
+      billing_retry_dispatch: { Args: never; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
       birth_dates: {
         Args: { p_people: string[] }
@@ -8829,6 +8830,16 @@ export type Database = {
       choose_active_clients: {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined
+      }
+      claim_billing_events_for_retry: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          event_type: string
+          payload: Json
+          razorpay_event_id: string
+          received_at: string
+        }[]
       }
       claim_invites: {
         Args: never
