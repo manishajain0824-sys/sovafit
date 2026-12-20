@@ -2,15 +2,16 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { newSharesLine } from '@/lib/recipes-logic';
 import { useNewRecipeCount } from '@/lib/use-new-recipes';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { pressedOpacity, radius, space } from '@/theme/theme';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
-import { font, foodText } from './food-type';
-import { ChevronIcon, PlateIcon } from './icons';
+import { font } from './food-type';
+import { ChefHatIcon, ChevronIcon } from './icons';
 
-/** Food tab: the way into Recipes (from your coach, mine, favourites), with the bell's line when new ones arrived. */
+/** Food tab: a slim row into Recipes (from your coach, mine, favourites), with the bell's line when new ones arrived. */
 export function RecipesLink() {
   const router = useRouter();
-  const { lift } = useTheme();
+  const { colors, scheme } = useTheme();
   const fresh = useNewRecipeCount();
   return (
     <Pressable
@@ -18,19 +19,26 @@ export function RecipesLink() {
       accessibilityRole="button"
       accessibilityLabel={fresh > 0 ? `Recipes. ${newSharesLine(fresh)}` : 'Recipes'}
       testID="food-recipes-link"
-      style={({ pressed }) => [styles.card, lift(), pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [painterCardStyle('tile', scheme), styles.row, pressed && { opacity: pressedOpacity }]}
     >
-      <PlateIcon size={28} />
-      <View style={styles.flex}>
-        <Text style={font(800, 16)}>Recipes</Text>
-        <Text style={[font(500, 13), foodText.muted]}>{fresh > 0 ? newSharesLine(fresh) : 'From your coach, yours and your favourites'}</Text>
+      <View style={[styles.tile, { backgroundColor: colors.track }]}>
+        <ChefHatIcon size={24} color={colors.accentText} />
       </View>
-      <ChevronIcon />
+      <View style={styles.flex}>
+        <Text style={[font(800, 16), { color: colors.text }]} maxFontSizeMultiplier={1.3}>
+          Recipes
+        </Text>
+        <Text style={[font(700, 13), { color: colors.text2 }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          {fresh > 0 ? newSharesLine(fresh) : 'From your coach, yours and your favourites'}
+        </Text>
+      </View>
+      <ChevronIcon color={colors.text} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.card, backgroundColor: palette.card },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 64, paddingHorizontal: space[3], paddingVertical: space[2] },
+  tile: { width: 40, height: 40, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });

@@ -9,24 +9,23 @@ import { validTempo } from './tempo';
 
 /**
  * PostgREST nested select for one workout with its blocks, exercises (and their names) and sets.
- * Embed order is not guaranteed, so workoutRowToDoc sorts every level by `position`.
+ * Embed order is not guaranteed, so workoutRowToDoc sorts every level by `position`. Each exercise's library
+ * equipment is loaded everywhere (phone too), so starting a log derives Weight per side from it the same way on
+ * every screen, never from a stale saved flag (B5).
  */
 export const WORKOUT_TREE_SELECT =
   'id, name, notes, client_id, scheduled_on, ' +
   'workout_blocks(id, position, kind, section_id, section_name, ' +
-  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side), ' +
+  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side, equipment), ' +
   'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2)), ' +
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, target_incline_pct, target_level, to_failure, rest_seconds, note)))';
 
 /**
- * The coach builder's select: the tree plus each set's auto-fill mark, each exercise's Client picks and its library
- * equipment (dumbbells read "lb each"). Only the coach site reads these, so the client app's select stays as it is.
+ * The coach builder's select: the tree plus each set's auto-fill mark and each exercise's Client picks. Only the coach
+ * site reads these, so the client app's select stays as it is.
  */
-export const WORKOUT_BUILDER_SELECT = WORKOUT_TREE_SELECT.replace(
-  'weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side), ',
-  'weight_per_side, tempo, client_picks, exercises(name, tracking_type, tracking_type_v2, per_side, equipment), ',
-).replace('to_failure, rest_seconds, note)))', 'to_failure, rest_seconds, note, auto_filled)))');
+export const WORKOUT_BUILDER_SELECT = WORKOUT_TREE_SELECT.replace('weight_per_side, tempo, exercises(', 'weight_per_side, tempo, client_picks, exercises(').replace('to_failure, rest_seconds, note)))', 'to_failure, rest_seconds, note, auto_filled)))');
 
 /** Postgres `numeric` can arrive as a string (for example '61.235'), depending on the client. */
 type Numeric = number | string | null;
@@ -82,7 +81,7 @@ export type WorkoutTreeRow = {
       each_side?: boolean;
       weight_per_side?: boolean;
       tempo?: string | null;
-      /** Only in WORKOUT_BUILDER_SELECT, as is the exercise's equipment. */
+      /** Only in WORKOUT_BUILDER_SELECT. */
       client_picks?: boolean;
       exercises: {
         name: string;

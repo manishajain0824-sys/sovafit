@@ -21,13 +21,13 @@ select is(
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
-    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_energy_settings', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
+    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_meal_plan_choices', 'client_meal_plan_days', 'client_meal_plans', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'client_weekly_drafts', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'foods', 'form_pins', 'form_templates', 'group_chat_members', 'group_chat_reads', 'group_chats', 'group_messages', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meal_items', 'meal_plan_items', 'meal_plan_versions', 'meal_plans', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_feedback_wording', 'nutrition_goal_changes', 'nutrition_targets', 'nutrition_week_plans',
     'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workout_alternates', 'program_workouts', 'programs', 'progress_photo_consents', 'progress_photos', 'promo_redemptions', 'push_outbox', 'recipe_shares', 'recipes',
-    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
+    'scan_field_settings', 'shopping_lists', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
@@ -35,12 +35,14 @@ select is(
 -- Every foreign key to workspaces cascades, so deleting the workspace takes the rows with it. Reviewed exceptions
 -- (set null): billing_events, billing_payments and billing_invoices (payment and tax records outlive the workspace,
 -- with a name snapshot), workspace_billing.referred_by_workspace (the referrer leaving must not delete the referred coach's row).
+-- referrals and referral_credits (20261219600000): a referral that earned a free month and every credit stay with name
+-- snapshots; a referral that earned nothing is deleted by the referrals_party_deleted trigger.
 select is(
   (select array_agg(format('%s:%s', c.conrelid::regclass, c.confdeltype) order by c.conrelid::regclass::text)
    from pg_constraint c
    where c.contype = 'f' and c.confrelid = 'public.workspaces'::regclass and c.confdeltype <> 'c'),
   -- coach_signups and trial_claims: the sign-up record and the one-trial-per-person claim outlive the workspace.
-  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'trial_claims:n', 'workspace_billing:n']::text[],
+  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'referral_credits:n', 'referrals:n', 'referrals:n', 'trial_claims:n', 'workspace_billing:n']::text[],
   'every foreign key to workspaces is on delete cascade (reviewed set-null exceptions only)');
 
 -- A workspace_id column without a foreign key to workspaces must hang off a parent row that has one (children of

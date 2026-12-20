@@ -32,8 +32,10 @@ export type StickerCardData = {
   head: string;
   /** The one number (or word) that earned it. */
   pill: string;
-  /** The workout's name, or "First earned …" in the Zoo book. */
+  /** "First earned …" in the Zoo book; on a workout's own card the total lifted ("28,715 lb lifted"), never its name. */
   sub: string | null;
+  /** The sub line is the total lifted: drawn as the big figure under the pill. */
+  subStrong?: boolean;
   title: string;
   info: CardTextPart[];
   /** The whole card in one sentence, for VoiceOver. */
@@ -305,26 +307,20 @@ function finish(key: string, def: StickerDef | undefined, body: Body, extra: Pic
 
 /** The card for a sticker a workout just earned (the reveal, the summary, and the saved image). */
 export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCardData {
-  const card = workoutStickerCardBody(src, ctx);
-  const sub = withTotal(card, ctx);
-  return sub === card.sub ? card : { ...card, sub, label: cardLabel({ ...card, sub }) };
+  return withTotal(workoutStickerCardBody(src, ctx), ctx);
 }
 
-/** The longest workout name said beside the total, so "· 18,860 lb lifted" always fits the card's two lines. */
-const NAME_WITH_TOTAL_MAX = 40;
-
 /**
- * The workout's total under its name ("Monday Upper · 18,860 lb lifted", head coach feedback 8 Dec), on the workout's
- * own card (the reveal, the summary and the saved picture). Left out when the pill already says the total, when
- * nothing weighted was lifted (a bodyweight workout), and on a card without the workout's name (the Community feed).
+ * The workout's total on the workout's own card (the reveal, the summary and the saved picture): the big figure under
+ * the pill ("28,715 lb lifted", MJ 19 Dec: the name wrapped badly and cut the number, so the name is gone). Left out when
+ * the pill already says the total and when nothing weighted was lifted (a bodyweight workout). A card without the
+ * workout's name (the Community feed, the Zoo book) is unchanged.
  */
-function withTotal(card: StickerCardData, ctx: CardContext): string | null {
-  const name = ctx.workoutName?.trim();
-  if (!name || !(ctx.volumeKg > 0)) return card.sub;
-  const lifted = total(ctx);
-  if (card.pill === lifted) return card.sub;
-  const short = name.length > NAME_WITH_TOTAL_MAX ? `${name.slice(0, NAME_WITH_TOTAL_MAX - 1).trimEnd()}…` : name;
-  return `${short} · ${lifted} lifted`;
+function withTotal(card: StickerCardData, ctx: CardContext): StickerCardData {
+  if (!ctx.workoutName?.trim()) return card;
+  const lifted = ctx.volumeKg > 0 && card.pill !== total(ctx) ? `${total(ctx)} lifted` : null;
+  const next = { ...card, sub: lifted };
+  return lifted ? { ...next, subStrong: true, label: cardLabel(next) } : { ...next, label: cardLabel(next) };
 }
 
 function workoutStickerCardBody(src: CardSource, ctx: CardContext): StickerCardData {

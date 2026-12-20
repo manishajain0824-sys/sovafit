@@ -1,13 +1,13 @@
 # Sticker Prompt Pack (AI-generated art)
 
-How to generate CalTracker's animal and landmark stickers with an AI image tool so all 104 images look like one set (the first 60, plus 21 dinosaurs and 23 Legends added on 2026-11-24). The animal list is in `collection.md`.
+How to generate Sovafit's animal and landmark stickers with an AI image tool so all 104 images look like one set (the first 60, plus 21 dinosaurs and 23 Legends added on 2026-11-24). The animal list is in `collection.md`.
 
 ## Which tool
 - **Adobe Firefly** (recommended): Adobe says it's trained on licensed and public-domain content and marks outputs as commercially safe. It has a "Style reference" upload, which keeps the set consistent.
 - **ChatGPT image generation:** also fine for commercial use under OpenAI's terms. You can keep everything in one chat and say "same style as before".
 - Use one tool for the whole set. Mixing tools breaks consistency.
 
-**Note:** purely AI-generated images generally can't be copyrighted in the US, so others could copy them. The CalTracker name and brand stay protectable.
+**Note:** purely AI-generated images generally can't be copyrighted in the US, so others could copy them. The Sovafit name and brand stay protectable.
 
 ## Step-by-step
 1. **Make 3 anchor stickers first:** Capybara (exotic), Corgi (common) and Okapi (rare). Generate 4–8 options each and pick the cutest.

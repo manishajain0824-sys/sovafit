@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NO_RECIPE_FILTERS, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
+import { NO_RECIPE_FILTERS, swapCompareChip, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
+  addMealRoute,
   bookFromRow,
   filterBook,
   choiceFromRow,
@@ -20,6 +21,11 @@ import {
   slotChipLabel,
   stepServings,
   swapOptions,
+  showDayCard,
+  recipeMediaFromRows,
+  recipeMediaOf,
+  heroSlot,
+  planMealChoices,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -136,6 +142,47 @@ describe('dayView', () => {
   });
 });
 
+describe('heroSlot', () => {
+  it('is the first open meal that is one plain item, and not a recipe-book pick', () => {
+    const v = dayView(data(), WED, WED, [], undefined);
+    expect(heroSlot(v)?.slot).toBe('Breakfast');
+  });
+  it('moves on once that meal is logged', () => {
+    const v = dayView(data(), WED, WED, [eaten('m1', '2026-12-23T08:10:00', 'b1', 380)], undefined);
+    expect(heroSlot(v)?.slot).toBe('Lunch');
+  });
+  it('is null on a free day', () => {
+    expect(heroSlot(dayView(data(), '2026-12-27', '2026-12-27', [], undefined))).toBeNull();
+  });
+});
+
+describe('recipe media', () => {
+  it('keeps the recipe version id of recipe items only', () => {
+    expect(itemFromRow({ ...row('r1', 1, 'Lunch', 'Bowl', 500, { kind: 'recipe' }), recipe_version_id: 'rv1' })!.recipeVersionId).toBe('rv1');
+    expect(itemFromRow(row('f1', 1, 'Lunch', 'Banana', 100, { kind: 'food' }))!.recipeVersionId).toBeNull();
+  });
+  it('reads the photo path and total minutes per version, and skips broken rows', () => {
+    const m = recipeMediaFromRows([
+      { id: 'rv1', recipe_id: 'r1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
+      { id: 'rv2', recipes: { photo_thumb_path: null, prep_minutes: null, cook_minutes: null } },
+      { id: 'rv3', recipes: [{ photo_thumb_path: 'w/r-3-thumb.webp', prep_minutes: null, cook_minutes: 20 }] },
+      { id: 'rv4', recipes: null },
+      { nope: true },
+    ]);
+    expect(m).toEqual({
+      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15, recipeId: 'r1' },
+      rv2: { thumbPath: null, minutes: null, recipeId: null },
+      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20, recipeId: null },
+    });
+  });
+  it('finds the picture and minutes of an item, and nothing for items without a recipe', () => {
+    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' } };
+    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' });
+    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
+    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
+  });
+});
+
 describe('swapOptions', () => {
   it('lists the same slot first, then other slots, without repeats or the planned meal', () => {
     const d = data();
@@ -146,6 +193,18 @@ describe('swapOptions', () => {
     expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
     expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
     expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
+  });
+  it('says how each option compares with the planned meal', () => {
+    const d = data();
+    const day = dayView(d, WED, WED, [], undefined).plan;
+    const o = swapOptions(d, day, 'Lunch');
+    const planned = o.planned.reduce((n, i) => n + i.kcal, 0);
+    for (const i of [...o.sameSlot, ...o.other]) expect(i.compare).toBe(swapCompareChip(planned, i.kcal));
+    expect(o.sameSlot[0].compare).toBe('About the same kcal');
+    const alt = data();
+    alt.items = alt.items.map((i) => (i.slot === 'Lunch' && i.week === 1 ? { ...i, altGroup: 1 } : i));
+    const altDay = dayView(alt, WED, WED, [], undefined).plan;
+    for (const i of swapOptions(alt, altDay, 'Lunch').sameSlot) expect(i.compare).toBeNull();
   });
   it('leaves out recipe-book slots', () => {
     const d = data();
@@ -305,5 +364,35 @@ describe('choices (swap and pick are stored, not logged)', () => {
     const v = dayView(data([], [c]), '2026-12-24', WED, [], undefined);
     expect(v.slots[1].logReason).toBe(FUTURE_REASON);
     expect(v.slots[1].swapped).toBe(true);
+  });
+});
+
+describe('addMealRoute', () => {
+  it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
+    expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
+    expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
+    expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: {} });
+    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
+  });
+});
+
+describe('planMealChoices (free day, From my plan)', () => {
+  it('lists every plan meal once, in plan order, and leaves out recipe-book picks', () => {
+    const d = data();
+    d.items = [...d.items, { ...d.items[0], id: 'p1', kind: 'pick', name: 'Pick from your recipe book' }];
+    const out = planMealChoices(d);
+    expect(out.map((o) => o.name)).toEqual(['Tuna wrap', 'Salmon, potatoes', 'Lentil soup', 'Oats with berries', 'Chicken rice bowl', 'Chickpea curry', 'Banana']);
+    expect(out.find((o) => o.name === 'Chickpea curry')).toMatchObject({ kcal: 580, slot: 'Dinner' });
+  });
+});
+
+describe('showDayCard (one Next card on the Food tab)', () => {
+  it('hides the day card while the Next up hero shows, and in Week view', () => {
+    const hero = {} as never;
+    expect(showDayCard(false, hero)).toBe(false);
+    expect(showDayCard(true, null)).toBe(false);
+  });
+  it('shows it when there is no Next up meal', () => {
+    expect(showDayCard(false, null)).toBe(true);
   });
 });

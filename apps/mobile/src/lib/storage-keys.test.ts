@@ -137,6 +137,8 @@ const KNOWN_WRITERS = new Set([
   'lib/recipe-local.ts', // caltracker.recipeFavs.<user>, caltracker.recipesSeen.<user> (N2 PR7)
   // N3 weekly plan copy: caltracker.food.<userId>.weekplan.<workspaceId> (forgotten on Sign out with the food prefix).
   'lib/week-plan-api.ts',
+  // Copy-once record: caltracker.food.<userId>.copymarks.<workspaceId> (forgotten on Sign out with the food prefix).
+  'lib/copy-marks.ts',
   'lib/workouts-api.ts',
   'lib/album-api.ts',
   'lib/use-food-regions.ts',

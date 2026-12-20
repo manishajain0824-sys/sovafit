@@ -37,7 +37,7 @@ describe('saved Metrics bundle (v2: custom metrics and layout)', () => {
   const HIPS = '22222222-2222-4222-8222-222222222222';
   const hips: CustomMetricRecord = {
     id: HIPS, name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null,
-    client_id: 'me', created_by_role: 'client',
+    client_id: 'me', created_by_role: 'client', metric_group: 'body',
   };
   const customEntry: MetricEntry<MetricTileKey> = { ...entry, id: 'h', metricKey: `custom:${HIPS}`, value: 97.03 };
   const bundle: MetricsBundle = { entries: [entry, customEntry], customs: [hips], layout: { order: ['weight_kg', `custom:${HIPS}`], hidden: ['vo2_max'] }, prefs: { order: [`custom:${HIPS}`], hidden: ['smm_kg'], required: ['weight_kg'] } };
@@ -69,13 +69,15 @@ describe('saved Metrics bundle (v2: custom metrics and layout)', () => {
 describe('custom metric rows and the layout from the database', () => {
   it('reads a custom_metrics row, numbers from text and unknown kinds as a number', () => {
     expect(
-      toCustomMetricRecord({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: '1', max: '300', decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client' }),
-    ).toEqual({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client' });
+      toCustomMetricRecord({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: '1', max: '300', decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client', metric_group: 'body' }),
+    ).toEqual({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client', metric_group: 'body' });
     expect(toCustomMetricRecord({ id: 'a', name: 'X', kind: 'speed', unit_label: '', min: 0, max: 1, decimals: 0, archived_at: null, client_id: null, created_by_role: 'admin' })).toMatchObject({
       kind: 'number',
       client_id: null,
       created_by_role: 'coach',
+      metric_group: 'other',
     });
+    expect(toCustomMetricRecord({ id: 'a', name: 'X', kind: 'number', min: 0, max: 1, metric_group: 'arms' })).toMatchObject({ metric_group: 'other' });
     expect(toCustomMetricRecord({ id: 'a', name: 'X', kind: 'number', min: 'x', max: 1 })).toBe(null);
     expect(toCustomMetricRecord(null)).toBe(null);
   });

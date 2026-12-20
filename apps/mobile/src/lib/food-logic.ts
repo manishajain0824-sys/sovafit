@@ -7,7 +7,9 @@ import {
   USUAL_MEAL_MINUTES,
   addDays,
   foodDayLabel,
+  formatPlainWeekday,
   hasAnyMacro,
+  isEmptyMeal,
   localDateOf,
   mealPhotoPaths,
   mealTypeForMinutes,
@@ -19,6 +21,7 @@ import {
   type MealMacros,
   type MealSearchItem,
   type MealType,
+  type StripDay,
 } from '@caltracker/shared';
 import type { FoodOp, LocalMealPhoto, MealRecord, StoredPhoto } from './food-queue';
 
@@ -82,6 +85,9 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       macros: draft.macros,
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
+      // A new meal has no foods; an edit keeps what was read with the meal.
+      ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
+      ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -110,11 +116,12 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       workspaceId: ids.workspaceId,
       eatenAt: now.toISOString(),
       eatenOn: today,
-      name: item.name.trim() === '' ? null : item.name,
+      name: item.unnamed || item.name.trim() === '' ? null : item.name,
       note: '',
       macros: item.macros,
       photo: null,
       coachMealId: item.coachMealId,
+      hasItems: false,
     },
     localPhoto: null,
     dropPaths: [],
@@ -344,13 +351,38 @@ export function pickerDays(today: IsoDate, count = 7): IsoDate[] {
   return Array.from({ length: count }, (_, i) => addDays(today, -i));
 }
 
+/** The day to treat as today: `shown` stays until the phone's clock is on another day (midnight passed, or the app was in the background). */
+export const rolledToday = (shown: IsoDate, now: Date = new Date()): IsoDate => {
+  const d = whenNow(now).day;
+  return d === shown ? shown : d;
+};
+
 /** The meals "Copy yesterday's lunch" logs again: the day before's meals of the same type, earliest first. */
-export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When): HistoryMeal[] {
+export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When, copied: ReadonlySet<string> = new Set()): HistoryMeal[] {
   const type = mealTypeForMinutes(when.minutes);
   const before = addDays(when.day, -1);
+  const sameKind = (m: HistoryMeal) => `${(m.name ?? '').trim().toLowerCase()}|${[m.macros.calories, m.macros.protein, m.macros.carbs, m.macros.fat].map((v) => v ?? '').join('|')}`;
+  // What is already on the chosen day for this meal type (saved or still queued on the phone): a copy that was logged once
+  // is not offered again, a half-finished copy offers only what is missing. One match uses up one source meal.
+  const have = new Map<string, number>();
+  for (const m of history) {
+    if (m.eatenOn !== when.day || mealTypeForMinutes(minutesOf(m.eatenAt)) !== type) continue;
+    have.set(sameKind(m), (have.get(sameKind(m)) ?? 0) + 1);
+  }
   return history
     .filter((m) => m.eatenOn === before && (hasAnyMacro(m.macros) || !!m.name?.trim()) && mealTypeForMinutes(minutesOf(m.eatenAt)) === type)
-    .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt));
+    .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt))
+    // Copies made on this phone are on record (copy-marks.ts); the history match below also catches copies made elsewhere.
+    .filter((m) => !copied.has(`${when.day}|${m.id}`))
+    .filter((m) => {
+      const k = sameKind(m);
+      const n = have.get(k) ?? 0;
+      if (n > 0) {
+        have.set(k, n - 1);
+        return false;
+      }
+      return true;
+    });
 }
 
 /** "Copy yesterday's lunch" when logging for today, otherwise "Copy lunch from the day before". */
@@ -417,4 +449,127 @@ export function matchingRecentFoods(foods: readonly LoggableFood[], query: strin
       return words.every((w) => have.some((h) => h.startsWith(w)));
     })
     .slice(0, max);
+}
+
+/** The Food tab's day pills: how many show, always the last days ending on the selected one. */
+export const PILL_COUNT = 4;
+
+/** The oldest day the Food tab opens (the same reach as before: twelve weeks back). */
+export function oldestDay(today: IsoDate): IsoDate {
+  return addDays(today, -7 * MAX_WEEKS_BACK);
+}
+
+/** The four day pills: the three days before `selected`, then `selected` itself (never a day after today; the first pill never goes before the oldest day). */
+export function pillDays(selected: IsoDate, today: IsoDate, mealDays: ReadonlySet<IsoDate>): StripDay[] {
+  const earliestEnd = addDays(oldestDay(today), PILL_COUNT - 1);
+  const picked = clampDay(selected, today);
+  const end = picked < earliestEnd ? earliestEnd : picked;
+  return Array.from({ length: PILL_COUNT }, (_, i) => {
+    const day = addDays(end, i - (PILL_COUNT - 1));
+    return { day, dow: formatPlainWeekday(day), num: Number(day.slice(8, 10)), hasMeals: mealDays.has(day), isToday: day === today };
+  });
+}
+
+/** One day earlier (by -1) or later (by 1) than `selected`, kept between the oldest day and today. */
+export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate {
+  const next = addDays(selected, by);
+  const oldest = oldestDay(today);
+  return next > today ? today : next < oldest ? oldest : next;
+}
+
+/**
+ * Today's Food card opens the Food tab on today, whatever day was picked there before (MJ, 19 Dec). `at` (the tap's
+ * time) changes on every tap, so the tab resets to today even when it last came from this card.
+ */
+export function foodTodayHref(at: number) {
+  return { pathname: '/food' as const, params: { at: String(at) } };
+}
+
+// ---- Bug audit 2026-12-19 (mobile 1, 2, 3, 4, 9, 10, 11) --------------------------------------------------------
+
+/**
+ * The meals that count as logged: a meal emptied of every food (no foods, no photo, every number blank or 0; shared
+ * isEmptyMeal) is not "1 meal logged · Meal" (MJ, 19 Dec). An older cached copy that doesn't say whether it has foods counts.
+ */
+export function countedMeals<T extends { macros: MealMacros; name: string | null; note: string; hasItems?: boolean; photo?: unknown; localPhoto?: unknown }>(
+  meals: readonly T[],
+): T[] {
+  return meals.filter(
+    (m) => m.hasItems === undefined || !isEmptyMeal({ macros: m.macros, foodCount: m.hasItems ? 1 : 0, hasPhoto: Boolean(m.photo || m.localPhoto), name: m.name, note: m.note }),
+  );
+}
+
+/**
+ * The last food just went: a meal with no name, note or photo left (what's on screen) is deleted through the queue, as
+ * Delete meal does (Manager, 19 Dec: nothing is lost). A meal with any of them stays, and counts.
+ */
+export function deleteWhenEmptied(m: { name: string; note: string; hasPhoto: boolean }): boolean {
+  return isEmptyMeal({ macros: { calories: null, protein: null, carbs: null, fat: null }, foodCount: 0, hasPhoto: m.hasPhoto, name: m.name, note: m.note });
+}
+
+export type DayStatus = 'loading' | 'ready' | 'offline' | 'failed';
+export type FoodDay = { meals: MealRecord[]; status: DayStatus };
+
+/**
+ * A sent operation applied to the loaded days at once, in the same render that drops it from the queue: a deleted meal
+ * can't flash back while its day is read again (or stay back when that read fails), and a saved one can't vanish.
+ */
+export function applySentOp(days: Readonly<Record<IsoDate, FoodDay>>, op: FoodOp): Record<IsoDate, FoodDay> {
+  const id = op.kind === 'delete' ? op.mealId : op.meal.id;
+  const next: Record<IsoDate, FoodDay> = {};
+  for (const [day, d] of Object.entries(days)) next[day] = d.meals.some((m) => m.id === id) ? { ...d, meals: d.meals.filter((m) => m.id !== id) } : d;
+  if (op.kind === 'save') {
+    const day = op.meal.eatenOn;
+    const d = next[day] ?? { meals: [], status: 'loading' as const };
+    next[day] = { ...d, meals: [...d.meals, op.meal] };
+  }
+  return next;
+}
+
+/** A day whose read failed: offline with the copy kept, or "failed" when the phone has none (not "No meals yet"). */
+export function dayAfterFailedLoad(prev: FoodDay | undefined): FoodDay {
+  return prev ? { meals: prev.meals, status: 'offline' } : { meals: [], status: 'failed' };
+}
+
+/** Per-day read tickets: only the newest read of a day may land (an older, slower one is dropped). */
+export function createDayTickets() {
+  const latest = new Map<IsoDate, number>();
+  let n = 0;
+  return {
+    next(day: IsoDate): number {
+      n += 1;
+      latest.set(day, n);
+      return n;
+    },
+    isCurrent: (day: IsoDate, ticket: number) => latest.get(day) === ticket,
+  };
+}
+
+/** Runs writes one after another (a read-modify-write of one stored copy must not overlap another); a failure doesn't stop the next. */
+export function createWriteChain() {
+  let chain: Promise<unknown> = Promise.resolve();
+  return <T>(write: () => Promise<T>): Promise<T> => {
+    const p = chain.then(write);
+    chain = p.catch(() => undefined);
+    return p;
+  };
+}
+
+/** The Food tab's line for a day with no meals. */
+export function foodEmptyText(status: DayStatus, isToday: boolean): string {
+  if (status === 'loading') return 'Loading…';
+  if (status === 'failed') return "Couldn't load your meals. Check your connection and try again.";
+  return isToday ? 'No meals yet today.' : 'No meals logged this day.';
+}
+
+/** A meal the phone can't find: gone only once its day was read; still loading, or couldn't be read (offer a retry). */
+export function missingMealView(status: DayStatus | undefined): 'gone' | 'loading' | 'offline' {
+  if (status === 'loading') return 'loading';
+  if (status === 'offline' || status === 'failed') return 'offline';
+  return 'gone';
+}
+
+/** The numbers a save sends: a meal made of foods keeps its foods' current total (the boxes were filled when the screen opened). */
+export function savedMacros(hasItems: boolean, typed: MealMacros, before: { macros: MealMacros } | null): MealMacros {
+  return hasItems && before ? before.macros : typed;
 }

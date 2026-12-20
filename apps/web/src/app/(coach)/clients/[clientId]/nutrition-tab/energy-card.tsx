@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { DAY_KIND_LABELS, SCAN_STALE_KG, SCAN_STALE_WEEKS, addDays, formatWeight, groupNumber, type BmrStale, type EnergyFlag, type IsoDate } from '@caltracker/shared';
 import { Button, ButtonLink, Card, Chip, ErrorText, type FieldError } from '@/components/ui';
-import { PillAction } from '@/components/ui/painter-kit';
+import { PillAction, SectionLabel } from '@/components/ui/painter-kit';
 import { failureCode } from '@/lib/action-errors';
 import { buildWeekView, parseFactor, type DayView, type EnergyData, type SessionView, type WeekView } from '@/lib/energy';
 import { useAfterAction } from '@/lib/page-refresh';
@@ -13,7 +13,20 @@ import styles from './energy-card.module.css';
 const kcal = (n: number) => `${groupNumber(Math.round(n))} kcal`;
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${groupNumber(Math.abs(Math.round(n)))} kcal`;
 const dayLabel = (iso: IsoDate) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const rangeLabel = (monday: IsoDate) => `${dayLabel(monday)} to ${dayLabel(addDays(monday, 6))}`;
+const monthOf = (iso: IsoDate) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+const dayOf = (iso: IsoDate) => Number(iso.slice(8, 10));
+/** "7–13 Dec", or "30 Nov – 6 Dec" across a month end: short enough for one row with the week buttons on a phone. */
+export const shortRange = (monday: IsoDate) => {
+  const sunday = addDays(monday, 6);
+  return monthOf(monday) === monthOf(sunday) ? `${dayOf(monday)}–${dayOf(sunday)} ${monthOf(sunday)}` : `${dayOf(monday)} ${monthOf(monday)} – ${dayOf(sunday)} ${monthOf(sunday)}`;
+};
+const daysWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+/** The days the totals count, e.g. "Mon 14 Dec to Thu 17 Dec (4 days)"; null before the week starts. */
+const countedDays = (weekStart: IsoDate, e: WeekView['energy']) =>
+  e.through === null ? null : e.through === weekStart ? `${dayLabel(weekStart)} (1 day)` : `${dayLabel(weekStart)} to ${dayLabel(e.through)} (${daysWord(e.days)})`;
+/** Which days the totals cover: the days up to today, or the whole week once it is over. */
+export const totalsLabel = (weekStart: IsoDate, e: WeekView['energy']) =>
+  !e.soFar ? `Totals for the whole week (${daysWord(e.days)})` : `Totals so far: ${countedDays(weekStart, e) ?? 'the week has not started'}`;
 
 export const FLAG_TEXT: Record<EnergyFlag, string> = { effort_not_given: 'Effort not given, counted as Good', time_estimated: 'Time estimated' };
 export const staleText = (units: EnergyData['units']): Record<BmrStale, string> => ({
@@ -53,7 +66,28 @@ function Session({ s }: { s: SessionView }) {
   );
 }
 
-function DayRow({ d, hasBase }: { d: DayView; hasBase: boolean }) {
+/** What happened on the day, on one line under the date: the logged sessions, else what was planned. */
+function DayActivity({ d, today }: { d: DayView; today: IsoDate }) {
+  if (d.sessions.length > 0)
+    return (
+      <ul className={styles.sessions}>
+        {d.sessions.map((s) => (
+          <Session key={s.id} s={s} />
+        ))}
+      </ul>
+    );
+  if (d.scheduled.length === 0) return <p className={styles.dayNote}>No workout</p>;
+  // Today is not over yet, so today's planned workout is not "not logged" (the week counts agree: missed = before today).
+  if (d.date >= today) return <p className={styles.dayNote}>Planned: {d.scheduled.join(', ')}</p>;
+  return (
+    <p className={styles.dayNote}>
+      {d.scheduled.join(', ')} · <span className={styles.notLogged}>Planned, not logged</span>
+    </p>
+  );
+}
+
+/** One day as two lines: date and chips over what happened, with what the body used and the food target on the right. */
+function DayRow({ d, hasBase, today }: { d: DayView; hasBase: boolean; today: IsoDate }) {
   const extra = d.sessions.length > 0 && d.scheduled.length === 0;
   return (
     <li className={styles.day} data-date={d.date} data-future={d.isFuture ? '' : undefined}>
@@ -71,32 +105,18 @@ function DayRow({ d, hasBase }: { d: DayView; hasBase: boolean }) {
         ) : null}
       </div>
       <div className={styles.dayBody}>
-        {d.scheduled.length > 0 ? <p className={styles.planned}>Planned: {d.scheduled.join(', ')}</p> : null}
-        {d.sessions.length > 0 ? (
-          <ul className={styles.sessions}>
-            {d.sessions.map((s) => (
-              <Session key={s.id} s={s} />
-            ))}
-          </ul>
-        ) : d.scheduled.length > 0 && !d.isFuture ? (
-          <p className={styles.muted}>Planned, not logged</p>
-        ) : null}
+        <DayActivity d={d} today={today} />
       </div>
       <div className={styles.dayNums}>
-        <span>
-          <span className={styles.numLabel}>Uses</span>
-          <b>{d.total === null ? '—' : kcal(d.total)}</b>
-          {d.base !== null ? (
-            <span className={styles.muted}>
-              {' '}
-              {groupNumber(d.base)} + {groupNumber(d.burn)} burn{d.burnCapped ? ' (capped)' : ''}
-            </span>
-          ) : null}
-        </span>
-        {hasBase ? (
+        {!d.isFuture ? (
           <span>
-            <span className={styles.numLabel}>Target</span>
-            <b>{d.targetKcal === null ? '—' : kcal(d.targetKcal)}</b>
+            <span className={styles.numLabel}>Used</span> <b>{d.total === null ? '—' : kcal(d.total)}</b>
+            {d.burnCapped ? <span className={styles.muted}> (burn capped)</span> : null}
+          </span>
+        ) : null}
+        {hasBase ? (
+          <span className={styles.target}>
+            <span className={styles.numLabel}>Target</span> {d.targetKcal === null ? '—' : kcal(d.targetKcal)}
           </span>
         ) : null}
       </div>
@@ -161,84 +181,107 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
         ) : null}
       </div>
       <p className={styles.muted}>
-        What {name.toLowerCase() === 'the client' ? 'the client' : name} planned and did this week, an estimate of what the body used, and each day’s food target. It never changes the targets by itself.
+        What {name.toLowerCase() === 'the client' ? 'the client' : name} planned and did each week, an estimate of what the body used, and each day’s food target. It never changes the targets by itself.
       </p>
 
       <div className={styles.picker} role="group" aria-label="Week">
         <PillAction aria-label="Previous week" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>
           ‹ Earlier
         </PillAction>
-        <b className={styles.pickerLabel} aria-live="polite">
-          {rangeLabel(weekStart)}
-        </b>
+        <span className={styles.pickerLabel} aria-live="polite">
+          <b>{shortRange(weekStart)}</b>
+          <span className={styles.muted}>{idx === lastIdx ? 'This week' : idx === lastIdx - 1 ? 'Last week' : `${lastIdx - idx} weeks ago`}</span>
+        </span>
         <PillAction aria-label="Next week" disabled={idx === lastIdx} onClick={() => setIdx(idx + 1)}>
           Later ›
         </PillAction>
       </div>
 
-      <p className={styles.counts} data-testid="energy-counts">
-        <b>
-          {v.plan.done} of {v.plan.planned}
-        </b>{' '}
-        planned workout days done · {v.plan.extra} extra · {v.plan.missed} not logged · 4-week average {Math.round(v.avgDone4w * 10) / 10} days
-      </p>
+      <section className={styles.section} aria-label="Week summary">
+        <div className={styles.headline} data-testid="energy-headline">
+          {v.balanceKcal !== null ? (
+            <>
+              <b className={styles.big} data-testid="energy-balance">
+                {signed(v.balanceKcal)}
+              </b>
+              <span>Food target {v.balanceKcal < 0 ? 'under what the body used' : v.balanceKcal > 0 ? 'over what the body used' : 'even with what the body used'}</span>
+            </>
+          ) : v.energy.days > 0 && v.energy.missingBmrDays === 0 ? (
+            <>
+              <b className={styles.big}>{kcal(v.energy.total)}</b>
+              <span>Body used</span>
+            </>
+          ) : (
+            <span>No energy estimate for this week yet</span>
+          )}
+          {v.energy.days > 0 ? <span className={styles.muted}>{v.energy.soFar ? `So far: ${countedDays(weekStart, v.energy)}` : `Whole week (${daysWord(v.energy.days)})`}</span> : null}
+        </div>
+        <p className={styles.counts} data-testid="energy-counts">
+          <b>
+            {v.plan.done} of {v.plan.planned}
+          </b>{' '}
+          planned workout days done · {v.plan.extra} extra · {v.plan.missed} not logged · 4-week average {Math.round(v.avgDone4w * 10) / 10} days
+        </p>
+        {v.pattern === 'zigzag' ? (
+          <p className={styles.muted} data-testid="energy-plan-note">
+            {v.highDaysFollowSchedule ? 'Higher days follow the scheduled workouts this week.' : 'Higher days stay on the weekdays set in the weekly plan.'}
+          </p>
+        ) : null}
+      </section>
 
-      <ul className={styles.days}>
-        {v.days.map((d) => (
-          <DayRow key={d.date} d={d} hasBase={v.hasBase} />
+      <section className={styles.section} aria-labelledby="energy-days">
+        <SectionLabel as="h3" id="energy-days">
+          Days
+        </SectionLabel>
+        <ul className={styles.days}>
+          {v.days.map((d) => (
+            <DayRow key={d.date} d={d} hasBase={v.hasBase} today={data.today} />
+          ))}
+        </ul>
+      </section>
+
+      <section className={styles.section} aria-labelledby="energy-totals-heading">
+        <SectionLabel as="h3" id="energy-totals-heading">
+          {totalsLabel(weekStart, v.energy)}
+        </SectionLabel>
+        <dl className={styles.totals} data-testid="energy-totals">
+          <div>
+            <dt>Everyday base</dt>
+            <dd>{v.energy.missingBmrDays > 0 ? '—' : kcal(v.energy.base)}</dd>
+          </div>
+          <div>
+            <dt>Workout burn</dt>
+            <dd>{kcal(v.energy.burn)}</dd>
+          </div>
+          <div className={styles.sum}>
+            <dt>Body used</dt>
+            <dd>{v.energy.missingBmrDays > 0 ? '—' : kcal(v.energy.total)}</dd>
+          </div>
+          {v.targetKcal !== null ? (
+            <div>
+              <dt>Food target</dt>
+              <dd>{kcal(v.targetKcal)}</dd>
+            </div>
+          ) : null}
+        </dl>
+        {!v.hasBase ? <p className={styles.muted}>No daily goal yet, so there is no food target to compare with. Use the Calculator to set one.</p> : null}
+        <div className={styles.source} data-testid="energy-source">
+          <Chip tone={chip.tone} wrap phSafe>
+            {chip.label}
+            {v.bmr.kcal !== null ? `: ${kcal(v.bmr.kcal)} a day` : ''}
+          </Chip>
+          {v.weightKg !== null ? <span className={styles.muted}>Weight used {formatWeight(v.weightKg, data.units)}</span> : null}
+        </div>
+        {chip.warnings.map((w) => (
+          <p key={w} className={styles.warning} role="note">
+            <span aria-hidden="true">⚠ </span>
+            {w}. {v.bmr.source === 'none' ? '' : 'Using a formula until there is a new scan.'}
+          </p>
         ))}
-      </ul>
-
-      <div className={styles.totals} data-testid="energy-totals">
-        <div>
-          <span className={styles.numLabel}>Everyday base</span>
-          <b>{v.energy.missingBmrDays > 0 ? '—' : kcal(v.energy.base)}</b>
-        </div>
-        <div>
-          <span className={styles.numLabel}>Workout burn</span>
-          <b>{kcal(v.energy.burn)}</b>
-        </div>
-        <div>
-          <span className={styles.numLabel}>Body uses{v.energy.soFar ? ' so far' : ''}</span>
-          <b>{v.energy.missingBmrDays > 0 ? '—' : kcal(v.energy.total)}</b>
-        </div>
-        {v.targetKcal !== null ? (
-          <div>
-            <span className={styles.numLabel}>Food target{v.energy.soFar ? ' so far' : ''}</span>
-            <b>{kcal(v.targetKcal)}</b>
-          </div>
-        ) : null}
-        {v.balanceKcal !== null ? (
-          <div>
-            <span className={styles.numLabel}>Balance</span>
-            <b data-testid="energy-balance">{signed(v.balanceKcal)}</b>
-            <span className={styles.muted}>{v.balanceKcal < 0 ? 'under what the body used' : v.balanceKcal > 0 ? 'over what the body used' : 'even'}</span>
-          </div>
-        ) : null}
-      </div>
-      {!v.hasBase ? <p className={styles.muted}>No daily goal yet, so there is no food target to compare with. Use the Calculator to set one.</p> : null}
-      {v.pattern === 'zigzag' ? (
-        <p className={styles.muted} data-testid="energy-plan-note">
-          {v.highDaysFollowSchedule ? 'Higher days follow the scheduled workouts this week.' : 'Higher days stay on the weekdays set in the weekly plan.'}
-        </p>
-      ) : null}
-
-      <div className={styles.source} data-testid="energy-source">
-        <Chip tone={chip.tone} phSafe>
-          {chip.label}
-          {v.bmr.kcal !== null ? `: ${kcal(v.bmr.kcal)} a day` : ''}
-        </Chip>
-        {v.weightKg !== null ? <span className={styles.muted}>Weight used {formatWeight(v.weightKg, data.units)}</span> : null}
-      </div>
-      {chip.warnings.map((w) => (
-        <p key={w} className={styles.warning} role="note">
-          <span aria-hidden="true">⚠ </span>
-          {w}. {v.bmr.source === 'none' ? '' : 'Using a formula until there is a new scan.'}
-        </p>
-      ))}
+      </section>
 
       {!readOnly ? (
-        <div className={styles.factor}>
+        <section className={`${styles.section} ${styles.factor}`} aria-label="Base factor setting">
           <label className={styles.factorLabel} htmlFor="energy-factor">
             Base factor
           </label>
@@ -264,7 +307,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
           </p>
           {parsed === null ? <p className={styles.muted}>Use a number from 1.10 to 1.60.</p> : null}
           {error ? <ErrorText code={error.code} /> : null}
-        </div>
+        </section>
       ) : null}
     </Card>
   );

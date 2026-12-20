@@ -1,5 +1,5 @@
 // Painter G5 (P15) account list styles: pure functions from the kit styles, so each is unit-tested without a renderer.
-import { cardLevels, colors, shadow, type ThemeName } from '@caltracker/design-tokens';
+import { cardLevels, colors, groupSpace, shadow, typeLadder, type ThemeName } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
 import type { TextStyle, ViewStyle } from 'react-native';
 import { ladderText, painterCardStyle, sectionLabelSpacing } from './painter-style';
@@ -12,9 +12,21 @@ export function accountListCard(scheme: ThemeName): ViewStyle {
   return { ...painterCardStyle('l1', scheme), padding: 0, gap: 0 };
 }
 
-/** A group title: the section label (rule 26), text2 caps with the label spacing. Wraps instead of truncating. */
+/**
+ * A Settings group title: the section label (rule 26) one ladder step up (the secondary size), text2 caps, with an
+ * extra row gap below it. Settings only; the shared sectionLabel role and spacing stay as they are. Wraps, never truncates.
+ */
 export function accountGroupTitle(scheme: ThemeName): TextStyle {
-  return { ...ladderText('sectionLabel', scheme), ...sectionLabelSpacing };
+  const base = ladderText('sectionLabel', scheme);
+  const { size, lineHeight } = typeLadder.secondary;
+  return {
+    ...base,
+    fontSize: size,
+    lineHeight,
+    letterSpacing: (typeLadder.sectionLabel.trackingEm ?? 0) * size,
+    ...sectionLabelSpacing,
+    marginBottom: sectionLabelSpacing.marginBottom + groupSpace.insideRows,
+  };
 }
 
 /** The tick for a chosen row: the primary token (audit G5 section 0). */

@@ -5,6 +5,7 @@
  */
 
 import { KG_PER_LB } from '../units/units';
+import { mealTypeForMinutes } from '../food/meal-type';
 
 export const GRAMS_PER_OZ = 28.349523125;
 export const GRAMS_PER_LB = KG_PER_LB * 1000;
@@ -150,6 +151,27 @@ export function servingChoices(servings: readonly ServingOption[]): ServingOptio
   return out;
 }
 
+/** True when the food came with a serving of its own (a scan or a database hit without one starts on 100 g). */
+export function hasOwnServing(servings: readonly ServingOption[]): boolean {
+  return servings.some((o) => o.label.trim() !== '' && o.grams > 0);
+}
+
+/** The "Packet serving" a person typed in for a food: one chip, `Packet (34 g)`. Null when it is not a usable weight. */
+export function packetServing(grams: number | null): ServingOption | null {
+  if (grams === null || !Number.isFinite(grams) || grams <= 0 || grams > 5000) return null;
+  const g = round(grams, 1);
+  return { label: `Packet (${g} g)`, grams: g };
+}
+
+/** Parses the typed packet weight ("34", "34.5", "34 g"); null when it is empty or not a weight. */
+export function parsePacketGrams(text: string): number | null {
+  // Trim first and cap the length, so the pattern has no run of spaces to backtrack over (CodeQL: polynomial regex).
+  const t = text.trim();
+  if (t.length > 20) return null;
+  const m = /^(\d+(?:[.,]\d+)?) ?g?$/i.exec(t);
+  if (!m) return null;
+  return packetServing(Number(m[1]!.replace(',', '.')))?.grams ?? null;
+}
 export type RecipeIngredient = { snapshot: FoodSnapshot; grams: number };
 
 export type RecipeTotals = {
@@ -226,22 +248,13 @@ export function recipeServingGrams(gramsPerServing: number, servings: number): {
 }
 
 /**
- * The meal preselected on the "Add to" card when a food is added (owner mockup: Breakfast until 10:30, Lunch to 15:00,
- * Dinner 17:00–22:00, else Snack). Only a suggestion at add time, never used to label stored meals: unnamed meals are
- * labelled by mealTypeForMinutes (food/meal-type.ts), whose Breakfast runs until 11:00. The 30-minute difference is an
- * open owner question.
+ * The meal preselected on the "Add to" card when a food is added. It follows the one rule everywhere (mealTypeForMinutes,
+ * food/meal-type.ts): Breakfast 04:00-11:00, Lunch 11:00-15:00, Dinner 17:00-22:00, else Snack (owner, 19 Dec: 11:00, not 10:30).
  */
 export type DefaultMeal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 export const DEFAULT_MEALS: readonly DefaultMeal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
-export function suggestedMealForMinutes(minutes: number): DefaultMeal {
-  const day = 24 * 60;
-  const m = ((Math.floor(minutes) % day) + day) % day;
-  if (m >= 4 * 60 && m < 10 * 60 + 30) return 'Breakfast';
-  if (m >= 10 * 60 + 30 && m < 15 * 60) return 'Lunch';
-  if (m >= 17 * 60 && m < 22 * 60) return 'Dinner';
-  return 'Snack';
-}
+export const suggestedMealForMinutes = (minutes: number): DefaultMeal => mealTypeForMinutes(minutes);
 
 export function suggestedMealForDate(date: Date): DefaultMeal {
   return suggestedMealForMinutes(date.getHours() * 60 + date.getMinutes());

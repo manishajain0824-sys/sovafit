@@ -5,6 +5,7 @@ import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smart-search';
 import { compactMacroLine } from './coach-meals';
 import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type MealMacros } from './food';
+import { mealTitle } from './meal-type';
 
 /** One of the client's own past meals, as the phone keeps it for search and "log again". */
 export type HistoryMeal = {
@@ -17,6 +18,8 @@ export type HistoryMeal = {
   coachMealId: string | null;
   /** The photo's thumbnail in the meal-photos bucket (left out by copies saved before it was kept). */
   thumbPath?: string | null;
+  /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
+  empty?: boolean;
 };
 
 export type CoachMealPhoto = { path: string; thumbPath: string; width: number; height: number };
@@ -41,8 +44,12 @@ export type MealSearchItem = {
   coachMealId: string | null;
   /** Times logged in the window (own meals; for a coach meal, the client's meals logged from it). */
   count: number;
+  /** True when the meal has no name of its own: `name` is only the title shown ("Lunch"), never to be saved as a name. */
+  unnamed?: boolean;
   lastEatenAt: string | null;
   lastEatenOn: IsoDate | null;
+  /** Own meals: the id of the latest meal of this kind (its foods are listed by it). */
+  lastMealId?: string | null;
   /**
    * A thumbnail to show beside it: the newest photo of this kind of own meal (meal-photos bucket), or the coach
    * meal's photo (coach-meal-photos bucket, as `source` says). Null without one.
@@ -60,13 +67,15 @@ function kindKey(name: string, m: MealMacros): string {
   return `${normalizeSearchText(name)}|${MACRO_KEYS.map((k) => m[k] ?? '').join('|')}`;
 }
 
-/** Named meals with at least one macro within `days` days (today included), grouped by kind. */
-function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number): MealSearchItem[] {
+/** Meals with at least one macro within `days` days (today included), grouped by kind. */
+function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number, withUnnamed = true): MealSearchItem[] {
   const from = addDays(today, -(days - 1));
   const groups = new Map<string, MealSearchItem & { thumbAt: string | null }>();
   for (const m of history) {
-    const name = m.name?.trim();
-    if (!name || !hasAnyMacro(m.macros) || m.eatenOn < from) continue;
+    // An unnamed (Manual) meal is listed under its type ("Lunch"), as the Food log shows it, so it can be logged again.
+    if (!withUnnamed && !m.name?.trim()) continue;
+    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt });
+    if (!hasAnyMacro(m.macros) || m.eatenOn < from) continue;
     const key = kindKey(name, m.macros);
     const g = groups.get(key);
     if (!g) {
@@ -74,11 +83,13 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         key: `own:${key}`,
         source: 'own',
         name,
+        unnamed: !m.name?.trim(),
         macros: m.macros,
         coachMealId: m.coachMealId,
         count: 1,
         lastEatenAt: m.eatenAt,
         lastEatenOn: m.eatenOn,
+        lastMealId: m.id,
         thumbPath: m.thumbPath ?? null,
         thumbAt: m.thumbPath ? m.eatenAt : null,
       });
@@ -91,9 +102,11 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
     }
     if (g.lastEatenAt === null || Date.parse(m.eatenAt) > Date.parse(g.lastEatenAt)) {
       g.name = name;
+      g.unnamed = !m.name?.trim();
       g.coachMealId = m.coachMealId;
       g.lastEatenAt = m.eatenAt;
       g.lastEatenOn = m.eatenOn;
+      g.lastMealId = m.id;
     }
   }
   return [...groups.values()].map((g): MealSearchItem => {
@@ -120,7 +133,7 @@ export function frequentMeals(
   today: IsoDate,
   opts: { days?: number; limit?: number } = {},
 ): MealSearchItem[] {
-  return ownGroups(history, today, opts.days ?? WINDOW_LOG_AGAIN)
+  return ownGroups(history, today, opts.days ?? WINDOW_LOG_AGAIN, false)
     .sort(compareItems)
     .slice(0, opts.limit ?? 3);
 }

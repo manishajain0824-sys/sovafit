@@ -3,7 +3,7 @@
 **Date:** 2026-11-03
 **Status:** Approved
 **Product name:** CalTracker
-**Domain:** caltracker.app
+**Domain:** sovafit.app
 
 ---
 
@@ -48,7 +48,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 15. Food logging (meal photos and macros) and coach-set daily macro targets (product owner, 2026-11-07; see `2026-11-07-food-design.md`), and coach shared meals (2026-11-09; see `2026-11-09-food-and-coach-meals-design.md`). Meal plans are item 18.
 16. Progress photos (product owner, 2026-12-14; moved out of "not in Version 1"): the client opts in (and can opt out, which deletes every photo), takes front, side and back photos at check-ins (at most 24 check-ins, one photo per angle each), compressed on the phone like other photos. Private: only the client and their coach see them, through short-lived links; never in the community, analytics or anything public.
 17. Scheduled check-ins and ready-made automations (product owner, 2026-12-15; moved out of "not in Version 1"; plan in `a1-i1-plan.md`): all start OFF, per client or "all clients" (which creates a separate message to each client, never a broadcast). Clients see only neutral or positive nudges, even when behind on a goal; weight, eating and effort alerts go to the coach only. Luis approves the client wording. A hard workout never switches the day's target automatically: the coach gets a suggestion to try the Training/rest pattern and decides. The finish-sheet "How did it feel?" answer (Easy to Max) is stored as a real 1-5 column, with the old answers backfilled and no new questions for the client. A weekly check-in draft is generated Sunday 18:00 and is never sent without the coach pressing Send. Coach alerts appear only as the web bell and the Insights page: no push and no email.
-18. Meal plans (product owner, 2026-12-17; moved out of "not in Version 1"; plan in `n4-plan.md`): the coach builds a 1-4 week repeating meal plan on the web and assigns it to clients the coach picks, with per-day changes. Assigning shares the plan's recipes with those clients only (once per client and recipe). Clients see the plan read-only, can log items as planned, log something else, or swap a planned meal for another meal in the same plan (the coach gets one bell line, no push), and can pick from the recipe book where a slot allows it. Plans never change a client's targets; the plan is checked against each day's target (within 10% per calorie and macro, per meal and per day) and a plan below the client minimum shows a light warning but is not blocked. Wording stays neutral: no fasting, skipping, eating windows or "missed". Not in Version 1: shopping lists, auto-generated plans, client-built plans.
+18. Meal plans (product owner, 2026-12-17; moved out of "not in Version 1"; plan in `n4-plan.md`): the coach builds a 1-4 week repeating meal plan on the web and assigns it to clients the coach picks, with per-day changes. Assigning shares the plan's recipes with those clients only (once per client and recipe). Clients see the plan read-only, can log items as planned, log something else, or swap a planned meal for another meal in the same plan (the coach gets one bell line, no push), and can pick from the recipe book where a slot allows it. Plans never change a client's targets; the plan is checked against each day's target (within 10% per calorie and macro, per meal and per day) and a plan below the client minimum shows a light warning but is not blocked. Wording stays neutral: no fasting, skipping, eating windows or "missed". Shopping lists are in Version 1 (product owner, 2026-12-19: the list from the meal plan, plus lists and items the client makes; client-only: a coach never sees them; plan in `docs/superpowers/plans/2026-12-20-shopping-list.md`). Not in Version 1: auto-generated plans, client-built plans.
 
 ### Explicitly not in Version 1
 - Coach self-sign-up and subscription billing (launch coach's workspace is created manually). **Planned before the second coach** (product owner, 2026-11-05):
@@ -68,7 +68,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 - Scheduled posts, polls, @mentions, live video
 - Automatic InBody sync and InBody file import
 - Importing Everfit history
-- Shopping lists, auto-generated meal plans, client-built meal plans, food databases and calorie estimates (food logging and daily targets moved into Version 1 on 2026-11-07; coach shared meals, a recipe list with no schedule, on 2026-11-09; meal plans on 2026-12-17, item 18)
+- Auto-generated meal plans, client-built meal plans, food databases and calorie estimates (food logging and daily targets moved into Version 1 on 2026-11-07; coach shared meals, a recipe list with no schedule, on 2026-11-09; meal plans on 2026-12-17, item 18; shopping lists on 2026-12-19, per MJ)
 - Habits, tasks
 - Automation extras: visual automation builder, birthday/educational content, automatic program assignment or phase release, predictive models, per-exercise RPE, readiness questionnaire (scheduled check-ins and ready-made automations are in Version 1, item 17)
 - Coach-themed badge packs
@@ -415,7 +415,7 @@ Each phase gets its own detailed implementation plan.
 | 2 | Does the coach use AMRAP or timed interval sections? | Product owner → coach | Section 4; whether these block types move into V1 |
 | 3 | What does the coach pay Everfit per month, and on which plan? | Product owner → coach | Pricing for other coaches |
 | 4 | Does Everfit allow exporting client/workout data? | Developer to research | Possible post-launch import tool |
-| 5 | ~~Product name and domain~~ Resolved: CalTracker, caltracker.app | Product owner | Branding, app store listing |
+| 5 | ~~Product name and domain~~ Resolved: CalTracker, caltracker.app (renamed Sovafit, sovafit.app, Dec 2026) | Product owner | Branding, app store listing |
 | 6 | ~~Badge illustrations~~ Resolved: AI-generated by the product owner using `docs/design/sticker-prompt-pack.md`; Claude processes them into stickers. Fluent Emoji placeholders until then. | Product owner | Section 6 visuals |
 | 10 | **Decide before onboarding a second coach (blocking):** claiming invites by email only — decide whether a client joins via the specific invite link, or chooses when several coaches invited them (prevents one coach intercepting another's new client). | Product owner | Section 3 onboarding |
 | 7 | Which countries are the business and its clients in? | Product owner | Privacy policy, data regulations |

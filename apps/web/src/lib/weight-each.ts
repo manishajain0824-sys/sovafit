@@ -10,7 +10,7 @@ import type { Database } from '@caltracker/shared';
 export async function loadEachExerciseIds(supabase: SupabaseClient<Database>, ids: readonly string[]): Promise<string[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
-  const { data, error } = await supabase.from('exercises').select('id, equipment').in('id', unique);
+  const { data, error } = await supabase.from('exercises').select('id, name, equipment').in('id', unique);
   if (error) return [];
-  return data.filter((e) => weightIsEach(e.equipment)).map((e) => e.id);
+  return data.filter((e) => weightIsEach(e.equipment, e.name)).map((e) => e.id);
 }

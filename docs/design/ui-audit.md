@@ -22,7 +22,7 @@ writes, so the server draws the page in that theme):
 | `target` | a visible button, link, field, `[role=button]` or `summary` is smaller than the size above. A field inside a `<label>` is measured by its label. Inline links inside a paragraph are exempt. |
 | `text` | any visible text is under 12 px |
 | `overlap` | two visible controls cover each other (content scrolling under a pinned bar does not count) |
-| `logo` | there is not exactly one visible CalTracker logo |
+| `logo` | there is not exactly one visible Sovafit logo |
 | `heading` | the page's `h1` is missing or not on the first screen |
 | axe | axe-core finds a serious or critical WCAG 2.2 AA problem, colour contrast included, in each theme (phone and desktop only) |
 

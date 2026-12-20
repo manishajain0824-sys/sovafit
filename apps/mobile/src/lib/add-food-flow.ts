@@ -10,12 +10,12 @@ export type AddFoodDeps = {
   mealRefs: (day: IsoDate) => Promise<MealRef[]>;
   add: (
     target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
-    item: NewItem,
+    item: NewItem | readonly NewItem[],
   ) => Promise<string>;
 };
 
-/** Adds the item to `type` on `day`; returns the id of the meal it went to. */
-export async function addFoodToDay(deps: AddFoodDeps, type: DefaultMeal, day: IsoDate, item: NewItem, now: Date = new Date()): Promise<string> {
+/** Adds the item (or several, in one call) to `type` on `day`; returns the id of the meal it went to. */
+export async function addFoodToDay(deps: AddFoodDeps, type: DefaultMeal, day: IsoDate, item: NewItem | readonly NewItem[], now: Date = new Date()): Promise<string> {
   const refs = await deps.mealRefs(day);
   const existing = pickTargetMeal(type, refs, (at) => mealTypeForTime(at));
   if (existing) return deps.add({ mealId: existing.id }, item);
@@ -35,7 +35,7 @@ export async function addFoodToDayWithRetry(
   deps: AddFoodDeps,
   type: DefaultMeal,
   day: IsoDate,
-  item: NewItem,
+  item: NewItem | readonly NewItem[],
   opts: { isTransient: (e: unknown) => boolean; wait?: (ms: number) => Promise<void> },
 ): Promise<string> {
   try {

@@ -196,7 +196,8 @@ export function addPillStyle(scheme: ThemeName): { box: ViewStyle; text: TextSty
 export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: ViewStyle; soft: ViewStyle } {
   const t2 = colors[scheme].text2;
   return {
-    box: { flex: 1, height: 2, marginLeft: 8, marginRight: -4 },
+    // Ends on the card's right edge (the same gutter as the cards), never past it (MJ, 19 Dec).
+    box: { flex: 1, height: 2, marginLeft: 8, marginRight: 0 },
     strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
     soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
   };
@@ -264,3 +265,21 @@ export function calendarDayStyle(trained: boolean, isToday: boolean, scheme: The
     textColor: trained ? c.onPrimary : c.text,
   };
 }
+
+/**
+ * The Food tab's Recipes card (#622 "copper-filled"): in Dark the card is filled with copper (primary) and everything on it
+ * is Obsidian (onPrimary, 6.1 : 1), without the hero glow. Light's primary is slate, so Light keeps the white hero card
+ * (null: the caller's hero style and colours stay).
+ */
+export function recipesCardFill(scheme: ThemeName): { card: ViewStyle; ink: string; tile: string } | null {
+  if (scheme !== 'dark') return null;
+  const c = colors.dark;
+  return { card: { backgroundColor: c.primary, borderColor: c.primary, backgroundImage: 'none' }, ink: c.onPrimary, tile: hexAlpha(c.onPrimary, 0.14) };
+}
+
+/**
+ * The Food week's dashed status pill ("Not logged", "Under 1,472"). Sized by its words (no fixed basis) and never shrunk:
+ * a fixed basis let "Under 1,472" run out of the pill into the numbers, and shrinking broke words mid-word at large text
+ * ("No/t lo/gg/ed"). The row wraps instead, so the numbers drop to the next line when the pill doesn't fit.
+ */
+export const weekStatusPillLayout = { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' } as const satisfies ViewStyle;

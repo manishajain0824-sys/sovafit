@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayStrip } from '@caltracker/shared';
-import { MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { addDays, dayStrip } from '@caltracker/shared';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 
 const none = { calories: null, protein: null, carbs: null, fat: null };
@@ -48,6 +48,15 @@ describe('applyFoodOps', () => {
   });
 });
 
+describe('logAgainOp unnamed', () => {
+  it('saves null, not the display title', () => {
+    const item = { key: 'k', source: 'own' as const, name: 'Lunch', unnamed: true, macros: { ...none, calories: 400 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
+    const op = logAgainOp(item, { opId: 'o', mealId: 'm', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' }, '2026-11-07', new Date(2026, 10, 7, 12));
+    expect(op.kind === 'save' && op.meal.name).toBeNull();
+    expect(op.meal.hasItems).toBe(false);
+  });
+});
+
 describe('buildSaveOp', () => {
   const ids = { opId: 'op', mealId: 'm1', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' };
   const draft = { day: '2026-11-07', minutes: 8 * 60 + 15, name: '  Lunch ', note: ' tasty ', macros: { ...none, protein: 30 } };
@@ -69,6 +78,14 @@ describe('buildSaveOp', () => {
     if (op.kind !== 'save') throw new Error('save expected');
     expect(op.meal.photo).toEqual({ path: 'ws/me/m1-p.webp', thumbPath: 'ws/me/m1-p-thumb.webp', width: 1200, height: 1600 });
     expect(op.localPhoto).toEqual(local);
+  });
+  it('a new meal has no foods; an edit keeps what the meal said (so offline Edit does not wait for a foods list)', () => {
+    const fresh = buildSaveOp(null, draft, { kind: 'none' }, ids);
+    expect(fresh.kind === 'save' && fresh.meal.hasItems).toBe(false);
+    const withFoods = buildSaveOp(meal('a', { hasItems: true }), draft, { kind: 'none' }, ids);
+    expect(withFoods.kind === 'save' && withFoods.meal.hasItems).toBe(true);
+    const unknown = buildSaveOp(meal('b'), draft, { kind: 'none' }, ids);
+    expect(unknown.kind === 'save' && 'hasItems' in unknown.meal).toBe(false);
   });
   it('keeps the meal id and photo on an edit', () => {
     const before = meal('old', { photo: { path: 'ws/me/old.jpg', thumbPath: 'ws/me/old-thumb.jpg', width: 10, height: 10 } });
@@ -213,5 +230,32 @@ describe('strip paging and history window', () => {
     const today = '2026-11-09';
     const oldest = dayStrip(today, new Set(), MAX_WEEKS_BACK)[0]?.day ?? today;
     expect(oldest >= historySince(today)).toBe(true);
+  });
+});
+
+describe('Food day pills', () => {
+  const today = '2026-12-19';
+  it('shows four days ending on the selected one', () => {
+    const pills = pillDays('2026-12-17', today, new Set(['2026-12-15']));
+    expect(pills.map((p) => p.day)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17']);
+    expect(pills).toHaveLength(PILL_COUNT);
+    expect(pills[1]?.hasMeals).toBe(true);
+    expect(pills.some((p) => p.isToday)).toBe(false);
+  });
+  it('marks today and never shows a later day', () => {
+    expect(pillDays(today, today, new Set()).at(-1)?.isToday).toBe(true);
+    expect(pillDays('2027-01-05', today, new Set()).at(-1)?.day).toBe(today);
+  });
+  it('never shows a pill older than the oldest day', () => {
+    const first = pillDays(oldestDay(today), today, new Set());
+    expect(first[0]?.day).toBe(oldestDay(today));
+    expect(first.at(-1)?.day).toBe(addDays(oldestDay(today), PILL_COUNT - 1));
+    expect(pillDays(addDays(oldestDay(today), 1), today, new Set())[0]?.day).toBe(oldestDay(today));
+  });
+  it('steps a day at a time, stopping at today and at the oldest day', () => {
+    expect(stepDay('2026-12-18', 1, today)).toBe(today);
+    expect(stepDay(today, 1, today)).toBe(today);
+    expect(stepDay(today, -1, today)).toBe('2026-12-18');
+    expect(stepDay(oldestDay(today), -1, today)).toBe(oldestDay(today));
   });
 });

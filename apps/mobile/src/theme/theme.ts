@@ -276,17 +276,6 @@ export const heroButtonFill = dynamicColor('rgba(255, 255, 255, 0.6)', 'rgba(255
 /** The date under the greeting: secondary text on the light sky, ivory over the dark photo (TD1 review). */
 export const heroDateText = dynamicColor(colors.light.text2, colors.dark.text, REFRESH_EXTRA.heroDate);
 
-/** The rest day's drawn moon (no photo): its copper face and the faint rings around it. */
-export function moonColors(scheme: 'light' | 'dark', refresh = false) {
-  if (scheme === 'dark') {
-    return { from: colors.dark.copperText, to: '#6B3B22', toOpacity: 1, ring1: 'rgba(212, 154, 115, 0.12)', ring2: 'rgba(212, 154, 115, 0.18)', opacity: 0.85 };
-  }
-  // The refresh: the same face in the bright orange family, rings in the burnt orange.
-  return refresh
-    ? { from: '#F0A26E', to: REFRESH_LIGHT.brand, toOpacity: 0.6, ring1: 'rgba(168, 73, 32, 0.10)', ring2: 'rgba(168, 73, 32, 0.14)', opacity: 0.7 }
-    : { from: '#D9A27E', to: colors.light.brand, toOpacity: 0.6, ring1: 'rgba(142, 80, 48, 0.10)', ring2: 'rgba(142, 80, 48, 0.14)', opacity: 0.7 };
-}
-
 /** Which colour token fills a locked sticker's silhouette (zoo book): `line`, ≥ 3 : 1 on `bg` and `card` in both themes. */
 export const LOCKED_SILHOUETTE_TOKEN = 'line' satisfies ColorToken;
 export const lockedSilhouette = palette[LOCKED_SILHOUETTE_TOKEN];

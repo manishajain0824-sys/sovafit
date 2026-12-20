@@ -11,7 +11,7 @@ production is kept awake by its keep-alive workflow (and by Uptime here); stagin
 
 | | Production | Staging |
 |---|---|---|
-| Supabase | `vfjnnofocxbpnhwpvkva` (named `caltracker-staging` for history; rename to `sovafit-production` is cosmetic), org `Sovafit`, free | `sovafit-staging` (new ref), org `Sovafit Staging`, free |
+| Supabase | `vfjnnofocxbpnhwpvkva` (named `sovafit-production`; renamed from `caltracker-staging` on 2026-12-18, ref unchanged), org `Sovafit`, free | `sovafit-staging` (new ref), org `Sovafit Staging`, free |
 | Coach site | https://coach.sovafit.app | https://test.sovafit.app |
 | Old coach host | https://staging.sovafit.app: **a production address**. It 301s to coach, except `/invite/*`, the apple-app-site-association file and public files (iPhone builds before 18 and old invite emails use it). Stays on the production Worker until no build < 18 is active | none |
 | Apex | https://sovafit.app (privacy, terms, the app-link host) | none |
@@ -436,7 +436,7 @@ Invite sending limits: the dashboard sends 20 invites per call, one call after a
 Seeds only ever touch the staging project: the seed job refuses the production ref. Made-up data only, never rows
 copied from production. Actions -> Deploy staging -> Run workflow (branch `main`):
 
-- `action = import-exercises`: loads the exercise library (876 free-exercise-db exercises plus 10 CalTracker extras) and its pictures. Each source picture is downloaded from the pinned free-exercise-db commit, checked against the sha256 in `scripts/exercise-images-manifest.json`, and stored as a WebP (at most 1600 px) plus a 320 px `-thumb.webp`. Safe to repeat: pictures already in the bucket are skipped. Which exercise gets which picture, and which have none, is in `scripts/exercise-image-match-report.md`.
+- `action = import-exercises`: loads the exercise library (876 free-exercise-db exercises plus 10 Sovafit extras) and its pictures. Each source picture is downloaded from the pinned free-exercise-db commit, checked against the sha256 in `scripts/exercise-images-manifest.json`, and stored as a WebP (at most 1600 px) plus a 320 px `-thumb.webp`. Safe to repeat: pictures already in the bucket are skipped. Which exercise gets which picture, and which have none, is in `scripts/exercise-image-match-report.md`.
 - `action = provision-coach`: fill `coach_email`, `coach_first_name`, `coach_last_name` (optional) and `workspace_name`. Creates the coach, the workspace and sends the invite email (the link opens `/set-password`). Safe to repeat: an existing owner is left unchanged, except that one who has never signed in gets a new set-password email.
 
 These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment variables and the key is never printed.
@@ -465,6 +465,20 @@ Locally (staging token from the Keychain):
 
 ```sh
 STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-fixtures.sh
+```
+
+### Screenshot-only accounts
+
+`scripts/staging-shots.sh` adds a separate "Shots Coaching" workspace on staging (`is_test`) with `shot-coach@`, `shot-marco@` and
+`shot-priya@sovafit.app`, so chats that capture phone screens can sign in without the owner: a program with a superset and an
+unstarted workout today (Marco), a finished Full Body A each, and a short chat per client. It never touches `demo-*`, the test
+client or production (it refuses every project but staging), and re-running adds only what is missing and sets the three accounts back to
+the password file. The repo is public, so no password is committed: the first run makes a random one in
+`~/sovafit/scripts/staging-shots.local.json` (git-ignored, mode 600, never printed). Chats that need to sign in read `.password`
+from that file. Run:
+
+```sh
+STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-shots.sh
 ```
 
 ## Roll back

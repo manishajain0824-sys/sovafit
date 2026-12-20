@@ -130,9 +130,11 @@ function EyeIcon({ off }: { off: boolean }) {
 export function ErrorText({ code, children, testID }: { code: ErrorCode; children?: string | undefined; testID?: string }) {
   const { text, space } = useTheme();
   const shown = errorTextContent(code, children);
-  // Count the error (never its text) each time a new message shows.
+  // Count the error (never its text) and say it out loud each time a new message shows (as FieldError does: VoiceOver
+  // has no live regions, so the alert role alone is not read when the error appears).
   useEffect(() => {
     reportErrorShown(code);
+    AccessibilityInfo.announceForAccessibility(shown);
   }, [code, shown]);
   return (
     <View testID={testID} accessibilityRole="alert" style={[styles.errorRow, { gap: space[1] }]}>

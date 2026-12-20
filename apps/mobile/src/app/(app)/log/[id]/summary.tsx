@@ -295,7 +295,7 @@ export default function SummaryScreen() {
   );
 
   return (
-    <Screen footer={footer} maxWidth={maxWidth}>
+    <Screen footer={footer} maxWidth={maxWidth} toast={<Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />}>
       <View style={{ gap: groupSpace.betweenCards }}>
         <SummaryHeader
           back={
@@ -338,7 +338,6 @@ export default function SummaryScreen() {
             <SectionLabel>Stickers</SectionLabel>
             <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
             <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
-            <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
             <OffScreen>
               <ShareCard ref={card} data={hero.card} />
             </OffScreen>

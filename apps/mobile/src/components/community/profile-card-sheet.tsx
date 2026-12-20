@@ -1,8 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import {
   STICKERS,
   STREAK_CAPTION,
@@ -14,7 +13,7 @@ import {
 } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Sticker } from '@/components/stickers/sticker';
-import { Button, useReduceMotion } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { nestedBoxStyle } from '@/components/ui/painter-community';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { fetchProfileCard } from '@/lib/profile-card-api';
@@ -28,7 +27,6 @@ export type CardPerson = { id: string; name: string; avatarUrl: string | null };
 
 const STICKER_NAME = new Map(STICKERS.map((s) => [s.key, s.name]));
 const SHELF_ART = 64;
-const CLOSE_DRAG = 90;
 
 /**
  * A member's profile card as a bottom sheet over Community (owner-approved mockup, 8 Dec 2026). Name and photo always;
@@ -37,8 +35,6 @@ const CLOSE_DRAG = 90;
 export function ProfileCardSheet({ person, communityId, me, onClose }: { person: CardPerson | null; communityId: string; me: string; onClose: () => void }) {
   const { text, space, radius, scheme } = useTheme();
   const router = useRouter();
-  const reduceMotion = useReduceMotion();
-  const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
   const [card, setCard] = useState<ProfileCardView | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -57,25 +53,6 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
     };
   }, [person, communityId]);
 
-  // Swipe down to close: the sheet follows the finger and closes past CLOSE_DRAG, else springs back.
-  const drag = useRef(new Animated.Value(0)).current;
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-        onPanResponderRelease: (_, g) => {
-          if (g.dy > CLOSE_DRAG || g.vy > 1.2) onClose();
-          else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-        },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
-      }),
-    [drag, onClose],
-  );
-  useEffect(() => {
-    if (person) drag.setValue(0);
-  }, [person, drag]);
-
   const name = card?.name ?? person?.name ?? '';
   const firstName = name.split(' ')[0] ?? name;
   const stats: { value: number; caption: string; testID: string }[] = [];
@@ -85,15 +62,19 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
   const bare = card ? isBareCard(card) : true;
 
   return (
-    <Modal visible={person !== null} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close card" testID="profile-card-scrim" />
+    // Swipe down to close: the sheet follows the finger (not with Reduce Motion) and closes past the shell's distance.
+    <BottomSheet
+      visible={person !== null}
+      onClose={onClose}
+      dragToDismiss
+      scrimLabel="Close card"
+      scrimTestID="profile-card-scrim"
+      sheetTestID="profile-card-sheet"
+      bottomPad={{ min: space[4] }}
+      sheetStyle={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: screen.height * 0.88 }]}
+    >
       {person ? (
-        <Animated.View
-          {...pan.panHandlers}
-          style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: screen.height * 0.88, paddingBottom: Math.max(insets.bottom, space[4]), transform: [{ translateY: drag }] }]}
-          testID="profile-card-sheet"
-          accessibilityViewIsModal
-        >
+        <>
           <View style={styles.grab} />
           <View style={[styles.closeRow, { paddingHorizontal: space[3] }]}>
             <CloseButton testID="profile-card-close" onPress={onClose} />
@@ -195,15 +176,14 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
               </View>
             ) : null}
           </ScrollView>
-        </Animated.View>
+        </>
       ) : null}
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: palette.scrim },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: sheetFill },
+  sheet: { backgroundColor: sheetFill },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: palette.divider },
   closeRow: { alignItems: 'flex-end', marginTop: -6, marginBottom: -36, zIndex: 1, elevation: 1 },
   center: { alignItems: 'center' },

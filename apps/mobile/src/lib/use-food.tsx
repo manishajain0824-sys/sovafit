@@ -18,8 +18,10 @@ import {
   type MealSearchItem,
   type WeekView,
 } from '@caltracker/shared';
-import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
-import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
+import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
+import { logMealsVia } from './log-meals';
+import { createCopyMarks, copyMarksKey } from './copy-marks';
+import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
@@ -28,7 +30,7 @@ import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, w
 import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
-type DayState = { meals: MealRecord[]; status: 'loading' | 'ready' | 'offline' };
+type DayState = FoodDay;
 
 type FoodState = {
   targets: MacroTargets | null;
@@ -70,6 +72,10 @@ type FoodState = {
   /** Logs meals like `items` in one tap, at `when` (default: now). Returns the meals queued, for Undo. */
   logMeals: (items: readonly MealSearchItem[], when?: When) => Promise<MealRecord[]>;
   loadCoachMeals: () => Promise<void>;
+  /** "day|sourceMealId" of the copies already made (kept on the phone): "Copy yesterday" never offers these again. */
+  copied: ReadonlySet<string>;
+  /** Undo of a copy: these meals' copies are offered again. */
+  unmarkCopies: (mealIds: readonly string[]) => Promise<void>;
 };
 
 const FoodContext = createContext<FoodState | null>(null);
@@ -107,15 +113,27 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const coach = useCoachProfile();
   const coachName = coach ? (coach.name.trim().split(/\s+/)[0] ?? null) : null;
   const boxRef = useRef<FoodQueue | null>(null);
+  const [copied, setCopied] = useState<ReadonlySet<string>>(() => new Set());
+  const marks = useMemo(() => createCopyMarks(AsyncStorage, copyMarksKey(me, workspaceId), setCopied), [me, workspaceId]);
+  useEffect(() => {
+    void marks.load().catch(() => undefined);
+  }, [marks]);
   const loadedDays = useRef(new Set<IsoDate>());
+  // Audit 3: only the newest read of a day lands (an older, slower one could bring back a meal deleted since).
+  const tickets = useRef(createDayTickets());
 
   const refreshDay = useCallback(
     async (day: IsoDate) => {
+      const ticket = tickets.current.next(day);
       try {
         const meals = await fetchMealsOn(me, workspaceId, day);
+        if (!tickets.current.isCurrent(day, ticket)) return;
+        void keepDayCopy(me, workspaceId, day, meals);
         setDays((d) => ({ ...d, [day]: { meals, status: 'ready' } }));
       } catch {
-        setDays((d) => ({ ...d, [day]: { meals: d[day]?.meals ?? [], status: 'offline' } }));
+        if (!tickets.current.isCurrent(day, ticket)) return;
+        // Audit 11: no copy at all is "failed" (Couldn't load), not an empty day.
+        setDays((d) => ({ ...d, [day]: dayAfterFailedLoad(d[day]) }));
       }
     },
     [me, workspaceId],
@@ -145,6 +163,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       send: sendFoodOp,
       onChange: setOps,
       onSent: (op) => {
+        // Audit 2: into the days first, in the same render the queue drops it (no flash back, no ghost on a failed read).
+        setDays((d) => applySentOp(d, op));
         deletePhotoFiles(localFiles(op));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
         for (const day of loadedDays.current) void refreshDay(day);
@@ -209,7 +229,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setCoachMeals((m) => (m.length > 0 ? m : c.coachMeals));
       setDays((d) => {
         const next = { ...d };
-        for (const [day, meals] of Object.entries(c.days)) if (!next[day]) next[day] = { meals, status: 'loading' };
+        for (const [day, meals] of Object.entries(c.days)) {
+          // A read that already failed with no copy gets the copy now, still marked offline.
+          if (!next[day]) next[day] = { meals, status: 'loading' };
+          else if (next[day].status === 'failed') next[day] = { meals, status: 'offline' };
+        }
         return next;
       });
     });
@@ -249,29 +273,31 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const value = useMemo<FoodState>(() => {
     const server = Object.values(days).flatMap((d) => d.meals);
     const shown = applyFoodOps(server, ops);
+    // The meal screen still finds an emptied meal; every list and count leaves it out (audit 1, MJ 19 Dec).
     const byId = new Map(shown.map((m) => [m.id, m]));
+    const counted = countedMeals(shown);
+    const emptyIds = new Set(shown.filter((m) => !counted.includes(m)).map((m) => m.id));
     const shownHistory = historyWithOps(history, ops);
     return {
       dayTarget: (day) => foodDayTarget(targets, plan, day),
       dayFeedback: (day, eaten, target) => feedbackFor(plan, 'day', [{ eaten, target }], day),
       weekFeedback: (week) => weekFeedbackOf(plan, week),
-      weekOf: (day, today) => foodWeekOf({ targets, plan, history: shownHistory, shown, day, today, knownFrom: historySince(today) }),
+      weekOf: (day, today) => foodWeekOf({ targets, plan, history: shownHistory, shown: counted, day, today, knownFrom: historySince(today) }),
       history: shownHistory,
-      mealDays: mealDaysOf([...shownHistory, ...shown]),
+      mealDays: mealDaysOf([...shownHistory.filter((m) => !m.empty && !emptyIds.has(m.id)), ...counted]),
       coachMeals,
       coachName,
       loadCoachMeals,
+      copied,
+      unmarkCopies: (ids) => marks.removeMeals(ids),
       async logMeals(items, when) {
         const box = boxRef.current;
         if (!box) return [];
-        const out: MealRecord[] = [];
-        for (const item of items) {
+        const out = await logMealsVia({ marks, enqueue: (op) => box.enqueue(op) }, items, (item) => {
           const now = new Date();
           const at = when ? whenInstant(when) : now;
-          const op = logAgainOp(item, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: now.toISOString() }, when?.day ?? localDateOf(now), at);
-          await box.enqueue(op);
-          out.push(op.meal);
-        }
+          return logAgainOp(item, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: now.toISOString() }, when?.day ?? localDateOf(now), at);
+        });
         void box.flush();
         return out;
       },
@@ -279,7 +305,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       goalSource,
       goalNotice,
       setGoalNotice,
-      mealsOn: (day) => sortByTime(shown.filter((m) => m.eatenOn === day)),
+      mealsOn: (day) => sortByTime(counted.filter((m) => m.eatenOn === day)),
       statusOf: (day) => days[day]?.status ?? 'loading',
       loadDay,
       findMeal: (id) => byId.get(id) ?? null,
@@ -305,12 +331,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         const box = boxRef.current;
         if (!box) return;
         await box.enqueue(buildDeleteOp(meal, randomUUID(), new Date().toISOString()));
+        // Deleting a copied meal offers that copy again.
+        await marks.removeMeals([meal.id]).catch(() => undefined);
         void box.flush();
       },
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
+  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
