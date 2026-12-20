@@ -5,6 +5,7 @@
 // queues, form answers and workouts), the queued photo files and the scheduled local notifications. A sign-out that
 // didn't take wipes nothing and returns false, so the screen can say "Couldn't sign out. Try again."
 // Only this explicit action wipes: a failed offline token refresh must keep the saved data usable.
+import { clearRecipeMediaCache } from './recipe-media-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { keysToForget, unsentCount } from './device-cache-keys';
 import { clearAllLocalNotifications } from './log-notifications';
@@ -56,6 +57,7 @@ export async function signOutAndForget(): Promise<boolean> {
   if (!(await signedOut())) return false;
   // supabase signOut already removed the session (and its memory copy); drop any other remembered value too.
   largeSecureStore.forgetMemory();
+  clearRecipeMediaCache();
   setBadge(0);
   resetAnalytics();
   await clearAllLocalNotifications();

@@ -4,6 +4,7 @@
 // Plan versions never change, so a version's items are kept in memory once read.
 import type { IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
+import { cachedMedia, rememberMedia } from './recipe-media-cache';
 import { recipePhotoUrls } from './recipes-api';
 import { ITEM_COLUMNS, bookFromRow, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
 import { isNetworkFailure } from './network-failure';
@@ -15,18 +16,14 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
 
 const versionItems = new Map<string, MobilePlanItem[]>();
 
-// Picture links last an hour (recipes-api SIGNED_URL_SECONDS); reuse them for 30 minutes so the plan screens don't re-read and re-sign each time.
-const MEDIA_TTL_MS = 30 * 60 * 1000;
-const mediaCache = new Map<string, { at: number; media: RecipeMedia }>();
-
 /** Picture link and minutes for the recipe items of a plan. Best effort: any failure leaves the plain text layout. */
-export async function fetchRecipeMedia(versionIds: string[], now: number = Date.now()): Promise<Record<string, RecipeMedia>> {
+export async function fetchRecipeMedia(userId: string, versionIds: string[], now: number = Date.now()): Promise<Record<string, RecipeMedia>> {
   const ids = [...new Set(versionIds)];
   const out: Record<string, RecipeMedia> = {};
   const missing: string[] = [];
   for (const id of ids) {
-    const hit = mediaCache.get(id);
-    if (hit && now - hit.at < MEDIA_TTL_MS) out[id] = hit.media;
+    const hit = cachedMedia(userId, id, now);
+    if (hit) out[id] = hit;
     else missing.push(id);
   }
   if (missing.length === 0) return out;
@@ -40,7 +37,7 @@ export async function fetchRecipeMedia(versionIds: string[], now: number = Date.
       const media = { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes };
       out[id] = media;
       // A photo that failed to sign is not remembered, so the next read tries again.
-      if (!m.thumbPath || media.photoUrl) mediaCache.set(id, { at: now, media });
+      if (!m.thumbPath || media.photoUrl) rememberMedia(userId, id, media, now);
     }
   } catch {
     // keep what the cache gave
@@ -79,7 +76,7 @@ export async function fetchPlanData(userId: string, workspaceId: string, day: Is
   }
   if (overrides.error) throw toError(overrides.error);
   if (choices.error) throw toError(choices.error);
-  const media = await fetchRecipeMedia((items ?? []).flatMap((i) => (i.recipeVersionId ? [i.recipeVersionId] : [])));
+  const media = await fetchRecipeMedia(userId, (items ?? []).flatMap((i) => (i.recipeVersionId ? [i.recipeVersionId] : [])));
   return {
     media,
     assignment: {

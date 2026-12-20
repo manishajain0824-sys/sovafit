@@ -5,7 +5,7 @@ import { MEAL_TYPES, MEAL_PLAN_TEXT, localToday, shortDayLabel } from '@caltrack
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
 import { Button, Screen, Toast } from '@/components/ui';
-import { BackButton } from '@/components/ui/nav-buttons';
+import { CloseButton } from '@/components/ui/nav-buttons';
 import { itemLine, recipeMediaOf, swapOptions, type SwapOption } from '@/lib/meal-plan-logic';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
@@ -67,9 +67,10 @@ export default function SwapFromPlanScreen() {
 
   return (
     <Screen
+      inSheet
       header={
         <View style={styles.header}>
-          <BackButton testID="swap-back" accessibilityLabel="Back" fallback="/food" />
+          <CloseButton testID="swap-back" onPress={() => router.back()} />
           <View style={styles.flex}>
             <Text style={[font(700, 13), foodText.muted]}>{slot ? `${shortDayLabel(day, plan.today)} ${slot.toLowerCase()}` : ''}</Text>
             <Text style={foodText.title} accessibilityRole="header" testID="swap-title">
