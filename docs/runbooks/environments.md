@@ -11,7 +11,7 @@ production is kept awake by its keep-alive workflow (and by Uptime here); stagin
 
 | | Production | Staging |
 |---|---|---|
-| Supabase | `vfjnnofocxbpnhwpvkva` (named `caltracker-staging` for history; rename to `sovafit-production` is cosmetic), org `Sovafit`, free | `sovafit-staging` (new ref), org `Sovafit Staging`, free |
+| Supabase | `vfjnnofocxbpnhwpvkva` (named `sovafit-production`; renamed from `caltracker-staging` on 2026-12-18, ref unchanged), org `Sovafit`, free | `sovafit-staging` (new ref), org `Sovafit Staging`, free |
 | Coach site | https://coach.sovafit.app | https://test.sovafit.app |
 | Old coach host | https://staging.sovafit.app: **a production address**. It 301s to coach, except `/invite/*`, the apple-app-site-association file and public files (iPhone builds before 18 and old invite emails use it). Stays on the production Worker until no build < 18 is active | none |
 | Apex | https://sovafit.app (privacy, terms, the app-link host) | none |

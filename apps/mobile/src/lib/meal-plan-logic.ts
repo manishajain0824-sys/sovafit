@@ -242,6 +242,11 @@ export function dayCardLine(v: DayView, today: IsoDate): string {
   return v.day === today ? 'Everything planned today is logged' : 'Meal plan';
 }
 
+/** The "Next: …" day card shows on a plan day only when there is no Next up hero (one Next card, v12 screen 1), and never in Week view. */
+export function showDayCard(showWeek: boolean, hero: SlotView | null): boolean {
+  return !showWeek && hero === null;
+}
+
 /**
  * The meal the Food tab leads with ("Next up"): the first open meal of the day that is one plain item. Meals with
  * several items, "or" choices or a recipe-book pick keep their own card (they need more than one button).
