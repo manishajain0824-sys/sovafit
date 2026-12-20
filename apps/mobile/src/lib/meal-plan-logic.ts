@@ -129,7 +129,7 @@ export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath
   const out: Record<string, { thumbPath: string | null; minutes: number | null }> = {};
   for (const r of rows) {
     if (!isRec(r) || typeof r.id !== 'string') continue;
-    const rec = Array.isArray(r.recipes) ? r.recipes[0] : r.recipes;
+    const rec: unknown = Array.isArray(r.recipes) ? (r.recipes as unknown[])[0] : r.recipes;
     if (!isRec(rec)) continue;
     const prep = typeof rec.prep_minutes === 'number' ? rec.prep_minutes : null;
     const cook = typeof rec.cook_minutes === 'number' ? rec.cook_minutes : null;
