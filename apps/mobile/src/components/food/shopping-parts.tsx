@@ -67,7 +67,7 @@ export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: Shoppin
           {row.name}
         </Text>
         {!got ? (
-          <Text style={[font(500, 13), foodText.muted]} numberOfLines={1}>
+          <Text style={[font(500, 13), foodText.muted, { marginTop: 5 }]} numberOfLines={1}>
             {row.sub}
           </Text>
         ) : null}
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   rowSplit: { paddingVertical: 0, paddingLeft: 0 },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 10 },
   tickHit: { minWidth: tapTarget.min, minHeight: 64, paddingLeft: 14, justifyContent: 'center' },
-  hair: { height: StyleSheet.hairlineWidth, backgroundColor: palette.divider },
+  hair: { height: 1, backgroundColor: palette.divider },
   box: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: palette.success, borderColor: palette.success },
   got: { color: palette.text2, textDecorationLine: 'line-through' },

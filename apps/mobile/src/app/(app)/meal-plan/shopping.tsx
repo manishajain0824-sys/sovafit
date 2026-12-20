@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   title: { flex: 1, fontSize: 28, lineHeight: 31 },
   chipScroll: { marginHorizontal: -16, flexGrow: 0 },
-  chipRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 4 },
+  chipRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 0 },
   card: { borderRadius: radius.card, backgroundColor: palette.card, overflow: 'hidden' },
   cardLine: { borderWidth: 1, borderColor: palette.divider },
   hairTop: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
