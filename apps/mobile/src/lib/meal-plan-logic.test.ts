@@ -151,9 +151,13 @@ describe('swapOptions', () => {
     const d = data();
     const day = dayView(d, WED, WED, [], undefined).plan;
     const o = swapOptions(d, day, 'Lunch');
-    const planned = o.planned[0]!.kcal;
+    const planned = o.planned.reduce((n, i) => n + i.kcal, 0);
     for (const i of [...o.sameSlot, ...o.other]) expect(i.compare).toBe(swapCompareChip(planned, i.kcal));
     expect(o.sameSlot[0]!.compare).toBe('About the same');
+    const alt = data();
+    alt.items = alt.items.map((i) => (i.slot === 'Lunch' && i.week === 1 ? { ...i, altGroup: 1 } : i));
+    const altDay = dayView(alt, WED, WED, [], undefined).plan;
+    for (const i of swapOptions(alt, altDay, 'Lunch').sameSlot) expect(i.compare).toBeNull();
   });
   it('leaves out recipe-book slots', () => {
     const d = data();

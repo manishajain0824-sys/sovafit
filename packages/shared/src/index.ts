@@ -995,7 +995,6 @@ export {
   SLOT_STATE_LABELS,
   closerRecipe,
   countedItems,
-  cookOnceNote,
   cycleWeekOf,
   dayFit,
   dayPickFit,

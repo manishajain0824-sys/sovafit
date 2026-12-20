@@ -4,7 +4,6 @@ import {
   MEAL_PLAN_TEXT,
   SLOT_STATE_LABELS,
   closerRecipe,
-  cookOnceNote,
   countedItems,
   cycleWeekOf,
   dayFit,
@@ -22,7 +21,6 @@ import {
   plannedVsEaten,
   validateMealPlan,
   type PlanAssignment,
-  type PlanDay,
   type PlanItem,
   type MealPlanSlot,
   type PlanVersion,
@@ -253,32 +251,14 @@ describe('wording and helpers', () => {
 });
 
 describe('swapCompareChip', () => {
-  it('says "About the same" within 50 kcal, else the rounded difference', () => {
-    expect(swapCompareChip(500, 520)).toBe('About the same');
-    expect(swapCompareChip(500, 460)).toBe('About the same');
+  it('says "About the same" within 10%, else the rounded kcal difference', () => {
+    expect(swapCompareChip(610, 640)).toBe('About the same');
+    expect(swapCompareChip(610, 550)).toBe('About the same');
     expect(swapCompareChip(500, 560)).toBe('+60 kcal');
     expect(swapCompareChip(500, 563)).toBe('+60 kcal');
-    expect(swapCompareChip(500, 410)).toBe('-90 kcal');
+    expect(swapCompareChip(600, 470)).toBe('-130 kcal');
   });
-});
-
-describe('cookOnceNote', () => {
-  const mk = (date: string, slot: MealPlanSlot, name: string, kcal = 520): PlanDay => ({
-    date, inPlan: true, cycleWeek: 1, free: false, slots: [{ slot, items: [item({ slot, name, kcal })] }],
-  });
-  const days = [mk('2026-12-21', 'Lunch', 'Chicken rice bowl'), mk('2026-12-22', 'Lunch', 'Chicken rice bowl'), mk('2026-12-23', 'Dinner', 'Salmon tray bake')];
-  it('names the other days the same meal appears', () => {
-    expect(cookOnceNote(days, '2026-12-21', 'Lunch', days[0]!.slots[0]!.items[0]!)).toBe('Cook once · also Tue lunch');
-  });
-  it('is null for a meal that appears once', () => {
-    expect(cookOnceNote(days, '2026-12-23', 'Dinner', days[2]!.slots[0]!.items[0]!)).toBeNull();
-  });
-  it('lists at most two and counts the rest', () => {
-    const many = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'].map((d) => mk(d, 'Lunch', 'Soup', 300));
-    expect(cookOnceNote(many, '2026-12-21', 'Lunch', many[0]!.slots[0]!.items[0]!)).toBe('Cook once · also Tue lunch, Wed lunch and 2 more');
-  });
-  it('ignores the same name with different calories (a different recipe)', () => {
-    const d = [mk('2026-12-21', 'Lunch', 'Soup', 300), mk('2026-12-22', 'Lunch', 'Soup', 450)];
-    expect(cookOnceNote(d, '2026-12-21', 'Lunch', d[0]!.slots[0]!.items[0]!)).toBeNull();
+  it('gives no chip when nothing is planned to compare with', () => {
+    expect(swapCompareChip(0, 400)).toBeNull();
   });
 });

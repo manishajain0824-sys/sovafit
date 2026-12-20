@@ -243,7 +243,7 @@ const trimNum = (n: number) => String(Math.round(n * 100) / 100);
 // ---- Swap from your plan ----------------------------------------------------------------------------------------------
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string; /** "About the same" or "+60 kcal" against the planned meal. */ compare: string };
+export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string; /** "About the same" or "+60 kcal" against the planned meal; null for "or" slots and recipe-book picks. */ compare: string | null };
 export type SwapOptions = { planned: MobilePlanItem[]; sameSlot: SwapOption[]; other: SwapOption[] };
 const MAX_OTHER = 12;
 
@@ -256,7 +256,9 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
   const planned = day.slots.find((s) => s.slot === slot)?.items ?? [];
   const key = (i: { name: string; kcal: number }) => `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
   const seen = new Set(planned.map(key));
-  const plannedKcal = planned[0]?.kcal ?? 0;
+  // The sum of what is planned in this slot; nothing to compare with for "or" alternatives or a recipe-book pick.
+  const comparable = planned.length > 0 && planned.every((i) => i.altGroup == null && (i as MobilePlanItem).kind !== 'pick');
+  const plannedKcal = comparable ? Math.round(planned.reduce((n, i) => n + i.kcal, 0)) : 0;
   const sameSlot: SwapOption[] = [];
   const other: SwapOption[] = [];
   const dayChanges = data.overrides.filter((o) => o.day === day.date).flatMap((o) => (o.items ?? []) as MobilePlanItem[]);

@@ -34,7 +34,7 @@ export default function SwapFromPlanScreen() {
       onPress={() => void pick(o)}
       disabled={plan.busy !== null}
       accessibilityRole="button"
-      accessibilityLabel={`Pick ${o.name}, ${o.meta}, ${o.compare}`}
+      accessibilityLabel={`Pick ${o.name}, ${o.meta}${o.compare ? `, ${o.compare}` : ""}`}
       accessibilityState={{ disabled: plan.busy !== null }}
       testID={`swap-option-${o.id}`}
       style={({ pressed }) => [styles.option, plan.busy !== null && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}
@@ -42,7 +42,7 @@ export default function SwapFromPlanScreen() {
       <View style={styles.flex}>
         <Text style={font(800, 15)}>{o.name}</Text>
         <Text style={[font(500, 13), foodText.muted]}>{o.meta}</Text>
-        <Text style={[font(700, 12), foodText.muted]} testID={`swap-compare-${o.id}`}>{o.compare}</Text>
+        {o.compare ? <Text style={[font(700, 13), foodText.muted]} testID={`swap-compare-${o.id}`}>{o.compare}</Text> : null}
       </View>
       <View style={styles.pill}>
         <Text style={font(800, 13)}>Pick</Text>
