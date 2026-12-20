@@ -2,7 +2,7 @@
 -- (processed_at null) once they are due, leases them for 15 minutes so two runs never take the same one, and stops
 -- after 10 attempts. The dispatcher posts to the billing-retry function and does nothing while billing is off.
 begin;
-select plan(17);
+select plan(19);
 
 select ok(not has_function_privilege('anon', 'public.claim_billing_events_for_retry(integer)', 'execute')
   and not has_function_privilege('authenticated', 'public.claim_billing_events_for_retry(integer)', 'execute')
@@ -44,5 +44,8 @@ update public.billing_events set attempts = 10, next_retry_at = now() - interval
 select is((select count(*) from public.claim_billing_events_for_retry(20)), 0::bigint, 'after 10 attempts an event is left for the admin');
 
 select throws_ok($$select public.billing_retry_dispatch()$$, '55000', null, 'billing on without the Vault secrets: the dispatcher fails loudly');
+select is((select schedule from cron.job where jobname = 'billing-event-retry'), '3,8,13,18,23,28,33,38,43,48,53,58 * * * *', 'retry job runs every 5 minutes, off the quarter-hour marks');
+select is((select command from cron.job where jobname = 'billing-event-retry'), 'select public.billing_retry_dispatch()', 'retry job command');
+
 select * from finish();
 rollback;

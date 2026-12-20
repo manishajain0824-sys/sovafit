@@ -64,4 +64,4 @@ revoke execute on function public.billing_retry_dispatch() from public, anon, au
 
 -- Re-running this migration must not duplicate the job.
 select cron.unschedule(jobid) from cron.job where jobname = 'billing-event-retry';
-select cron.schedule('billing-event-retry', '*/5 * * * *', 'select public.billing_retry_dispatch()');
+select cron.schedule('billing-event-retry', '3,8,13,18,23,28,33,38,43,48,53,58 * * * *', 'select public.billing_retry_dispatch()');
