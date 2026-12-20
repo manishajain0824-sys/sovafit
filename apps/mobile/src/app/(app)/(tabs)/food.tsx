@@ -183,7 +183,7 @@ export default function FoodScreen() {
       {!showWeek ? <AddMealRow day={day} onGo={(r) => router.push(r)} /> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
 
-      {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
+      {planView && !showWeek && !hero ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
       {planView?.plan.free && !showWeek ? (
         <FreeDayActions
           onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}

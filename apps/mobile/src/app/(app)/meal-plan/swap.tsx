@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
+import { SwapIcon } from '@/components/food/plan-parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { itemLine, recipeMediaOf, swapOptions, type SwapOption } from '@/lib/meal-plan-logic';
@@ -78,9 +79,12 @@ export default function SwapFromPlanScreen() {
         <View style={styles.header}>
           <CloseButton testID="swap-back" onPress={() => router.back()} />
           <View style={styles.flex}>
-            <Text style={foodText.title} accessibilityRole="header" testID="swap-title">
-              {slot ? `Swap ${dayPossessive(day, plan.today)} ${slot.toLowerCase()}` : 'Swap a meal'}
-            </Text>
+            <View style={styles.titleRow}>
+              <SwapIcon size={22} />
+              <Text style={[foodText.title, styles.flex]} accessibilityRole="header" testID="swap-title">
+                {slot ? `Swap ${dayPossessive(day, plan.today)} ${slot.toLowerCase()}` : 'Swap a meal'}
+              </Text>
+            </View>
             <Text style={[font(500, 14), foodText.muted]}>Pick another meal from your plan</Text>
           </View>
         </View>
@@ -88,7 +92,10 @@ export default function SwapFromPlanScreen() {
       footer={
         options && slot && (options.sameSlot.length > 0 || options.other.length > 0) ? (
           <View style={styles.footer}>
-            <Button title="Swap meal" onPress={() => void confirm()} disabled={!picked} busy={plan.busy !== null} testID="swap-confirm" />
+            {/* Nothing picked: the same primary button at 50% (UI rules 4.2); it stays focusable and does nothing, the line below says why. */}
+            <View style={!picked ? styles.notReady : undefined}>
+              <Button title="Swap meal" onPress={() => { if (picked) void confirm(); }} busy={plan.busy !== null} testID="swap-confirm" />
+            </View>
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
               {picked ? `${coach} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
@@ -134,6 +141,8 @@ export default function SwapFromPlanScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notReady: { opacity: 0.5 },
   planned: { gap: 6, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
   section: { gap: 8 },
   up: { textTransform: 'uppercase', letterSpacing: 0.6 },
