@@ -21,6 +21,7 @@ import {
   slotChipLabel,
   stepServings,
   swapOptions,
+  showDayCard,
   recipeMediaFromRows,
   recipeMediaOf,
   heroSlot,
@@ -382,5 +383,16 @@ describe('planMealChoices (free day, From my plan)', () => {
     const out = planMealChoices(d);
     expect(out.map((o) => o.name)).toEqual(['Tuna wrap', 'Salmon, potatoes', 'Lentil soup', 'Oats with berries', 'Chicken rice bowl', 'Chickpea curry', 'Banana']);
     expect(out.find((o) => o.name === 'Chickpea curry')).toMatchObject({ kcal: 580, slot: 'Dinner' });
+  });
+});
+
+describe('showDayCard (one Next card on the Food tab)', () => {
+  it('hides the day card while the Next up hero shows, and in Week view', () => {
+    const hero = {} as never;
+    expect(showDayCard(false, hero)).toBe(false);
+    expect(showDayCard(true, null)).toBe(false);
+  });
+  it('shows it when there is no Next up meal', () => {
+    expect(showDayCard(false, null)).toBe(true);
   });
 });
