@@ -38,7 +38,7 @@ export default function SwapFromPlanScreen() {
     return (
       <Pressable
         key={o.id}
-        onPress={() => setPicked(on ? null : o.id)}
+        onPress={() => setPicked(o.id)}
         disabled={plan.busy !== null}
         accessibilityRole="radio"
         accessibilityLabel={`${o.name}, ${o.meta}${o.compare ? `, ${o.compare}` : ''}`}
@@ -58,7 +58,11 @@ export default function SwapFromPlanScreen() {
       </Pressable>
     );
   };
-  const grid = (list: SwapOption[]) => <View style={styles.grid}>{list.map(card)}</View>;
+  const grid = (list: SwapOption[]) => (
+    <View style={styles.grid} accessibilityRole="radiogroup">
+      {list.map(card)}
+    </View>
+  );
   const coach = 'Your coach';
 
   return (

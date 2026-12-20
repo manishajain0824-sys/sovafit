@@ -382,5 +382,6 @@ export function swapCompareChip(plannedKcal: number, optionKcal: number): string
   const diff = optionKcal - plannedKcal;
   if (Math.abs(diff) <= plannedKcal * FIT_TOLERANCE) return 'About the same';
   const rounded = Math.round(Math.abs(diff) / 10) * 10;
+  if (rounded === 0) return 'About the same';
   return `${diff > 0 ? '+' : '-'}${rounded} kcal`;
 }

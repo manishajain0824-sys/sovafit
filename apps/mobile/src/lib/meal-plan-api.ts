@@ -15,19 +15,37 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
 
 const versionItems = new Map<string, MobilePlanItem[]>();
 
+// Picture links last an hour (recipes-api SIGNED_URL_SECONDS); reuse them for 30 minutes so the plan screens don't re-read and re-sign each time.
+const MEDIA_TTL_MS = 30 * 60 * 1000;
+const mediaCache = new Map<string, { at: number; media: RecipeMedia }>();
+
 /** Picture link and minutes for the recipe items of a plan. Best effort: any failure leaves the plain text layout. */
-export async function fetchRecipeMedia(versionIds: string[]): Promise<Record<string, RecipeMedia>> {
+export async function fetchRecipeMedia(versionIds: string[], now: number = Date.now()): Promise<Record<string, RecipeMedia>> {
   const ids = [...new Set(versionIds)];
-  if (ids.length === 0) return {};
+  const out: Record<string, RecipeMedia> = {};
+  const missing: string[] = [];
+  for (const id of ids) {
+    const hit = mediaCache.get(id);
+    if (hit && now - hit.at < MEDIA_TTL_MS) out[id] = hit.media;
+    else missing.push(id);
+  }
+  if (missing.length === 0) return out;
   try {
-    const { data, error } = await supabase.from('recipe_versions').select('id, recipes(photo_thumb_path, prep_minutes, cook_minutes)').in('id', ids);
-    if (error || !data) return {};
+    // recipes has two links to recipe_versions (this version's recipe, and the recipe's current version): name the first.
+    const { data, error } = await supabase.from('recipe_versions').select('id, recipes!recipe_versions_recipe_id_fkey(photo_thumb_path, prep_minutes, cook_minutes)').in('id', missing);
+    if (error || !data) return out;
     const rows = recipeMediaFromRows(data);
     const urls = await recipePhotoUrls([...new Set(Object.values(rows).flatMap((m) => (m.thumbPath ? [m.thumbPath] : [])))]);
-    return Object.fromEntries(Object.entries(rows).map(([id, m]) => [id, { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes }]));
+    for (const [id, m] of Object.entries(rows)) {
+      const media = { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes };
+      out[id] = media;
+      // A photo that failed to sign is not remembered, so the next read tries again.
+      if (!m.thumbPath || media.photoUrl) mediaCache.set(id, { at: now, media });
+    }
   } catch {
-    return {};
+    // keep what the cache gave
   }
+  return out;
 }
 
 /**
