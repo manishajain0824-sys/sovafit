@@ -126,6 +126,7 @@ export default function SettingsScreen() {
           value={foodRegions === undefined ? null : foodRegionsLabel(foodRegions)}
           onPress={() => router.push('/food-region')}
         />
+        <SettingsRow testID="settings-food-notes" label="Food notes" onPress={() => router.push('/food/notes')} />
         <SettingsRow
           testID="settings-sex"
           label="Sex"
