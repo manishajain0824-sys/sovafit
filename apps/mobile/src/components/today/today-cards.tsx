@@ -1,8 +1,8 @@
 // Today's cards (approved TD boards, build 13): the workout photo card in its states, the rest day, the Streak and
 // Newest sticker tiles, Food today and Community. Each card below the workout loads its own data (from the phone's
 // copy first), so one slow read never holds up the rest.
-import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { borderWidth, tapTarget, typeScale, type ThemeName } from '@caltracker/design-tokens';
 import {
@@ -580,9 +580,12 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
   const food = useFood();
   const today = localToday();
   const loadDay = food?.loadDay;
-  useEffect(() => {
-    void loadDay?.(today);
-  }, [loadDay, today, refreshKey]);
+  // Audit 5: read today again whenever Today comes back into view (a meal changed on Food shows here at once).
+  useFocusEffect(
+    useCallback(() => {
+      void loadDay?.(today);
+    }, [loadDay, today, refreshKey]),
+  );
   const meals = food?.mealsOn(today);
   // N3: today's own target from the coach's weekly plan (the base targets object itself when no plan applies), so Today
   // and the Food tab always agree on a Higher / Lower / Training / Rest day.

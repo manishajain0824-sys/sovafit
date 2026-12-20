@@ -322,3 +322,22 @@ describe('dayStrip', () => {
     expect(dayStrip('2026-11-09', new Set(), -3)[6]?.day).toBe('2026-11-09');
   });
 });
+
+describe('isEmptyMeal (MJ 19 Dec; Manager: no foods, no numbers, no name, no note, no photo)', () => {
+  const none = { calories: null, protein: null, carbs: null, fat: null };
+  const zero = { calories: 0, protein: 0, carbs: null, fat: 0 };
+  const bare = { foodCount: 0, hasPhoto: false, name: null, note: '' };
+  it('a meal with nothing in it is empty', async () => {
+    const { isEmptyMeal } = await import('../../src/food/food');
+    expect(isEmptyMeal({ ...bare, macros: none })).toBe(true);
+    expect(isEmptyMeal({ ...bare, macros: zero, name: '  ', note: ' ' })).toBe(true);
+  });
+  it('foods, a photo, any number, a name or a note make it a real meal', async () => {
+    const { isEmptyMeal } = await import('../../src/food/food');
+    expect(isEmptyMeal({ ...bare, macros: zero, foodCount: 1 })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, hasPhoto: true })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: { ...none, calories: 120 } })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, name: 'Lunch' })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, note: 'ate out' })).toBe(false);
+  });
+});
