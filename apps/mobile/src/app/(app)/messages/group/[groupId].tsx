@@ -203,7 +203,8 @@ export default function GroupThread() {
           </KeyboardAvoid>
         )}
         <PhotoViewer url={openPhoto} onClose={() => setOpenPhoto(null)} />
-        {sheet ? <ChoiceSheet title={sheet.step === 'reasons' ? 'Why are you reporting this?' : null} choices={choices(sheet)} onClose={() => setSheet(null)} /> : null}
+        {/* Always mounted: a chosen action (Report message → reasons) runs once the menu has gone. '' = no heading. */}
+        <ChoiceSheet title={sheet ? (sheet.step === 'reasons' ? 'Why are you reporting this?' : '') : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />
       </View>
     </SafeAreaView>
   );
