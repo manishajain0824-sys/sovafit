@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fitChip, localToday, shortDayLabel } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { FitChipView, SwapIcon } from '@/components/food/plan-parts';
-import { Button, Screen, Toast } from '@/components/ui';
+import { Button, ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FoodCallError } from '@/lib/food-items-api';
 import { fetchRecipeBook, pickFromBook } from '@/lib/meal-plan-api';
@@ -66,8 +66,13 @@ export default function ReviewPicksScreen() {
 
   return (
     <Screen
+      toast={<Toast message={hint} onHide={() => setHint(null)} testID="review-toast" />}
       footer={
-        <Button title="Confirm picks" testID="review-confirm" busy={saving} disabled={!review?.any || saving} onPress={() => void confirm()} />
+        // A failed confirm says why right above the button, never under it off screen (PR 714 review).
+        <View style={styles.footer}>
+          {error ? <ErrorText code="meal_plan_save_failed" testID="review-error">{error}</ErrorText> : null}
+          <Button title="Confirm picks" testID="review-confirm" busy={saving} disabled={!review?.any || saving} onPress={() => void confirm()} />
+        </View>
       }
     >
       <View style={styles.header}>
@@ -176,12 +181,12 @@ export default function ReviewPicksScreen() {
       ) : (
         <Text style={[font(500, 15), foodText.muted]}>{plan.status === 'loading' ? 'Loading…' : 'Nothing to review for this day.'}</Text>
       )}
-      <Toast message={error ?? hint} onHide={() => (error ? setError(null) : setHint(null))} testID="review-toast" />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  footer: { gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },

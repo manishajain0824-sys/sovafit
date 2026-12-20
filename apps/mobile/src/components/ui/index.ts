@@ -1,11 +1,12 @@
 export { Button, TextButton, useReduceMotion, useReduceMotionSetting, useScreenReaderSetting, type ButtonVariant } from './button';
+export { BottomSheet } from './bottom-sheet';
 export { Card } from './card';
 export { HandNote } from './hand-note';
 export { Hero, HERO_RADIUS } from './hero';
 export { Logo } from './logo';
 export { Screen, useScrollLock } from './screen';
 export { ErrorText, TextField, type TextFieldHandle } from './text-field';
-export { Toast, TOAST_MS } from './toast';
+export { Toast, ToastLayer, TOAST_MS } from './toast';
 export { OfflineTitle } from './offline-title';
 export { Divider } from './divider';
 export { AddPill, Chip, IconButton, IconTile, Pill, SectionLabel, Segment } from './kit-parts';

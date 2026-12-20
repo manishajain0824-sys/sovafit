@@ -40,6 +40,7 @@ export default function MyMealPlanScreen() {
 
   return (
     <Screen
+      toast={<Toast message={hint} onHide={() => setHint(null)} testID="meal-plan-hint" />}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -151,7 +152,6 @@ export default function MyMealPlanScreen() {
           </View>
         </>
       )}
-      <Toast message={hint} onHide={() => setHint(null)} testID="meal-plan-hint" />
     </Screen>
   );
 }

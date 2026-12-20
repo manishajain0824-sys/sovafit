@@ -19,6 +19,7 @@ import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
+import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, space } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -151,7 +152,7 @@ export default function CoachChat() {
             }
             ListFooterComponent={
               chat.hasMore && !empty ? (
-                <Pressable accessibilityRole="button" onPress={() => void chat.loadEarlier().catch(() => undefined)} style={styles.more}>
+                <Pressable accessibilityRole="button" onPress={() => void chat.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
                   <Text style={text('caption')}>Show earlier messages</Text>
                 </Pressable>
               ) : undefined

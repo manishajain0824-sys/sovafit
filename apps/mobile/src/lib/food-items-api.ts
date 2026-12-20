@@ -16,6 +16,7 @@ import {
   type LoggedItem,
   type MealRef,
   type RefFood,
+  isEmptyMeal,
 } from '@caltracker/shared';
 import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
@@ -385,8 +386,10 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
   const items = await fetchMealItems(data.map((m) => m.id));
   return data.map((m) => {
     const hasItems = (items[m.id]?.length ?? 0) > 0;
-    const zero = [m.calories, m.protein_g, m.carbs_g, m.fat_g].every((n) => n === null || Number(n) === 0);
-    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: !hasItems && zero && !m.photo_path && !m.name && m.note === '' };
+    const num = (n: number | string | null) => (n === null ? null : Number(n));
+    const macros = { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) };
+    // The one shared rule (Manager, 19 Dec): an emptied meal with no name, note or photo takes the next food.
+    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: isEmptyMeal({ macros, foodCount: hasItems ? 1 : 0, hasPhoto: m.photo_path !== null, name: m.name, note: m.note }) };
   });
 }
 
