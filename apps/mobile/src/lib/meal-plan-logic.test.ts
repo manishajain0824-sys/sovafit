@@ -20,6 +20,8 @@ import {
   slotChipLabel,
   stepServings,
   swapOptions,
+  recipeMediaFromRows,
+  recipeMediaOf,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -133,6 +135,33 @@ describe('dayView', () => {
   });
   it('item lines read well', () => {
     expect(itemLine(items[1])).toBe('457 kcal · 1 serving');
+  });
+});
+
+describe('recipe media', () => {
+  it('keeps the recipe version id of recipe items only', () => {
+    expect(itemFromRow({ ...row('r1', 1, 'Lunch', 'Bowl', 500, { kind: 'recipe' }), recipe_version_id: 'rv1' })!.recipeVersionId).toBe('rv1');
+    expect(itemFromRow(row('f1', 1, 'Lunch', 'Banana', 100, { kind: 'food' }))!.recipeVersionId).toBeNull();
+  });
+  it('reads the photo path and total minutes per version, and skips broken rows', () => {
+    const m = recipeMediaFromRows([
+      { id: 'rv1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
+      { id: 'rv2', recipes: { photo_thumb_path: null, prep_minutes: null, cook_minutes: null } },
+      { id: 'rv3', recipes: [{ photo_thumb_path: 'w/r-3-thumb.webp', prep_minutes: null, cook_minutes: 20 }] },
+      { id: 'rv4', recipes: null },
+      { nope: true },
+    ]);
+    expect(m).toEqual({
+      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15 },
+      rv2: { thumbPath: null, minutes: null },
+      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20 },
+    });
+  });
+  it('finds the picture and minutes of an item, and nothing for items without a recipe', () => {
+    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15 } };
+    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15 });
+    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null });
+    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null });
   });
 });
 

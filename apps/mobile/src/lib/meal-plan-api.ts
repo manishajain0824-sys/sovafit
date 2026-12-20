@@ -4,7 +4,8 @@
 // Plan versions never change, so a version's items are kept in memory once read.
 import type { IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
-import { ITEM_COLUMNS, bookFromRow, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
+import { recipePhotoUrls } from './recipes-api';
+import { ITEM_COLUMNS, bookFromRow, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -13,6 +14,21 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
 }
 
 const versionItems = new Map<string, MobilePlanItem[]>();
+
+/** Picture link and minutes for the recipe items of a plan. Best effort: any failure leaves the plain text layout. */
+export async function fetchRecipeMedia(versionIds: string[]): Promise<Record<string, RecipeMedia>> {
+  const ids = [...new Set(versionIds)];
+  if (ids.length === 0) return {};
+  try {
+    const { data, error } = await supabase.from('recipe_versions').select('id, recipes(photo_thumb_path, prep_minutes, cook_minutes)').in('id', ids);
+    if (error || !data) return {};
+    const rows = recipeMediaFromRows(data);
+    const urls = await recipePhotoUrls([...new Set(Object.values(rows).flatMap((m) => (m.thumbPath ? [m.thumbPath] : [])))]);
+    return Object.fromEntries(Object.entries(rows).map(([id, m]) => [id, { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes }]));
+  } catch {
+    return {};
+  }
+}
 
 /**
  * My plan around `day`: the assignment covering that day (an early-ended one still covers its days) with its items and
@@ -45,7 +61,9 @@ export async function fetchPlanData(userId: string, workspaceId: string, day: Is
   }
   if (overrides.error) throw toError(overrides.error);
   if (choices.error) throw toError(choices.error);
+  const media = await fetchRecipeMedia((items ?? []).flatMap((i) => (i.recipeVersionId ? [i.recipeVersionId] : [])));
   return {
+    media,
     assignment: {
       id: row.id,
       name: (row.meal_plans as unknown as { name: string } | null)?.name ?? 'Meal plan',
