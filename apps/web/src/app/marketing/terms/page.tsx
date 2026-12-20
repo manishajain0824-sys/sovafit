@@ -3,8 +3,8 @@ import { GrievanceLine, LegalDoc, Mail, SellerBlock, Who, type LegalSection } fr
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Sovafit terms of service (draft)' },
-  description: 'Sovafit terms of service (draft).',
+  title: { absolute: 'Sovafit terms of service' },
+  description: 'Sovafit terms of service.',
 };
 
 // Draft for the owner's review (with a CA check). Facts come from the code and the billing spec

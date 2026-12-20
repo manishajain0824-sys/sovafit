@@ -8,7 +8,6 @@
 // and from then on that browser sees the site. Hidden or previewed, every site page says noindex (header and meta).
 
 import { LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
-import { sellerCompleteFromProcessEnv } from './seller';
 
 /** The root domain. */
 export const SITE_HOST = 'sovafit.app';
@@ -37,13 +36,10 @@ export const SITE_LEGAL_FINAL = false;
 
 /**
  * Whether the site's legal pages replace the existing ones. Never while legal-identity.ts is still a draft,
- * or while any seller detail (legal name, address, phone, GSTIN: NEXT_PUBLIC_SELLER_*, see seller.ts) is unset, whatever
- * SITE_LEGAL_FINAL says.
+ * whatever SITE_LEGAL_FINAL says.
  */
-export function legalTextLive(final: boolean = SITE_LEGAL_FINAL, placeholder: boolean = LEGAL_IDENTITY_IS_PLACEHOLDER,
-  sellerSet: boolean = sellerCompleteFromProcessEnv(),
-): boolean {
-  return final && !placeholder && sellerSet;
+export function legalTextLive(final: boolean = SITE_LEGAL_FINAL, placeholder: boolean = LEGAL_IDENTITY_IS_PLACEHOLDER): boolean {
+  return final && !placeholder;
 }
 
 /** The preview cookie: holds the preview token, httpOnly, two weeks. */

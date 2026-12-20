@@ -7,10 +7,10 @@ describe('legal identity (owner decision, 14 Dec 2026)', () => {
     expect(LEGAL_IDENTITY.address).toBe('New Delhi, India');
     expect(LEGAL_IDENTITY.supportEmail).toBe('support@sovafit.app');
     expect(LEGAL_IDENTITY.grievanceOfficer).toBe('Manisha Jain, Grievance Officer (Proprietor), Sovafit Technologies');
-    expect(LEGAL_IDENTITY.grievanceEmail).toBe('grievance@sovafit.app');
+    expect(LEGAL_IDENTITY.grievanceEmail).toBe('support@sovafit.app');
     expect(LEGAL_IDENTITY.courtsCity).toBe('New Delhi');
   });
-  it('stays marked as draft until the lawyer/CA review is done, so the live gate keeps blocking', () => {
-    expect(LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(true);
+  it('is no longer a placeholder: the owner filled the identity (20 Dec 2026)', () => {
+    expect(LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
   });
 });

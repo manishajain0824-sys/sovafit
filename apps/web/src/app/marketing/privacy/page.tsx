@@ -3,8 +3,8 @@ import { GrievanceLine, LegalDoc, Mail, SellerBlock, type LegalSection } from '@
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Sovafit privacy policy (draft)' },
-  description: 'Sovafit privacy policy (draft).',
+  title: { absolute: 'Sovafit privacy policy' },
+  description: 'Sovafit privacy policy.',
 };
 
 // Draft for the owner's review. Every data item, provider and retention period here comes from the code; the table it

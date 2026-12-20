@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { GrievanceLine, LegalDoc, Mail, SellerValue, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceLine, LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Sovafit refund and cancellation policy (draft)' },
-  description: 'Sovafit refund and cancellation policy (draft).',
+  title: { absolute: 'Sovafit refund and cancellation policy' },
+  description: 'Sovafit refund and cancellation policy.',
 };
 
 // Draft for the owner's review (Razorpay asks for this page). Rules from the billing spec and the owner's decisions;
@@ -147,19 +147,13 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Seller:</b> <SellerValue field="legalName" />, a sole proprietor trading as <Who field="name" />
+          <b>Seller:</b> <Who field="name" />, a sole proprietorship
         </li>
         <li>
-          <b>Address:</b> <SellerValue field="address" />
-        </li>
-        <li>
-          <b>Phone:</b> <SellerValue field="phone" /> (Monday to Friday, 10:00 to 18:00 IST)
+          <b>Location:</b> <Who field="address" />
         </li>
         <li>
           <b>Email:</b> <Mail />
-        </li>
-        <li>
-          <b>GSTIN:</b> <SellerValue field="gstin" />
         </li>
         <li>
           <b>Payments processed by:</b> Razorpay
