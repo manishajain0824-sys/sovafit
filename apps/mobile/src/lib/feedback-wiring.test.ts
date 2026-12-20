@@ -11,7 +11,7 @@ describe('D3 busy button', () => {
   it('uses buttonState and draws an ActivityIndicator while busy, in the label colour', () => {
     expect(button).toContain("from './button-state'");
     expect(button).toMatch(/state\.spinner \? <ActivityIndicator/);
-    expect(button).toContain('accessibilityState={{ disabled: !state.interactive, busy }}');
+    expect(button).toContain('accessibilityState={{ disabled: soft.reportsDisabled || !state.interactive, busy }}');
   });
 });
 
