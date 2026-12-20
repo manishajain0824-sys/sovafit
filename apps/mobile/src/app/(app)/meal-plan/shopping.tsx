@@ -19,7 +19,9 @@ const FOOTNOTE = 'Plan items come from your recipes, for one person. Your own it
  * client's account), the client's own lists, Add items, and Share list as plain text. Client-only: a coach never sees it.
  */
 export default function ShoppingListScreen() {
-  const { lift } = useTheme();
+  const { lift, scheme } = useTheme();
+  // Mockup v17: the list cards keep their 1 px line in Dark too (Dark cards are otherwise tonal, without one).
+  const card = [styles.card, lift(), scheme === 'dark' && styles.cardLine];
   const s = useShoppingList();
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
@@ -50,6 +52,19 @@ export default function ShoppingListScreen() {
   return (
     <Screen
       toast={<Toast message={toast} onHide={() => setToast(null)} testID="shopping-toast" />}
+      footer={
+        ready ? (
+          <Button
+            title="Share list"
+            icon={<ShareIcon size={20} color={palette.onPrimary} />}
+            iconBefore
+            ariaDisabled={s.rows.total === 0}
+            ariaHint={s.rows.total === 0 ? 'Add an item first.' : undefined}
+            onPress={share}
+            testID="shopping-share"
+          />
+        ) : undefined
+      }
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -73,7 +88,7 @@ export default function ShoppingListScreen() {
               <Skeleton width={96} height={36} radius={radius.pill} />
             </View>
             <Skeleton height={48} radius={16} />
-            <View style={[styles.card, lift()]}>
+            <View style={card}>
               {[0, 1, 2, 3].map((n) => (
                 <View key={n} style={[styles.skelRow, n > 0 && styles.hairTop]}>
                   <Skeleton width={26} height={26} radius={8} />
@@ -97,7 +112,7 @@ export default function ShoppingListScreen() {
           <>
             {s.offline ? (
               <Text style={[font(700, 13), foodText.muted]} testID="shopping-offline">
-                You're offline. Ticks and new items save when you're back.
+                Changes can't be saved until you're back online.
               </Text>
             ) : null}
             <Text style={[font(500, 13), foodText.muted]} testID="shopping-summary">
@@ -139,7 +154,7 @@ export default function ShoppingListScreen() {
                 {s.rows.total > 0 ? 'Everything is bought.' : onPlan ? (s.hasPlan ? 'Nothing to buy from your plan this week. Add your own items above.' : 'No meal plan this week. Add your own items above.') : 'This list is empty. Add an item above.'}
               </Text>
             ) : (
-              <View style={[styles.card, lift()]} testID="shopping-to-buy">
+              <View style={card} testID="shopping-to-buy">
                 {s.rows.toBuy.map((r, i) => (
                   <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={r.own ? () => setOpen(r) : undefined} />
                 ))}
@@ -150,7 +165,7 @@ export default function ShoppingListScreen() {
                 <Text style={[font(700, 16), styles.sec]} accessibilityRole="header">
                   Already have
                 </Text>
-                <View style={[styles.card, lift()]} testID="shopping-have">
+                <View style={card} testID="shopping-have">
                   {s.rows.have.map((r, i) => (
                     <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={r.own ? () => setOpen(r) : undefined} />
                   ))}
@@ -158,17 +173,6 @@ export default function ShoppingListScreen() {
               </>
             ) : null}
             {onPlan ? <Text style={[font(500, 13), foodText.muted]}>{FOOTNOTE}</Text> : null}
-            <View style={styles.end}>
-              <Button
-                title="Share list"
-                icon={<ShareIcon size={20} color={palette.onPrimary} />}
-                iconBefore
-                ariaDisabled={s.rows.total === 0}
-                ariaHint={s.rows.total === 0 ? 'Add an item first.' : undefined}
-                onPress={share}
-                testID="shopping-share"
-              />
-            </View>
           </>
         )}
       </View>
@@ -179,9 +183,9 @@ export default function ShoppingListScreen() {
         onList={s.onList}
         onClose={() => setAdding(false)}
         onAdd={async (names) => {
-          const ok = await s.addItems(names);
-          if (ok) setToast(names.length === 1 ? 'Added 1 item' : `Added ${names.length} items`);
-          return failText(ok);
+          const saved = await s.addItems(names);
+          if (saved) setToast(saved === 1 ? 'Added 1 item' : `Added ${saved} items`);
+          return failText(saved !== false);
         }}
       />
       <ListNameSheet
@@ -216,9 +220,9 @@ const styles = StyleSheet.create({
   chipScroll: { marginHorizontal: -16, flexGrow: 0 },
   chipRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 4 },
   card: { borderRadius: radius.card, backgroundColor: palette.card, overflow: 'hidden' },
+  cardLine: { borderWidth: 1, borderColor: palette.divider },
   hairTop: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
   skelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, minHeight: 64 },
   skelText: { flex: 1, gap: 6 },
   sec: { marginTop: 8 },
-  end: { marginTop: 'auto', paddingTop: 12 },
 });

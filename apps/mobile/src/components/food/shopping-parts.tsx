@@ -228,7 +228,7 @@ export function AddItemsSheet({ visible, recipeNames, onList, onAdd, onClose }: 
           style={[font(500, 16), styles.searchInput]}
         />
         {query ? (
-          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} testID="add-items-clear">
+          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" testID="add-items-clear" style={({ pressed }) => [styles.clear, pressed && { opacity: pressedOpacity }]}>
             <CloseIcon size={14} />
           </Pressable>
         ) : null}
@@ -381,6 +381,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 999, backgroundColor: inputFill, borderWidth: 1.5, borderColor: palette.line },
+  /** 44 pt tap target; the negative margin keeps the icon where the 14 px icon sat. */
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -12 },
   searchInput: { flex: 1, minHeight: 44, color: palette.text, paddingVertical: 0 },
   remove: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   danger: { color: palette.error },
