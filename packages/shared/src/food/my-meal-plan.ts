@@ -36,6 +36,11 @@ export function sheetDayLabel(slot: string, d: IsoDate): string {
   return `${slot} · ${p.weekday.slice(0, 3)} ${p.day} ${p.month}`;
 }
 
+/** Why "Log this" waits on a day that has not come: "You can log this on Wednesday." (Fable v16, every screen). */
+export function futureLogReason(d: IsoDate): string {
+  return `You can log this on ${parts(d).weekday}.`;
+}
+
 /** "Planned 1,720 kcal · 131 g protein". */
 export function plannedDayLine(planned: { kcal: number; protein: number }): string {
   return `Planned ${fmt(planned.kcal)} kcal · ${fmt(planned.protein)} g protein`;

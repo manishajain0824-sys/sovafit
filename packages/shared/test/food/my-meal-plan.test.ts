@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findBannedWord } from '../../src/food/day-feedback';
 import {
   MY_PLAN_TEXT,
+  futureLogReason,
   longDayLabel,
   mealCardText,
   planMadeForLine,
@@ -59,6 +60,11 @@ describe('My meal plan wording (screen 2, mockup v19)', () => {
     it('nothing planned: empty text', () => {
       expect(mealCardText([])).toEqual({ title: '', line: '', chip: null });
     });
+  });
+
+  it('names the day a future meal can be logged (Fable v16: "You can log this on Wednesday.")', () => {
+    expect(futureLogReason('2026-12-23')).toBe('You can log this on Wednesday.');
+    expect(futureLogReason('2026-12-27')).toBe('You can log this on Sunday.');
   });
 
   it('uses neutral wording', () => {
