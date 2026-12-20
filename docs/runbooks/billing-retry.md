@@ -1,0 +1,19 @@
+# Billing event retry job
+
+Every 5 minutes pg_cron runs `public.billing_retry_dispatch()` (migration 20261220500000), which posts to the `billing-retry`
+Edge Function. The function asks the database for due webhook events (`claim_billing_events_for_retry`) and processes each
+again with the same code as `billing-webhook`. Nothing runs while `app_config.billing_enabled` is false.
+
+## One-time setup (owner-run, staging first; never paste the values in chat or a PR)
+1. Choose a long random string. Set it as the function secret `BILLING_RETRY_SECRET` (`supabase secrets set BILLING_RETRY_SECRET=...`).
+2. Create two Vault secrets in the same database: `billing_retry_url` (the function URL, `.../functions/v1/billing-retry`)
+   and `billing_retry_secret` (the same random string).
+3. Deploy: `supabase functions deploy billing-retry` (JWT check is off in `config.toml`; the function checks the secret).
+
+Without the Vault secrets and with billing on, each cron run fails loudly in `cron.job_run_details` (nothing else breaks).
+
+## Behaviour
+- Due = unfinished (`processed_at` null), fewer than 10 attempts, and `next_retry_at` passed, or never scheduled and 10+ minutes old.
+- A claimed event is leased for 15 minutes so two runs never take the same one.
+- A failure counts one attempt and retries after 5, 10, 20 ... minutes, capped at 6 hours. After 10 attempts the event is left for the admin "needs attention" list.
+- Free tier: at most 288 calls a day (about 9,000 a month) against the 500,000 Edge Function invocations free; pg_cron and pg_net are included.
