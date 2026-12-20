@@ -1,6 +1,6 @@
 # Shopping list (nutrition screen 6, mockup v17). Needs the helper action seed-meal-plan (see food-meal-plan.yaml) and
 # cleans up after itself through the app (the service role has no access to shopping lists: client-only tables).
-# Covers: open from My meal plan, Add items (Bananas and Milk in one go), tick and untick a plan line, make a list and
+# Covers: open from My meal plan, tick and untick a plan line, Add items (Bananas and Milk in one go), make a list and
 # delete it, remove the own items again. Share opens the phone's share sheet, so it is only checked to be there.
 appId: app.sovafit.client
 env:
@@ -9,7 +9,7 @@ env:
 ---
 - runScript:
     file: helpers/call.js
-    env: { ACTION: seed-meal-plan, EMAIL: '${EMAIL}' }
+    env: { ACTION: seed-shopping-plan, EMAIL: '${EMAIL}' }
 - launchApp:
     clearState: true
 - runFlow:
@@ -19,10 +19,10 @@ env:
     id: tab-food
 - extendedWaitUntil:
     visible:
-      id: plan-day-card
+      id: plan-hero-open
     timeout: 15000
 - tapOn:
-    id: plan-day-card
+    id: plan-hero-open
 - extendedWaitUntil:
     visible:
       id: meal-plan-shopping
@@ -35,6 +35,26 @@ env:
     timeout: 15000
 - assertVisible:
     id: shopping-list-plan
+# Tick the first plan line (before any own items, which come first): it moves to Already have; tick it there to move
+# it back
+- tapOn:
+    id: 'shopping-row-.*'
+    childOf:
+      id: shopping-to-buy
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: shopping-have
+    timeout: 10000
+- tapOn:
+    id: 'shopping-row-.*'
+    childOf:
+      id: shopping-have
+    index: 0
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-have
+    timeout: 10000
 # Add items: two at once
 - tapOn:
     id: shopping-add-item
@@ -55,21 +75,6 @@ env:
     timeout: 10000
 - assertVisible:
     id: shopping-row-milk-open
-# Tick a plan line: it moves to Already have; tick again to move it back
-- tapOn:
-    id: 'shopping-row-e2e-.*'
-    index: 0
-- extendedWaitUntil:
-    visible:
-      id: shopping-have
-    timeout: 10000
-- tapOn:
-    id: 'shopping-row-e2e-.*'
-    index: 0
-- extendedWaitUntil:
-    notVisible:
-      id: shopping-have
-    timeout: 10000
 # A list of my own, then delete it
 - tapOn:
     id: shopping-new-list
