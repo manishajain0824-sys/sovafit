@@ -1,4 +1,4 @@
--- Coach referrals, R3 (20261220500000_referrals_qualify_job.sql): each payment keeps what it was for (tier, interval,
+-- Coach referrals, R3 (20261220600000_referrals_qualify_job.sql): each payment keeps what it was for (tier, interval,
 -- price book, list price, promo); the hourly job moves referrals signed_up -> paid_once -> qualified -> rewarded with
 -- the same rules as referredQualification (2nd full-price monthly + 14 days, or full-price yearly + 45 days, B still
 -- paying, nothing refunded or disputed), voids self (same UPI), refunds, disputes, the 4th referral and test/comped
