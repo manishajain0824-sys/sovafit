@@ -39,7 +39,7 @@ describe('weekShoppingMeals', () => {
     expect(days[2]).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', servings: 2 }]);
     expect(days[3]).toEqual([{ kind: 'skip' }]);
     expect(days[4]).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: 400 }]);
-    expect(days[5]).toEqual([{ kind: 'food', name: 'Oats', grams: 80 }]);
+    expect(days[5]).toEqual([{ kind: 'food', name: 'Oats', grams: 80, servingLabel: 'serving' }]);
     expect(days[6]).toEqual([]);
   });
 
@@ -83,16 +83,21 @@ describe('shoppingRows', () => {
 });
 
 describe('swapped-in meals without grams', () => {
-  it('uses the quantity: servings of a recipe, or grams when the serving is a weight', () => {
+  it('uses the quantity: grams when the serving label carries a weight, else servings of a recipe', () => {
     const swapTo = (o: Partial<MobilePlanItem> & Pick<MobilePlanItem, 'kind' | 'name'>): PlanData => ({
       ...data,
       choices: [{ ...data.choices[1], item: item({ id: 's2', day: 5, slot: 'Lunch', ...o }) }],
     });
     const friday = (d: PlanData) => weekShoppingMeals(d, '2026-12-21', book)[4];
     expect(friday(swapTo({ kind: 'recipe', name: 'Salmon tray bake', quantity: 2, shop: { grams: null, recipeVersionId: 'vBake', coachMealId: null } }))).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: null, servings: 2 }]);
-    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: 'g', quantity: 150 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150 }]);
-    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: '100 g', quantity: 1.5 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150 }]);
-    expect(friday(swapTo({ kind: 'food', name: 'Apple', servingLabel: 'medium', quantity: 2 }))).toEqual([{ kind: 'food', name: 'Apple', grams: null }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: 'g', quantity: 150 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150, servingLabel: 'g' }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: '100 g', quantity: 1.5 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150, servingLabel: '100 g' }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Almonds', servingLabel: 'oz', quantity: 1 }))).toEqual([{ kind: 'food', name: 'Almonds', grams: 28.3, servingLabel: 'oz' }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Granola', servingLabel: '1 serving (40 g)', quantity: 2 }))).toEqual([{ kind: 'food', name: 'Granola', grams: 80, servingLabel: '1 serving (40 g)' }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Apple', servingLabel: 'medium', quantity: 2 }))).toEqual([{ kind: 'food', name: 'Apple', grams: null, servingLabel: 'medium' }]);
+    const bake = { kind: 'recipe' as const, name: 'Salmon tray bake', shop: { grams: null, recipeVersionId: 'vBake', coachMealId: null } };
+    expect(friday(swapTo({ ...bake, servingLabel: 'g', quantity: 300 }))).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: 300 }]);
+    expect(friday(swapTo({ ...bake, servingLabel: '100 g', quantity: 2.5 }))).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: 250 }]);
   });
 });
 

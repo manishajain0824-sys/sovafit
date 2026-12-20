@@ -1559,6 +1559,7 @@ export {
   packetServing,
   parsePacketGrams,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
 } from './nutrition/food-nutrients';
