@@ -3,14 +3,14 @@
 Approved for Version 1 by MJ on 19 Dec 2026 (`~/sovafit-ops/decisions-log.md`, line 215): "4 Food notes (new
 client_food_notes table, RLS+pgTAP, Opus security review)". Food notes are not on the spec's "not in Version 1" list,
 so the spec needs no change.
-Sources: `~/sovafit-ops/feedback/2026-12-19-nutrition-ideas/` (mockups v12 and v13 screen 4, analysis.md, review.md, MJ's
-comments of 20 Dec 5-7) and `~/sovafit-ops/feedback/asks.md` (20 Dec: "Add meat option, and other", done in the mockup).
-MJ's answers of 20 Dec (chip changes, the new Diet row, questions 1-5) and the Opus review of the DB design are folded
-in below; see "Decisions" at the end.
+Sources: `~/sovafit-ops/feedback/2026-12-19-nutrition-ideas/` (mockups v12, v13 and v14 screen 4, analysis.md,
+review.md, MJ's comments of 20 Dec 5-7) and `~/sovafit-ops/feedback/asks.md` (20 Dec: "Add meat option, and
+other", done in the mockup). MJ's answers of 20 Dec (chip changes, the new Diet row, questions 1-5, Meat replaced by
+Pork, Beef, Lamb and Chicken) and the Opus review of the DB design are folded in below; see "Decisions" at the end.
 
-## What the client sees (mockup v13, screen 4)
-Chip lists and their order follow mockup v13 screen 4 (https://claude.ai/artifact/WtLb59vDQidBzCQeMNybtt, MJ's
-seventh round, 20 Dec); where this plan and v13 differ, v13 wins.
+## What the client sees (mockup v14, screen 4)
+Chip lists and their order follow mockup v14 screen 4 (https://claude.ai/artifact/WtLb59vDQidBzCQeMNybtt, MJ's
+decision of 20 Dec); where this plan and v14 differ, v14 wins.
 - Title "Food notes", back arrow. Intro: "Tell Coach Maya once. Every plan she builds for you starts from this.
   About 30 seconds." (the coach's first name from the workspace, as elsewhere in the app).
 - Six short rows on one screen, all optional, as toggle chips (36 pt tall, 14 pt text, 44 pt touch area; MJ, 20 Dec):
@@ -18,7 +18,8 @@ seventh round, 20 Dec); where this plan and v13 differ, v13 wins.
      draw the "+ Add your own" chip on this row yet, the build adds it in the same style as the other rows). More than
      one may be picked (for example Halal and Vegetarian).
   2. **Anything you can't eat?** Peanuts, Tree nuts, Fish, Shellfish, Soy, Eggs, Dairy, Gluten, Sesame, Pork, Beef,
-     Meat, **+ Other** (Sesame, Pork and Beef added by MJ, 20 Dec; v13 keeps Meat next to them, see open question 1).
+     Lamb, Chicken, **+ Other** (Sesame, Pork and Beef added by MJ, 20 Dec; v14 replaces Meat with Lamb and Chicken,
+     MJ 20 Dec, so there is no Meat chip).
   3. **Foods you'd rather leave out:** Mushrooms, Onion and garlic, Spicy food, Olives, **+ Add your own** (Seafood
      dropped by MJ, 20 Dec: Fish and Shellfish already sit under can't eat).
   4. **Proteins you enjoy:** Chicken, Eggs, Fish, Beef, Tofu, Beans and lentils, Yogurt and cheese, Nuts and seeds.
@@ -64,7 +65,7 @@ Additive only; deploys before the app PR.
   Allowed values per column (the CHECK lists):
   - `diet`: `vegetarian`, `vegan`, `jain`, `halal`
   - `cannot_eat`: `peanuts`, `tree_nuts`, `fish`, `shellfish`, `soy`, `eggs`, `dairy`, `gluten`, `sesame`, `pork`,
-    `beef`, `meat`
+    `beef`, `lamb`, `chicken` (no `meat`)
   - `leave_out`: `mushrooms`, `onion_garlic`, `spicy`, `olives` (no `seafood`)
   - `like_proteins`: `chicken`, `eggs`, `fish`, `beef`, `tofu`, `beans_lentils`, `yogurt_cheese`, `nuts_seeds`
   - `like_meals`: `rice_dishes`, `noodles_pasta`, `wraps_sandwiches`, `salads`, `soups_stews`, `stir_fries`,
@@ -130,10 +131,10 @@ Fixture: workspace A (owner coach A, staff coach A2c, clients A1, A2), workspace
 5. Cross-workspace: coach B and B1 read 0 rows of workspace A; B1 saving with `p_workspace_id = A` fails (42501);
    A1 saving with `p_workspace_id = B` fails (42501).
 6. `mark_food_notes_seen`: coach A sets it; a new save by A1 clears it again; coach B, A2 and A1 calling it fail (42501).
-7. Validation (22023 or check violation): an unknown key (including `seafood` in leave-out and `keto` in diet), a
-   duplicate key, 6 own items (in each of the three own columns), a blank or 41-character own item, a control
-   character, `weeknight_minutes = 20`. Own items are trimmed and "Kiwi"/"kiwi" kept once. `sesame`, `pork`, `beef`
-   in can't eat and each diet key save fine.
+7. Validation (22023 or check violation): an unknown key (including `seafood` in leave-out, `meat` in can't eat and
+   `keto` in diet), a duplicate key, 6 own items (in each of the three own columns), a blank or 41-character own
+   item, a control character, `weeknight_minutes = 20`. Own items are trimmed and "Kiwi"/"kiwi" kept once. `sesame`, `pork`, `beef`,
+   `lamb`, `chicken` in can't eat and each diet key save fine.
 8. Paused client (billing enforced, A1 paused): A1 reads 0 rows; A1's `save_my_food_notes` and `clear_my_food_notes`
    raise `client_paused` with SQLSTATE PT429 (`throws_ok(..., 'PT429', 'client_paused')`), not 42501; A1's row is
    unchanged; coach A still reads A1's row (plain `exists` branch). After unpausing, A1 saves again.
@@ -161,8 +162,8 @@ Catalog guards to update in the same DB PR:
 - `normaliseFoodNotes(input)`: trims, drops blanks and unknown keys, de-duplicates (case-insensitive), maps a typed own
   item that matches a fixed chip ("peanuts") to that chip, caps own items; returns exactly what the RPC takes.
 - `foodNoteConflicts(notes)`: pairs where an "enjoy" chip clashes with a "can't eat" or diet one. Can't eat:
-  fish/fish, eggs/eggs, soy/tofu, dairy/yogurt_cheese, peanuts, tree nuts or sesame/nuts_seeds, meat/chicken and
-  beef, beef/beef (pork has no enjoy chip). Diet: vegetarian/chicken, fish, beef; vegan/those plus eggs and
+  fish/fish, eggs/eggs, soy/tofu, dairy/yogurt_cheese, peanuts, tree nuts or sesame/nuts_seeds, chicken/chicken,
+  beef/beef (pork and lamb have no enjoy chip). Diet: vegetarian/chicken, fish, beef; vegan/those plus eggs and
   yogurt_cheese; jain/chicken, fish, beef, eggs; halal/none. The screen disables the clashing enjoy chip with a reason
   ("You said you can't eat fish", "You said you're vegan"); selecting the can't-eat or diet chip unselects it.
 - `isFoodNotesEmpty(notes)`, `foodNotesDirty(saved, edited)`.
@@ -205,6 +206,8 @@ empty; summary order and wording; dirty check ignores order.
 - Two devices: the last save wins (one row); the screen reloads the row on focus.
 - Coach viewing while the client edits: the coach sees the change on the next load (no realtime needed).
 - Older app builds never call the new table or functions; the web change ships after the migration.
+- No Meat chip: a client who eats no meat picks Vegetarian, or Pork, Beef, Lamb and Chicken under can't eat (for
+  example someone who still eats fish and eggs); a typed own item "meat" stays an own item, it is not mapped to a chip.
 - Large text: chips wrap onto more lines, the button stays pinned above the safe area.
 
 ## Security-review points (DB PR, Opus `scope=security`)
@@ -233,7 +236,8 @@ empty; summary order and wording; dirty check ignores order.
 - No storage, uploads, cron, push, edge function or outside service. One small select per screen open.
 
 ## Decisions (MJ, 20 Dec 2026)
-1. Chip lists: approved with changes, as drawn in mockup v13 screen 4. Can't eat adds Sesame, Pork and Beef; leave
+1. Chip lists: approved with changes, as drawn in mockup v14 screen 4. Can't eat adds Sesame, Pork, Beef, Lamb and
+   Chicken, with no Meat chip (Meat replaced by Pork, Beef, Lamb and Chicken, MJ 20 Dec); leave
    out drops Seafood; new Diet row (Vegetarian, Vegan, Jain, Halal, own items allowed). Final for the DB PR;
    adding one later needs a migration.
 2. Home › Needs attention: yes, no push (row and index above).
@@ -241,9 +245,3 @@ empty; summary order and wording; dirty check ignores order.
 4. Privacy policy line ("food allergies are health information seen only by the client and their coach"): yes. A
    separate legal-page change, coordinated with #74; it must be live before the App PR ships.
 5. Food notes card on screen 7: yes (shared component, see "What the coach sees").
-
-## Open questions for MJ
-1. Meat: MJ's ask was "Add meat option", and Meat also covers chicken, lamb and goat, so it doesn't split cleanly into
-   Pork and Beef. The plan keeps Meat and adds Pork and Beef next to it, as mockup v13 draws it. Confirm Meat stays
-   now that Diet has Vegetarian? Recommended: keep it (a client who eats no meat at all but isn't vegetarian, for
-   example eats fish and eggs, still needs it). Settle before the DB PR, as the list becomes a CHECK.
