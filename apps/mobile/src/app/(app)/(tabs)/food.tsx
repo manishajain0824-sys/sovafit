@@ -12,7 +12,7 @@ import { FeedbackCard } from '@/components/food/feedback-card';
 import { PlanDayCard, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
-import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
+import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { foodEmptyText, msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
@@ -116,10 +116,12 @@ export default function FoodScreen() {
   return (
     <Screen
       inTabs
+      toast={<Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
-        void food.loadDay(day).finally(() => setRefreshing(false));
+        // The meal plan reloads too, which also clears a stale plan error (PR 714 review).
+        void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));
       }}
     >
       <View style={[styles.titlePad, styles.titleRow]}>
@@ -178,10 +180,9 @@ export default function FoodScreen() {
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} highSource={dayTarget.highSource} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} dateLabel={shortDayLabel(day, today)} />
       )}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
-      <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
-      <Toast message={plan.error} onHide={plan.clearError} testID="plan-error" />
+      {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
 
       {food.failed.map((op) => (
         <View key={op.opId} style={styles.failedBox} testID="food-failed">

@@ -55,6 +55,6 @@ describe('sanitize keeps the breakdown', () => {
     expect(sanitize('slow_screen', props)).toEqual(props);
   });
   it('turns an unknown nav_type into other', () => {
-    expect(sanitize('slow_screen', { nav_type: 'https://caltracker.app/clients/abc' })).toEqual({ nav_type: 'other' });
+    expect(sanitize('slow_screen', { nav_type: 'https://sovafit.app/clients/abc' })).toEqual({ nav_type: 'other' });
   });
 });
