@@ -144,7 +144,8 @@ Fixture: workspace A (owner coach A, staff coach A2c, clients A1, A2), workspace
     `search_path=''`; anon and public have no execute.
 12. Cascade: deleting A1's account removes the row; deleting workspace A removes all its rows, workspace B untouched.
 13. RLS and policies (catalog): `relrowsecurity` is on for `client_food_notes`, and `policies_are` lists exactly
-    `client_food_notes_select` and `client_food_notes_coach_two_step` (no insert, update or delete policy).
+    `client_food_notes_select` and `coach_two_step` (the name the repo-wide guard in `coach_db_enforcement.test.sql`
+    requires; no insert, update or delete policy).
 14. Realtime: `client_food_notes` is not in the `supabase_realtime` publication (`pg_publication_tables`).
 15. `coach_seen_at`: after coach A marks it seen, A1 cannot set or clear it directly (update fails, 42501, no grant)
     and no save parameter touches it except resetting it to null; A1 calling `mark_food_notes_seen` for their own row
