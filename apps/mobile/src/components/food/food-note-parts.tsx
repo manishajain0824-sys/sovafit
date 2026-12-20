@@ -1,4 +1,4 @@
-// Food notes (screen 4, mockup v17) parts: toggle chips, the dashed "+ Add your own" chip with its inline field, the
+// Food notes (screen 4, mockup v18) parts: toggle chips, the dashed "+ Add your own" chip with its inline field, the
 // weeknight time segment and the footnote card. Sizes from the mockup: chips 36 tall (44 touch), 14 pt, 8 pt gap.
 import { cardLevels, colors, shadow } from '@caltracker/design-tokens';
 import { useState } from 'react';
@@ -136,28 +136,6 @@ export function NoteCard({ children, testID }: { children: string; testID?: stri
   );
 }
 
-/** The Food tab's one-line card while the client has sent no food notes ("Tell Coach Maya what you eat · 30 seconds"). */
-export function FoodNotesPrompt({ coachName, onPress }: { coachName: string | null; onPress: () => void }) {
-  const { scheme } = useTheme();
-  const c = colors[scheme];
-  const label = `Tell ${coachName ? `Coach ${coachName}` : 'your coach'} what you eat · 30 seconds`;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint="Opens Food notes"
-      testID="food-notes-prompt"
-      style={({ pressed }) => [styles.prompt, { backgroundColor: c.card, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
-    >
-      <Text style={[font(700, 15), { color: c.text }, styles.promptText]}>{label}</Text>
-      <Text style={[font(800, 18), { color: c.text2 }]} importantForAccessibility="no">
-        ›
-      </Text>
-    </Pressable>
-  );
-}
-
 export const noteStyles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
@@ -172,7 +150,5 @@ const styles = StyleSheet.create({
   track: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, borderWidth: 1 },
   option: { flex: 1, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   optionText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18 },
-  prompt: { minHeight: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  promptText: { flex: 1 },
   note: { borderRadius: 16, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 14 },
 });

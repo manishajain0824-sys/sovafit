@@ -1,7 +1,5 @@
 // Food notes (nutrition screen 4): the caller's own row, saved only through save_my_food_notes. Allergy answers are
 // health information: nothing here logs or reports the notes themselves, only error codes.
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
 import { CLIENT_PAUSED_MESSAGE, foodNotesFromRow, foodNotesRpcArgs, type Database, type FoodNotes } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { isNetworkFailure } from './network-failure';
@@ -52,23 +50,4 @@ export async function saveMyFoodNotes(workspaceId: string, notes: FoodNotes): Pr
 export async function clearMyFoodNotes(workspaceId: string): Promise<void> {
   const { error } = await supabase.rpc('clear_my_food_notes', { p_workspace_id: workspaceId });
   if (error) throw toError(error, FOOD_NOTES_CLEAR_FAILED);
-}
-
-/** Whether the caller has sent food notes in this workspace: null while unknown or when the check failed (no prompt). */
-export function useFoodNotesSent(userId: string | null, workspaceId: string | null): boolean | null {
-  const [sent, setSent] = useState<boolean | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      if (!userId || !workspaceId) return undefined;
-      let alive = true;
-      fetchMyFoodNotes(userId, workspaceId).then(
-        (n) => alive && setSent(n !== null),
-        () => alive && setSent(null),
-      );
-      return () => {
-        alive = false;
-      };
-    }, [userId, workspaceId]),
-  );
-  return sent;
 }
