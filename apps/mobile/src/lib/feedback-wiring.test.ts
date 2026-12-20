@@ -15,14 +15,9 @@ describe('D3 busy button', () => {
   });
 });
 
-describe('D1 toast floats and fades out', () => {
-  const toast = src('components/ui/toast.tsx');
+// The fade itself: toast.test.ts (rendered); the double-tap guard: use-push-once.test.ts (rendered).
+describe('D1 toast floats', () => {
   const screen = src('components/ui/screen.tsx');
-  it('the toast fades out (toastFade) before it goes, and lets taps through', () => {
-    expect(toast).toContain('toastFade(reduceMotion)');
-    expect(toast).toContain('fade.outMs');
-    expect(toast).toContain('pointerEvents="none"');
-  });
   it('Screen draws its toast in a layer over the content, above the tab bar or footer', () => {
     expect(screen).toContain('toast?: ReactNode');
     expect(screen).toMatch(/<ToastLayer bottom=\{toastBottom\(/);
@@ -60,6 +55,9 @@ describe('D2 errors are inline, never a ✓ toast', () => {
 });
 
 describe('D4 pull to refresh', () => {
+  it('Food reloads the meal plan too, so a stale plan error clears (PR 714 review)', () => {
+    expect(app('(tabs)/food.tsx')).toContain('void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));');
+  });
   it('Messages uses the real refreshing state and a visible tint', () => {
     const s = app('messages/index.tsx');
     expect(s).not.toContain('refreshing={false}');
@@ -97,10 +95,5 @@ describe('D6 one push per double tap', () => {
     const s = src(file);
     expect(s).toContain("from '@/lib/use-push-once'");
     expect(s).toMatch(/const push = usePushOnce\(\);/);
-  });
-  it('the hook guards router.push with the tap guard', () => {
-    const s = src('lib/use-push-once.ts');
-    expect(s).toContain('createTapGuard(');
-    expect(s).toMatch(/if \(allow\(\)\) router\.push\(href\)/);
   });
 });
