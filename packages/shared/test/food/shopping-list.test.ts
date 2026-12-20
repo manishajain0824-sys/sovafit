@@ -259,4 +259,19 @@ describe('liquids (ml)', () => {
     ]);
     expect(lines[1]!.key).toBe('ml:olive oil');
   });
+
+  it('lists planned liquid foods in ml too, merged with the same liquid from a recipe', () => {
+    const porridge: ShoppingRecipe = { totalGrams: 400, yieldServings: 1, ingredients: [{ name: 'Milk', grams: 300 }, { name: 'Rolled oats', grams: 100 }] };
+    const days: ShoppingMeal[][] = [
+      [{ kind: 'food', name: 'Milk', grams: 200 }, { kind: 'food', name: 'Orange juice', grams: 250, servingLabel: 'ml' }, { kind: 'food', name: 'Olive oil', grams: 10, servingLabel: '100 g' }],
+      [{ kind: 'recipe', name: 'Porridge', versionId: 'p', servings: 1 }],
+    ];
+    const lines = mergeShoppingLines(planShoppingLines(days, { p: porridge }, {}));
+    expect(lines.map((l) => [l.name, l.unit, formatShoppingAmount(l.qty, l.unit), l.mealCount])).toEqual([
+      ['Milk', 'ml', '500 ml', 2],
+      ['Olive oil', 'g', '10 g', 1],
+      ['Orange juice', 'ml', '250 ml', 1],
+      ['Rolled oats', 'g', '100 g', 1],
+    ]);
+  });
 });

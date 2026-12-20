@@ -19,7 +19,8 @@ export type ShoppingUnit = 'g' | 'ml' | 'count' | 'none';
 
 /** One counted meal of a day, as the phone resolved it (the coach's day change, then a swap or pick, then the plan). */
 export type ShoppingMeal =
-  | { kind: 'food'; name: string; grams: number | null }
+  /** `servingLabel` tells a liquid from a weighed food (see shoppingIsLiquid). */
+  | { kind: 'food'; name: string; grams: number | null; servingLabel?: string | null }
   /** A planned recipe (`grams` of it) or a recipe-book pick (`servings` of it). */
   | { kind: 'recipe'; name: string; versionId: string | null; grams?: number | null; servings?: number | null }
   | { kind: 'coach_meal'; name: string; coachMealId: string | null }
@@ -76,7 +77,8 @@ export function planShoppingLines(
       const meal = cap(m.name);
       const whole = (unavailable: boolean) => out.push({ name: meal, unit: 'none', qty: null, meal, occ, unavailable });
       if (m.kind === 'food') {
-        out.push(m.grams && m.grams > 0 ? { name: meal, unit: 'g', qty: m.grams, meal, occ, unavailable: false } : { name: meal, unit: 'none', qty: null, meal, occ, unavailable: false });
+        const unit = shoppingIsLiquid(m.name, m.servingLabel) ? 'ml' : 'g';
+        out.push(m.grams && m.grams > 0 ? { name: meal, unit, qty: m.grams, meal, occ, unavailable: false } : { name: meal, unit: 'none', qty: null, meal, occ, unavailable: false });
         return;
       }
       if (m.kind === 'coach_meal') {
