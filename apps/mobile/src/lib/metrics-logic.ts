@@ -1,6 +1,6 @@
 // The Metrics screen's plumbing that needs no phone: the saved copies, the database rows read as types, and the Apple
 // Health import batches. Pure, so it is unit tested. The numbers on the cards come from metricSummary in @caltracker/shared.
-import { type DeviceMetricSource, isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toClientMetricPrefs, toMetricEntry, toMetricTileEntries } from '@caltracker/shared';
+import { type DeviceMetricSource, isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toClientMetricPrefs, toMetricEntry, toMetricGroupId, toMetricTileEntries } from '@caltracker/shared';
 import type { ClientMetricPrefs, CustomMetricRecord, IsoDate, MetricEntry, MetricEntryRow, MetricKey, MetricLayout, MetricTileKey } from '@caltracker/shared';
 
 /** Everything the client's Metrics screen shows: their values, the custom metrics they can see, and their tile layout. */
@@ -113,6 +113,7 @@ export function toCustomMetricRecord(row: unknown): CustomMetricRecord | null {
     archived_at: typeof x.archived_at === 'string' ? x.archived_at : null,
     client_id: typeof x.client_id === 'string' ? x.client_id : null,
     created_by_role: x.created_by_role === 'client' ? 'client' : 'coach',
+    metric_group: toMetricGroupId(x.metric_group),
   };
 }
 

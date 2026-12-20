@@ -4156,6 +4156,7 @@ export type Database = {
           id: string
           kind: string
           max: number
+          metric_group: string
           min: number
           name: string
           unit_label: string
@@ -4171,6 +4172,7 @@ export type Database = {
           id?: string
           kind?: string
           max: number
+          metric_group?: string
           min: number
           name: string
           unit_label?: string
@@ -4186,6 +4188,7 @@ export type Database = {
           id?: string
           kind?: string
           max?: number
+          metric_group?: string
           min?: number
           name?: string
           unit_label?: string
@@ -5253,7 +5256,10 @@ export type Database = {
           protein_g: number
           quantity: number
           recipe_version_id: string | null
+          sat_fat_g: number | null
           serving_label: string
+          sodium_mg: number | null
+          sugar_g: number | null
           workspace_id: string
         }
         Insert: {
@@ -5274,7 +5280,10 @@ export type Database = {
           protein_g: number
           quantity: number
           recipe_version_id?: string | null
+          sat_fat_g?: number | null
           serving_label: string
+          sodium_mg?: number | null
+          sugar_g?: number | null
           workspace_id: string
         }
         Update: {
@@ -5295,7 +5304,10 @@ export type Database = {
           protein_g?: number
           quantity?: number
           recipe_version_id?: string | null
+          sat_fat_g?: number | null
           serving_label?: string
+          sodium_mg?: number | null
+          sugar_g?: number | null
           workspace_id?: string
         }
         Relationships: [
@@ -5528,7 +5540,9 @@ export type Database = {
           eaten_at: string
           eaten_on: string
           fat_g: number | null
+          fiber_g: number | null
           id: string
+          meal_type: string | null
           name: string | null
           note: string
           photo_height: number | null
@@ -5538,6 +5552,9 @@ export type Database = {
           plan_assignment_id: string | null
           plan_item_id: string | null
           protein_g: number | null
+          sat_fat_g: number | null
+          sodium_mg: number | null
+          sugar_g: number | null
           updated_at: string
           workspace_id: string
         }
@@ -5550,7 +5567,9 @@ export type Database = {
           eaten_at?: string
           eaten_on: string
           fat_g?: number | null
+          fiber_g?: number | null
           id?: string
+          meal_type?: string | null
           name?: string | null
           note?: string
           photo_height?: number | null
@@ -5560,6 +5579,9 @@ export type Database = {
           plan_assignment_id?: string | null
           plan_item_id?: string | null
           protein_g?: number | null
+          sat_fat_g?: number | null
+          sodium_mg?: number | null
+          sugar_g?: number | null
           updated_at?: string
           workspace_id: string
         }
@@ -5572,7 +5594,9 @@ export type Database = {
           eaten_at?: string
           eaten_on?: string
           fat_g?: number | null
+          fiber_g?: number | null
           id?: string
+          meal_type?: string | null
           name?: string | null
           note?: string
           photo_height?: number | null
@@ -5582,6 +5606,9 @@ export type Database = {
           plan_assignment_id?: string | null
           plan_item_id?: string | null
           protein_g?: number | null
+          sat_fat_g?: number | null
+          sodium_mg?: number | null
+          sugar_g?: number | null
           updated_at?: string
           workspace_id?: string
         }

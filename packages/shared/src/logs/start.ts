@@ -1,5 +1,17 @@
 import type { WorkoutDoc, WorkoutSetDoc } from '../workouts/schema';
+import { isOneImplement, weightIsEach } from '../workouts/weight-basis';
 import type { LogSetDoc, LogSetTarget, WorkoutLogDoc } from './schema';
+
+/**
+ * Weight per side of a planned exercise: from its equipment and name when the equipment is loaded (B5), else as saved
+ * but never for a one-implement move (a plan saved before B5 may say true for a goblet squat or a swing). The phone's
+ * plan preview words "each" from it too, so it agrees with the log the plan starts.
+ */
+export const planWeightPerSide = (
+  e: Pick<WorkoutDoc['blocks'][number]['exercises'][number], 'exerciseName' | 'weightPerSide'> &
+    Partial<Pick<WorkoutDoc['blocks'][number]['exercises'][number], 'equipment'>>,
+): boolean =>
+  e.equipment !== undefined ? weightIsEach(e.equipment, e.exerciseName) : e.weightPerSide === true && !isOneImplement(e.exerciseName);
 
 function planSnapshot(s: WorkoutSetDoc): { setType: WorkoutSetDoc['setType']; target: LogSetTarget } {
   const target: LogSetTarget = {
@@ -48,7 +60,7 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
         swappedFromExerciseId: null,
         note: null,
         eachSide: e.eachSide === true,
-        weightPerSide: e.weightPerSide === true,
+        weightPerSide: planWeightPerSide(e),
         tempo: e.tempo ?? null,
         sets: e.sets.map((s) => logSetFromPlan(s, makeId)),
         substituteId: null,
@@ -63,7 +75,7 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
                   trackingType: e.trackingType,
                   note: e.note,
                   eachSide: e.eachSide === true,
-                  weightPerSide: e.weightPerSide === true,
+                  weightPerSide: planWeightPerSide(e),
                   tempo: e.tempo ?? null,
                   sets: e.sets,
                 },

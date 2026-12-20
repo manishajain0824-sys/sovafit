@@ -1,9 +1,17 @@
+import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import {
+  addDays,
+  amountLabel,
   compactMacroLine,
+  foodErrorMessage,
+  mealsYouLogged,
+  recentDayLabel,
+  recentFrequentFoods,
   formatMacro,
   MACRO_KEYS,
   MACRO_NAMES,
@@ -21,22 +29,31 @@ import {
   type MacroKey,
   type MealMacros,
   type MealSearchItem,
+  type IsoDate,
+  type LoggedItem,
+  type LoggedMealCard,
+  type RecentFood,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
+import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
-import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { Segmented } from '@/components/progress/parts';
-import { WhenChips } from '@/components/food/when-picker';
+import { CreateMenu } from '@/components/food/create-menu';
+import { LogWhenTitle } from '@/components/food/log-when-sheet';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
-import { fetchFavouriteFoods, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { randomUUID } from 'expo-crypto';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
+import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
 import { useFoodSearch } from '@/lib/use-food-search';
@@ -44,10 +61,10 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_TABS, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
-import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -60,19 +77,40 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
  * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today ▾", a meal and a day),
  * smart search of the client's and the coach's meals, "Copy yesterday's lunch", New meal, a photo, and Recent &
  * frequent. Tapping a row opens the meal form filled in to check first; its + logs it at once with an Undo bar.
+ * Recent & frequent (once foods were logged): single foods at their usual amount (+ adds, the row opens the amount step) and
+ * Meals you logged by what is in them ("Add all N", the row opens the logged-meal picker).
  */
 export default function AddMealScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; meal?: string }>();
-  const [today] = useState(() => localToday());
+  // A sheet left open past midnight, or the app coming back to the front on a new day, moves "today" on (and re-renders, so
+  // every handler below opens its screen with the new day).
+  const [today, setToday] = useState(() => localToday());
+  const [initialToday] = useState(today);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    // Every roll re-arms the timer (also when the day did not change: a clock change or a daylight-saving shift).
+    const roll = () => {
+      setToday((t) => rolledToday(t));
+      setTick((n) => n + 1);
+    };
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && roll());
+    const timer = setTimeout(roll, msUntilMidnight());
+    return () => {
+      sub.remove();
+      clearTimeout(timer);
+    };
+  }, [tick]);
   // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
-  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
+  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
-  // Log meal's four tabs; Search (the old Add a meal) opens first.
+  // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
   const [tab, setTab] = useState<LogTab>('search');
+  const [createOpen, setCreateOpen] = useState(false);
   const [savedKind, setSavedKind] = useState<SavedKind>('meals');
   const [savedQuery, setSavedQuery] = useState('');
   const [manualName, setManualName] = useState('');
@@ -94,12 +132,36 @@ export default function AddMealScreen() {
   const searching = query.trim() !== '';
   const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
   const assigned = useMemo(() => assignedMeals(items), [items]);
-  const logged = useMemo(() => loggedMeals(items, savedQuery), [items, savedQuery]);
+  const savedMeals = useMemo(() => loggedMeals(items, savedQuery), [items, savedQuery]);
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
+  const [logged, setLogged] = useState<LoggedItem[] | null>(null);
+  const [loggedFailed, setLoggedFailed] = useState(false);
+  const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged, today) : []), [logged, today]);
+  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today) : []), [logged, today]);
+  // Foods logged lately replace the old meal list; a client who only types calories keeps that list.
+  const showNew = !searching && (recentFoods.length > 0 || pastMeals.length > 0);
+  // "Added" ticks belong to the meal and day they went to: choosing another meal or day clears them.
+  const [added, setAdded] = useState<{ at: string; keys: string[] }>({ at: '', keys: [] });
+  const [addingKey, setAddingKey] = useState<string | null>(null);
+  const addKeys = useRef<Record<string, string>>({});
+  const opening = useRef(false);
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
+  // Recent & frequent foods and Meals you logged (90 days of the client's own items). On failure the old meal list stays
+  // and a line says so, with Retry.
+  const loadLogged = useCallback(
+    (alive: () => boolean = () => true) => {
+      if (!me || !workspaceId) return;
+      setLoggedFailed(false);
+      fetchLoggedFoods(me, workspaceId, addDays(localToday(), -89)).then(
+        (l) => alive() && setLogged(l),
+        () => alive() && setLoggedFailed(true),
+      );
+    },
+    [me, workspaceId],
+  );
   useFocusEffect(
     useCallback(() => {
       if (!me || !workspaceId) return;
@@ -112,10 +174,11 @@ export default function AddMealScreen() {
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
         setOwnFoods([...fav, ...rec, ...mine].filter((f) => !seen.has(idOf(f)) && !!seen.add(idOf(f))));
       });
+      loadLogged(() => alive);
       return () => {
         alive = false;
       };
-    }, [me, workspaceId]),
+    }, [me, workspaceId, loadLogged]),
   );
   // The meal and day chosen here follow the food to its detail screen; gone when this sheet closes.
   useEffect(() => () => setFoodTarget(null), []);
@@ -131,10 +194,11 @@ export default function AddMealScreen() {
   const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
-  const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
+  // Already-copied meals (saved or still queued) drop out of the list, so the row cannot be tapped twice for duplicates.
+  const copies = useMemo(() => (food ? mealsToCopy(food.history, when, food.copied) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
-  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
+  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? savedMeals : showNew ? [] : list;
   const missingOwn = shownRows.flatMap((m) => (m.source === 'own' && m.thumbPath && !ownUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   const missingCoach = shownRows.flatMap((m) => (m.source === 'coach' && m.thumbPath && !coachUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   useEffect(() => {
@@ -158,9 +222,10 @@ export default function AddMealScreen() {
   const coachTag = food.coachName ? `from ${food.coachName}` : 'from your coach';
   const formParams = () => ({ ...whenParams(when), ...(picked ? { whenTouched: '1' } : {}) });
 
-  async function log(chosen: MealSearchItem[], message: string) {
-    if (!food || logging.current) return;
+  async function log(chosen: MealSearchItem[], message: string): Promise<boolean> {
+    if (!food || logging.current) return false;
     logging.current = true;
+    setError(null);
     // The Undo bar sits at the bottom: close the keyboard so it is seen.
     Keyboard.dismiss();
     setIsLogging(true);
@@ -168,6 +233,11 @@ export default function AddMealScreen() {
       const meals = await food.logMeals(chosen, picked ?? undefined);
       undoId.current += 1;
       setUndo({ id: undoId.current, message, meals });
+      return true;
+    } catch {
+      // The phone could not queue it (storage full): say so, instead of an unhandled error and a silent miss.
+      setError({ code: 'meal_item_failed', text: "Couldn't keep that on your phone. Free up some space and try again." });
+      return false;
     } finally {
       logging.current = false;
       setIsLogging(false);
@@ -184,6 +254,23 @@ export default function AddMealScreen() {
     router.push({ pathname: '/food/search', params: { day: when.day } });
   }
 
+  // One search box for the chips: Saved has its own text; typing on Assigned goes to Recent, where the search runs.
+  function searchChange(v: string) {
+    const next = searchTyped(tab, v);
+    if (next.savedQuery !== undefined) setSavedQuery(next.savedQuery);
+    if (next.query !== undefined) setQuery(next.query);
+    setTab(next.tab);
+  }
+
+  function pickCreate(entry: CreateEntry) {
+    setCreateOpen(false);
+    if (entry === 'custom_food') {
+      setFoodTarget(targetForWhen(when));
+      router.push({ pathname: '/food/custom', params: { day: when.day } });
+    } else if (entry === 'new_meal') router.push({ pathname: '/food/meal', params: formParams() });
+    else setTab('manual');
+  }
+
   function openScan() {
     setFoodTarget(targetForWhen(when));
     router.push({ pathname: '/food/scan', params: { day: when.day } });
@@ -198,6 +285,57 @@ export default function AddMealScreen() {
   function openHit(fdcId: string) {
     setFoodTarget(targetForWhen(when));
     router.push({ pathname: '/food/detail', params: { fdcId, day: when.day } });
+  }
+
+  // Recent & frequent: + adds a food at its usual amount (or a logged meal's foods) to the chosen meal and day at once,
+  // at the version it was logged at, so the kcal and serving shown are what is added.
+  const target = targetForWhen(when);
+  const targetAt = `${target.day}|${target.meal}`;
+  const isAdded = (key: string) => added.at === targetAt && added.keys.includes(key);
+  async function quickAdd(key: string, list: QuickItem[]) {
+    const me2 = me;
+    const ws = workspaceId;
+    if (!food || !me2 || !ws || logging.current) return;
+    logging.current = true;
+    setAddingKey(key);
+    setError(null);
+    try {
+      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      if ((await quickAddFoods(deps, target, key, list, addKeys.current)) === null) return;
+      setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
+      void food.loadDay(target.day);
+    } catch (e) {
+      setError({ code: 'food_add_failed', text: e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+    } finally {
+      logging.current = false;
+      setAddingKey(null);
+    }
+  }
+
+  function addRecentFood(f: RecentFood) {
+    void quickAdd(`food:${f.foodId}`, [{ versionId: f.versionId, servingLabel: f.usual.servingLabel, quantity: f.usual.quantity }]);
+  }
+
+  // The amount step opens the same version + adds, at the usual amount (read when tapped: the list rows carry no servings).
+  function openRecentFood(f: RecentFood) {
+    if (opening.current) return;
+    opening.current = true;
+    setError(null);
+    fetchFoodVersion(f.versionId, f.usual)
+      .then(openFood, (e: unknown) => setError({ code: 'food_open_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) }))
+      .finally(() => {
+        opening.current = false;
+      });
+  }
+
+  function addPastMeal(m: LoggedMealCard) {
+    void quickAdd(`meal:${m.mealId}`, m.items.map((i) => ({ versionId: i.versionId, servingLabel: i.servingLabel, quantity: i.quantity })));
+  }
+
+  function openPastMeal(m: LoggedMealCard) {
+    setFoodTarget(target);
+    setPickedMeal(m);
+    router.push('/food/logged-meal');
   }
 
   function logManual() {
@@ -224,6 +362,7 @@ export default function AddMealScreen() {
         setManualText({ calories: '', protein: '', carbs: '', fat: '' });
         router.back();
       })
+      .catch(() => setManualProblems(["Couldn't keep that meal on your phone. Free up some space and try again."]))
       .finally(() => {
         logging.current = false;
         setIsLogging(false);
@@ -239,6 +378,7 @@ export default function AddMealScreen() {
   function undoLast() {
     if (!food || !undo) return;
     for (const m of undo.meals) void food.remove(m);
+    void food.unmarkCopies(undo.meals.map((m) => m.id)).catch(() => undefined);
     setUndo(null);
   }
 
@@ -288,57 +428,126 @@ export default function AddMealScreen() {
     );
   }
 
+  const quickBusy = isLogging || addingKey !== null;
+  const addedTag = (testID: string) => (
+    <View style={styles.added} testID={testID} accessible accessibilityLabel={`Added to ${target.meal}`}>
+      <TickMark />
+      <Text style={[font(700, 14), styles.addedText]}>Added</Text>
+    </View>
+  );
+
+  // A food from Recent & frequent: its usual amount, kcal and P/C/F; + adds it at that amount, the row opens the amount step.
+  function renderRecentFood(f: RecentFood) {
+    const k = `food:${f.foodId}`;
+    const amount = amountLabel(f.usual);
+    const meta = [amount, compactMacroLine({ calories: f.macros.kcal, protein: f.macros.protein, carbs: f.macros.carbs, fat: f.macros.fat })].filter(Boolean).join(' · ');
+    return (
+      <View key={k} style={styles.row}>
+        <Pressable
+          onPress={() => openRecentFood(f)}
+          accessibilityRole="button"
+          accessibilityLabel={`${f.name}, ${meta}`}
+          accessibilityHint="Opens it to choose the amount"
+          testID={`recent-food-${f.name}`}
+          style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+        >
+          <View style={styles.flex}>
+            <Text style={font(700, 16)} numberOfLines={2}>{f.name}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{meta}</Text>
+          </View>
+        </Pressable>
+        {isAdded(k) ? (
+          addedTag(`recent-food-added-${f.name}`)
+        ) : (
+          <FoodPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
+        )}
+      </View>
+    );
+  }
+
+  // A meal from Meals you logged: what was in it, then slot · day · kcal; "Add all N" adds every food, the row opens the picker.
+  function renderPastMeal(m: LoggedMealCard) {
+    const k = `meal:${m.mealId}`;
+    const meta = `${m.slot} · ${recentDayLabel(m.eatenOn, today)} · ${m.kcal} kcal`;
+    const n = m.items.length;
+    return (
+      <View key={k} style={styles.row}>
+        <Pressable
+          onPress={() => openPastMeal(m)}
+          accessibilityRole="button"
+          accessibilityLabel={`${m.contents}, ${meta}`}
+          accessibilityHint="Opens it to choose which foods to add"
+          testID={`logged-meal-${m.mealId}`}
+          style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+        >
+          <View style={styles.flex}>
+            <Text style={font(700, 16)} numberOfLines={2}>{m.contents}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{meta}</Text>
+          </View>
+        </Pressable>
+        {isAdded(k) ? (
+          addedTag(`logged-meal-added-${m.mealId}`)
+        ) : (
+          <Pill title={`Add all ${n}`} add label={`Add all ${n} to ${target.meal}: ${m.contents}`} disabled={quickBusy} testID={`logged-meal-add-${m.mealId}`} ph="log_logged_meal_add_all" onPress={() => addPastMeal(m)} />
+        )}
+      </View>
+    );
+  }
+
   return (
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
     <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 150 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
-              Log meal
-            </Text>
+            <LogWhenTitle when={when} today={today} onChange={setPicked} testID="add-meal-when" />
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
           </View>
 
-          <WhenChips when={when} today={today} onChange={setPicked} testID="add-meal-when" />
-
-          <View style={styles.tabs}>
-            <Segmented options={LOG_TABS} value={tab} onChange={setTab} label="Log meal" testIDPrefix="add-tab" kit />
-          </View>
-
-          {tab === 'search' ? (
+          {tab !== 'manual' ? (
             <>
-          <View style={styles.search}>
-            <SearchIcon />
-            <FoodInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search meals"
-              accessibilityLabel="Search meals"
-              testID="meal-search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              wrapStyle={styles.flex}
-              style={[font(500, 16), styles.searchInput]}
-            />
-          </View>
+              <View style={styles.search}>
+                <SearchIcon />
+                <FoodInput
+                  value={tab === 'saved' ? savedQuery : query}
+                  onChangeText={searchChange}
+                  placeholder={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+                  accessibilityLabel={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+                  testID={tab === 'saved' ? 'add-saved-search' : 'meal-search'}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  wrapStyle={styles.flex}
+                  style={[font(500, 16), styles.searchInput]}
+                />
+              </View>
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+                {LOG_CHIPS.map((c) => (
+                  <FoodChip
+                    key={c.key}
+                    label={c.key === 'assigned' && assigned.length > 0 ? `${c.label} ${assigned.length}` : c.label}
+                    accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
+                    selected={tab === c.key}
+                    testID={`add-tab-${c.key}`}
+                    onPress={() => {
+                      const next = chipTapped(c.key);
+                      if (next.clearQuery) setQuery('');
+                      setTab(next.tab);
+                    }}
+                  />
+                ))}
+              </View>
+            </>
+          ) : (
+            <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
+              <Text style={font(700, 15)}>‹ Back to search</Text>
+            </Pressable>
+          )}
 
-          <View style={styles.actions}>
-            {copies.length > 0 ? (
-              <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
-            ) : null}
-            <FoodPill add title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
-            <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
-            <FoodPill title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={16} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
-            <FoodPill title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={16} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
-          </View>
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
-          <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel>
-            </>
-          ) : null}
+          {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : showNew ? 'Recent & frequent foods' : 'Recent & frequent'}</FoodSectionLabel> : null}
         </View>
 
         {tab !== 'search' ? <View style={styles.column}>
@@ -348,10 +557,10 @@ export default function AddMealScreen() {
               {assigned.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-assigned-empty">
                   <Text style={font(800, 16)}>Nothing assigned yet</Text>
-                  <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or use Manual.</Text>
+                  <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or type calories from Create.</Text>
                   <View style={styles.actions}>
                     <Pill title="Search" testID="add-assigned-search" ph="log_assigned_search" onPress={() => setTab('search')} />
-                    <Pill title="Manual" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
+                    <Pill title="Type calories" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
                   </View>
                 </View>
               ) : (
@@ -363,6 +572,7 @@ export default function AddMealScreen() {
 
           {tab === 'manual' ? (
             <View style={styles.manual} testID="add-manual">
+              <Text style={foodText.heading} accessibilityRole="header">Type calories</Text>
               <View style={styles.field}>
                 <Text style={font(700, 15)}>Meal name</Text>
                 <FoodInput
@@ -423,30 +633,15 @@ export default function AddMealScreen() {
             <>
               <View>
                 <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
-                <View style={[styles.search, styles.savedSearch]}>
-                  <SearchIcon />
-                  <FoodInput
-                    value={savedQuery}
-                    onChangeText={setSavedQuery}
-                    placeholder="Search saved"
-                    accessibilityLabel="Search saved"
-                    testID="add-saved-search"
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    returnKeyType="search"
-                    wrapStyle={styles.flex}
-                    style={[font(500, 16), styles.searchInput]}
-                  />
-                </View>
               </View>
               {savedKind === 'meals' ? (
-                logged.length === 0 ? (
+                savedMeals.length === 0 ? (
                   <View style={styles.emptyBox} testID="add-saved-meals-empty">
                     <Text style={font(800, 16)}>{savedQuery.trim() ? 'No saved meals match' : 'No saved meals yet'}</Text>
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup testID="add-saved-meals-list">{logged.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))}</FoodGroup>
+                  <FoodGroup testID="add-saved-meals-list">{savedMeals.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))}</FoodGroup>
                 )
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
@@ -478,13 +673,28 @@ export default function AddMealScreen() {
         {tab === 'search' ? (
         <View style={styles.column}>
           <FoodGroup testID="add-meal-list">
-          {list.length === 0 && !searching ? (
+          {!searching && copies.length > 0 ? (
+            <Pressable
+              onPress={copy}
+              disabled={isLogging}
+              accessibilityRole="button"
+              accessibilityLabel={copyLabel(when, today)}
+              testID="add-meal-copy"
+              ph-label="log_meal_copy_yesterday"
+              style={({ pressed }) => [styles.foodRow, (pressed || isLogging) && { opacity: pressedOpacity }]}
+            >
+              <Text style={font(700, 16)}>{copyLabel(when, today)}</Text>
+            </Pressable>
+          ) : null}
+          {showNew ? (
+            recentFoods.map(renderRecentFood)
+          ) : list.length === 0 && !searching ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
-              No meals yet
+              Search above or scan a barcode
             </Text>
           ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
-              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Tap Add food or New meal.'}
+              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Try Search all foods below, or Create.'}
             </Text>
           ) : (
             list.map((m) => {
@@ -542,11 +752,37 @@ export default function AddMealScreen() {
               </Pressable>
             </View>
           ) : null}
+          {!searching && loggedFailed ? (
+            <View style={styles.more} testID="add-recent-error">
+              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load your recent foods.</Text>
+              <Pressable onPress={() => loadLogged()} accessibilityRole="button" accessibilityLabel="Retry recent foods" testID="add-recent-retry" hitSlop={8}>
+                <Text style={font(700, 14)}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <Pressable onPress={() => openFoodSearch()} accessibilityRole="button" accessibilityLabel="Search all foods" testID="add-meal-food" ph-label="log_add_food" style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+            <Text style={font(700, 16)}>Search all foods</Text>
+            <Text style={[font(500, 13), foodText.muted]}>Brands, regional foods and more</Text>
+          </Pressable>
           </FoodGroup>
+          {showNew && pastMeals.length > 0 ? (
+            <>
+              <FoodSectionLabel style={styles.heading}>Meals you logged</FoodSectionLabel>
+              <FoodGroup testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
+            </>
+          ) : null}
         </View>
         ) : null}
       </ScrollView>
-      <View style={[styles.column, styles.toast]} pointerEvents="box-none">
+      <View style={[styles.barWrap, { paddingBottom: 8 + insets.bottom }]} pointerEvents="box-none">
+        <View style={styles.bar} testID="add-meal-bar">
+          <BarButton title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={18} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
+          <BarButton title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={18} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
+          <BarButton title="Create" label="Create: custom food, new meal or type calories" icon={<PlusMark size={18} color={palette.ink} />} testID="add-meal-create" ph="log_create_menu" onPress={() => setCreateOpen(true)} />
+        </View>
+      </View>
+      <CreateMenu visible={createOpen} onPick={pickCreate} onClose={() => setCreateOpen(false)} />
+      <View style={[styles.column, styles.toast, { bottom: 76 + insets.bottom }]} pointerEvents="box-none">
         <UndoToast id={undo?.id ?? 0} message={undo?.message ?? null} onUndo={undoLast} onHide={() => setUndo(null)} />
       </View>
     </SafeAreaView>
@@ -555,9 +791,39 @@ export default function AddMealScreen() {
 
 const Pill = FoodPill;
 
+/** The green tick beside "Added". */
+function TickMark() {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.successText} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Svg>
+  );
+}
+
+/** One of the three buttons on the bottom bar: Scan, Photo, Create. */
+function BarButton({ title, label, icon, onPress, testID, ph, disabled = false }: { title: string; label: string; icon: ReactNode; onPress: () => void; testID: string; ph: string; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      testID={testID}
+      ph-label={ph}
+      style={({ pressed }) => [styles.barButton, (pressed || disabled) && { opacity: pressedOpacity }]}
+    >
+      {icon}
+      <Text style={font(700, 15)} maxFontSizeMultiplier={1.3}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
-  scroll: { paddingTop: 16, paddingBottom: 96 },
+  scroll: { paddingTop: 8, paddingBottom: 150 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -575,6 +841,11 @@ const styles = StyleSheet.create({
   },
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: 8 },
+  bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
+  barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
   heading: { marginTop: 18, marginBottom: 6 },
@@ -598,5 +869,7 @@ const styles = StyleSheet.create({
   cell: { width: '47%', flexGrow: 1 },
   logButton: { minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   onPrimary: { color: palette.onPrimary },
-  toast: { position: 'absolute', left: 0, right: 0, bottom: 30 },
+  toast: { position: 'absolute', left: 0, right: 0, bottom: 76 },
+  added: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
+  addedText: { color: palette.successText },
 });

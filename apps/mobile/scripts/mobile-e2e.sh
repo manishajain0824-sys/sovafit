@@ -70,12 +70,14 @@ command -v supabase >/dev/null || fail "The Supabase CLI is needed."
 cd "$ROOT"
 
 # ---- Local Supabase (never a hosted project) ----
-# (status exits non-zero when optional services are stopped, so look for the API URL instead.)
-if ! supabase status -o env 2>/dev/null | grep -q '^API_URL='; then
+# (status exits non-zero when optional services are stopped; the helper reads it pipefail-safe and exits 3 if not up.)
+if ! STACK_ENV=$("$MOBILE/scripts/local-supabase-env.sh"); then
   echo "Starting local Supabase…"
   lockf -k "$DB_LOCK" supabase start
+  STACK_ENV=$("$MOBILE/scripts/local-supabase-env.sh") || fail "Local Supabase did not come up (no API_URL in supabase status)."
 fi
-eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|PUBLISHABLE_KEY)=')"
+eval "$STACK_ENV"
+[ -n "${ANON_KEY:-}${PUBLISHABLE_KEY:-}" ] || fail "Local Supabase status gave no anon or publishable key; sign-in would fail."
 case "$API_URL" in
   http://127.0.0.1:*|http://localhost:*) ;;
   *) fail "Supabase API_URL is not local ($API_URL); refusing." ;;
@@ -150,7 +152,7 @@ PIDS+=($!)
 EXPO_NO_DOTENV=1 CI=1 \
   EXPO_PUBLIC_SUPABASE_URL="http://127.0.0.1:$PROXY_PORT" \
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}" \
-  EXPO_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
+  EXPO_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-}" \
   EXPO_PUBLIC_E2E=1 \
   pnpm exec expo start --port "$METRO_PORT" --localhost >"$MOBILE/.expo-e2e-metro.log" 2>&1 &
 PIDS+=($!)

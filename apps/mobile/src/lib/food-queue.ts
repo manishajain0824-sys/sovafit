@@ -27,6 +27,13 @@ export type MealRecord = {
   photo: StoredPhoto | null;
   /** The coach meal this was logged from (its numbers are copied, never referenced). */
   coachMealId: string | null;
+  /**
+   * Whether foods are attached (read with the meal). false = a plain meal (also every meal still queued on the phone), so
+   * Edit never waits for the foods list; true or missing (an older cached copy) = wait until the foods are read.
+   */
+  hasItems?: boolean;
+  /** The attached foods' names in order (for the meal's line on the Food tab); missing on an older cached copy. */
+  foodNames?: string[];
 };
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */
@@ -108,10 +115,20 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
   let failures = 0;
   let cancelTimer: (() => void) | null = null;
 
-  async function persist(next: FoodOp[]): Promise<void> {
-    list = next;
-    deps.onChange?.(list);
-    await storage.setItem(key, JSON.stringify(list));
+  // Writes run one after another, each building its new list from the list as it is when its turn comes. Otherwise a save
+  // finishing while a new meal is still being written would write back a list without that meal (a silent loss).
+  let chain: Promise<void> = Promise.resolve();
+  function persist(update: (l: FoodOp[]) => FoodOp[]): Promise<void> {
+    const p = chain.then(async () => {
+      const next = update(list);
+      // Storage first, memory after: if the phone cannot write, nothing changed in memory either, so a "try again" cannot
+      // leave a ghost operation behind that later sends a second copy of the same meal.
+      await storage.setItem(key, JSON.stringify(next));
+      list = next;
+      deps.onChange?.(list);
+    });
+    chain = p.catch(() => undefined);
+    return p;
   }
 
   async function load(): Promise<FoodOp[]> {
@@ -153,14 +170,14 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
           return;
         }
         const message = e instanceof Error ? e.message : "Couldn't save. Please try again.";
-        await persist(list.map((o) => (o.opId === next.opId ? { ...o, state: 'failed' as const, error: message } : o)));
+        await persist((l) => l.map((o) => (o.opId === next.opId ? { ...o, state: 'failed' as const, error: message } : o)));
         continue;
       }
       if (stopped) return;
       failures = 0;
       cancelTimer?.();
       cancelTimer = null;
-      await persist(list.filter((o) => o.opId !== next.opId));
+      await persist((l) => l.filter((o) => o.opId !== next.opId));
       deps.onSent?.(next);
     }
   }
@@ -189,22 +206,21 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
     items: () => list,
     async enqueue(op) {
       if (!loaded) await load();
-      if (list.some((o) => o.opId === op.opId)) return;
-      await persist([...list, op]);
+      await persist((l) => (l.some((o) => o.opId === op.opId) ? l : [...l, op]));
     },
     flush,
     async retry(opId) {
       if (!loaded) await load();
       const target = list.find((o) => o.opId === opId);
       if (!target || target.state !== 'failed') return;
-      await persist(list.map((o) => (o.opId === opId ? { ...o, state: 'sending' as const, error: undefined } : o)));
+      await persist((l) => l.map((o) => (o.opId === opId ? { ...o, state: 'sending' as const, error: undefined } : o)));
       await flush();
     },
     async remove(opId) {
       if (!loaded) await load();
       const target = list.find((o) => o.opId === opId);
       if (!target || target.state !== 'failed') return;
-      await persist(list.filter((o) => o.opId !== opId));
+      await persist((l) => l.filter((o) => o.opId !== opId));
       deps.onRemoved?.(target);
     },
     stop() {

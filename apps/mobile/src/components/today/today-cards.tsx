@@ -4,7 +4,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { borderWidth, tapTarget, typeScale, type ThemeName } from '@caltracker/design-tokens';
 import {
   formatLogDuration,
@@ -50,14 +49,15 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCommunity } from '@/lib/use-community';
 import { useFood } from '@/lib/use-food';
+import { foodTodayHref } from '@/lib/food-logic';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { moonColors, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
-import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
+import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
@@ -414,30 +414,6 @@ function UpNextRow({ upNext, overPhoto = false }: { upNext: UpNext; overPhoto?: 
 
 // ---- Rest day (TD2, TD3) ------------------------------------------------------------------------------------
 
-/** The rest day's moon: drawn, no photo (TD2). Decorative. */
-function Moon() {
-  const { scheme, refresh } = useTheme();
-  const c = moonColors(scheme, refresh);
-  const id = `moon-${scheme}`;
-  return (
-    <Svg width={112} height={112} viewBox="0 0 200 200" style={[styles.moon, { opacity: c.opacity }]} accessibilityElementsHidden importantForAccessibility="no">
-      <Defs>
-        <RadialGradient id={id} cx="0.4" cy="0.35" r="0.8">
-          <Stop offset="0" stopColor={c.from} />
-          <Stop offset="1" stopColor={c.to} stopOpacity={c.toOpacity} />
-        </RadialGradient>
-        <Mask id={`${id}-m`}>
-          <Rect width={200} height={200} fill="white" />
-          <Circle cx={128} cy={78} r={58} fill="black" />
-        </Mask>
-      </Defs>
-      <Circle cx={100} cy={100} r={96} fill="none" stroke={c.ring1} strokeWidth={1.5} />
-      <Circle cx={100} cy={100} r={78} fill="none" stroke={c.ring2} strokeWidth={1.5} />
-      <Circle cx={100} cy={100} r={60} fill={`url(#${id})`} mask={`url(#${id}-m)`} />
-    </Svg>
-  );
-}
-
 /**
  * Today's planned workout after a swap: no separate "Swapped" card (owner, 15 Dec 2026). What the client did instead
  * shows like any other workout of today: the done row (its summary is one tap away; the swap info lives in View log) or,
@@ -534,13 +510,16 @@ export function RestCard({
   const router = useRouter();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
-  // Compact: the same inset as the extra workout's card above it, so the two left edges line up.
-  return (
-    <View testID={compact ? 'today-rest-more' : 'today-rest'} style={[styles.restCard, { padding: compact ? space[4.5] : space[4.5] + 2, gap: space[2] }, lift()]}>
+  const body = (
+    <>
       {compact ? null : (
         <>
-          <Moon />
-          <Overline color={palette.copperText}>Today</Overline>
+          <View style={[styles.row, { gap: space[3] }]}>
+            <IconTile testID="today-rest-icon">
+              <MoonIcon color={colors.primary} />
+            </IconTile>
+            <Overline color={colors.copperText}>Today</Overline>
+          </View>
           <Text style={[text('screenTitle'), styles.restTitle]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             Rest day
           </Text>
@@ -574,6 +553,21 @@ export function RestCard({
           <Text style={text('sectionHeading')}>Log a workout anyway</Text>
         </Pressable>
       ) : null}
+    </>
+  );
+  // No photo for a rest day, so it is the screen's Painter hero card (rule 3 option B: accent-tinted hairline and
+  // top-left glow, with the moon in an icon tile; MJ feedback 19 Dec). Compact (under today's extra workouts) stays the
+  // plain card, with the same inset as the extra workout's card above it, so the two left edges line up.
+  if (!compact) {
+    return (
+      <Card variant="hero" testID="today-rest" style={{ padding: space[4.5], gap: space[2] }}>
+        {body}
+      </Card>
+    );
+  }
+  return (
+    <View testID="today-rest-more" style={[styles.restCard, { padding: space[4.5], gap: space[2] }, lift()]}>
+      {body}
     </View>
   );
 }
@@ -599,40 +593,56 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
   // N4: the next planned meal as one neutral line ("Next: Lunch, Chicken rice bowl"), only while a plan has one open today.
   const plan = useMealPlan(today).view;
   const planLine = plan && !plan.plan.free && plan.next ? dayCardLine(plan, today) : null;
+  const [pressed, setPressed] = useState(false);
   if (!card || !line) return null;
 
+  const label = ['Food today', line.label, card.meals, planLine].filter(Boolean).join('. ');
   return (
-    <Card variant="l1" testID="today-food" style={{ gap: space[3] }}>
+    <Card variant="l1" testID="today-food" style={[{ gap: space[3] }, pressed && styles.pressed]}>
+      {/* The whole card opens Food for today (MJ, 19 Dec). The button is drawn under the content as a sibling, never
+          around Add meal, so the two taps can't nest; the content lets taps through to it, except on the Add pill. */}
+      <Pressable
+        testID="today-food-open"
+        onPress={() => router.navigate(foodTodayHref(Date.now()))}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint="Opens Food for today"
+        style={StyleSheet.absoluteFill}
+      />
       {/* Large text: the title and Add meal stack, so neither is squeezed. */}
-      <View style={[stacked ? styles.foodStack : styles.row, { gap: space[2] }]}>
-        <Text style={[text('sectionHeading'), styles.cardTitle, !stacked && styles.flex]} accessibilityRole="header">
-          Food today
-        </Text>
+      <View pointerEvents="box-none" style={[stacked ? styles.foodStack : styles.row, { gap: space[2] }]}>
+        <View pointerEvents="none" style={!stacked && styles.flex} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[text('sectionHeading'), styles.cardTitle]}>Food today</Text>
+        </View>
         <AddPill testID="today-add-meal" ph-label="log_add_meal" label="Add meal" onPress={() => router.push(ADD_MEAL_HREF)} />
       </View>
-      <View testID="today-food-line" accessible accessibilityLabel={line.label} style={[stacked ? styles.column : styles.row, styles.top, { gap: space[4] }]}>
-        {[card.calories, card.protein].map((bar, i) => (
-          <View key={i} style={[stacked ? undefined : styles.flex, { gap: 6 }]}>
-            <Text style={[text('body'), styles.barText]} numberOfLines={1}>
-              <Text style={styles.heavy}>{i === 0 ? 'Calories ' : 'Protein '}</Text>
-              <Text style={styles.muted}>{bar.value}</Text>
-            </Text>
-            {bar.fraction !== null ? (
-              <View style={styles.track}>
-                <View style={[styles.fill, { width: `${Math.round(Math.min(1, bar.fraction) * 100)}%` }]} />
-              </View>
-            ) : null}
-          </View>
-        ))}
-      </View>
-      <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
-        {card.meals}
-      </Text>
-      {planLine ? (
-        <Text style={text('caption')} numberOfLines={1} testID="today-plan-line">
-          {planLine}
+      <View pointerEvents="none" style={{ gap: space[3] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View testID="today-food-line" style={[stacked ? styles.column : styles.row, styles.top, { gap: space[4] }]}>
+          {[card.calories, card.protein].map((bar, i) => (
+            <View key={i} style={[stacked ? undefined : styles.flex, { gap: 6 }]}>
+              <Text style={[text('body'), styles.barText]} numberOfLines={1}>
+                <Text style={styles.heavy}>{i === 0 ? 'Calories ' : 'Protein '}</Text>
+                <Text style={styles.muted}>{bar.value}</Text>
+              </Text>
+              {bar.fraction !== null ? (
+                <View style={styles.track}>
+                  <View style={[styles.fill, { width: `${Math.round(Math.min(1, bar.fraction) * 100)}%` }]} />
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </View>
+        <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
+          {card.meals}
         </Text>
-      ) : null}
+        {planLine ? (
+          <Text style={text('caption')} numberOfLines={1} testID="today-plan-line">
+            {planLine}
+          </Text>
+        ) : null}
+      </View>
     </Card>
   );
 }
@@ -883,8 +893,7 @@ const styles = StyleSheet.create({
   swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
   restCard: { backgroundColor: palette.card, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden' },
   restTitle: { fontSize: 32, letterSpacing: -0.3 },
-  restText: { fontSize: 15.5, maxWidth: '72%' },
-  moon: { position: 'absolute', right: 4, top: 2 },
+  restText: { fontSize: 15.5 },
   onSuccess: { color: palette.onSuccess },
   doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   // Before the card is measured: about PHOTO_TEXT_EDGE and PHOTO_TITLE_EDGE of a phone card (the text column starts 70 pt in).

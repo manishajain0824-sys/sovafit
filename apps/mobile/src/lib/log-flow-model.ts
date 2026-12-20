@@ -109,6 +109,9 @@ export type FlowSection = {
   done: boolean;
 };
 
+/** The heading over exercises added after the coach's sections (it was "More exercises", which read as a button). */
+export const ADDED_EXERCISES_TITLE = 'Added exercises';
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function countLine(blocks: readonly LogBlockDoc[]): string {
@@ -152,7 +155,7 @@ export function buildSections(log: WorkoutLogDoc): FlowSection[] {
     return {
       key: run.section ? `${run.section.id}-${r}` : `none-${r}`,
       name,
-      title: name ?? (runs.length === 1 ? log.name : 'More exercises'),
+      title: name ?? (runs.length === 1 ? log.name : ADDED_EXERCISES_TITLE),
       blockIndexes: run.blockIndexes,
       pages: pagesOf(log, run.blockIndexes),
       countLine: countLine(blocks),
@@ -1310,7 +1313,7 @@ export function newlyTicked(before: WorkoutLogDoc, after: WorkoutLogDoc): string
   return after.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.filter((x) => x.completedAt !== null && open.has(x.id)).map((x) => x.id)));
 }
 
-const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM'] as const;
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
 
 /**
  * Undo after "Mark all" (approved LG2 board: ticks at once, Undo for 5 seconds): each set it ticked goes back to open
@@ -1341,6 +1344,9 @@ export function undoMarkAll(
       actualWeightKg: old.actualWeightKg,
       actualDurationS: old.actualDurationS,
       actualDistanceM: old.actualDistanceM,
+      // Cardio incline and level: back to what they were (empty when the set had none), like the other numbers.
+      ...(marked.actualInclinePct !== old.actualInclinePct ? { actualInclinePct: old.actualInclinePct ?? null } : {}),
+      ...(marked.actualLevel !== old.actualLevel ? { actualLevel: old.actualLevel ?? null } : {}),
     });
   }
   return next;

@@ -119,7 +119,7 @@ export default function AppleHealthScreen() {
               </Card>
             ) : null}
             <SectionLabel>Readings to bring in</SectionLabel>
-            <View style={accountListCard(scheme)} testID="apple-health-list">
+            <View style={[accountListCard(scheme), { paddingHorizontal: space[3] }]} testID="apple-health-list">
               {HEALTH.metrics.map((m) => (
                 <SwitchRow
                   key={m}

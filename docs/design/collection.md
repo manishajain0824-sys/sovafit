@@ -1,4 +1,4 @@
-# CalTracker Sticker Collection
+# Sovafit Sticker Collection
 
 The source of truth for the collection. The product spec (Section 6) defines the rules, and this file holds the content. Weights are rounded typical adult weights, chosen to be memorable rather than precise.
 

@@ -34,9 +34,9 @@ export function PencilIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function ChevronIcon({ size = 18 }: { size?: number }) {
+export function ChevronIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.4} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Path d="M9 6l6 6-6 6" />
     </Svg>
   );
@@ -86,6 +86,15 @@ export function MoreIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+export function CalendarIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} {...hidden}>
+      <Rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </Svg>
+  );
+}
+
 export function CaretIcon({ size = 14 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.8} {...hidden}>
@@ -120,6 +129,15 @@ export function StarIcon({ size = 22, filled = false }: { size?: number; filled?
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} fill={filled ? palette.ink : 'none'} {...hidden}>
       <Path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z" />
+    </Svg>
+  );
+}
+
+/** A chef's hat (the Recipes row). */
+export function ChefHatIcon({ size = 24, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.7} {...hidden}>
+      <Path d="M7 20h10v-5H7zM7 15C4.5 15 3 13.2 3 11.2 3 9.3 4.4 8 6.2 8c.3-2.3 2.8-4 5.8-4s5.5 1.7 5.8 4c1.8 0 3.2 1.3 3.2 3.2 0 2-1.5 3.8-4 3.8" />
     </Svg>
   );
 }

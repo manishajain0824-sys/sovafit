@@ -31,7 +31,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
+import { finishedIsLoaded, offerOpen, setAsideText, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -43,7 +43,7 @@ import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
-import { useActiveLog } from '@/lib/use-active-log';
+import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
@@ -60,6 +60,7 @@ const START_FAILED = 'Couldn’t open this workout. Check your connection and tr
 
 const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as const;
 const NOTE_TEXT = { flex: 1 } as const;
+const BUTTON_ROW = { flexDirection: 'row', gap: 8, flexWrap: 'wrap' } as const;
 
 export default function Today() {
   useSurpriseReveal();
@@ -73,10 +74,26 @@ export default function Today() {
     if (takeReopenSettings()) router.push(TODAY_TOP.profile);
   }, [router]);
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
-    useActiveLog();
+  const {
+    log: active,
+    pending,
+    banner,
+    dismissBanner,
+    setAside,
+    discardSetAside,
+    reopen,
+    start,
+    finished,
+    finishedLog,
+    forgetFinished,
+    syncStatus,
+    heldByOther,
+    refreshFromServer,
+  } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
+  // TodayHeader's measured height: the mountain backdrop follows it (0 until the first layout).
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
@@ -101,6 +118,7 @@ export default function Today() {
   const [plans, setPlans] = useState<Plans>({});
   const [error, setError] = useState<ShownError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
   const startingRef = useRef(false);
@@ -445,6 +463,19 @@ export default function Today() {
     [data, statuses, coachLog, extras],
   );
 
+  // Audit R1: a workout set aside after 3 h with numbers typed but nothing ticked opens again from the note.
+  const reopenSetAside = async (id: string) => {
+    setReopening(true);
+    try {
+      const open = await reopen(id);
+      router.push({ pathname: '/log/[id]', params: { id: open.id } });
+    } catch (e) {
+      Alert.alert(e instanceof Error && e.message ? e.message : REOPEN_OFFLINE);
+    } finally {
+      setReopening(false);
+    }
+  };
+
   const openLog = useCallback(
     (id: string) => {
       if (navigating.current) return;
@@ -524,7 +555,7 @@ export default function Today() {
     <Screen
       inTabs
       maxWidth={device === 'tablet' ? tabletColumnMaxWidth : undefined}
-      backdrop={<TodayBackdrop />}
+      backdrop={<TodayBackdrop headerHeight={headerHeight} />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={
@@ -553,6 +584,7 @@ export default function Today() {
           busy={savedBusy}
           updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
+          onHeight={setHeaderHeight}
         />
 
         {/* The coach's form, at the very top (QN6); gone once she sends it. */}
@@ -580,6 +612,30 @@ export default function Today() {
                 {banner}
               </Text>
               <CloseButton testID="auto-finish-ok" accessibilityLabel="Dismiss" onPress={dismissBanner} />
+            </View>
+          </Card>
+        ) : null}
+
+        {/* Audit R1: its own card, kept across restarts and never replaced by another note. */}
+        {setAside && offerOpen(setAside, Date.now()) ? (
+          <Card testID="set-aside-card">
+            <Text testID="set-aside-note" style={[text('sectionHeading'), NOTE_TEXT]}>
+              {setAsideText(setAside, Date.now())}
+            </Text>
+            <View style={BUTTON_ROW}>
+              <Button
+                title="Reopen"
+                testID="set-aside-reopen"
+                busy={reopening}
+                onPress={() => void reopenSetAside(setAside.logId)}
+              />
+              <Button
+                variant="secondary"
+                title="Discard it"
+                testID="set-aside-discard"
+                disabled={reopening}
+                onPress={() => void discardSetAside()}
+              />
             </View>
           </Card>
         ) : null}

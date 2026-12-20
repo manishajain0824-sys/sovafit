@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { MealType } from '@caltracker/shared';
 import { palette } from '@/theme/theme';
@@ -34,9 +35,10 @@ export function MealTypeIcon({ type, size = 26 }: { type: MealType; size?: numbe
 
 
 /** The plus mark on a filled primary control. */
-export function PlusMark({ size = 18 }: { size?: number }) {
+/** The "+" mark. Default colour is for a copper-filled button; on a surface button pass `color` (e.g. palette.ink). */
+export function PlusMark({ size = 18, color = palette.onPrimary }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} strokeWidth={2.4} stroke={palette.onPrimary} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} strokeWidth={2.4} stroke={color} {...hidden}>
       <Path d="M12 5v14M5 12h14" />
     </Svg>
   );

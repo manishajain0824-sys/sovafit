@@ -136,6 +136,7 @@ export {
   toMeters,
 } from './units/units';
 export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
+export { parseDecimalText } from './units/decimal';
 export {
   IsoDateSchema,
   addDays,
@@ -238,7 +239,7 @@ export {
 } from './workouts/autofill';
 export type { BlankExercise } from './workouts/autofill';
 export { setHasAnyValue } from './workouts/set-values';
-export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
+export { isOneImplement, loggedWeightEach, weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -423,7 +424,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { emptyLog, startLogFromWorkout } from './logs/start';
+export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
@@ -530,6 +531,7 @@ export {
   autoFinish,
   autoFinishTime,
   canReopen,
+  hasTypedData,
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
@@ -1044,6 +1046,8 @@ export {
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
+export { MEAL_ITEMS_MAX, amountLabel, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
   COACH_MEAL_PHOTO_BUCKET,
@@ -1259,8 +1263,8 @@ export type {
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
-export { METRIC_GROUP_IDS, METRIC_GROUP_TITLES, groupMetrics, metricGroupOf } from './metrics/groups';
-export type { MetricGroup, MetricGroupId } from './metrics/groups';
+export { METRIC_GROUP_IDS, METRIC_GROUP_LABELS, METRIC_GROUP_TITLES, customMetricGroups, groupMetrics, isMetricGroupId, metricGroupOf, toMetricGroupId } from './metrics/groups';
+export type { ChosenMetricGroups, MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
@@ -1329,6 +1333,11 @@ export {
   EMAIL_LOGO_URL,
   EMAIL_LOGO_WIDTH,
   EMAIL_SITE_URL,
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_PATH,
+  EMAIL_HEADER_LOGO_URL,
+  EMAIL_HEADER_LOGO_WIDTH,
+  emailButton,
   emailLayout,
 } from './email/brand';
 export * from './auth/session-cookies';
@@ -1592,21 +1601,32 @@ export {
   AMOUNT_MAX,
   AMOUNT_STEP,
   amountText,
+  calorieWarning,
   customFoodPayload,
+  defaultServing,
   emptyCustomFoodForm,
+  fromPer100,
+  naturalSugar,
+  parsePerAmount,
+  perValueText,
   foodErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
   isUuid,
   parseAmount,
+  parseNutrient,
   parseOpenedFood,
   parseSearchHits,
   pickTargetMeal,
   servingDisplay,
+  servingLabelFor,
   startingAmount,
   stepAmount,
+  toPer100,
+  toPer100Saved,
 } from './nutrition/food-client';
-export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
+export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,
@@ -1816,3 +1836,36 @@ export type { PatternDay, PatternSlot, PatternWeekState, WeekdayPatternOpts, Wee
 export { suggestedSendTime } from './insights/send-time';
 export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
 export { CLIENT_RESET_PATH, clientAppSiteAssociation, clientResetRedirect } from './invites/client-reset-link';
+export {
+  CODE_ENTRY_DAYS,
+  CREDIT_KEPT_DAYS,
+  GRANT_DELAY_DAYS,
+  LINK_VALID_DAYS,
+  MONTHLY_PAYMENTS_TO_QUALIFY,
+  REFERRAL_CREDIT_CAP,
+  YEARLY_WAIT_DAYS,
+  attachVerdict,
+  canClaimCredit,
+  codeStillAccepted,
+  creditExpiresAt,
+  creditState,
+  grantVerdict,
+  isFullPricePayment,
+  linkStillValid,
+  normaliseReferralCode,
+  referredQualification,
+  selfReferralVerdict,
+  addOneCalendarMonth,
+  normaliseEmail,
+  referrerVisibleStage,
+} from './billing/referrals';
+export type {
+  AttachVerdict,
+  ReferralCredit,
+  ReferralIdentity,
+  ReferralPair,
+  ReferralParty,
+  Referrer,
+  ReferredPayment,
+  ReferredQualification,
+} from './billing/referrals';

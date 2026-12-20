@@ -38,6 +38,10 @@ import {
   finishedFrom,
   foregroundCheck,
   goneNote,
+  stuckNote,
+  setAsideClosedNote,
+  setAsideTooLateNote,
+  type SetAsideOffer,
   unavailableNote,
   keepEnded,
   keepFinished,
@@ -57,6 +61,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
+import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
@@ -119,6 +124,12 @@ export type ActiveLog = {
    */
   banner: string | null;
   dismissBanner: () => void;
+  /**
+   * Audit R1: a forgotten workout set aside with numbers typed, which Today offers to reopen (Reopen / Discard it)
+   * until it is reopened, discarded, the same workout is started again, or 24 h have passed. Kept across restarts.
+   */
+  setAside: SetAsideOffer | null;
+  discardSetAside: () => Promise<void>;
   /** The planned workout last finished here, until Today's list from the server includes it. */
   finished: FinishedNote | null;
   forgetFinished: () => void;
@@ -247,6 +258,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [banner, setBanner] = useState<string | null>(null);
+  // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
+  const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
   // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
@@ -260,9 +273,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     cancelReminder();
   }, []);
 
+  /**
+   * Audit R1: a workout set aside with numbers typed. Remembered in the store, so Today offers Reopen after a restart
+   * and whatever note shows; found only after its 24 h, it gets an honest one-time note instead.
+   */
+  const remember = useCallback(async (store: LogStore, l: WorkoutLogDoc) => {
+    const r = await carryOn(() => rememberSetAside(store, l, Date.now()), null, (e) => reportError('sync', e));
+    if (!r || current.current?.store !== store) return;
+    if ('offer' in r) setSetAside(r.offer);
+    else setBanner(setAsideTooLateNote(r.tooLate));
+  }, []);
+
   /** A log just stopped being in progress: forget its timers and remember a finished planned one for Today. */
   const ended = useCallback(
     (l: WorkoutLogDoc) => {
+      // Saved before the sync uploads the log away (checkStale awaits it first; the next open catches the rest).
+      if (current.current) void remember(current.current.store, l);
       // Any end the client didn't choose (forgotten and auto-finished, finished elsewhere) gives up `log_workout`; a
       // finish the client is making right now is exempt (WorkoutTaskWatch.finishing).
       workoutTask.ended(l.id, 'other');
@@ -272,7 +298,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (note) setFinished(note);
       if (l.status === 'completed') setFinishedLog(l);
     },
-    [clearNotifications],
+    [clearNotifications, remember],
   );
 
   useEffect(() => {
@@ -301,10 +327,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       // Saved with the log now: off the queue at once, so a set un-ticked in the app later is never ticked again.
       if (s) lockCardNative.clearTicks(applied);
       if (note.banner) setBanner(note.banner);
-      if (note.changed && s) ended(s.log);
+      if (note.changed && s) {
+        await remember(store, s.log); // before anything can upload it and clear it from the store
+        ended(s.log);
+      }
       return s;
     },
-    [ended],
+    [ended, remember],
   );
 
   useEffect(() => {
@@ -313,6 +342,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setReady(false);
     setSyncStatus('synced');
     setBanner(null);
+    setSetAside(null);
     setFinished(null);
     setFinishedLog(null);
     heldRef.current = null;
@@ -374,6 +404,14 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         setBanner(unavailableNote(local.name));
         void reload();
       },
+      // Audit R2: a log the server keeps refusing stays on the phone and is still retried; say so once.
+      onPendingChange: () => {
+        if (mine()) void reload();
+      },
+      onStuck: (doc, reason) => {
+        if (!mine()) return;
+        setBanner(stuckNote(doc.name, reason));
+      },
       onAutoFinish: (doc) => {
         if (!mine()) return;
         changedTo(doc);
@@ -402,6 +440,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       // right now is saved. The check runs when the client opens the app ('active' below), ticks included.
       const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
+      // The offer survives restarts; one past its 24 h is forgotten.
+      const offer = await carryOn(() => openOffer(store, s?.log ?? null, Date.now()), null, (e) => reportError('sync', e));
+      if (!mine()) return;
+      setSetAside(offer);
       setLog(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
@@ -501,7 +543,14 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
             if (ok) void registerDevice();
           });
         }
-        if (current.current === me) setLog(next);
+        // Started or resumed (from this phone or another): the same workout ends the set-aside offer, so the old copy
+        // can never be reopened beside it and counted twice. A storage failure still hides it on Today (#644 review).
+        const offerEnd = await endOfferOnStart(me.store, next, (e) => reportError('sync', e));
+        if (current.current === me) {
+          setSetAside(offerEnd.shown);
+          if (offerEnd.closed) setBanner(setAsideClosedNote(offerEnd.closed.name));
+          setLog(next);
+        }
         return next;
       };
 
@@ -633,7 +682,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
     const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
+    await closeOnReopen(me.store, logId);
     if (current.current === me) {
+      setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
       setFinished((f) => keepFinished(f, s.log));
       setFinishedLog((e) => keepEnded(e, s.log));
@@ -717,6 +768,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
   }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);
+  /** "Discard it" on the set-aside card: the client gives that workout up (it stays discarded). */
+  const discardSetAside = useCallback(async () => {
+    setSetAside(null);
+    if (current.current) await discardOffer(current.current.store);
+  }, []);
   const refreshFromServer = useCallback(async () => {
     const me = current.current;
     if (!me) return;
@@ -793,6 +849,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       syncStatus,
       banner,
       dismissBanner,
+      setAside,
+      discardSetAside,
       finished,
       forgetFinished,
       start,
@@ -822,6 +880,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       syncStatus,
       banner,
       dismissBanner,
+      setAside,
+      discardSetAside,
       finished,
       forgetFinished,
       start,

@@ -28,7 +28,7 @@ barcodes and photo calorie estimates also stay out.
 4. **Meal-name presets stay buttons, no schema change.** Breakfast / Lunch / Dinner / Snack fill the name only when
    the name box is empty; tapping one when a name is typed does nothing to the name (the button still shows as
    chosen only when the name equals it).
-5. **Day strip.** Seven days ending today (today last, dark). A ● under a day with at least one meal (server or
+5. **Day strip.** *(Superseded by the Food tab redesign, PR #674, 2026-12-19: four day pills ending on the selected day, ‹ › step one day, no week arrows or range title; the history still reaches 12 weeks back.)* Originally: seven days ending today (today last, dark). A ● under a day with at least one meal (server or
    queued). Tap a day to view it. No future day is ever shown. **PO ruling 2026-11-09:** ‹ › week arrows above the
    strip page back a week at a time (and forward again up to the week ending today; future days stay unreachable).
    The title reads "Last 7 days", or the range ("Tue 27 Oct – Mon 2 Nov") on an earlier week. Paging stops 12 weeks

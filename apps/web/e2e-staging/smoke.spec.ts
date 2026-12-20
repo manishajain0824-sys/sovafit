@@ -277,7 +277,22 @@ test.describe('signed-in coach', () => {
     const context = await browser.newContext({ storageState: signedIn });
     const page = await context.newPage();
     await page.goto('/activity');
-    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    // A shell page: the heading shows once the browser has read the feed from staging Supabase, which can take more than
+    // the 5 s default (19 Dec deploy). On failure, say what the page was doing. Only non-personal facts: this smoke also
+    // runs on prod deploys and Actions logs are public, so no page text beyond the h1 (no names, emails or links).
+    try {
+      await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible({ timeout: 15_000 });
+    } catch (e) {
+      const state = await page
+        .evaluate(() => ({
+          h1: (document.querySelector('h1')?.textContent ?? '').trim().slice(0, 60) || '(none)',
+          errorCodes: [...document.querySelectorAll('[data-error-code]')].map((el) => el.getAttribute('data-error-code')).slice(0, 5),
+          busy: document.querySelector('[aria-busy="true"]') !== null,
+        }))
+        .catch(() => null);
+      console.log(`/activity at failure: path ${new URL(page.url()).pathname}; ${state ? `h1 "${state.h1}"; error codes [${state.errorCodes.join(', ')}]; aria-busy ${state.busy}` : 'page state unreadable'}`);
+      throw e;
+    }
     await context.close();
   });
 

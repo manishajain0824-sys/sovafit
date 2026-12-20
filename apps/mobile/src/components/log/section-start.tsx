@@ -11,7 +11,7 @@ import { chipStyle, painterCardStyle } from '@/components/ui/painter-style';
 import { BackButton, CloseButton } from '@/components/ui/nav-buttons';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
-import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
+import { ADDED_EXERCISES_TITLE, type FlowSection, type StartGroup, type StartItem } from '@/lib/log-flow-model';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -363,10 +363,15 @@ export function WorkoutOverview({
               onPress={() => onSection(i)}
               accessibilityRole="button"
               accessibilityLabel={`${section.title}, ${section.countLine}${section.done ? ', done' : ''}. Opens the section.`}
-              style={({ pressed }) => [painterCardStyle('row', scheme), styles.sectionHead, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [
+                // The heading over the client's own added exercises reads as a heading, not a button (MJ, 19 Dec: "More
+                // exercises" looked tappable and only went back to the sets). It still opens the section.
+                section.title === ADDED_EXERCISES_TITLE ? styles.plainHead : [painterCardStyle('row', scheme), styles.sectionHead],
+                pressed && { opacity: pressedOpacity },
+              ]}
             >
               <Text style={[text('sectionHeading'), styles.flex]}>{`${section.title}${section.done ? ' ✓' : ''}`}</Text>
-              <Text style={text('sectionHeading')}>›</Text>
+              {section.title === ADDED_EXERCISES_TITLE ? null : <Text style={text('sectionHeading')}>›</Text>}
             </Pressable>
             {groups.length > 0 ? <StartList groups={groups} details={details} onInfo={onInfo} jump={jump} /> : null}
           </View>
@@ -412,4 +417,5 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },
+  plainHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min, paddingHorizontal: 4 },
 });

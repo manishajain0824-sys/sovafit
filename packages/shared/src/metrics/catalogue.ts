@@ -188,6 +188,8 @@ export interface CustomMetricRecord {
   client_id?: string | null;
   /** Who made it ('coach' when not read: before client metrics only coaches made them). */
   created_by_role?: MetricEnteredBy;
+  /** The Metrics group it shows under (body / fitness / heart_sleep / other; customMetricGroups); Other when not read. */
+  metric_group?: string | null;
 }
 
 const CUSTOM_KEY = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
