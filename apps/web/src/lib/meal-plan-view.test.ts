@@ -76,7 +76,10 @@ describe('weekCounts', () => {
     ];
     const c = weekCounts(week);
     expect(c).toEqual({ asPlanned: 3, swapped: 1, other: 1, notLogged: 1, freeDays: 1 });
-    expect(c.asPlanned + c.swapped + c.other + c.notLogged).toBe(weekSummary(week).line.startsWith('3 of 6') ? 6 : -1);
+    expect(c.asPlanned + c.swapped + c.other + c.notLogged).toBe(6);
+  });
+  it('counts a day with no meal slots as free', () => {
+    expect(weekCounts([day('2026-12-21', [], null, null)]).freeDays).toBe(1);
   });
   it('counts a free day only when every meal that day is free', () => {
     expect(weekCounts([day('2026-12-21', ['free', 'as_planned'], 100, 100)]).freeDays).toBe(0);

@@ -1,9 +1,11 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
 import { MEAL_PLAN_TEXT } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ButtonLink, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, buttonClassName, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
 import { endPlanLastDay, type NewItem } from '@/lib/meal-plan-builder';
 import type { ClientMealPlan, PlanMeal } from '@/lib/meal-plan-client';
@@ -44,6 +46,7 @@ function Mark({ mark, label }: { mark: GridMark; label: string }) {
 /** Client Nutrition tab, N4 (mockup 5): the meal plan card, this week planned vs eaten, and meals swapped within the plan. */
 export function MealPlanSection({ clientId, firstName, data, readOnly }: { clientId: string; firstName: string; data: ClientMealPlan; readOnly: boolean }) {
   const after = useAfterAction();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [ending, setEnding] = useState(false);
   const { assignment } = data;
@@ -74,14 +77,15 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
             <>
               <ButtonLink href={`/nutrition/plans/${assignment.planId}`} variant="secondary" size="compact" phSafe data-testid="meal-plan-edit-plan">Edit plan</ButtonLink>
               <Button variant="secondary" size="compact" onClick={() => setEditing(true)} phSafe data-testid="meal-plan-edit-day">Edit a day</Button>
-              <details className={planStyles.more} data-testid="meal-plan-more">
-                <summary className={planStyles.moreButton} aria-label="More plan actions">More</summary>
-                <div className={planStyles.moreMenu}>
-                  <ButtonLink href={`/nutrition/plans?assign=${clientId}`} variant="quiet" size="compact" phSafe data-testid="meal-plan-replace">Replace plan</ButtonLink>
-                  <ButtonLink href={`/nutrition/plans/${assignment.planId}?assign=1`} variant="quiet" size="compact" phSafe data-testid="meal-plan-assign-others">Assign to others</ButtonLink>
-                  <Button variant="quiet" size="compact" onClick={() => setEnding(true)} phSafe data-testid="meal-plan-end">End plan</Button>
-                </div>
-              </details>
+              <MoreMenu
+                label="More plan actions"
+                trigger={{ text: 'More', className: buttonClassName('quiet', 'compact') }}
+                items={[
+                  { label: 'Replace plan', onSelect: () => router.push(`/nutrition/plans?assign=${clientId}`) },
+                  { label: 'Assign to others', onSelect: () => router.push(`/nutrition/plans/${assignment.planId}?assign=1`) },
+                  { label: 'End plan', danger: true, onSelect: () => setEnding(true) },
+                ]}
+              />
             </>
           ) : null}
         </div>
@@ -125,7 +129,7 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
             </div>
             <div role="row" style={{ display: 'contents' }}>
               <span role="rowheader" className={planStyles.slotName}>{MEAL_PLAN_TEXT.eaten}</span>
-              {data.week.map((d) => <span key={d.date} role="cell" className={cx(planStyles.totalsRow, planStyles.eatenNum)}>{d.eaten ? Math.round(d.eaten.kcal) : MEAL_PLAN_TEXT.notLogged}</span>)}
+              {data.week.map((d) => <span key={d.date} role="cell" className={cx(planStyles.totalsRow, planStyles.eatenNum)}>{d.eaten ? Math.round(d.eaten.kcal) : <span aria-label={MEAL_PLAN_TEXT.notLogged}>–</span>}</span>)}
             </div>
           </div>
         </div>

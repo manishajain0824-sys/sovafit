@@ -2,7 +2,7 @@
 .num { font-variant-numeric: lining-nums tabular-nums; }
 .gridWrap { overflow-x: auto; }
 .grid { display: grid; grid-template-columns: 64px repeat(7, minmax(0, 1fr)); } /* fits a 390 px screen: no sideways scroll */
-.grid > * { padding: var(--ct-space-2) 2px; text-align: center; min-width: 0; }
+.grid > * { padding: var(--ct-space-2) var(--ct-space-1); text-align: center; min-width: 0; }
 .head { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); }
 .slotName { text-align: left !important; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); display: flex; align-items: center; }
 .divider { border-top: 3px solid var(--ct-border-strong); } /* thick neutral divider between meals */
@@ -10,7 +10,7 @@
 .markNone, .markDash { color: var(--ct-ink-muted); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .legend li { display: inline-flex; align-items: center; gap: var(--ct-space-1); }
-.totalsRow { font-size: 12px; color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; text-align: center; }
+.totalsRow { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; text-align: center; }
 .plannedBand { background: var(--ct-bg); } /* neutral band behind Planned */
 .eatenNum { color: var(--ct-accent-text); font-weight: 800; }
 .swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
@@ -25,11 +25,6 @@
 .pickOn { border-color: var(--ct-ink); }
 .pickBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 
-/* "More" menu on the plan card (Replace plan, Assign to others, End plan). */
-.more { position: relative; }
-.moreButton { display: inline-flex; align-items: center; min-height: var(--ct-button-min-height); padding: 0 var(--ct-space-3); border-radius: var(--ct-radius-input); cursor: pointer; list-style: none; font-size: var(--ct-size-body); color: var(--ct-ink); }
-.moreButton::-webkit-details-marker { display: none; }
-.moreMenu { position: absolute; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: stretch; min-width: 180px; padding: var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-card); border: 1px solid var(--ct-card-edge); }
 /* The week in numbers: mark, words, count; replaces the key. */
 .counts { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-body); }
 .counts li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: var(--ct-space-2); }
