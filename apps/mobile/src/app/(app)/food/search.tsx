@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { BarcodeIcon, SearchIcon } from '@/components/food/icons';
 import { undoBarStyle } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -20,6 +20,7 @@ import { initialQuery, mergeSearchResults, quickAddDay, recentQuickAdd, undoQuic
 import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
+import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme/use-theme';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
@@ -32,8 +33,9 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
 
 /**
  * Add food: a big search box. Typing shows the client's own matches and regional foods at once, then USDA by name is added
- * below when it arrives ("Searching more…" until then; USDA never holds back the rest). Without typing:  the client's Favourites (hearted foods, at the saved serving), Recents (most recent first) and My foods (own foods and
- * the coach's pantry). Tapping a row opens its detail; "Create a food" makes a custom one. Needs a signal; offline the
+ * below when it arrives ("Searching more…" until then; USDA never holds back the rest). Without typing, two chips pick one list:
+ * Recent (Favourites, hearted foods at the saved serving, then Recents, most recent first) or My foods (own foods and
+ * the coach's pantry); both lists' rows have the quick-add +. Tapping a row opens its detail; "Create a food" makes a custom one. Needs a signal; offline the
  * lists say so instead of looking empty.
  */
 export default function SearchFoodScreen() {
@@ -50,6 +52,8 @@ export default function SearchFoodScreen() {
   const [query, setQuery] = useState(() => initialQuery(params.q));
   const term = query.trim();
   const searching = term.length >= 2;
+  const [list, setList] = useState<FoodListKey>(DEFAULT_FOOD_LIST);
+  const show = shownFoodLists(searching, list);
 
   const [mine, setMine] = useState<LoggableFood[] | null>(null);
   const [recent, setRecent] = useState<ListedFood[] | null>(null);
@@ -207,6 +211,13 @@ export default function SearchFoodScreen() {
               <Text style={font(700, 15)}>Scan</Text>
             </Pressable>
           </View>
+          {show.chips ? (
+            <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              {FOOD_LIST_CHIPS.map((c) => (
+                <FoodChip key={c.key} label={c.label} selected={list === c.key} testID={`food-list-${c.key}`} onPress={() => setList(c.key)} />
+              ))}
+            </View>
+          ) : null}
           {suggested ? (
             <View style={[styles.chip, painterCardStyle('l1', scheme), { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }]} testID="food-region-chip">
               <Text style={[font(700, 15), styles.flex]}>Show {suggested.foods} foods first?</Text>
@@ -245,9 +256,9 @@ export default function SearchFoodScreen() {
               {addError}
             </ErrorText>
           ) : null}
-          {matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
+          {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
 
           {searching ? (
             <View style={styles.section}>
@@ -298,9 +309,9 @@ export default function SearchFoodScreen() {
                 </Text>
               ) : null}
             </View>
-          ) : loaded && matchFavs.length === 0 && matchRecent.length === 0 && matchMine.length === 0 && !listError ? (
-            <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-empty">
-              Search for a food above, or create your own. Foods you log show up here.
+          ) : loaded && foodListEmpty(list, { favs: matchFavs.length, recent: matchRecent.length, mine: matchMine.length }) && !listError ? (
+            <Text style={[font(500, 15), foodText.muted, styles.state]} testID={`food-empty-${list}`}>
+              {FOOD_LIST_EMPTY[list]}
             </Text>
           ) : !loaded ? (
             <View style={[styles.state, styles.fullWidth]} testID="food-lists-loading">
@@ -313,10 +324,11 @@ export default function SearchFoodScreen() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+// No title when the chip above already names the list.
+function Section({ title, children }: { title: string | null; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <FoodSectionLabel>{title}</FoodSectionLabel>
+      {title ? <FoodSectionLabel>{title}</FoodSectionLabel> : null}
       <FoodGroup>{children}</FoodGroup>
     </View>
   );
@@ -338,7 +350,7 @@ function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: strin
           {meta ? <Text style={[font(500, 13), foodText.muted]}>{meta}</Text> : null}
           <Text style={[font(500, 13), foodText.muted]}>{line}</Text>
         </Pressable>
-        {onAdd ? <FoodPlusButton onPress={onAdd} disabled={adding} busy={adding} label={`Add ${name} again`} testID={`${testID}-add`} /> : null}
+        {onAdd ? <FoodPlusButton onPress={onAdd} disabled={adding} busy={adding} label={testID.startsWith('food-mine-') ? `Add ${name}` : `Add ${name} again`} testID={`${testID}-add`} /> : null}
       </View>
 
   );
@@ -356,6 +368,8 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 48 },
   scan: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 },
   createRow: { alignSelf: 'flex-start' },
+  // Same row as the main Add food tabs (add.tsx `chips`); the column's 10 gap stands in for its marginTop.
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   section: { gap: 6, marginTop: 8 },
   row: { minHeight: 56, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
