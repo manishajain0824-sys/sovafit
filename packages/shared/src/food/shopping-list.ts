@@ -173,21 +173,22 @@ export function shoppingListText(title: string, week: string | null, rows: reado
   return parts.join('\n\n');
 }
 
-export type AddItemChip = { name: string; key: string; added: boolean };
+export type AddItemChip = { name: string; key: string };
 export type AddItemsSuggestions = { common: AddItemChip[]; recipes: AddItemChip[]; typed: AddItemChip | null };
 
 /**
  * The Add items sheet: typed names the client picked, then the common items, and the ingredient names of their recipes
- * (not repeating a common item), filtered by the query. A query matching no chip becomes its own chip.
+ * (not repeating a common item), filtered by the query. A query matching no chip becomes its own chip. Names already on
+ * the list are left out (mockup v18 draws no "already added" chip).
  */
 export function addItemsSuggestions(query: string, recipeNames: readonly string[], onList: readonly string[], extra: readonly string[] = []): AddItemsSuggestions {
   const listed = new Set(onList.map((n) => foodNorm(n)));
-  const seen = new Set<string>();
+  const seen = new Set<string>(listed);
   const chip = (name: string): AddItemChip | null => {
     const n = foodNorm(name);
     if (!n || seen.has(n)) return null;
     seen.add(n);
-    return { name, key: shoppingLineKey(name, 'none'), added: listed.has(n) };
+    return { name, key: shoppingLineKey(name, 'none') };
   };
   const common = [...extra.map(cap), ...COMMON_SHOPPING_ITEMS].flatMap((n) => chip(n) ?? []);
   const fromRecipes = [...recipeNames]
@@ -197,7 +198,7 @@ export function addItemsSuggestions(query: string, recipeNames: readonly string[
     .slice(0, RECIPE_CHIPS);
   const q = cap(query);
   if (!q) return { common, recipes: fromRecipes, typed: null };
-  const typed = seen.has(foodNorm(q)) || !foodNorm(q) ? null : { name: q, key: shoppingLineKey(q, 'none'), added: listed.has(foodNorm(q)) };
+  const typed = seen.has(foodNorm(q)) || !foodNorm(q) ? null : { name: q, key: shoppingLineKey(q, 'none') };
   return { common: smartFilter(common, q, (c) => c.name), recipes: smartFilter(fromRecipes, q, (c) => c.name), typed };
 }
 
