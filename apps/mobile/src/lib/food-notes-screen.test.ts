@@ -10,6 +10,10 @@ describe('foodNotesCopy', () => {
     expect(c.intro).not.toMatch(/\b(she|he|her|his)\b/i);
     expect(c.footnote).toBe('Only you and Coach Maya see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to Coach Maya');
+    // The Food tab card under Today's plan (MJ, 20 Dec, Q1).
+    expect(c.prompt).toBe('Tell Coach Maya what you eat · 30 seconds');
+    expect(foodNotesCopy(null).prompt).toBe('Tell your coach what you eat · 30 seconds');
+    expect(Object.values(c).join(' ')).not.toMatch(/\b(she|he|her|his|him)\b/i);
     expect(c.sent).toBe('Sent to Coach Maya');
   });
 

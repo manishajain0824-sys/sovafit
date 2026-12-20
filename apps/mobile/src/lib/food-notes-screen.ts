@@ -15,13 +15,15 @@ export function ownItemProblem(err: FoodNoteOwnError): string | null {
   }
 }
 
-export type FoodNotesCopy = { intro: string; footnote: string; send: string; sent: string; clear: string; clearTitle: string; clearBody: string; cleared: string };
+export type FoodNotesCopy = { prompt: string; intro: string; footnote: string; send: string; sent: string; clear: string; clearTitle: string; clearBody: string; cleared: string };
 
-/** The coach by first name ("Coach Maya"), or "your coach". Never a gendered pronoun: the app doesn't know it, so "they". */
+/** The coach by first name ("Coach Maya"), or "your coach". Never a gendered pronoun: the app doesn't know it, so it repeats the name. */
 export function foodNotesCopy(coachName: string | null): FoodNotesCopy {
   const who = coachName ? `Coach ${coachName}` : 'your coach';
   const Who = coachName ? who : 'Your coach';
   return {
+    /** The Food tab card under Today's plan, shown until notes are sent (MJ, 20 Dec, Q1). */
+    prompt: `Tell ${who} what you eat · 30 seconds`,
     intro: `Tell ${who} once. Every plan ${who} builds for you starts from this. About 30 seconds.`,
     clear: 'Clear my food notes',
     clearTitle: 'Clear your food notes?',

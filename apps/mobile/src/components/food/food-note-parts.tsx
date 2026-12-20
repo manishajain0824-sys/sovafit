@@ -7,6 +7,7 @@ import { FOOD_NOTE_OWN_LENGTH } from '@caltracker/shared';
 import { CheckIcon } from '@/components/food/plan-parts';
 import { FoodInput } from '@/components/food/food-input';
 import { font } from '@/components/food/food-type';
+import { foodNotesCopy } from '@/lib/food-notes-screen';
 import { fontFamilyFor } from '@/theme/fonts';
 import { inputFill, palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -136,6 +137,32 @@ export function NoteCard({ children, testID }: { children: string; testID?: stri
   );
 }
 
+/**
+ * The Food tab's one-line card under Today's plan while the client has sent no food notes (MJ, 20 Dec, Q1; never above
+ * Next up). Pair it with useFoodNotesSent and show it only when that is false. Not drawn yet (mockup v19).
+ */
+export function FoodNotesPrompt({ coachName, onPress }: { coachName: string | null; onPress: () => void }) {
+  const { scheme } = useTheme();
+  const c = colors[scheme];
+  const label = foodNotesCopy(coachName).prompt;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Opens Food notes"
+      testID="food-notes-prompt"
+      ph-label="food_notes_prompt"
+      style={({ pressed }) => [styles.prompt, { backgroundColor: c.card, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
+    >
+      <Text style={[font(700, 15), { color: c.text }, styles.promptText]}>{label}</Text>
+      <Text style={[font(800, 18), { color: c.text2 }]} importantForAccessibility="no">
+        ›
+      </Text>
+    </Pressable>
+  );
+}
+
 export const noteStyles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
@@ -150,5 +177,7 @@ const styles = StyleSheet.create({
   track: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, borderWidth: 1 },
   option: { flex: 1, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   optionText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18 },
+  prompt: { minHeight: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  promptText: { flex: 1 },
   note: { borderRadius: 16, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 14 },
 });

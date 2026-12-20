@@ -214,6 +214,13 @@ describe('addFoodNoteOwn', () => {
     expect(addFoodNoteOwn(EMPTY_FOOD_NOTES, 'cannotEat', '  Kiwi ')).toEqual({ notes: notes({ cannotEatOwn: ['Kiwi'] }), error: null });
   });
 
+  it('the Your diet row takes its own items too, capped at 5 like the other rows (MJ, 20 Dec, Q4)', () => {
+    expect(addFoodNoteOwn(EMPTY_FOOD_NOTES, 'diet', 'Pescatarian')).toEqual({ notes: notes({ dietOwn: ['Pescatarian'] }), error: null });
+    const five = notes({ dietOwn: ['a', 'b', 'c', 'd', 'e'] });
+    expect(addFoodNoteOwn(five, 'diet', 'f')).toEqual({ notes: five, error: 'full' });
+    expect(FOOD_NOTE_OWN_MAX).toBe(5);
+  });
+
   it('a typed chip name picks the chip (and its clashes)', () => {
     const r = addFoodNoteOwn(notes({ likeProteins: ['fish'] }), 'diet', 'Vegetarian');
     expect(r.error).toBeNull();

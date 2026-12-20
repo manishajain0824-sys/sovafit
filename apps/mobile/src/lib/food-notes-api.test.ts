@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_PAUSED_MESSAGE, EMPTY_FOOD_NOTES } from '@caltracker/shared';
 
 type Err = { code?: string; message: string; hint?: string } | null;
-const h = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, error: null as Err, paused: 0 }));
+const h = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, error: null as Err, paused: 0, row: null as Record<string, unknown> | null }));
 
 vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
 vi.mock('./access', async (orig) => ({ ...(await orig<typeof import('./access')>()), reportPausedRefusal: () => void h.paused++ }));
@@ -16,7 +16,7 @@ vi.mock('./supabase', () => ({
     },
     from: (table: string) => {
       h.calls.push(['from', table]);
-      const q = { select: () => q, eq: () => q, maybeSingle: () => Promise.resolve({ data: null, error: h.error }) };
+      const q = { select: () => q, eq: () => q, maybeSingle: () => Promise.resolve({ data: h.error ? null : h.row, error: h.error }) };
       return q;
     },
   },
@@ -30,6 +30,7 @@ import {
   FoodNotesError,
   clearMyFoodNotes,
   fetchMyFoodNotes,
+  foodNotesSent,
   saveMyFoodNotes,
 } from './food-notes-api';
 
@@ -37,6 +38,28 @@ beforeEach(() => {
   h.calls = [];
   h.error = null;
   h.paused = 0;
+  h.row = null;
+});
+
+describe('foodNotesSent (the Food tab card shows until notes are sent)', () => {
+  it('false when none are sent, true once a row exists', async () => {
+    expect(await foodNotesSent('u1', 'w1')).toBe(false);
+    h.row = { diet: ['vegan'], diet_own: [], cannot_eat: [], cannot_eat_own: [], leave_out: [], leave_out_own: [], like_proteins: [], like_meals: [], weeknight_minutes: 30 };
+    expect(await foodNotesSent('u1', 'w1')).toBe(true);
+  });
+
+  it('null (no card) when the check fails, offline or not', async () => {
+    h.error = { message: 'TypeError: Network request failed' };
+    expect(await foodNotesSent('u1', 'w1')).toBeNull();
+    h.error = { code: '42501', message: 'denied' };
+    expect(await foodNotesSent('u1', 'w1')).toBeNull();
+  });
+
+  it('null with no signed-in client or workspace, and nothing is read', async () => {
+    expect(await foodNotesSent(null, 'w1')).toBeNull();
+    expect(await foodNotesSent('u1', null)).toBeNull();
+    expect(h.calls).toEqual([]);
+  });
 });
 
 describe('clearMyFoodNotes', () => {

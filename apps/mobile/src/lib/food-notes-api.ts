@@ -1,5 +1,7 @@
 // Food notes (nutrition screen 4): the caller's own row, saved only through save_my_food_notes. Allergy answers are
 // health information: nothing here logs or reports the notes themselves, only error codes.
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { CLIENT_PAUSED_MESSAGE, foodNotesFromRow, foodNotesRpcArgs, type Database, type FoodNotes } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { isNetworkFailure } from './network-failure';
@@ -36,6 +38,36 @@ export async function fetchMyFoodNotes(userId: string, workspaceId: string): Pro
   const { data, error } = await supabase.from('client_food_notes').select(COLUMNS).eq('workspace_id', workspaceId).eq('client_id', userId).maybeSingle();
   if (error) throw toError(error, FOOD_NOTES_LOAD_FAILED, FOOD_NOTES_LOAD_OFFLINE);
   return data ? foodNotesFromRow(data) : null;
+}
+
+/**
+ * Whether the caller has sent food notes in this workspace, for the Food tab card (shown until sent). null when it
+ * can't tell (signed out, offline, any refusal): the card stays hidden rather than nag on a failed check.
+ */
+export async function foodNotesSent(userId: string | null, workspaceId: string | null): Promise<boolean | null> {
+  if (!userId || !workspaceId) return null;
+  try {
+    return (await fetchMyFoodNotes(userId, workspaceId)) !== null;
+  } catch {
+    return null;
+  }
+}
+
+/** foodNotesSent, checked again each time the screen comes into focus (a send elsewhere hides the card on return). */
+export function useFoodNotesSent(userId: string | null, workspaceId: string | null): boolean | null {
+  const [sent, setSent] = useState<boolean | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void foodNotesSent(userId, workspaceId).then((s) => {
+        if (alive) setSent(s);
+      });
+      return () => {
+        alive = false;
+      };
+    }, [userId, workspaceId]),
+  );
+  return sent;
 }
 
 /** Sends the notes (everything empty deletes the row). Throws a FoodNotesError with the message to show. */
