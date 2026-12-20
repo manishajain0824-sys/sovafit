@@ -120,7 +120,8 @@ export default function FoodScreen() {
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
-        void food.loadDay(day).finally(() => setRefreshing(false));
+        // The meal plan reloads too, which also clears a stale plan error (PR 714 review).
+        void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));
       }}
     >
       <View style={[styles.titlePad, styles.titleRow]}>
