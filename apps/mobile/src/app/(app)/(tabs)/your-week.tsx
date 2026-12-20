@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -31,6 +31,7 @@ const num = (n: number) => n.toLocaleString('en-US');
  * bar and the top foods together. Read only; the plan and the maths come from the Food tab's own reads.
  */
 export default function YourWeekScreen() {
+  const router = useRouter();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -69,7 +70,8 @@ export default function YourWeekScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <BackButton testID="your-week-back" accessibilityLabel="Back" fallback="/food" />
+        {/* A tab screen: "back" would go to the first tab, so it goes to the Food tab it was opened from. */}
+        <BackButton testID="your-week-back" accessibilityLabel="Back" onPress={() => router.navigate('/food')} />
         <Text style={[foodText.title, styles.flex]} accessibilityRole="header" testID="your-week-title">
           Your week
         </Text>

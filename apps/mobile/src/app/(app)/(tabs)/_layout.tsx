@@ -89,6 +89,8 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => <TabIcon name="progress" focused={focused} color={iconColor(focused, color)} />,
         }}
       />
+      {/* Your week: opens from the Food Week view, keeps the tab bar (MJ 20 Dec); no tab of its own. */}
+      <Tabs.Screen name="your-week" options={{ href: null }} />
     </Tabs>
   );
 }

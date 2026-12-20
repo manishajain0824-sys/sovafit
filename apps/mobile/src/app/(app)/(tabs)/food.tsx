@@ -179,7 +179,7 @@ export default function FoodScreen() {
         <>
           {/* MJ 20 Dec: Your week opens from a row at the top of the Week view. */}
           <Pressable
-            onPress={() => router.push('/food/week')}
+            onPress={() => router.push('/your-week')}
             accessibilityRole="link"
             accessibilityLabel="Your week, how it went"
             testID="food-your-week"
