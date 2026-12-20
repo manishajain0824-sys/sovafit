@@ -128,8 +128,17 @@ describe('applyBillingIntent', () => {
     expect(applyBillingIntent(base, { kind: 'ignore' }, NOW)).toMatchObject({ ok: true, next: base });
   });
 
-  it.each(['pending', 'halted'] as const)('%s on a free workspace is refused', (kind) => {
-    expect(applyBillingIntent(snap({ status: 'free' }), { kind }, NOW)).toMatchObject({ ok: false, reason: 'invalid' });
+  it('pending on a free workspace is refused', () => {
+    expect(applyBillingIntent(snap({ status: 'free' }), { kind: 'pending' }, NOW)).toMatchObject({ ok: false, reason: 'invalid' });
+  });
+
+  it.each(['free', 'trialing'] as const)('halted on a %s workspace changes nothing (the dead subscription is released)', (status) => {
+    const s = snap({ status });
+    expect(applyBillingIntent(s, { kind: 'halted' }, NOW)).toMatchObject({ ok: true, next: s });
+  });
+
+  it.each(['lapsed', 'cancelled'] as const)('halted on a %s workspace is still refused', (status) => {
+    expect(applyBillingIntent(snap({ status }), { kind: 'halted' }, NOW)).toMatchObject({ ok: false, reason: 'invalid' });
   });
 
   it('does not change the input snapshot', () => {
