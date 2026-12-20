@@ -2,7 +2,7 @@
 // the Next up facts and the Today's plan list. Pure functions; the phone only draws them.
 
 import { diffDays, type IsoDate } from '../dates/dates';
-import { formatPlainDay, formatWeekRange } from '../dates/format';
+import { formatPlainDay, formatPlainLongWeekday, formatWeekRange } from '../dates/format';
 import type { StripDay } from './food';
 import { MEAL_PLAN_TEXT, type PlanSlotState } from './meal-plan';
 
@@ -54,10 +54,31 @@ export type PlanRowKind = 'as_planned' | 'other' | 'next' | 'swapped' | 'planned
  * Next up (the meal on the Next up card), Swapped (the client swapped it in), else Planned.
  */
 export function planRowStatus(s: { state: PlanSlotState; open: boolean; swapped: boolean; isNext: boolean }): { kind: PlanRowKind; label: string } {
-  if (!s.open && s.state === 'as_planned') return { kind: 'as_planned', label: MEAL_PLAN_TEXT.asPlanned };
-  if (!s.open && s.state === 'swapped') return { kind: 'other', label: MEAL_PLAN_TEXT.swapped };
+  // A meal swapped within the plan and then logged still follows the plan (mockup v18 draws no other label).
+  if (!s.open && (s.state === 'as_planned' || s.state === 'swapped')) return { kind: 'as_planned', label: MEAL_PLAN_TEXT.asPlanned };
   if (!s.open && s.state === 'other') return { kind: 'other', label: MEAL_PLAN_TEXT.other };
   if (s.isNext) return { kind: 'next', label: 'Next up' };
   if (s.swapped) return { kind: 'swapped', label: 'Swapped' };
   return { kind: 'planned', label: MEAL_PLAN_TEXT.planned };
+}
+
+/** The Next up card's main button: "Log this", or "Log on Wednesday" (disabled) on a day that has not come. */
+export function heroLogLabel(day: IsoDate, today: IsoDate): string {
+  return day > today ? `Log on ${formatPlainLongWeekday(day)}` : MEAL_PLAN_TEXT.logThis;
+}
+
+/**
+ * The heading of a meal with several items (mockup v18 s1-state2/3): alternatives read "Choose one" with no total; the
+ * items of one meal read "2 items" with the total ("615 kcal" in bold, "43 g protein" only when every item has protein).
+ */
+export function slotGroupHead(items: readonly { kcal: number; protein: number | null; altGroup: number | null }[]): {
+  choice: boolean;
+  note: string;
+  total: { kcal: string; rest: string | null } | null;
+} {
+  if (items.length > 1 && items.every((i) => i.altGroup !== null)) return { choice: true, note: 'Choose one', total: null };
+  const kcal = items.reduce((n, i) => n + i.kcal, 0);
+  const known = items.every((i) => i.protein !== null);
+  const protein = items.reduce((n, i) => n + (i.protein ?? 0), 0);
+  return { choice: false, note: `${items.length} items`, total: { kcal: `${group(kcal)} kcal`, rest: known ? `${Math.round(protein)} g protein` : null } };
 }

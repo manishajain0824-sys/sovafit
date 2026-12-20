@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayStrip } from '../../src/food/food';
-import { dayInitial, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, stripTitle, weeksBackOf } from '../../src/food/food-tab';
+import { dayInitial, heroLogLabel, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from '../../src/food/food-tab';
 
 // Food tab screen 1 (nutrition mockup v17, compact): the week strip, the kcal card, Next up and the Today's plan list.
 
@@ -81,12 +81,37 @@ describe('planRowStatus', () => {
   it('marks a logged meal as planned or something else', () => {
     expect(planRowStatus({ ...base, state: 'as_planned', open: false })).toEqual({ kind: 'as_planned', label: 'As planned' });
     expect(planRowStatus({ ...base, state: 'other', open: false })).toEqual({ kind: 'other', label: 'Something else' });
-    expect(planRowStatus({ ...base, state: 'swapped', open: false })).toEqual({ kind: 'other', label: 'Swapped within plan' });
+    // A meal swapped within the plan and logged still follows the plan (mockup v18 draws no other label).
+    expect(planRowStatus({ ...base, state: 'swapped', open: false })).toEqual({ kind: 'as_planned', label: 'As planned' });
   });
   it('marks the next meal, a swapped meal, then a planned one', () => {
     expect(planRowStatus({ ...base, isNext: true })).toEqual({ kind: 'next', label: 'Next up' });
     expect(planRowStatus({ ...base, swapped: true })).toEqual({ kind: 'swapped', label: 'Swapped' });
     expect(planRowStatus({ ...base, swapped: true, isNext: true })).toEqual({ kind: 'next', label: 'Next up' });
     expect(planRowStatus(base)).toEqual({ kind: 'planned', label: 'Planned' });
+  });
+});
+
+describe('heroLogLabel', () => {
+  it('says Log this today and on a past day', () => {
+    expect(heroLogLabel('2026-12-22', '2026-12-22')).toBe('Log this');
+    expect(heroLogLabel('2026-12-21', '2026-12-22')).toBe('Log this');
+  });
+  it('names the day on a day that has not come', () => {
+    expect(heroLogLabel('2026-12-23', '2026-12-22')).toBe('Log on Wednesday');
+  });
+});
+
+describe('slotGroupHead', () => {
+  const a = { kcal: 520, protein: 42, altGroup: null };
+  const b = { kcal: 95, protein: 1, altGroup: null };
+  it('reads a choice as "Choose one" with no total', () => {
+    expect(slotGroupHead([{ ...a, altGroup: 1 }, { ...b, altGroup: 1 }])).toEqual({ choice: true, note: 'Choose one', total: null });
+  });
+  it('counts the items of a meal and totals them', () => {
+    expect(slotGroupHead([a, b])).toEqual({ choice: false, note: '2 items', total: { kcal: '615 kcal', rest: '43 g protein' } });
+  });
+  it('totals kcal alone when protein is unknown', () => {
+    expect(slotGroupHead([a, { ...b, protein: null }, { kcal: 1200, protein: null, altGroup: null }])).toEqual({ choice: false, note: '3 items', total: { kcal: '1,815 kcal', rest: null } });
   });
 });
