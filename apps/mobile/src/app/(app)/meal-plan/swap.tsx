@@ -4,10 +4,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
-import { SwapIcon } from '@/components/food/plan-parts';
-import { Button, ErrorText, Screen } from '@/components/ui';
+import { CheckIcon, SwapIcon } from '@/components/food/plan-parts';
+import { Button, Divider, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { itemLine, recipeMediaOf, swapOptions, type SwapOption } from '@/lib/meal-plan-logic';
+import { recipeMediaOf, swapOptions, type MobilePlanItem, type SwapOption } from '@/lib/meal-plan-logic';
+import { coachFirst } from '@/lib/tasks-logic';
+import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -16,6 +18,30 @@ import { useTheme } from '@/theme/use-theme';
 function dayPossessive(day: string, today: string): string {
   if (day === today) return 'today’s';
   return `${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}’s`;
+}
+
+/** The grey difference pill ("About the same kcal", "+80 kcal"). */
+function ComparePill({ text, testID }: { text: string; testID?: string }) {
+  return (
+    <View style={styles.pill} testID={testID}>
+      <Text style={font(700, 12)}>{text}</Text>
+    </View>
+  );
+}
+
+/** "✓ Picked": on the picture's top-left corner of a card, or on the right of a list row. */
+function PickedChip({ inline = false }: { inline?: boolean }) {
+  return (
+    <View style={[styles.picked, inline ? styles.pickedInline : styles.pickedCorner]} testID="swap-picked">
+      <CheckIcon size={13} />
+      <Text style={[font(800, 12), { color: palette.successText }]}>Picked</Text>
+    </View>
+  );
+}
+
+/** "610 kcal · 44 g protein" for the planned meal. */
+function plannedLine(i: MobilePlanItem): string {
+  return `${Math.round(i.kcal)} kcal · ${Math.round(i.protein)} g protein`;
 }
 
 /**
@@ -34,6 +60,8 @@ export default function SwapFromPlanScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const oneColumn = useOneColumn();
   const media = plan.data?.media;
+  const plannedFirst = options?.planned[0];
+  const plannedPhoto = plannedFirst ? recipeMediaOf(media, plannedFirst).photoUrl : null;
 
   async function confirm() {
     if (!slot || !picked) return;
@@ -54,14 +82,12 @@ export default function SwapFromPlanScreen() {
         style={({ pressed }) => [styles.option, oneColumn ? styles.full : styles.half, on && styles.optionOn, plan.busy !== null && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}
       >
         <PlanPhoto url={photo} testID={`swap-photo-${o.id}`} />
-        <Text style={font(800, 15)}>{o.name}</Text>
-        <Text style={[font(500, 13), foodText.muted]}>{o.meta}</Text>
-        {o.compare ? (
-          <Text style={[font(700, 13), foodText.muted]} testID={`swap-compare-${o.id}`}>
-            {o.compare}
-          </Text>
-        ) : null}
-        {on ? <Text style={font(800, 13)}>Picked</Text> : null}
+        {on ? <PickedChip /> : null}
+        <View style={styles.optionText}>
+          <Text style={font(800, 15)}>{o.name}</Text>
+          <Text style={[font(500, 13), foodText.muted]}>{o.meta}</Text>
+          {o.compare ? <ComparePill text={o.compare} testID={`swap-compare-${o.id}`} /> : null}
+        </View>
       </Pressable>
     );
   };
@@ -70,22 +96,57 @@ export default function SwapFromPlanScreen() {
       {list.map(card)}
     </View>
   );
-  const coach = 'Your coach';
+  // Other slots' meals: one list card, a row each (picture tile, LABEL, name, kcal · protein, the difference on the right).
+  const rows = (list: SwapOption[]) => (
+    <View style={[styles.listCard, lift()]} accessibilityRole="radiogroup">
+      {list.map((o, n) => {
+        const on = picked === o.id;
+        const photo = recipeMediaOf(media, o).photoUrl;
+        return (
+          <View key={o.id}>
+            {n > 0 ? <Divider edge="top" inset={68} thickness={StyleSheet.hairlineWidth} /> : null}
+            <Pressable
+              onPress={() => setPicked(o.id)}
+              disabled={plan.busy !== null}
+              accessibilityRole="radio"
+              accessibilityLabel={`${o.name}, ${o.slot}, ${o.meta}${o.compare ? `, ${o.compare}` : ''}`}
+              accessibilityState={{ selected: on, disabled: plan.busy !== null }}
+              testID={`swap-option-${o.id}`}
+              style={({ pressed }) => [styles.row, on && styles.rowOn, plan.busy !== null && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}
+            >
+              <View style={styles.tile}>{photo ? <PlanPhoto url={photo} height={44} width={44} testID={`swap-photo-${o.id}`} /> : null}</View>
+              <View style={styles.flex}>
+                <Text style={[font(800, 11), foodText.muted, styles.up]}>{o.slot}</Text>
+                <Text style={font(800, 15)}>{o.name}</Text>
+                <Text style={[font(500, 13), foodText.muted]}>{o.meta}</Text>
+              </View>
+              {on ? <PickedChip inline /> : o.compare ? <ComparePill text={o.compare} testID={`swap-compare-${o.id}`} /> : null}
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+  const coach = coachFirst(useCoachProfile()?.name);
+  const coachLabel = coach ? `Coach ${coach}` : 'Your coach';
 
   return (
     <Screen
       inSheet
       header={
-        <View style={styles.header}>
-          <CloseButton testID="swap-back" onPress={() => router.back()} />
-          <View style={styles.flex}>
-            <View style={styles.titleRow}>
-              <SwapIcon size={22} />
-              <Text style={[foodText.title, styles.flex]} accessibilityRole="header" testID="swap-title">
-                {slot ? `Swap ${dayPossessive(day, plan.today)} ${slot.toLowerCase()}` : 'Swap a meal'}
-              </Text>
+        <View>
+          <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
+          <View style={styles.header}>
+            <View style={styles.flex}>
+              <View style={styles.titleRow}>
+                <SwapIcon size={22} />
+                <Text style={[foodText.title, styles.titleText]} accessibilityRole="header" testID="swap-title">
+                  {slot ? `Swap ${dayPossessive(day, plan.today)} ${slot.toLowerCase()}` : 'Swap a meal'}
+                </Text>
+              </View>
+              <Text style={[font(500, 14), foodText.muted]}>Pick another meal from your plan.</Text>
             </View>
-            <Text style={[font(500, 14), foodText.muted]}>Pick another meal from your plan</Text>
+            <CloseButton testID="swap-back" onPress={() => router.back()} />
           </View>
         </View>
       }
@@ -93,9 +154,9 @@ export default function SwapFromPlanScreen() {
         options && slot && (options.sameSlot.length > 0 || options.other.length > 0) ? (
           <View style={styles.footer}>
             {/* Nothing picked: the same primary button at 50% (UI rules 4.2); focusable, reports disabled, a tap does nothing but say why. */}
-            <Button title="Swap meal" onPress={() => void confirm()} ariaDisabled={!picked} ariaHint="Pick a meal first" busy={plan.busy !== null} testID="swap-confirm" />
+            <Button title="Swap meal" icon={<SwapIcon size={18} />} iconFirst onPress={() => void confirm()} ariaDisabled={!picked} ariaHint="Pick a meal first" busy={plan.busy !== null} testID="swap-confirm" />
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
-              {picked ? `${coach} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
+              {picked ? `${coachLabel} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
           </View>
         ) : undefined
@@ -104,27 +165,27 @@ export default function SwapFromPlanScreen() {
       {options && slot ? (
         <>
           <View style={[styles.planned, lift()]}>
-            <Text style={[font(800, 12), foodText.muted, styles.up]}>Planned now</Text>
-            {options.planned.map((i) => (
-              <View key={i.id}>
-                <Text style={font(800, 15)}>{i.kind === 'pick' ? 'Pick from your recipe book' : i.name}</Text>
-                <Text style={[font(500, 13), foodText.muted]}>{itemLine(i)}</Text>
-              </View>
-            ))}
-          </View>
-          {options.sameSlot.length > 0 ? (
-            <View style={styles.section} testID="swap-same-slot">
-              <Text style={[font(800, 12), foodText.muted, styles.up]}>Other {slot.toLowerCase()}s in your plan</Text>
-              {grid(options.sameSlot)}
+            <View style={styles.tile}>{plannedPhoto ? <PlanPhoto url={plannedPhoto} height={48} width={48} testID="swap-planned-photo" /> : null}</View>
+            <View style={styles.flex}>
+              <Text style={[font(800, 12), foodText.muted, styles.up]}>Planned</Text>
+              {options.planned.map((i) => (
+                <View key={i.id}>
+                  <Text style={font(800, 15)}>{i.kind === 'pick' ? 'Pick from your recipe book' : i.name}</Text>
+                  <Text style={[font(500, 13), foodText.muted]}>{plannedLine(i)}</Text>
+                </View>
+              ))}
             </View>
-          ) : null}
+          </View>
+          <View style={styles.section} testID="swap-same-slot">
+            <Text style={font(800, 17)} accessibilityRole="header">Other {slot.toLowerCase()}s in your plan</Text>
+            {options.sameSlot.length > 0 ? grid(options.sameSlot) : <Text style={[font(500, 14), foodText.muted]}>No other {slot.toLowerCase()}s in this plan.</Text>}
+          </View>
           {options.other.length > 0 ? (
             <View style={styles.section} testID="swap-other">
-              <Text style={[font(800, 12), foodText.muted, styles.up]}>Other meals in your plan</Text>
-              {grid(options.other)}
+              <Text style={font(800, 17)} accessibilityRole="header">Other meals in your plan</Text>
+              {rows(options.other)}
             </View>
           ) : null}
-          {options.sameSlot.length === 0 && options.other.length === 0 ? <Text style={[font(500, 14), foodText.muted]}>There is no other meal in your plan to swap for.</Text> : null}
         </>
       ) : (
         <Text style={[font(500, 15), foodText.muted]} testID="swap-empty">
@@ -137,17 +198,28 @@ export default function SwapFromPlanScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line, marginBottom: 12 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   flex: { flex: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  planned: { gap: 6, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
-  section: { gap: 8 },
+  titleText: { flex: 1, fontSize: 26, lineHeight: 30 },
+  planned: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.card, backgroundColor: palette.card },
+  tile: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: palette.line },
+  section: { gap: 10 },
   up: { textTransform: 'uppercase', letterSpacing: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  option: { gap: 4, padding: 10, borderRadius: radius.card, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, minHeight: 56 },
+  option: { overflow: 'hidden', borderRadius: radius.card, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: palette.card },
+  optionText: { gap: 3, padding: 10 },
   optionOn: { borderColor: palette.primary },
   half: { width: '48%', flexGrow: 1 },
   full: { width: '100%' },
+  pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: palette.surface, marginTop: 2 },
+  picked: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: palette.successBg },
+  pickedCorner: { position: 'absolute', top: 8, left: 8 },
+  pickedInline: { alignSelf: 'center' },
+  listCard: { borderRadius: radius.card, backgroundColor: palette.card, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  rowOn: { backgroundColor: palette.selected },
   footer: { gap: 6 },
   center: { textAlign: 'center' },
 });
