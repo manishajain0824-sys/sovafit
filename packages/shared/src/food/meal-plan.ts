@@ -371,3 +371,17 @@ export function planWeekDates(date: IsoDate): IsoDate[] {
   const m = startOfWeek(date);
   return [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(m, n));
 }
+
+/**
+ * How a swap option compares with the planned meal, in plain neutral words: within 10% = "About the same", else the
+ * rounded difference ("+60 kcal", "-130 kcal"). Calories only, no colour, no warning. Null when there is nothing to
+ * compare with (planned 0).
+ */
+export function swapCompareChip(plannedKcal: number, optionKcal: number): string | null {
+  if (!(plannedKcal > 0)) return null;
+  const diff = optionKcal - plannedKcal;
+  if (Math.abs(diff) <= plannedKcal * FIT_TOLERANCE) return 'About the same kcal';
+  const rounded = Math.round(Math.abs(diff) / 10) * 10;
+  if (rounded === 0) return 'About the same kcal';
+  return `${diff > 0 ? '+' : '-'}${rounded} kcal`;
+}
