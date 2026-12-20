@@ -151,3 +151,15 @@ Deno.test('an earlier subscription is already paid at Razorpay (webhook not here
   assertEquals([res.status, (await res.json()).error], [409, 'subscription_pending']);
   assertEquals(t.created.length, 0);
 });
+
+Deno.test('an earlier subscription that was cancelled or expired does not block a new checkout', async () => {
+  for (const status of ['cancelled', 'expired', 'completed']) {
+    const t = setup({
+      prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, recent_subscription_ids: ['sub_old'] } },
+      reuse: { id: 'sub_old', status, plan_id: 'plan_solo_m' },
+    });
+    const res = await t.call(good);
+    assertEquals([status, res.status], [status, 200]);
+    assertEquals(t.created.length, 1);
+  }
+});

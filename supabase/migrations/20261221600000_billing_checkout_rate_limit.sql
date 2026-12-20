@@ -23,7 +23,7 @@ begin
       order by a.created_at desc limit 1);
   v_recent := coalesce((select jsonb_agg(r.razorpay_subscription_id) from (
       select a.razorpay_subscription_id from public.billing_checkout_attempts a
-      where a.workspace_id = p_ws and a.status = 'created' and a.created_at > now() - interval '1 day'
+      where a.workspace_id = p_ws and a.status in ('created', 'superseded') and a.created_at > now() - interval '1 day'
       order by a.created_at desc limit 5) r), '[]'::jsonb);
   if v_reuse is null and (select count(*) from public.billing_checkout_attempts a
       where a.workspace_id = p_ws and a.created_at > now() - interval '1 hour') >= 5 then

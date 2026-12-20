@@ -105,7 +105,8 @@ export function createHandler(deps: HandlerDeps) {
       // then nothing new is created (a second tap would be a second subscription, a second payment).
       for (const recent of plan.recent_subscription_ids ?? []) {
         const earlier = await deps.api.getSubscription(recent);
-        if (earlier.status !== 'created') return json({ error: 'subscription_pending' }, 409);
+        // Only a subscription that is (or may become) a paid one blocks; a cancelled, expired or completed one does not (an unknown status still blocks: the safe side).
+        if (!earlier.status || ['authenticated', 'active', 'pending', 'halted', 'paused'].includes(earlier.status)) return json({ error: 'subscription_pending' }, 409);
       }
       // An unpaid subscription of the same plan from the last day is reused, not duplicated.
       if (plan.reuse_subscription_id) {
