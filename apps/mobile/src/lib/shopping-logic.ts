@@ -10,10 +10,25 @@ export type ShoppingListRow = { id: string; kind: 'plan' | 'own'; name: string |
 /** A recipe-book entry: enough to find the version a pick points at. */
 export type BookRef = { recipeId: string; versionId: string; name: string };
 
+/** Grams from a weight serving ("g", "100 g") times its quantity; null for any other serving ("medium", "cup"). */
+function servingGrams(i: MobilePlanItem): number | null {
+  const m = /^(\d+(?:\.\d+)?)?\s*(g|ml)$/i.exec((i.servingLabel ?? '').trim());
+  if (!m || i.quantity == null || i.quantity <= 0) return null;
+  return i.quantity * (m[1] ? Number(m[1]) : 1);
+}
+
+/**
+ * A plan or swapped-in item as a shopping meal. Swapped-in meals keep no grams (n4: the client's choice stores the
+ * serving and quantity only), so then a recipe counts `quantity` servings and a food its grams when its serving is a weight.
+ */
 function itemMeal(i: MobilePlanItem): ShoppingMeal {
   const s = i.shop;
-  if (i.kind === 'food') return { kind: 'food', name: i.name, grams: s?.grams ?? null };
-  if (i.kind === 'recipe') return { kind: 'recipe', name: i.name, versionId: s?.recipeVersionId ?? i.recipeVersionId, grams: s?.grams ?? null };
+  const grams = s?.grams ?? null;
+  if (i.kind === 'food') return { kind: 'food', name: i.name, grams: grams ?? servingGrams(i) };
+  if (i.kind === 'recipe') {
+    const versionId = s?.recipeVersionId ?? i.recipeVersionId;
+    return grams != null ? { kind: 'recipe', name: i.name, versionId, grams } : { kind: 'recipe', name: i.name, versionId, grams: null, servings: i.quantity != null && i.quantity > 0 ? i.quantity : 1 };
+  }
   if (i.kind === 'coach_meal') return { kind: 'coach_meal', name: i.name, coachMealId: s?.coachMealId ?? null };
   return { kind: 'skip' };
 }
@@ -56,6 +71,11 @@ export function shoppingSources(days: readonly (readonly ShoppingMeal[])[]): { v
 
 /** One row on the screen. `itemId`: the saved row (own item, or a plan line's tick), null for a plan line never ticked. */
 export type ShoppingRow = { key: string; name: string; sub: string; amount: string; checked: boolean; own: boolean; itemId: string | null; planKey: string | null };
+
+/** Ticks wait for the save before: a second tap would update a placeholder row, and its undo could drop the saved tick. */
+export function canToggleRow(row: Pick<ShoppingRow, 'itemId'>, saving: boolean): boolean {
+  return !saving && !row.itemId?.startsWith('temp:');
+}
 export type ShoppingRows = { toBuy: ShoppingRow[]; have: ShoppingRow[]; total: number };
 
 /** Own items first (oldest first), then plan lines by name; ticked rows move to Already have. */

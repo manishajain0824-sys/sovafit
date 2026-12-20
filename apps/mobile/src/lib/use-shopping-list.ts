@@ -4,7 +4,7 @@ import { localToday, mergeShoppingLines, newOwnItems, planShoppingLines, shoppin
 import { FoodCallError } from './food-items-api';
 import { fetchRecipeBook } from './meal-plan-api';
 import * as api from './shopping-api';
-import { shoppingRows, shoppingSources, weekShoppingMeals, type ShoppingItemRow, type ShoppingListRow, type ShoppingRow, type ShoppingRows } from './shopping-logic';
+import { canToggleRow, shoppingRows, shoppingSources, weekShoppingMeals, type ShoppingItemRow, type ShoppingListRow, type ShoppingRow, type ShoppingRows } from './shopping-logic';
 import { useSession } from './session';
 
 /** 'plan' is the week's list from the meal plan; anything else is an own list's id. */
@@ -33,7 +33,8 @@ export type ShoppingListState = {
   lastError: () => string | null;
   reload: () => Promise<void>;
   toggle: (row: ShoppingRow) => Promise<void>;
-  addItems: (names: string[]) => Promise<boolean>;
+  /** How many new rows were saved (names already on the list are skipped), or false when the save failed. */
+  addItems: (names: string[]) => Promise<number | false>;
   setAmount: (itemId: string, amount: string) => Promise<boolean>;
   removeItem: (itemId: string) => Promise<boolean>;
   createList: (name: string) => Promise<boolean>;
@@ -66,6 +67,7 @@ export function useShoppingList(): ShoppingListState {
   const alive = useRef(true);
   const loaded = useRef(false);
   const lastError = useRef<string | null>(null);
+  const saving = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -123,6 +125,7 @@ export function useShoppingList(): ShoppingListState {
   /** Runs one change; on failure puts back what `undo` restores and shows the error. */
   const run = useCallback(async (call: () => Promise<void>, undo?: () => void, onPage = false): Promise<boolean> => {
     setBusy(true);
+    saving.current = true;
     setError(null);
     lastError.current = null;
     try {
@@ -134,6 +137,7 @@ export function useShoppingList(): ShoppingListState {
       if (alive.current && onPage) setError(lastError.current);
       return false;
     } finally {
+      saving.current = false;
       if (alive.current) setBusy(false);
     }
   }, []);
@@ -149,6 +153,7 @@ export function useShoppingList(): ShoppingListState {
 
   const toggle = useCallback(
     async (row: ShoppingRow) => {
+      if (!canToggleRow(row, saving.current)) return;
       const checked = !row.checked;
       const before = items;
       if (row.itemId) {
@@ -173,14 +178,18 @@ export function useShoppingList(): ShoppingListState {
   );
 
   const addItems = useCallback(
-    (names: string[]) =>
-      run(async () => {
+    async (names: string[]): Promise<number | false> => {
+      let count = 0;
+      const ok = await run(async () => {
         const id = await listForWrite();
         const rowsToAdd = newOwnItems(names, onList, id, items.filter((i) => i.list_id === id).length);
         if (rowsToAdd.length === 0) return;
         const saved = await api.addOwnItems(rowsToAdd);
+        count = saved.length;
         setItems((xs) => [...xs, ...saved]);
-      }),
+      });
+      return ok ? count : false;
+    },
     [run, listForWrite, onList, items],
   );
 

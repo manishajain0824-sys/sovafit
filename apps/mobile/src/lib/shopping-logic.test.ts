@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeShoppingLines, planShoppingLines, shoppingLineKey } from '@caltracker/shared';
 import type { MobilePlanItem, PlanData } from './meal-plan-logic';
-import { shoppingRows, shoppingSources, weekShoppingMeals, type ShoppingItemRow } from './shopping-logic';
+import { canToggleRow, shoppingRows, shoppingSources, weekShoppingMeals, type ShoppingItemRow } from './shopping-logic';
 
 const base = { week: 1, protein: 0, carbs: 0, fat: 0, kcal: 300, servingLabel: 'serving', quantity: 1, altGroup: null, position: 0 };
 const item = (o: Partial<MobilePlanItem> & Pick<MobilePlanItem, 'id' | 'day' | 'slot' | 'kind' | 'name'>): MobilePlanItem => ({
@@ -79,5 +79,29 @@ describe('shoppingRows', () => {
     const r = shoppingRows([], items.filter((i) => i.source === 'own'));
     expect(r.toBuy.map((x) => x.name)).toEqual(['Bananas', 'Milk']);
     expect(r.have).toEqual([]);
+  });
+});
+
+describe('swapped-in meals without grams', () => {
+  it('uses the quantity: servings of a recipe, or grams when the serving is a weight', () => {
+    const swapTo = (o: Partial<MobilePlanItem> & Pick<MobilePlanItem, 'kind' | 'name'>): PlanData => ({
+      ...data,
+      choices: [{ ...data.choices[1]!, item: item({ id: 's2', day: 5, slot: 'Lunch', ...o }) }],
+    });
+    const friday = (d: PlanData) => weekShoppingMeals(d, '2026-12-21', book)[4];
+    expect(friday(swapTo({ kind: 'recipe', name: 'Salmon tray bake', quantity: 2, shop: { grams: null, recipeVersionId: 'vBake', coachMealId: null } }))).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: null, servings: 2 }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: 'g', quantity: 150 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150 }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Rice', servingLabel: '100 g', quantity: 1.5 }))).toEqual([{ kind: 'food', name: 'Rice', grams: 150 }]);
+    expect(friday(swapTo({ kind: 'food', name: 'Apple', servingLabel: 'medium', quantity: 2 }))).toEqual([{ kind: 'food', name: 'Apple', grams: null }]);
+  });
+});
+
+describe('canToggleRow', () => {
+  const row = { key: 'k', name: 'Rice', sub: '', amount: '', checked: false, own: false, itemId: null, planKey: 'g:rice' };
+  it('ignores a tap while a change is saving or on a row not saved yet', () => {
+    expect(canToggleRow(row, false)).toBe(true);
+    expect(canToggleRow({ ...row, itemId: 'abc' }, false)).toBe(true);
+    expect(canToggleRow(row, true)).toBe(false);
+    expect(canToggleRow({ ...row, itemId: 'temp:g:rice' }, false)).toBe(false);
   });
 });
