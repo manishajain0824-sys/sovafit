@@ -968,6 +968,7 @@ export {
   group as groupNumber,
   formatMealTime,
   hasAnyMacro,
+  isEmptyMeal,
   hasAnyTarget,
   kcalCard,
   kcalFromMacros,

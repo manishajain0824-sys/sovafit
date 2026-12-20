@@ -1,13 +1,13 @@
 // Rows from the server as the phone keeps them: the coach's shared meals and the client's meal history. Pure, so the
 // mapping is unit tested without a Supabase client.
-import type { CoachMeal, Database, HistoryMeal } from '@caltracker/shared';
+import { isEmptyMeal, type CoachMeal, type Database, type HistoryMeal } from '@caltracker/shared';
 
 type CoachMealRow = Database['public']['Tables']['coach_meals']['Row'];
 type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const COACH_MEAL_COLUMNS =
   'id, name, calories, protein_g, carbs_g, fat_g, ingredients, how_to, photo_path, photo_thumb_path, photo_width, photo_height, updated_at';
-export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, name, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, coach_meal_id';
+export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, coach_meal_id, meal_items(position)';
 
 // numeric columns can arrive as strings
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
@@ -30,16 +30,26 @@ export function toCoachMeal(
 }
 
 export function toHistoryMeal(
-  r: Pick<MealRow, 'id' | 'eaten_on' | 'eaten_at' | 'name' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'coach_meal_id'>,
+  r: Pick<MealRow, 'id' | 'eaten_on' | 'eaten_at' | 'name' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'coach_meal_id'> & {
+    note?: string;
+    meal_items?: readonly unknown[];
+  },
 ): HistoryMeal {
+  const macros = { calories: num(r.calories), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) };
+  // Known empty only when read with its note and foods (the strip leaves out an emptied meal on days not loaded).
+  const empty =
+    r.meal_items !== undefined && r.note !== undefined
+      ? isEmptyMeal({ macros, foodCount: r.meal_items.length, hasPhoto: r.photo_path !== null, name: r.name, note: r.note })
+      : undefined;
   return {
     id: r.id,
     eatenOn: r.eaten_on,
     eatenAt: r.eaten_at,
     name: r.name,
-    macros: { calories: num(r.calories), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) },
+    macros,
     hasPhoto: r.photo_path !== null,
     coachMealId: r.coach_meal_id,
     thumbPath: r.photo_thumb_path,
+    ...(empty === undefined ? {} : { empty }),
   };
 }
