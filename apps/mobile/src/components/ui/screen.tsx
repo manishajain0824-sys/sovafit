@@ -59,6 +59,7 @@ export function Screen({
   onRefresh,
   onScrollBegin,
   footer,
+  footerLine = true,
   header,
   inSheet = false,
   backdrop,
@@ -81,6 +82,8 @@ export function Screen({
    * keyboard is up, since the keyboard covers it).
    */
   footer?: ReactNode;
+  /** The hairline above the footer; off where the mockup draws the footer straight on the page (Shopping list). */
+  footerLine?: boolean;
   /**
    * Pinned above the scrolling content: a sheet's title and close button, so they stay in view while the keyboard
    * is up and the body scrolls (build 13 review, New meal). Same centred column as the content.
@@ -228,7 +231,7 @@ export function Screen({
           </View>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
-              <Divider edge="top" />
+              {footerLine ? <Divider edge="top" /> : null}
               <View style={column}>{footer}</View>
             </View>
           ) : null}

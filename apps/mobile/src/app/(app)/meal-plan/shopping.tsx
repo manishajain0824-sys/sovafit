@@ -52,6 +52,7 @@ export default function ShoppingListScreen() {
   return (
     <Screen
       toast={<Toast message={toast} onHide={() => setToast(null)} testID="shopping-toast" />}
+      footerLine={false}
       footer={
         ready ? (
           <Button

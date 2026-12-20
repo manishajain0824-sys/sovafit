@@ -5,12 +5,12 @@ import { tapTarget } from '@caltracker/design-tokens';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button, ErrorText, TextField } from '@/components/ui';
 import type { ShoppingRow } from '@/lib/shopping-logic';
-import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { AddMark, CloseIcon, SearchIcon, TickMark } from './icons';
 
-// Shopping list (screen 6, mockup v17): the list chips, the ticked rows and the sheets (Add items, list name, item amount).
+// Shopping list (screen 6, mockup v18): the list chips, the ticked rows and the sheets (Add items, list name, item amount).
 
 const HIT = { top: 4, bottom: 4, left: 2, right: 2 };
 
@@ -149,14 +149,6 @@ function SheetFrame({ visible, onClose, title, sub, testID, children }: { visibl
 
 function PickChip({ chip, on, onPress }: { chip: AddItemChip; on: boolean; onPress: () => void }) {
   const { lift } = useTheme();
-  if (chip.added) {
-    return (
-      <View style={[styles.chip, styles.chipOff, styles.half]} accessible accessibilityLabel={`${chip.name}, already on your list`} testID={`add-items-chip-${chip.key}`}>
-        <TickMark size={14} color={palette.text} />
-        <Text style={font(700, 14)}>{chip.name}</Text>
-      </View>
-    );
-  }
   return (
     <Pressable
       onPress={onPress}
@@ -375,11 +367,11 @@ const styles = StyleSheet.create({
   box: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: palette.success, borderColor: palette.success },
   got: { color: palette.text2, textDecorationLine: 'line-through' },
-  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 8, paddingHorizontal: 16 },
+  sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 8, paddingHorizontal: 16 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 12 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line, marginTop: 2, marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 999, backgroundColor: inputFill, borderWidth: 1.5, borderColor: palette.line },
   /** 44 pt tap target; the negative margin keeps the icon where the 14 px icon sat. */
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -12 },
