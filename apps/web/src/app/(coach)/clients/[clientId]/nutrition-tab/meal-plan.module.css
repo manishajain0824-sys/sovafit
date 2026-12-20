@@ -12,7 +12,7 @@
 .legend li { display: inline-flex; align-items: center; gap: var(--ct-space-1); }
 .totalsRow { font-size: 12px; color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; text-align: center; }
 .plannedBand { background: var(--ct-bg); } /* neutral band behind Planned */
-.eatenNum { color: var(--ct-accent, var(--ct-ink)); font-weight: 800; }
+.eatenNum { color: var(--ct-accent-text); font-weight: 800; }
 .swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .swap { display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-bg); font-size: var(--ct-size-body); }
 .field { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
