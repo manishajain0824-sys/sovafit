@@ -5,16 +5,18 @@ import { tapTarget } from '@caltracker/design-tokens';
 import {
   clientMetricItems,
   clientPrefsOf,
+  customMetricGroups,
   metricUnit,
   moveClientMetric,
   moveClientMetricTo,
   setClientMetricShown,
   type ClientMetricItem,
   type MetricEntry,
+  type MetricGroupId,
   type MetricTileKey,
 } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
-import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
+import { AddMetricSheet, ChangeMetricGroupSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { SwitchTrack } from '@/components/metrics/parts';
 import { LoadState } from '@/components/progress/parts';
@@ -64,7 +66,7 @@ function LockIcon({ size = 16 }: { size?: number }) {
  * metric chips. A metric the coach requires shows a lock and "Required by <coach>": always shown, never deleted, but it
  * moves. Others: a switch shows or hides it (its entries stay), ↑ / ↓ move it, and so does a long press on the ≡ handle
  * then a drag (coach, 8 Dec; React Native's own PanResponder, lib/drag-reorder.ts; the arrows stay for VoiceOver). The client's
- * own metrics also have ⋯ (Rename…, Delete…: deleting removes its entries too, after a confirm, with Undo), and
+ * own metrics also have ⋯ (Rename…, Change group…, Delete…: deleting removes its entries too, after a confirm, with Undo), and
  * "+ Add your own metric" adds one. Every change saves at once, in order (save_my_metric_prefs).
  */
 export function MetricsCustomizeScreen() {
@@ -83,6 +85,7 @@ export function MetricsCustomizeScreen() {
   const [error, setError] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [regrouping, setRegrouping] = useState<{ id: string; name: string; group: MetricGroupId } | null>(null);
   const [menu, setMenu] = useState<{ item: ClientMetricItem; anchor: MenuAnchor | null } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const deleting = useDeleteOwnMetric(reload);
@@ -231,6 +234,7 @@ export function MetricsCustomizeScreen() {
       ) : null}
 
       <RenameMetricSheet metric={renaming} customs={metrics.data?.customs ?? []} onClose={() => setRenaming(null)} onRenamed={reload} />
+      <ChangeMetricGroupSheet metric={regrouping} onClose={() => setRegrouping(null)} onChanged={reload} />
 
       <MenuSheet
         title={menu ? menu.item.def.label : null}
@@ -245,6 +249,17 @@ export function MetricsCustomizeScreen() {
                   icon: 'pencil',
                   testID: 'metrics-customize-rename',
                   onPress: () => setRenaming({ id: menu.item.def.key.slice('custom:'.length), name: menu.item.def.label }),
+                },
+                {
+                  label: 'Change group…',
+                  icon: 'swap',
+                  testID: 'metrics-customize-group',
+                  onPress: () =>
+                    setRegrouping({
+                      id: menu.item.def.key.slice('custom:'.length),
+                      name: menu.item.def.label,
+                      group: customMetricGroups(metrics.data?.customs ?? [])[menu.item.def.key] ?? 'other',
+                    }),
                 },
                 {
                   label: 'Delete…',

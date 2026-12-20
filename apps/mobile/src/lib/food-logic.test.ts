@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayStrip } from '@caltracker/shared';
-import { MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { addDays, dayStrip } from '@caltracker/shared';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 
 const none = { calories: null, protein: null, carbs: null, fat: null };
@@ -230,5 +230,32 @@ describe('strip paging and history window', () => {
     const today = '2026-11-09';
     const oldest = dayStrip(today, new Set(), MAX_WEEKS_BACK)[0]?.day ?? today;
     expect(oldest >= historySince(today)).toBe(true);
+  });
+});
+
+describe('Food day pills', () => {
+  const today = '2026-12-19';
+  it('shows four days ending on the selected one', () => {
+    const pills = pillDays('2026-12-17', today, new Set(['2026-12-15']));
+    expect(pills.map((p) => p.day)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17']);
+    expect(pills).toHaveLength(PILL_COUNT);
+    expect(pills[1]?.hasMeals).toBe(true);
+    expect(pills.some((p) => p.isToday)).toBe(false);
+  });
+  it('marks today and never shows a later day', () => {
+    expect(pillDays(today, today, new Set()).at(-1)?.isToday).toBe(true);
+    expect(pillDays('2027-01-05', today, new Set()).at(-1)?.day).toBe(today);
+  });
+  it('never shows a pill older than the oldest day', () => {
+    const first = pillDays(oldestDay(today), today, new Set());
+    expect(first[0]?.day).toBe(oldestDay(today));
+    expect(first.at(-1)?.day).toBe(addDays(oldestDay(today), PILL_COUNT - 1));
+    expect(pillDays(addDays(oldestDay(today), 1), today, new Set())[0]?.day).toBe(oldestDay(today));
+  });
+  it('steps a day at a time, stopping at today and at the oldest day', () => {
+    expect(stepDay('2026-12-18', 1, today)).toBe(today);
+    expect(stepDay(today, 1, today)).toBe(today);
+    expect(stepDay(today, -1, today)).toBe('2026-12-18');
+    expect(stepDay(oldestDay(today), -1, today)).toBe(oldestDay(today));
   });
 });

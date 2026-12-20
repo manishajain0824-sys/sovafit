@@ -224,6 +224,7 @@ export const ERROR_CODES = {
   measure_invalid: 'The measure is not valid.',
   measure_archive_failed: "Couldn't archive that measure.",
   measure_rename_failed: "Couldn't rename the metric. Please try again.",
+  measure_regroup_failed: "Couldn't change the metric's group. Please try again.",
   targets_invalid: 'Check the highlighted targets.',
   targets_client_removed: "This client was removed, so their targets can't change.",
   targets_save_failed: "Couldn't save the targets. Please try again.",

@@ -1046,6 +1046,8 @@ export {
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
+export { MEAL_ITEMS_MAX, amountLabel, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
   COACH_MEAL_PHOTO_BUCKET,
@@ -1261,8 +1263,8 @@ export type {
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
-export { METRIC_GROUP_IDS, METRIC_GROUP_TITLES, groupMetrics, metricGroupOf } from './metrics/groups';
-export type { MetricGroup, MetricGroupId } from './metrics/groups';
+export { METRIC_GROUP_IDS, METRIC_GROUP_LABELS, METRIC_GROUP_TITLES, customMetricGroups, groupMetrics, isMetricGroupId, metricGroupOf, toMetricGroupId } from './metrics/groups';
+export type { ChosenMetricGroups, MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
@@ -1601,8 +1603,12 @@ export {
   amountText,
   calorieWarning,
   customFoodPayload,
+  defaultServing,
   emptyCustomFoodForm,
+  fromPer100,
   naturalSugar,
+  parsePerAmount,
+  perValueText,
   foodErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
@@ -1613,11 +1619,14 @@ export {
   parseSearchHits,
   pickTargetMeal,
   servingDisplay,
+  servingLabelFor,
   startingAmount,
   stepAmount,
+  toPer100,
+  toPer100Saved,
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
-export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,
