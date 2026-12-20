@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { FEELINGS, type Feeling } from '@caltracker/shared';
 import { Button, TextButton, TextField } from '@/components/ui';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
@@ -33,24 +34,21 @@ export function InfoSheet({
 }) {
   const { text, space, radius, scheme } = useTheme();
   return (
-    <Modal visible={title !== null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
-        <View testID={testID} style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
-          <SheetHeader title={title ?? ''} closeTestID={`${testID}-ok`} onClose={onClose} />
-          {subtitle ? (
-            <Text testID={`${testID}-subtitle`} style={[text('sectionHeading'), styles.soft]}>
-              {subtitle}
-            </Text>
-          ) : null}
-          {lines.map((l, i) => (
-            <Text key={i} style={text('body')}>
-              {l}
-            </Text>
-          ))}
-        </View>
-      </SafeAreaView>
-    </Modal>
+    <BottomSheet visible={title !== null} onClose={onClose} sheetStyle={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+      <View testID={testID} style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
+        <SheetHeader title={title ?? ''} closeTestID={`${testID}-ok`} onClose={onClose} />
+        {subtitle ? (
+          <Text testID={`${testID}-subtitle`} style={[text('sectionHeading'), styles.soft]}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {lines.map((l, i) => (
+          <Text key={i} style={text('body')}>
+            {l}
+          </Text>
+        ))}
+      </View>
+    </BottomSheet>
   );
 }
 
@@ -92,44 +90,41 @@ export function SubstituteSheet({
 }) {
   const { text, space, radius, scheme } = useTheme();
   return (
-    <Modal visible={context !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
-        <View testID="substitute-sheet" accessibilityViewIsModal style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
-          <View style={[styles.headRow, { gap: space[2] }]}>
-            <Text style={[text('caption'), styles.flex]}>{context ?? ''}</Text>
-            <CloseButton testID="substitute-cancel" onPress={onClose} />
-          </View>
-          <Text style={text('screenTitle')} accessibilityRole="header">
-            Which one are you doing?
-          </Text>
-          <Text style={text('body')}>Your coach added a substitute for when the machine is taken.</Text>
-          {cards.map((c, i) => (
-            <Pressable
-              key={c.substituteId ?? 'planned'}
-              testID={c.substituteId === null ? 'sub-option-planned' : `sub-option-${i}`}
-              onPress={() => (c.chosen ? onClose() : onChoose(c.substituteId))}
-              accessibilityRole="button"
-              accessibilityState={{ selected: c.chosen }}
-              accessibilityLabel={`${c.kind}: ${c.name}, ${c.summary}${c.chosen ? '. Doing this one' : ''}`}
-              style={({ pressed }) => [
-                styles.card,
-                sheetOptionStyle(c.chosen, scheme, true).box,
-                { borderRadius: radius.card, padding: space[3], gap: space[1] / 2 },
-                pressed && { opacity: pressedOpacity },
-              ]}
-            >
-              <Text style={[text('caption'), styles.ink]}>{c.chosen ? `${c.kind} · doing this one` : c.kind}</Text>
-              <Text style={[text('sectionHeading'), styles.ink]}>{`${c.name}${c.chosen ? '' : '  ›'}`}</Text>
-              <Text style={[text('caption'), styles.ink]}>{c.summary}</Text>
-              {c.note ? <Text style={[text('caption'), styles.ink]}>{`Coach: ${c.note}`}</Text> : null}
-            </Pressable>
-          ))}
-          <Text style={text('caption')}>Your coach will see which one you did.</Text>
-          {onRemove ? <RemoveExerciseButton onPress={onRemove} note={note} /> : null}
+    <BottomSheet visible={context !== null} onClose={onClose} sheetStyle={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+      <View testID="substitute-sheet" style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
+        <View style={[styles.headRow, { gap: space[2] }]}>
+          <Text style={[text('caption'), styles.flex]}>{context ?? ''}</Text>
+          <CloseButton testID="substitute-cancel" onPress={onClose} />
         </View>
-      </SafeAreaView>
-    </Modal>
+        <Text style={text('screenTitle')} accessibilityRole="header">
+          Which one are you doing?
+        </Text>
+        <Text style={text('body')}>Your coach added a substitute for when the machine is taken.</Text>
+        {cards.map((c, i) => (
+          <Pressable
+            key={c.substituteId ?? 'planned'}
+            testID={c.substituteId === null ? 'sub-option-planned' : `sub-option-${i}`}
+            onPress={() => (c.chosen ? onClose() : onChoose(c.substituteId))}
+            accessibilityRole="button"
+            accessibilityState={{ selected: c.chosen }}
+            accessibilityLabel={`${c.kind}: ${c.name}, ${c.summary}${c.chosen ? '. Doing this one' : ''}`}
+            style={({ pressed }) => [
+              styles.card,
+              sheetOptionStyle(c.chosen, scheme, true).box,
+              { borderRadius: radius.card, padding: space[3], gap: space[1] / 2 },
+              pressed && { opacity: pressedOpacity },
+            ]}
+          >
+            <Text style={[text('caption'), styles.ink]}>{c.chosen ? `${c.kind} · doing this one` : c.kind}</Text>
+            <Text style={[text('sectionHeading'), styles.ink]}>{`${c.name}${c.chosen ? '' : '  ›'}`}</Text>
+            <Text style={[text('caption'), styles.ink]}>{c.summary}</Text>
+            {c.note ? <Text style={[text('caption'), styles.ink]}>{`Coach: ${c.note}`}</Text> : null}
+          </Pressable>
+        ))}
+        <Text style={text('caption')}>Your coach will see which one you did.</Text>
+        {onRemove ? <RemoveExerciseButton onPress={onRemove} note={note} /> : null}
+      </View>
+    </BottomSheet>
   );
 }
 
@@ -250,7 +245,6 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
-  backdrop: { flex: 1, backgroundColor: palette.text2 },
   sheet: { backgroundColor: sheetFill },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
   // Painter G1: nest options, the chosen feeling filled primary (sheetOptionStyle).
