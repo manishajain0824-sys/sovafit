@@ -3,10 +3,10 @@ import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX } from '@calt
 import { foodNotesButton, foodNotesCopy, ownItemProblem, startingFoodNotes } from './food-notes-screen';
 
 describe('foodNotesCopy', () => {
-  it("names the coach by first name (mockup v17 screen 4)", () => {
+  it("names the coach by first name (mockup v18 screen 4)", () => {
     const c = foodNotesCopy('Maya');
     // Never a gendered pronoun for the coach (deliberate deviation from mockup v17's "she").
-    expect(c.intro).toBe('Tell Coach Maya once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.intro).toBe('Tell Coach Maya once. Every plan Coach Maya builds for you starts from this. About 30 seconds.');
     expect(c.intro).not.toMatch(/\b(she|he|her|his)\b/i);
     expect(c.footnote).toBe('Only you and Coach Maya see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to Coach Maya');
@@ -24,7 +24,7 @@ describe('foodNotesCopy', () => {
 
   it('says "your coach" with no coach name', () => {
     const c = foodNotesCopy(null);
-    expect(c.intro).toBe('Tell your coach once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.intro).toBe('Tell your coach once. Every plan your coach builds for you starts from this. About 30 seconds.');
     expect(c.footnote).toBe('Only you and your coach see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to your coach');
   });

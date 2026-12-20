@@ -22,7 +22,7 @@ export function foodNotesCopy(coachName: string | null): FoodNotesCopy {
   const who = coachName ? `Coach ${coachName}` : 'your coach';
   const Who = coachName ? who : 'Your coach';
   return {
-    intro: `Tell ${who} once. Every plan they build for you starts from this. About 30 seconds.`,
+    intro: `Tell ${who} once. Every plan ${who} builds for you starts from this. About 30 seconds.`,
     clear: 'Clear my food notes',
     clearTitle: 'Clear your food notes?',
     clearBody: `${Who} will no longer see them. This can’t be undone.`,

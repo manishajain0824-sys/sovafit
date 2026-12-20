@@ -9,7 +9,6 @@ import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
-import { FoodNotesPrompt } from '@/components/food/food-note-parts';
 import { FreeDayActions, PlanDayCard, PlanHero, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
@@ -19,8 +18,6 @@ import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { dayCardLine, heroSlot, showDayCard } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
-import { useFoodNotesSent } from '@/lib/food-notes-api';
-import { useSession } from '@/lib/session';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -51,9 +48,6 @@ export default function FoodScreen() {
   // N4: the coach's meal plan for the selected day (null view: no plan covers it).
   const plan = useMealPlan(day);
   const planView = plan.view;
-  // Food notes (screen 4): a one-line prompt until the client has sent them.
-  const { session, workspace } = useSession();
-  const notesSent = useFoodNotesSent(session?.user.id ?? null, workspace?.workspaceId ?? null);
   const loadDay = food?.loadDay;
   // The coach's saved meals for Add a meal search: the saved list shows at once, a fresh one loads on each visit.
   const loadCoachMeals = food?.loadCoachMeals;
@@ -188,7 +182,6 @@ export default function FoodScreen() {
       )}
       {!showWeek ? <AddMealRow day={day} onGo={(r) => router.push(r)} /> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
-      {notesSent === false && !showWeek ? <FoodNotesPrompt coachName={food.coachName} onPress={() => router.push('/food/notes')} /> : null}
 
       {planView && showDayCard(showWeek, hero) ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
       {planView?.plan.free && !showWeek ? (
