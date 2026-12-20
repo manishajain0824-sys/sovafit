@@ -206,7 +206,9 @@ grant execute on function public.mark_food_notes_seen(uuid, uuid) to authenticat
 
 -- 5. Leaving -----------------------------------------------------------------------------------------------------------
 
--- A client leaving the workspace takes their notes with them. Account and workspace deletion remove rows by cascade.
+-- A client leaving the workspace takes their notes with them, and so does a membership that stops being that client's
+-- (role changed from client, e.g. to staff, or the row moved to another user / workspace): no hidden row is left behind.
+-- Account and workspace deletion remove rows by cascade.
 create function private.client_food_notes_member_left() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -218,3 +220,7 @@ revoke execute on function private.client_food_notes_member_left() from public, 
 
 create trigger workspace_members_food_notes_left after delete on public.workspace_members
   for each row when (old.role = 'client') execute function private.client_food_notes_member_left();
+create trigger workspace_members_food_notes_role_changed after update on public.workspace_members
+  for each row when (old.role = 'client'
+    and (new.role, new.workspace_id, new.user_id) is distinct from (old.role, old.workspace_id, old.user_id))
+  execute function private.client_food_notes_member_left();

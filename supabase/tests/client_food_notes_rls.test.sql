@@ -1,5 +1,5 @@
 begin;
-select plan(107);
+select plan(116);
 
 -- Food notes (plan: docs/superpowers/plans/2026-12-20-food-notes.md). The client writes only through
 -- save_my_food_notes / clear_my_food_notes, the coach only reads (and marks seen); nobody writes the table directly.
@@ -41,6 +41,7 @@ select tests.create_user('fn-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('fn-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('fn-a2@t.local', 'Client A2') as a2 \gset
 select tests.create_user('fn-b1@t.local', 'Client B1') as b1 \gset
+select tests.create_user('fn-c2@t.local', 'Client C2 (both workspaces)') as c2 \gset
 select tests.create_workspace('FN Workspace A', :'coach_a') as ws_a \gset
 select tests.create_workspace('FN Workspace B', :'coach_b') as ws_b \gset
 insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_a', :'a2c', 'staff');
@@ -263,6 +264,36 @@ select tests.add_client(:'ws_a', :'a1');
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.client_food_notes), 0, 're-added, A1 starts with no notes');
 
+-- Role change: a client made staff keeps no hidden notes row -------------------------------------------------------------
+select is(tests.fn_save(:'ws_a', '{halal}'), 'ok', 'A1 sends notes before the role change');
+reset role;
+update public.workspace_members set role = 'staff' where workspace_id = :'ws_a' and user_id = :'a1';
+select is((select count(*)::int from public.client_food_notes where client_id = :'a1'), 0,
+  'changing A1 from client to staff removes the row');
+update public.workspace_members set role = 'client' where workspace_id = :'ws_a' and user_id = :'a1';
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.client_food_notes), 0, 'made a client again, A1 starts with no notes');
+
+-- Two workspaces: a client belongs to one at a time (one_workspace_per_client); moving starts empty --------------------
+reset role;
+select tests.add_client(:'ws_a', :'c2');
+select tests.act_as(:'c2');
+select is(tests.fn_save(:'ws_a', '{vegan}', '{}', '{peanuts}'), 'ok', 'C2 sends notes to workspace A');
+reset role;
+select is(tests.fn_err(format($$select tests.add_client(%L, %L)$$, :'ws_b', :'c2')), '23505:',
+  'a client cannot also join workspace B (one workspace per client)');
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'c2';
+select tests.add_client(:'ws_b', :'c2');
+select tests.act_as(:'c2');
+select is((select count(*)::int from public.client_food_notes), 0, 'moved to workspace B, C2 starts with no notes (A''s row is gone)');
+select is(tests.fn_save(:'ws_b', '{halal}'), 'ok', 'C2 sends notes to workspace B');
+select tests.act_as(:'coach_b');
+select is((select string_agg(diet::text, ',') from public.client_food_notes where client_id = :'c2'), '{halal}',
+  'coach B reads only what C2 sent to workspace B');
+select tests.act_as(:'coach_a');
+select is((select count(*)::int from public.client_food_notes where client_id = :'c2'), 0, 'coach A reads nothing of C2 any more');
+select tests.act_as(:'a1');
+
 -- 12. Cascade -------------------------------------------------------------------------------------------------------------
 select is(tests.fn_save(:'ws_a', '{vegan}'), 'ok', 'A1 sends notes again');
 select tests.act_as(:'a2');
@@ -273,7 +304,7 @@ select is((select count(*)::int from public.client_food_notes where client_id = 
 select is((select count(*)::int from public.client_food_notes where client_id = :'a2'), 1, 'and only A1''s');
 delete from public.workspaces where id = :'ws_a';
 select is((select count(*)::int from public.client_food_notes where workspace_id = :'ws_a'), 0, 'deleting workspace A removes its rows');
-select is((select count(*)::int from public.client_food_notes where workspace_id = :'ws_b'), 1, 'workspace B''s row is untouched');
+select is((select count(*)::int from public.client_food_notes where workspace_id = :'ws_b'), 2, 'workspace B''s rows (B1 and C2) are untouched');
 
 select * from finish();
 rollback;
