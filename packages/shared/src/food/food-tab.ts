@@ -62,6 +62,14 @@ export function planRowStatus(s: { state: PlanSlotState; open: boolean; swapped:
   return { kind: 'planned', label: MEAL_PLAN_TEXT.planned };
 }
 
+/**
+ * The Next up card's "more" menu (mockup v19 screen 1 state 11, MJ 20 Dec): View recipe (only when the meal is a
+ * recipe), then Log other; the sheet adds Cancel. The row sheet shows the same links as its footer.
+ */
+export function heroMoreLinks(hasRecipe: boolean): { key: 'recipe' | 'else'; label: string }[] {
+  return [...(hasRecipe ? [{ key: 'recipe' as const, label: 'View recipe' }] : []), { key: 'else' as const, label: MEAL_PLAN_TEXT.logSomethingElse }];
+}
+
 /** The Next up card's main button: "Log this", or "Log on Wednesday" (disabled) on a day that has not come. */
 export function heroLogLabel(day: IsoDate, today: IsoDate): string {
   return day > today ? `Log on ${formatPlainLongWeekday(day)}` : MEAL_PLAN_TEXT.logThis;

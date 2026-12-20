@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayStrip } from '../../src/food/food';
-import { dayInitial, heroLogLabel, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from '../../src/food/food-tab';
+import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from '../../src/food/food-tab';
 
 // Food tab screen 1 (nutrition mockup v17, compact): the week strip, the kcal card, Next up and the Today's plan list.
 
@@ -113,5 +113,17 @@ describe('slotGroupHead', () => {
   });
   it('totals kcal alone when protein is unknown', () => {
     expect(slotGroupHead([a, { ...b, protein: null }, { kcal: 1200, protein: null, altGroup: null }])).toEqual({ choice: false, note: '3 items', total: { kcal: '1,815 kcal', rest: null } });
+  });
+});
+
+describe('heroMoreLinks', () => {
+  it('offers View recipe then Log other for a recipe (v19 screen 1 state 11; the sheet adds Cancel)', () => {
+    expect(heroMoreLinks(true)).toEqual([
+      { key: 'recipe', label: 'View recipe' },
+      { key: 'else', label: 'Log other' },
+    ]);
+  });
+  it('offers only Log other for a meal that is not a recipe', () => {
+    expect(heroMoreLinks(false)).toEqual([{ key: 'else', label: 'Log other' }]);
   });
 });
