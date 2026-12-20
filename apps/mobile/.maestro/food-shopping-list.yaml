@@ -1,0 +1,114 @@
+# Shopping list (nutrition screen 6, mockup v17). Needs the helper action seed-meal-plan (see food-meal-plan.yaml) and
+# cleans up after itself through the app (the service role has no access to shopping lists: client-only tables).
+# Covers: open from My meal plan, Add items (Bananas and Milk in one go), tick and untick a plan line, make a list and
+# delete it, remove the own items again. Share opens the phone's share sheet, so it is only checked to be there.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-meal-plan, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible:
+      id: plan-day-card
+    timeout: 15000
+- tapOn:
+    id: plan-day-card
+- extendedWaitUntil:
+    visible:
+      id: meal-plan-shopping
+    timeout: 10000
+- tapOn:
+    id: meal-plan-shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-summary
+    timeout: 15000
+- assertVisible:
+    id: shopping-list-plan
+# Add items: two at once
+- tapOn:
+    id: shopping-add-item
+- extendedWaitUntil:
+    visible:
+      id: add-items-search
+    timeout: 5000
+- tapOn:
+    id: 'add-items-chip-none:bananas'
+- tapOn:
+    id: 'add-items-chip-none:milk'
+- assertVisible: Add 2 items
+- tapOn:
+    id: add-items-add
+- extendedWaitUntil:
+    visible:
+      id: shopping-row-bananas-open
+    timeout: 10000
+- assertVisible:
+    id: shopping-row-milk-open
+# Tick a plan line: it moves to Already have; tick again to move it back
+- tapOn:
+    id: 'shopping-row-e2e-.*'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: shopping-have
+    timeout: 10000
+- tapOn:
+    id: 'shopping-row-e2e-.*'
+    index: 0
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-have
+    timeout: 10000
+# A list of my own, then delete it
+- tapOn:
+    id: shopping-new-list
+- tapOn:
+    id: list-name-input
+- inputText: E2E Guests
+- tapOn:
+    id: list-name-save
+- extendedWaitUntil:
+    visible: This list is empty. Add an item above.
+    timeout: 10000
+- tapOn:
+    id: 'shopping-list-[0-9a-f-]{36}'
+- tapOn:
+    id: shopping-list-delete
+- tapOn: Delete list
+- extendedWaitUntil:
+    visible:
+      id: shopping-row-bananas-open
+    timeout: 10000
+- assertVisible:
+    id: shopping-share
+# Remove the own items again
+- tapOn:
+    id: shopping-row-bananas-open
+- tapOn:
+    id: shopping-item-remove
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-row-bananas-open
+    timeout: 10000
+- tapOn:
+    id: shopping-row-milk-open
+- tapOn:
+    id: shopping-item-remove
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-row-milk-open
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-meal-plan, EMAIL: '-' }
