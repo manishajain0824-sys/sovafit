@@ -5,7 +5,7 @@ import { secretKey } from '../_shared/keys.ts';
 import { createRazorpayApi, keyModeProblem } from '../_shared/razorpay.ts';
 
 // The webhook event retry job (billing plan §1.3 steps 3-5, billing PR 6a). Called every 5 minutes by pg_cron
-// (public.billing_retry_dispatch, migration 20261220900000) with the x-billing-secret header (BILLING_RETRY_SECRET).
+// (public.billing_retry_dispatch, migration 20261221300000) with the x-billing-secret header (BILLING_RETRY_SECRET).
 // The database hands out the due events (public.claim_billing_events_for_retry: unfinished, under 10 attempts, leased
 // for 15 minutes) and returns nothing while app_config.billing_enabled is false. Each is processed again by the same
 // code the webhook uses (billing_apply does nothing twice per event id); the claim counts the attempt and a failure backs off.
