@@ -23,6 +23,14 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
   const card = useRef<HostInstance>(null);
   const { saving, save, toast, clearToast } = useSaveCard(card);
 
+  // Share opens a new screen only once the sheet has gone: one pushed while it closes could be dismissed with it.
+  const pending = useRef<(() => void) | null>(null);
+  const runPending = () => {
+    const run = pending.current;
+    pending.current = null;
+    run?.();
+  };
+
   const close = () => {
     clearToast();
     onClose();
@@ -32,6 +40,7 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
     <BottomSheet
       visible={item !== null}
       onClose={close}
+      onDismiss={runPending}
       sheetTestID="sticker-sheet"
       bottomPad={{ min: space[6], extra: space[2] }}
       sheetStyle={[styles.sheet, { paddingHorizontal: space[6], paddingTop: space[6], gap: space[3], borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}
@@ -67,8 +76,8 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
               onPress={() => {
                 const shared = stickerShareCard(item);
                 if (!shared) return;
+                pending.current = () => router.push(shareHref(shared));
                 close();
-                router.push(shareHref(shared));
               }}
             />
           ) : null}

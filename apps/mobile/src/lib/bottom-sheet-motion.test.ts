@@ -8,6 +8,7 @@ import {
   sheetDragOffset,
   sheetDragRelease,
   sheetMotion,
+  sheetReadyToEnter,
 } from './bottom-sheet-motion';
 
 describe('bottom sheet motion', () => {
@@ -24,6 +25,16 @@ describe('bottom sheet motion', () => {
   });
   it('a floating card (iPad menu popover) only fades', () => {
     expect(sheetMotion(false, true)).toEqual({ slide: false, fadeSheet: true });
+  });
+});
+
+describe('bottom sheet first open', () => {
+  it('waits for the sheet to be measured, so it slides from its own height (no jump part way)', () => {
+    expect(sheetReadyToEnter(false, null)).toBe(false);
+    expect(sheetReadyToEnter(false, 320)).toBe(true);
+  });
+  it('a floating card has nothing to measure', () => {
+    expect(sheetReadyToEnter(true, null)).toBe(true);
   });
 });
 

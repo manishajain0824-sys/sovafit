@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, PanResponder, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   SHEET_ENTER_MS,
@@ -9,6 +9,7 @@ import {
   sheetDragOffset,
   sheetDragRelease,
   sheetMotion,
+  sheetReadyToEnter,
 } from '@/lib/bottom-sheet-motion';
 import { palette } from '@/theme/theme';
 import { Modal } from './app-modal';
@@ -54,7 +55,7 @@ export function BottomSheet({
   /** The children place themselves (the iPad menu popover): no bottom sheet, fade only. */
   floating?: boolean;
   onShow?: () => void;
-  /** iOS: runs once the sheet is fully gone (another sheet or alert can open then). */
+  /** Runs once the sheet is fully gone, so another sheet, screen or alert can open then (iOS can't while it closes). */
   onDismiss?: () => void;
 }) {
   const reduceMotion = useReduceMotion();
@@ -62,7 +63,11 @@ export function BottomSheet({
   const window = useWindowDimensions();
   const motion = sheetMotion(reduceMotion, floating);
   const [mounted, setMounted] = useState(visible);
-  const [height, setHeight] = useState(window.height);
+  // Null until measured: the slide starts from the sheet's own height.
+  const [height, setHeight] = useState<number | null>(null);
+  const ready = sheetReadyToEnter(floating, height);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
   const progress = useRef(new Animated.Value(0)).current;
   const drag = useRef(new Animated.Value(0)).current;
 
@@ -75,7 +80,7 @@ export function BottomSheet({
       setMounted(true);
       return;
     }
-    if (!mounted) return;
+    if (!mounted || (visible && !ready)) return;
     if (visible) drag.setValue(0);
     const run = Animated.timing(progress, {
       toValue: visible ? 1 : 0,
@@ -84,10 +89,14 @@ export function BottomSheet({
       useNativeDriver: true,
     });
     run.start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
+      if (!finished || visible) return;
+      setMounted(false);
+      setHeight(null);
+      // iOS calls the Modal's onDismiss once it has gone; Android has no such callback.
+      if (Platform.OS !== 'ios') onDismissRef.current?.();
     });
     return () => run.stop();
-  }, [visible, mounted, progress, drag]);
+  }, [visible, mounted, ready, progress, drag]);
 
   const close = useRef(onClose);
   close.current = onClose;
@@ -109,8 +118,8 @@ export function BottomSheet({
   );
 
   const translateY = useMemo(
-    () => Animated.add(motion.slide ? progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) : 0, drag),
-    [motion.slide, progress, height, drag],
+    () => Animated.add(motion.slide ? progress.interpolate({ inputRange: [0, 1], outputRange: [height ?? window.height, 0] }) : 0, drag),
+    [motion.slide, progress, height, window.height, drag],
   );
   const sheetMove = { opacity: motion.fadeSheet ? progress : 1, transform: [{ translateY }] };
   const modal = { accessibilityViewIsModal: true, onAccessibilityEscape: onClose } as const;
@@ -120,7 +129,8 @@ export function BottomSheet({
       {/* Taps stop while it closes: what is left on screen is only the picture of the last content. */}
       <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={scrimLabel} testID={scrimTestID} />
+          {/* Hidden from VoiceOver: the sheet is modal (escape gesture) and has its own close, so no second "Close". */}
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityElementsHidden importantForAccessibility="no" accessibilityLabel={scrimLabel} testID={scrimTestID} />
         </Animated.View>
         {floating ? (
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { opacity: progress }]} {...modal}>

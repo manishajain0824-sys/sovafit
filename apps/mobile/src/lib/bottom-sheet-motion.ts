@@ -22,6 +22,14 @@ export function sheetMotion(reduceMotion: boolean, floating = false): { slide: b
   return { slide, fadeSheet: !slide };
 }
 
+/**
+ * Whether the sheet may start to slide in: only once its height is measured, so it slides up from just below the
+ * screen edge (from a guessed height it jumped part way on the first open). A floating card has nothing to measure.
+ */
+export function sheetReadyToEnter(floating: boolean, measuredHeight: number | null): boolean {
+  return floating || measuredHeight !== null;
+}
+
 /** Whether the sheet takes over a touch: a mostly-downward drag, not a tap, an upward scroll or a sideways swipe. */
 export function claimsSheetDrag(dx: number, dy: number): boolean {
   return dy > CLAIM_SLOP && Math.abs(dy) > Math.abs(dx);
