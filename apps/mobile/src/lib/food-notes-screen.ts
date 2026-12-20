@@ -3,12 +3,12 @@ import { EMPTY_FOOD_NOTES, type FoodNotes } from '@caltracker/shared';
 
 export type FoodNotesCopy = { intro: string; footnote: string; send: string; sent: string; clear: string; clearTitle: string; clearBody: string; cleared: string };
 
-/** The coach by first name ("Coach Maya"), or "your coach". The intro's "she" is mockup v17's wording (MJ, 20 Dec). */
+/** The coach by first name ("Coach Maya"), or "your coach". Never a gendered pronoun: the app doesn't know it, so "they". */
 export function foodNotesCopy(coachName: string | null): FoodNotesCopy {
   const who = coachName ? `Coach ${coachName}` : 'your coach';
   const Who = coachName ? who : 'Your coach';
   return {
-    intro: coachName ? `Tell ${who} once. Every plan she builds for you starts from this. About 30 seconds.` : 'Tell your coach once. Every plan they build for you starts from this. About 30 seconds.',
+    intro: `Tell ${who} once. Every plan they build for you starts from this. About 30 seconds.`,
     clear: 'Clear my food notes',
     clearTitle: 'Clear your food notes?',
     clearBody: `${Who} will no longer see them. This can’t be undone.`,

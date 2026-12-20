@@ -5,7 +5,9 @@ import { foodNotesButton, foodNotesCopy, startingFoodNotes } from './food-notes-
 describe('foodNotesCopy', () => {
   it("names the coach by first name (mockup v17 screen 4)", () => {
     const c = foodNotesCopy('Maya');
-    expect(c.intro).toBe('Tell Coach Maya once. Every plan she builds for you starts from this. About 30 seconds.');
+    // Never a gendered pronoun for the coach (deliberate deviation from mockup v17's "she").
+    expect(c.intro).toBe('Tell Coach Maya once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.intro).not.toMatch(/\b(she|he|her|his)\b/i);
     expect(c.footnote).toBe('Only you and Coach Maya see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to Coach Maya');
     expect(c.sent).toBe('Sent to Coach Maya');
