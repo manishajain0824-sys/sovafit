@@ -12,9 +12,9 @@ export function useOneColumn(): boolean {
  * A recipe picture across the top of a card. No photo means no picture area at all (never an empty block): the caller
  * keeps the plain text layout.
  */
-export function PlanPhoto({ url, height = 96, testID }: { url: string | null | undefined; height?: number; testID?: string }) {
+export function PlanPhoto({ url, height = 96, width, testID }: { url: string | null | undefined; height?: number; width?: number; testID?: string }) {
   if (!url) return null;
-  return <Image source={{ uri: url }} style={[styles.photo, { height }]} accessibilityIgnoresInvertColors accessible={false} testID={testID} />;
+  return <Image source={{ uri: url }} style={[styles.photo, { height }, width !== undefined && { width }]} accessibilityIgnoresInvertColors accessible={false} testID={testID} />;
 }
 
 const styles = StyleSheet.create({

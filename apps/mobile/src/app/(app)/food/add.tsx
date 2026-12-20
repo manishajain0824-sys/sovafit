@@ -86,7 +86,7 @@ export default function AddMealScreen() {
   const insets = useSafeAreaInsets();
   const food = useFood();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ day?: string; meal?: string }>();
+  const params = useLocalSearchParams<{ day?: string; meal?: string; start?: string }>();
   // A sheet left open past midnight, or the app coming back to the front on a new day, moves "today" on (and re-renders, so
   // every handler below opens its screen with the new day).
   const [today, setToday] = useState(() => localToday());
@@ -112,6 +112,13 @@ export default function AddMealScreen() {
   // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
   const [tab, setTab] = useState<LogTab>('search');
   const [createOpen, setCreateOpen] = useState(false);
+  // "Add a meal" on the Food tab can open this sheet already on Type calories and macros.
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    if (params.start === 'manual') setTab('manual');
+  }, []);
   const [savedKind, setSavedKind] = useState<SavedKind>('meals');
   const [savedQuery, setSavedQuery] = useState('');
   const [manualName, setManualName] = useState('');

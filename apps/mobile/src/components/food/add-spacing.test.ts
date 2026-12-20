@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const add = readFileSync(join(__dirname, 'add.tsx'), 'utf8');
+const add = readFileSync(join(__dirname, '../../app/(app)/food/add.tsx'), 'utf8');
 
 describe('Add food sheet spacing (MJ, 19 Dec: Recent, Assigned and Saved)', () => {
   it('uses the group spacing tokens for labels and sections, no hand-set numbers', () => {

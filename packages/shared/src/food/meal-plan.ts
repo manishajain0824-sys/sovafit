@@ -329,7 +329,7 @@ export const MEAL_PLAN_TEXT = {
   notLogged: 'Not logged',
   freeDay: 'Free day',
   logThis: 'Log this',
-  logSomethingElse: 'Log something else',
+  logSomethingElse: 'Log other',
   belowMinimum: 'Below minimum',
   readOnly: 'Your coach set this plan. Want a change? Message your coach',
 } as const;
