@@ -12,3 +12,12 @@ export function buttonState({ disabled, busy, photoPill }: { disabled: boolean; 
     spinner: busy,
   };
 }
+
+/**
+ * "Soft" disabled (UI rules 4.2): the button looks like its normal self at 50%, stays focusable and announces itself as
+ * disabled, but a tap does nothing except say why. Only when it is not already disabled or busy (those win).
+ */
+export function softDisabled({ ariaDisabled, disabled, busy }: { ariaDisabled: boolean; disabled: boolean; busy: boolean }) {
+  const soft = ariaDisabled && !disabled && !busy;
+  return { soft, reportsDisabled: soft || disabled || busy, tapActs: !soft };
+}

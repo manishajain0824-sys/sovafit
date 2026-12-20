@@ -29,12 +29,12 @@ export async function fetchRecipeMedia(userId: string, versionIds: string[], now
   if (missing.length === 0) return out;
   try {
     // recipes has two links to recipe_versions (this version's recipe, and the recipe's current version): name the first.
-    const { data, error } = await supabase.from('recipe_versions').select('id, recipes!recipe_versions_recipe_id_fkey(photo_thumb_path, prep_minutes, cook_minutes)').in('id', missing);
+    const { data, error } = await supabase.from('recipe_versions').select('id, recipe_id, recipes!recipe_versions_recipe_id_fkey(photo_thumb_path, prep_minutes, cook_minutes)').in('id', missing);
     if (error || !data) return out;
     const rows = recipeMediaFromRows(data);
     const urls = await recipePhotoUrls([...new Set(Object.values(rows).flatMap((m) => (m.thumbPath ? [m.thumbPath] : [])))]);
     for (const [id, m] of Object.entries(rows)) {
-      const media = { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes };
+      const media = { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes, recipeId: m.recipeId };
       out[id] = media;
       // A photo that failed to sign is not remembered, so the next read tries again.
       if (!m.thumbPath || media.photoUrl) rememberMedia(userId, id, media, now);

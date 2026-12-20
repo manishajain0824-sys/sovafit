@@ -27,7 +27,7 @@ select is(
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'foods', 'form_pins', 'form_templates', 'group_chat_members', 'group_chat_reads', 'group_chats', 'group_messages', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meal_items', 'meal_plan_items', 'meal_plan_versions', 'meal_plans', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_feedback_wording', 'nutrition_goal_changes', 'nutrition_targets', 'nutrition_week_plans',
     'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workout_alternates', 'program_workouts', 'programs', 'progress_photo_consents', 'progress_photos', 'promo_redemptions', 'push_outbox', 'recipe_shares', 'recipes',
-    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
+    'scan_field_settings', 'shopping_lists', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
