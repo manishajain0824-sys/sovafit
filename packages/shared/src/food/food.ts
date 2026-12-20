@@ -45,11 +45,18 @@ export function hasAnyMacro(m: MealMacros): boolean {
 }
 
 /**
- * A meal with nothing in it: no foods, no photo and every number blank or 0 (MJ, 19 Dec: a meal whose every food was
- * removed). It is not "a meal logged". A 0 kcal meal with foods (black coffee) or a photo-only log is a real meal.
+ * A meal with nothing in it: no foods, no photo, no name, no note and every number blank or 0 (MJ, 19 Dec: what removing
+ * every food leaves). It is not "a meal logged". A 0 kcal meal with foods (black coffee), a photo-only log, or a meal
+ * with a name or note is a real meal.
  */
-export function isEmptyMeal(m: { macros: MealMacros; foodCount: number; hasPhoto?: boolean }): boolean {
-  return m.foodCount === 0 && !m.hasPhoto && MACRO_KEYS.every((k) => m.macros[k] === null || m.macros[k] === 0);
+export function isEmptyMeal(m: { macros: MealMacros; foodCount: number; hasPhoto: boolean; name: string | null; note: string | null }): boolean {
+  return (
+    m.foodCount === 0 &&
+    !m.hasPhoto &&
+    !m.name?.trim() &&
+    !m.note?.trim() &&
+    MACRO_KEYS.every((k) => m.macros[k] === null || m.macros[k] === 0)
+  );
 }
 
 export function hasAnyTarget(t: MacroTargets | null | undefined): boolean {

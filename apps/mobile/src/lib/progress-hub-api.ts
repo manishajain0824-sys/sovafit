@@ -180,7 +180,7 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
   const [meals, targets] = await Promise.all([
     supabase
       .from('meals')
-      .select('eaten_on, calories, protein_g, carbs_g, fat_g, photo_path, meal_items(position)')
+      .select('eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, meal_items(position)')
       .eq('client_id', userId)
       .eq('workspace_id', workspaceId)
       .gte('eaten_on', addDays(today, -27))
@@ -197,7 +197,7 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
         hasPhoto: m.photo_path !== null,
         macros: { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) },
       };
-      return isEmptyMeal({ macros: meal.macros, foodCount: m.meal_items.length, hasPhoto: meal.hasPhoto }) ? [] : [meal];
+      return isEmptyMeal({ macros: meal.macros, foodCount: m.meal_items.length, hasPhoto: meal.hasPhoto, name: m.name, note: m.note }) ? [] : [meal];
     }),
     targets,
   };

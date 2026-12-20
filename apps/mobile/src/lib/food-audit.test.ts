@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 
 const logic = await import('./food-logic');
-const { countedMeals, applySentOp, dayAfterFailedLoad, foodEmptyText, missingMealView, savedMacros, createDayTickets, createWriteChain } = logic;
+const { countedMeals, deleteWhenEmptied, applySentOp, dayAfterFailedLoad, foodEmptyText, missingMealView, savedMacros, createDayTickets, createWriteChain } = logic;
+const { toHistoryMeal } = await import('./coach-meals-map');
 type MealRecord = import('./food-queue').MealRecord;
 type FoodOp = import('./food-queue').FoodOp;
 
@@ -37,18 +38,47 @@ describe('1: a meal emptied of every food is not counted (MJ, 19 Dec: "1 meal lo
     expect(countedMeals([{ ...emptied, localPhoto: { uri: 'file://x', thumbUri: 'file://t', ext: 'jpg' } }])).toHaveLength(1);
   });
 
+  it('a named or noted meal with nothing else still counts (Manager, 19 Dec)', () => {
+    const named = rec('n', { hasItems: false, macros: zero, name: 'Lunch' });
+    const noted = rec('t', { hasItems: false, macros: none, note: 'ate out' });
+    expect(countedMeals([named, noted])).toHaveLength(2);
+  });
+
+  it('removing the last food deletes a meal with nothing else in it (through the queue); a name, note or photo keeps it', () => {
+    expect(deleteWhenEmptied({ name: '', note: '', hasPhoto: false })).toBe(true);
+    expect(deleteWhenEmptied({ name: ' ', note: '', hasPhoto: false })).toBe(true);
+    expect(deleteWhenEmptied({ name: 'Lunch', note: '', hasPhoto: false })).toBe(false);
+    expect(deleteWhenEmptied({ name: '', note: 'ate out', hasPhoto: false })).toBe(false);
+    expect(deleteWhenEmptied({ name: '', note: '', hasPhoto: true })).toBe(false);
+    const m = src('../app/(app)/food/meal.tsx');
+    expect(m).toMatch(/deleteWhenEmptied\(\{ name, note, hasPhoto: picked !== null \|\| \(!removedPhoto && Boolean\(before\?\.photo\)\) \}\)/);
+    expect(m).toMatch(/food\.remove\(before\)/);
+  });
+
+  it('one rule everywhere: Add food picks the emptied meal by it too', () => {
+    expect(src('food-items-api.ts')).toMatch(/empty: isEmptyMeal\(\{/);
+  });
+
+  it('strip dots: a history meal known to be empty gets no dot, on days not loaded too', () => {
+    const row = { id: 'h', eaten_on: '2026-12-10', eaten_at: '2026-12-10T12:00:00Z', name: null, note: '', calories: 0, protein_g: null, carbs_g: null, fat_g: null, photo_path: null, photo_thumb_path: null, coach_meal_id: null };
+    expect(toHistoryMeal({ ...row, meal_items: [] }).empty).toBe(true);
+    expect(toHistoryMeal({ ...row, meal_items: [{ position: 0 }] }).empty).toBe(false);
+    expect(toHistoryMeal({ ...row, name: 'Lunch', meal_items: [] }).empty).toBe(false);
+    expect(toHistoryMeal(row).empty).toBeUndefined(); // not read with its foods: not known to be empty
+    expect(src('use-food.tsx')).toMatch(/shownHistory\.filter\(\(m\) => !m\.empty && !emptyIds\.has\(m\.id\)\)/);
+  });
+
   it('the food store counts with it everywhere (Today, the Food tab, the week, the strip dots); the meal screen still finds it', () => {
     const s = src('use-food.tsx');
     expect(s).toMatch(/const counted = countedMeals\(shown\);/);
     expect(s).toMatch(/mealsOn: \(day\) => sortByTime\(counted\.filter/);
     expect(s).toMatch(/foodWeekOf\(\{[^}]*shown: counted/);
-    expect(s).toMatch(/mealDays: mealDaysOf\(\[\.\.\.shownHistory\.filter\(\(m\) => !emptyIds\.has\(m\.id\)\), \.\.\.counted\]\)/);
-    expect(s).toMatch(/const byId = new Map\(shown\.map/);
+        expect(s).toMatch(/const byId = new Map\(shown\.map/);
   });
 
   it('Progress reads whether each meal has foods and leaves the empty ones out', () => {
     const s = src('progress-hub-api.ts');
-    expect(s).toMatch(/\.select\('eaten_on, calories, protein_g, carbs_g, fat_g, photo_path, meal_items\(position\)'\)/);
+    expect(s).toMatch(/\.select\('eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, meal_items\(position\)'\)/);
     expect(s).toMatch(/isEmptyMeal\(/);
   });
 });
@@ -93,6 +123,12 @@ describe('3: an older read of a day never lands after a newer one', () => {
     const s = src('use-food.tsx');
     expect(s).toMatch(/const ticket = tickets\.current\.next\(day\);/);
     expect(s.match(/if \(!tickets\.current\.isCurrent\(day, ticket\)\) return;/g)).toHaveLength(2);
+    // The phone's copy is written only by the read that lands (a stale one could put a deleted meal back in it).
+    expect(s).toMatch(/isCurrent\(day, ticket\)\) return;\s*void keepDayCopy\(me, workspaceId, day, meals\);/);
+    const api = src('food-api.ts');
+    const start = api.indexOf('export async function fetchMealsOn');
+    expect(api.slice(start, api.indexOf('\n}\n', start))).not.toMatch(/writeCache/);
+    expect(api).toMatch(/export function keepDayCopy\(/);
   });
 });
 

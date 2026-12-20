@@ -18,7 +18,7 @@ import {
   type MealSearchItem,
   type WeekView,
 } from '@caltracker/shared';
-import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
+import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
@@ -128,6 +128,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       try {
         const meals = await fetchMealsOn(me, workspaceId, day);
         if (!tickets.current.isCurrent(day, ticket)) return;
+        void keepDayCopy(me, workspaceId, day, meals);
         setDays((d) => ({ ...d, [day]: { meals, status: 'ready' } }));
       } catch {
         if (!tickets.current.isCurrent(day, ticket)) return;
@@ -283,7 +284,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       weekFeedback: (week) => weekFeedbackOf(plan, week),
       weekOf: (day, today) => foodWeekOf({ targets, plan, history: shownHistory, shown: counted, day, today, knownFrom: historySince(today) }),
       history: shownHistory,
-      mealDays: mealDaysOf([...shownHistory.filter((m) => !emptyIds.has(m.id)), ...counted]),
+      mealDays: mealDaysOf([...shownHistory.filter((m) => !m.empty && !emptyIds.has(m.id)), ...counted]),
       coachMeals,
       coachName,
       loadCoachMeals,

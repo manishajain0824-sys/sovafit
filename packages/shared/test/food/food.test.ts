@@ -323,18 +323,21 @@ describe('dayStrip', () => {
   });
 });
 
-describe('isEmptyMeal (MJ, 19 Dec: a meal emptied of every food is not "1 meal logged")', () => {
+describe('isEmptyMeal (MJ 19 Dec; Manager: no foods, no numbers, no name, no note, no photo)', () => {
   const none = { calories: null, protein: null, carbs: null, fat: null };
   const zero = { calories: 0, protein: 0, carbs: null, fat: 0 };
-  it('a meal with no foods, no photo and every number blank or 0 is empty', async () => {
+  const bare = { foodCount: 0, hasPhoto: false, name: null, note: '' };
+  it('a meal with nothing in it is empty', async () => {
     const { isEmptyMeal } = await import('../../src/food/food');
-    expect(isEmptyMeal({ macros: none, foodCount: 0 })).toBe(true);
-    expect(isEmptyMeal({ macros: zero, foodCount: 0, hasPhoto: false })).toBe(true);
+    expect(isEmptyMeal({ ...bare, macros: none })).toBe(true);
+    expect(isEmptyMeal({ ...bare, macros: zero, name: '  ', note: ' ' })).toBe(true);
   });
-  it('foods, a photo or any number make it a real meal (black coffee, a photo-only log)', async () => {
+  it('foods, a photo, any number, a name or a note make it a real meal', async () => {
     const { isEmptyMeal } = await import('../../src/food/food');
-    expect(isEmptyMeal({ macros: zero, foodCount: 1 })).toBe(false);
-    expect(isEmptyMeal({ macros: none, foodCount: 0, hasPhoto: true })).toBe(false);
-    expect(isEmptyMeal({ macros: { ...none, calories: 120 }, foodCount: 0 })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: zero, foodCount: 1 })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, hasPhoto: true })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: { ...none, calories: 120 } })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, name: 'Lunch' })).toBe(false);
+    expect(isEmptyMeal({ ...bare, macros: none, note: 'ate out' })).toBe(false);
   });
 });

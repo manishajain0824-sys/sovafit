@@ -491,8 +491,20 @@ export function foodTodayHref(at: number) {
  * The meals that count as logged: a meal emptied of every food (no foods, no photo, every number blank or 0; shared
  * isEmptyMeal) is not "1 meal logged · Meal" (MJ, 19 Dec). An older cached copy that doesn't say whether it has foods counts.
  */
-export function countedMeals<T extends { macros: MealMacros; hasItems?: boolean; photo?: unknown; localPhoto?: unknown }>(meals: readonly T[]): T[] {
-  return meals.filter((m) => m.hasItems === undefined || !isEmptyMeal({ macros: m.macros, foodCount: m.hasItems ? 1 : 0, hasPhoto: Boolean(m.photo || m.localPhoto) }));
+export function countedMeals<T extends { macros: MealMacros; name: string | null; note: string; hasItems?: boolean; photo?: unknown; localPhoto?: unknown }>(
+  meals: readonly T[],
+): T[] {
+  return meals.filter(
+    (m) => m.hasItems === undefined || !isEmptyMeal({ macros: m.macros, foodCount: m.hasItems ? 1 : 0, hasPhoto: Boolean(m.photo || m.localPhoto), name: m.name, note: m.note }),
+  );
+}
+
+/**
+ * The last food just went: a meal with no name, note or photo left (what's on screen) is deleted through the queue, as
+ * Delete meal does (Manager, 19 Dec: nothing is lost). A meal with any of them stays, and counts.
+ */
+export function deleteWhenEmptied(m: { name: string; note: string; hasPhoto: boolean }): boolean {
+  return isEmptyMeal({ macros: { calories: null, protein: null, carbs: null, fat: null }, foodCount: 0, hasPhoto: m.hasPhoto, name: m.name, note: m.note });
 }
 
 export type DayStatus = 'loading' | 'ready' | 'offline' | 'failed';
