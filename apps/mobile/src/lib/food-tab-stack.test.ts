@@ -25,17 +25,43 @@ describe('Food tab stack', () => {
     expect(read('_layout.tsx')).not.toContain('meal-plan/');
   });
 
-  it('every Food screen lives in the Food stack; the logging sheets stay sheets', () => {
-    const layout = read('(tabs)/(food)/_layout.tsx');
-    for (const dir of ['food', 'recipes', 'coach-meals']) {
+  it('recipes and coach meals live in the Food stack', () => {
+    for (const dir of ['recipes', 'coach-meals']) {
       expect(existsSync(app(dir))).toBe(false);
       expect(read('_layout.tsx')).not.toContain(`name="${dir}/`);
     }
-    for (const f of ['add', 'meal', 'search', 'detail', 'logged-meal', 'custom', 'scan', 'goals']) {
-      expect(existsSync(app(`(tabs)/(food)/food/${f}.tsx`))).toBe(true);
-      expect(layout).toContain(`<Stack.Screen name="food/${f}" options={{ presentation: 'modal' }} />`);
-    }
     for (const f of ['recipes/index', 'recipes/[id]', 'recipes/edit', 'coach-meals/index', 'coach-meals/[id]']) expect(existsSync(app(`(tabs)/(food)/${f}.tsx`))).toBe(true);
+  });
+
+  // PR 734 review: a logging sheet opened from Today must close back to Today. A route inside the Food tab's stack makes
+  // the router switch to the Food tab first (so × landed on Food). A sheet in the outer (app) stack is presented over
+  // the whole tab navigator instead: closing it reveals whatever was under it (Today, the Food tab or My meal plan).
+  describe('logging sheets close back to where they were opened', () => {
+    const SHEETS = ['add', 'meal', 'search', 'detail', 'logged-meal', 'custom', 'scan', 'goals'];
+    /** Which navigator a URL's screen belongs to: 'tab' (a tab's own stack: opening it switches tab) or 'over-tabs'. */
+    const owner = (url: string): 'tab' | 'over-tabs' => {
+      if (existsSync(app(`(tabs)/(food)${url}.tsx`))) return 'tab';
+      if (existsSync(app(`.${url}.tsx`))) return 'over-tabs';
+      throw new Error(`no screen for ${url}`);
+    };
+
+    it.each(SHEETS)('/food/%s is a sheet over the tabs, not a screen of the Food tab', (f) => {
+      expect(owner(`/food/${f}`)).toBe('over-tabs');
+      expect(read('_layout.tsx')).toContain(`<Stack.Screen name="food/${f}" options={{ presentation: 'modal' }} />`);
+      expect(read('(tabs)/(food)/_layout.tsx')).not.toContain(`name="food/${f}"`);
+    });
+
+    it.each([
+      ['Today', '../components/today/today-cards.tsx'],
+      ['the Food tab', '../app/(app)/(tabs)/(food)/food.tsx'],
+      ['My meal plan', '../app/(app)/(tabs)/(food)/meal-plan/index.tsx'],
+    ])('%s opens the sheets by their plain URL, so closing returns there', (_where, file) => {
+      const src = readFileSync(join(__dirname, file), 'utf8');
+      const opened = [...src.matchAll(/'\/food\/([a-z-]+)'/g)].map((m) => m[1] ?? '');
+      expect(opened.length).toBeGreaterThan(0);
+      for (const f of opened) expect(owner(`/food/${f}`)).toBe('over-tabs');
+      expect(src).not.toContain('(food)/food/');
+    });
   });
 
   // Deep links and every router.push keep working: the moves change no URL, and no two screens share one.
@@ -49,7 +75,7 @@ describe('Food tab stack', () => {
     expect(new Set(urls).size).toBe(urls.length);
     const food = files.filter((f) => f.startsWith('(app)/(tabs)/(food)/')).map(url).sort();
     expect(food).toEqual(
-      ['/food', '/food/add', '/food/custom', '/food/detail', '/food/goals', '/food/logged-meal', '/food/meal', '/food/scan', '/food/search', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/shopping', '/meal-plan/swap', '/recipes', '/recipes/[id]', '/recipes/edit', '/coach-meals', '/coach-meals/[id]'].sort(),
+      ['/food', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/shopping', '/meal-plan/swap', '/recipes', '/recipes/[id]', '/recipes/edit', '/coach-meals', '/coach-meals/[id]'].sort(),
     );
   });
 

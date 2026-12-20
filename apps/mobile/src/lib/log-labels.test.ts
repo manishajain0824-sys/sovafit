@@ -14,7 +14,7 @@ const EXPECTED: Record<string, string[]> = {
   'components/log/section-start.tsx': ['log_finish_workout'],
   'components/log/log-sheets.tsx': ['log_finish_confirm'],
   'components/food/meals-card.tsx': ['log_add_meal'],
-  'app/(app)/(tabs)/(food)/food/meal.tsx': ['log_meal_save'],
+  'app/(app)/food/meal.tsx': ['log_meal_save'],
 };
 
 it('labels every logging control with its fixed ph-label', () => {

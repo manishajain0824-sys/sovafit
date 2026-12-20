@@ -85,6 +85,15 @@ export default function AppLayout() {
         {/* Dev builds only (it redirects away in release): the shared kit gallery. */}
         <Stack.Screen name="kit-gallery" />
         <Stack.Screen name="progress-detail" />
+        {/* Logging sheets: over the tabs, so closing returns to the tab they were opened from. */}
+        <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/meal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/search" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/detail" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/logged-meal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/custom" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/scan" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="tasks" />
         {/* A form from the coach (QN6, QN7): × asks "Finish later?", so no swipe back past it. */}
