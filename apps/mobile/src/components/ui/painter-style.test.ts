@@ -135,6 +135,7 @@ describe.each(themes)('Add pill and section hairline in %s', (t) => {
   it('section hairline: a whole-pixel 2 px box of two 1 px rows, text2 at 30% then 6%', () => {
     const r = sectionRuleStyle(t);
     expect(r.box.height).toBe(2);
+    expect(r.box.marginRight ?? 0).toBe(0); // ends on the card edge, never past it
     expect(r.strong.height).toBe(1);
     expect(r.soft.height).toBe(1);
     expect(r.strong.backgroundColor).toMatch(/, 0\.3\)$/);

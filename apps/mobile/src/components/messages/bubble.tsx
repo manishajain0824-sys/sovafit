@@ -3,6 +3,7 @@ import { messageYoutubeIds, photoDisplaySize, thumbPathOf, type Message, type Ou
 import { SharpPhoto, useNaturalSize } from '@/components/photo/sharp-photo';
 import { bubbleStyle } from '@/components/ui/painter-coach';
 import { clockTime } from '@/lib/chat-format';
+import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, radius, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -98,11 +99,11 @@ export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, 
                 accessibilityLabel="Not sent. Tap to retry"
                 testID="message-retry"
                 onPress={() => onRetry(item.clientMsgId)}
-                style={styles.failedTap}
+                style={withPressed(styles.failedTap)}
               >
                 <Text style={[text('caption'), styles.failedText]} testID="message-failed">Not sent · Tap to retry</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Delete this message" testID="message-delete" onPress={() => onDelete(item.clientMsgId)} style={styles.failedTap}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Delete this message" testID="message-delete" onPress={() => onDelete(item.clientMsgId)} style={withPressed(styles.failedTap)}>
                 <Text style={[text('caption'), styles.retry]}>Delete</Text>
               </Pressable>
             </>
@@ -113,7 +114,7 @@ export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, 
         {seen ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
         {onLongPress && !removed ? (
           // The visible (and VoiceOver) way to what a long press on the bubble does.
-          <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14} style={withPressed(null)}>
             <Text style={text('caption')}>···</Text>
           </Pressable>
         ) : null}

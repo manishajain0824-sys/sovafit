@@ -1,7 +1,7 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
-import type { NewItem } from './food-items-api';
+import { defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import type { ListedFood, NewItem } from './food-items-api';
 
 export type SearchCallbacks = {
   /** Regional matches (possibly none). Called once, as soon as the local search answers. */
@@ -76,6 +76,20 @@ export function quickAddDay(param: string | undefined, targetDay: IsoDate | unde
 export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null {
   const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
   return start.servingLabel ? { versionId: food.versionId, servingLabel: start.servingLabel, quantity: start.quantity, key } : null;
+}
+
+/**
+ * What the "+" on a My foods row adds. My foods carry no last amount, so it is taken from the same food's Recent (or
+ * Favourite) row when there is one; otherwise the first serving at the amount the detail screen starts with (100 for
+ * grams, 1 for a cup or a piece). Null only when the food has no serving at all (no "+" shown).
+ */
+export function myFoodQuickAdd(food: LoggableFood, logged: readonly ListedFood[], key: string, choicesOf: typeof servingChoices = servingChoices): NewItem | null {
+  const choices = choicesOf(food.snapshot.servings);
+  const last = food.last ?? (food.foodId ? logged.find((r) => r.dbFoodId === food.foodId)?.last : undefined);
+  const start = startingAmount(choices, last);
+  if (start.servingLabel) return { versionId: food.versionId, servingLabel: start.servingLabel, quantity: start.quantity, key };
+  const first = choices[0];
+  return first ? { versionId: food.versionId, servingLabel: first.label, quantity: defaultAmountFor(first.label), key } : null;
 }
 
 /** How long "Added … Undo" stays on screen. */

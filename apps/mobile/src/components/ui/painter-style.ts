@@ -196,7 +196,8 @@ export function addPillStyle(scheme: ThemeName): { box: ViewStyle; text: TextSty
 export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: ViewStyle; soft: ViewStyle } {
   const t2 = colors[scheme].text2;
   return {
-    box: { flex: 1, height: 2, marginLeft: 8, marginRight: -4 },
+    // Ends on the card's right edge (the same gutter as the cards), never past it (MJ, 19 Dec).
+    box: { flex: 1, height: 2, marginLeft: 8, marginRight: 0 },
     strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
     soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
   };

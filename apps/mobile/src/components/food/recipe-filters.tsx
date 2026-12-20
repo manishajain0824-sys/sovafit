@@ -21,6 +21,7 @@ import {
 import { Modal } from '@/components/ui/app-modal';
 import { Divider } from '@/components/ui/divider';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { withPressed } from '@/theme/pressed';
 import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { filterSectionsFor, FILTER_TILES_PER_ROW, tileRows, type FilterTile } from '@/lib/recipe-filter-sections';
@@ -102,7 +103,7 @@ export function RecipeFilterBar({
           <Text style={[font(500, 13), foodText.muted, nums]} testID={`${testIDPrefix}-matches`}>
             {matchesLine(matches(filters))}
           </Text>
-          <Pressable onPress={() => onChange(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-clear`} style={styles.clearLink}>
+          <Pressable onPress={() => onChange(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-clear`} style={withPressed(styles.clearLink)}>
             <Text style={[font(800, 13), styles.copper]}>Clear filters</Text>
           </Pressable>
         </View>
