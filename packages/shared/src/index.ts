@@ -1263,8 +1263,8 @@ export type {
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
-export { METRIC_GROUP_IDS, METRIC_GROUP_TITLES, groupMetrics, metricGroupOf } from './metrics/groups';
-export type { MetricGroup, MetricGroupId } from './metrics/groups';
+export { METRIC_GROUP_IDS, METRIC_GROUP_LABELS, METRIC_GROUP_TITLES, customMetricGroups, groupMetrics, isMetricGroupId, metricGroupOf, toMetricGroupId } from './metrics/groups';
+export type { ChosenMetricGroups, MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
@@ -1553,6 +1553,9 @@ export {
   recipeSnapshot,
   recipeTotals,
   scaleNutrients,
+  hasOwnServing,
+  packetServing,
+  parsePacketGrams,
   servingChoices,
   sortByRecency,
   toGrams,
@@ -1847,6 +1850,7 @@ export {
   attachVerdict,
   canClaimCredit,
   codeStillAccepted,
+  countedReferralMonths,
   creditExpiresAt,
   creditState,
   grantVerdict,
