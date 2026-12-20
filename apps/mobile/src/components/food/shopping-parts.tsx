@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Svg, { Rect } from 'react-native-svg';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SHOPPING_LIMITS, addItemsSuggestions, listNameProblem, type AddItemChip } from '@caltracker/shared';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -14,6 +15,20 @@ import { AddMark, CloseIcon, SearchIcon, TickMark } from './icons';
 
 const HIT = { top: 4, bottom: 4, left: 2, right: 2 };
 
+/** A drawn dashed outline (mockup: 1.5 pt line, 3.3 pt dashes, 1.7 pt gaps); iOS's own dashed border is coarser. */
+function DashedOutline({ radius }: { radius: number }) {
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessibilityElementsHidden importantForAccessibility="no">
+      {box.w > 0 ? (
+        <Svg width={box.w} height={box.h}>
+          <Rect x={0.75} y={0.75} width={box.w - 1.5} height={box.h - 1.5} rx={radius} ry={radius} fill="none" stroke={palette.line} strokeWidth={1.5} strokeDasharray="3.3 1.7" />
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
 /** A list chip: on (primary fill and a tick), plain, or the dashed "New list" add chip. */
 export function ListChip({ label, on = false, add = false, onPress, onLongPress, testID, hint }: { label: string; on?: boolean; add?: boolean; onPress: () => void; onLongPress?: () => void; testID: string; hint?: string }) {
   const { lift } = useTheme();
@@ -28,6 +43,7 @@ export function ListChip({ label, on = false, add = false, onPress, onLongPress,
       testID={testID}
       style={({ pressed }) => [styles.chip, add ? styles.chipAdd : on ? styles.chipOn : [styles.chipOff, lift('outline')], pressed && { opacity: pressedOpacity }]}
     >
+      {add ? <DashedOutline radius={18} /> : null}
       {on ? <TickMark size={14} color={palette.onPrimary} /> : add ? <AddMark size={14} color={palette.text2} /> : null}
       <Text style={[font(on ? 800 : 700, 14), on ? styles.onPrimary : add ? foodText.muted : null]} numberOfLines={1}>
         {label}
@@ -46,6 +62,7 @@ export function AddItemRow({ onPress, disabled }: { onPress: () => void; disable
       testID="shopping-add-item"
       style={({ pressed }) => [styles.addRow, disabled && styles.half, pressed && { opacity: pressedOpacity }]}
     >
+      <DashedOutline radius={16} />
       <AddMark size={20} color={palette.text2} />
       <Text style={[font(700, 15), foodText.muted]}>Add an item</Text>
     </Pressable>
@@ -367,9 +384,9 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: palette.primary, borderWidth: 1, borderColor: palette.primary },
   chipAdded: { borderWidth: 1, borderColor: palette.divider },
   addedText: { color: palette.text2 },
-  chipAdd: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
+  chipAdd: { borderWidth: 1.5, borderColor: 'transparent' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line, borderRadius: 16 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, borderWidth: 1.5, borderColor: 'transparent', borderRadius: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, minHeight: 64 },
   rowSplit: { paddingVertical: 0, paddingLeft: 0 },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 10 },
