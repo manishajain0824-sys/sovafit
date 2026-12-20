@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MEDIA_TTL_MS, cachedMedia, clearRecipeMediaCache, rememberMedia } from './recipe-media-cache';
 
-const m = { photoUrl: 'https://x/p.webp', minutes: 15 };
+const m = { photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' };
 
 describe('recipe media cache', () => {
   beforeEach(clearRecipeMediaCache);

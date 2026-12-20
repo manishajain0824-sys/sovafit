@@ -7,6 +7,7 @@ vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75 }));
 vi.mock('@/components/ui', () => ({ ErrorText: 'ErrorText' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: {} }));
 vi.mock('./food-ui', () => ({ FoodGroup: 'FoodGroup', FoodSectionLabel: 'FoodSectionLabel', FoodSkeleton: 'FoodSkeleton' }));
+vi.mock('./meal-item-amount-sheet', () => ({ MealItemAmountSheet: 'MealItemAmountSheet' }));
 
 const { itemAmountLabel } = await import('./meal-items');
 

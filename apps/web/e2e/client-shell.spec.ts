@@ -107,7 +107,8 @@ test('old client links still land on their tab', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Client sections' }).getByRole('link', { name: 'Metrics', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
-test('opened from Home it starts at the top, and Back returns to where Home was', async ({ page }) => {
+// Quarantined 20 Dec: flaky on unrelated PRs and main CI (3 hits 16/19/20 Dec, see ~/sovafit-ops/flakes.log). Body kept; fix the race, then restore `test`.
+test.fixme('opened from Home it starts at the top, and Back returns to where Home was', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 390, height: 640 });
   const workspaceId = await demoWorkspace(admin);
