@@ -1,5 +1,5 @@
 import { Alert, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
 import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
@@ -22,11 +22,22 @@ export function CheckIcon({ size = 14, color = palette.successText }: { size?: n
     </Svg>
   );
 }
-/** The one loop icon (mockups v8, symbol #swap), on every Swap button. */
-export function SwapIcon({ size = 16 }: { size?: number }) {
+/** The Replace icon (mockups v11, symbol #swap): a curved arrow down into a rounded square, a dashed circle beside it. 17 pt at least. */
+export function SwapIcon({ size = 17 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} strokeWidth={2} stroke={palette.text} {...hidden}>
-      <Path d="M17 2l4 4-4 4M3 11V9.5A3.5 3.5 0 0 1 6.5 6H21M7 22l-4-4 4-4M21 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3" />
+    <Svg width={Math.max(17, size)} height={Math.max(17, size)} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Rect x={3.5} y={13.5} width={8.5} height={8.5} rx={2.5} />
+      <Path d="M13 3.5c-3.2 0-5.2 2-5.2 5v2M4.8 7.8l3 3 3-3" />
+      <Circle cx={17.5} cy={7} r={3.7} strokeDasharray="2.9 2.91" />
+    </Svg>
+  );
+}
+
+/** The Shuffle icon (symbol #other) for "Something else". */
+export function ShuffleIcon({ size = 17 }: { size?: number }) {
+  return (
+    <Svg width={Math.max(17, size)} height={Math.max(17, size)} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M18 14l4 4-4 4M18 2l4 4-4 4M2 18h2a4 4 0 0 0 3.3-1.7l5.4-8.6A4 4 0 0 1 16 6h6M2 6h2a4 4 0 0 1 3.6 2.2M22 18h-6a4 4 0 0 1-3.3-1.8l-.4-.5" />
     </Svg>
   );
 }
