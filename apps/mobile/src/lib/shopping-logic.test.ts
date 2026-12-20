@@ -86,7 +86,7 @@ describe('swapped-in meals without grams', () => {
   it('uses the quantity: servings of a recipe, or grams when the serving is a weight', () => {
     const swapTo = (o: Partial<MobilePlanItem> & Pick<MobilePlanItem, 'kind' | 'name'>): PlanData => ({
       ...data,
-      choices: [{ ...data.choices[1]!, item: item({ id: 's2', day: 5, slot: 'Lunch', ...o }) }],
+      choices: [{ ...data.choices[1], item: item({ id: 's2', day: 5, slot: 'Lunch', ...o }) }],
     });
     const friday = (d: PlanData) => weekShoppingMeals(d, '2026-12-21', book)[4];
     expect(friday(swapTo({ kind: 'recipe', name: 'Salmon tray bake', quantity: 2, shop: { grams: null, recipeVersionId: 'vBake', coachMealId: null } }))).toEqual([{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: null, servings: 2 }]);
