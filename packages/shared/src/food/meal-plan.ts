@@ -380,8 +380,8 @@ export function planWeekDates(date: IsoDate): IsoDate[] {
 export function swapCompareChip(plannedKcal: number, optionKcal: number): string | null {
   if (!(plannedKcal > 0)) return null;
   const diff = optionKcal - plannedKcal;
-  if (Math.abs(diff) <= plannedKcal * FIT_TOLERANCE) return 'About the same';
+  if (Math.abs(diff) <= plannedKcal * FIT_TOLERANCE) return 'About the same kcal';
   const rounded = Math.round(Math.abs(diff) / 10) * 10;
-  if (rounded === 0) return 'About the same';
+  if (rounded === 0) return 'About the same kcal';
   return `${diff > 0 ? '+' : '-'}${rounded} kcal`;
 }

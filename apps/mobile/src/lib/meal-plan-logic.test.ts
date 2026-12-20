@@ -182,7 +182,7 @@ describe('swapOptions', () => {
     const o = swapOptions(d, day, 'Lunch');
     const planned = o.planned.reduce((n, i) => n + i.kcal, 0);
     for (const i of [...o.sameSlot, ...o.other]) expect(i.compare).toBe(swapCompareChip(planned, i.kcal));
-    expect(o.sameSlot[0].compare).toBe('About the same');
+    expect(o.sameSlot[0].compare).toBe('About the same kcal');
     const alt = data();
     alt.items = alt.items.map((i) => (i.slot === 'Lunch' && i.week === 1 ? { ...i, altGroup: 1 } : i));
     const altDay = dayView(alt, WED, WED, [], undefined).plan;

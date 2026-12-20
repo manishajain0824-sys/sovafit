@@ -251,16 +251,16 @@ describe('wording and helpers', () => {
 });
 
 describe('swapCompareChip', () => {
-  it('says "About the same" within 10%, else the rounded kcal difference', () => {
-    expect(swapCompareChip(610, 640)).toBe('About the same');
-    expect(swapCompareChip(610, 550)).toBe('About the same');
+  it('says "About the same kcal" within 10%, else the rounded kcal difference', () => {
+    expect(swapCompareChip(610, 640)).toBe('About the same kcal');
+    expect(swapCompareChip(610, 550)).toBe('About the same kcal');
     expect(swapCompareChip(500, 560)).toBe('+60 kcal');
     expect(swapCompareChip(500, 563)).toBe('+60 kcal');
     expect(swapCompareChip(600, 470)).toBe('-130 kcal');
   });
   it('never says "+0 kcal" for a small meal', () => {
-    expect(swapCompareChip(30, 34)).toBe('About the same');
-    expect(swapCompareChip(30, 26)).toBe('About the same');
+    expect(swapCompareChip(30, 34)).toBe('About the same kcal');
+    expect(swapCompareChip(30, 26)).toBe('About the same kcal');
   });
   it('gives no chip when nothing is planned to compare with', () => {
     expect(swapCompareChip(0, 400)).toBeNull();
