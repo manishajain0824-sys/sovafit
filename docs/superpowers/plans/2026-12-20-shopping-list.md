@@ -137,6 +137,6 @@ rounding, empty week, missing recipe (one fallback line), stable keys.
 - No storage, uploads, cron, push, edge function or outside service. Reads are a handful of small selects per open.
 - Old plan-week rows: keep in V1; a later cleanup (pg_cron, delete plan lists older than 8 weeks) only if it grows.
 
-## Open question for MJ
-- Should the coach ever see a client's shopping lists? This plan says no (client only). Saying yes later is one
-  extra select policy and its tests.
+## Decided (MJ, 19 Dec 2026)
+- Shopping lists are client-only: a coach never sees them (decisions-log). pgTAP cases 2-4 prove the coach, another
+  client and another workspace all get nothing.
