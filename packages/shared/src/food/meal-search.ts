@@ -18,6 +18,8 @@ export type HistoryMeal = {
   coachMealId: string | null;
   /** The photo's thumbnail in the meal-photos bucket (left out by copies saved before it was kept). */
   thumbPath?: string | null;
+  /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
+  empty?: boolean;
 };
 
 export type CoachMealPhoto = { path: string; thumbPath: string; width: number; height: number };
