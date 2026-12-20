@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_RECIPE_FILTERS, swapCompareChip, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
+  addMealRoute,
   bookFromRow,
   filterBook,
   choiceFromRow,
@@ -22,6 +23,8 @@ import {
   swapOptions,
   recipeMediaFromRows,
   recipeMediaOf,
+  heroSlot,
+  planMealChoices,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -138,6 +141,20 @@ describe('dayView', () => {
   });
 });
 
+describe('heroSlot', () => {
+  it('is the first open meal that is one plain item, and not a recipe-book pick', () => {
+    const v = dayView(data(), WED, WED, [], undefined);
+    expect(heroSlot(v)?.slot).toBe('Breakfast');
+  });
+  it('moves on once that meal is logged', () => {
+    const v = dayView(data(), WED, WED, [eaten('m1', '2026-12-23T08:10:00', 'b1', 380)], undefined);
+    expect(heroSlot(v)?.slot).toBe('Lunch');
+  });
+  it('is null on a free day', () => {
+    expect(heroSlot(dayView(data(), '2026-12-27', '2026-12-27', [], undefined))).toBeNull();
+  });
+});
+
 describe('recipe media', () => {
   it('keeps the recipe version id of recipe items only', () => {
     expect(itemFromRow({ ...row('r1', 1, 'Lunch', 'Bowl', 500, { kind: 'recipe' }), recipe_version_id: 'rv1' })!.recipeVersionId).toBe('rv1');
@@ -145,23 +162,23 @@ describe('recipe media', () => {
   });
   it('reads the photo path and total minutes per version, and skips broken rows', () => {
     const m = recipeMediaFromRows([
-      { id: 'rv1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
+      { id: 'rv1', recipe_id: 'r1', recipes: { photo_thumb_path: 'w/r-1-thumb.webp', prep_minutes: 5, cook_minutes: 10 } },
       { id: 'rv2', recipes: { photo_thumb_path: null, prep_minutes: null, cook_minutes: null } },
       { id: 'rv3', recipes: [{ photo_thumb_path: 'w/r-3-thumb.webp', prep_minutes: null, cook_minutes: 20 }] },
       { id: 'rv4', recipes: null },
       { nope: true },
     ]);
     expect(m).toEqual({
-      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15 },
-      rv2: { thumbPath: null, minutes: null },
-      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20 },
+      rv1: { thumbPath: 'w/r-1-thumb.webp', minutes: 15, recipeId: 'r1' },
+      rv2: { thumbPath: null, minutes: null, recipeId: null },
+      rv3: { thumbPath: 'w/r-3-thumb.webp', minutes: 20, recipeId: null },
     });
   });
   it('finds the picture and minutes of an item, and nothing for items without a recipe', () => {
-    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15 } };
-    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15 });
-    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null });
-    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null });
+    const media = { rv1: { photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' } };
+    expect(recipeMediaOf(media, { recipeVersionId: 'rv1' })).toEqual({ photoUrl: 'https://x/p.webp', minutes: 15, recipeId: 'r1' });
+    expect(recipeMediaOf(media, { recipeVersionId: 'zz' })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
+    expect(recipeMediaOf(media, { recipeVersionId: null })).toEqual({ photoUrl: null, minutes: null, recipeId: null });
   });
 });
 
@@ -346,5 +363,24 @@ describe('choices (swap and pick are stored, not logged)', () => {
     const v = dayView(data([], [c]), '2026-12-24', WED, [], undefined);
     expect(v.slots[1].logReason).toBe(FUTURE_REASON);
     expect(v.slots[1].swapped).toBe(true);
+  });
+});
+
+describe('addMealRoute', () => {
+  it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
+    expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
+    expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
+    expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: {} });
+    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
+  });
+});
+
+describe('planMealChoices (free day, From my plan)', () => {
+  it('lists every plan meal once, in plan order, and leaves out recipe-book picks', () => {
+    const d = data();
+    d.items = [...d.items, { ...d.items[0], id: 'p1', kind: 'pick', name: 'Pick from your recipe book' }];
+    const out = planMealChoices(d);
+    expect(out.map((o) => o.name)).toEqual(['Tuna wrap', 'Salmon, potatoes', 'Lentil soup', 'Oats with berries', 'Chicken rice bowl', 'Chickpea curry', 'Banana']);
+    expect(out.find((o) => o.name === 'Chickpea curry')).toMatchObject({ kcal: 580, slot: 'Dinner' });
   });
 });

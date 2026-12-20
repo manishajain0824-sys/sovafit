@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MEAL_TYPES, MEAL_PLAN_TEXT, localToday } from '@caltracker/shared';
+import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
 import { Button, ErrorText, Screen } from '@/components/ui';
@@ -123,7 +123,7 @@ export default function SwapFromPlanScreen() {
         </>
       ) : (
         <Text style={[font(500, 15), foodText.muted]} testID="swap-empty">
-          {plan.status === 'loading' ? 'Loading…' : `Nothing is planned for this meal. ${MEAL_PLAN_TEXT.logSomethingElse} from Food.`}
+          {plan.status === 'loading' ? 'Loading…' : 'Nothing is planned for this meal. You can log something else from the Food tab.'}
         </Text>
       )}
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="swap-error">{plan.error}</ErrorText> : null}

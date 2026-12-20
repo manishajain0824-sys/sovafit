@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { groupNumber, type DayKind, type DayTargetView, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
@@ -10,7 +9,6 @@ import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
 import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
 import { font } from './food-type';
-import { compactRingSize } from './kcal-ring-size';
 import { DayKindChip, dayKindNote } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
@@ -45,7 +43,6 @@ export function KcalCard({
   dateLabel?: string | null;
 }) {
   const { restyled, lift, scheme } = useTheme();
-  const { fontScale } = useWindowDimensions();
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
   const on = lt ? { color: lt.on } : styles.on;
@@ -58,14 +55,17 @@ export function KcalCard({
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
       <View style={styles.top}>
-        <Ring size={compactRingSize(fontScale)} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
-          <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-            {card.headline}
-          </Text>
-          <Text style={[font(700, 11), muted, styles.center]} testID="food-kcal-caption" maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-            {card.caption}
-          </Text>
-        </Ring>
+        <View style={styles.headRow}>
+          <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${card.headline} ${card.caption}`} />
+          <View style={styles.headText}>
+            <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+              {card.headline}
+            </Text>
+            <Text style={[font(700, 12), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
+              {card.caption}
+            </Text>
+          </View>
+        </View>
         <View style={styles.bars}>
           {card.bars.map((b) => {
             const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
@@ -120,14 +120,16 @@ export function KcalCard({
   );
 }
 
-const RING_STROKE = 9;
+const RING_STROKE = 6;
 
 /** The kcal ring: a track, the eaten share in copper starting at the top, the kcal left in the middle. */
-function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.primary, children }: { size: number; fraction: number; stroke: number; track?: ColorValue; color?: ColorValue; children: ReactNode }) {
+/** The ring is a progress mark only: a fixed size at every text size, the number sits beside it. */
+const RING_FIXED = 52;
+function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.primary, label }: { size: number; fraction: number; stroke: number; track?: ColorValue; color?: ColorValue; label: string }) {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   return (
-    <View style={[styles.ring, { width: size, height: size }]}>
+    <View style={[styles.ring, { width: size, height: size }]} accessible accessibilityRole="progressbar" accessibilityLabel={label}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no">
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
         {fraction > 0 ? (
@@ -145,7 +147,6 @@ function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.
           />
         ) : null}
       </Svg>
-      {children}
     </View>
   );
 }
@@ -166,12 +167,14 @@ function MacroIcon({ kind, color }: { kind: 'protein' | 'carbs' | 'fat'; color: 
 const styles = StyleSheet.create({
   card: { gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 8, flexWrap: 'wrap' },
-  ring: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: RING_STROKE + 2 },
+  ring: { alignItems: 'center', justifyContent: 'center' },
+  headRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  headText: { flex: 1, minWidth: 0 },
   bars: { flex: 1, minWidth: 150, gap: 8 },
   center: { textAlign: 'center' },
   right: { textAlign: 'right' },
   // The big number in the serif (UI rules §1.10).
-  big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22, lineHeight: 26, color: onFeature },
+  big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 26, lineHeight: 30, color: onFeature },
   bigRefresh: { fontFamily: fontFamilyFor('sans', 800) },
   feature: { backgroundColor: featureFill },
   on: { color: onFeature },
