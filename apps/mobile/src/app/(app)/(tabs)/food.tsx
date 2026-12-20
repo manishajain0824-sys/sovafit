@@ -9,6 +9,10 @@ import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
+import { FoodNotesPrompt } from '@/components/food/food-note-parts';
+import { useFoodNotesSent } from '@/lib/food-notes-api';
+import { showFoodNotesPrompt } from '@/lib/food-notes-screen';
+import { useSession } from '@/lib/session';
 import { FreeDayActions, PlanHero } from '@/components/food/plan-parts';
 import { PlanList, PlanListSkeleton, PlanSlotSheet } from '@/components/food/plan-list';
 import { WeekPlanCard } from '@/components/food/week-plan';
@@ -34,6 +38,9 @@ export default function FoodScreen() {
   const { text } = useTheme();
   const router = useRouter();
   const food = useFood();
+  // Food notes card (MJ, 20 Dec, Q1): under Today's plan until the client has sent notes; checked again on focus.
+  const { session, workspace } = useSession();
+  const notesSent = useFoodNotesSent(session?.user.id ?? null, workspace?.workspaceId ?? null);
   const [today, setToday] = useState(() => localToday());
   const [day, setDay] = useState(today);
   const [refreshing, setRefreshing] = useState(false);
@@ -219,6 +226,9 @@ export default function FoodScreen() {
         />
       ) : null}
       {loading ? <PlanListSkeleton /> : null}
+      {showFoodNotesPrompt({ sent: notesSent, weekView: showWeek, loading }) ? (
+        <FoodNotesPrompt coachName={food.coachName} onPress={() => router.push('/food/notes')} />
+      ) : null}
       </View>
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}

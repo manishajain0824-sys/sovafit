@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX } from '@caltracker/shared';
-import { foodNotesButton, foodNotesCopy, ownItemProblem, startingFoodNotes } from './food-notes-screen';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { foodNotesButton, foodNotesCopy, ownItemProblem, showFoodNotesPrompt, startingFoodNotes } from './food-notes-screen';
+
+describe('showFoodNotesPrompt (Food tab card, MJ 20 Dec Q1: until notes are sent)', () => {
+  it('shows only when notes are known to be unsent, in the day view, once loaded', () => {
+    expect(showFoodNotesPrompt({ sent: false, weekView: false, loading: false })).toBe(true);
+    expect(showFoodNotesPrompt({ sent: true, weekView: false, loading: false })).toBe(false);
+    // Unknown or a failed check: no card rather than a wrong nudge.
+    expect(showFoodNotesPrompt({ sent: null, weekView: false, loading: false })).toBe(false);
+    expect(showFoodNotesPrompt({ sent: false, weekView: true, loading: false })).toBe(false);
+    expect(showFoodNotesPrompt({ sent: false, weekView: false, loading: true })).toBe(false);
+  });
+});
+
+describe('Food tab wiring (food.tsx)', () => {
+  const src = readFileSync(join(__dirname, '../app/(app)/(tabs)/food.tsx'), 'utf8');
+  it('puts the card under Today’s plan, never above Next up, and opens Food notes', () => {
+    const at = src.indexOf('<FoodNotesPrompt');
+    expect(at).toBeGreaterThan(src.indexOf('<PlanList'));
+    expect(at).toBeGreaterThan(src.indexOf('<PlanHero'));
+    expect(src.slice(at, at + 400)).toContain("router.push('/food/notes')");
+    expect(src).toMatch(/showFoodNotesPrompt\(\{ sent: notesSent, weekView: showWeek, loading \}\) \? \(?\s*<FoodNotesPrompt/);
+  });
+});
 
 describe('foodNotesCopy', () => {
   it("names the coach by first name (mockup v18 screen 4)", () => {

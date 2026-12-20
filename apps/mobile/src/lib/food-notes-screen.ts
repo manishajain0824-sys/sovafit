@@ -47,3 +47,11 @@ export function foodNotesButton(p: { firstTime: boolean; dirty: boolean; busy: b
   if (p.busy) return { label: 'Saving…', enabled: false, reason: null };
   return { label: 'Save changes', enabled: p.dirty, reason: p.dirty ? null : 'Change an answer to save.' };
 }
+
+/**
+ * Whether the Food tab shows the one-line Food notes card (MJ, 20 Dec, Q1): only when notes are known to be unsent
+ * (null = unknown or the check failed: no card), in the day view, once the plan has loaded.
+ */
+export function showFoodNotesPrompt({ sent, weekView, loading }: { sent: boolean | null; weekView: boolean; loading: boolean }): boolean {
+  return sent === false && !weekView && !loading;
+}
