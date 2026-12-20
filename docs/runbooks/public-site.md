@@ -78,11 +78,14 @@ the token logs every previewer out.
      the content rules every three months.
    - Publish `sovafit.app/delete-account` and enter it in Play Console › Data safety; update the Play Data safety and
      App Store privacy labels in the same release.
-   - Not built yet, so the public text does not promise it (add the wording back when each ships): GSTIN entry in
-     Settings › Subscription and emailed GST tax invoices (billing PR 7); GST credit notes on refunds; the proration
-     amount shown before an upgrade is confirmed; a three-monthly reminder of the community rules; the content-complaint
-     response times in Terms §17 (24 h acknowledge, 36 h removal, 2 h intimate images, 3 h government orders) need a
-     real process and owner before launch; a postal address in marketing emails (the site shows city only).
+   - **/refund goes public with `MARKETING_SITE_PUBLIC` alone** (it is not in `LEGACY_LEGAL_PATHS`), before `SITE_LEGAL_FINAL`
+     is switched on. Read it as live text.
+   - The public text does not promise these unbuilt things; add the wording back when each ships: GSTIN entry and emailed
+     GST tax invoices (billing PR 7); GST credit notes on refunds; the amount shown before an upgrade is confirmed;
+     receipt emails for every payment; an email when a renewal payment fails; cancelling and undoing in Settings ›
+     Subscription (today: by email); a three-monthly reminder of the community rules; a postal address in marketing emails.
+   - **Promised, so it must exist before go-live:** the content-complaint response times in Terms §17 (24 h acknowledge,
+     36 h removal, 2 h intimate images, 3 h government orders) need a real process and an owner.
    - The live `app/(legal)/privacy` page says backups last 30 days; the new Privacy page says 12 months. Align them in the PR that sets `SITE_LEGAL_FINAL = true`.
    - Billing lane: refund §4 promises a full refund for mistakes, but the code lapses the plan on any full refund.
    - Set `SITE_GST_REGISTERED=true` only when GST invoices are actually being issued.

@@ -185,13 +185,13 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include 18% GST. We email a receipt for every payment, with any tax shown on it. Dollar prices are
+            Rupee prices are the amount you pay, including any GST that applies. Email us if you need a receipt for a payment. Dollar prices are
             for coaches outside India, and we add no Indian GST to them. Dollar
             prices do not include any sales tax, VAT or similar tax of your country; if one applies you are responsible
             for it, unless the law makes us collect it, in which case we will tell you before you pay.
           </li>
           <li>
-            If a payment fails, Razorpay tries again and we email you. If it still hasn’t worked when Razorpay stops
+            If a payment fails, Razorpay tries again. If it still hasn’t worked when Razorpay stops
             trying, your plan ends and the Free plan’s limits apply. Nothing is deleted.
           </li>
           <li>

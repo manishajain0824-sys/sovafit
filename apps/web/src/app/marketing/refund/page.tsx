@@ -38,13 +38,13 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          Cancel any time in Settings › Subscription on the coach website, or email <Mail />. There is no cancellation fee.
+          Cancel any time by emailing <Mail />. There is no cancellation fee.
         </li>
         <li>
           Cancelling stops future renewals. You keep your plan until the end of the month or year you have paid for, then
           move to the Free plan.
         </li>
-        <li>You can undo a cancellation before the paid period ends.</li>
+        <li>You can ask us to undo a cancellation before the paid period ends.</li>
         <li>
           On the Free plan, if you have more than 5 active clients you choose who stays active; the others are paused.
           Nothing is deleted.
@@ -82,8 +82,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Upgrading:</b> the higher client limit starts as soon as the payment for the new plan is confirmed. Before
-          you confirm, we show what you will pay and how any unused time is handled.
+          <b>Upgrading:</b> the higher client limit starts as soon as the payment for the new plan is confirmed.
         </li>
         <li>
           <b>Downgrading:</b> takes effect at the end of your paid period, with no refund for the current period. We warn
@@ -98,7 +97,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          If a renewal payment fails, Razorpay tries again and we email you. If it still hasn’t worked when Razorpay stops
+          If a renewal payment fails, Razorpay tries again. If it still hasn’t worked when Razorpay stops
           trying, your plan ends and the Free plan’s limits apply. Nothing is deleted, and you can choose a plan again at
           any time.
         </p>
