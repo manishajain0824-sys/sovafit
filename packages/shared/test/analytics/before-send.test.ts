@@ -9,17 +9,17 @@ describe('beforeSend (web)', () => {
     const out = beforeSend({
       event: '$pageview',
       properties: {
-        $current_url: 'https://staging.caltracker.app/invite/abc?x=1',
+        $current_url: 'https://staging.sovafit.app/invite/abc?x=1',
         $pathname: '/set-password',
-        $referrer: 'https://staging.caltracker.app/auth/confirm?token_hash=t#access_token=a',
-        $initial_current_url: 'https://staging.caltracker.app/invite/zzz',
+        $referrer: 'https://staging.sovafit.app/auth/confirm?token_hash=t#access_token=a',
+        $initial_current_url: 'https://staging.sovafit.app/invite/zzz',
       },
     });
     expect(out?.properties).toMatchObject({
-      $current_url: 'https://staging.caltracker.app/invite/[token]',
+      $current_url: 'https://staging.sovafit.app/invite/[token]',
       $pathname: '/set-password',
-      $referrer: 'https://staging.caltracker.app/auth/confirm',
-      $initial_current_url: 'https://staging.caltracker.app/invite/[token]',
+      $referrer: 'https://staging.sovafit.app/auth/confirm',
+      $initial_current_url: 'https://staging.sovafit.app/invite/[token]',
     });
   });
 

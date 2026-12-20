@@ -47,7 +47,7 @@ describe('trusted-device cookie', () => {
     expect(await readTrustedDevice(SECRET, `${forged}.${sig}`)).toBeNull();
   });
   it('is HttpOnly, SameSite=Lax and Secure except on localhost', () => {
-    expect(securityCookieOptions(10, 'staging.caltracker.app')).toEqual({ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 10 });
+    expect(securityCookieOptions(10, 'staging.sovafit.app')).toEqual({ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 10 });
     expect(securityCookieOptions(10, 'localhost:3000').secure).toBe(false);
     expect(securityCookieOptions(10, 'localhost.evil.com').secure).toBe(true);
   });
@@ -93,8 +93,8 @@ describe('recovery codes', () => {
 
 describe('Turnstile', () => {
   const ok = (body: unknown) => vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })));
-  const E = { hostname: 'staging.caltracker.app', action: 'sign_in' } as const;
-  const good = { success: true, hostname: 'staging.caltracker.app', action: 'sign_in' };
+  const E = { hostname: 'staging.sovafit.app', action: 'sign_in' } as const;
+  const good = { success: true, hostname: 'staging.sovafit.app', action: 'sign_in' };
   it('asks Cloudflare and trusts only success: true on this site for this form', async () => {
     const f = ok(good);
     expect(await verifyTurnstile('tok', '1.2.3.4', E, { secret: 'sec', production: true }, f)).toBe(true);
@@ -119,7 +119,7 @@ describe('Turnstile', () => {
     expect(f).not.toHaveBeenCalled();
   });
   it('compares hostnames without the port', () => {
-    expect(hostnameOf('Staging.CalTracker.app:443')).toBe('staging.caltracker.app');
+    expect(hostnameOf('Staging.Sovafit.app:443')).toBe('staging.sovafit.app');
     expect(hostnameOf(null)).toBeNull();
   });
   it('refuses a missing token and network failures', async () => {

@@ -1149,12 +1149,17 @@ export type Database = {
           fee_minor: number | null
           id: string
           initiated_by: string | null
+          interval: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor: number | null
           method: string | null
           paid_at: string | null
+          price_book: number | null
+          promo_code: string | null
           razorpay_payment_id: string
           razorpay_subscription_id: string | null
           status: string
           tax_minor: number | null
+          tier_code: Database["public"]["Enums"]["billing_tier"] | null
           upi_id: string | null
           workspace_id: string | null
           workspace_name: string | null
@@ -1169,12 +1174,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id: string
           razorpay_subscription_id?: string | null
           status: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
@@ -1189,12 +1199,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id?: string
           razorpay_subscription_id?: string | null
           status?: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
@@ -4141,6 +4156,7 @@ export type Database = {
           id: string
           kind: string
           max: number
+          metric_group: string
           min: number
           name: string
           unit_label: string
@@ -4156,6 +4172,7 @@ export type Database = {
           id?: string
           kind?: string
           max: number
+          metric_group?: string
           min: number
           name: string
           unit_label?: string
@@ -4171,6 +4188,7 @@ export type Database = {
           id?: string
           kind?: string
           max?: number
+          metric_group?: string
           min?: number
           name?: string
           unit_label?: string
@@ -7313,6 +7331,7 @@ export type Database = {
       }
       referrals: {
         Row: {
+          checked_at: string | null
           code_used: string | null
           first_paid_at: string | null
           flags: string[]
@@ -7330,6 +7349,7 @@ export type Database = {
           void_reason: string | null
         }
         Insert: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
@@ -7347,6 +7367,7 @@ export type Database = {
           void_reason?: string | null
         }
         Update: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
@@ -7482,6 +7503,38 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_food_servings: {
+        Row: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          food_id?: string
+          grams?: number
+          label?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_food_servings_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
             referencedColumns: ["id"]
           },
         ]

@@ -9,6 +9,7 @@ import {
   foodDayLabel,
   formatPlainWeekday,
   hasAnyMacro,
+  isEmptyMeal,
   localDateOf,
   mealPhotoPaths,
   mealTypeForMinutes,
@@ -482,4 +483,93 @@ export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate 
  */
 export function foodTodayHref(at: number) {
   return { pathname: '/food' as const, params: { at: String(at) } };
+}
+
+// ---- Bug audit 2026-12-19 (mobile 1, 2, 3, 4, 9, 10, 11) --------------------------------------------------------
+
+/**
+ * The meals that count as logged: a meal emptied of every food (no foods, no photo, every number blank or 0; shared
+ * isEmptyMeal) is not "1 meal logged · Meal" (MJ, 19 Dec). An older cached copy that doesn't say whether it has foods counts.
+ */
+export function countedMeals<T extends { macros: MealMacros; name: string | null; note: string; hasItems?: boolean; photo?: unknown; localPhoto?: unknown }>(
+  meals: readonly T[],
+): T[] {
+  return meals.filter(
+    (m) => m.hasItems === undefined || !isEmptyMeal({ macros: m.macros, foodCount: m.hasItems ? 1 : 0, hasPhoto: Boolean(m.photo || m.localPhoto), name: m.name, note: m.note }),
+  );
+}
+
+/**
+ * The last food just went: a meal with no name, note or photo left (what's on screen) is deleted through the queue, as
+ * Delete meal does (Manager, 19 Dec: nothing is lost). A meal with any of them stays, and counts.
+ */
+export function deleteWhenEmptied(m: { name: string; note: string; hasPhoto: boolean }): boolean {
+  return isEmptyMeal({ macros: { calories: null, protein: null, carbs: null, fat: null }, foodCount: 0, hasPhoto: m.hasPhoto, name: m.name, note: m.note });
+}
+
+export type DayStatus = 'loading' | 'ready' | 'offline' | 'failed';
+export type FoodDay = { meals: MealRecord[]; status: DayStatus };
+
+/**
+ * A sent operation applied to the loaded days at once, in the same render that drops it from the queue: a deleted meal
+ * can't flash back while its day is read again (or stay back when that read fails), and a saved one can't vanish.
+ */
+export function applySentOp(days: Readonly<Record<IsoDate, FoodDay>>, op: FoodOp): Record<IsoDate, FoodDay> {
+  const id = op.kind === 'delete' ? op.mealId : op.meal.id;
+  const next: Record<IsoDate, FoodDay> = {};
+  for (const [day, d] of Object.entries(days)) next[day] = d.meals.some((m) => m.id === id) ? { ...d, meals: d.meals.filter((m) => m.id !== id) } : d;
+  if (op.kind === 'save') {
+    const day = op.meal.eatenOn;
+    const d = next[day] ?? { meals: [], status: 'loading' as const };
+    next[day] = { ...d, meals: [...d.meals, op.meal] };
+  }
+  return next;
+}
+
+/** A day whose read failed: offline with the copy kept, or "failed" when the phone has none (not "No meals yet"). */
+export function dayAfterFailedLoad(prev: FoodDay | undefined): FoodDay {
+  return prev ? { meals: prev.meals, status: 'offline' } : { meals: [], status: 'failed' };
+}
+
+/** Per-day read tickets: only the newest read of a day may land (an older, slower one is dropped). */
+export function createDayTickets() {
+  const latest = new Map<IsoDate, number>();
+  let n = 0;
+  return {
+    next(day: IsoDate): number {
+      n += 1;
+      latest.set(day, n);
+      return n;
+    },
+    isCurrent: (day: IsoDate, ticket: number) => latest.get(day) === ticket,
+  };
+}
+
+/** Runs writes one after another (a read-modify-write of one stored copy must not overlap another); a failure doesn't stop the next. */
+export function createWriteChain() {
+  let chain: Promise<unknown> = Promise.resolve();
+  return <T>(write: () => Promise<T>): Promise<T> => {
+    const p = chain.then(write);
+    chain = p.catch(() => undefined);
+    return p;
+  };
+}
+
+/** The Food tab's line for a day with no meals. */
+export function foodEmptyText(status: DayStatus, isToday: boolean): string {
+  if (status === 'loading') return 'Loading…';
+  if (status === 'failed') return "Couldn't load your meals. Check your connection and try again.";
+  return isToday ? 'No meals yet today.' : 'No meals logged this day.';
+}
+
+/** A meal the phone can't find: gone only once its day was read; still loading, or couldn't be read (offer a retry). */
+export function missingMealView(status: DayStatus | undefined): 'gone' | 'loading' | 'offline' {
+  if (status === 'loading') return 'loading';
+  if (status === 'offline' || status === 'failed') return 'offline';
+  return 'gone';
+}
+
+/** The numbers a save sends: a meal made of foods keeps its foods' current total (the boxes were filled when the screen opened). */
+export function savedMacros(hasItems: boolean, typed: MealMacros, before: { macros: MealMacros } | null): MealMacros {
+  return hasItems && before ? before.macros : typed;
 }
