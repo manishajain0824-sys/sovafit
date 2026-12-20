@@ -16,6 +16,7 @@ import {
   type LoggedItem,
   type MealRef,
   type RefFood,
+  isEmptyMeal,
 } from '@caltracker/shared';
 import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
@@ -308,6 +309,23 @@ export async function saveFavourite(userId: string, versionId: string, servingLa
   if (error) throw toError(error);
 }
 
+/** The packet weight (grams) this person saved for the food, or null. Server-side, owner-only (user_food_servings). */
+export async function readSavedServing(versionId: string): Promise<number | null> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { data, error } = await supabase.from('user_food_servings').select('grams').eq('food_id', foodId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? Number(data.grams) : null;
+}
+
+/** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
+export async function saveServing(versionId: string, label: string, grams: number): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw toError({ code: '42501' });
+  const { error } = await supabase.from('user_food_servings').upsert({ user_id: auth.user.id, food_id: foodId, label, grams, updated_at: new Date().toISOString() });
+  if (error) throw toError(error);
+}
+
 export async function removeFavourite(userId: string, versionId: string): Promise<void> {
   const foodId = await foodIdOfVersion(versionId);
   const { error } = await supabase.from('food_favourites').delete().eq('user_id', userId).eq('food_id', foodId);
@@ -368,8 +386,10 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
   const items = await fetchMealItems(data.map((m) => m.id));
   return data.map((m) => {
     const hasItems = (items[m.id]?.length ?? 0) > 0;
-    const zero = [m.calories, m.protein_g, m.carbs_g, m.fat_g].every((n) => n === null || Number(n) === 0);
-    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: !hasItems && zero && !m.photo_path && !m.name && m.note === '' };
+    const num = (n: number | string | null) => (n === null ? null : Number(n));
+    const macros = { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) };
+    // The one shared rule (Manager, 19 Dec): an emptied meal with no name, note or photo takes the next food.
+    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: isEmptyMeal({ macros, foodCount: hasItems ? 1 : 0, hasPhoto: m.photo_path !== null, name: m.name, note: m.note }) };
   });
 }
 

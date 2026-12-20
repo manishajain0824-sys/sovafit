@@ -968,6 +968,7 @@ export {
   group as groupNumber,
   formatMealTime,
   hasAnyMacro,
+  isEmptyMeal,
   hasAnyTarget,
   kcalCard,
   kcalFromMacros,
@@ -1046,7 +1047,7 @@ export {
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
-export { MEAL_ITEMS_MAX, amountLabel, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1553,6 +1554,9 @@ export {
   recipeSnapshot,
   recipeTotals,
   scaleNutrients,
+  hasOwnServing,
+  packetServing,
+  parsePacketGrams,
   servingChoices,
   sortByRecency,
   toGrams,

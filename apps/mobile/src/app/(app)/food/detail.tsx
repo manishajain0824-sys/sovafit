@@ -10,6 +10,8 @@ import {
   nutrientsForServings,
   parseFoodAmount,
   defaultAmountFor,
+  hasOwnServing,
+  packetServing,
   servingChoices,
   suggestedMealForDate,
   amountText,
@@ -25,6 +27,8 @@ import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/component
 import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
+import { PacketServingField } from '@/components/food/packet-serving-field';
+import { readSavedServing, saveServing } from '@/lib/food-items-api';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -65,7 +69,20 @@ export default function FoodDetailScreen() {
   }, [params.fdcId]);
   useEffect(load, [load]);
 
-  const choices = useMemo(() => (item ? servingChoices(item.snapshot.servings) : []), [item]);
+  // A food with no serving of its own starts on 100 g: the packet weight typed in once becomes its first serving (saved to the account).
+  const [packetGrams, setPacketGrams] = useState<number | null>(null);
+  const packet = useMemo(() => packetServing(packetGrams), [packetGrams]);
+  const noOwnServing = !!item && !hasOwnServing(item.snapshot.servings);
+  const itemVersion = item?.versionId ?? null;
+  useEffect(() => {
+    if (!itemVersion) return;
+    let alive = true;
+    void readSavedServing(itemVersion).then((g) => alive && g !== null && setPacketGrams(g)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [itemVersion]);
+  const choices = useMemo(() => (item ? [...(packet ? [packet] : []), ...servingChoices(item.snapshot.servings)] : []), [item, packet]);
   const [servingLabel, setServingLabel] = useState<string | null>(null);
   const serving = choices.find((c) => c.label === servingLabel) ?? choices[0] ?? null;
   const [quantityText, setQuantityText] = useState(amountText(1));
@@ -79,6 +96,32 @@ export default function FoodDetailScreen() {
     // No last amount: start at the first serving's own sensible amount (100 for grams, 1 for a cup or a piece).
     setQuantityText(amountText(s.servingLabel ? s.quantity : defaultAmountFor(choices[0]?.label ?? '')));
   }, [item, choices]);
+  // The packet serving, once saved, is what the screen starts on (unless a recent log says otherwise).
+  const packetStarted = useRef(false);
+  useEffect(() => {
+    if (!packet || packetStarted.current || !started.current) return;
+    packetStarted.current = true;
+    if (item?.last && item.last.servingLabel !== 'g' && item.last.servingLabel !== '100 g') return;
+    setServingLabel(packet.label);
+    setQuantityText(amountText(1));
+  }, [packet, item]);
+  // Saved first: only once the account has the serving does the chip appear (otherwise the next Add would be refused).
+  async function savePacket(grams: number) {
+    if (!item) return;
+    const p = packetServing(grams);
+    if (!p) return;
+    try {
+      await saveServing(item.versionId, p.label, p.grams);
+    } catch (e) {
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      return;
+    }
+    setError(null);
+    setPacketGrams(p.grams);
+    packetStarted.current = true;
+    setServingLabel(p.label);
+    setQuantityText(amountText(1));
+  }
   const quantity = parseFoodAmount(quantityText, serving?.grams ?? 0);
   const shown = item && serving && quantity !== null ? nutrientsForServings(item.snapshot, serving, quantity) : null;
 
@@ -116,7 +159,9 @@ export default function FoodDetailScreen() {
     setFavError(false);
     try {
       if (fav) await removeFavourite(me, item.versionId);
-      else await saveFavourite(me, item.versionId, serving.label, quantity);
+      else {
+        await saveFavourite(me, item.versionId, serving.label, quantity);
+      }
       setFav(!fav);
     } catch {
       setFavError(true);
@@ -143,9 +188,10 @@ export default function FoodDetailScreen() {
       );
       setCardOpen(false);
       await food?.loadDay(day);
-      // Back to Food, then the meal it went to (the next screen is the meal view).
+      // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
+      // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
       router.dismissAll();
-      router.push({ pathname: '/food/meal', params: { id: mealId } });
+      router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
     } catch (e) {
       setCardOpen(false);
       setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
@@ -162,7 +208,14 @@ export default function FoodDetailScreen() {
   const picking = params.pick === 'recipe';
   function addToRecipe() {
     if (!item || !serving || quantity === null) return;
-    setPendingIngredient({ foodVersionId: item.versionId, snapshot: item.snapshot, servingLabel: serving.label, quantity });
+    // A recipe is read by others, who do not have this person's saved packet: store it as plain grams.
+    const isPacket = !!packet && serving.label === packet.label;
+    setPendingIngredient({
+      foodVersionId: item.versionId,
+      snapshot: item.snapshot,
+      servingLabel: isPacket ? 'g' : serving.label,
+      quantity: isPacket ? Math.round(quantity * serving.grams * 100) / 100 : quantity,
+    });
     router.dismiss(2);
   }
   return (
@@ -233,6 +286,11 @@ export default function FoodDetailScreen() {
             <Text style={[font(800, 32), styles.kcal]} testID="food-kcal">
               {shown ? `${shown.kcal} kcal` : '— kcal'}
             </Text>
+            {shown && quantity !== null && (noOwnServing || packet) ? (
+              <Text style={[font(700, 13), foodText.muted]} testID="food-basis">
+                for {Math.round(serving.grams * quantity * 10) / 10} g
+              </Text>
+            ) : null}
             <View style={styles.macros}>
               {(
                 [
@@ -248,6 +306,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           </FoodHero>
+          {noOwnServing && !packet ? <PacketServingField onSave={(g) => void savePacket(g)} /> : null}
           <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
           {shown ? (
             <View style={styles.micros} testID="food-micros">

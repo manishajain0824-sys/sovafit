@@ -11,9 +11,10 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
   const applied: { ws: string; intent: string; facts: Record<string, unknown>; eventId: string }[] = [];
   const store: BillingStore = {
     storeEvent(e) {
-      if (events.has(e.id)) return Promise.resolve(false);
+      const old = events.get(e.id);
+      if (old) return Promise.resolve(old.processed ? 'processed' : 'unprocessed');
       events.set(e.id, { type: e.type, attempts: 0 });
-      return Promise.resolve(true);
+      return Promise.resolve('new');
     },
     workspaceForSubscription: () => Promise.resolve(over.ws === undefined ? 'ws-1' : over.ws),
     workspaceForPayment: () => Promise.resolve(over.payWs === undefined ? { workspaceId: 'ws-1', subscriptionId: 'sub_1' } : over.payWs),
@@ -138,6 +139,18 @@ Deno.test('duplicate event id: second delivery is 200, changes nothing, calls no
   assertEquals((await res.json()).duplicate, true);
   assertEquals(t.applied.length, 1);
   assertEquals(t.calls.length, callsBefore);
+});
+
+Deno.test('duplicate of an event that was stored but never processed: processed now, not dropped (audit shared 1)', async () => {
+  const t = setup();
+  // First delivery was stored, then the function died before processing (no processed_at, no retry scheduled).
+  t.events.set('evt_1', { type: 'subscription.charged', attempts: 0 });
+  const res = await send(t.handler, chargedEvent());
+  assertEquals(res.status, 200);
+  assertEquals(t.applied.length, 1);
+  // ...and a further delivery after it was processed changes nothing.
+  assertEquals((await (await send(t.handler, chargedEvent())).json()).duplicate, true);
+  assertEquals(t.applied.length, 1);
 });
 
 Deno.test('charged: re-fetches subscription, payment and invoice; facts come from the API, never from notes', async () => {
@@ -372,4 +385,32 @@ Deno.test('supabaseStore.markFailed: a failed read of the attempt count throws i
   try { await supabaseStore(admin).markFailed('e1', 'x', new Date()); } catch (e) { message = (e as Error).message; }
   assertEquals(message, 'read failed');
   assertEquals(updated, false);
+});
+
+Deno.test('supabaseStore.storeEvent: new, processed and unprocessed repeats are told apart', async () => {
+  const run = async (inserted: unknown[], processedAt: string | null) => {
+    const admin = {
+      from: () => ({
+        upsert: () => ({ select: () => Promise.resolve({ data: inserted, error: null }) }),
+        select: (cols: string) => {
+          assertEquals(cols, 'processed_at');
+          return { eq: () => ({ limit: () => Promise.resolve({ data: [{ processed_at: processedAt }], error: null }) }) };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    return await supabaseStore(admin).storeEvent({ id: 'evt_1', type: 'subscription.charged', payload: {} });
+  };
+  assertEquals(await run([{ id: 'x' }], null), 'new');
+  assertEquals(await run([], '2026-12-19T10:00:00Z'), 'processed');
+  assertEquals(await run([], null), 'unprocessed');
+});
+
+Deno.test('supabaseStore.markIgnored only touches an event that is not processed yet', async () => {
+  const seen: string[] = [];
+  const q: Record<string, unknown> = {};
+  q.eq = (c: string, v: string) => { seen.push(`eq ${c}=${v}`); return q; };
+  q.is = (c: string, v: null) => { seen.push(`is ${c}=${v}`); return Promise.resolve({ error: null }); };
+  const admin = { from: () => ({ update: () => q }) } as unknown as SupabaseClient;
+  await supabaseStore(admin).markIgnored('evt_1', 'x');
+  assertEquals(seen, ['eq razorpay_event_id=evt_1', 'is processed_at=null']);
 });
