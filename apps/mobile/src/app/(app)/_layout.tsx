@@ -97,7 +97,8 @@ export default function AppLayout() {
         <Stack.Screen name="recipes/[id]" />
         <Stack.Screen name="recipes/edit" />
         <Stack.Screen name="meal-plan/index" />
-        <Stack.Screen name="meal-plan/swap" options={{ presentation: 'modal' }} />
+        {/* Swap sheet: at most 90% of the screen (mockup v19 screen 3, Sheet rules); the grabber is drawn inside. */}
+        <Stack.Screen name="meal-plan/swap" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: false, sheetCornerRadius: 28 }} />
         <Stack.Screen name="meal-plan/from-plan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="meal-plan/pick" />
         <Stack.Screen name="meal-plan/review" />
