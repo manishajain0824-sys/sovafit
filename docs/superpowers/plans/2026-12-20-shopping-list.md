@@ -7,7 +7,7 @@ Sources: `~/sovafit-ops/feedback/2026-12-19-nutrition-ideas/` (mockups v8 screen
 ## What the client sees (mockup v10, screen 6)
 - Title "Shopping list", then "For Mon 21 to Sun 27 Dec · 15 items · 10 still to buy".
 - List chips: **Plan list** (always there), the client's own lists (for example "Weekend guests"), **New list**.
-- **Add an item** row opens an **Add items** sheet (MJ, 20 Dec, fifth round): "Tap all the things you need."
+- **Add an item** row opens an **Add items** sheet (MJ, 19 Dec, fifth round): "Tap all the things you need."
   A search box ("Search, or type your own"; a typed name becomes a chip), multi-select chips under **Common items**
   (a fixed list in shared code, no purchase history) and **From your recipes** (ingredient names from recipes the
   client can read), then **Add N items** adds them all in one insert. Amounts are set on the list afterwards.
@@ -104,12 +104,19 @@ Fixture: workspace A (coach A, clients A1, A2), workspace B (coach B, client B1)
 6. A1 cannot move an item to A2's list by updating `list_id` (42501).
 7. Add items is one multi-row insert: if one row targets A2's list the whole insert fails and nothing is added; a batch
    that would pass 200 items is refused.
-7. Removed client: after A1 leaves workspace A, A1 sees 0 rows and cannot insert there.
-8. Anon sees nothing and can write nothing. Caps (21st own list, 201st item) and the checks (plan list with a name,
+8. Removed client: after A1 leaves workspace A, A1 sees 0 rows and cannot insert there.
+9. Anon sees nothing and can write nothing. Caps (21st own list, 201st item) and the checks (plan list with a name,
    own item with a plan_key, week_start not a Monday, second plan list for the same week) are refused.
-9. Ingredient access pinned: after `assign_meal_plan`, A1 reads the plan's recipe versions and `recipe_ingredients`;
+10. Ingredient access pinned: after `assign_meal_plan`, A1 reads the plan's recipe versions and `recipe_ingredients`;
    A2 (not assigned, not shared) and B1 read 0 of them; after `unshare_recipe`, A1 reads 0 ingredients.
-10. Cascade: deleting A1's account removes their lists and items.
+11. Cascade: deleting A1's account removes their lists and items.
+12. Workspace deletion: deleting workspace A (the existing workspace-deletion path) removes every shopping list and
+    item in it; workspace B's lists are untouched.
+
+Catalog guards to update in the same DB PR:
+- `supabase/tests/deletion_ready.test.sql`: add `shopping_lists(client_id) > auth.users : c` (cascade) to the expected
+  foreign keys, plus a seed row so the deletion check covers it.
+- `supabase/tests/admin_coach.test.sql` (~line 20): add `shopping_lists` to the list of tables with `workspace_id`.
 
 ## Shared pure functions (`packages/shared/src/food/shopping-list.ts`, tests first)
 - `planShoppingLines(days, recipes, coachMeals)`: counted items of the week to raw lines (food, recipe scaled by
@@ -142,6 +149,7 @@ rounding, empty week, missing recipe (one fallback line), stable keys.
    in a safe batch (not auth or billing; non-destructive, so the fast-track applies).
 2. **App PR** (`feat(food): shopping list`): shared functions with tests, mobile screen, hook, Maestro flow.
    Opens as a draft after the DB PR is approved; merges after the DB migration is in production. OTA.
+   Depends on the shared BottomSheet (#712, in batch #715) for the Add items sheet.
 
 ## Free-tier cost ($0)
 - Rows are tiny: a list ~0.2 KB, an item ~0.2 KB. A busy client with 20 lists x 50 items is ~200 KB; 1,000 clients that
