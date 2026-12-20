@@ -22,3 +22,12 @@
 .pickBtn { display: flex; width: 100%; justify-content: space-between; gap: var(--ct-space-3); min-height: 44px; align-items: center; padding: var(--ct-space-2) var(--ct-space-3); border: 1px solid transparent; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; text-align: left; cursor: pointer; }
 .pickOn { border-color: var(--ct-ink); }
 .pickBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+
+/* "More" menu on the plan card (Replace plan, Assign to others, End plan). */
+.more { position: relative; }
+.moreButton { display: inline-flex; align-items: center; min-height: var(--ct-button-min-height); padding: 0 var(--ct-space-3); border-radius: var(--ct-radius-input); cursor: pointer; list-style: none; font-size: var(--ct-size-body); color: var(--ct-ink); }
+.moreButton::-webkit-details-marker { display: none; }
+.moreMenu { position: absolute; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: stretch; min-width: 180px; padding: var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-card); border: 1px solid var(--ct-card-edge); }
+/* The week in numbers: mark, words, count; replaces the key. */
+.counts { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-body); }
+.counts li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: var(--ct-space-2); }

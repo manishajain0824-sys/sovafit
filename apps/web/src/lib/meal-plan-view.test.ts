@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DayComparison } from '@caltracker/shared';
-import { gridCell, planBarForWeek, planBarsForRange, weekSummary } from './meal-plan-view';
+import { gridCell, planBarForWeek, planBarsForRange, weekCounts, weekSummary } from './meal-plan-view';
 
 const slot = (state: DayComparison['slots'][number]['state'], kcal = 0) => ({ slot: 'Lunch' as const, state, planned: kcal ? { kcal, protein: 0, carbs: 0, fat: 0 } : null, eaten: null });
 const day = (date: string, states: DayComparison['slots'][number]['state'][], planned: number | null, eaten: number | null): DayComparison => ({
@@ -64,5 +64,21 @@ describe('planBarsForRange', () => {
   });
   it('is empty when no plan covers the range', () => {
     expect(planBarsForRange([a], '2027-03-01', '2027-03-14')).toEqual([]);
+  });
+});
+
+describe('weekCounts', () => {
+  it('counts every planned meal once, and free days separately, so the rows add up', () => {
+    const week = [
+      day('2026-12-21', ['as_planned', 'as_planned', 'swapped'], 1700, 1650),
+      day('2026-12-22', ['as_planned', 'other', 'not_logged'], 1700, null),
+      day('2026-12-23', ['free', 'free'], null, null),
+    ];
+    const c = weekCounts(week);
+    expect(c).toEqual({ asPlanned: 3, swapped: 1, other: 1, notLogged: 1, freeDays: 1 });
+    expect(c.asPlanned + c.swapped + c.other + c.notLogged).toBe(weekSummary(week).line.startsWith('3 of 6') ? 6 : -1);
+  });
+  it('counts a free day only when every meal that day is free', () => {
+    expect(weekCounts([day('2026-12-21', ['free', 'as_planned'], 100, 100)]).freeDays).toBe(0);
   });
 });
