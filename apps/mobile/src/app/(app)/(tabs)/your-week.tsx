@@ -245,7 +245,7 @@ function Mark({ state, small }: { state: PlanSlotState | 'upcoming'; small?: boo
   const label = state === 'as_planned' ? 'As planned' : state === 'swapped' ? 'Swapped in plan' : state === 'other' ? 'Something else' : state === 'not_logged' ? 'Not logged' : state === 'upcoming' ? 'Coming up' : 'Free day';
   const inner =
     state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : null;
-  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.text } : state === 'not_logged' ? { borderWidth: 1.5, borderColor: palette.line, borderStyle: 'dashed' as const } : null;
+  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line } : state === 'not_logged' ? { borderWidth: 1.5, borderColor: palette.line, borderStyle: 'dashed' as const } : null;
   return (
     <View style={[box, fill]} accessible accessibilityLabel={label}>
       {inner}
