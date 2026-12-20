@@ -307,6 +307,26 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
   return { planned: planned as MobilePlanItem[], sameSlot, other };
 }
 
+/** A meal of the plan that can be logged on a free day (as an ordinary meal, not "as planned"). */
+export type PlanMealChoice = { id: string; name: string; kcal: number; protein: number; carbs: number; fat: number; slot: MealPlanSlot; meta: string };
+
+/**
+ * "From my plan" on a free day: every plan meal once (same name and kcal on several days shows once), recipe-book picks
+ * left out (they have no fixed food), in plan order. Logged as an ordinary meal: log_planned_item refuses a day with nothing planned.
+ */
+export function planMealChoices(data: PlanData): PlanMealChoice[] {
+  const seen = new Set<string>();
+  const out: PlanMealChoice[] = [];
+  const all = [...data.items].filter((i) => i.kind !== 'pick').sort((a, b) => a.week - b.week || a.day - b.day || a.position - b.position);
+  for (const i of all) {
+    const k = `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), carbs: Math.round(i.carbs), fat: Math.round(i.fat), slot: i.slot, meta: `${Math.round(i.kcal)} kcal · ${i.slot}` });
+  }
+  return out;
+}
+
 // ---- recipe book picks ------------------------------------------------------------------------------------------------
 
 export type BookRecipe = PlanMacros & {

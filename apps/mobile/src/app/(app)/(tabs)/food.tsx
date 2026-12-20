@@ -9,7 +9,7 @@ import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
-import { PlanDayCard, PlanHero, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
+import { FreeDayActions, PlanDayCard, PlanHero, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
@@ -183,6 +183,12 @@ export default function FoodScreen() {
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
+      {planView?.plan.free && !showWeek ? (
+        <FreeDayActions
+          onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
+          onFromRecipes={() => router.push('/recipes')}
+        />
+      ) : null}
       {hero ? (
         <PlanHero
           slot={hero}

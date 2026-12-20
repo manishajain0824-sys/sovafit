@@ -1,19 +1,20 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { addMealRoute, type AddMealKind } from '@/lib/meal-plan-logic';
 import { newSharesLine } from '@/lib/recipes-logic';
 import { useNewRecipeCount } from '@/lib/use-new-recipes';
+import { font } from './food-type';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { BarcodeIcon, ChefHatIcon, PencilIcon, SearchIcon } from './icons';
 
-/** Add a meal (nutrition mockup 1, v7): four icon-only buttons, each 44 pt with a spoken label. A dot marks new recipes. */
+/** Add a meal (nutrition mockup 1, v7): four buttons, each 52 pt tall: an icon with a one-word label (v8). A dot marks new recipes. */
 export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnType<typeof addMealRoute>) => void }) {
   const fresh = useNewRecipeCount();
-  const buttons: { kind: AddMealKind; label: string; icon: React.ReactNode; dot?: boolean }[] = [
-    { kind: 'search', label: 'Search foods', icon: <SearchIcon size={22} /> },
-    { kind: 'scan', label: 'Scan a barcode', icon: <BarcodeIcon size={22} /> },
-    { kind: 'manual', label: 'Type calories and macros', icon: <PencilIcon size={22} /> },
-    { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newSharesLine(fresh)}` : 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
+  const buttons: { kind: AddMealKind; label: string; word: string; icon: React.ReactNode; dot?: boolean }[] = [
+    { kind: 'search', label: 'Search foods', word: 'Search', icon: <SearchIcon size={22} /> },
+    { kind: 'scan', label: 'Scan a barcode', word: 'Scan', icon: <BarcodeIcon size={22} /> },
+    { kind: 'manual', label: 'Type calories and macros', word: 'Type', icon: <PencilIcon size={22} /> },
+    { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newSharesLine(fresh)}` : 'Recipes', word: 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
   ];
   return (
     <View style={styles.row} accessibilityLabel="Add a meal" testID="food-add-row">
@@ -27,6 +28,7 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
           style={({ pressed }) => [styles.btn, pressed && { opacity: pressedOpacity }]}
         >
           {b.icon}
+          <Text style={[font(700, 12), { color: palette.ink }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{b.word}</Text>
           {b.dot ? <View style={styles.dot} /> : null}
         </Pressable>
       ))}
@@ -36,6 +38,6 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
-  btn: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 8, right: '28%', width: 9, height: 9, borderRadius: 5, backgroundColor: palette.primary },
+  btn: { flex: 1, minHeight: 52, gap: 2, paddingHorizontal: 2, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 6, right: '24%', width: 9, height: 9, borderRadius: 5, backgroundColor: palette.primary },
 });

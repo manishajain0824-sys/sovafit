@@ -24,6 +24,7 @@ import {
   recipeMediaFromRows,
   recipeMediaOf,
   heroSlot,
+  planMealChoices,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -371,5 +372,15 @@ describe('addMealRoute', () => {
     expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
     expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: {} });
     expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
+  });
+});
+
+describe('planMealChoices (free day, From my plan)', () => {
+  it('lists every plan meal once, in plan order, and leaves out recipe-book picks', () => {
+    const d = data();
+    d.items = [...d.items, { ...d.items[0], id: 'p1', kind: 'pick', name: 'Pick from your recipe book' }];
+    const out = planMealChoices(d);
+    expect(out.map((o) => o.name)).toEqual(['Tuna wrap', 'Salmon, potatoes', 'Lentil soup', 'Oats with berries', 'Chicken rice bowl', 'Chickpea curry', 'Banana']);
+    expect(out.find((o) => o.name === 'Chickpea curry')).toMatchObject({ kcal: 580, slot: 'Dinner' });
   });
 });

@@ -22,10 +22,11 @@ export function CheckIcon({ size = 14, color = palette.successText }: { size?: n
     </Svg>
   );
 }
+/** The one loop icon (mockups v8, symbol #swap), on every Swap button. */
 export function SwapIcon({ size = 16 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} strokeWidth={2} stroke={palette.text} {...hidden}>
-      <Path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+      <Path d="M17 2l4 4-4 4M3 11V9.5A3.5 3.5 0 0 1 6.5 6H21M7 22l-4-4 4-4M21 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3" />
     </Svg>
   );
 }
@@ -54,6 +55,16 @@ export function StateChip({ label, ok, testID }: { label: string; ok?: boolean; 
     <View style={[styles.chip, ok && styles.chipOk]} testID={testID}>
       {ok ? <CheckIcon size={12} /> : null}
       <Text style={[font(800, 12), ok ? styles.okText : foodText.muted]}>{label}</Text>
+    </View>
+  );
+}
+
+/** A free day (nothing planned): two ways to log without leaving the plan's side of the app (mockups v8). */
+export function FreeDayActions({ onFromPlan, onFromRecipes }: { onFromPlan: () => void; onFromRecipes: () => void }) {
+  return (
+    <View style={styles.actions} testID="plan-free-actions">
+      <PillButton label="From my plan" testID="plan-free-from-plan" onPress={onFromPlan} />
+      <PillButton label="From recipes" testID="plan-free-from-recipes" onPress={onFromRecipes} />
     </View>
   );
 }
