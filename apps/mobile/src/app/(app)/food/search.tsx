@@ -12,11 +12,11 @@ import { undoBarStyle } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood, type NewItem } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
-import { initialQuery, mergeSearchResults, quickAddDay, recentQuickAdd, undoQuickAdd, UNDO_MS } from '@/lib/food-search-flow';
+import { initialQuery, mergeSearchResults, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, UNDO_MS } from '@/lib/food-search-flow';
 import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
@@ -131,12 +131,13 @@ export default function SearchFoodScreen() {
   const quickBusy = useRef(false);
   // One key per add, kept for a retry after a lost reply; cleared on success so adding it again logs it again.
   const quickKeys = useRef(new Map<string, string>());
-  async function quickAdd(f: LoggableFood) {
+  // My foods rows build their item with myFoodQuickAdd (they carry no last amount); everything else is the same add.
+  async function quickAdd(f: LoggableFood, toItem: (f: LoggableFood, key: string) => NewItem | null = recentQuickAdd) {
     if (quickBusy.current || !me || !workspaceId) return;
     const target = getFoodTarget();
     const keyId = quickKeys.current.get(f.versionId) ?? randomUUID();
     quickKeys.current.set(f.versionId, keyId);
-    const item = recentQuickAdd(f, keyId);
+    const item = toItem(f, keyId);
     if (!item) return;
     quickBusy.current = true;
     setAddingId(f.versionId);
@@ -171,6 +172,9 @@ export default function SearchFoodScreen() {
       setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     }
   }
+  // Recent and Favourite rows give a My foods row the amount it was last logged with.
+  const logged = useMemo(() => [...(recent ?? []), ...(favs ?? [])], [recent, favs]);
+  const mineItem = (f: LoggableFood, key: string) => myFoodQuickAdd(f, logged, key);
   const loaded = mine !== null && recent !== null && favs !== null;
   const state = phase((refHits?.length ?? 0) + matchFavs.length + matchRecent.length + matchMine.length, merged.filter((m) => m.hit).length);
 
@@ -211,13 +215,6 @@ export default function SearchFoodScreen() {
               <Text style={font(700, 15)}>Scan</Text>
             </Pressable>
           </View>
-          {show.chips ? (
-            <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
-              {FOOD_LIST_CHIPS.map((c) => (
-                <FoodChip key={c.key} label={c.label} selected={list === c.key} testID={`food-list-${c.key}`} onPress={() => setList(c.key)} />
-              ))}
-            </View>
-          ) : null}
           {suggested ? (
             <View style={[styles.chip, painterCardStyle('l1', scheme), { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }]} testID="food-region-chip">
               <Text style={[font(700, 15), styles.flex]}>Show {suggested.foods} foods first?</Text>
@@ -256,9 +253,16 @@ export default function SearchFoodScreen() {
               {addError}
             </ErrorText>
           ) : null}
+          {show.chips ? (
+            <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              {FOOD_LIST_CHIPS.map((c) => (
+                <FoodChip key={c.key} label={c.label} selected={list === c.key} testID={`food-list-${c.key}`} onPress={() => setList(c.key)} />
+              ))}
+            </View>
+          ) : null}
           {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
           {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && myFoodQuickAdd(f, logged, '') ? () => void quickAdd(f, mineItem) : undefined} addLabel={`Add ${f.snapshot.name}`} adding={addingId === f.versionId} />)}</Section> : null}
 
           {searching ? (
             <View style={styles.section}>
@@ -334,7 +338,7 @@ function Section({ title, children }: { title: string | null; children: React.Re
   );
 }
 
-function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: string; meta: string | null; line: string; onPress: () => void; onAdd?: () => void; adding?: boolean; testID: string }) {
+function Row({ name, meta, line, onPress, onAdd, addLabel, adding, testID }: { name: string; meta: string | null; line: string; onPress: () => void; onAdd?: () => void; addLabel?: string; adding?: boolean; testID: string }) {
   return (
     <View style={styles.row}>
         <Pressable
@@ -350,7 +354,7 @@ function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: strin
           {meta ? <Text style={[font(500, 13), foodText.muted]}>{meta}</Text> : null}
           <Text style={[font(500, 13), foodText.muted]}>{line}</Text>
         </Pressable>
-        {onAdd ? <FoodPlusButton onPress={onAdd} disabled={adding} busy={adding} label={testID.startsWith('food-mine-') ? `Add ${name}` : `Add ${name} again`} testID={`${testID}-add`} /> : null}
+        {onAdd ? <FoodPlusButton onPress={onAdd} disabled={adding} busy={adding} label={addLabel ?? `Add ${name} again`} testID={`${testID}-add`} /> : null}
       </View>
 
   );

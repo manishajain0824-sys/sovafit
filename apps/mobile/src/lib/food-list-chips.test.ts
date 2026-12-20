@@ -39,14 +39,6 @@ describe('Add food screen wiring', () => {
     expect(src).toContain('testID={`food-list-${c.key}`}');
   });
 
-  it('gives My foods rows the same quick-add + as Recent rows (no new add path)', () => {
-    const mineRow = src.slice(src.indexOf('testID={`food-mine-'));
-    const rowEnd = mineRow.indexOf('/>');
-    expect(mineRow.slice(0, rowEnd)).toContain("onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined}");
-    // The + gets `${testID}-add` from Row, i.e. food-mine-<name>-add.
-    expect(src).toContain('testID={`${testID}-add`}');
-  });
-
   it('shows an empty state per list', () => {
     expect(src).toContain('food-empty-${list}');
   });
