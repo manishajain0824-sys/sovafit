@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { usePushOnce } from '@/lib/use-push-once';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { RecipeFilterBar } from '@/components/food/recipe-filters';
@@ -28,7 +28,7 @@ const EMPTY: Record<RecipeTab, string> = {
  * (the bell says the same), and one card per recipe with a star. Stars live on this phone.
  */
 export default function RecipesScreen() {
-  const router = useRouter();
+  const push = usePushOnce();
   const { lift } = useTheme();
   const { session } = useSession();
   const me = session?.user.id ?? null;
@@ -118,14 +118,14 @@ export default function RecipesScreen() {
               photoUrl={r.photo ? urls[r.photo.thumbPath] : undefined}
               seenAt={seenAt}
               starred={favourites.has(r.id)}
-              onOpen={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+              onOpen={() => push({ pathname: '/recipes/[id]', params: { id: r.id } })}
               onStar={() => toggleStar(r.id)}
             />
           ))}
         </View>
       )}
 
-      {tab === 'mine' ? <Button title="New recipe" variant="secondary" testID="recipes-new" onPress={() => router.push('/recipes/edit')} /> : null}
+      {tab === 'mine' ? <Button title="New recipe" variant="secondary" testID="recipes-new" onPress={() => push('/recipes/edit')} /> : null}
     </Screen>
   );
 }

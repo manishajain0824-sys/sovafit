@@ -1,10 +1,11 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
 import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { buttonState } from './button-state';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
 
@@ -63,7 +64,7 @@ type ButtonProps = {
   variant?: ButtonVariant;
   testID?: string;
   disabled?: boolean;
-  /** Announced as busy while true (and disabled). */
+  /** Working (Saving, Posting): keeps its fill, shows a spinner by the label, takes no taps, announced as busy. */
   busy?: boolean;
   /** 'logging': the workout logging pages' bigger label. */
   size?: 'regular' | 'logging';
@@ -89,15 +90,16 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
-  const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
   const fontSize = (variant !== 'secondary' && !copper && bigLabel()?.fontSize) || label.fontSize;
   const photoPill = onPhoto && variant === 'secondary';
   // Disabled (every variant, every theme): the muted fill, the secondary-text label and a 1 px strong-border outline,
   // no shadow, no press (disabledButtonColors; ratios in disabled-button.test.ts). A pill on a photo keeps its own
-  // look and fades.
-  const muted = off && !photoPill;
+  // look and fades. Busy is not disabled-looking: it keeps its fill and shows a spinner (audit D3, UI rules §4.3).
+  const state = buttonState({ disabled, busy, photoPill });
+  const off = !state.interactive;
+  const muted = state.muted;
   const offColors = disabledButtonColors(colors);
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
   // The pressed fill is deep, so its label is white (Obsidian on Deep Copper is only 2.8 : 1).
@@ -109,8 +111,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy }}
-      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && !muted && styles.disabled]}
+      accessibilityState={{ disabled: !state.interactive, busy }}
+      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, state.faded && styles.disabled]}
     >
       {({ pressed }) => (
         <>
@@ -138,10 +140,11 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
-            {icon ? (
+            {icon || state.spinner ? (
               <View style={styles.withIcon}>
+                {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
                 <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
-                {icon}
+                {state.spinner ? null : icon}
               </View>
             ) : (
               <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>

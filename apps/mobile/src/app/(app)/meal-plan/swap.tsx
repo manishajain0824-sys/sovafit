@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MEAL_TYPES, MEAL_PLAN_TEXT, localToday, shortDayLabel } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
-import { Screen, Toast } from '@/components/ui';
+import { ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { itemLine, swapOptions, type SwapOption } from '@/lib/meal-plan-logic';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -94,7 +94,7 @@ export default function SwapFromPlanScreen() {
           {plan.status === 'loading' ? 'Loading…' : `Nothing is planned for this meal. ${MEAL_PLAN_TEXT.logSomethingElse} from Food.`}
         </Text>
       )}
-      <Toast message={plan.error} onHide={plan.clearError} testID="swap-error" />
+      {plan.error ? <ErrorText code="meal_plan_save_failed" testID="swap-error">{plan.error}</ErrorText> : null}
     </Screen>
   );
 }

@@ -19,6 +19,7 @@ import { photoUri } from '@/lib/outbox-files';
 import { useSession } from '@/lib/session';
 import { useGroupThread } from '@/lib/use-group-thread';
 import { useGroups } from '@/lib/use-groups';
+import { withPressed } from '@/theme/pressed';
 import { palette, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -141,7 +142,7 @@ export default function GroupThread() {
         ) : (
           <KeyboardAvoid style={styles.fill} safeBottom>
             {thread.status === 'offline' ? (
-              <Pressable accessibilityRole="button" onPress={thread.refresh} style={styles.banner}>
+              <Pressable accessibilityRole="button" onPress={thread.refresh} style={withPressed(styles.banner)}>
                 <Text style={text('caption')}>Couldn’t reach the server. Tap to try again.</Text>
               </Pressable>
             ) : null}
@@ -153,7 +154,7 @@ export default function GroupThread() {
               inverted
               keyboardShouldPersistTaps="handled"
               keyExtractor={(r) => r.key}
-              refreshControl={<RefreshControl refreshing={thread.refreshing} onRefresh={thread.refresh} />}
+              refreshControl={<RefreshControl refreshing={thread.refreshing} onRefresh={thread.refresh} tintColor={palette.ink} />}
               ListEmptyComponent={
                 // Offline, the banner says why there is nothing: don't also claim the group is empty.
                 thread.status === 'offline' ? undefined : <View style={[styles.center, styles.flip]}>
@@ -162,7 +163,7 @@ export default function GroupThread() {
               }
               ListFooterComponent={
                 thread.hasMore && rows.length > 0 ? (
-                  <Pressable accessibilityRole="button" onPress={() => void thread.loadEarlier().catch(() => undefined)} style={styles.more}>
+                  <Pressable accessibilityRole="button" onPress={() => void thread.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
                     <Text style={text('caption')}>Show earlier messages</Text>
                   </Pressable>
                 ) : undefined

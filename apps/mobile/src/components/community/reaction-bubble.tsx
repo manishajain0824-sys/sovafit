@@ -31,6 +31,7 @@ import {
   type BubbleLayout,
   type Point,
 } from '@/lib/reaction-bubble-logic';
+import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { floatingTrayStyle } from '@/components/ui/painter-community';
 import { useTheme } from '@/theme/use-theme';
@@ -162,7 +163,7 @@ function Bubble({ shown }: { shown: Shown }) {
           );
         })}
         {a11y ? (
-          <Pressable testID="bubble-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[styles.item, { borderRadius: radius.pill }]}>
+          <Pressable testID="bubble-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={withPressed([styles.item, { borderRadius: radius.pill }])}>
             <CloseIcon size={16} />
           </Pressable>
         ) : null}
