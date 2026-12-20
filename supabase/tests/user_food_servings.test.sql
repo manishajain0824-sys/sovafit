@@ -1,7 +1,7 @@
 begin;
 select plan(23);
 
--- Saved serving per person and food (20261220300000_user_food_servings.sql): owner-only; logging accepts the caller's own label.
+-- Saved serving per person and food (20261220700000_user_food_servings.sql): owner-only; logging accepts the caller's own label.
 select tests.create_user('ufs-coach@t.local', 'Coach') as coach \gset
 select tests.create_user('ufs-a@t.local', 'Client A') as a \gset
 select tests.create_user('ufs-b@t.local', 'Client B') as b \gset
