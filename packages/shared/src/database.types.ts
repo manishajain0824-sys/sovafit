@@ -1778,6 +1778,62 @@ export type Database = {
           },
         ]
       }
+      client_food_notes: {
+        Row: {
+          cannot_eat: string[]
+          cannot_eat_own: string[]
+          client_id: string
+          coach_seen_at: string | null
+          diet: string[]
+          diet_own: string[]
+          leave_out: string[]
+          leave_out_own: string[]
+          like_meals: string[]
+          like_proteins: string[]
+          updated_at: string
+          weeknight_minutes: number | null
+          workspace_id: string
+        }
+        Insert: {
+          cannot_eat?: string[]
+          cannot_eat_own?: string[]
+          client_id: string
+          coach_seen_at?: string | null
+          diet?: string[]
+          diet_own?: string[]
+          leave_out?: string[]
+          leave_out_own?: string[]
+          like_meals?: string[]
+          like_proteins?: string[]
+          updated_at?: string
+          weeknight_minutes?: number | null
+          workspace_id: string
+        }
+        Update: {
+          cannot_eat?: string[]
+          cannot_eat_own?: string[]
+          client_id?: string
+          coach_seen_at?: string | null
+          diet?: string[]
+          diet_own?: string[]
+          leave_out?: string[]
+          leave_out_own?: string[]
+          like_meals?: string[]
+          like_proteins?: string[]
+          updated_at?: string
+          weeknight_minutes?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_food_notes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_form_answers: {
         Row: {
           answered_by: string | null
@@ -8878,6 +8934,10 @@ export type Database = {
         Args: { p_assignment_id: string; p_day: string; p_slot: string }
         Returns: undefined
       }
+      clear_my_food_notes: {
+        Args: { p_workspace_id: string }
+        Returns: undefined
+      }
       clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
       client_notifications_on: {
         Args: { p_client: string; p_workspace: string }
@@ -9267,6 +9327,10 @@ export type Database = {
       mark_community_notifications_read: { Args: never; Returns: undefined }
       mark_conversation_read: {
         Args: { p_conversation_id: string }
+        Returns: undefined
+      }
+      mark_food_notes_seen: {
+        Args: { p_client_id: string; p_workspace_id: string }
         Returns: undefined
       }
       mark_group_read: { Args: { p_group_id: string }; Returns: undefined }
@@ -9705,6 +9769,21 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_my_food_notes: {
+        Args: {
+          p_cannot_eat: string[]
+          p_cannot_eat_own: string[]
+          p_diet: string[]
+          p_diet_own: string[]
+          p_leave_out: string[]
+          p_leave_out_own: string[]
+          p_like_meals: string[]
+          p_like_proteins: string[]
+          p_weeknight_minutes: number
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       save_my_metric_prefs: {
         Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
