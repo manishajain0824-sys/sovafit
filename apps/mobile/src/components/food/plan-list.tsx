@@ -90,7 +90,7 @@ export function PlanList({
             testID={`plan-row-${key}`}
             style={({ pressed }) => [styles.row, status.kind === 'next' && styles.rowNext, pressed && { opacity: pressedOpacity }]}
           >
-            <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+            <Divider edge="top" />
             <MealTile url={photo} size={40} radius={12} />
             <View style={styles.flex}>
               <Text style={foodText.overline}>{s.slot}</Text>
@@ -130,7 +130,7 @@ export function PlanListSkeleton() {
       </View>
       {[0, 1, 2].map((n) => (
         <View key={n} style={styles.skelRow}>
-          <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+          <Divider edge="top" />
           <Skeleton width={44} height={44} radius={12} />
           <View style={styles.skelLines}>
             <Skeleton width="30%" height={10} />

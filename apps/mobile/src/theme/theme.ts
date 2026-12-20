@@ -22,8 +22,8 @@ export const palette = Object.fromEntries(
 
 /** Key cards (today's workout card, day tiles, the done card) and inputs: the card colour; white in the refresh. */
 export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated, XD.elevated);
-/** Food tab, Today's plan: the Next up row's tint (Light: the stone fill; Dark: the copper selected tint, mockup v19). */
-export const nextRowFill = dynamicColor(colors.light.fill, colors.dark.selectedTint, undefined, REFRESH_DARK.selectedTint);
+/** Food tab, Today's plan: the Next up row's tint (Light: the mist-blue track colour; Dark: the copper selected tint, mockup v19). */
+export const nextRowFill = dynamicColor(colors.light.track, colors.dark.selectedTint, undefined, REFRESH_DARK.selectedTint);
 /** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
 export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.elevated);
 /**
