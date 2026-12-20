@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FOOD_NOTE_OWN_LENGTH } from '@caltracker/shared';
 import { CheckIcon } from '@/components/food/plan-parts';
+import { ThinChevron } from '@/components/food/tab-icons';
 import { FoodInput } from '@/components/food/food-input';
 import { font } from '@/components/food/food-type';
 import { foodNotesCopy } from '@/lib/food-notes-screen';
@@ -156,9 +157,7 @@ export function FoodNotesPrompt({ coachName, onPress }: { coachName: string | nu
       style={({ pressed }) => [styles.prompt, { backgroundColor: c.card, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[font(700, 15), { color: c.text }, styles.promptText]}>{label}</Text>
-      <Text style={[font(800, 18), { color: c.text2 }]} importantForAccessibility="no">
-        ›
-      </Text>
+      <ThinChevron size={18} color={c.text2} />
     </Pressable>
   );
 }

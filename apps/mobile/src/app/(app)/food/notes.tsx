@@ -173,34 +173,6 @@ export default function FoodNotesScreen() {
   return (
     <Screen
       toast={<Toast message={toast} onHide={() => setToast(null)} testID="food-notes-toast" />}
-      footer={
-        load.state === 'ready' ? (
-          <View style={styles.footer}>
-            {problem ? (
-              <ErrorText testID="food-notes-problem" code={problem.offline ? 'network_offline' : problem.clear ? 'food_notes_clear_failed' : 'food_notes_save_failed'}>
-                {problem.text}
-              </ErrorText>
-            ) : null}
-            {button.reason ? (
-              <Text style={[font(700, 13), foodText.muted, styles.centre]} testID="food-notes-why-off">
-                {button.reason}
-              </Text>
-            ) : null}
-            <Pressable
-              onPress={send}
-              disabled={!button.enabled}
-              accessibilityRole="button"
-              accessibilityLabel={button.label}
-              accessibilityState={{ disabled: !button.enabled, busy }}
-              testID="food-notes-send"
-              ph-label="food_notes_send"
-              style={({ pressed }) => [styles.send, !button.enabled && styles.off, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(800, 16), styles.onPrimary, bigLabel()]}>{button.label}</Text>
-            </Pressable>
-          </View>
-        ) : undefined
-      }
     >
       <View style={styles.body}>
         <View style={styles.header}>
@@ -277,6 +249,30 @@ export default function FoodNotesScreen() {
                 <Text style={[font(700, 14), foodText.muted, styles.underline]}>{copy.clear}</Text>
               </Pressable>
             ) : null}
+            <View style={styles.footer}>
+              {problem ? (
+                <ErrorText testID="food-notes-problem" code={problem.offline ? 'network_offline' : problem.clear ? 'food_notes_clear_failed' : 'food_notes_save_failed'}>
+                  {problem.text}
+                </ErrorText>
+              ) : null}
+              {button.reason ? (
+                <Text style={[font(700, 13), foodText.muted, styles.centre]} testID="food-notes-why-off">
+                  {button.reason}
+                </Text>
+              ) : null}
+              <Pressable
+                onPress={send}
+                disabled={!button.enabled}
+                accessibilityRole="button"
+                accessibilityLabel={button.label}
+                accessibilityState={{ disabled: !button.enabled, busy }}
+                testID="food-notes-send"
+                ph-label="food_notes_send"
+                style={({ pressed }) => [styles.send, !button.enabled && styles.off, pressed && { opacity: pressedOpacity }]}
+              >
+                <Text style={[font(800, 16), styles.onPrimary, bigLabel()]}>{button.label}</Text>
+              </Pressable>
+            </View>
           </>
         ) : null}
       </View>

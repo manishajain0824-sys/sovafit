@@ -8,6 +8,7 @@ vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}) }));
 vi.mock('@/components/food/plan-parts', () => ({ CheckIcon: 'CheckIcon' }));
+vi.mock('@/components/food/tab-icons', () => ({ ThinChevron: 'ThinChevron' }));
 vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 // The real copy (the alias isn't resolved in unit tests).
 vi.mock('@/lib/food-notes-screen', () => import('../../lib/food-notes-screen'));
