@@ -150,13 +150,12 @@ export default function GroupMembers() {
           </ScrollView>
         )}
         {community && me ? <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} /> : null}
-        {muting ? (
-          <ChoiceSheet
-            title="Mute notifications"
-            choices={MUTES.map((m) => ({ label: m.label, testID: `mute-${m.choice}`, onPress: () => mute(m.choice) }))}
-            onClose={() => setMuting(false)}
-          />
-        ) : null}
+        {/* Always mounted: the chosen mute runs once the menu has gone (iOS), which an unmounted menu never reports. */}
+        <ChoiceSheet
+          title={muting ? 'Mute notifications' : null}
+          choices={MUTES.map((m) => ({ label: m.label, testID: `mute-${m.choice}`, onPress: () => mute(m.choice) }))}
+          onClose={() => setMuting(false)}
+        />
       </View>
     </SafeAreaView>
   );
