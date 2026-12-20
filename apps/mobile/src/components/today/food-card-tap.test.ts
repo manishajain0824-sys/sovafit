@@ -37,7 +37,7 @@ describe("Today's Food card opens Food for today (MJ, 19 Dec)", () => {
     const b = foodTodayHref(2);
     expect(a).toEqual({ pathname: '/food', params: { at: '1' } });
     expect(a.params.at).not.toBe(b.params.at);
-    const tab = read('../../app/(app)/(tabs)/food.tsx');
+    const tab = read('../../app/(app)/(tabs)/(food)/food.tsx');
     expect(tab).toContain('useLocalSearchParams');
     expect(tab).toMatch(/setDay\(localToday\(\)\)/);
   });

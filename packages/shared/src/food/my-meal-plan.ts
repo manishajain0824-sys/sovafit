@@ -13,8 +13,8 @@ export const MY_PLAN_TEXT = {
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const parts = (d: IsoDate) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return { weekday: new Date(Date.UTC(y, m - 1, day)).getUTCDay(), day, month: MONTHS[m - 1] };
+  const [y = 1970, m = 1, day = 1] = d.split('-').map(Number);
+  return { weekday: DAYS[new Date(Date.UTC(y, m - 1, day)).getUTCDay()] ?? '', day, month: MONTHS[m - 1] ?? '' };
 };
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -27,13 +27,13 @@ export function planMadeForLine(week: number, cycleWeeks: number, coachName: str
 /** "Tuesday 22 Dec": the heading above the day's cards. */
 export function longDayLabel(d: IsoDate): string {
   const p = parts(d);
-  return `${DAYS[p.weekday]} ${p.day} ${p.month}`;
+  return `${p.weekday} ${p.day} ${p.month}`;
 }
 
 /** "Dinner · Tue 22 Dec": the small label on the tap-a-meal sheet (shown in capitals). */
 export function sheetDayLabel(slot: string, d: IsoDate): string {
   const p = parts(d);
-  return `${slot} · ${DAYS[p.weekday].slice(0, 3)} ${p.day} ${p.month}`;
+  return `${slot} · ${p.weekday.slice(0, 3)} ${p.day} ${p.month}`;
 }
 
 /** "Planned 1,720 kcal · 131 g protein". */
@@ -55,7 +55,7 @@ export function stripDayNote(d: IsoDate, today: IsoDate, free: boolean): 'Today'
 }
 
 export type CardItem = { name: string; kcal: number; protein: number; altGroup?: number | null; pick?: boolean };
-export type CardText = { title: string; line: string; chip: string | null };
+export type MealCardText = { title: string; line: string; chip: string | null };
 
 const joinAnd = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
@@ -63,11 +63,12 @@ const joinAnd = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${n
  * The words on one meal card: one meal (name, kcal · protein); several items (every name, summed, "2 items"); "or"
  * choices (names with "or", a kcal range, "Choose one"); a recipe-book slot ("Pick from your recipe book", about its budget).
  */
-export function mealCardText(items: readonly CardItem[]): CardText {
+export function mealCardText(items: readonly CardItem[]): MealCardText {
   if (items.length === 0) return { title: '', line: '', chip: null };
   const pick = items.find((i) => i.pick);
   if (pick) return { title: 'Pick from your recipe book', line: `About ${fmt(pick.kcal)} kcal · ${fmt(pick.protein)} g protein`, chip: null };
-  if (items.length === 1) return { title: items[0].name, line: `${fmt(items[0].kcal)} kcal · ${fmt(items[0].protein)} g protein`, chip: null };
+  const [only] = items;
+  if (items.length === 1 && only) return { title: only.name, line: `${fmt(only.kcal)} kcal · ${fmt(only.protein)} g protein`, chip: null };
   if (items.some((i) => i.altGroup != null)) {
     const kcals = items.map((i) => Math.round(i.kcal));
     const lo = Math.min(...kcals);
