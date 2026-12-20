@@ -1,0 +1,50 @@
+/* "Invite a coach" (referrals R6) on Subscription. Colours and sizes only via var(--ct-*); Light and Dark come from the
+   tokens. The card's L1 look (hairline, sh-md, top highlight) is Subscription's .card; this file lays out its inside. */
+.card { display: grid; gap: var(--ct-space-3); min-width: 0; }
+.title { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.rules { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); line-height: 1.45; max-width: 70ch; }
+
+/* The link: a nested box, wraps anywhere so a phone never scrolls sideways (rule 1.4). */
+.linkBox {
+  display: grid;
+  gap: var(--ct-space-1);
+  padding: var(--ct-space-3);
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+}
+.linkLabel { color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
+.link { overflow-wrap: anywhere; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); user-select: all; }
+
+.share { display: grid; gap: var(--ct-space-2); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); }
+.status { margin: 0; min-height: 1lh; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+.status:empty { min-height: 0; }
+
+.months { display: grid; gap: var(--ct-space-1); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.monthsLine { margin: 0; font-size: var(--ct-size-body); }
+.monthsLine strong { font-weight: var(--ct-weight-section-heading); }
+
+.listTitle {
+  margin: var(--ct-space-2) 0 0;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+  color: var(--ct-text2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.list { display: grid; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-2) var(--ct-space-3);
+  min-height: 44px;
+  padding-top: var(--ct-space-3);
+  border-top: 1px solid var(--ct-divider);
+}
+.row:first-child { padding-top: 0; border-top: 0; }
+.rowText { display: grid; gap: var(--ct-space-1); min-width: 0; }
+.name { overflow-wrap: anywhere; font-weight: var(--ct-weight-section-heading); }
+.muted { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); line-height: 1.4; }
+.row > :last-child { flex: none; }
