@@ -155,9 +155,9 @@ describe('feed', () => {
 
 describe('links', () => {
   it('finds http(s) and www links, leaving trailing punctuation out', () => {
-    expect(splitLinks('See https://caltracker.app/x, and www.example.com.')).toEqual([
+    expect(splitLinks('See https://sovafit.app/x, and www.example.com.')).toEqual([
       { kind: 'text', text: 'See ' },
-      { kind: 'link', text: 'https://caltracker.app/x', href: 'https://caltracker.app/x' },
+      { kind: 'link', text: 'https://sovafit.app/x', href: 'https://sovafit.app/x' },
       { kind: 'text', text: ', and ' },
       { kind: 'link', text: 'www.example.com', href: 'https://www.example.com' },
       { kind: 'text', text: '.' },
