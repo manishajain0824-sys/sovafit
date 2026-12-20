@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useSegments } from 'expo-router';
 import { StyleSheet, Text, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
@@ -28,6 +28,8 @@ export default function TabsLayout() {
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
   const unread = useUnreadCount() + useGroupUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
+  // Your week is a hidden tab with no button of its own: the Food tab stays lit while it is open (mockup v19 screen 5).
+  const foodLit = (useSegments() as string[]).includes('your-week');
   return (
     <Tabs
       screenOptions={{
@@ -78,7 +80,12 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="food"
-        options={{ title: 'Food', tabBarButtonTestID: 'tab-food', tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused} color={iconColor(focused, color)} /> }}
+        options={{
+          title: 'Food',
+          tabBarButtonTestID: 'tab-food',
+          tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused || foodLit} color={iconColor(focused || foodLit, color)} />,
+          ...(foodLit ? { tabBarLabel: ({ children }: { children: string }) => <Text numberOfLines={1} style={[styles.label, { color: colors.copperText, fontFamily: fontFamilyFor('sans', 800) }]}>{children}</Text> } : {}),
+        }}
       />
       <Tabs.Screen
         name="progress"
