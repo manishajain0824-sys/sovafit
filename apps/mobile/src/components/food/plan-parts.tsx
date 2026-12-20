@@ -229,7 +229,7 @@ export function PlanSlotCard({
         ) : only ? (
           <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(only)} />
         ) : null}
-        {!slot.pick ? <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busyOnly} icon={<SwapIcon />} onPress={onSwap} /> : null}
+        {!slot.pick ? <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busyOnly} icon={<SwapIcon size={20} />} onPress={onSwap} /> : null}
         {slot.choice ? (
           <Pressable onPress={onUndo} disabled={busyOnly} accessibilityRole="button" accessibilityLabel={`Undo ${slot.swapped ? 'swap' : 'picks'} for ${slot.slot}`} testID={`plan-undo-${key}`} hitSlop={6} style={({ pressed }) => [styles.quiet, busyOnly && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}>
             <Text style={[font(700, 14), foodText.muted]}>Undo</Text>
@@ -323,13 +323,13 @@ export function PlanHero({
         )}
         {inline || ahead ? null : (
           <Pressable onPress={() => setMoreOpen(true)} accessibilityRole="button" accessibilityLabel="More: view recipe, log other" testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
-            <MoreIcon />
+            <MoreIcon dot={1.2} />
           </Pressable>
         )}
       </View>
       {inline && !ahead ? (
         <View style={styles.links}>
-          <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+          <Divider edge="top" />
           {menuItems.map((m, n) => (
             <Pressable key={m.testID} onPress={m.onPress} accessibilityRole="button" testID={m.testID} style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}>
               {n > 0 ? <Divider edge="left" thickness={StyleSheet.hairlineWidth} /> : null}
@@ -393,7 +393,7 @@ export function PlanChoiceCard({
   // An OR line between two alternatives of the same choice; a thin line between items eaten together.
   const orBefore = (n: number) => n > 0 && slot.shown[n]?.altGroup != null && slot.shown[n]?.altGroup === slot.shown[n - 1]?.altGroup;
   return (
-    <View style={styles.choiceCard} testID={`plan-slot-${key}`}>
+    <View style={[styles.choiceCard, styles.sheetCard]} testID={`plan-slot-${key}`}>
       <View style={styles.choiceHead}>
         <Text style={font(800, 16)} accessibilityRole="header">
           {slot.slot}
@@ -419,14 +419,14 @@ export function PlanChoiceCard({
         <View style={styles.andBox}>
           {slot.shown.map((i, n) => (
             <View key={i.id}>
-              {orBefore(n) ? <OrLine /> : n > 0 ? <Divider edge="top" thickness={StyleSheet.hairlineWidth} /> : null}
+              {orBefore(n) ? <OrLine /> : n > 0 ? <Divider edge="top" /> : null}
               {row(i)}
             </View>
           ))}
         </View>
       )}
       <View style={styles.choiceFoot}>
-        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+        <Divider edge="top" />
         <Pressable onPress={onSwap} disabled={busy !== null} accessibilityRole="button" testID={`plan-swap-${key}`} hitSlop={6} style={({ pressed }) => [styles.footBtn, pressed && { opacity: pressedOpacity }]}>
           <SwapIcon />
           <Text style={font(800, 14)}>Swap meal</Text>
@@ -454,11 +454,11 @@ function OrLine() {
   return (
     <View style={styles.orLine} accessibilityRole="text" accessibilityLabel="or">
       <View style={styles.orRule}>
-        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+        <Divider edge="top" />
       </View>
       <Text style={[font(800, 11), foodText.muted, styles.orWord]}>OR</Text>
       <View style={styles.orRule}>
-        <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+        <Divider edge="top" />
       </View>
     </View>
   );
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
   or: { paddingVertical: 2 },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // After lift() (its hairline would hide the outline in Light). Outlined in the theme accent (the main button's colour: slate in Light, copper in Dark), as the screen's one hero card.
-  hero: { padding: 12, gap: 10, borderWidth: 1.5, borderColor: palette.primary },
+  hero: { padding: 12, gap: 10, borderWidth: 1, borderColor: palette.brand },
   serifName: { fontFamily: fontFamilyFor('serif', 700), fontSize: 19, lineHeight: 23, color: palette.text },
   tile: { backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   // The sheet's footer: two equal halves (View recipe | Log other) across the card, or one centred Log other.
@@ -520,6 +520,8 @@ const styles = StyleSheet.create({
   pillOffFilled: { backgroundColor: palette.fill, borderColor: palette.fill },
   ink: { color: palette.text },
   choiceCard: { gap: 10 },
+  // The row sheet's "Choose one" / "and" meal: one outlined card holding the header, the boxes and the footer (mockup state 3).
+  sheetCard: { padding: 12, borderRadius: radius.card, borderWidth: 1, borderColor: palette.line, backgroundColor: tileFill },
   choiceHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 12, paddingVertical: 10 },
   choiceBox: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: palette.fill },

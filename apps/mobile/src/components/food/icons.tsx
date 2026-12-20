@@ -76,12 +76,12 @@ export function CloseIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-export function MoreIcon({ size = 20 }: { size?: number }) {
+export function MoreIcon({ size = 20, dot = 2 }: { size?: number; dot?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={palette.ink} {...hidden}>
-      <Circle cx={5} cy={12} r={2} />
-      <Circle cx={12} cy={12} r={2} />
-      <Circle cx={19} cy={12} r={2} />
+      <Circle cx={5} cy={12} r={dot} />
+      <Circle cx={12} cy={12} r={dot} />
+      <Circle cx={19} cy={12} r={dot} />
     </Svg>
   );
 }
