@@ -29,7 +29,7 @@ import { useTheme } from '@/theme/use-theme';
  * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   const router = useRouter();
   const food = useFood();
   const [today, setToday] = useState(() => localToday());
@@ -176,7 +176,20 @@ export default function FoodScreen() {
       ) : null}
 
       {showWeek ? (
-        <WeekPlanCard week={week} />
+        <>
+          {/* MJ 20 Dec: Your week opens from a row at the top of the Week view. */}
+          <Pressable
+            onPress={() => router.push('/food/week')}
+            accessibilityRole="link"
+            accessibilityLabel="Your week, how it went"
+            testID="food-your-week"
+            style={({ pressed }) => [styles.yourWeek, lift(), pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(800, 16), styles.yourWeekTitle]}>Your week</Text>
+            <Text style={[font(500, 13), foodText.muted]}>How it went ›</Text>
+          </Pressable>
+          <WeekPlanCard week={week} />
+        </>
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} highSource={dayTarget.highSource} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} dateLabel={shortDayLabel(day, today)} />
       )}
@@ -261,6 +274,8 @@ type MealBlock =
   | { kind: 'meals'; groups: MealGroup<ShownMeal>[]; chips: Record<string, string | null> };
 
 const styles = StyleSheet.create({
+  yourWeek: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
+  yourWeekTitle: { flex: 1 },
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.

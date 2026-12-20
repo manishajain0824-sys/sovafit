@@ -100,17 +100,6 @@ export default function MyMealPlanScreen() {
             </View>
           </View>
 
-          <Pressable
-            onPress={() => router.push('/food/week')}
-            accessibilityRole="link"
-            accessibilityLabel="Your week"
-            testID="meal-plan-your-week"
-            style={({ pressed }) => [styles.card, styles.row, lift(), pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={[font(800, 16), styles.flex]}>Your week</Text>
-            <Text style={[font(500, 13), foodText.muted]}>How it went ›</Text>
-          </Pressable>
-
           <View style={[styles.card, lift()]} testID="meal-plan-day">
             <View style={styles.row}>
               <Text style={[font(800, 18), styles.flex]} accessibilityRole="header">
