@@ -4,10 +4,14 @@ Approved for Version 1 by MJ on 19 Dec 2026 (`~/sovafit-ops/decisions-log.md`, l
 plus lists the client makes ("New list") and the client's own items ("Add an item").
 Sources: `~/sovafit-ops/feedback/2026-12-19-nutrition-ideas/` (mockups v8 screen 6, analysis.md, MJ's round-3 comments 12-13).
 
-## What the client sees (mockup v8, screen 6)
+## What the client sees (mockup v10, screen 6)
 - Title "Shopping list", then "For Mon 21 to Sun 27 Dec · 15 items · 10 still to buy".
 - List chips: **Plan list** (always there), the client's own lists (for example "Weekend guests"), **New list**.
-- **Add an item** row. Own items show "Added by you" (for example "Bananas · 6").
+- **Add an item** row opens an **Add items** sheet (MJ, 20 Dec, fifth round): "Tap all the things you need."
+  A search box ("Search, or type your own"; a typed name becomes a chip), multi-select chips under **Common items**
+  (a fixed list in shared code, no purchase history) and **From your recipes** (ingredient names from recipes the
+  client can read), then **Add N items** adds them all in one insert. Amounts are set on the list afterwards.
+  Chips already on the list show as added. Own items show "Added by you" (for example "Bananas · 6").
 - **To buy**: each line shows the name, where it comes from ("Chicken rice bowl · 3 meals") and the summed amount ("540 g").
 - **Already have**: ticked lines move here (tick again to move back).
 - Footnote: "Plan items come from your recipes, for one person. Your own items stay until you remove them."
@@ -98,6 +102,8 @@ Fixture: workspace A (coach A, clients A1, A2), workspace B (coach B, client B1)
 4. Cross-workspace: B1 and coach B see 0 rows; B1 cannot insert a list with `workspace_id = A` (42501).
 5. A1 cannot insert a list with `client_id = A2`, or update a list to `client_id = A2` or to workspace B (42501).
 6. A1 cannot move an item to A2's list by updating `list_id` (42501).
+7. Add items is one multi-row insert: if one row targets A2's list the whole insert fails and nothing is added; a batch
+   that would pass 200 items is refused.
 7. Removed client: after A1 leaves workspace A, A1 sees 0 rows and cannot insert there.
 8. Anon sees nothing and can write nothing. Caps (21st own list, 201st item) and the checks (plan list with a name,
    own item with a plan_key, week_start not a Monday, second plan list for the same week) are refused.
@@ -114,6 +120,11 @@ Fixture: workspace A (coach A, clients A1, A2), workspace B (coach B, client B1)
 - `formatShoppingAmount(grams | ml | count)`: "540 g", "1.4 kg", "60 ml", "6" (reuse `formatMeasureQty`).
 - `shoppingListText(title, week, lines, ownItems)`: plain text for Share (to-buy first, then already have).
 - `shoppingWeek(today)`: this week, or next week from Friday on.
+- `COMMON_SHOPPING_ITEMS`: the fixed common list (Bananas, Milk, Eggs, Bread, Onions, Tomatoes, Spinach, Rice, Coffee, ...).
+- `addItemsSuggestions(query, recipeIngredientNames, onList)`: common + recipe chips, de-duplicated by normalised name,
+  filtered by the query, marking ones already on the list; a typed name not in either becomes its own chip.
+- `newOwnItems(picked, listId)`: trims, drops blanks and duplicates (also against the list), caps at what the
+  200-item limit leaves; returns the rows for one insert.
 Tests: summing across recipes and days, "or" groups, swaps and coach day changes, unit mismatch (kept as two lines),
 rounding, empty week, missing recipe (one fallback line), stable keys.
 
@@ -121,9 +132,10 @@ rounding, empty week, missing recipe (one fallback line), stable keys.
 - New route `apps/mobile/src/app/(app)/meal-plan/shopping.tsx`, opened from a "Shopping list" button on the meal plan screen.
 - New hook `apps/mobile/src/lib/use-shopping-list.ts`: reads the week (existing `useMealPlan` data), recipe versions,
   ingredients and coach meals, then the client's lists and items; ticks, adds, renames and deletes with optimistic UI.
+- Add items sheet on the shared BottomSheet shell (#712): search box, two chip groups, "Add N items" button.
 - New list and rename in a small sheet (name, 1-40 characters); delete a list or an own item with swipe or a menu.
 - Share uses React Native's built-in `Share` (no new dependency). UI follows `docs/design/ui-rules.md`, Light and Dark.
-- Maestro: open the list, add "Bananas", tick a plan line, make a list, share (one flow).
+- Maestro: open the list, add Bananas and Milk together in the Add items sheet, tick a plan line, make a list, share (one flow).
 
 ## PR split
 1. **DB PR** (`feat(db): shopping lists`): migration + pgTAP above. Opus `scope=security` review. Deploys first, alone or
