@@ -5,8 +5,8 @@
 // Grievance Officer (required by the IT Rules 2021 and E-Commerce Rules 2020: name, designation, contact) and the Delhi
 // courts. Owner decision (20 Dec 2026): the public site shows the trade name, city, support email (also the grievance
 // address) and the named Grievance Officer only: no phone, street address, GSTIN or legal-name line.
-// While LEGAL_IDENTITY_IS_PLACEHOLDER is true the pages show the Draft banner, and gate.ts ignores SITE_LEGAL_FINAL,
-// so sovafit.app/privacy and /terms keep the current live pages.
+// While LEGAL_IDENTITY_IS_PLACEHOLDER is true, gate.ts ignores SITE_LEGAL_FINAL, so
+// sovafit.app/privacy and /terms keep the current live pages.
 
 export const LEGAL_IDENTITY = {
   /** The business that runs Sovafit. */

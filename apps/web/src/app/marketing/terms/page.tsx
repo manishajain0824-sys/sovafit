@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   description: 'Sovafit terms of service.',
 };
 
-// Draft for the owner's review (with a CA check). Facts come from the code and the billing spec
-// (docs/superpowers/specs/2026-11-29-coach-billing-design.md); blanks in [BRACKETS] are the owner's decisions.
+// Facts come from the code and the billing spec
+// (docs/superpowers/specs/2026-11-29-coach-billing-design.md).
 
 const SECTIONS: LegalSection[] = [
   {
@@ -185,9 +185,8 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include 18% GST. We email a GST tax invoice for every rupee payment; add your own GSTIN in
-            Settings › Subscription before you pay if you want it on the invoice. Dollar prices are for coaches outside
-            India: these sales are exports, we add no Indian GST, and we email an invoice for every payment. Dollar
+            Rupee prices include 18% GST. We email a receipt for every payment, with any tax shown on it. Dollar prices are
+            for coaches outside India, and we add no Indian GST to them. Dollar
             prices do not include any sales tax, VAT or similar tax of your country; if one applies you are responsible
             for it, unless the law makes us collect it, in which case we will tell you before you pay.
           </li>
@@ -276,7 +275,7 @@ const SECTIONS: LegalSection[] = [
           Coaches can remove posts in their community. If you break these rules we may remove or block the content and
           suspend or close your account straight away. Posting unlawful content can also make you liable to penalties
           under the Information Technology Act, 2000 and other laws, and where the law requires it we report offences to
-          the authorities. We will remind you of these rules at least every three months. You can report a post in the app or email <Mail />. We act on reports and lawful orders as Indian law
+          the authorities. You can report a post in the app or email <Mail />. We act on reports and lawful orders as Indian law
           requires.
         </p>
       </>
@@ -419,8 +418,8 @@ const SECTIONS: LegalSection[] = [
         <p>If you use the Sovafit iPhone and Android app, these terms are between you and us, not Apple or Google, and we are responsible for the app and its support. If you use the iPhone app, also:</p>
         <ul>
           <li>
-            these terms are between you and us, not Apple. We, not Apple, are responsible for the app, its support and any
-            claims about it (such as product liability, legal compliance or intellectual property claims);
+            we, not Apple, are responsible for the app, its support and any claims about it (such as product liability,
+            legal compliance or intellectual property claims);
           </li>
           <li>Apple has no duty to provide maintenance or support for the app, and no warranty obligation for it;</li>
           <li>

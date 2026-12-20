@@ -7,9 +7,9 @@ export const metadata: Metadata = {
   description: 'Sovafit privacy policy.',
 };
 
-// Draft for the owner's review. Every data item, provider and retention period here comes from the code; the table it
+// Every data item, provider and retention period here comes from the code; the table it
 // was derived from is ~/sovafit-ops/legal/data-inventory.md. It keeps every commitment of the live policy in
-// app/(legal)/privacy except the backup period, which is flagged to the owner. Blanks in [BRACKETS] are decisions.
+// app/(legal)/privacy except the backup period, which is flagged to the owner.
 
 const SECTIONS: LegalSection[] = [
   {
@@ -486,8 +486,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         Emails about your account (invitations, sign-in codes, receipts, trial and payment notices) are part of the service.
-        We send newsletters or offers only to coaches who have agreed to them, each with a one-click unsubscribe link and
-        our postal address, and never to clients. You can turn notifications off in the app’s settings or in iPhone
+        We send newsletters or offers only to coaches who have agreed to them, each with a one-click unsubscribe link,
+        and never to clients. You can turn notifications off in the app’s settings or in iPhone
         Settings › Notifications.
       </p>
     ),

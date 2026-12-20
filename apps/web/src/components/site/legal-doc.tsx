@@ -5,8 +5,8 @@ import { cx } from './cx';
 import { SiteShell, type SitePage } from './shell';
 import type { Site } from './site';
 
-// The public site's legal pages (terms, privacy, refund): one frame, so the three drafts read the same way. While
-// gate.ts SITE_LEGAL_FINAL is false these drafts are only seen by previewers; sovafit.app/privacy and /terms stay on
+// The public site's legal pages (terms, privacy, refund): one frame, so the three pages read the same way. While
+// gate.ts SITE_LEGAL_FINAL is false these pages are only seen by previewers; sovafit.app/privacy and /terms stay on
 // the existing pages in app/(legal). Owner's readable copy and decisions: ~/sovafit-ops/legal/sovafit-legal-drafts.md.
 
 export type LegalSection = { id: string; title: string; body: ReactNode };

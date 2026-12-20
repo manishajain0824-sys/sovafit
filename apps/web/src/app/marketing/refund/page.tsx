@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   description: 'Sovafit refund and cancellation policy.',
 };
 
-// Draft for the owner's review (Razorpay asks for this page). Rules from the billing spec and the owner's decisions;
-// blanks in [BRACKETS] are decisions, including the optional 7-day yearly refund from the spec (section 11).
+// Razorpay asks for this page. Rules from the billing spec and the owner's decisions;
+// including the optional 7-day yearly refund from the spec (section 11).
 
 const SECTIONS: LegalSection[] = [
   {
@@ -82,8 +82,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Upgrading:</b> the higher client limit starts as soon as the payment for the new plan is confirmed. Any unused
-          part of your old plan is credited or refunded; we show you the amount before you confirm.
+          <b>Upgrading:</b> the higher client limit starts as soon as the payment for the new plan is confirmed. Before
+          you confirm, we show what you will pay and how any unused time is handled.
         </li>
         <li>
           <b>Downgrading:</b> takes effect at the end of your paid period, with no refund for the current period. We warn
@@ -103,8 +103,8 @@ const SECTIONS: LegalSection[] = [
           any time.
         </p>
         <p>
-          If you think a charge is wrong, please email us first: we can usually fix it faster than your bank. If you dispute
-          a payment with your bank, your plan moves to the Free plan’s limits while the dispute is open. If the dispute is decided in our favour or you withdraw it, your plan is restored for the rest of the paid period.
+          If you think a charge is wrong, please email us first: we can usually fix it faster than your bank. If your
+          bank decides a dispute against us, your plan ends and the Free plan’s limits apply. Nothing is deleted.
         </p>
       </>
     ),
@@ -120,7 +120,7 @@ const SECTIONS: LegalSection[] = [
           days to show it.
         </li>
         <li>
-          For rupee payments, the refund includes the GST you paid and we send you a GST credit note. Dollar payments carry no Indian GST, so there is none to refund.
+          For rupee payments, the refund includes the GST you paid. Dollar payments carry no Indian GST, so there is none to refund.
         </li>
         <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
       </ul>

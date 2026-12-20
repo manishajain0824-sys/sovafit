@@ -78,8 +78,13 @@ the token logs every previewer out.
      the content rules every three months.
    - Publish `sovafit.app/delete-account` and enter it in Play Console › Data safety; update the Play Data safety and
      App Store privacy labels in the same release.
-   - Terms §5 promises that coaches can add their GSTIN in Settings › Subscription and are emailed GST tax invoices. Neither
-     is built yet (billing PR 7): soften or remove those sentences until it ships.
+   - Not built yet, so the public text does not promise it (add the wording back when each ships): GSTIN entry in
+     Settings › Subscription and emailed GST tax invoices (billing PR 7); GST credit notes on refunds; the proration
+     amount shown before an upgrade is confirmed; a three-monthly reminder of the community rules; the content-complaint
+     response times in Terms §17 (24 h acknowledge, 36 h removal, 2 h intimate images, 3 h government orders) need a
+     real process and owner before launch; a postal address in marketing emails (the site shows city only).
+   - The live `app/(legal)/privacy` page says backups last 30 days; the new Privacy page says 12 months. Align them in the PR that sets `SITE_LEGAL_FINAL = true`.
+   - Billing lane: refund §4 promises a full refund for mistakes, but the code lapses the plan on any full refund.
    - Set `SITE_GST_REGISTERED=true` only when GST invoices are actually being issued.
    - File the Letter of Undertaking before the first USD charge.
    - In PostHog (project settings), confirm "Discard client IP data" is on and retention is 12 months. The privacy page
