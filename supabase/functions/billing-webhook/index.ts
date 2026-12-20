@@ -300,6 +300,7 @@ export function supabaseStore(admin: SupabaseClient): BillingStore {
     },
     async markFailed(eventId, message, retryAt) {
       const cur = await admin.from('billing_events').select('attempts').eq('razorpay_event_id', eventId).limit(1);
+      if (cur.error) throw new Error(cur.error.message);
       const attempts = ((cur.data?.[0]?.attempts as number | undefined) ?? 0) + 1;
       const { error } = await admin
         .from('billing_events')
