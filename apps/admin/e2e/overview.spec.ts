@@ -56,6 +56,24 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
   await expect(page.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toBeVisible();
 });
 
+test('daily check: counts in the heading, the list folded away until opened, Last run and Run now always there', async ({ page }) => {
+  sql('select private.health_run(true)');
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInAdmin(page, owner);
+  const card = page.getByRole('region', { name: /^Daily check · \d+ failed · \d+ warnings · \d+ fine$/ });
+  const toggle = card.locator('summary');
+  const oneCheck = card.getByText(/^People active \(24 h\):/);
+  await expect(toggle).toHaveText(/^Show the \d+ checks$/, { useInnerText: true });
+  await expect(oneCheck).toBeHidden();
+  await expect(card.getByText(/^Last run /)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Run now' })).toBeVisible();
+  await toggle.click();
+  await expect(oneCheck).toBeVisible();
+  await expect(toggle).toHaveText(/^Hide the \d+ checks$/, { useInnerText: true });
+  await toggle.click();
+  await expect(oneCheck).toBeHidden();
+});
+
 for (const size of [
   { name: 'phone', width: 390, height: 844 },
   { name: 'iPad', width: 820, height: 1180 },

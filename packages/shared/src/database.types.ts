@@ -146,6 +146,7 @@ export type Database = {
           new_stickers_min_build: number | null
           one_sticker_from: string | null
           one_sticker_min_build: number | null
+          referrals_enabled: boolean
           sticker_set2_min_build: number | null
           updated_at: string
         }
@@ -167,6 +168,7 @@ export type Database = {
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
+          referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
           updated_at?: string
         }
@@ -188,6 +190,7 @@ export type Database = {
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
+          referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
           updated_at?: string
         }
@@ -5238,7 +5241,10 @@ export type Database = {
           protein_g: number
           quantity: number
           recipe_version_id: string | null
+          sat_fat_g: number | null
           serving_label: string
+          sodium_mg: number | null
+          sugar_g: number | null
           workspace_id: string
         }
         Insert: {
@@ -5259,7 +5265,10 @@ export type Database = {
           protein_g: number
           quantity: number
           recipe_version_id?: string | null
+          sat_fat_g?: number | null
           serving_label: string
+          sodium_mg?: number | null
+          sugar_g?: number | null
           workspace_id: string
         }
         Update: {
@@ -5280,7 +5289,10 @@ export type Database = {
           protein_g?: number
           quantity?: number
           recipe_version_id?: string | null
+          sat_fat_g?: number | null
           serving_label?: string
+          sodium_mg?: number | null
+          sugar_g?: number | null
           workspace_id?: string
         }
         Relationships: [
@@ -5513,7 +5525,9 @@ export type Database = {
           eaten_at: string
           eaten_on: string
           fat_g: number | null
+          fiber_g: number | null
           id: string
+          meal_type: string | null
           name: string | null
           note: string
           photo_height: number | null
@@ -5523,6 +5537,9 @@ export type Database = {
           plan_assignment_id: string | null
           plan_item_id: string | null
           protein_g: number | null
+          sat_fat_g: number | null
+          sodium_mg: number | null
+          sugar_g: number | null
           updated_at: string
           workspace_id: string
         }
@@ -5535,7 +5552,9 @@ export type Database = {
           eaten_at?: string
           eaten_on: string
           fat_g?: number | null
+          fiber_g?: number | null
           id?: string
+          meal_type?: string | null
           name?: string | null
           note?: string
           photo_height?: number | null
@@ -5545,6 +5564,9 @@ export type Database = {
           plan_assignment_id?: string | null
           plan_item_id?: string | null
           protein_g?: number | null
+          sat_fat_g?: number | null
+          sodium_mg?: number | null
+          sugar_g?: number | null
           updated_at?: string
           workspace_id: string
         }
@@ -5557,7 +5579,9 @@ export type Database = {
           eaten_at?: string
           eaten_on?: string
           fat_g?: number | null
+          fiber_g?: number | null
           id?: string
+          meal_type?: string | null
           name?: string | null
           note?: string
           photo_height?: number | null
@@ -5567,6 +5591,9 @@ export type Database = {
           plan_assignment_id?: string | null
           plan_item_id?: string | null
           protein_g?: number | null
+          sat_fat_g?: number | null
+          sodium_mg?: number | null
+          sugar_g?: number | null
           updated_at?: string
           workspace_id?: string
         }
@@ -7200,38 +7227,143 @@ export type Database = {
           },
         ]
       }
-      referrals: {
+      referral_credits: {
         Row: {
-          first_paid_at: string | null
+          applied_at: string | null
+          applied_subscription_id: string | null
+          attempts: number
+          claimed_at: string | null
+          created_at: string
+          earned_at: string
+          expires_at: string
           id: string
-          qualified_at: string | null
-          referred_workspace: string
-          referrer_workspace: string
-          rewarded_at: string | null
-          signed_up_at: string
+          last_error: string | null
+          note: string | null
+          period_end_after: string | null
+          period_end_before: string | null
+          referral_id: string | null
+          referrer_key: string | null
+          referrer_name: string | null
+          referrer_workspace: string | null
+          source: string
           status: string
+          updated_at: string
+          void_at: string | null
           void_reason: string | null
         }
         Insert: {
-          first_paid_at?: string | null
+          applied_at?: string | null
+          applied_subscription_id?: string | null
+          attempts?: number
+          claimed_at?: string | null
+          created_at?: string
+          earned_at?: string
+          expires_at: string
           id?: string
-          qualified_at?: string | null
-          referred_workspace: string
-          referrer_workspace: string
-          rewarded_at?: string | null
-          signed_up_at?: string
+          last_error?: string | null
+          note?: string | null
+          period_end_after?: string | null
+          period_end_before?: string | null
+          referral_id?: string | null
+          referrer_key?: string | null
+          referrer_name?: string | null
+          referrer_workspace?: string | null
+          source: string
           status?: string
+          updated_at?: string
+          void_at?: string | null
           void_reason?: string | null
         }
         Update: {
+          applied_at?: string | null
+          applied_subscription_id?: string | null
+          attempts?: number
+          claimed_at?: string | null
+          created_at?: string
+          earned_at?: string
+          expires_at?: string
+          id?: string
+          last_error?: string | null
+          note?: string | null
+          period_end_after?: string | null
+          period_end_before?: string | null
+          referral_id?: string | null
+          referrer_key?: string | null
+          referrer_name?: string | null
+          referrer_workspace?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+          void_at?: string | null
+          void_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referral_credits_referral_id_fkey"
+            columns: ["referral_id"]
+            isOneToOne: true
+            referencedRelation: "referrals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_credits_referrer_workspace_fkey"
+            columns: ["referrer_workspace"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      referrals: {
+        Row: {
+          code_used: string | null
+          first_paid_at: string | null
+          flags: string[]
+          id: string
+          qualified_at: string | null
+          referred_display: string | null
+          referred_workspace: string | null
+          referrer_name: string | null
+          referrer_workspace: string | null
+          rewarded_at: string | null
+          signed_up_at: string
+          status: string
+          updated_at: string
+          void_at: string | null
+          void_reason: string | null
+        }
+        Insert: {
+          code_used?: string | null
           first_paid_at?: string | null
+          flags?: string[]
           id?: string
           qualified_at?: string | null
-          referred_workspace?: string
-          referrer_workspace?: string
+          referred_display?: string | null
+          referred_workspace?: string | null
+          referrer_name?: string | null
+          referrer_workspace?: string | null
           rewarded_at?: string | null
           signed_up_at?: string
           status?: string
+          updated_at?: string
+          void_at?: string | null
+          void_reason?: string | null
+        }
+        Update: {
+          code_used?: string | null
+          first_paid_at?: string | null
+          flags?: string[]
+          id?: string
+          qualified_at?: string | null
+          referred_display?: string | null
+          referred_workspace?: string | null
+          referrer_name?: string | null
+          referrer_workspace?: string | null
+          rewarded_at?: string | null
+          signed_up_at?: string
+          status?: string
+          updated_at?: string
+          void_at?: string | null
           void_reason?: string | null
         }
         Relationships: [
@@ -9108,6 +9240,28 @@ export type Database = {
         }[]
       }
       my_readable_conversations: { Args: never; Returns: string[] }
+      my_referral_code: { Args: { p_ws: string }; Returns: string }
+      my_referral_credits: {
+        Args: { p_ws: string }
+        Returns: {
+          applied_at: string
+          earned_at: string
+          expires_at: string
+          id: string
+          period_end_after: string
+          source: string
+          status: string
+        }[]
+      }
+      my_referrals: {
+        Args: { p_ws: string }
+        Returns: {
+          display_name: string
+          id: string
+          signed_up_at: string
+          stage: string
+        }[]
+      }
       my_removal: {
         Args: never
         Returns: {

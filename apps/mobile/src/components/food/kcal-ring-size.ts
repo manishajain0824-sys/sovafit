@@ -8,3 +8,12 @@ export function ringSize(fontScale: number): number {
   const scale = Number.isFinite(fontScale) ? Math.min(MAX_GROWTH, Math.max(1, fontScale)) : 1;
   return Math.round(RING * scale);
 }
+
+/** The compact Food-tab ring at normal text (the day card is a short strip: ring on the left, the macro bars beside it). */
+export const COMPACT_RING = 84;
+
+/** The compact ring, growing with the phone's text size like `ringSize`. */
+export function compactRingSize(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) ? Math.min(MAX_GROWTH, Math.max(1, fontScale)) : 1;
+  return Math.round(COMPACT_RING * scale);
+}

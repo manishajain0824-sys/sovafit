@@ -19,7 +19,7 @@ describe('accent lines come from the kit', () => {
     expect(all.filter((f) => /edge: \{ position: 'absolute'[^}]*width: \d/.test(f.s)).map((f) => f.p)).toEqual([]);
   });
   it('the card-edge screens use AccentEdge or the kit Card', () => {
-    for (const f of ['components/food/meal-group-card.tsx', 'components/food/feedback-card.tsx', 'components/food/week-plan.tsx', 'components/progress/' + 'photos' + '-card.tsx']) {
+    for (const f of ['components/food/feedback-card.tsx', 'components/food/week-plan.tsx', 'components/progress/' + 'photos' + '-card.tsx']) {
       expect(all.find((x) => x.p === f)?.s).toContain('<AccentEdge');
     }
     for (const f of ['components/today/today-cards.tsx', 'app/(app)/(tabs)/progress.tsx']) expect(all.find((x) => x.p === f)?.s).toContain('<Card variant="tile"');

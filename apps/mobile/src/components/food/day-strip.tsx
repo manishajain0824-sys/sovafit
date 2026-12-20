@@ -1,52 +1,58 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { IsoDate, StripDay } from '@caltracker/shared';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { painterCardStyle, tileBottomLine } from '@/components/ui/painter-style';
-
-/** Day chips stop growing here, so seven still fit across a phone at the largest text sizes. */
-const DAY_MAX_SCALE = 1.4;
 import { useTheme } from '@/theme/use-theme';
 import { font } from './food-type';
 import { ChevronIcon } from '@/components/ui/icons';
 
+/** Day pills stop growing here, so four still fit across a phone at the largest text sizes. */
+const DAY_MAX_SCALE = 1.4;
+/** A sideways swipe at least this far (points) moves a day. */
+const SWIPE = 40;
+
 /**
- * Seven days, today last (a small blue dot on top). The selected day has a thick ink outline, as on Workouts. A ●
- * under a day with meals. The arrows page back a week at a time and forward again
- * up to the week ending today; no future day is ever shown.
+ * Four days, the last ending on the selected one (a small dot on today). The selected day is a filled primary pill.
+ * A ● under a day with meals. The 44pt arrows and a sideways swipe move one day; the right arrow is off on today.
  */
 export function DayStrip({
   days,
   selected,
-  title,
   onPick,
-  onOlder,
-  onNewer,
-  canGoOlder,
+  onEarlier,
+  onLater,
 }: {
   days: StripDay[];
   selected: IsoDate;
-  title: string;
   onPick: (day: IsoDate) => void;
-  onOlder: () => void;
-  onNewer: (() => void) | null;
-  canGoOlder: boolean;
+  /** One day back (null = at the oldest day). */
+  onEarlier: (() => void) | null;
+  /** One day forward (null = on today). */
+  onLater: (() => void) | null;
 }) {
-  const { space } = useTheme();
+  // The handlers change with the day, so the responder reads them through a ref.
+  const steps = useRef({ onEarlier, onLater });
+  steps.current = { onEarlier, onLater };
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderRelease: (_e, g) => {
+        if (g.dx <= -SWIPE) steps.current.onLater?.();
+        else if (g.dx >= SWIPE) steps.current.onEarlier?.();
+      },
+    }),
+  ).current;
   return (
-    <View style={{ gap: space[2] }}>
-      <View style={styles.row}>
-        <Arrow direction="left" label="Earlier week" testID="food-older-week" disabled={!canGoOlder} onPress={onOlder} />
-        <Text style={[font(700, 14), styles.title]} testID="food-week-title">
-          {title}
-        </Text>
-        <Arrow direction="right" label="Later week" testID="food-newer-week" disabled={onNewer === null} onPress={() => onNewer?.()} />
-      </View>
-      <View style={[styles.row, { gap: 6 }]}>
+    <View style={styles.row} testID="food-day-strip" {...swipe.panHandlers}>
+      <Arrow direction="left" label="Earlier day" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
+      <View style={[styles.row, styles.pills]}>
         {days.map((d) => (
           <DayButton key={d.day} day={d} selected={d.day === selected} onPress={() => onPick(d.day)} />
         ))}
       </View>
+      <Arrow direction="right" label="Later day" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
     </View>
   );
 }
@@ -82,7 +88,6 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       testID={day.isToday ? 'food-day-today' : `food-day-${day.day}`}
       style={({ pressed }) => [
         styles.day,
-        // Rule 20 tile with its bottom accent line; the selected day is a filled primary tile.
         tile,
         { padding: 0, gap: 1, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
         selected && { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -100,14 +105,14 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  title: { flex: 1, textAlign: 'center' },
+  pills: { flex: 1, gap: 6 },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.3 },
-  day: { flex: 1, minHeight: 66 },
+  day: { flex: 1, minHeight: 60 },
   onSelected: { color: palette.onPrimary },
   pip: { color: palette.brand },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
   todayDotOn: { backgroundColor: palette.primary },
   quiet: { color: palette.text2 },
-  mark: { height: 14, lineHeight: 14 },
+  mark: { height: 12, lineHeight: 12 },
 });

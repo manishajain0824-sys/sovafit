@@ -124,7 +124,7 @@ export function RecipeFilterBar({
 }
 
 /** One number range as a two-thumb slider (44 pt thumbs, snapping to the step); "Any" until moved. */
-function RangeRow({ k, filters, onChange, testIDPrefix }: { k: FilterMacro; filters: RecipeFilters; onChange: (f: RecipeFilters) => void; testIDPrefix: string }) {
+function RangeRow({ k, filters, onChange, onDragging, testIDPrefix }: { k: FilterMacro; filters: RecipeFilters; onChange: (f: RecipeFilters) => void; onDragging?: (dragging: boolean) => void; testIDPrefix: string }) {
   const b = FILTER_BOUNDS[k];
   const r = filters.ranges[k];
   const active = r.min !== null || r.max !== null;
@@ -136,7 +136,7 @@ function RangeRow({ k, filters, onChange, testIDPrefix }: { k: FilterMacro; filt
           {rangeSummary(k, r)}
         </Text>
       </View>
-      <RangeSlider label={b.label} scale={b} lo={r.min ?? b.min} hi={r.max ?? b.max} onChange={(lo, hi) => onChange(setFilterRange(filters, k, lo, hi))} testID={`${testIDPrefix}-range-${k}-slider`} />
+      <RangeSlider label={b.label} scale={b} lo={r.min ?? b.min} hi={r.max ?? b.max} onChange={(lo, hi) => onChange(setFilterRange(filters, k, lo, hi))} testID={`${testIDPrefix}-range-${k}-slider`} onDragging={onDragging} />
     </View>
   );
 }
@@ -201,8 +201,11 @@ export function RecipeFilterSheet({
 }) {
   const { text, space, sheetTitle } = useTheme();
   const [draft, setDraft] = useState(filters);
+  // A held slider thumb keeps the sheet's list from scrolling (and from taking the next touch).
+  const [holding, setHolding] = useState(false);
   useEffect(() => {
     if (visible) setDraft(filters);
+    else setHolding(false);
   }, [visible, filters]);
   const n = matches(draft);
   return (
@@ -216,7 +219,7 @@ export function RecipeFilterSheet({
             <CloseButton testID={`${testIDPrefix}-sheet-close`} onPress={onClose} />
           </View>
           <Divider edge="bottom" />
-          <ScrollView style={styles.flex} contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[3] }}>
+          <ScrollView style={styles.flex} scrollEnabled={!holding} contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[3] }}>
             {meal ? (
               <Text style={[font(500, 13), foodText.muted]} testID={`${testIDPrefix}-meal-fixed`}>
                 Meal is set by the {meal} tab.
@@ -240,7 +243,7 @@ export function RecipeFilterSheet({
             <View style={styles.section}>
               <GroupTitle title="Per serving" />
               {FILTER_MACROS.map((k) => (
-                <RangeRow key={k} k={k} filters={draft} onChange={setDraft} testIDPrefix={testIDPrefix} />
+                <RangeRow key={k} k={k} filters={draft} onChange={setDraft} onDragging={setHolding} testIDPrefix={testIDPrefix} />
               ))}
             </View>
           </ScrollView>

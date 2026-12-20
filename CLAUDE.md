@@ -1,9 +1,9 @@
-# CalTracker
+# Sovafit
 
 Coaching platform: coaches build and assign workout programs, log in-person sessions, track client progress (InBody), message clients and run a private community. Clients log workouts, earn badges and share them.
 
 - **Design spec (source of truth):** `docs/superpowers/specs/2026-11-03-coaching-app-design.md`
-- **Domain:** caltracker.app
+- **Domain:** sovafit.app (staging and a few internal names still use the old "CalTracker" / caltracker.app names; see docs/product-decisions.md)
 - **Product owner** is not a developer: explain decisions in plain language; ask before anything hard to reverse or outward-facing.
 
 ## Git and GitHub

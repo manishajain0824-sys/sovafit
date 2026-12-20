@@ -32,6 +32,21 @@ hasnt "cancelled check: not in --order" "aaaaaaaa"
 OUT=$(bash "$B/batch-plan.sh" --order --input "$HERE/fixture.json")
 has "--order lists #1 with head" "1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 hasnt "--order omits risky #3" "3 "
+# Auth risk is sign-in paths only: a workout "session" is not auth (session-logger false positive), the phone's auth
+# session.tsx, (auth) routes, passwords and OTP are.
+AUTHF="${TMPDIR:-/tmp}/bp-auth.$$.json"
+jq '[(.[0] | .comments[0].body|=sub("scope=scoped";"scope=full")) as $t | {"11":"apps/web/src/app/(coach)/clients/[clientId]/log/[workoutId]/session-logger.tsx","12":"packages/shared/src/logs/coach-session.ts","13":"apps/mobile/src/lib/past-sessions.ts",
+  "21":"apps/mobile/src/lib/session.tsx","22":"apps/mobile/src/app/(auth)/forgot-password.tsx","23":"apps/web/src/lib/otp-type.ts","24":"apps/web/src/lib/auth.ts","25":"packages/shared/src/auth/session-cookies.ts",
+  "31":"apps/web/src/proxy.ts","32":"apps/web/src/lib/supabase/server.ts","33":"apps/mobile/src/lib/secure-storage.ts","34":"apps/web/src/lib/coach-gate/gate.ts","35":"apps/web/src/worker/cookies.ts","36":"apps/admin/src/lib/admin-security/store.ts"}
+  | to_entries[] | $t + {number: (.key|tonumber), files: [{path: .value}]}]' "$HERE/fixture.json" > "$AUTHF"
+OUT=$(bash "$B/batch-plan.sh" --input "$AUTHF"); rm -f "$AUTHF"
+for n in 11 12 13; do hasnt "workout session #$n not risky" "#$n [RISKY"; done
+for n in 21 22 23 24 25; do has "sign-in path #$n is auth" "#$n [RISKY: auth]"; done
+# The gate's own list (RISKY_RE): risky in the plan too, even with no named reason.
+for n in 31 32 33 34 35 36; do has "gate-risky path #$n is risky" "#$n [RISKY: gate]"; done
+SG=$(jq '.[0].comments[0].body|=sub("scope=[a-z]+";"scope=scoped") | .[0].files=[{"path":"apps/web/src/proxy.ts"}]' "$HERE/fixture.json"); echo "$SG" > "${TMPDIR:-/tmp}/bp-gate.$$.json"
+OUT=$(bash "$B/batch-plan.sh" --input "${TMPDIR:-/tmp}/bp-gate.$$.json"); rm -f "${TMPDIR:-/tmp}/bp-gate.$$.json"
+has "scoped record on gate-risky path refused" "risky paths need scope=full|security"
 OUT=$(bash "$B/batch-plan.sh" 2>&1); has "no args = usage" "Usage"
 OUT=$(bash "$B/batch-plan.sh" abc 2>&1); has "non-numeric PR refused" "PR must be a number"
 # read-only guarantee: no write verbs anywhere in the scripts

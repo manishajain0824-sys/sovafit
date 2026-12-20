@@ -190,9 +190,22 @@ describe('dayExpenditure and weekEnergy', () => {
   const date = (i: number) => `2026-12-${String(7 + i).padStart(2, '0')}`;
   const burns: Record<string, number> = { '2026-12-07': 240, '2026-12-09': 330, '2026-12-12': 300 };
   const days = Array.from({ length: 7 }, (_, i) => ({ date: date(i), bmr: 1580, burn: burns[date(i)] ?? 0 }));
-  it('the worked example week: 14,142, and "so far" for future days', () => {
-    expect(weekEnergy(days, 1.2, '2026-12-20')).toMatchObject({ base: 13272, burn: 870, total: 14142, soFar: false });
-    expect(weekEnergy(days, 1.2, '2026-12-09')).toMatchObject({ soFar: true, burn: 570, base: 13272 });
+  it('the worked example week: 14,142 over all seven days once the week is over', () => {
+    expect(weekEnergy(days, 1.2, '2026-12-20')).toEqual({ base: 13272, burn: 870, total: 14142, soFar: false, days: 7, missingBmrDays: 0 });
+  });
+  it('"so far" counts only the days up to today: a future day adds neither base nor burn', () => {
+    // Mon 7 to Wed 9: 3 x 1,896 base + 240 + 330 burn
+    expect(weekEnergy(days, 1.2, '2026-12-09')).toEqual({ base: 5688, burn: 570, total: 6258, soFar: true, days: 3, missingBmrDays: 0 });
+    // a week that has not started yet counts nothing
+    expect(weekEnergy(days, 1.2, '2026-12-06')).toEqual({ base: 0, burn: 0, total: 0, soFar: true, days: 0, missingBmrDays: 0 });
+  });
+  it("on the week's last day (today Sunday) all seven days count, but it is still so far: the day is not over", () => {
+    expect(weekEnergy(days, 1.2, '2026-12-13')).toEqual({ base: 13272, burn: 870, total: 14142, soFar: true, days: 7, missingBmrDays: 0 });
+  });
+  it('a missing resting energy on a future day is not counted as missing', () => {
+    const gap = days.map((x) => (x.date > '2026-12-09' ? { ...x, bmr: null } : x));
+    expect(weekEnergy(gap, 1.2, '2026-12-09').missingBmrDays).toBe(0);
+    expect(weekEnergy(gap, 1.2, '2026-12-20').missingBmrDays).toBe(4);
   });
 });
 

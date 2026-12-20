@@ -210,7 +210,7 @@ describe('buildSections', () => {
     const log = upperCoreLog();
     const added = { ...log, blocks: [...log.blocks, { ...log.blocks[0], id: uuid(), sectionId: null }] };
     const sections = buildSections(added);
-    expect(sections.map((s) => s.title)).toEqual(['Warm-Up', 'Core (Activation)', 'Resistance Training', 'Finisher', 'More exercises']);
+    expect(sections.map((s) => s.title)).toEqual(['Warm-Up', 'Core (Activation)', 'Resistance Training', 'Finisher', 'Added exercises']);
   });
 
   it('marks a section done once every page is', () => {

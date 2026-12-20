@@ -109,6 +109,9 @@ export type FlowSection = {
   done: boolean;
 };
 
+/** The heading over exercises added after the coach's sections (it was "More exercises", which read as a button). */
+export const ADDED_EXERCISES_TITLE = 'Added exercises';
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function countLine(blocks: readonly LogBlockDoc[]): string {
@@ -152,7 +155,7 @@ export function buildSections(log: WorkoutLogDoc): FlowSection[] {
     return {
       key: run.section ? `${run.section.id}-${r}` : `none-${r}`,
       name,
-      title: name ?? (runs.length === 1 ? log.name : 'More exercises'),
+      title: name ?? (runs.length === 1 ? log.name : ADDED_EXERCISES_TITLE),
       blockIndexes: run.blockIndexes,
       pages: pagesOf(log, run.blockIndexes),
       countLine: countLine(blocks),
