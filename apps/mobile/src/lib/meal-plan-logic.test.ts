@@ -22,6 +22,7 @@ import {
   swapOptions,
   recipeMediaFromRows,
   recipeMediaOf,
+  heroSlot,
   togglePick,
   FUTURE_REASON,
   type BookRecipe,
@@ -135,6 +136,20 @@ describe('dayView', () => {
   });
   it('item lines read well', () => {
     expect(itemLine(items[1])).toBe('457 kcal · 1 serving');
+  });
+});
+
+describe('heroSlot', () => {
+  it('is the first open meal that is one plain item, and not a recipe-book pick', () => {
+    const v = dayView(data(), WED, WED, [], undefined);
+    expect(heroSlot(v)?.slot).toBe('Breakfast');
+  });
+  it('moves on once that meal is logged', () => {
+    const v = dayView(data(), WED, WED, [eaten('m1', '2026-12-23T08:10:00', 'b1', 380)], undefined);
+    expect(heroSlot(v)?.slot).toBe('Lunch');
+  });
+  it('is null on a free day', () => {
+    expect(heroSlot(dayView(data(), '2026-12-27', '2026-12-27', [], undefined))).toBeNull();
   });
 });
 

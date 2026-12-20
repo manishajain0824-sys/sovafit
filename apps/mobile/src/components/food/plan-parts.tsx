@@ -1,10 +1,12 @@
 import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, type FitChip as FitChipData } from '@caltracker/shared';
-import { itemLine, pickLines, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
+import type { RecipeMedia } from '@/lib/meal-plan-logic';
+import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
+import { PlanPhoto } from './plan-photo';
 
 // N4 mockups 7-8 (owner approved v45): the "Next" card, planned meal cards with Log this / Swap / Log something else,
 // and the tick / arrow chips. Wording is neutral; no red for a difference. A chip tap tells what it means (a toast).
@@ -202,6 +204,71 @@ export function PlanSlotCard({
       </View>
       {slot.logReason && loggable ? (
         <Text style={[font(500, 12), foodText.muted]} testID={`plan-reason-${key}`}>
+          {slot.logReason}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The Food tab's lead card (nutrition mockup 1): the next planned meal with its recipe picture (no photo, no picture
+ * area), one main button (Log this), Swap, and Log something else. "Next up" shows for today; another day shows the
+ * day's name. "Coach X's recipe" only on recipe items, "Your coach" when no name is loaded.
+ */
+export function PlanHero({
+  slot,
+  media,
+  busy,
+  heading,
+  coachName,
+  onLog,
+  onSwap,
+  onElse,
+  onOpenPlan,
+}: {
+  slot: SlotView;
+  media: Record<string, RecipeMedia> | undefined;
+  busy: string | null;
+  heading: string;
+  coachName: string | null;
+  onLog: (item: MobilePlanItem) => void;
+  onSwap: () => void;
+  onElse: () => void;
+  onOpenPlan: () => void;
+}) {
+  const { lift } = useTheme();
+  const item = slot.shown[0];
+  if (!item) return null;
+  const key = slot.slot.toLowerCase();
+  const { photoUrl, minutes } = recipeMediaOf(media, item);
+  const off = !!slot.logReason || busy !== null;
+  const facts = [itemLine(item), minutes !== null ? `${minutes} min` : null].filter(Boolean).join(' · ');
+  return (
+    <View style={[styles.card, lift()]} testID="plan-hero">
+      <View style={styles.head}>
+        <Text style={[font(800, 13), foodText.muted]} testID="plan-hero-heading">
+          {heading} · {slot.slot}
+        </Text>
+        <Pressable onPress={onOpenPlan} accessibilityRole="button" accessibilityLabel="See my plan" testID="plan-hero-open" hitSlop={6} style={({ pressed }) => [styles.quiet, pressed && { opacity: pressedOpacity }]}>
+          <Text style={[font(700, 14), foodText.muted]}>See my plan</Text>
+        </Pressable>
+      </View>
+      <PlanPhoto url={photoUrl} height={120} testID="plan-hero-photo" />
+      {item.kind === 'recipe' ? <Text style={[font(700, 12), foodText.muted]}>{coachName ? `Coach ${coachName}’s recipe` : 'Your coach’s recipe'}</Text> : null}
+      <Text style={font(800, 18)} testID={`plan-item-${item.id}`}>
+        {item.name}
+      </Text>
+      <Text style={[font(500, 13), foodText.muted]}>{facts}</Text>
+      <View style={styles.actions}>
+        <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
+        <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
+        <Pressable onPress={onElse} accessibilityRole="button" testID={`plan-else-${key}`} hitSlop={6} style={({ pressed }) => [styles.quiet, pressed && { opacity: pressedOpacity }]}>
+          <Text style={[font(700, 14), foodText.muted]}>{MEAL_PLAN_TEXT.logSomethingElse}</Text>
+        </Pressable>
+      </View>
+      {slot.logReason ? (
+        <Text style={[font(500, 13), foodText.muted]} testID={`plan-reason-${key}`}>
           {slot.logReason}
         </Text>
       ) : null}

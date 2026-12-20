@@ -242,6 +242,15 @@ export function dayCardLine(v: DayView, today: IsoDate): string {
   return v.day === today ? 'Everything planned today is logged' : 'Meal plan';
 }
 
+/**
+ * The meal the Food tab leads with ("Next up"): the first open meal of the day that is one plain item. Meals with
+ * several items, "or" choices or a recipe-book pick keep their own card (they need more than one button).
+ */
+export function heroSlot(v: DayView): SlotView | null {
+  if (v.plan.free) return null;
+  return v.slots.find((s) => s.open && !s.pick && !s.several && s.shown.length === 1) ?? null;
+}
+
 /** The chip on a logged slot's card: As planned, Swapped within plan, Something else. Null when not logged or free. */
 export function slotChipLabel(state: PlanSlotState): string | null {
   switch (state) {
