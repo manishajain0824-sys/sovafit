@@ -11,6 +11,7 @@ import { endPlanLastDay, type NewItem } from '@/lib/meal-plan-builder';
 import type { ClientMealPlan, PlanMeal } from '@/lib/meal-plan-client';
 import { gridCell, weekCounts, weekSummary, type GridMark } from '@/lib/meal-plan-view';
 import { useAfterAction } from '@/lib/page-refresh';
+import { markNotificationRead } from '@/app/(coach)/notifications/actions';
 import { endMealPlan, searchPlanSources, setMealPlanDay } from '@/app/(coach)/nutrition/plans/actions';
 import styles from './nutrition.module.css';
 import planStyles from './meal-plan.module.css';
@@ -46,6 +47,8 @@ function Mark({ mark, label }: { mark: GridMark; label: string }) {
 /** Client Nutrition tab, N4 (mockup 5): the meal plan card, this week planned vs eaten, and meals swapped within the plan. */
 export function MealPlanSection({ clientId, firstName, data, readOnly }: { clientId: string; firstName: string; data: ClientMealPlan; readOnly: boolean }) {
   const after = useAfterAction();
+  const markOne = async (id: string) => { await markNotificationRead(id); await after(); };
+  const markAll = async () => { for (const s of data.swaps) if (s.unread && s.noteId) await markNotificationRead(s.noteId); await after(); };
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -149,16 +152,22 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
 
       <Card className={styles.card} data-testid="plan-swaps">
         <h2 className={styles.heading}>Swaps this week</h2>
+        {data.swaps.some((s) => s.unread) ? (
+          <Button variant="quiet" size="compact" onClick={() => void markAll()} data-testid="plan-swaps-mark-all">Mark all read</Button>
+        ) : null}
         {data.swaps.length === 0 ? (
           <p className={styles.muted}>No swaps this week.</p>
         ) : (
           <ul className={planStyles.swaps}>
             {data.swaps.map((s) => (
-              <li key={`${s.date}-${s.slot}`} className={planStyles.swap}>
-                <strong>{longDay(s.date)} {s.slot.toLowerCase()}</strong>
+              <li key={`${s.date}-${s.slot}`} className={cx(planStyles.swap, s.unread && planStyles.swapUnread)} data-unread={s.unread ? 'true' : undefined}>
+                <strong>{s.unread ? <span className={planStyles.dot} role="img" aria-label="Unread" /> : null}{longDay(s.date)} {s.slot.toLowerCase()}</strong>
                 <span className={styles.muted}>Planned: {s.planned || 'Nothing'}</span>
                 <span>Swapped to: {s.chosen}</span>
                 <span className={styles.muted}>{s.eaten ? 'Logged' : 'Not logged yet'}</span>
+                {s.unread && s.noteId ? (
+                  <Button variant="quiet" size="compact" onClick={() => void markOne(s.noteId!)}>Mark read</Button>
+                ) : null}
               </li>
             ))}
           </ul>
