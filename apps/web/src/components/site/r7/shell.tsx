@@ -119,7 +119,8 @@ export async function SiteShell({
       {slim ? (
         <footer className={`${s.foot} ${s.footSlim}`} data-foot="">
           <div className={`${s.wrap} ${s.bar}`}>
-            <span>© 2026 Sovafit</span>
+            <span>© 2026 Sovafit Technologies, New Delhi, India</span>
+            <span>support@sovafit.app</span>
             <nav className={s.barLinks} aria-label="Legal">
               <a href={href('/terms')}>Terms</a>
               <a href={href('/privacy')}>Privacy</a>
@@ -158,7 +159,7 @@ export async function SiteShell({
               </nav>
             </div>
             <div className={s.footBar}>
-              <span>© 2026 Sovafit</span>
+              <span>© 2026 Sovafit Technologies, New Delhi, India</span>
               <span>support@sovafit.app</span>
               <ThemeSwitch className={s.seg} id="theme-foot" />
             </div>
