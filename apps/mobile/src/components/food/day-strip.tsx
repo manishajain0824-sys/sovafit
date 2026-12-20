@@ -74,9 +74,9 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
 }
 
 function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolean; onPress: () => void }) {
-  const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
-  const ink = selected ? styles.onSelected : !day.hasMeals && !day.isToday ? styles.quiet : null;
   const { scheme, colors } = useTheme();
+  const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
+  const ink = selected ? { color: colors.bg } : !day.hasMeals && !day.isToday ? styles.quiet : null;
   const tile = painterCardStyle('tile', scheme);
   const bottom = tileBottomLine(scheme);
   return (
@@ -90,14 +90,14 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
         styles.day,
         tile,
         { padding: 0, gap: 1, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
-        selected && { backgroundColor: colors.primary, borderColor: colors.primary },
+        selected && { backgroundColor: colors.text, borderColor: colors.text },
         pressed && { opacity: pressedOpacity },
       ]}
     >
       <View testID={day.isToday ? 'food-today-dot' : undefined} style={[styles.todayDot, day.isToday && !selected && styles.todayDotOn]} />
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 12), ink]}>{day.dow}</Text>
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 18), ink]}>{day.num}</Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 10), styles.mark, selected ? styles.onSelected : styles.pip]}>{day.hasMeals ? '●' : ''}</Text>
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 10), styles.mark, selected ? { color: colors.bg } : styles.pip]}>{day.hasMeals ? '●' : ''}</Text>
       {selected ? null : <View style={bottom.strip} pointerEvents="none" />}
     </Pressable>
   );

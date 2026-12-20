@@ -14,6 +14,7 @@ import {
   planDayTotals,
   plannedVsEaten,
   sumMacros,
+  swapCompareChip,
   type DayComparison,
   type Fit,
   type IsoDate,
@@ -33,12 +34,12 @@ const KINDS: readonly string[] = ['food', 'recipe', 'coach_meal', 'quick', 'pick
 const SLOTS: readonly string[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
 /** A plan item with what the phone needs besides the shared fields. */
-export type MobilePlanItem = PlanItem & { kind: ItemKind; servingLabel: string | null; quantity: number | null };
+export type MobilePlanItem = PlanItem & { kind: ItemKind; servingLabel: string | null; quantity: number | null; /** Set for recipe items only: where the picture and minutes come from. */ recipeVersionId: string | null };
 
-export const ITEM_COLUMNS = 'id, week, day, slot, position, alt_group, kind, serving_label, quantity, name, kcal, protein_g, carbs_g, fat_g';
+export const ITEM_COLUMNS = 'id, week, day, slot, position, alt_group, kind, recipe_version_id, serving_label, quantity, name, kcal, protein_g, carbs_g, fat_g';
 
 type Num = number | string | null;
-export type ItemRow = { id: string; week: number; day: number; slot: string; position: number; alt_group: number | null; kind: string; serving_label: string | null; quantity: Num; name: string; kcal: Num; protein_g: Num; carbs_g: Num; fat_g: Num };
+export type ItemRow = { id: string; week: number; day: number; slot: string; position: number; alt_group: number | null; kind: string; recipe_version_id?: string | null; serving_label: string | null; quantity: Num; name: string; kcal: Num; protein_g: Num; carbs_g: Num; fat_g: Num };
 export type OverrideRow = { day: string; slot: string; cleared: boolean; items: unknown };
 export type ChoiceRow = { day: string; slot: string; kind: string; plan_item_id: string; item: unknown; picks: unknown };
 
@@ -58,6 +59,7 @@ export function itemFromRow(r: ItemRow): MobilePlanItem | null {
     kind: r.kind as ItemKind,
     servingLabel: r.serving_label,
     quantity: r.quantity === null ? null : num(r.quantity),
+    recipeVersionId: r.kind === 'recipe' ? (r.recipe_version_id ?? null) : null,
     kcal: num(r.kcal),
     protein: num(r.protein_g),
     carbs: num(r.carbs_g),
@@ -80,6 +82,7 @@ function snapshotItem(i: unknown, slot: MealPlanSlot, n: number): MobilePlanItem
     kind,
     servingLabel: typeof i.serving_label === 'string' ? i.serving_label : null,
     quantity: i.quantity == null ? null : num(i.quantity),
+    recipeVersionId: null,
     kcal: num(i.kcal),
     protein: num(i.protein),
     carbs: num(i.carbs),
@@ -111,7 +114,29 @@ export function choiceFromRow(r: ChoiceRow): PlanChoice | null {
 }
 
 export type PlanAssignmentView = { id: string; name: string; versionId: string; cycleWeeks: number; startsOn: IsoDate; endsOn: IsoDate };
-export type PlanData = { assignment: PlanAssignmentView; items: MobilePlanItem[]; overrides: PlanOverride[]; choices: PlanChoice[] };
+export type PlanData = { assignment: PlanAssignmentView; items: MobilePlanItem[]; overrides: PlanOverride[]; choices: PlanChoice[]; /** Picture link and minutes by recipe version id (empty until read). */ media?: Record<string, RecipeMedia> };
+
+export type RecipeMedia = { photoUrl: string | null; minutes: number | null; /** The recipe behind this version, for "View recipe". */ recipeId: string | null };
+const NO_MEDIA: RecipeMedia = { photoUrl: null, minutes: null, recipeId: null };
+
+/** The picture and minutes of a plan item; nothing for items that are not recipes (no picture area is drawn then). */
+export function recipeMediaOf(media: Record<string, RecipeMedia> | undefined, item: { recipeVersionId: string | null }): RecipeMedia {
+  return (item.recipeVersionId && media?.[item.recipeVersionId]) || NO_MEDIA;
+}
+
+/** Rows of recipe_versions with their recipe -> photo thumbnail path and total minutes (prep + cook) by version id. */
+export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath: string | null; minutes: number | null; recipeId: string | null }> {
+  const out: Record<string, { thumbPath: string | null; minutes: number | null; recipeId: string | null }> = {};
+  for (const r of rows) {
+    if (!isRec(r) || typeof r.id !== 'string') continue;
+    const rec: unknown = Array.isArray(r.recipes) ? (r.recipes as unknown[])[0] : r.recipes;
+    if (!isRec(rec)) continue;
+    const prep = typeof rec.prep_minutes === 'number' ? rec.prep_minutes : null;
+    const cook = typeof rec.cook_minutes === 'number' ? rec.cook_minutes : null;
+    out[r.id] = { thumbPath: typeof rec.photo_thumb_path === 'string' ? rec.photo_thumb_path : null, minutes: prep === null && cook === null ? null : (prep ?? 0) + (cook ?? 0), recipeId: typeof r.recipe_id === 'string' ? r.recipe_id : null };
+  }
+  return out;
+}
 export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; eatenOn: IsoDate; planItemId: string | null };
 
 /** The shared PlanDay for a date (the cycle's items with the coach's day changes), items typed for the phone. */
@@ -217,6 +242,20 @@ export function dayCardLine(v: DayView, today: IsoDate): string {
   return v.day === today ? 'Everything planned today is logged' : 'Meal plan';
 }
 
+/** The "Next: …" day card shows on a plan day only when there is no Next up hero (one Next card, v12 screen 1), and never in Week view. */
+export function showDayCard(showWeek: boolean, hero: SlotView | null): boolean {
+  return !showWeek && hero === null;
+}
+
+/**
+ * The meal the Food tab leads with ("Next up"): the first open meal of the day that is one plain item. Meals with
+ * several items, "or" choices or a recipe-book pick keep their own card (they need more than one button).
+ */
+export function heroSlot(v: DayView): SlotView | null {
+  if (v.plan.free) return null;
+  return v.slots.find((s) => s.open && !s.pick && !s.several && s.shown.length === 1) ?? null;
+}
+
 /** The chip on a logged slot's card: As planned, Swapped within plan, Something else. Null when not logged or free. */
 export function slotChipLabel(state: PlanSlotState): string | null {
   switch (state) {
@@ -242,7 +281,7 @@ const trimNum = (n: number) => String(Math.round(n * 100) / 100);
 // ---- Swap from your plan ----------------------------------------------------------------------------------------------
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string };
+export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string; /** "About the same" or "+60 kcal" against the planned meal; null for "or" slots and recipe-book picks. */ compare: string | null; recipeVersionId: string | null };
 export type SwapOptions = { planned: MobilePlanItem[]; sameSlot: SwapOption[]; other: SwapOption[] };
 const MAX_OTHER = 12;
 
@@ -255,6 +294,9 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
   const planned = day.slots.find((s) => s.slot === slot)?.items ?? [];
   const key = (i: { name: string; kcal: number }) => `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
   const seen = new Set(planned.map(key));
+  // The sum of what is planned in this slot; nothing to compare with for "or" alternatives or a recipe-book pick.
+  const comparable = planned.length > 0 && planned.every((i) => i.altGroup == null && (i as MobilePlanItem).kind !== 'pick');
+  const plannedKcal = comparable ? Math.round(planned.reduce((n, i) => n + i.kcal, 0)) : 0;
   const sameSlot: SwapOption[] = [];
   const other: SwapOption[] = [];
   const dayChanges = data.overrides.filter((o) => o.day === day.date).flatMap((o) => (o.items ?? []) as MobilePlanItem[]);
@@ -263,11 +305,32 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
     const k = key(i);
     if (seen.has(k)) continue;
     seen.add(k);
-    const base = { id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), slot: i.slot };
+    const base = { id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), slot: i.slot, compare: swapCompareChip(plannedKcal, Math.round(i.kcal)), recipeVersionId: i.recipeVersionId };
     if (i.slot === slot) sameSlot.push({ ...base, meta: `${base.kcal} kcal · ${base.protein} g protein` });
     else if (other.length < MAX_OTHER) other.push({ ...base, meta: `${base.kcal} kcal · ${i.slot} on ${WEEKDAYS[(i.day || 1) - 1] ?? ''}`.trim() });
   }
   return { planned: planned as MobilePlanItem[], sameSlot, other };
+}
+
+/** A meal of the plan that can be logged on a free day (as an ordinary meal, not "as planned"). */
+export type PlanMealChoice = { id: string; name: string; kcal: number; protein: number; carbs: number; fat: number; slot: MealPlanSlot; meta: string };
+
+/**
+ * "From my plan" on a free day: every plan meal once (same name and kcal on several days shows once), recipe-book picks
+ * left out (they have no fixed food), in plan order. Logged as an ordinary meal: log_planned_item refuses a day with nothing planned.
+ */
+export function planMealChoices(data: PlanData): PlanMealChoice[] {
+  const seen = new Set<string>();
+  const out: PlanMealChoice[] = [];
+  const all = [...data.items].filter((i) => i.kind !== 'pick').sort((a, b) => a.week - b.week || a.day - b.day || a.position - b.position);
+  for (const i of all) {
+    const k = `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    // Raw values go to the save; only the label is rounded.
+    out.push({ id: i.id, name: i.name, kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat, slot: i.slot, meta: `${Math.round(i.kcal)} kcal · ${i.slot}` });
+  }
+  return out;
 }
 
 // ---- recipe book picks ------------------------------------------------------------------------------------------------
@@ -440,4 +503,14 @@ export function planErrorText(code: string | null, offline: boolean): string {
   if (code === '42501') return 'That meal is no longer in your plan. Pull down to refresh.';
   if (code === '22023') return 'That is not possible for this day. Pull down to refresh.';
   return "Couldn't save. Please try again.";
+}
+
+export type AddMealKind = 'search' | 'scan' | 'manual' | 'recipes';
+
+/** Where each "Add a meal" icon on the Food tab goes. Type calories and macros opens the Add sheet already on that step. */
+export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add' | '/recipes'; params: Record<string, string> } {
+  if (kind === 'search') return { pathname: '/food/search', params: { day } };
+  if (kind === 'scan') return { pathname: '/food/scan', params: { day } };
+  if (kind === 'recipes') return { pathname: '/recipes', params: {} };
+  return { pathname: '/food/add', params: { day, start: kind } };
 }
