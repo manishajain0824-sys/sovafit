@@ -4141,6 +4141,7 @@ export type Database = {
           id: string
           kind: string
           max: number
+          metric_group: string
           min: number
           name: string
           unit_label: string
@@ -4156,6 +4157,7 @@ export type Database = {
           id?: string
           kind?: string
           max: number
+          metric_group?: string
           min: number
           name: string
           unit_label?: string
@@ -4171,6 +4173,7 @@ export type Database = {
           id?: string
           kind?: string
           max?: number
+          metric_group?: string
           min?: number
           name?: string
           unit_label?: string

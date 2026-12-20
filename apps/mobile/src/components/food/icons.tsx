@@ -132,3 +132,12 @@ export function StarIcon({ size = 22, filled = false }: { size?: number; filled?
     </Svg>
   );
 }
+
+/** A chef's hat (the Recipes row). */
+export function ChefHatIcon({ size = 24, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.7} {...hidden}>
+      <Path d="M7 20h10v-5H7zM7 15C4.5 15 3 13.2 3 11.2 3 9.3 4.4 8 6.2 8c.3-2.3 2.8-4 5.8-4s5.5 1.7 5.8 4c1.8 0 3.2 1.3 3.2 3.2 0 2-1.5 3.8-4 3.8" />
+    </Svg>
+  );
+}

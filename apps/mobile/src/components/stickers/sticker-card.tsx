@@ -268,7 +268,14 @@ export const StickerCard = forwardRef<
         </View>
       </View>
       {data.sub ? (
-        <Text testID={`${testID}-sub`} allowFontScaling={false} numberOfLines={2} style={[styles.ink, styles.centreText, t(14, 18), { marginTop: 7 * k }]}>
+        <Text
+          testID={`${testID}-sub`}
+          allowFontScaling={false}
+          numberOfLines={data.subStrong ? 1 : 2}
+          adjustsFontSizeToFit={data.subStrong === true}
+          minimumFontScale={0.7}
+          style={[styles.ink, styles.centreText, data.subStrong ? [styles.number, t(24, 28, SANS_800)] : t(14, 18), { marginTop: 7 * k }]}
+        >
           {data.sub}
         </Text>
       ) : null}

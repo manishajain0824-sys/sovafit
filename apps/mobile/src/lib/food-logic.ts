@@ -7,6 +7,7 @@ import {
   USUAL_MEAL_MINUTES,
   addDays,
   foodDayLabel,
+  formatPlainWeekday,
   hasAnyMacro,
   localDateOf,
   mealPhotoPaths,
@@ -19,6 +20,7 @@ import {
   type MealMacros,
   type MealSearchItem,
   type MealType,
+  type StripDay,
 } from '@caltracker/shared';
 import type { FoodOp, LocalMealPhoto, MealRecord, StoredPhoto } from './food-queue';
 
@@ -84,6 +86,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
+      ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -445,4 +448,38 @@ export function matchingRecentFoods(foods: readonly LoggableFood[], query: strin
       return words.every((w) => have.some((h) => h.startsWith(w)));
     })
     .slice(0, max);
+}
+
+/** The Food tab's day pills: how many show, always the last days ending on the selected one. */
+export const PILL_COUNT = 4;
+
+/** The oldest day the Food tab opens (the same reach as before: twelve weeks back). */
+export function oldestDay(today: IsoDate): IsoDate {
+  return addDays(today, -7 * MAX_WEEKS_BACK);
+}
+
+/** The four day pills: the three days before `selected`, then `selected` itself (never a day after today; the first pill never goes before the oldest day). */
+export function pillDays(selected: IsoDate, today: IsoDate, mealDays: ReadonlySet<IsoDate>): StripDay[] {
+  const earliestEnd = addDays(oldestDay(today), PILL_COUNT - 1);
+  const picked = clampDay(selected, today);
+  const end = picked < earliestEnd ? earliestEnd : picked;
+  return Array.from({ length: PILL_COUNT }, (_, i) => {
+    const day = addDays(end, i - (PILL_COUNT - 1));
+    return { day, dow: formatPlainWeekday(day), num: Number(day.slice(8, 10)), hasMeals: mealDays.has(day), isToday: day === today };
+  });
+}
+
+/** One day earlier (by -1) or later (by 1) than `selected`, kept between the oldest day and today. */
+export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate {
+  const next = addDays(selected, by);
+  const oldest = oldestDay(today);
+  return next > today ? today : next < oldest ? oldest : next;
+}
+
+/**
+ * Today's Food card opens the Food tab on today, whatever day was picked there before (MJ, 19 Dec). `at` (the tap's
+ * time) changes on every tap, so the tab resets to today even when it last came from this card.
+ */
+export function foodTodayHref(at: number) {
+  return { pathname: '/food' as const, params: { at: String(at) } };
 }

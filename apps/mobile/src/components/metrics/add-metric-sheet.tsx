@@ -6,11 +6,14 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
+  METRIC_GROUP_IDS,
+  METRIC_GROUP_LABELS,
   customMetricKey,
   validateClientMetric,
   validateCustomMetricName,
   type CustomMetricKind,
   type CustomMetricRecord,
+  type MetricGroupId,
   type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
@@ -19,7 +22,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import type { ShownError } from '@/lib/error-shown';
-import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
+import { METRIC_ADD_FAILED, METRIC_REGROUP_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric, setMyMetricGroup } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -42,7 +45,8 @@ function nameError(error: ShownError | null): ShownError | null {
 /**
  * "Add a metric" (approved app-add board): the client's own metric, for them alone. Name, what it is measured as
  * (Length / Weight / Percent / Number; a number may have its own unit, like reps), decimal places (12 / 12.5 / 12.25,
- * 1 unless changed), then Add metric.
+ * 1 unless changed), the Metrics group it shows under (Body / Fitness / Heart and sleep / Other, Other unless changed;
+ * MJ 19 Dec), then Add metric.
  */
 export function AddMetricSheet({
   visible,
@@ -67,6 +71,7 @@ export function AddMetricSheet({
   const [kind, setKind] = useState<CustomMetricKind>('length');
   const [unit, setUnit] = useState('');
   const [decimals, setDecimals] = useState(1);
+  const [group, setGroup] = useState<MetricGroupId>('other');
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -77,6 +82,7 @@ export function AddMetricSheet({
     setKind('length');
     setUnit('');
     setDecimals(1);
+    setGroup('other');
     setError(null);
   }, [visible]);
 
@@ -95,7 +101,7 @@ export function AddMetricSheet({
     setSaving(true);
     setError(null);
     try {
-      const { id } = await addMyMetric(workspaceId, userId, input);
+      const { id } = await addMyMetric(workspaceId, userId, { ...input, group });
       onAdded(customMetricKey(id));
     } catch (e) {
       setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: await nameTakenMessage(input.name, customs) } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
@@ -199,6 +205,7 @@ export function AddMetricSheet({
           })}
         </View>
       </View>
+      <GroupChoice value={group} onChange={setGroup} testID="add-metric-group" />
       {error && !nameError(error) ? (
         <ErrorText testID="add-metric-error" code={error.code}>
           {error.text}
@@ -299,7 +306,110 @@ export function RenameMetricSheet({
   );
 }
 
-/** The page sheet both use: title and × pinned at the top, the form scrolling, the main button pinned above the keyboard. */
+/** Change group… on the client's own metric (its ⋯ menu): the four groups, then Save group. */
+export function ChangeMetricGroupSheet({
+  metric,
+  onClose,
+  onChanged,
+}: {
+  /** The metric being moved, with the group it is in now; null hides the sheet. */
+  metric: { id: string; name: string; group: MetricGroupId } | null;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const { text } = useTheme();
+  const [group, setGroup] = useState<MetricGroupId>('other');
+  const [error, setError] = useState<ShownError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    if (!metric) return;
+    setGroup(metric.group);
+    setError(null);
+  }, [metric]);
+
+  const dirty = !saving && metric !== null && group !== metric.group;
+  const close = () => closeAsking(dirty, onClose);
+
+  async function save() {
+    if (savingRef.current || !metric) return;
+    if (group === metric.group) {
+      onClose();
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      await setMyMetricGroup(metric.id, group);
+      onChanged();
+      onClose();
+    } catch {
+      setError({ code: 'measure_regroup_failed', text: METRIC_REGROUP_FAILED });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SheetFrame
+      visible={metric !== null}
+      dirty={dirty}
+      onClose={close}
+      title="Change group"
+      testID="metric-group"
+      footer={<Button testID="metric-group-save" title="Save group" onPress={() => void save()} busy={saving} />}
+    >
+      <Text style={text('body')} numberOfLines={2}>
+        {metric?.name}
+      </Text>
+      <GroupChoice
+        value={group}
+        onChange={(g) => {
+          setGroup(g);
+          if (error) setError(null);
+        }}
+        testID="metric-group"
+      />
+      {error ? (
+        <ErrorText testID="metric-group-error" code={error.code}>
+          {error.text}
+        </ErrorText>
+      ) : null}
+    </SheetFrame>
+  );
+}
+
+/** The Group chips (Add a metric, Change group…): Body / Fitness / Heart and sleep / Other, one selected. */
+function GroupChoice({ value, onChange, testID }: { value: MetricGroupId; onChange: (g: MetricGroupId) => void; testID: string }) {
+  const { text, space, radius, hairline } = useTheme();
+  return (
+    <View style={{ gap: space[2.5] }}>
+      <Text style={text('sectionHeading')}>Group</Text>
+      <View style={[styles.wrap, { gap: space[2] }]} accessibilityRole="radiogroup" accessibilityLabel="Group">
+        {METRIC_GROUP_IDS.map((g) => {
+          const on = g === value;
+          return (
+            <Pressable
+              key={g}
+              testID={`${testID}-${g}`}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              onPress={() => onChange(g)}
+              style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, hairline(), pressed && styles.pressed]}
+            >
+              <Text style={[text('sectionHeading'), on && styles.onText]}>{METRIC_GROUP_LABELS[g]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** The page sheet all three use: title and × pinned at the top, the form scrolling, the main button pinned above the keyboard. */
 function SheetFrame({
   visible,
   dirty,

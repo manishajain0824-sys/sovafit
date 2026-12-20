@@ -55,6 +55,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { connect, createServer as createNetServer, type Server, type Socket } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
+import { localPublicKey, readLocalStatus, statusValue } from './local-status';
 import {
   LOG_TREE_SELECT,
   WORKOUT_TREE_SELECT,
@@ -76,10 +77,10 @@ import {
 } from '@caltracker/shared';
 
 let statusEnv: string | undefined;
-/** A value from `supabase status -o env` (read once). */
+/** A value from `supabase status -o env` (read once; kept even when status exits non-zero, see local-status.ts). */
 function localStatus(name: string): string | undefined {
-  statusEnv ??= execSync('supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  return statusEnv.match(new RegExp(`^${name}="?([^"\\n]+)"?$`, 'm'))?.[1];
+  statusEnv ??= readLocalStatus();
+  return statusValue(statusEnv, name);
 }
 
 function localUrl(): string {
@@ -102,8 +103,8 @@ function serviceClient() {
 
 /** A client signed in as the seed coach with the anon key, so RPCs that check auth.uid() see the coach. */
 async function coachClient() {
-  const key = (process.env.SUPABASE_ANON_KEY as string | undefined) ?? localStatus('ANON_KEY');
-  if (!key) throw new Error('Run local Supabase (pnpm db:start) or set SUPABASE_ANON_KEY.');
+  const key = (process.env.SUPABASE_ANON_KEY as string | undefined) ?? localPublicKey(localStatus);
+  if (!key) throw new Error('Run local Supabase (pnpm db:start) or set SUPABASE_ANON_KEY (status printed neither ANON_KEY nor PUBLISHABLE_KEY).');
   const coach = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
   const { error } = await coach.auth.signInWithPassword({ email: 'coach@demo.local', password: 'demo-password-123' });
   if (error) throw new Error(`Seed coach sign-in failed (run pnpm db:reset): ${error.message}`);
