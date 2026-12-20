@@ -1,4 +1,5 @@
-import { Alert, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
@@ -6,6 +7,7 @@ import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, typ
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
+import { MenuSheet } from '@/components/ui/menu-sheet';
 import { MoreIcon } from './icons';
 import { PlanPhoto } from './plan-photo';
 
@@ -274,14 +276,15 @@ export function PlanHero({
   onOpenPlan: () => void;
 }) {
   const { lift } = useTheme();
+  const [moreOpen, setMoreOpen] = useState(false);
   const item = slot.shown[0];
   if (!item) return null;
   const key = slot.slot.toLowerCase();
   const { photoUrl, minutes, recipeId } = recipeMediaOf(media, item);
   const off = !!slot.logReason || busy !== null;
   const facts = [itemLine(item), minutes !== null ? `${minutes} min` : null].filter(Boolean).join(' · ');
-  const choices = [...(recipeId ? [{ text: 'View recipe', onPress: () => onViewRecipe(recipeId) }] : []), { text: MEAL_PLAN_TEXT.logSomethingElse, onPress: onElse }];
-  const openMore = () => Alert.alert(item.name, undefined, [...choices, { text: 'Cancel', style: 'cancel' as const }]);
+  const menuItems = [...(recipeId ? [{ label: 'View recipe', testID: `plan-more-recipe-${key}`, icon: 'link' as const, onPress: () => onViewRecipe(recipeId) }] : []), { label: MEAL_PLAN_TEXT.logSomethingElse, testID: `plan-more-else-${key}`, icon: 'plus' as const, onPress: onElse }];
+  const openMore = () => setMoreOpen(true);
   return (
     <View style={[styles.card, lift()]} testID="plan-hero">
       <View style={styles.head}>
@@ -311,6 +314,7 @@ export function PlanHero({
           <MoreIcon />
         </Pressable>
       </View>
+      <MenuSheet title={moreOpen ? '' : null} items={menuItems} onClose={() => setMoreOpen(false)} />
       {slot.logReason ? (
         <Text style={[font(500, 13), foodText.muted]} testID={`plan-reason-${key}`}>
           {slot.logReason}

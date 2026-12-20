@@ -322,7 +322,8 @@ export function planMealChoices(data: PlanData): PlanMealChoice[] {
     const k = `${i.name.toLowerCase()}|${Math.round(i.kcal)}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push({ id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), carbs: Math.round(i.carbs), fat: Math.round(i.fat), slot: i.slot, meta: `${Math.round(i.kcal)} kcal · ${i.slot}` });
+    // Raw values go to the save; only the label is rounded.
+    out.push({ id: i.id, name: i.name, kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat, slot: i.slot, meta: `${Math.round(i.kcal)} kcal · ${i.slot}` });
   }
   return out;
 }
