@@ -142,7 +142,7 @@ function setup(o: {
     supabaseAdmin: admin.client,
     createCallerClient: () => fakeCaller(o.token ?? 'owner', o.callerRpcs, callerCalls),
     mailer: mail.mailer,
-    publicSiteUrl: 'https://caltracker.app/',
+    publicSiteUrl: 'https://sovafit.app/',
     passkeysEnabled: () => Promise.resolve(o.passkeys ?? true),
     ...o.deps,
   });
@@ -218,7 +218,7 @@ Deno.test('create: invites the coach, creates the workspace as the calling owner
   assertEquals(admin.invited, [
     {
       email: 'sam@samfit.com',
-      options: { data: { first_name: 'Sam', last_name: 'Rivera' }, redirectTo: 'https://caltracker.app/set-password' },
+      options: { data: { first_name: 'Sam', last_name: 'Rivera' }, redirectTo: 'https://sovafit.app/set-password' },
     },
   ]);
   assertEquals(admin.calls, [

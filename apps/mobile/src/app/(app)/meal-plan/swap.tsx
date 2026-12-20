@@ -1,15 +1,21 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MEAL_TYPES, localToday, shortDayLabel } from '@caltracker/shared';
+import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
-import { Button, Screen, Toast } from '@/components/ui';
+import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { itemLine, recipeMediaOf, swapOptions, type SwapOption } from '@/lib/meal-plan-logic';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+
+/** "today's" or "Tuesday's", for the sheet title. */
+function dayPossessive(day: string, today: string): string {
+  if (day === today) return 'today’s';
+  return `${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}’s`;
+}
 
 /**
  * Swap from your plan (mockup 7): what is planned now, then other meals of the same slot in this plan, then meals from
@@ -72,10 +78,10 @@ export default function SwapFromPlanScreen() {
         <View style={styles.header}>
           <CloseButton testID="swap-back" onPress={() => router.back()} />
           <View style={styles.flex}>
-            <Text style={[font(700, 13), foodText.muted]}>{slot ? `${shortDayLabel(day, plan.today)} ${slot.toLowerCase()}` : ''}</Text>
             <Text style={foodText.title} accessibilityRole="header" testID="swap-title">
-              Swap from your plan
+              {slot ? `Swap ${dayPossessive(day, plan.today)} ${slot.toLowerCase()}` : 'Swap a meal'}
             </Text>
+            <Text style={[font(500, 14), foodText.muted]}>Pick another meal from your plan</Text>
           </View>
         </View>
       }
@@ -84,7 +90,7 @@ export default function SwapFromPlanScreen() {
           <View style={styles.footer}>
             <Button title="Swap meal" onPress={() => void confirm()} disabled={!picked} busy={plan.busy !== null} testID="swap-confirm" />
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
-              {picked ? `${coach} will see that you swapped. Your targets stay the same.` : 'Pick a meal'}
+              {picked ? `${coach} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
           </View>
         ) : undefined
@@ -103,7 +109,7 @@ export default function SwapFromPlanScreen() {
           </View>
           {options.sameSlot.length > 0 ? (
             <View style={styles.section} testID="swap-same-slot">
-              <Text style={[font(800, 12), foodText.muted, styles.up]}>Other {slot.toLowerCase()}s in {plan.data?.assignment.name}</Text>
+              <Text style={[font(800, 12), foodText.muted, styles.up]}>Other {slot.toLowerCase()}s in your plan</Text>
               {grid(options.sameSlot)}
             </View>
           ) : null}
@@ -120,7 +126,7 @@ export default function SwapFromPlanScreen() {
           {plan.status === 'loading' ? 'Loading…' : 'Nothing is planned for this meal. You can log something else from the Food tab.'}
         </Text>
       )}
-      <Toast message={plan.error} onHide={plan.clearError} testID="swap-error" />
+      {plan.error ? <ErrorText code="meal_plan_save_failed" testID="swap-error">{plan.error}</ErrorText> : null}
     </Screen>
   );
 }

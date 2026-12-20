@@ -45,6 +45,13 @@ describe('frequentMeals', () => {
     expect(frequentMeals(history, TODAY).map((m) => m.name)).toEqual(['Greek yogurt bowl', 'Chicken & rice', 'Protein shake']);
   });
 
+  it('keeps the id of the latest meal of each kind, so its foods can be listed (Saved › Logged meals)', () => {
+    const older = meal('Greek yogurt bowl', mac(320, 28), '2026-11-01');
+    const newer = meal('Greek yogurt bowl', mac(320, 28), '2026-11-05');
+    expect(frequentMeals([newer, older], TODAY)[0]!.lastMealId).toBe(newer.id);
+    expect(frequentMeals([older, newer], TODAY)[0]!.lastMealId).toBe(newer.id);
+  });
+
   it('keeps meals with the same name but different numbers apart', () => {
     const out = frequentMeals([meal('Breakfast', mac(400), '2026-11-08'), meal('Breakfast', mac(450), '2026-11-07')], TODAY);
     expect(out.map((m) => [m.name, m.count, m.macros.calories])).toEqual([

@@ -118,13 +118,19 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
   // Writes run one after another, each building its new list from the list as it is when its turn comes. Otherwise a save
   // finishing while a new meal is still being written would write back a list without that meal (a silent loss).
   let chain: Promise<void> = Promise.resolve();
-  function persist(update: (l: FoodOp[]) => FoodOp[]): Promise<void> {
+  function persist(update: (l: FoodOp[]) => FoodOp[], beforeChange?: () => void): Promise<void> {
     const p = chain.then(async () => {
       const next = update(list);
       // Storage first, memory after: if the phone cannot write, nothing changed in memory either, so a "try again" cannot
       // leave a ghost operation behind that later sends a second copy of the same meal.
       await storage.setItem(key, JSON.stringify(next));
       list = next;
+      // Same tick as onChange, so the store applies a sent op and drops it from the queue in one render (audit 2).
+      try {
+        beforeChange?.();
+      } catch {
+        // the store's own problem: the queue still moves on
+      }
       deps.onChange?.(list);
     });
     chain = p.catch(() => undefined);
@@ -177,8 +183,7 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
       failures = 0;
       cancelTimer?.();
       cancelTimer = null;
-      await persist((l) => l.filter((o) => o.opId !== next.opId));
-      deps.onSent?.(next);
+      await persist((l) => l.filter((o) => o.opId !== next.opId), () => deps.onSent?.(next));
     }
   }
 

@@ -26,7 +26,7 @@ import { MenuSheet } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { PhotoError } from '@/lib/compress-photo';
-import { defaultMinutes, minutesOf, savedTime, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
+import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
@@ -142,6 +142,15 @@ export default function MealScreen() {
     if (itemCount > 0) hadItems.current = true;
     else if (hadItems.current) {
       hadItems.current = false;
+      // Nothing left in it (no name, note or photo on screen): delete it through the queue, as Delete meal does, and
+      // leave (Manager, 19 Dec). A meal with any of them stays, with its boxes at 0.
+      if (food && before && deleteWhenEmptied({ name, note, hasPhoto: picked !== null || (!removedPhoto && Boolean(before?.photo)) })) {
+        void food.remove(before).then(
+          () => guard.leave(() => router.back()),
+          () => setQueueError("Couldn't delete this meal on your phone. Try again."),
+        );
+        return;
+      }
       const zeros = toMacroText({ calories: 0, protein: 0, carbs: 0, fat: 0 });
       setMacroText(zeros);
       setStart((s) => JSON.stringify({ ...(JSON.parse(s) as object), macros: zeros }));
@@ -157,9 +166,16 @@ export default function MealScreen() {
   // `before` gone, and React throws "Rendered fewer hooks than expected").
   if (!food) return null;
   if (params.id && !before) {
+    // Audit 9: "gone" only once its day was read; a day not read yet (or that couldn't be) offers a retry instead, so a
+    // food just added is never added a second time.
+    const missing = missingMealView(params.day ? food.statusOf(params.day) : undefined);
+    const day = params.day;
     return (
       <Screen>
-        <Text style={text('body')}>This meal isn’t here any more.</Text>
+        <Text style={text('body')} testID="meal-missing">
+          {missing === 'gone' ? 'This meal isn’t here any more.' : missing === 'loading' ? 'Loading…' : 'Couldn’t load this meal. Check your connection and try again.'}
+        </Text>
+        {missing === 'offline' && day ? <Button title="Try again" testID="meal-missing-retry" onPress={() => void food.loadDay(day)} /> : null}
         <Button title="Back to Food" onPress={() => router.back()} />
       </Screen>
     );
@@ -220,7 +236,7 @@ export default function MealScreen() {
     setBusy(true);
     void saveOnce(
       saving,
-      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: parsed.macros, coachMealId }, choice),
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId }, choice),
       // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
       () => {
         setBusy(false);

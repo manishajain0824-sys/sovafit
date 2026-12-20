@@ -12,8 +12,8 @@ import { FeedbackCard } from '@/components/food/feedback-card';
 import { FreeDayActions, PlanDayCard, PlanHero, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
-import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
-import { msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
+import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
+import { foodEmptyText, msUntilMidnight, oldestDay, pillDays, stepDay, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { dayCardLine, heroSlot } from '@/lib/meal-plan-logic';
@@ -119,15 +119,17 @@ export default function FoodScreen() {
   return (
     <Screen
       inTabs
+      toast={<Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
-        void food.loadDay(day).finally(() => setRefreshing(false));
+        // The meal plan reloads too, which also clears a stale plan error (PR 714 review).
+        void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));
       }}
     >
       <View style={[styles.titlePad, styles.titleRow]}>
         <View style={styles.titleBox}>
-          <OfflineTitle offline={status === 'offline'}>
+          <OfflineTitle offline={status === 'offline' || status === 'failed'}>
             <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Food
             </Text>
@@ -180,7 +182,6 @@ export default function FoodScreen() {
       )}
       {!showWeek ? <AddMealRow day={day} onGo={(r) => router.push(r)} /> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
-      <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
       {planView?.plan.free && !showWeek ? (
@@ -204,7 +205,7 @@ export default function FoodScreen() {
           onOpenPlan={() => router.push({ pathname: '/meal-plan', params: { day } })}
         />
       ) : null}
-      <Toast message={plan.error} onHide={plan.clearError} testID="plan-error" />
+      {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
 
       {food.failed.map((op) => (
         <View key={op.opId} style={styles.failedBox} testID="food-failed">
@@ -220,8 +221,11 @@ export default function FoodScreen() {
 
       {meals.length === 0 ? (
         <Text style={[text('body'), styles.titlePad]} testID="food-empty">
-          {status === 'loading' ? 'Loading…' : day === today ? 'No meals yet today.' : 'No meals logged this day.'}
+          {foodEmptyText(status, day === today)}
         </Text>
+      ) : null}
+      {meals.length === 0 && status === 'failed' ? (
+        <TextButton title="Try again" testID="food-load-retry" onPress={() => void food.loadDay(day)} />
       ) : null}
       {mealBlocks.map((block) =>
         block.kind === 'slot' ? (

@@ -41,6 +41,7 @@ import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
+import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
 import { CreateMenu } from '@/components/food/create-menu';
 import { LogWhenTitle } from '@/components/food/log-when-sheet';
@@ -61,7 +62,7 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -139,12 +140,13 @@ export default function AddMealScreen() {
   const searching = query.trim() !== '';
   const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
   const assigned = useMemo(() => assignedMeals(items), [items]);
-  const savedMeals = useMemo(() => loggedMeals(items, savedQuery), [items, savedQuery]);
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
+  const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery), logged), [items, savedQuery, logged]);
+  const savedMeals = useMemo(() => savedMealList.map((r) => r.item), [savedMealList]);
   const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged, today) : []), [logged, today]);
   const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today) : []), [logged, today]);
   // Foods logged lately replace the old meal list; a client who only types calories keeps that list.
@@ -411,14 +413,14 @@ export default function AddMealScreen() {
   }
 
   // One meal row of Assigned / Saved: the meal word (if any), the name and its kcal (never a date), + logs it, the row opens it to check first.
-  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null) {
+  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name) {
     const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
     return (
       <View key={m.key} style={styles.row}>
           <Pressable
             onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
             accessibilityRole="button"
-            accessibilityLabel={`${m.name}, ${meta}`}
+            accessibilityLabel={`${title}, ${meta}`}
             accessibilityHint="Opens it to check or change before saving"
             testID={`meal-use-${m.name}`}
             style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
@@ -426,7 +428,7 @@ export default function AddMealScreen() {
             <MealThumb uri={uri} />
             <View style={styles.flex}>
               {slot ? <Text style={[foodText.overline]}>{slot}</Text> : null}
-              <Text style={font(700, 16)}>{m.name}</Text>
+              <Text style={font(700, 16)} numberOfLines={2}>{title}</Text>
               {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{meta}</Text> : null}
             </View>
           </Pressable>
@@ -638,7 +640,7 @@ export default function AddMealScreen() {
 
           {tab === 'saved' ? (
             <>
-              <View>
+              <View style={styles.savedSwitch}>
                 <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
               </View>
               {savedKind === 'meals' ? (
@@ -648,7 +650,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup testID="add-saved-meals-list">{savedMeals.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))}</FoodGroup>
+                  <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
                 )
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
@@ -774,7 +776,7 @@ export default function AddMealScreen() {
           </FoodGroup>
           {showNew && pastMeals.length > 0 ? (
             <>
-              <FoodSectionLabel style={styles.heading}>Meals you logged</FoodSectionLabel>
+              <FoodSectionLabel style={styles.sectionHeading}>Meals you logged</FoodSectionLabel>
               <FoodGroup testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
             </>
           ) : null}
@@ -855,7 +857,12 @@ const styles = StyleSheet.create({
   barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
-  heading: { marginTop: 18, marginBottom: 6 },
+  // Group spacing (ui-rules, as Settings): the first label sits close under the chips, the next section a section gap
+  // below the card, and every label a label gap above its card.
+  heading: { marginTop: groupSpace.headerToLabel, marginBottom: groupSpace.labelToCard },
+  sectionHeading: { marginTop: groupSpace.betweenSections, marginBottom: groupSpace.labelToCard },
+  // Saved: Logged meals | Recipes under the chips, and the list a group gap under it.
+  savedSwitch: { marginTop: groupSpace.headerToLabel, marginBottom: groupSpace.headerToLabel },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   empty: { padding: 16 },
@@ -866,7 +873,8 @@ const styles = StyleSheet.create({
   hint: { marginTop: 10 },
   numbers: { fontVariant: ['lining-nums', 'tabular-nums'] },
   savedSearch: { marginTop: 10, marginBottom: 12 },
-  emptyBox: { gap: 8, padding: 16, alignItems: 'flex-start' },
+  // Empty states sit straight under their label, on the same left edge (no card, no indent).
+  emptyBox: { gap: groupSpace.insideRows, alignItems: 'flex-start' },
   manual: { gap: 12, paddingTop: 16 },
   field: { gap: 6 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14, justifyContent: 'center' },

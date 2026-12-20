@@ -1,4 +1,5 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -122,7 +123,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 
 export default function Workouts() {
   const { text, space, lift } = useTheme();
-  const router = useRouter();
+  const push = usePushOnce();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
     useStartWorkout();
@@ -295,7 +296,7 @@ export default function Workouts() {
     }) === 'planned'
       ? (planned[w.doc.id] ?? null)
       : null;
-  const openPreview = (id: string) => router.push({ pathname: '/plan/[id]', params: { id } });
+  const openPreview = (id: string) => push({ pathname: '/plan/[id]', params: { id } });
 
   function openSwap(w: PlannedWorkout) {
     if (isFree()) setSheet({ planned: w });
@@ -348,7 +349,7 @@ export default function Workouts() {
   // finished summary (that is View summary). An alternate (a library workout) has no preview: Start is on the card.
   function previewChosen(plannedId: string, s: PlannedSwap) {
     const route = chosenPreviewRoute(plannedId, s);
-    if (route) router.push(route);
+    if (route) push(route);
   }
 
   return (
@@ -390,7 +391,7 @@ export default function Workouts() {
             </Text>
           </OfflineTitle>
         </View>
-        <HistoryButton onPress={() => router.push('/history')} />
+        <HistoryButton onPress={() => push('/history')} />
       </View>
 
       {/* Not when the selected day's own card already offers Resume for it (as Today does): one Resume, not two. */}

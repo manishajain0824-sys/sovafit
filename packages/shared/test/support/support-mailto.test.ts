@@ -10,9 +10,9 @@ describe('supportMailto', () => {
   });
 
   it('adds the page on the website', () => {
-    const url = supportMailto({ surface: 'Coach website', release: 'abc1234', device: 'Mozilla/5.0', page: 'https://caltracker.app/clients' });
+    const url = supportMailto({ surface: 'Coach website', release: 'abc1234', device: 'Mozilla/5.0', page: 'https://sovafit.app/clients' });
     const body = decodeURIComponent(url.split('&body=')[1]!);
-    expect(body).toBe('\n\n---\nApp: Coach website\nVersion: abc1234\nDevice: Mozilla/5.0\nPage: https://caltracker.app/clients');
+    expect(body).toBe('\n\n---\nApp: Coach website\nVersion: abc1234\nDevice: Mozilla/5.0\nPage: https://sovafit.app/clients');
   });
 
   it('keeps an & or a newline in the device name inside the body', () => {
