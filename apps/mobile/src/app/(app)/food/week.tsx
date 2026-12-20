@@ -5,7 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { MEAL_TYPES, WEEK_METRICS, cycleWeekOf, localToday, mealShares, topFoods, weekRecap, type PlanSlotState, type WeekMetric } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { CheckIcon, ReplacedIcon, ShuffleIcon } from '@/components/food/plan-parts';
-import { Screen } from '@/components/ui';
+import { Divider, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FoodCallError } from '@/lib/food-items-api';
 import { fetchEatenRows, fetchPlanData } from '@/lib/meal-plan-api';
@@ -13,8 +13,7 @@ import type { EatenRow, PlanData } from '@/lib/meal-plan-logic';
 import { gridState, weekComparisons, weekDates, weekRangeLabel } from '@/lib/your-week-logic';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
-import { macroColor, palette, radius, tileFill, trackFill } from '@/theme/theme';
-import { dynamicColor } from '@/theme/dynamic-color';
+import { macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -24,11 +23,6 @@ const METRIC_LABEL: Record<WeekMetric, { short: string; spoken: string }> = {
   carbs: { short: 'C', spoken: 'Carbs' },
   fat: { short: 'F', spoken: 'Fat' },
 };
-// The By meal bar's four fills (mockup d1-d4, Light and Dark); the white share text on each is 4.5 : 1 or better in Light,
-// and the Dark fills are light, so their text is dark (STACK_TEXT).
-const SHARE_FILL = [dynamicColor('#173E73', '#4E98E6'), dynamicColor('#A85B00', '#DB8A34'), dynamicColor('#007A80', '#5EEAD4'), dynamicColor('#4F4700', '#F0E27C')];
-const STACK_TEXT = dynamicColor('#FFFFFF', '#14110F');
-
 const num = (n: number) => n.toLocaleString('en-US');
 
 /**
@@ -104,6 +98,7 @@ export default function YourWeekScreen() {
               </View>
             </View>
             <View style={styles.stats}>
+              <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
               <Stat value={`${recap.proteinDays} ${recap.proteinDays === 1 ? 'day' : 'days'}`} label="protein goal reached" />
               <Stat value={`${recap.loggedDays} ${recap.loggedDays === 1 ? 'day' : 'days'}`} label="with meals logged" divider />
               <Stat value={recap.avgKcal === null ? '–' : num(recap.avgKcal)} label="kcal a day, average" divider />
@@ -160,7 +155,7 @@ export default function YourWeekScreen() {
             <View style={styles.stack} accessibilityLabel={shares.map((s) => `${s.slot} ${s.pct} percent`).join(', ')} accessible>
               {shares.map((s, i) =>
                 s.pct > 0 ? (
-                  <View key={s.slot} style={[styles.stackItem, { flex: s.pct, backgroundColor: SHARE_FILL[i] }]}>
+                  <View key={s.slot} style={[styles.stackItem, { flex: s.pct, backgroundColor: mealShareFill[i] }]}>
                     <Text style={styles.stackText} numberOfLines={1}>
                       {s.pct}%
                     </Text>
@@ -170,10 +165,11 @@ export default function YourWeekScreen() {
             </View>
             <View style={styles.legend}>
               {shares.map((s, i) => (
-                <Key key={s.slot} mark={<View style={[styles.swatch, { backgroundColor: SHARE_FILL[i] }]} />} label={s.slot} />
+                <Key key={s.slot} mark={<View style={[styles.swatch, { backgroundColor: mealShareFill[i] }]} />} label={s.slot} />
               ))}
             </View>
             <View style={styles.topHead}>
+              <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
               <Text style={[font(800, 14), styles.flex]}>Top foods</Text>
               {WEEK_METRICS.map((m) => (
                 <Text key={m} accessibilityLabel={METRIC_LABEL[m].spoken} style={[font(800, 12), styles.col, { color: m === 'protein' ? macroColor.protein : m === 'carbs' ? macroColor.carbs : m === 'fat' ? macroColor.fat : palette.text2 }]}>
@@ -224,7 +220,8 @@ function Ring({ pct }: { pct: number }) {
 
 function Stat({ value, label, divider }: { value: string; label: string; divider?: boolean }) {
   return (
-    <View style={[styles.stat, divider && styles.statDivider]}>
+    <View style={styles.stat}>
+      {divider ? <Divider edge="left" thickness={StyleSheet.hairlineWidth} /> : null}
       <Text style={styles.statValue}>{value}</Text>
       <Text style={[font(500, 12), foodText.muted, styles.centre]}>{label}</Text>
     </View>
@@ -263,9 +260,8 @@ const styles = StyleSheet.create({
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
   big: { fontFamily: foodText.title.fontFamily, fontSize: 28, lineHeight: 32, color: palette.text },
   ringLabel: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  stats: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider },
+  stats: { flexDirection: 'row' },
   stat: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', gap: 2 },
-  statDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.divider },
   statValue: { fontFamily: foodText.title.fontFamily, fontSize: 21, lineHeight: 24, color: palette.text },
   gridRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   slotName: { width: 64 },
@@ -280,8 +276,8 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
   stackItem: { alignItems: 'center', justifyContent: 'center' },
-  stackText: { ...font(800, 11), color: STACK_TEXT },
-  topHead: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider, paddingTop: 10 },
+  stackText: { ...font(800, 11), color: mealShareText },
+  topHead: { flexDirection: 'row', alignItems: 'center', paddingTop: 10 },
   topRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   col: { width: 54, textAlign: 'right' },
 });

@@ -442,3 +442,7 @@ export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,
 /** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
 export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
 export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
+
+/** Your week's By meal bar (mockup d1-d4): four fills in Light and Dark, and the share text on them (white on the dark Light fills, ink on the bright Dark ones). */
+export const mealShareFill = [dynamicColor('#173E73', '#4E98E6'), dynamicColor('#A85B00', '#DB8A34'), dynamicColor('#007A80', '#5EEAD4'), dynamicColor('#4F4700', '#F0E27C')] as const;
+export const mealShareText = dynamicColor('#FFFFFF', '#14110F');
