@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { addMealRoute, type AddMealKind } from '@/lib/meal-plan-logic';
-import { newSharesLine } from '@/lib/recipes-logic';
+import { newRecipesLabel } from '@/lib/recipes-logic';
 import { useNewRecipeCount } from '@/lib/use-new-recipes';
 import { font } from './food-type';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
@@ -14,7 +14,7 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
     { kind: 'search', label: 'Search foods', word: 'Search', icon: <SearchIcon size={22} /> },
     { kind: 'scan', label: 'Scan a barcode', word: 'Scan', icon: <BarcodeIcon size={22} /> },
     { kind: 'manual', label: 'Type calories and macros', word: 'Type', icon: <PencilIcon size={22} /> },
-    { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newSharesLine(fresh)}` : 'Recipes', word: 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
+    { kind: 'recipes', label: fresh > 0 ? `Recipes. ${newRecipesLabel(fresh)}` : 'Recipes', word: 'Recipes', icon: <ChefHatIcon size={22} color={palette.ink} />, dot: fresh > 0 },
   ];
   return (
     <View style={styles.row} accessibilityLabel="Add a meal" testID="food-add-row">
@@ -29,7 +29,11 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
         >
           {b.icon}
           <Text style={[font(700, 12), { color: palette.ink }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{b.word}</Text>
-          {b.dot ? <View style={styles.dot} /> : null}
+          {b.dot ? (
+            <View style={styles.badge} accessibilityElementsHidden importantForAccessibility="no">
+              <Text style={[font(800, 11), { color: palette.onPrimary }]} maxFontSizeMultiplier={1.2}>{fresh > 9 ? '9+' : fresh}</Text>
+            </View>
+          ) : null}
         </Pressable>
       ))}
     </View>
@@ -39,5 +43,5 @@ export function AddMealRow({ day, onGo }: { day: string; onGo: (route: ReturnTyp
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, minHeight: 52, gap: 2, paddingHorizontal: 2, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 6, right: '24%', width: 9, height: 9, borderRadius: 5, backgroundColor: palette.primary },
+  badge: { position: 'absolute', top: 2, right: '14%', minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
 });

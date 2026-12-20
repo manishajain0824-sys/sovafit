@@ -187,6 +187,7 @@ export default function FoodScreen() {
         <FreeDayActions
           onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
           onFromRecipes={() => router.push('/recipes')}
+          onType={() => router.push({ pathname: '/food/add', params: { day, start: 'manual' } })}
         />
       ) : null}
       {hero ? (

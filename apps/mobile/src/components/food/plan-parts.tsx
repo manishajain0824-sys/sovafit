@@ -60,11 +60,12 @@ export function StateChip({ label, ok, testID }: { label: string; ok?: boolean; 
 }
 
 /** A free day (nothing planned): two ways to log without leaving the plan's side of the app (mockups v8). */
-export function FreeDayActions({ onFromPlan, onFromRecipes }: { onFromPlan: () => void; onFromRecipes: () => void }) {
+export function FreeDayActions({ onFromPlan, onFromRecipes, onType }: { onFromPlan: () => void; onFromRecipes: () => void; onType: () => void }) {
   return (
     <View style={styles.actions} testID="plan-free-actions">
       <PillButton label="From my plan" testID="plan-free-from-plan" onPress={onFromPlan} />
       <PillButton label="From recipes" testID="plan-free-from-recipes" onPress={onFromRecipes} />
+      <PillButton label="Type macros" testID="plan-free-type" onPress={onType} />
     </View>
   );
 }
