@@ -20,6 +20,9 @@ on that exact head. Nothing merges untested: a new head has no e2e run, so it is
 does not leave a stale green on a later head (check runs belong to one sha); the run on an earlier head says nothing about
 the new one. Docs-only PRs also wait for the label (the run is then cheap: every suite job skips and the aggregate passes).
 No `always()`/`!cancelled()` on the e2e callers. Draft PRs run nothing. Do not label real PRs outside the ship process.
+`scripts/ci/check-e2e-gating.sh` (run by `check`, tested by `scripts/ci/test-e2e-gating.sh`) fails if a workflow edit
+breaks any of this: a status function or lost `needs` on a caller, a condition on the inner `e2e` job other than
+`!cancelled()`, a lost "fail unless every part passed" step, or a lost clause in the `e2e-ready.yml` label gate.
 
 ## What runs when
 

@@ -77,6 +77,7 @@ jobs:
       - name: Change classifier (decides which CI jobs run) keeps failing closed
         run: |
           bash scripts/ci/test-classify-changes.sh
+          bash scripts/ci/test-e2e-gating.sh
           bash scripts/ci/test-plan-staging.sh
           bash scripts/ci/test-select-web-specs.sh
       - run: pnpm install --frozen-lockfile
