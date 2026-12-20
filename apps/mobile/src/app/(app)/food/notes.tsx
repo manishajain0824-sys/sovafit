@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   FOOD_NOTE_KEYS,
   FOOD_NOTE_LABELS,
@@ -22,7 +22,7 @@ import { FoodSkeleton } from '@/components/food/food-ui';
 import { font, foodText } from '@/components/food/food-type';
 import { ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
-import { FoodNotesError, fetchMyFoodNotes, saveMyFoodNotes } from '@/lib/food-notes-api';
+import { FOOD_NOTES_CLEAR_FAILED, FoodNotesError, clearMyFoodNotes, fetchMyFoodNotes, saveMyFoodNotes } from '@/lib/food-notes-api';
 import { foodNotesButton, foodNotesCopy, startingFoodNotes } from '@/lib/food-notes-screen';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { useFood } from '@/lib/use-food';
@@ -55,7 +55,7 @@ export default function FoodNotesScreen() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [notes, setNotes] = useState<FoodNotes>(() => startingFoodNotes(null));
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<{ text: string; offline: boolean } | null>(null);
+  const [problem, setProblem] = useState<{ text: string; offline: boolean; clear?: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const edited = useRef(false);
 
@@ -89,6 +89,35 @@ export default function FoodNotesScreen() {
   };
   const blocked = blockedEnjoyChips(notes);
   const button = foodNotesButton({ firstTime: saved === null, dirty, busy, copy });
+
+  // The client can always delete their own notes (clear_my_food_notes), after a confirm; the screen then starts over.
+  function askClear() {
+    if (!workspaceId || busy) return;
+    Alert.alert(copy.clearTitle, copy.clearBody, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: () => {
+          setBusy(true);
+          setProblem(null);
+          clearMyFoodNotes(workspaceId).then(
+            () => {
+              edited.current = false;
+              setNotes(startingFoodNotes(null));
+              setLoad({ state: 'ready', saved: null });
+              setBusy(false);
+              setToast(copy.cleared);
+            },
+            (e: unknown) => {
+              setBusy(false);
+              setProblem({ text: e instanceof Error ? e.message : FOOD_NOTES_CLEAR_FAILED, offline: e instanceof FoodNotesError && e.kind === 'offline', clear: true });
+            },
+          );
+        },
+      },
+    ]);
+  }
 
   function send() {
     if (!workspaceId || !button.enabled) return;
@@ -155,7 +184,7 @@ export default function FoodNotesScreen() {
         load.state === 'ready' ? (
           <View style={styles.footer}>
             {problem ? (
-              <ErrorText testID="food-notes-problem" code={problem.offline ? 'network_offline' : 'food_notes_save_failed'}>
+              <ErrorText testID="food-notes-problem" code={problem.offline ? 'network_offline' : problem.clear ? 'food_notes_clear_failed' : 'food_notes_save_failed'}>
                 {problem.text}
               </ErrorText>
             ) : null}
@@ -239,6 +268,21 @@ export default function FoodNotesScreen() {
             testIDPrefix="food-notes-time"
           />
           <NoteCard testID="food-notes-footnote">{copy.footnote}</NoteCard>
+          {saved !== null ? (
+            <Pressable
+              onPress={askClear}
+              disabled={busy}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              accessibilityHint="Asks first, then deletes your food notes"
+              testID="food-notes-clear"
+              ph-label="food_notes_clear"
+              style={({ pressed }) => [styles.clear, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text style={[font(700, 14), foodText.muted, styles.underline]}>{copy.clear}</Text>
+            </Pressable>
+          ) : null}
         </>
       ) : null}
     </Screen>
@@ -266,6 +310,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   sec: { marginTop: 8 },
   centre: { textAlign: 'center' },
+  clear: { minHeight: 44, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  underline: { textDecorationLine: 'underline' },
   failed: { gap: 8, alignItems: 'flex-start' },
   retry: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
   footer: { paddingTop: 8, gap: 8 },

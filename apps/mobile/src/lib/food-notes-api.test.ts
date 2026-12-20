@@ -1,0 +1,56 @@
+// Food notes API: save and clear go only through their RPCs (never a table write), and refusals come back as the
+// message to show: paused (PT429 client_paused), offline, or failed.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CLIENT_PAUSED_MESSAGE, EMPTY_FOOD_NOTES } from '@caltracker/shared';
+
+type Err = { code?: string; message: string; hint?: string } | null;
+const h = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, error: null as Err, paused: 0 }));
+
+vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
+vi.mock('./access', async (orig) => ({ ...(await orig<typeof import('./access')>()), reportPausedRefusal: () => void h.paused++ }));
+vi.mock('./supabase', () => ({
+  supabase: {
+    rpc: (name: string, args: unknown) => {
+      h.calls.push([name, args]);
+      return Promise.resolve({ data: null, error: h.error });
+    },
+  },
+}));
+
+import { FOOD_NOTES_CLEAR_FAILED, FOOD_NOTES_OFFLINE, FoodNotesError, clearMyFoodNotes, saveMyFoodNotes } from './food-notes-api';
+
+beforeEach(() => {
+  h.calls = [];
+  h.error = null;
+  h.paused = 0;
+});
+
+describe('clearMyFoodNotes', () => {
+  it('calls clear_my_food_notes for the workspace (no client id: always the caller)', async () => {
+    await clearMyFoodNotes('w1');
+    expect(h.calls).toEqual([['clear_my_food_notes', { p_workspace_id: 'w1' }]]);
+  });
+
+  it('a paused client gets the paused message and the app is told', async () => {
+    h.error = { code: 'PT429', message: 'client_paused', hint: 'client_paused' };
+    await expect(clearMyFoodNotes('w1')).rejects.toMatchObject({ kind: 'paused', message: CLIENT_PAUSED_MESSAGE });
+    expect(h.paused).toBe(1);
+  });
+
+  it('offline and other refusals come back as friendly messages', async () => {
+    h.error = { message: 'TypeError: Network request failed' };
+    await expect(clearMyFoodNotes('w1')).rejects.toMatchObject({ kind: 'offline', message: FOOD_NOTES_OFFLINE });
+    h.error = { code: '42501', message: 'You cannot clear food notes here.' };
+    const e = await clearMyFoodNotes('w1').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(FoodNotesError);
+    expect(e).toMatchObject({ kind: 'failed', message: FOOD_NOTES_CLEAR_FAILED });
+  });
+});
+
+describe('saveMyFoodNotes', () => {
+  it('sends the normalised notes through save_my_food_notes', async () => {
+    await saveMyFoodNotes('w1', { ...EMPTY_FOOD_NOTES, cannotEatOwn: [' Kiwi '], weeknightMinutes: 30 });
+    expect(h.calls[0][0]).toBe('save_my_food_notes');
+    expect(h.calls[0][1]).toMatchObject({ p_workspace_id: 'w1', p_cannot_eat_own: ['Kiwi'], p_weeknight_minutes: 30 });
+  });
+});

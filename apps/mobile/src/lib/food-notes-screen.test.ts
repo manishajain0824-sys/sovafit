@@ -5,10 +5,19 @@ import { foodNotesButton, foodNotesCopy, startingFoodNotes } from './food-notes-
 describe('foodNotesCopy', () => {
   it("names the coach by first name (mockup v17 screen 4)", () => {
     const c = foodNotesCopy('Maya');
-    expect(c.intro).toBe('Tell Coach Maya once. Every plan they build for you starts from this. About 30 seconds.');
+    expect(c.intro).toBe('Tell Coach Maya once. Every plan she builds for you starts from this. About 30 seconds.');
     expect(c.footnote).toBe('Only you and Coach Maya see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to Coach Maya');
     expect(c.sent).toBe('Sent to Coach Maya');
+  });
+
+  it('asks before clearing, and says what clearing does', () => {
+    const c = foodNotesCopy('Maya');
+    expect(c.clear).toBe('Clear my food notes');
+    expect(c.clearTitle).toBe('Clear your food notes?');
+    expect(c.clearBody).toBe('Coach Maya will no longer see them. This can’t be undone.');
+    expect(c.cleared).toBe('Food notes cleared');
+    expect(foodNotesCopy(null).clearBody).toBe('Your coach will no longer see them. This can’t be undone.');
   });
 
   it('says "your coach" with no coach name', () => {

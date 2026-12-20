@@ -254,6 +254,7 @@ export const ERROR_CODES = {
   goal_save_failed: "Couldn't save your goals. Please try again.",
   food_notes_load_failed: "Couldn't load your food notes.",
   food_notes_save_failed: "Couldn't send your food notes. Please try again.",
+  food_notes_clear_failed: "Couldn't clear your food notes. Please try again.",
   exercise_save_failed: "Couldn't save. Please try again.",
   post_save_failed: "Couldn't post. Please try again.",
   post_delete_failed: "Couldn't delete the post. Please try again.",

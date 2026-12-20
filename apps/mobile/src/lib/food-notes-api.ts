@@ -10,6 +10,7 @@ import { supabase } from './supabase';
 export const FOOD_NOTES_LOAD_FAILED = "Couldn't load your food notes.";
 export const FOOD_NOTES_OFFLINE = 'You’re offline. Your answers are kept here; send them when you’re back online.';
 export const FOOD_NOTES_SAVE_FAILED = "Couldn't send your food notes. Please try again.";
+export const FOOD_NOTES_CLEAR_FAILED = "Couldn't clear your food notes. Please try again.";
 
 const COLUMNS = 'diet, diet_own, cannot_eat, cannot_eat_own, leave_out, leave_out_own, like_proteins, like_meals, weeknight_minutes';
 
@@ -44,6 +45,12 @@ export async function saveMyFoodNotes(workspaceId: string, notes: FoodNotes): Pr
   const args = foodNotesRpcArgs(workspaceId, notes) as Database['public']['Functions']['save_my_food_notes']['Args'];
   const { error } = await supabase.rpc('save_my_food_notes', args);
   if (error) throw toError(error, FOOD_NOTES_SAVE_FAILED);
+}
+
+/** Deletes the caller's own notes in this workspace (clear_my_food_notes). Throws a FoodNotesError with the message to show. */
+export async function clearMyFoodNotes(workspaceId: string): Promise<void> {
+  const { error } = await supabase.rpc('clear_my_food_notes', { p_workspace_id: workspaceId });
+  if (error) throw toError(error, FOOD_NOTES_CLEAR_FAILED);
 }
 
 /** Whether the caller has sent food notes in this workspace: null while unknown or when the check failed (no prompt). */
