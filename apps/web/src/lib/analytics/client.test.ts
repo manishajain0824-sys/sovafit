@@ -172,7 +172,7 @@ describe('session recording (web)', () => {
       vi.resetModules();
       vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
       vi.stubEnv('NEXT_PUBLIC_SESSION_REPLAY', value);
-      vi.stubGlobal('window', { location: { hostname: 'caltracker.app', host: 'caltracker.app' } });
+      vi.stubGlobal('window', { location: { hostname: 'sovafit.app', host: 'sovafit.app' } });
       const ph = mockPosthog();
       const { initAnalytics, startReplay } = await import('./client');
       initAnalytics();
@@ -203,7 +203,7 @@ describe('session recording (web)', () => {
   it('keeps recording off at init and passes the privacy config and our own host for tracing headers', async () => {
     vi.stubEnv('NEXT_PUBLIC_SESSION_REPLAY', 'on');
     vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
-    vi.stubGlobal('window', { location: { hostname: 'caltracker.app', host: 'caltracker.app' } });
+    vi.stubGlobal('window', { location: { hostname: 'sovafit.app', host: 'sovafit.app' } });
     const ph = mockPosthog();
     const { initAnalytics } = await import('./client');
     const { RECORDING_CONFIG } = await import('./replay-config');
@@ -214,7 +214,7 @@ describe('session recording (web)', () => {
     expect(config.session_recording).toBe(RECORDING_CONFIG.session_recording);
     expect(config.capture_performance).toEqual({ network_timing: false });
     expect(config.enable_recording_console_log).toBe(false);
-    expect(config.addTracingHeaders).toEqual(['caltracker.app']);
+    expect(config.addTracingHeaders).toEqual(['sovafit.app']);
   });
 });
 

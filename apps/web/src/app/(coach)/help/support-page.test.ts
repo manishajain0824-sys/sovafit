@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { supportPage } from './support-page';
 
-const ORIGIN = 'https://caltracker.app';
+const ORIGIN = 'https://sovafit.app';
 
 describe('supportPage', () => {
   it('names the page the coach was on before Help, so support sees where they got stuck', () => {

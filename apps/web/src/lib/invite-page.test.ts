@@ -26,22 +26,22 @@ describe('isMobileUserAgent', () => {
 
 describe('inviteUrlFrom', () => {
   it('builds the invite URL from the host', () => {
-    expect(inviteUrlFrom('caltracker.app', 'https', 'abc_DEF-123')).toBe('https://caltracker.app/invite/abc_DEF-123');
+    expect(inviteUrlFrom('sovafit.app', 'https', 'abc_DEF-123')).toBe('https://sovafit.app/invite/abc_DEF-123');
     expect(inviteUrlFrom('localhost:3000', null, 'abc')).toBe('http://localhost:3000/invite/abc');
-    expect(inviteUrlFrom('caltracker.app', null, 'abc')).toBe('https://caltracker.app/invite/abc');
+    expect(inviteUrlFrom('sovafit.app', null, 'abc')).toBe('https://sovafit.app/invite/abc');
   });
   it('refuses a missing or odd host', () => {
     expect(inviteUrlFrom(null, 'https', 'abc')).toBeNull();
     expect(inviteUrlFrom('evil.com/x?', 'https', 'abc')).toBeNull();
   });
   it('ignores an unknown protocol', () => {
-    expect(inviteUrlFrom('caltracker.app', 'javascript', 'abc')).toBe('https://caltracker.app/invite/abc');
+    expect(inviteUrlFrom('sovafit.app', 'javascript', 'abc')).toBe('https://sovafit.app/invite/abc');
   });
 });
 
 describe('qrSvg', () => {
   it('returns an inline SVG in brand ink', async () => {
-    const svg = await qrSvg('https://caltracker.app/invite/abc');
+    const svg = await qrSvg('https://sovafit.app/invite/abc');
     expect(svg.startsWith('<svg')).toBe(true);
     expect(svg).toContain('#121212');
     expect(svg).not.toContain('<script');
