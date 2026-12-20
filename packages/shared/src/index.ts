@@ -1894,3 +1894,5 @@ export {
   shoppingWeekLabel,
 } from './food/shopping-list';
 export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { MY_PLAN_TEXT, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
+export type { CardItem, CardText } from './food/my-meal-plan';
