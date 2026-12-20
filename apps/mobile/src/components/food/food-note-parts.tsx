@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   field: { width: '100%', gap: 4 },
   input: { minHeight: 44, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
   track: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, borderWidth: 1 },
-  option: { flex: 1, minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
+  option: { flex: 1, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   optionText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18 },
   prompt: { minHeight: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   promptText: { flex: 1 },

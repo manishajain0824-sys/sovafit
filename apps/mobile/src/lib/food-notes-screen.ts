@@ -1,5 +1,19 @@
 // Food notes (screen 4) wording and button state, kept out of the screen so they are unit-tested.
-import { EMPTY_FOOD_NOTES, type FoodNotes } from '@caltracker/shared';
+import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX, type FoodNoteOwnError, type FoodNotes } from '@caltracker/shared';
+
+/** What the inline field says when a typed item is refused (a blank one just closes the field). */
+export function ownItemProblem(err: FoodNoteOwnError): string | null {
+  switch (err) {
+    case 'blank':
+      return null;
+    case 'too_long':
+      return `Up to ${FOOD_NOTE_OWN_LENGTH} characters.`;
+    case 'duplicate':
+      return 'You’ve added that already.';
+    case 'full':
+      return `You can add up to ${FOOD_NOTE_OWN_MAX} of your own here.`;
+  }
+}
 
 export type FoodNotesCopy = { intro: string; footnote: string; send: string; sent: string; clear: string; clearTitle: string; clearBody: string; cleared: string };
 

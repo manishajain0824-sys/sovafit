@@ -13,7 +13,6 @@ import {
   removeFoodNoteOwn,
   toggleFoodNoteChip,
   type FoodNoteChipRow,
-  type FoodNoteOwnError,
   type FoodNoteOwnRow,
   type FoodNotes,
 } from '@caltracker/shared';
@@ -23,7 +22,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FOOD_NOTES_CLEAR_FAILED, FoodNotesError, clearMyFoodNotes, fetchMyFoodNotes, saveMyFoodNotes } from '@/lib/food-notes-api';
-import { foodNotesButton, foodNotesCopy, startingFoodNotes } from '@/lib/food-notes-screen';
+import { foodNotesButton, foodNotesCopy, ownItemProblem, startingFoodNotes } from '@/lib/food-notes-screen';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
@@ -31,12 +30,6 @@ import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const OWN_FIELD = { diet: 'dietOwn', cannotEat: 'cannotEatOwn', leaveOut: 'leaveOutOwn' } as const;
-const OWN_PROBLEM: Record<FoodNoteOwnError, string | null> = {
-  blank: null,
-  too_long: 'Up to 40 characters.',
-  duplicate: 'You’ve added that already.',
-  full: 'You can add up to 5 of your own here.',
-};
 
 type Load = { state: 'loading' } | { state: 'failed'; message: string } | { state: 'ready'; saved: FoodNotes | null };
 
@@ -167,7 +160,7 @@ export default function FoodNotesScreen() {
         testID={`food-notes-${row}-add`}
         onAdd={(typed) => {
           const r = addFoodNoteOwn(notes, row, typed);
-          if (r.error) return OWN_PROBLEM[r.error];
+          if (r.error) return ownItemProblem(r.error);
           change(r.notes);
           return null;
         }}

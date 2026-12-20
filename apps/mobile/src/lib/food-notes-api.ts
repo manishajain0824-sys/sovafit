@@ -9,6 +9,7 @@ import { supabase } from './supabase';
 
 export const FOOD_NOTES_LOAD_FAILED = "Couldn't load your food notes.";
 export const FOOD_NOTES_OFFLINE = 'You’re offline. Your answers are kept here; send them when you’re back online.';
+export const FOOD_NOTES_LOAD_OFFLINE = 'You’re offline, so we can’t load your answers. Try again when you’re back online.';
 export const FOOD_NOTES_SAVE_FAILED = "Couldn't send your food notes. Please try again.";
 export const FOOD_NOTES_CLEAR_FAILED = "Couldn't clear your food notes. Please try again.";
 
@@ -23,19 +24,19 @@ export class FoodNotesError extends Error {
   }
 }
 
-function toError(e: unknown, failed: string): FoodNotesError {
+function toError(e: unknown, failed: string, offline: string = FOOD_NOTES_OFFLINE): FoodNotesError {
   if (isPausedRefusal(e)) {
     reportPausedRefusal();
     return new FoodNotesError(CLIENT_PAUSED_MESSAGE, 'paused');
   }
-  if (isNetworkFailure(e)) return new FoodNotesError(FOOD_NOTES_OFFLINE, 'offline');
+  if (isNetworkFailure(e)) return new FoodNotesError(offline, 'offline');
   return new FoodNotesError(failed, 'failed');
 }
 
 /** The caller's saved notes in this workspace, or null when they have sent none. */
 export async function fetchMyFoodNotes(userId: string, workspaceId: string): Promise<FoodNotes | null> {
   const { data, error } = await supabase.from('client_food_notes').select(COLUMNS).eq('workspace_id', workspaceId).eq('client_id', userId).maybeSingle();
-  if (error) throw toError(error, FOOD_NOTES_LOAD_FAILED);
+  if (error) throw toError(error, FOOD_NOTES_LOAD_FAILED, FOOD_NOTES_LOAD_OFFLINE);
   return data ? foodNotesFromRow(data) : null;
 }
 

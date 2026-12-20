@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FOOD_NOTES } from '@caltracker/shared';
-import { foodNotesButton, foodNotesCopy, startingFoodNotes } from './food-notes-screen';
+import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX } from '@caltracker/shared';
+import { foodNotesButton, foodNotesCopy, ownItemProblem, startingFoodNotes } from './food-notes-screen';
 
 describe('foodNotesCopy', () => {
   it("names the coach by first name (mockup v17 screen 4)", () => {
@@ -27,6 +27,15 @@ describe('foodNotesCopy', () => {
     expect(c.intro).toBe('Tell your coach once. Every plan they build for you starts from this. About 30 seconds.');
     expect(c.footnote).toBe('Only you and your coach see this. If you have an allergy, always check the ingredients yourself.');
     expect(c.send).toBe('Send to your coach');
+  });
+});
+
+describe('ownItemProblem', () => {
+  it('says the limits from the shared constants', () => {
+    expect(ownItemProblem('too_long')).toBe(`Up to ${FOOD_NOTE_OWN_LENGTH} characters.`);
+    expect(ownItemProblem('full')).toBe(`You can add up to ${FOOD_NOTE_OWN_MAX} of your own here.`);
+    expect(ownItemProblem('duplicate')).toBe('You’ve added that already.');
+    expect(ownItemProblem('blank')).toBeNull();
   });
 });
 

@@ -14,10 +14,24 @@ vi.mock('./supabase', () => ({
       h.calls.push([name, args]);
       return Promise.resolve({ data: null, error: h.error });
     },
+    from: (table: string) => {
+      h.calls.push(['from', table]);
+      const q = { select: () => q, eq: () => q, maybeSingle: () => Promise.resolve({ data: null, error: h.error }) };
+      return q;
+    },
   },
 }));
 
-import { FOOD_NOTES_CLEAR_FAILED, FOOD_NOTES_OFFLINE, FoodNotesError, clearMyFoodNotes, saveMyFoodNotes } from './food-notes-api';
+import {
+  FOOD_NOTES_CLEAR_FAILED,
+  FOOD_NOTES_LOAD_FAILED,
+  FOOD_NOTES_LOAD_OFFLINE,
+  FOOD_NOTES_OFFLINE,
+  FoodNotesError,
+  clearMyFoodNotes,
+  fetchMyFoodNotes,
+  saveMyFoodNotes,
+} from './food-notes-api';
 
 beforeEach(() => {
   h.calls = [];
@@ -44,6 +58,25 @@ describe('clearMyFoodNotes', () => {
     const e = await clearMyFoodNotes('w1').catch((x: unknown) => x);
     expect(e).toBeInstanceOf(FoodNotesError);
     expect(e).toMatchObject({ kind: 'failed', message: FOOD_NOTES_CLEAR_FAILED });
+  });
+});
+
+describe('fetchMyFoodNotes', () => {
+  it('reads the caller’s row; none sent is null', async () => {
+    expect(await fetchMyFoodNotes('u1', 'w1')).toBeNull();
+    expect(h.calls).toEqual([['from', 'client_food_notes']]);
+  });
+
+  it('offline says the answers could not load (not the save wording)', async () => {
+    h.error = { message: 'TypeError: Network request failed' };
+    await expect(fetchMyFoodNotes('u1', 'w1')).rejects.toMatchObject({ kind: 'offline', message: FOOD_NOTES_LOAD_OFFLINE });
+    expect(FOOD_NOTES_LOAD_OFFLINE).not.toBe(FOOD_NOTES_OFFLINE);
+    expect(FOOD_NOTES_LOAD_OFFLINE).toMatch(/can’t load your answers/);
+  });
+
+  it('another failure says it could not load', async () => {
+    h.error = { code: '500', message: 'boom' };
+    await expect(fetchMyFoodNotes('u1', 'w1')).rejects.toMatchObject({ kind: 'failed', message: FOOD_NOTES_LOAD_FAILED });
   });
 });
 
