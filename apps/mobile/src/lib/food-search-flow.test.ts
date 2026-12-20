@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -115,6 +115,30 @@ describe('recentQuickAdd', () => {
   it('no known last amount, or a serving that no longer exists: no quick add', () => {
     expect(recentQuickAdd(food(), 'k')).toBeNull();
     expect(recentQuickAdd(food({ servingLabel: 'gone', quantity: 1 }), 'k')).toBeNull();
+  });
+});
+
+describe('myFoodQuickAdd', () => {
+  const mine = (servings: { label: string; grams: number }[]): LoggableFood =>
+    ({ versionId: 'v-mine', source: 'custom', attribution: null, foodId: 'f-mine', snapshot: { name: 'Dal', brand: null, source: 'custom', per100g: {} as never, servings } });
+  const logged = (dbFoodId: string, last: { servingLabel: string; quantity: number }) =>
+    ({ ...mine([]), versionId: 'v-old', dbFoodId, last });
+  it('never logged: the first serving at its own starting amount, as the detail screen starts', () => {
+    expect(myFoodQuickAdd(mine([{ label: '1 bowl', grams: 200 }]), [], 'k')).toEqual({ versionId: 'v-mine', servingLabel: '1 bowl', quantity: 1, key: 'k' });
+  });
+  it('no servings of its own: 1 × 100 g, as the detail screen starts', () => {
+    expect(myFoodQuickAdd(mine([]), [], 'k')).toEqual({ versionId: 'v-mine', servingLabel: '100 g', quantity: 1, key: 'k' });
+  });
+  it('no usable serving at all: null (no + shown)', () => {
+    expect(myFoodQuickAdd({ ...mine([]), snapshot: { ...mine([]).snapshot, servings: [] } }, [], 'k', () => [])).toBeNull();
+  });
+  it('a Recent row for the same food: its last serving and amount, on My foods version', () => {
+    const recent = [logged('f-other', { servingLabel: '1 bowl', quantity: 5 }), logged('f-mine', { servingLabel: '1 bowl', quantity: 2 })];
+    expect(myFoodQuickAdd(mine([{ label: '1 bowl', grams: 200 }]), recent, 'k')).toEqual({ versionId: 'v-mine', servingLabel: '1 bowl', quantity: 2, key: 'k' });
+  });
+  it('a Recent last serving the food no longer has: back to the first serving', () => {
+    const recent = [logged('f-mine', { servingLabel: 'gone', quantity: 3 })];
+    expect(myFoodQuickAdd(mine([{ label: '1 bowl', grams: 200 }]), recent, 'k')).toEqual({ versionId: 'v-mine', servingLabel: '1 bowl', quantity: 1, key: 'k' });
   });
 });
 
