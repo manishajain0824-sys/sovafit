@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { MEAL_PLAN_TEXT, type FitChip as FitChipData } from '@caltracker/shared';
+import { MEAL_PLAN_TEXT, mealFactsLine, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
 import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
 import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { fontFamilyFor } from '@/theme/fonts';
 import { font, foodText } from './food-type';
 import { MenuSheet } from '@/components/ui/menu-sheet';
+import { Divider } from '@/components/ui/divider';
 import { MoreIcon } from './icons';
-import { PlanPhoto } from './plan-photo';
+import { MealIcon } from './tab-icons';
 
 // N4 mockups 7-8 (owner approved v45): the "Next" card, planned meal cards with Log this / Swap / Log something else,
 // and the tick / arrow chips. Wording is neutral; no red for a difference. A chip tap tells what it means (a toast).
@@ -130,7 +132,7 @@ export function PlanDayCard({ view, line: heading, onOpen }: { view: DayView; li
   );
 }
 
-export function PillButton({ label, primary, disabled, onPress, testID, icon, hint }: { label: string; primary?: boolean; disabled?: boolean; onPress: () => void; testID: string; icon?: React.ReactNode; hint?: string }) {
+export function PillButton({ label, primary, big, disabled, onPress, testID, icon, hint }: { label: string; primary?: boolean; /** 48 pt tall (the Next up card). */ big?: boolean; disabled?: boolean; onPress: () => void; testID: string; icon?: React.ReactNode; hint?: string }) {
   return (
     <Pressable
       onPress={onPress}
@@ -140,7 +142,7 @@ export function PillButton({ label, primary, disabled, onPress, testID, icon, hi
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
       testID={testID}
-      style={({ pressed }) => [styles.pill, primary && styles.pillPrimary, disabled && styles.pillOff, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.pill, big && styles.pillBig, primary && styles.pillPrimary, disabled && styles.pillOff, pressed && { opacity: pressedOpacity }]}
     >
       {icon}
       <Text style={[font(800, 14), primary && !disabled && styles.onPrimary, disabled && foodText.muted]}>{label}</Text>
@@ -247,33 +249,35 @@ export function PlanSlotCard({
 }
 
 /**
- * The Food tab's lead card (nutrition mockup 1, v7): the next planned meal as a 64 pt picture beside the text (no photo,
- * no picture), one main button (Log this), Swap and a "more" button holding View recipe and Log something else.
- * "Next up" shows for today; another day shows the day's name. "Coach X's recipe" only on recipe items, "Your coach" when
- * no name is loaded. Large text: the buttons wrap ("Log this" first and full width), nothing is cut.
+ * The Food tab's Next up card (nutrition mockup v17, screen 1): a 64 pt picture (the meal icon when there is none,
+ * never an empty block) beside "NEXT UP · LUNCH", the name in the serif and "520 kcal · 42 g protein · 15 min"; then
+ * Log this (the one main button), Swap and a "more" button holding View recipe and Log other. Another day names the
+ * day instead of "Next up". `inline` is the same meal in the row sheet: View recipe and Log other show as two links.
+ * A swapped-in meal says so and offers Undo swap. Large text: the buttons wrap ("Log this" first), nothing is cut.
  */
 export function PlanHero({
   slot,
   media,
   busy,
   heading,
-  coachName,
+  inline = false,
   onLog,
   onSwap,
+  onUndo,
   onElse,
   onViewRecipe,
-  onOpenPlan,
 }: {
   slot: SlotView;
   media: Record<string, RecipeMedia> | undefined;
   busy: string | null;
+  /** "Next up", or the day's name. */
   heading: string;
-  coachName: string | null;
+  inline?: boolean;
   onLog: (item: MobilePlanItem) => void;
   onSwap: () => void;
+  onUndo: () => void;
   onElse: () => void;
   onViewRecipe: (recipeId: string) => void;
-  onOpenPlan: () => void;
 }) {
   const { lift } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -282,24 +286,18 @@ export function PlanHero({
   const key = slot.slot.toLowerCase();
   const { photoUrl, minutes, recipeId } = recipeMediaOf(media, item);
   const off = !!slot.logReason || busy !== null;
-  const facts = [itemLine(item), minutes !== null ? `${minutes} min` : null].filter(Boolean).join(' · ');
+  const facts = mealFactsLine(item.kcal, item.protein, minutes);
   const menuItems = [...(recipeId ? [{ label: 'View recipe', testID: `plan-more-recipe-${key}`, icon: 'link' as const, onPress: () => onViewRecipe(recipeId) }] : []), { label: MEAL_PLAN_TEXT.logSomethingElse, testID: `plan-more-else-${key}`, icon: 'plus' as const, onPress: onElse }];
-  const openMore = () => setMoreOpen(true);
   return (
-    <View style={[styles.card, lift()]} testID="plan-hero">
-      <View style={styles.head}>
-        <Text style={[font(800, 13), foodText.muted, styles.flex]} testID="plan-hero-heading">
-          {heading} · {slot.slot}
-        </Text>
-        <Pressable onPress={onOpenPlan} accessibilityRole="button" accessibilityLabel="See my plan" testID="plan-hero-open" hitSlop={6} style={({ pressed }) => [styles.quiet, pressed && { opacity: pressedOpacity }]}>
-          <Text style={[font(700, 14), foodText.muted]}>See my plan</Text>
-        </Pressable>
-      </View>
+    <View style={inline ? styles.heroInline : [styles.card, styles.hero, lift()]} testID={inline ? `plan-sheet-${key}` : 'plan-hero'}>
       <View style={styles.heroBody}>
-        <PlanPhoto url={photoUrl} height={64} width={64} testID="plan-hero-photo" />
+        <MealTile url={photoUrl} size={64} radius={16} testID="plan-hero-photo" />
         <View style={styles.flex}>
-          {item.kind === 'recipe' ? <Text style={[font(700, 12), foodText.muted]}>{coachName ? `Coach ${coachName}’s recipe` : 'Your coach’s recipe'}</Text> : null}
-          <Text style={font(800, 17)} testID={`plan-item-${item.id}`}>
+          <Text style={foodText.overline} testID={slot.swapped ? `plan-swapped-${key}` : 'plan-hero-heading'}>
+            {inline ? `${slot.slot} · ${heading}` : `${heading} · ${slot.slot}`}
+            {slot.swapped ? ' · swapped' : ''}
+          </Text>
+          <Text style={styles.serifName} testID={`plan-item-${item.id}`}>
             {item.name}
           </Text>
           <Text style={[font(500, 13), foodText.muted]}>{facts}</Text>
@@ -307,19 +305,46 @@ export function PlanHero({
       </View>
       <View style={styles.actions}>
         <View style={styles.logFirst}>
-          <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
+          <PillButton primary big label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(item)} />
         </View>
-        <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
-        <Pressable onPress={openMore} accessibilityRole="button" accessibilityLabel={`More for ${item.name}`} testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
-          <MoreIcon />
-        </Pressable>
+        {slot.swapped ? (
+          <PillButton big label="Undo swap" testID={`plan-undo-${key}`} disabled={busy !== null} onPress={onUndo} />
+        ) : (
+          <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
+        )}
+        {inline ? null : (
+          <Pressable onPress={() => setMoreOpen(true)} accessibilityRole="button" accessibilityLabel="More: view recipe, log other" testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
+            <MoreIcon />
+          </Pressable>
+        )}
       </View>
-      <MenuSheet title={moreOpen ? '' : null} items={menuItems} onClose={() => setMoreOpen(false)} />
+      {inline ? (
+        <View style={styles.links}>
+          <Divider edge="top" thickness={StyleSheet.hairlineWidth} />
+          {menuItems.map((m) => (
+            <Pressable key={m.testID} onPress={m.onPress} accessibilityRole="button" testID={m.testID} style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}>
+              <Text style={font(700, 14)}>{m.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <MenuSheet title={moreOpen ? '' : null} items={menuItems} onClose={() => setMoreOpen(false)} />
+      )}
       {slot.logReason ? (
         <Text style={[font(500, 13), foodText.muted]} testID={`plan-reason-${key}`}>
           {slot.logReason}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/** A meal's picture, or the fork-and-knife icon in the same tile when it has none (never an empty picture block). */
+export function MealTile({ url, size, radius: r, testID }: { url: string | null | undefined; size: number; radius: number; testID?: string }) {
+  if (url) return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: r, backgroundColor: palette.fill }} accessibilityIgnoresInvertColors accessible={false} testID={testID} />;
+  return (
+    <View style={[styles.tile, { width: size, height: size, borderRadius: r }]} testID={testID ? `${testID}-none` : undefined}>
+      <MealIcon size={Math.round(size * 0.4)} />
     </View>
   );
 }
@@ -353,8 +378,16 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   or: { paddingVertical: 2 },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Outlined in brand copper, as the screen's one hero card (mockup .card.hero).
+  hero: { padding: 12, gap: 10, borderWidth: 1.5, borderColor: palette.brand },
+  heroInline: { gap: 12 },
+  serifName: { fontFamily: fontFamilyFor('serif', 700), fontSize: 19, lineHeight: 23, color: palette.text },
+  tile: { backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  links: { flexDirection: 'row' },
+  link: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  pillBig: { minHeight: 48 },
   logFirst: { flexGrow: 1, flexBasis: 140 },
-  moreBtn: { width: 44, height: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
+  moreBtn: { width: 48, height: 48, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   pill: { minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pillPrimary: { backgroundColor: palette.primary, borderColor: palette.primary },
