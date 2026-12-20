@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/admin';
 import { adminErrorMessage, GENERIC_ERROR, UUID, type ActionResult } from '@/lib/actions-shared';
 import { fromJson, type ClientDetail } from '@/lib/admin-data';
+import { sendClientResetEmail } from '@/lib/client-reset';
 import { sendInviteAsAdmin } from '@/lib/send-invite';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { supabasePublicKey } from '@/lib/supabase/keys';
@@ -15,7 +16,7 @@ async function loadClient(userId: string) {
   return { supabase, client: error ? null : fromJson<ClientDetail>(data), error };
 }
 
-/** Audit row first, then Supabase's own reset email (the same one "Forgot password?" sends). */
+/** Audit row first, then Supabase's own reset email (the same one the app's "Forgot password?" sends: the app link). */
 export async function sendPasswordReset(userId: string): Promise<ActionResult> {
   await requireAdmin('support');
   if (!UUID.test(userId)) return { ok: false, error: GENERIC_ERROR };
@@ -27,7 +28,7 @@ export async function sendPasswordReset(userId: string): Promise<ActionResult> {
   const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, supabasePublicKey(), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
   });
-  const reset = await anon.auth.resetPasswordForEmail(client.email);
+  const reset = await sendClientResetEmail(anon.auth, client.email);
   if (reset.error) return { ok: false, error: "Couldn't send the reset email. Please try again in a minute." };
   return { ok: true, message: `Password reset email sent to ${client.email}` };
 }

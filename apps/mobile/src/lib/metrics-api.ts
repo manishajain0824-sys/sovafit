@@ -20,6 +20,7 @@ import {
   type DeviceMetricSource,
   type IsoDate,
   type MetricEntry,
+  type MetricGroupId,
   type MetricEntryRow,
   type MetricTileKey,
 } from '@caltracker/shared';
@@ -50,6 +51,7 @@ export const HEALTH_CONNECT_SYNC_FAILED = 'Could not bring in your Health Connec
 export const METRIC_ADD_FAILED = 'Could not add that metric. Check your connection and try again.';
 export const METRIC_INVALID = 'Enter a name of up to 40 characters, and a unit of up to 10.';
 export const METRIC_RENAME_FAILED = 'Could not rename that metric. Check your connection and try again.';
+export const METRIC_REGROUP_FAILED = 'Could not change the group. Check your connection and try again.';
 export const METRIC_REMOVE_FAILED = 'Could not remove that metric. Check your connection and try again.';
 export const METRIC_PREFS_FAILED = 'Could not save your Metrics. Check your connection and try again.';
 export const METRIC_DELETE_METRIC_FAILED = 'Could not delete that metric. Check your connection and try again.';
@@ -70,7 +72,7 @@ const cacheKey = (userId: string, workspaceId: string) => `${progressCachePrefix
 const bundleCacheKey = (userId: string, workspaceId: string) => `${progressCachePrefix(userId)}metrics:v2:${workspaceId}`;
 
 /** The custom metric columns the app reads (with its scope and who made it). Older builds read fewer; that is fine. */
-const CUSTOM_COLUMNS = 'id, name, kind, unit_label, min, max, decimals, archived_at, client_id, created_by_role';
+const CUSTOM_COLUMNS = 'id, name, kind, unit_label, min, max, decimals, archived_at, client_id, created_by_role, metric_group';
 
 function warn(what: string, error: { message: string }): void {
   console.warn(`[metrics] ${what}: ${error.message}`);
@@ -216,14 +218,14 @@ export async function deleteMyMetric(id: string): Promise<void> {
 export async function addMyMetric(
   workspaceId: string,
   userId: string,
-  input: { name: string; kind: CustomMetricKind; unitLabel?: string; decimals?: number },
+  input: { name: string; kind: CustomMetricKind; unitLabel?: string; decimals?: number; group?: MetricGroupId },
 ): Promise<{ id: string }> {
   const checked = validateClientMetric(input);
   if (!checked.ok) throw withCode(METRIC_INVALID, { code: checked.code, message: checked.code });
   const m = checked.value;
   const { data, error } = await supabase
     .from('custom_metrics')
-    .insert({ workspace_id: workspaceId, client_id: userId, name: m.name, kind: m.kind, unit_label: m.unitLabel, min: m.min, max: m.max, decimals: m.decimals })
+    .insert({ workspace_id: workspaceId, client_id: userId, name: m.name, kind: m.kind, unit_label: m.unitLabel, min: m.min, max: m.max, decimals: m.decimals, metric_group: input.group ?? 'other' })
     .select('id')
     .single();
   if (error?.code === '23505') throw new MetricNameTakenError();
@@ -265,6 +267,15 @@ export async function renameMyMetric(id: string, name: string): Promise<void> {
   if (error || data.length === 0) {
     if (error) warn('rename', error);
     throw new Error(METRIC_RENAME_FAILED);
+  }
+}
+
+/** Puts one of the client's own metrics in a Metrics group (the database refuses anyone else's). */
+export async function setMyMetricGroup(id: string, group: MetricGroupId): Promise<void> {
+  const { data, error } = await supabase.from('custom_metrics').update({ metric_group: group }).eq('id', id).select('id');
+  if (error || data.length === 0) {
+    if (error) warn('regroup', error);
+    throw new Error(METRIC_REGROUP_FAILED);
   }
 }
 

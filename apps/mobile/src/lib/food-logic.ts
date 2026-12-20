@@ -86,6 +86,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
+      ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -473,4 +474,12 @@ export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate 
   const next = addDays(selected, by);
   const oldest = oldestDay(today);
   return next > today ? today : next < oldest ? oldest : next;
+}
+
+/**
+ * Today's Food card opens the Food tab on today, whatever day was picked there before (MJ, 19 Dec). `at` (the tap's
+ * time) changes on every tap, so the tab resets to today even when it last came from this card.
+ */
+export function foodTodayHref(at: number) {
+  return { pathname: '/food' as const, params: { at: String(at) } };
 }
