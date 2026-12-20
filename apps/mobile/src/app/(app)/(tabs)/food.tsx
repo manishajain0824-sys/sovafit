@@ -132,6 +132,9 @@ export default function FoodScreen() {
         void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));
       }}
     >
+      {/* The first screen (mockup v18 S1-7): kcal card, Next up with Log this and the start of Today's plan fit without
+          scrolling, so this block keeps the mockup's 14 pt gaps; the unchanged cards below keep the screen's spacing. */}
+      <View style={styles.top}>
       <View style={[styles.titlePad, styles.titleRow]}>
         <View style={styles.titleBox}>
           <OfflineTitle offline={status === 'offline' || status === 'failed'}>
@@ -225,6 +228,7 @@ export default function FoodScreen() {
         />
       ) : null}
       {loading ? <PlanListSkeleton /> : null}
+      </View>
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
 
@@ -296,6 +300,7 @@ function FreeDayCard({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  top: { gap: space[3.5] },
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.
