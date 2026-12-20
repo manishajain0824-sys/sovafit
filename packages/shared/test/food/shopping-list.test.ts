@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMMON_SHOPPING_ITEMS,
+  SHOPPING_LIMITS,
+  addItemsSuggestions,
+  formatShoppingAmount,
+  listNameProblem,
+  mergeShoppingLines,
+  newOwnItems,
+  planShoppingLines,
+  shoppingFromText,
+  shoppingLineKey,
+  shoppingListText,
+  shoppingSummary,
+  shoppingWeek,
+  shoppingWeekLabel,
+  type ShoppingMeal,
+  type ShoppingRecipe,
+} from '../../src/food/shopping-list';
+
+const bowl: ShoppingRecipe = {
+  totalGrams: 1000,
+  yieldServings: 4,
+  ingredients: [
+    { name: 'Chicken breast', grams: 360 },
+    { name: 'Basmati rice', grams: 200 },
+    { name: 'Broccoli', grams: 400 },
+  ],
+};
+const bake: ShoppingRecipe = { totalGrams: 800, yieldServings: 2, ingredients: [{ name: 'Salmon fillet', grams: 320 }, { name: 'broccoli', grams: 200 }] };
+const recipes = { vBowl: bowl, vBake: bake };
+
+describe('planShoppingLines', () => {
+  it('scales recipe ingredients by planned grams / total grams', () => {
+    const days: ShoppingMeal[][] = [[{ kind: 'recipe', name: 'Chicken rice bowl', versionId: 'vBowl', grams: 500 }]];
+    const lines = planShoppingLines(days, recipes, {});
+    expect(lines.map((l) => [l.name, l.qty, l.unit, l.meal])).toEqual([
+      ['Chicken breast', 180, 'g', 'Chicken rice bowl'],
+      ['Basmati rice', 100, 'g', 'Chicken rice bowl'],
+      ['Broccoli', 200, 'g', 'Chicken rice bowl'],
+    ]);
+  });
+
+  it('scales picked recipes by servings / yield', () => {
+    const lines = planShoppingLines([[{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', servings: 1 }]], recipes, {});
+    expect(lines.map((l) => l.qty)).toEqual([160, 100]);
+  });
+
+  it('keeps a food item as one line with its grams', () => {
+    const lines = planShoppingLines([[{ kind: 'food', name: 'Greek yogurt, plain', grams: 150 }]], {}, {});
+    expect(lines).toEqual([{ name: 'Greek yogurt, plain', unit: 'g', qty: 150, meal: 'Greek yogurt, plain', occ: '0:0', unavailable: false }]);
+  });
+
+  it('gives one fallback line when a recipe cannot be read', () => {
+    const lines = planShoppingLines([[{ kind: 'recipe', name: 'Salmon tray bake', versionId: 'gone', grams: 400 }]], recipes, {});
+    expect(lines).toEqual([{ name: 'Salmon tray bake', unit: 'none', qty: null, meal: 'Salmon tray bake', occ: '0:0', unavailable: true }]);
+  });
+
+  it('splits a coach meal into its ingredient lines, and falls back to its name', () => {
+    const lines = planShoppingLines(
+      [[{ kind: 'coach_meal', name: 'Egg wrap', coachMealId: 'c1' }, { kind: 'coach_meal', name: 'Shake', coachMealId: 'c2' }, { kind: 'coach_meal', name: 'Old', coachMealId: 'gone' }]],
+      {},
+      { c1: '- 2 eggs\n• 1 tortilla\n\n  ', c2: '' },
+    );
+    expect(lines.map((l) => [l.name, l.unit, l.qty, l.meal])).toEqual([
+      ['2 eggs', 'none', null, 'Egg wrap'],
+      ['1 tortilla', 'none', null, 'Egg wrap'],
+      ['Shake', 'none', null, 'Shake'],
+      ['Old', 'none', null, 'Old'],
+    ]);
+  });
+
+  it('skips quick entries and empty picks, and an empty week has no lines', () => {
+    expect(planShoppingLines([[{ kind: 'skip' }], []], recipes, {})).toEqual([]);
+    expect(planShoppingLines([], recipes, {})).toEqual([]);
+  });
+
+  it('caps names at the item-name limit', () => {
+    const long = 'x'.repeat(120);
+    expect(planShoppingLines([[{ kind: 'food', name: long, grams: 10 }]], {}, {})[0]!.name).toHaveLength(SHOPPING_LIMITS.itemName);
+  });
+});
+
+describe('mergeShoppingLines', () => {
+  const week: ShoppingMeal[][] = [
+    [{ kind: 'recipe', name: 'Chicken rice bowl', versionId: 'vBowl', grams: 500 }],
+    [{ kind: 'recipe', name: 'Chicken rice bowl', versionId: 'vBowl', grams: 500 }, { kind: 'recipe', name: 'Salmon tray bake', versionId: 'vBake', grams: 400 }],
+  ];
+
+  it('sums the same food across recipes and days, counting meals', () => {
+    const merged = mergeShoppingLines(planShoppingLines(week, recipes, {}));
+    const broccoli = merged.find((l) => l.name === 'Broccoli')!;
+    expect(broccoli.qty).toBe(500);
+    expect(broccoli.meals).toEqual(['Chicken rice bowl', 'Salmon tray bake']);
+    expect(broccoli.mealCount).toBe(3);
+    expect(merged.map((l) => l.name)).toEqual(['Basmati rice', 'Broccoli', 'Chicken breast', 'Salmon fillet']);
+  });
+
+  it('keeps different units as two lines', () => {
+    const merged = mergeShoppingLines([
+      { name: 'Milk', unit: 'g', qty: 200, meal: 'Oats', occ: 'a', unavailable: false },
+      { name: 'milk', unit: 'none', qty: null, meal: 'Shake', occ: 'b', unavailable: false },
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+
+  it('counts a meal once when its recipe lists a food twice', () => {
+    const merged = mergeShoppingLines([
+      { name: 'Onion', unit: 'g', qty: 50, meal: 'Curry', occ: 'a', unavailable: false },
+      { name: 'onion', unit: 'g', qty: 50, meal: 'Curry', occ: 'a', unavailable: false },
+    ]);
+    expect(merged).toEqual([{ key: shoppingLineKey('Onion', 'g'), name: 'Onion', unit: 'g', qty: 100, meals: ['Curry'], mealCount: 1, unavailable: false }]);
+  });
+});
+
+describe('shoppingLineKey', () => {
+  it('is stable across case, accents and punctuation, and keeps the unit', () => {
+    expect(shoppingLineKey('Greek Yogurt, plain', 'g')).toBe(shoppingLineKey('greek  yogurt plain', 'g'));
+    expect(shoppingLineKey('Crème fraîche', 'g')).toBe('g:creme fraiche');
+    expect(shoppingLineKey('Milk', 'g')).not.toBe(shoppingLineKey('Milk', 'none'));
+    expect(shoppingLineKey('y'.repeat(300), 'g').length).toBeLessThanOrEqual(140);
+  });
+});
+
+describe('formatShoppingAmount', () => {
+  it('rounds up for shopping and switches to kg / l', () => {
+    expect(formatShoppingAmount(537.5, 'g')).toBe('540 g');
+    expect(formatShoppingAmount(32.2, 'g')).toBe('33 g');
+    expect(formatShoppingAmount(1350, 'g')).toBe('1.4 kg');
+    expect(formatShoppingAmount(2000, 'g')).toBe('2 kg');
+    expect(formatShoppingAmount(60, 'ml')).toBe('60 ml');
+    expect(formatShoppingAmount(1500, 'ml')).toBe('1.5 l');
+    expect(formatShoppingAmount(6, 'count')).toBe('6');
+    expect(formatShoppingAmount(1.5, 'count')).toBe('1½');
+    expect(formatShoppingAmount(null, 'none')).toBe('');
+    expect(formatShoppingAmount(0, 'g')).toBe('');
+  });
+});
+
+describe('shoppingFromText', () => {
+  it('names up to two meals and the meal count', () => {
+    expect(shoppingFromText({ meals: ['Chicken rice bowl'], mealCount: 3, unavailable: false })).toBe('Chicken rice bowl · 3 meals');
+    expect(shoppingFromText({ meals: ['Salmon tray bake', 'Chicken rice bowl'], mealCount: 5, unavailable: false })).toBe('Salmon tray bake, Chicken rice bowl · 5 meals');
+    expect(shoppingFromText({ meals: ['A', 'B', 'C'], mealCount: 1, unavailable: false })).toBe('A, B +1 more · 1 meal');
+    expect(shoppingFromText({ meals: ['Salmon tray bake'], mealCount: 1, unavailable: true })).toBe('Ingredients not available');
+  });
+});
+
+describe('weeks and summary', () => {
+  it('shows this week Mon-Thu and next week from Friday on', () => {
+    expect(shoppingWeek('2026-12-17')).toBe('2026-12-14');
+    expect(shoppingWeek('2026-12-18')).toBe('2026-12-21');
+    expect(shoppingWeek('2026-12-20')).toBe('2026-12-21');
+    expect(shoppingWeek('2026-12-21')).toBe('2026-12-21');
+  });
+
+  it('labels the week', () => {
+    expect(shoppingWeekLabel('2026-12-21')).toBe('Mon 21 to Sun 27 Dec');
+    expect(shoppingWeekLabel('2026-12-28')).toBe('Mon 28 Dec to Sun 3 Jan');
+  });
+
+  it('counts items and what is still to buy', () => {
+    expect(shoppingSummary(15, 10)).toBe('15 items · 10 still to buy');
+    expect(shoppingSummary(1, 1)).toBe('1 item · 1 still to buy');
+    expect(shoppingSummary(3, 0)).toBe('3 items · all bought');
+    expect(shoppingSummary(0, 0)).toBe('No items yet');
+  });
+});
+
+describe('shoppingListText', () => {
+  it('puts to-buy first, then already have', () => {
+    const text = shoppingListText('Plan list', 'Mon 21 to Sun 27 Dec', [
+      { name: 'Bananas', amount: '6', checked: false },
+      { name: 'Olive oil', amount: '60 ml', checked: true },
+      { name: 'Chicken breast', amount: '540 g', checked: false },
+      { name: 'Salt', amount: '', checked: false },
+    ]);
+    expect(text).toBe(
+      'Shopping list: Plan list\nFor Mon 21 to Sun 27 Dec\n\nTo buy\n- Bananas, 6\n- Chicken breast, 540 g\n- Salt\n\nAlready have\n- Olive oil, 60 ml',
+    );
+  });
+
+  it('leaves out empty sections and the week for own lists', () => {
+    expect(shoppingListText('Weekend guests', null, [{ name: 'Wine', amount: '', checked: false }])).toBe('Shopping list: Weekend guests\n\nTo buy\n- Wine');
+  });
+});
+
+describe('Add items sheet', () => {
+  it('starts with the common items and de-duplicated recipe names, marking what is on the list', () => {
+    const s = addItemsSuggestions('', ['Salmon fillet', 'Chicken breast', 'chicken breast', 'Milk', 'Greek yogurt'], ['Bananas']);
+    expect(s.common.map((c) => c.name)).toEqual([...COMMON_SHOPPING_ITEMS]);
+    expect(s.common.find((c) => c.name === 'Bananas')!.added).toBe(true);
+    expect(s.recipes.map((c) => c.name)).toEqual(['Chicken breast', 'Greek yogurt', 'Salmon fillet']);
+    expect(s.typed).toBeNull();
+  });
+
+  it('filters by the query and offers a typed name as its own chip', () => {
+    const s = addItemsSuggestions('ban', ['Chicken breast'], []);
+    expect(s.common.map((c) => c.name)).toEqual(['Bananas']);
+    expect(s.recipes).toEqual([]);
+    expect(s.typed).toEqual({ name: 'ban', key: 'none:ban', added: false });
+    expect(addItemsSuggestions('  bananas ', [], []).typed).toBeNull();
+  });
+
+  it('keeps typed names the client picked as chips', () => {
+    const s = addItemsSuggestions('', [], [], ['Oat milk']);
+    expect(s.common[0]).toEqual({ name: 'Oat milk', key: 'none:oat milk', added: false });
+  });
+});
+
+describe('newOwnItems', () => {
+  it('trims, drops blanks and duplicates (also against the list) and caps at the room left', () => {
+    expect(newOwnItems(['  Milk ', 'milk', '', 'Eggs', 'Bananas', 'Bread'], ['bananas'], 'L1', 198)).toEqual([
+      { list_id: 'L1', source: 'own', name: 'Milk' },
+      { list_id: 'L1', source: 'own', name: 'Eggs' },
+    ]);
+    expect(newOwnItems(['A', 'B', 'C'], [], 'L1', 199)).toHaveLength(1);
+    expect(newOwnItems(['A'], [], 'L1', SHOPPING_LIMITS.items)).toEqual([]);
+  });
+});
+
+describe('listNameProblem', () => {
+  it('needs 1-40 characters', () => {
+    expect(listNameProblem('  ')).toBe('Give the list a name.');
+    expect(listNameProblem('x'.repeat(41))).toBe('Keep the name to 40 characters.');
+    expect(listNameProblem(' Weekend guests ')).toBeNull();
+  });
+});
