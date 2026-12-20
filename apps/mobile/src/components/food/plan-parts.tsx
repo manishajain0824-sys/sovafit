@@ -22,13 +22,22 @@ export function CheckIcon({ size = 14, color = palette.successText }: { size?: n
     </Svg>
   );
 }
-/** The Replace icon (mockups v11, symbol #swap): a curved arrow down into a rounded square, a dashed circle beside it. 17 pt at least. */
-export function SwapIcon({ size = 17 }: { size?: number }) {
+/** MJ's Replace icon (symbol #replaced): only for the calendar grids' "Swapped" cell and key line (screen 7). */
+export function ReplacedIcon({ size = 17 }: { size?: number }) {
   return (
     <Svg width={Math.max(17, size)} height={Math.max(17, size)} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Rect x={3.5} y={13.5} width={8.5} height={8.5} rx={2.5} />
       <Path d="M13 3.5c-3.2 0-5.2 2-5.2 5v2M4.8 7.8l3 3 3-3" />
       <Circle cx={17.5} cy={7} r={3.7} strokeDasharray="2.9 2.91" />
+    </Svg>
+  );
+}
+
+/** The loop icon (mockups v8/v12, symbol #swap): every Swap button, the swap sheet title, "Swap meal" and "Swapped" labels. */
+export function SwapIcon({ size = 16 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M17 2l4 4-4 4M3 11V9.5A3.5 3.5 0 0 1 6.5 6H21M7 22l-4-4 4-4M21 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3" />
     </Svg>
   );
 }
