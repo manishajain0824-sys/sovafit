@@ -25,25 +25,38 @@ describe('Food tab stack', () => {
     expect(read('_layout.tsx')).not.toContain('meal-plan/');
   });
 
-  it('recipes and coach meals live in the Food stack', () => {
-    for (const dir of ['recipes', 'coach-meals']) {
-      expect(existsSync(app(dir))).toBe(false);
-      expect(read('_layout.tsx')).not.toContain(`name="${dir}/`);
+  // PR 734 review: a screen opened from another tab must close / go Back to that tab. A route inside the Food tab's stack
+  // makes the router switch to the Food tab first (so Back landed on Food). A screen in the outer (app) stack is shown
+  // over the whole tab navigator instead: closing it reveals whatever was under it (Today, Community, Food, My meal plan).
+  /** Which navigator a URL's screen belongs to: 'tab' (the Food tab's own stack: opening it switches tab) or 'over-tabs'. */
+  const owner = (url: string): 'tab' | 'over-tabs' => {
+    for (const f of [`${url}.tsx`, `${url}/index.tsx`]) {
+      if (existsSync(app(`(tabs)/(food)${f}`))) return 'tab';
+      if (existsSync(app(`.${f}`))) return 'over-tabs';
     }
-    for (const f of ['recipes/index', 'recipes/[id]', 'recipes/edit', 'coach-meals/index', 'coach-meals/[id]']) expect(existsSync(app(`(tabs)/(food)/${f}.tsx`))).toBe(true);
+    throw new Error(`no screen for ${url}`);
+  };
+
+  it.each([
+    ['Today', '../components/today/today-cards.tsx'],
+    ['Community notifications', '../app/(app)/community/notifications.tsx'],
+    ['the coach meals button', '../components/coach/coach-meals-button.tsx'],
+    ['the add-food sheet', '../app/(app)/food/add.tsx'],
+  ])('everything %s opens in Food sits over the tabs, so Back returns there', (_where, file) => {
+    const src = readFileSync(join(__dirname, file), 'utf8');
+    const urls = [...src.matchAll(/'(\/(?:food|recipes|coach-meals|meal-plan)[a-z/[\]-]*)'/g)].map((m) => m[1] ?? '');
+    expect(urls.length).toBeGreaterThan(0);
+    for (const u of urls) expect([u, owner(u)]).toEqual([u, 'over-tabs']);
   });
 
-  // PR 734 review: a logging sheet opened from Today must close back to Today. A route inside the Food tab's stack makes
-  // the router switch to the Food tab first (so × landed on Food). A sheet in the outer (app) stack is presented over
-  // the whole tab navigator instead: closing it reveals whatever was under it (Today, the Food tab or My meal plan).
+  it('recipes and coach meals stay over the tabs (opened from Today, Community and the coach)', () => {
+    for (const u of ['/recipes', '/recipes/[id]', '/recipes/edit', '/coach-meals', '/coach-meals/[id]']) expect(owner(u)).toBe('over-tabs');
+    expect(read('(tabs)/(food)/_layout.tsx')).not.toMatch(/name="(recipes|coach-meals)\//);
+    expect(read('_layout.tsx')).toContain('<Stack.Screen name="recipes/[id]" />');
+  });
+
   describe('logging sheets close back to where they were opened', () => {
     const SHEETS = ['add', 'meal', 'search', 'detail', 'logged-meal', 'custom', 'scan', 'goals'];
-    /** Which navigator a URL's screen belongs to: 'tab' (a tab's own stack: opening it switches tab) or 'over-tabs'. */
-    const owner = (url: string): 'tab' | 'over-tabs' => {
-      if (existsSync(app(`(tabs)/(food)${url}.tsx`))) return 'tab';
-      if (existsSync(app(`.${url}.tsx`))) return 'over-tabs';
-      throw new Error(`no screen for ${url}`);
-    };
 
     it.each(SHEETS)('/food/%s is a sheet over the tabs, not a screen of the Food tab', (f) => {
       expect(owner(`/food/${f}`)).toBe('over-tabs');
@@ -75,7 +88,7 @@ describe('Food tab stack', () => {
     expect(new Set(urls).size).toBe(urls.length);
     const food = files.filter((f) => f.startsWith('(app)/(tabs)/(food)/')).map(url).sort();
     expect(food).toEqual(
-      ['/food', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/shopping', '/meal-plan/swap', '/recipes', '/recipes/[id]', '/recipes/edit', '/coach-meals', '/coach-meals/[id]'].sort(),
+      ['/food', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/shopping', '/meal-plan/swap'].sort(),
     );
   });
 
