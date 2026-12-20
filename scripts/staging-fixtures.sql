@@ -13,10 +13,18 @@
 --   c. an unstarted fixture workout on Dana's today and one on her tomorrow ("today" = public.client_today, the same
 --      day the app and the push triggers use: Dana's time zone, else her coach's)
 --   d. each fixture workout holds a cardio exercise: Walking (treadmill), tracked as cardio_incline
+--   f. a meal plan on every day from Dana's today to the Sunday of next week (her current and next Mon-Sun week), so
+--      the Shopping list always has a week to show
+--   g. that plan is "Fixture · Shopping week": every day Milk (Breakfast), the coach recipe "Fixture · Olive oil rice
+--      bowl" (rice, chicken, olive oil; Lunch) and Orange juice (Snack), so the list shows recipe cards and ml lines.
+--      It is assigned (4 weeks) from the first day not covered by any of Dana's plans, never earlier than yesterday
+--      (assign_meal_plan's limit). If another plan of Dana's runs on or after that day, nothing is assigned (assigning
+--      would end that plan) and the verify step fails, saying so.
 --
 -- Marking: every row this file adds is recognisable. Named rows start with "Fixture · "; workouts also carry a note.
 -- Metric values have no name or note column, so the ones added here are logged on the Fixture · Push-ups metric
--- (metric_key custom:<its id>). Nothing that is not a fixture is ever changed or deleted (no UPDATE, no DELETE here).
+-- (metric_key custom:<its id>). Nothing that is not a fixture is ever changed or deleted (no UPDATE, no DELETE here;
+-- assign_meal_plan is only called when no other plan of Dana's runs on or after the start day, so it ends nothing).
 -- A workout counts as unstarted while it has no log other than discarded ones. Metric values are counted in
 -- public.metric_entries (body_metrics plus the older body_measurements weigh-ins and scans), as the Metrics tab does.
 --
@@ -24,7 +32,9 @@
 -- switches to the authenticated role with the user's JWT claims (request.jwt.claims), so RLS, column grants, defaults
 -- (entered_by = auth.uid()) and triggers (created_by_role, coach bell, pushes) behave as for the real user:
 --   coach  inserts into custom_metrics and body_metrics as the coach web does, and creates calendar workouts through
---          public.create_client_workout (the coach web's "New workout" for a client).
+--          public.create_client_workout (the coach web's "New workout" for a client), and the meal plan through
+--          public.save_recipe, public.save_meal_plan and public.assign_meal_plan (the coach web's recipe and meal plan
+--          builders; assigning shares the recipe with Dana).
 --   client inserts into body_metrics as the phone does (source manual, entered_by_role client).
 -- Coach writes need the coach's database two-step (app_config.coach_db_two_step): they borrow the smoke coach's
 -- newest live row in coach_secure_sessions (written whenever the coach signs in to test.sovafit.app; the deploy
@@ -45,7 +55,17 @@ declare
   v_ex_strength uuid;
   v_ex_cardio uuid;
   v_created text[] := '{}';
+  v_mp_notes text[];
+  v_monday date;
+  v_from date;
+  v_gap date;
+  v_blocker date;
+  v_plan uuid;
+  v_recipe_ver uuid;
+  v_fv jsonb;
   c_prefix constant text := 'Fixture · ';
+  c_plan_name constant text := 'Fixture · Shopping week';
+  c_recipe_name constant text := 'Fixture · Olive oil rice bowl';
   c_metric_name constant text := 'Fixture · Push-ups';
   c_workout_name constant text := 'Fixture · Squat + treadmill';
   c_note constant text := 'Staging test fixture (scripts/staging-fixtures.sql). Use it up freely: it is topped up daily.';
@@ -168,6 +188,83 @@ begin
       v_created := v_created || ('workout "' || c_workout_name || '" on ' || v_day);
     end if;
   end loop;
+
+  -- f + g. A meal plan with liquids from Dana's today to the Sunday of next week ---------------------------------------
+  v_monday := v_today - (extract(isodow from v_today)::integer - 1);
+  -- assign_meal_plan accepts a start from yesterday (server date) on, so earlier days of this week are left as they are.
+  v_from := greatest(v_monday, current_date - 1);
+  select min(d.day) into v_gap
+  from (select g::date as day from generate_series(v_from, v_monday + 13, interval '1 day') g) d
+  where not exists (select 1 from public.client_meal_plans a
+    where a.workspace_id = v_ws and a.client_id = v_client and d.day between a.starts_on and a.ends_on);
+  if v_gap is not null and v_session is not null then
+    -- assign_meal_plan ends every plan of Dana's still running on or after the start day: leave those alone.
+    select min(a.starts_on) into v_blocker from public.client_meal_plans a
+    where a.workspace_id = v_ws and a.client_id = v_client and a.ends_on >= v_gap and a.ends_on >= a.starts_on;
+    if v_blocker is not null then
+      v_created := v_created || ('meal plan NOT assigned: Dana has another meal plan from ' || v_blocker || ' (left as is)');
+    else
+      -- In its own block: if anything here fails (Dana paused, a food missing), the items above are still kept.
+      begin
+        v_mp_notes := '{}';
+        perform set_config('request.jwt.claims',
+          json_build_object('sub', v_coach, 'role', 'authenticated', 'session_id', v_session)::text, true);
+        perform set_config('role', 'authenticated', true);
+        select m.id into v_plan from public.meal_plans m
+        where m.workspace_id = v_ws and m.name = c_plan_name and m.archived_at is null and m.current_version_id is not null
+        order by m.created_at limit 1;
+        if v_plan is null then
+          -- Built-in reference foods (loaded by the usda_ref_foods migrations, the same ids on every project).
+          select jsonb_object_agg(f.source_id, f.current_version_id) into v_fv from public.foods f
+          where f.kind = 'ref' and f.deleted_at is null and f.current_version_id is not null
+            and f.source_id in ('usda:2705385', 'usda:169098', 'usda:171413', 'usda:168878', 'usda:171477');
+          if coalesce((select count(*) from jsonb_object_keys(v_fv)), 0) < 5 then
+            raise exception 'reference foods (milk, orange juice, olive oil, rice, chicken) are missing';
+          end if;
+          select r.current_version_id into v_recipe_ver from public.recipes r
+          where r.workspace_id = v_ws and r.owner_role = 'coach' and r.name = c_recipe_name and r.deleted_at is null
+            and r.current_version_id is not null
+          order by r.created_at limit 1;
+          if v_recipe_ver is null then
+            v_recipe_ver := (public.save_recipe(
+              jsonb_build_object('workspace_id', v_ws, 'name', c_recipe_name, 'yield_servings', 1, 'how_to', c_note),
+              jsonb_build_array(
+                jsonb_build_object('food_version_id', v_fv ->> 'usda:168878', 'serving_label', 'g', 'quantity', 150),
+                jsonb_build_object('food_version_id', v_fv ->> 'usda:171477', 'serving_label', 'g', 'quantity', 120),
+                jsonb_build_object('food_version_id', v_fv ->> 'usda:171413', 'serving_label', '1 tablespoon', 'quantity', 1)
+              )) ->> 'version_id')::uuid;
+            v_mp_notes := v_mp_notes || ('recipe "' || c_recipe_name || '"');
+          end if;
+          -- The document the coach web's meal plan builder sends: one week, the same three items every day.
+          v_plan := (public.save_meal_plan(jsonb_build_object('workspace_id', v_ws, 'name', c_plan_name, 'note', c_note,
+            'cycle_weeks', 1, 'items', (
+              select jsonb_agg(x.item order by x.day, x.slot)
+              from (
+                select d as day, 1 as slot, jsonb_build_object('week', 1, 'day', d, 'slot', 'Breakfast', 'position', 0,
+                  'kind', 'food', 'food_version_id', v_fv ->> 'usda:2705385', 'serving_label', '1 cup', 'quantity', 1) as item
+                from generate_series(1, 7) d
+                union all
+                select d, 2, jsonb_build_object('week', 1, 'day', d, 'slot', 'Lunch', 'position', 0,
+                  'kind', 'recipe', 'recipe_version_id', v_recipe_ver, 'serving_label', '1 serving', 'quantity', 1)
+                from generate_series(1, 7) d
+                union all
+                select d, 3, jsonb_build_object('week', 1, 'day', d, 'slot', 'Snack', 'position', 0,
+                  'kind', 'food', 'food_version_id', v_fv ->> 'usda:169098', 'serving_label', '1 cup', 'quantity', 1)
+                from generate_series(1, 7) d
+              ) x))) ->> 'plan_id')::uuid;
+          v_mp_notes := v_mp_notes || ('meal plan "' || c_plan_name || '"');
+        end if;
+        perform public.assign_meal_plan(v_plan, array[v_client], v_gap, 4);
+        perform set_config('role', 'none', true);
+        perform set_config('request.jwt.claims', '', true);
+        v_created := v_created || v_mp_notes
+          || ('meal plan "' || c_plan_name || '" assigned ' || v_gap || ' to ' || (v_gap + 27));
+      exception when others then
+        -- The block's writes and role switch are rolled back; the verify step reports the missing plan.
+        v_created := v_created || ('meal plan NOT assigned: ' || sqlerrm);
+      end;
+    end if;
+  end if;
 
   perform set_config('fixtures.created', array_to_string(v_created, '; '), true);
   perform set_config('fixtures.coach_session', (v_session is not null)::text, true);
