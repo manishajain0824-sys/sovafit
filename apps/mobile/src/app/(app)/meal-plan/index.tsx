@@ -5,7 +5,7 @@ import { MEAL_PLAN_TEXT, addDays, cycleWeekOf, fitChip, fitCheck, localToday, sh
 import { FitChipView } from '@/components/food/plan-parts';
 import { font, foodText } from '@/components/food/food-type';
 import { MessageCoachButton } from '@/components/food/message-coach';
-import { Screen, Toast } from '@/components/ui';
+import { Button, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { dayOf, itemLine, type MobilePlanItem } from '@/lib/meal-plan-logic';
@@ -152,6 +152,7 @@ export default function MyMealPlanScreen() {
           </View>
         </>
       )}
+      {plan.status !== 'loading' ? <Button title="Shopping list" variant="secondary" onPress={() => router.push('/meal-plan/shopping')} testID="meal-plan-shopping" /> : null}
     </Screen>
   );
 }

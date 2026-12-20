@@ -141,3 +141,28 @@ export function ChefHatIcon({ size = 24, color = palette.text2 }: { size?: numbe
     </Svg>
   );
 }
+
+/** Shopping list (screen 6): the tick in a chip or ticked box, the "+" of New list / Add an item, and Share list. */
+export function TickMark({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.8} {...hidden}>
+      <Path d="M5 12.5l4.5 4.5L19 7" />
+    </Svg>
+  );
+}
+
+export function AddMark({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function ShareIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8" />
+    </Svg>
+  );
+}
