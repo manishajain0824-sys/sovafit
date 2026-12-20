@@ -443,6 +443,6 @@ export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,
 export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
 export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
 
-/** Your week's By meal bar (mockup d1-d4): four fills in Light and Dark, and the share text on them (white on the dark Light fills, ink on the bright Dark ones). */
-export const mealShareFill = [dynamicColor('#173E73', '#4E98E6'), dynamicColor('#A85B00', '#DB8A34'), dynamicColor('#007A80', '#5EEAD4'), dynamicColor('#4F4700', '#F0E27C')] as const;
-export const mealShareText = dynamicColor('#FFFFFF', '#14110F');
+/** Your week's By meal bar (mockup v20): four strengths of the one accent (Light slate, Dark copper), darkest first; the share text on each (white where the fill is dark, ink where it is light). */
+export const mealShareFill = [dynamicColor('#4A6075', '#E07B39'), dynamicColor('#8795A4', '#B8672F'), dynamicColor('#AEB8C2', '#8A5028'), dynamicColor('#D5DAE0', '#5E3B22')] as const;
+export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF')] as const;

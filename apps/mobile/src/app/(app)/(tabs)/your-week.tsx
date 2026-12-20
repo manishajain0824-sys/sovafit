@@ -87,7 +87,7 @@ export default function YourWeekScreen() {
             {weekRangeLabel(dates)} · {data.assignment.name}, week {cycleWeekOf(data.assignment.startsOn, today, data.assignment.cycleWeeks)}
           </Text>
 
-          <View style={[styles.card, lift()]} testID="your-week-hero">
+          <View style={[styles.card, styles.heroCard, lift()]} testID="your-week-hero">
             <View style={styles.heroTop}>
               <Ring pct={recap.onPlanPct} />
               <View style={styles.flex}>
@@ -158,7 +158,7 @@ export default function YourWeekScreen() {
               {shares.map((s, i) =>
                 s.pct > 0 ? (
                   <View key={s.slot} style={[styles.stackItem, { flex: s.pct, backgroundColor: mealShareFill[i] }]}>
-                    <Text style={styles.stackText} numberOfLines={1}>
+                    <Text style={[styles.stackText, { color: mealShareText[i] }]} numberOfLines={1}>
                       {s.pct}%
                     </Text>
                   </View>
@@ -245,7 +245,7 @@ function Mark({ state, small }: { state: PlanSlotState | 'upcoming'; small?: boo
   const label = state === 'as_planned' ? 'As planned' : state === 'swapped' ? 'Swapped in plan' : state === 'other' ? 'Something else' : state === 'not_logged' ? 'Not logged' : state === 'upcoming' ? 'Coming up' : 'Free day';
   const inner =
     state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : null;
-  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: trackFill } : state === 'not_logged' ? { borderWidth: 1.5, borderColor: palette.line, borderStyle: 'dashed' as const } : null;
+  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.text } : state === 'not_logged' ? { borderWidth: 1.5, borderColor: palette.line, borderStyle: 'dashed' as const } : null;
   return (
     <View style={[box, fill]} accessible accessibilityLabel={label}>
       {inner}
@@ -257,6 +257,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   centre: { textAlign: 'center' },
+  heroCard: { borderWidth: 1, borderColor: palette.primary },
   card: { borderRadius: radius.card, backgroundColor: tileFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, overflow: 'hidden' },
   pad: { padding: 14, gap: 10 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
@@ -278,7 +279,7 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
   stackItem: { alignItems: 'center', justifyContent: 'center' },
-  stackText: { ...font(800, 11), color: mealShareText },
+  stackText: { ...font(800, 11) },
   topHead: { flexDirection: 'row', alignItems: 'center', paddingTop: 10 },
   topRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   col: { width: 54, textAlign: 'right' },
