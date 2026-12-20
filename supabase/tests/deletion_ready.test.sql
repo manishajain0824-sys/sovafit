@@ -124,6 +124,7 @@ select is(
     'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
     'scan_field_settings(updated_by)>auth.users:n',
     'sticker_awards(client_id)>auth.users:c',
+    'user_food_servings(user_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
     'workout_logs(client_id)>auth.users:c', 'workout_logs(corrected_by)>auth.users:n',
     'workout_logs(logged_by)>auth.users:n', 'workout_logs(taken_over_from)>auth.users:n',
@@ -342,6 +343,7 @@ insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
 -- A favourite food, Vic's own.
 insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
+insert into public.user_food_servings (user_id, food_id, label, grams) values (:'vic', :'dr_fav_food', 'Packet (34 g)', 34);
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 -- Recipes (N2): a coach recipe shared with Vic, and Vic's own recipe with steps, a photo and a version.

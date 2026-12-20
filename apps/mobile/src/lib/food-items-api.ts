@@ -308,6 +308,23 @@ export async function saveFavourite(userId: string, versionId: string, servingLa
   if (error) throw toError(error);
 }
 
+/** The packet weight (grams) this person saved for the food, or null. Server-side, owner-only (user_food_servings). */
+export async function readSavedServing(versionId: string): Promise<number | null> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { data, error } = await supabase.from('user_food_servings').select('grams').eq('food_id', foodId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? Number(data.grams) : null;
+}
+
+/** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
+export async function saveServing(versionId: string, label: string, grams: number): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw toError({ code: '42501' });
+  const { error } = await supabase.from('user_food_servings').upsert({ user_id: auth.user.id, food_id: foodId, label, grams, updated_at: new Date().toISOString() });
+  if (error) throw toError(error);
+}
+
 export async function removeFavourite(userId: string, versionId: string): Promise<void> {
   const foodId = await foodIdOfVersion(versionId);
   const { error } = await supabase.from('food_favourites').delete().eq('user_id', userId).eq('food_id', foodId);
