@@ -81,6 +81,9 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
 
     case 'halted':
       if (paid) return { ok: true, next: { ...s, ...NO_PLAN, status: 'lapsed' } };
+      // A trial / Free workspace whose subscription never got its first charge: the database releases that dead
+      // subscription (billing_release_subscription), so the status stays as it is. A halt for anything else is invalid.
+      if (s.status === 'trialing' || s.status === 'free') return same(s);
       return { ok: false, reason: 'invalid' };
 
     case 'cancelled':

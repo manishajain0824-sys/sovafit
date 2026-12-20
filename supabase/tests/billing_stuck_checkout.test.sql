@@ -1,7 +1,7 @@
 -- Audit 2026-12-19 db 1: a trial / Free workspace whose subscription was authenticated and then cancelled, halted or
 -- completed before the first charge must be able to start a new checkout (it used to stay "subscription_pending" forever).
 begin;
-select plan(12);
+select plan(18);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -13,6 +13,13 @@ end;
 $$;
 create or replace function tests.ba_row(p_ws uuid) returns public.workspace_billing language sql as $$
   select * from public.workspace_billing where workspace_id = p_ws;
+$$;
+create or replace function tests.ba_charge(p_sub text, p_plan text, p_period_end text, p_pay text, p_event_at text default null)
+returns jsonb language sql as $$
+  select jsonb_strip_nulls(jsonb_build_object('subscription_id', p_sub, 'plan_id', p_plan, 'period_end', p_period_end,
+    'event_at', p_event_at, 'payment', jsonb_build_object('id', p_pay, 'amount_minor', 149900, 'currency', 'INR',
+      'status', 'captured', 'method', 'card', 'card_network', 'Visa', 'card_last4', '4242',
+      'card_issuer_country', 'IN', 'paid_at', '2026-12-16T10:00:00Z')));
 $$;
 update public.billing_tiers set razorpay_plan_id = 'plan_t_' || market || '_' || code || '_' || interval where interval is not null;
 update public.app_config set billing_enabled = true;
@@ -55,6 +62,27 @@ select lives_ok(format($$select private.billing_checkout_tier(%L, %L, 'solo', 'm
 select tests.ba(:'ws4', 'authenticated', '{"subscription_id":"sc_4","plan_id":"plan_t_inr_solo_month"}', 'sc_e7');
 select is(tests.ba(:'ws4', 'cancelled', '{"subscription_id":"someone_elses"}', 'sc_e8') ->> 'reason', 'unknown_subscription', 'a cancel for another subscription is refused');
 select is((tests.ba_row(:'ws4')).razorpay_subscription_id, 'sc_4', 'and leaves the live one linked');
+
+-- A paid workspace: a halted event for its own subscription still lapses it (the old rule), it is not "released".
+select tests.create_user('sc-c5@t.local', 'SC Five') as c5 \gset
+select tests.create_workspace('SC Five', :'c5') as ws5 \gset
+update public.workspace_billing set market = 'inr' where workspace_id = :'ws5';
+insert into public.billing_checkout_attempts (workspace_id, razorpay_subscription_id, tier_code, interval, market) values (:'ws5', 'sc_5', 'solo', 'month', 'inr');
+select tests.ba(:'ws5', 'authenticated', '{"subscription_id":"sc_5","plan_id":"plan_t_inr_solo_month"}', 'sc_e9');
+select tests.ba(:'ws5', 'charged', tests.ba_charge('sc_5', 'plan_t_inr_solo_month', '2027-01-16T00:00:00Z', 'pay_sc5'), 'sc_e10');
+select is((tests.ba_row(:'ws5')).status, 'active'::public.billing_status, 'setup: the paid workspace is active');
+select is(tests.ba(:'ws5', 'halted', '{"subscription_id":"sc_5"}', 'sc_e11') ->> 'ok', 'true', 'paid + halted: applied as before');
+select is((tests.ba_row(:'ws5')).status, 'lapsed'::public.billing_status, 'paid + halted: the workspace lapses, it is not released');
+select is((tests.ba_row(:'ws5')).razorpay_subscription_id, 'sc_5', 'paid + halted: the subscription stays linked');
+
+-- A stale event (older than one already applied) must not release a live subscription.
+select tests.create_user('sc-c6@t.local', 'SC Six') as c6 \gset
+select tests.create_workspace('SC Six', :'c6') as ws6 \gset
+update public.workspace_billing set market = 'inr' where workspace_id = :'ws6';
+insert into public.billing_checkout_attempts (workspace_id, razorpay_subscription_id, tier_code, interval, market) values (:'ws6', 'sc_6', 'solo', 'month', 'inr');
+select tests.ba(:'ws6', 'authenticated', '{"subscription_id":"sc_6","plan_id":"plan_t_inr_solo_month","event_at":"2026-12-18T10:00:00Z"}', 'sc_e12');
+select is(tests.ba(:'ws6', 'cancelled', '{"subscription_id":"sc_6","event_at":"2026-12-17T10:00:00Z"}', 'sc_e13') ->> 'reason', 'stale', 'a cancel older than the last applied event is stale');
+select is((tests.ba_row(:'ws6')).razorpay_subscription_id, 'sc_6', 'and the live subscription stays linked');
 
 select * from finish();
 rollback;
