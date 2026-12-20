@@ -38,6 +38,7 @@ select is(
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
+    'client_food_notes(client_id)>auth.users:c',
     'client_form_answers(answered_by)>auth.users:n',
     'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
     'client_goals(client_id)>auth.users:c',
@@ -297,6 +298,7 @@ values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' ||
 insert into public.client_goals (workspace_id, client_id, goal) values (:'ws', :'vic', 'Run 5k');
 insert into public.client_limitations (workspace_id, client_id, body) values (:'ws', :'vic', 'Knee');
 insert into public.client_flags (workspace_id, client_id, region, side, type, note, created_by) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee', :'coach');
+insert into public.client_food_notes (workspace_id, client_id, diet, cannot_eat_own) values (:'ws', :'vic', '{vegetarian}', '{Kiwi}');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
 insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
