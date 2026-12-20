@@ -202,82 +202,84 @@ export default function FoodNotesScreen() {
         ) : undefined
       }
     >
-      <View style={styles.header}>
-        <BackButton testID="food-notes-back" fallback="/food" />
-        <Text style={[foodText.title, styles.flex]} accessibilityRole="header" testID="food-notes-title">
-          Food notes
-        </Text>
-      </View>
-      <Text style={[font(500, 15), foodText.muted]} testID="food-notes-intro">
-        {copy.intro}
-      </Text>
-
-      {load.state === 'loading' ? <FoodSkeleton rows={6} testID="food-notes-loading" /> : null}
-      {load.state === 'failed' ? (
-        <View style={styles.failed}>
-          <ErrorText testID="food-notes-load-failed" code="food_notes_load_failed">
-            {load.message}
-          </ErrorText>
-          <Pressable
-            onPress={() => {
-              setLoad({ state: 'loading' });
-              reload();
-            }}
-            accessibilityRole="button"
-            testID="food-notes-retry"
-            style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={font(800, 15)}>Retry</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {load.state === 'ready' ? (
-        <>
-          <Section title="Your diet">
-            {chips('diet', 'Your diet')}
-            {own('diet', '+ Add your own', 'your diet')}
-          </Section>
-          <Section title="Anything you can't eat?">
-            {chips('cannotEat', "Can't eat")}
-            {own('cannotEat', '+ Other', "can't eat")}
-          </Section>
-          <Section title="Foods you'd rather leave out">
-            {chips('leaveOut', 'Leave out')}
-            {own('leaveOut', '+ Add your own', 'leave out')}
-          </Section>
-          <Section title="Proteins you enjoy" note={reasons.length > 0 ? reasons.join(' · ') : null}>
-            {chips('likeProteins', 'Proteins you enjoy')}
-          </Section>
-          <Section title="Meals you enjoy">{chips('likeMeals', 'Meals you enjoy')}</Section>
-          <Text style={[font(700, 16), styles.sec]} accessibilityRole="header">
-            Time to cook on a weeknight
+      <View style={styles.body}>
+        <View style={styles.header}>
+          <BackButton testID="food-notes-back" fallback="/food" />
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" testID="food-notes-title">
+            Food notes
           </Text>
-          <NoteSegment
-            label="Time to cook on a weeknight"
-            options={WEEKNIGHT_MINUTES.map((m) => ({ value: m, label: WEEKNIGHT_MINUTES_LABELS[m] }))}
-            value={notes.weeknightMinutes}
-            onChange={(m) => change(toggleFoodNoteChip(notes, 'weeknightMinutes', m))}
-            testIDPrefix="food-notes-time"
-          />
-          <NoteCard testID="food-notes-footnote">{copy.footnote}</NoteCard>
-          {saved !== null ? (
+        </View>
+        <Text style={[font(500, 15), foodText.muted]} testID="food-notes-intro">
+          {copy.intro}
+        </Text>
+
+        {load.state === 'loading' ? <FoodSkeleton rows={6} testID="food-notes-loading" /> : null}
+        {load.state === 'failed' ? (
+          <View style={styles.failed}>
+            <ErrorText testID="food-notes-load-failed" code="food_notes_load_failed">
+              {load.message}
+            </ErrorText>
             <Pressable
-              onPress={askClear}
-              disabled={busy}
-              hitSlop={4}
+              onPress={() => {
+                setLoad({ state: 'loading' });
+                reload();
+              }}
               accessibilityRole="button"
-              accessibilityState={{ disabled: busy }}
-              accessibilityHint="Asks first, then deletes your food notes"
-              testID="food-notes-clear"
-              ph-label="food_notes_clear"
-              style={({ pressed }) => [styles.clear, pressed && { opacity: pressedOpacity }]}
+              testID="food-notes-retry"
+              style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(700, 14), foodText.muted, styles.underline]}>{copy.clear}</Text>
+              <Text style={font(800, 15)}>Retry</Text>
             </Pressable>
-          ) : null}
-        </>
-      ) : null}
+          </View>
+        ) : null}
+
+        {load.state === 'ready' ? (
+          <>
+            <Section title="Your diet">
+              {chips('diet', 'Your diet')}
+              {own('diet', '+ Add your own', 'your diet')}
+            </Section>
+            <Section title="Anything you can't eat?">
+              {chips('cannotEat', "Can't eat")}
+              {own('cannotEat', '+ Other', "can't eat")}
+            </Section>
+            <Section title="Foods you'd rather leave out">
+              {chips('leaveOut', 'Leave out')}
+              {own('leaveOut', '+ Add your own', 'leave out')}
+            </Section>
+            <Section title="Proteins you enjoy" note={reasons.length > 0 ? reasons.join(' · ') : null}>
+              {chips('likeProteins', 'Proteins you enjoy')}
+            </Section>
+            <Section title="Meals you enjoy">{chips('likeMeals', 'Meals you enjoy')}</Section>
+            <Text style={[font(700, 16), styles.sec]} accessibilityRole="header">
+              Time to cook on a weeknight
+            </Text>
+            <NoteSegment
+              label="Time to cook on a weeknight"
+              options={WEEKNIGHT_MINUTES.map((m) => ({ value: m, label: WEEKNIGHT_MINUTES_LABELS[m] }))}
+              value={notes.weeknightMinutes}
+              onChange={(m) => change(toggleFoodNoteChip(notes, 'weeknightMinutes', m))}
+              testIDPrefix="food-notes-time"
+            />
+            <NoteCard testID="food-notes-footnote">{copy.footnote}</NoteCard>
+            {saved !== null ? (
+              <Pressable
+                onPress={askClear}
+                disabled={busy}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                accessibilityHint="Asks first, then deletes your food notes"
+                testID="food-notes-clear"
+                ph-label="food_notes_clear"
+                style={({ pressed }) => [styles.clear, pressed && { opacity: pressedOpacity }]}
+              >
+                <Text style={[font(700, 14), foodText.muted, styles.underline]}>{copy.clear}</Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : null}
+      </View>
     </Screen>
   );
 }
@@ -299,6 +301,8 @@ function Section({ title, note, children }: { title: string; note?: string | nul
 }
 
 const styles = StyleSheet.create({
+  // Mockup v18 .body: 12 pt between blocks (Screen's own column gap is wider), 8 more above each section title.
+  body: { gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   sec: { marginTop: 8 },
