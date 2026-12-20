@@ -1,5 +1,5 @@
 begin;
-select plan(94);
+select plan(99);
 
 -- Shopping lists (20261221000000_shopping_lists.sql): client-only. The client reads and writes their own lists and
 -- items; a coach, another client, another workspace and anon get nothing. Plan cases 1-12 from
@@ -33,6 +33,27 @@ select ok(has_table_privilege('authenticated', 'public.shopping_lists', 'select,
   'signed-in users write directly (under RLS)');
 select ok(exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'shopping_lists'
   and policyname = 'coach_two_step' and permissive = 'RESTRICTIVE'), 'shopping_lists has the restrictive two-step policy (catalog rule)');
+select is((select array_agg(policyname::text || ':' || cmd || ':' || permissive || ':' || array_to_string(roles, ',')
+    order by policyname) from pg_policies where schemaname = 'public' and tablename = 'shopping_lists'),
+  array['coach_two_step:ALL:RESTRICTIVE:authenticated', 'shopping_lists_delete:DELETE:PERMISSIVE:authenticated',
+    'shopping_lists_insert:INSERT:PERMISSIVE:authenticated', 'shopping_lists_select:SELECT:PERMISSIVE:authenticated',
+    'shopping_lists_update:UPDATE:PERMISSIVE:authenticated'], 'shopping_lists has exactly these policies');
+select is((select array_agg(policyname::text || ':' || cmd || ':' || permissive || ':' || array_to_string(roles, ',')
+    order by policyname) from pg_policies where schemaname = 'public' and tablename = 'shopping_list_items'),
+  array['shopping_list_items_delete:DELETE:PERMISSIVE:authenticated', 'shopping_list_items_insert:INSERT:PERMISSIVE:authenticated',
+    'shopping_list_items_select:SELECT:PERMISSIVE:authenticated', 'shopping_list_items_update:UPDATE:PERMISSIVE:authenticated'],
+  'shopping_list_items has exactly these policies');
+select is((select count(*)::int from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+  and tablename in ('shopping_lists', 'shopping_list_items')), 0, 'neither table is in supabase_realtime');
+select ok(not has_function_privilege('authenticated', 'private.shopping_lists_cap()', 'execute')
+  and not has_function_privilege('authenticated', 'private.shopping_list_items_cap()', 'execute')
+  and not has_function_privilege('service_role', 'private.shopping_lists_cap()', 'execute')
+  and not has_function_privilege('service_role', 'private.shopping_list_items_cap()', 'execute')
+  and not has_function_privilege('anon', 'private.shopping_lists_cap()', 'execute'),
+  'nobody can call the cap trigger functions directly');
+select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where p.proname in ('shopping_lists_cap', 'shopping_list_items_cap') and p.prosecdef),
+  'the cap functions run with the caller''s rights (no security definer)');
 
 -- ---------- 1. A1 reads, adds, ticks, renames and deletes their own lists and items ----------
 select tests.act_as(:'a1');
