@@ -279,6 +279,10 @@ export function itemLine(i: MobilePlanItem): string {
   const serving = i.servingLabel && i.quantity ? `${trimNum(i.quantity)} ${i.servingLabel.replace(/^1\s+/, '')}` : null;
   return [`${Math.round(i.kcal)} kcal`, serving].filter(Boolean).join(' · ');
 }
+/** "620 kcal · 42 g protein" for one option of a choice (protein only when known). */
+export function itemFacts(i: MobilePlanItem): string {
+  return [`${Math.round(i.kcal)} kcal`, i.protein ? `${Math.round(i.protein)} g protein` : null].filter(Boolean).join(' · ');
+}
 const trimNum = (n: number) => String(Math.round(n * 100) / 100);
 
 // ---- Swap from your plan ----------------------------------------------------------------------------------------------
