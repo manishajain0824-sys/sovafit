@@ -4,7 +4,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { heroMoreLinks, MEAL_PLAN_TEXT, mealFactsLine, slotGroupHead, type FitChip as FitChipData } from '@caltracker/shared';
 import type { RecipeMedia } from '@/lib/meal-plan-logic';
 import { itemLine, pickLines, recipeMediaOf, slotChipLabel, type BookRecipe, type DayView, type MobilePlanItem, type SlotView } from '@/lib/meal-plan-logic';
-import { macroColor, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
+import { macroColor, palette, planCardEdge, pressedOpacity, radius, tileEdge, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { font, foodText } from './food-type';
@@ -229,7 +229,7 @@ export function PlanSlotCard({
         ) : only ? (
           <PillButton primary label={MEAL_PLAN_TEXT.logThis} testID={`plan-log-${key}`} disabled={off} onPress={() => onLog(only)} />
         ) : null}
-        {!slot.pick ? <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busyOnly} icon={<SwapIcon size={20} />} onPress={onSwap} /> : null}
+        {!slot.pick ? <PillButton label="Swap" testID={`plan-swap-${key}`} disabled={busyOnly} icon={<SwapIcon size={28} />} onPress={onSwap} /> : null}
         {slot.choice ? (
           <Pressable onPress={onUndo} disabled={busyOnly} accessibilityRole="button" accessibilityLabel={`Undo ${slot.swapped ? 'swap' : 'picks'} for ${slot.slot}`} testID={`plan-undo-${key}`} hitSlop={6} style={({ pressed }) => [styles.quiet, busyOnly && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}>
             <Text style={[font(700, 14), foodText.muted]}>Undo</Text>
@@ -319,7 +319,7 @@ export function PlanHero({
         {slot.swapped ? (
           <PillButton big label="Undo swap" testID={`plan-undo-${key}`} disabled={busy !== null} onPress={onUndo} />
         ) : (
-          <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon />} onPress={onSwap} />
+          <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon size={28} />} onPress={onSwap} />
         )}
         {inline || ahead ? null : (
           <Pressable onPress={() => setMoreOpen(true)} accessibilityRole="button" accessibilityLabel="More: view recipe, log other" testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
@@ -469,7 +469,7 @@ export function MealTile({ url, size, radius: r, testID }: { url: string | null 
   if (url) return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: r, backgroundColor: palette.fill }} accessibilityIgnoresInvertColors accessible={false} testID={testID} />;
   return (
     <View style={[styles.tile, { width: size, height: size, borderRadius: r }]} testID={testID ? `${testID}-none` : undefined}>
-      <MealIcon size={Math.round(size * 0.4)} />
+      <MealIcon size={20} />
     </View>
   );
 }
@@ -494,7 +494,7 @@ export function MacroChips({ m }: { m: { kcal: number; protein: number; carbs: n
 export { slotChipLabel };
 
 const styles = StyleSheet.create({
-  card: { gap: 8, padding: 14, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill },
+  card: { gap: 8, padding: 14, borderRadius: radius.card, borderWidth: 1, borderColor: planCardEdge, backgroundColor: tileFill },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   totals: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: palette.line },
@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
   // After lift() (its hairline would hide the outline in Light). Outlined in the theme accent (the main button's colour: slate in Light, copper in Dark), as the screen's one hero card.
   hero: { padding: 12, gap: 10, borderWidth: 1, borderColor: palette.brand },
   serifName: { fontFamily: fontFamilyFor('serif', 700), fontSize: 19, lineHeight: 23, color: palette.text },
-  tile: { backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  tile: { backgroundColor: palette.fill, borderWidth: 1, borderColor: tileEdge, alignItems: 'center', justifyContent: 'center' },
   // The sheet's footer: two equal halves (View recipe | Log other) across the card, or one centred Log other.
   links: { flexDirection: 'row', marginHorizontal: -12, marginBottom: -12 },
   link: { flex: 1, flexDirection: 'row', gap: 8, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   logFirst: { flexGrow: 1, flexBasis: 140 },
   moreBtn: { width: 48, height: 48, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  pill: { minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  pill: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   pillPrimary: { backgroundColor: palette.primary, borderColor: palette.primary },
   pillOff: { backgroundColor: 'transparent', borderColor: palette.line },
   pillOffFilled: { backgroundColor: palette.fill, borderColor: palette.fill },
