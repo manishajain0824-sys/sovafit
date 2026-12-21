@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, type CommunityCard } from '@caltracker/shared';
+import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, shareAvailable, shareCanPost, shareRequestFor, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { nestedBoxStyle } from '@/components/ui/painter-community';
@@ -44,6 +44,38 @@ function CaptionInput(props: ComponentProps<typeof TextInput>) {
   );
 }
 
+/** One item of the Share sheet's tick list: a pill with a tick box, side by side with its neighbour (wraps only when too narrow). */
+function TickPill({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
+  const { text, space, radius, colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        {
+          flexGrow: 1,
+          flexBasis: 120,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space[2],
+          minHeight: 44,
+          paddingHorizontal: space[3],
+          borderRadius: radius.input,
+          borderWidth: 1,
+          borderColor: on ? colors.text : colors.text2,
+        },
+        pressed && { opacity: pressedOpacity },
+      ]}
+    >
+      <Text style={[text('body'), { width: 20, textAlign: 'center' }]}>{on ? '✓' : ''}</Text>
+      <Text style={[text('body'), { fontWeight: '700' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * Write a post: text (links work), up to 4 photos (shrunk on the phone first), and optionally a card shared from the
  * zoo book or a workout summary (`?card=` JSON: only which sticker or workout; the database builds the card).
@@ -62,12 +94,17 @@ export default function NewPostScreen() {
       return null;
     }
   }, [params.card]);
-  // Each exercise's best set is shared only when this switch is on (off by default); the headline and total always are.
+  // The tick list (Sticker, then Summary; both ticked to start) and, with the summary, each exercise's best set (off by
+  // default; the headline and the total go with the summary). The post is built from what is ticked.
+  const [ticks, setTicks] = useState({ sticker: true, summary: true });
   const [showExercises, setShowExercises] = useState(false);
+  // What the full card carries, learned from its first preview: no sticker earned means no Sticker line.
+  const [available, setAvailable] = useState<{ sticker: boolean; summary: boolean } | null>(null);
   const card = useMemo(
-    () => (baseCard?.kind === 'workout' && showExercises ? { ...baseCard, exercises: true } : baseCard),
-    [baseCard, showExercises],
+    () => (baseCard ? shareRequestFor(baseCard, { ...ticks, exercises: showExercises }) : null),
+    [baseCard, ticks, showExercises],
   );
+  const canPost = !baseCard || baseCard.kind !== 'workout' || !available || shareCanPost(available, ticks);
   const units = useUnits();
   // The card exactly as it will post (the database builds it), shown as soon as it arrives; until then, or without
   // signal, a plain label.
@@ -75,11 +112,19 @@ export default function NewPostScreen() {
   useEffect(() => {
     if (!card || !community) return;
     let alive = true;
-    void previewCard(community.id, card).then((c) => alive && setPreview(c));
+    if (!canPost) {
+      setPreview(null);
+      return;
+    }
+    void previewCard(community.id, card).then((c) => {
+      if (!alive) return;
+      setPreview(c);
+      if (c && ticks.sticker && ticks.summary) setAvailable((a) => a ?? shareAvailable(c));
+    });
     return () => {
       alive = false;
     };
-  }, [card, community]);
+  }, [card, community, canPost]);
   const [postId] = useState(() => randomUUID());
   const [body, setBody] = useState('');
   const completePost = useAnalyticsTask('community_post');
@@ -116,6 +161,7 @@ export default function NewPostScreen() {
 
   const submit = async () => {
     setError(null);
+    if (!canPost) return;
     const parsed = PostInput.safeParse({ body, photoCount: photos.length, card });
     if (!parsed.success) {
       setError({ code: 'post_empty', text: parsed.error.issues[0]?.message });
@@ -143,7 +189,7 @@ export default function NewPostScreen() {
   const titleRow = (
     <View style={[styles.row, { gap: space[2] }]}>
       <Text style={[text('screenTitle'), styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
-        {card ? 'Share to community' : 'New post'}
+        {baseCard ? 'Share to community' : 'New post'}
       </Text>
       <CloseButton testID="new-post-cancel" onPress={() => router.back()} />
     </View>
@@ -159,15 +205,29 @@ export default function NewPostScreen() {
           <Text style={[text('caption'), styles.centre]} testID="new-post-audience">
             Only your coach’s group sees this
           </Text>
-          <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} onPress={() => void submit()} />
+          <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} ariaDisabled={!canPost} ariaHint="Tick Sticker or Summary to share" onPress={() => void submit()} />
         </View>
       }
     >
       {PIN_TITLE ? null : titleRow}
-      {card?.kind === 'workout' ? (
+      {baseCard?.kind === 'workout' && available && (available.sticker || available.summary) ? (
+        <View style={{ gap: space[2] }} testID="share-ticks">
+          <Text style={text('caption')}>What to share</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+            {available.sticker ? <TickPill label="Sticker" on={ticks.sticker} testID="share-tick-sticker" onPress={() => setTicks((t) => ({ ...t, sticker: !t.sticker }))} /> : null}
+            {available.summary ? <TickPill label="Summary" on={ticks.summary} testID="share-tick-summary" onPress={() => setTicks((t) => ({ ...t, summary: !t.summary }))} /> : null}
+          </View>
+        </View>
+      ) : null}
+      {baseCard?.kind === 'workout' && available?.summary && ticks.summary ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }} testID="share-exercises-row">
           <Text style={[text('body'), { flex: 1 }]}>Share each exercise’s best set</Text>
           <Switch value={showExercises} onValueChange={setShowExercises} accessibilityLabel="Share each exercise’s best set" testID="share-exercises-switch" />
+        </View>
+      ) : null}
+      {!canPost ? (
+        <View style={nestedBoxStyle(scheme)} testID="share-nothing-ticked">
+          <Text style={text('caption')}>Nothing ticked. Tick Sticker or Summary to share.</Text>
         </View>
       ) : null}
       {card && preview && units ? (

@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(23);
 
 -- A workout card carries the author's Workout Summary (20261220100000): `summary` (headline counts + total) always, and,
 -- as a field of its own, `summaryExercises` only when the request says `exercises: true` (the share preview's switch,
@@ -12,6 +12,7 @@ select id as comm from public.communities where workspace_id = :'ws' \gset
 select tests.create_log(:'ws', :'a1') as l_sum \gset
 select tests.create_log(:'ws', :'a1') as l_old \gset
 select tests.create_log(:'ws', :'a1') as l_big \gset
+select tests.create_log(:'ws', :'a1') as l_stk \gset
 select tests.create_log(:'ws', :'a1') as l_re \gset
 update public.workout_logs set finished_at = now() - interval '40 minutes' where id = :'l_re';
 
@@ -21,6 +22,8 @@ insert into public.awards (log_id, client_id, workspace_id, result, log_revision
     "summaryExercises": [{"now": {"exerciseId": "e1", "name": "Bench Press", "style": "weight", "perSide": false,
       "best": {"weightKg": 60, "reps": 8, "extra": 1}, "heaviestKg": 60, "bestReps": 8, "bestSeconds": 0, "meters": 0, "leak": "y"},
       "before": null}]}$j$::jsonb, 1),
+  (:'l_stk', :'a1', :'ws', $j${"ladder": {"key": "yeti", "isNew": true, "multiple": 2, "shiny": false}, "prs": [], "volumeKg": 100,
+    "summary": {"hasPrevious": true, "metric": "load", "current": 100, "previous": 90, "up": 1, "same": 0, "total": 1}}$j$::jsonb, 1),
   (:'l_old', :'a1', :'ws', '{"ladder": null, "prs": [], "volumeKg": 50}', 1),
   -- 40 exercises, each with a last time: far over the 4000-byte card limit if copied whole.
   (:'l_big', :'a1', :'ws', jsonb_build_object('ladder', null, 'prs', '[]'::jsonb, 'volumeKg', 900,
@@ -87,6 +90,21 @@ select is(public.apply_award(:'l_re', pg_temp.payload(:'l_re', 'recompute', 150)
 select is((select result #>> '{summary,current}' from public.awards where log_id = :'l_re') || '/'
   || (select result #>> '{summaryExercises,0,now,best,weightKg}' from public.awards where log_id = :'l_re'), '150/150',
   'and the stored summary and its exercises follow the correction');
+
+-- The Share sheet's tick list: `sticker` / `summary` false leave that part off; both are on when missing.
+create function pg_temp.pick(l uuid, o jsonb) returns jsonb language sql as $$
+  select public.build_community_card((select workspace_id from public.workout_logs where id = l),
+    (select client_id from public.workout_logs where id = l), jsonb_build_object('kind', 'workout', 'logId', l) || o) $$;
+select ok(pg_temp.pick(:'l_stk', '{}') ? 'stickerKey' and pg_temp.pick(:'l_stk', '{}') ? 'summary', 'default: the sticker and the summary');
+select ok(pg_temp.pick(:'l_stk', '{"summary": false}') ? 'stickerKey' and not (pg_temp.pick(:'l_stk', '{"summary": false}') ? 'summary'),
+  'summary off: the sticker alone, no summary');
+select ok(not (pg_temp.pick(:'l_stk', '{"sticker": false}') ?| array['stickerKey', 'multiple', 'shiny', 'firstEarn'])
+  and pg_temp.pick(:'l_stk', '{"sticker": false}') ? 'summary', 'sticker off: the summary alone, no animal');
+select ok(not (pg_temp.pick(:'l_stk', '{"summary": false, "exercises": true}') ? 'summaryExercises'), 'the exercises follow the summary: off with it');
+select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": false}')$$, :'l_old'), '22023', null, 'sticker off with no summary stored: nothing to share');
+select throws_ok(format($$select pg_temp.pick(%L, '{"summary": false}')$$, :'l_sum'), '22023', null, 'summary off with no sticker earned: nothing to share');
+select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": "no"}')$$, :'l_stk'), '22023', null, 'the ticks must be booleans');
+select ok(pg_temp.pick(:'l_sum', '{"sticker": true}') ? 'summary', 'a no-sticker workout posts its summary with sticker ticked or not');
 
 select * from finish();
 rollback;

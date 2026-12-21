@@ -36,7 +36,8 @@ export type CardPr = z.infer<typeof CardPr>;
  */
 export const CardRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sticker'), stickerKey: z.string().min(1).max(100) }),
-  z.strictObject({ kind: z.literal('workout'), logId: uuid, exercises: z.boolean().optional() }),
+  // sticker / summary false: that part is left off the card (both are on when missing).
+  z.strictObject({ kind: z.literal('workout'), logId: uuid, exercises: z.boolean().optional(), sticker: z.boolean().optional(), summary: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('pr'), logId: uuid }),
 ]);
 export type CardRequest = z.infer<typeof CardRequest>;

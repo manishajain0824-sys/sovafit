@@ -90,8 +90,11 @@ begin
     raise exception 'Unknown card' using errcode = '22023';
   end if;
   -- `exercises: true` (the share preview's switch, off by default) asks for each exercise's best set on the card.
-  if exists (select 1 from jsonb_object_keys(p_card) k where k not in ('kind', 'logId', 'exercises'))
+  -- `sticker: false` / `summary: false` (the Share sheet's tick list, both on when missing) leave that part off the card.
+  if exists (select 1 from jsonb_object_keys(p_card) k where k not in ('kind', 'logId', 'exercises', 'sticker', 'summary'))
     or (p_card ? 'exercises' and jsonb_typeof(p_card -> 'exercises') is distinct from 'boolean')
+    or (p_card ? 'sticker' and jsonb_typeof(p_card -> 'sticker') is distinct from 'boolean')
+    or (p_card ? 'summary' and jsonb_typeof(p_card -> 'summary') is distinct from 'boolean')
     or coalesce(p_card ->> 'logId', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     raise exception 'A workout card names only the workout' using errcode = '22023';
   end if;
@@ -137,17 +140,27 @@ begin
       || case when v_key is not null then jsonb_build_object('firstEarn', v_first) else '{}'::jsonb end
       -- The Workout Summary the author saw (award-workout stored it in the award): the headline and the total, and, as a
       -- field of its own, each exercise's best set this time and last time, only when the request says `exercises: true`. Only whitelisted keys are copied.
-      || case when jsonb_typeof(v_award -> 'summary') = 'object' then jsonb_build_object('summary', jsonb_build_object(
+      || case when coalesce(p_card -> 'summary' <> 'false'::jsonb, true) and jsonb_typeof(v_award -> 'summary') = 'object' then jsonb_build_object('summary', jsonb_build_object(
           'hasPrevious', v_award #> '{summary,hasPrevious}', 'metric', v_award #> '{summary,metric}',
           'current', v_award #> '{summary,current}', 'previous', v_award #> '{summary,previous}',
           'up', v_award #> '{summary,up}', 'same', v_award #> '{summary,same}', 'total', v_award #> '{summary,total}'))
         else '{}'::jsonb end
-      || case when p_card -> 'exercises' = 'true'::jsonb and jsonb_typeof(v_award -> 'summaryExercises') = 'array' and jsonb_array_length(v_award -> 'summaryExercises') <= 40
+      || case when p_card -> 'exercises' = 'true'::jsonb and coalesce(p_card -> 'summary' <> 'false'::jsonb, true)
+        and jsonb_typeof(v_award -> 'summaryExercises') = 'array' and jsonb_array_length(v_award -> 'summaryExercises') <= 40
         then jsonb_build_object('summaryExercises', (select coalesce(jsonb_agg(jsonb_build_object(
           'now', private.share_tally(e -> 'now'),
           'before', case when jsonb_typeof(e -> 'before') = 'object' then private.share_tally(e -> 'before') end)), '[]'::jsonb)
           from jsonb_array_elements(v_award -> 'summaryExercises') e))
         else '{}'::jsonb end;
+    -- Without the sticker, no animal on the card (a card with a summary and no sticker draws as the summary alone).
+    if p_card -> 'sticker' = 'false'::jsonb then
+      v_out := v_out - 'stickerKey' - 'multiple' - 'shiny' - 'firstEarn';
+      if not v_out ? 'summary' then
+        raise exception 'Nothing to share without the sticker' using errcode = '22023';
+      end if;
+    elsif p_card -> 'summary' = 'false'::jsonb and v_key is null then
+      raise exception 'Nothing to share without the summary' using errcode = '22023';
+    end if;
     -- A stored card is capped at 4000 bytes (community_posts.card): drop the last exercises until it fits, so a long
     -- workout still posts (the headline and total always stay).
     while octet_length(v_out::text) > 3800 and jsonb_array_length(coalesce(v_out -> 'summaryExercises', '[]'::jsonb)) > 0 loop

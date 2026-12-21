@@ -2,7 +2,7 @@ import { cardLinesShown } from '@/lib/community-share';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, type ColorValue, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
-import { cardText, shareSummaryView, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
+import { cardText, shareSummaryView, splitLinks, summaryOnly, type CommunityCard, type Units } from '@caltracker/shared';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeroCard } from '@/components/log/summary-cards';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
 import { Button } from '@/components/ui';
@@ -86,6 +86,8 @@ export function CardView({ card, units, authorName, bare }: { card: CommunityCar
   // A workout card whose award carried the Workout Summary: the post looks like the summary the author saw (below the
   // sticker or the older card, which keep the workout's name and date). Cards posted before have none.
   if (card.kind !== 'workout' || !card.summary) return top;
+  // Summary ticked without the sticker: the summary alone.
+  if (summaryOnly(card)) return <SharedSummary card={card} units={units} />;
   return (
     <View style={{ gap: 12 }}>
       {top}
