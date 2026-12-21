@@ -7,9 +7,9 @@ import type { MealCard } from '@/lib/my-meal-plan-cards';
 import type { MobilePlanItem } from '@/lib/meal-plan-logic';
 import { itemLine } from '@/lib/meal-plan-logic';
 import { palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
+import { dynamicColor } from '@/theme/dynamic-color';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
-import { MealTypeIcon } from './meal-type-icon';
 import { CheckIcon, SwapIcon } from './plan-parts';
 
 // My meal plan, nutrition mockup v19 screen 2 (MJ, 20 Dec): a plain day strip, picture cards two per row, the
@@ -73,6 +73,15 @@ function ChatIcon({ color }: { color: ColorValue }) {
   );
 }
 
+/** The neutral fork-and-knife on every no-photo meal (look-check v21): ink colour, not a per-meal icon. */
+function MealNeutralIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3zm0 0v7" />
+    </Svg>
+  );
+}
+
 function CardChip({ card }: { card: MealCard }) {
   if (!card.chip) return null;
   const ok = card.chipKind === 'logged';
@@ -114,7 +123,7 @@ export function MealPictureCard({ card, onOpen, onSwap, onUndo, onPick, busy }: 
       ) : (
         <View style={styles.textTop}>
           <View style={styles.iconTile}>
-            <MealTypeIcon type={card.slot} size={22} />
+            <MealNeutralIcon />
           </View>
           <CardChip card={card} />
           <View style={styles.flex} />
@@ -223,7 +232,7 @@ export function MealSheet({
             <View style={styles.sheetHead}>
               {card.photoUrl ? <Image source={{ uri: card.photoUrl }} style={styles.thumb} accessible={false} /> : (
                 <View style={styles.iconTile}>
-                  <MealTypeIcon type={card.slot} size={22} />
+                  <MealNeutralIcon />
                 </View>
               )}
               <View style={styles.flex}>
@@ -254,7 +263,7 @@ export function MealSheet({
                 </Pressable>
               ) : null}
               <Pressable onPress={onSwap} disabled={busy !== null} accessibilityRole="button" testID="meal-sheet-swap" style={({ pressed }) => [styles.outline, styles.bigOutline, !one && styles.flex, busy !== null && styles.half, pressed && { opacity: pressedOpacity }]}>
-                <SwapIcon />
+                <SwapIcon size={28} />
                 <Text style={font(800, 15)}>Swap</Text>
               </Pressable>
             </View>
@@ -354,6 +363,9 @@ export function MyPlanSkeleton() {
 }
 
 
+const tileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
+const cardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
+
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   caps: { textTransform: 'uppercase', letterSpacing: 0.6 },
@@ -364,25 +376,25 @@ const styles = StyleSheet.create({
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
   cell: { flex: 1, minWidth: 0 },
-  card: { flex: 1, borderRadius: radius.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill },
+  card: { flex: 1, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: cardEdge, backgroundColor: tileFill, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.08)' },
   photoBox: { flexGrow: 1, minHeight: 108, backgroundColor: palette.line },
   photoTop: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10 },
   minutes: { position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 9, minHeight: 24, borderRadius: 99, justifyContent: 'center', backgroundColor: tileFill },
   textTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 14 },
-  iconTile: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  iconTile: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: tileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
   cardText: { gap: 3, padding: 14 },
-  swapRound: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 10, borderRadius: 99, backgroundColor: tileFill },
+  swapRound: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 10, borderRadius: 99, backgroundColor: palette.fill },
   chipOk: { backgroundColor: palette.successBg },
   okText: { color: palette.successText },
-  outline: { minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6 },
+  outline: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 6 },
   bigOutline: { minHeight: 48, marginTop: 0, alignSelf: 'auto' },
   primary: { minHeight: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   onPrimary: { color: palette.onPrimary },
   sheet: { borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 },
   sheetBody: { gap: 10, padding: 16 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line },
-  sheetCard: { gap: 12, padding: 14, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line },
+  sheetCard: { gap: 12, padding: 14, borderRadius: radius.card, borderWidth: 1, borderColor: palette.brand },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: palette.line },
   sheetTitle: { fontSize: 20, lineHeight: 24 },
