@@ -38,7 +38,7 @@ export function DayWeekSwitch({ value, onChange }: { value: DayOrWeek; onChange:
 
 const styles = StyleSheet.create({
   track: { flexDirection: 'row', padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.track },
-  option: { flex: 1, minHeight: 38, borderRadius: radius.pill, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  option: { flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   chosen: { backgroundColor: tileFill, borderColor: palette.text },
   label: { color: palette.text },
 });

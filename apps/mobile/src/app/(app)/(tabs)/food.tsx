@@ -18,7 +18,7 @@ import { PlanList, PlanListSkeleton, PlanSlotSheet } from '@/components/food/pla
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { DayWeekSwitch } from '@/components/food/day-week';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
-import { foodEmptyText, MAX_WEEKS_BACK, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
+import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { heroSlot } from '@/lib/meal-plan-logic';
@@ -99,8 +99,8 @@ export default function FoodScreen() {
   const meals = useMemo(() => food?.mealsOn(day) ?? [], [food, day]);
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
   const groups = useMemo(() => mealGroups<ShownMeal>(meals), [meals]);
-  // The strip pages whole weeks and always shows the picked day (the oldest page still reaches the oldest day).
-  const weeksBack = Math.min(weeksBackOf(day, today), MAX_WEEKS_BACK - 1);
+  // The strip pages whole weeks and always shows the picked day (page 12 holds the oldest day, 84 days back).
+  const weeksBack = Math.min(weeksBackOf(day, today), MAX_WEEKS_BACK);
   const strip = useMemo(() => dayStrip(today, food?.mealDays ?? new Set<IsoDate>(), weeksBack), [today, food?.mealDays, weeksBack]);
 
   if (!food) return null;
@@ -114,7 +114,7 @@ export default function FoodScreen() {
   // Today's plan lists every planned meal; the meals card below keeps only meals logged outside the plan.
   const showList = !!planView && !planView.plan.free && !showWeek && planView.slots.some((x) => x.items.length > 0);
   const planned = new Set(showList ? planView.slots.filter((x) => x.items.length > 0).map((x) => x.slot) : []);
-  const otherGroups = groups.filter((g) => !planned.has(g.type));
+  const otherGroups = showList ? mealsOutsidePlan(groups, planView.slots, planned) : groups;
   const sheet = (sheetSlot && planView?.slots.find((x) => x.slot === sheetSlot && x.open)) || null;
   const closeSheet = () => setSheetSlot(null);
   const go = (to: Parameters<typeof router.push>[0]) => {
