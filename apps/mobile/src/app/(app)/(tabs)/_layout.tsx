@@ -97,7 +97,9 @@ export default function TabsLayout() {
         }}
       />
       {/* Your week: opens from the Food Week view, keeps the tab bar (MJ 20 Dec); no tab of its own. */}
-      <Tabs.Screen name="your-week" options={{ href: null }} />
+      {/* Not href: null: in this expo-router that marks the tab `hidden`, and navigating to a hidden tab redirects to the first
+          tab (Today). A tab with no button stays reachable and keeps the bar. */}
+      <Tabs.Screen name="your-week" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

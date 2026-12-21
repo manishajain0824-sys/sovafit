@@ -1,9 +1,11 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { dailyTotals, kcalCard, localToday, mealGroups, shortDayLabel, type IsoDate, type MealGroup } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
+import { ChevronIcon } from '@/components/food/icons';
 import { KcalCard } from '@/components/food/kcal-card';
 import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
@@ -185,8 +187,14 @@ export default function FoodScreen() {
             testID="food-your-week"
             style={({ pressed }) => [styles.yourWeek, lift(), pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[font(800, 16), styles.yourWeekTitle]}>Your week</Text>
-            <Text style={[font(500, 13), foodText.muted]}>How it went ›</Text>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+              <Path d="M4 20V10M10 20V4M16 20v-8M21 20H3" />
+            </Svg>
+            <View style={styles.yourWeekTitle}>
+              <Text style={font(800, 16)}>Your week</Text>
+              <Text style={[font(500, 13), foodText.muted]}>Meals on plan, macros and top foods</Text>
+            </View>
+            <ChevronIcon />
           </Pressable>
           <WeekPlanCard week={week} />
         </>
@@ -274,7 +282,7 @@ type MealBlock =
   | { kind: 'meals'; groups: MealGroup<ShownMeal>[]; chips: Record<string, string | null> };
 
 const styles = StyleSheet.create({
-  yourWeek: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
+  yourWeek: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
   yourWeekTitle: { flex: 1 },
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
