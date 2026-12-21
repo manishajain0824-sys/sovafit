@@ -1,13 +1,7 @@
 // "Your week" (nutrition screen 5): builds the week's plan comparison from what the Food tab already reads. The maths
 // (on plan, protein days, shares, top foods) is in packages/shared (your-week.ts); this only lines the days up.
-import { MONTHS_SHORT, addDays, startOfWeek, type DayComparison, type IsoDate, type PlanSlotState } from '@caltracker/shared';
+import { MONTHS_SHORT, type DayComparison, type IsoDate, type PlanSlotState } from '@caltracker/shared';
 import { dayView, type EatenRow, type PlanData } from './meal-plan-logic';
-
-/** The Monday-Sunday week that holds `day`. */
-export function weekDates(day: IsoDate): IsoDate[] {
-  const monday = startOfWeek(day);
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-}
 
 /** "14 to 20 Dec", or "28 Dec to 3 Jan" across a month end. */
 export function weekRangeLabel(dates: readonly IsoDate[]): string {

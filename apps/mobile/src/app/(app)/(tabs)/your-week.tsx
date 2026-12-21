@@ -2,15 +2,15 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { MEAL_TYPES, WEEK_METRICS, cycleWeekOf, localToday, mealShares, topFoods, weekRecap, type PlanSlotState, type WeekMetric } from '@caltracker/shared';
+import { MEAL_TYPES, WEEK_METRICS, cycleWeekOf, localToday, mealShares, planWeekDates, topFoods, weekRecap, type PlanSlotState, type WeekMetric } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
-import { CheckIcon, ReplacedIcon, ShuffleIcon } from '@/components/food/plan-parts';
+import { Mark } from '@/components/food/your-week-parts';
 import { Divider, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FoodCallError } from '@/lib/food-items-api';
 import { fetchEatenRows, fetchPlanData } from '@/lib/meal-plan-api';
 import type { EatenRow, PlanData } from '@/lib/meal-plan-logic';
-import { gridState, weekComparisons, weekDates, weekRangeLabel } from '@/lib/your-week-logic';
+import { gridState, weekComparisons, weekRangeLabel } from '@/lib/your-week-logic';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
 import { macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill, weekHeroEdge, weekSwitchTrack } from '@/theme/theme';
@@ -38,7 +38,7 @@ export default function YourWeekScreen() {
   const food = useFood();
   const { lift } = useTheme();
   const today = localToday();
-  const dates = useMemo(() => weekDates(today), [today]);
+  const dates = useMemo(() => planWeekDates(today), [today]);
   const [data, setData] = useState<PlanData | null>(null);
   const [eaten, setEaten] = useState<EatenRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline' | 'failed'>('loading');
@@ -230,34 +230,11 @@ function Stat({ value, label, divider }: { value: string; label: string; divider
   );
 }
 
-/** The "not logged" mark (mockup #none icon): a 15 pt circle, stroke 2.6 in a 24 box, 3.2 on / 3.2 off, round caps. */
-function NotLoggedIcon() {
-  return (
-    <Svg width={15} height={15} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Circle cx={12} cy={12} r={7} fill="none" stroke={palette.text2} strokeWidth={2.6} strokeDasharray="3.2 3.2" strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 function Key({ mark, label }: { mark: ReactNode; label: string }) {
   return (
     <View style={styles.key}>
       {mark}
       <Text style={[font(500, 12), foodText.muted]}>{label}</Text>
-    </View>
-  );
-}
-
-/** One grid cell: green tick (as planned), Replace (swapped in plan), Shuffle (something else), dotted outline (not logged), dash (free). */
-function Mark({ state, small }: { state: PlanSlotState | 'upcoming'; small?: boolean }) {
-  const box = small ? styles.markSmall : styles.cellBox;
-  const label = state === 'as_planned' ? 'As planned' : state === 'swapped' ? 'Swapped in plan' : state === 'other' ? 'Something else' : state === 'not_logged' ? 'Not logged' : state === 'upcoming' ? 'Coming up' : 'Free day';
-  const inner =
-    state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : state === 'not_logged' ? <NotLoggedIcon /> : null;
-  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line } : null;
-  return (
-    <View style={[box, fill]} accessible accessibilityLabel={label}>
-      {inner}
     </View>
   );
 }
@@ -278,14 +255,12 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   slotName: { width: 64 },
   cell: { flex: 1, textAlign: 'center' },
-  cellBox: { flex: 1, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  markSmall: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, columnGap: 12 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 4 },
   cardTitle: { ...font(800, 16), lineHeight: 20, color: palette.text },
   seg: { flexDirection: 'row', backgroundColor: weekSwitchTrack, borderRadius: 999, padding: 4, gap: 4, borderWidth: 1, borderColor: palette.line },
-  segItem: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  segItem: { flex: 1, minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
   stackItem: { alignItems: 'center', justifyContent: 'center' },
