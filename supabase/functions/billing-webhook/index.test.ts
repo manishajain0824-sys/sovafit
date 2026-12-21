@@ -414,3 +414,22 @@ Deno.test('supabaseStore.markIgnored only touches an event that is not processed
   await supabaseStore(admin).markIgnored('evt_1', 'x');
   assertEquals(seen, ['eq razorpay_event_id=evt_1', 'is processed_at=null']);
 });
+
+Deno.test('a second paid subscription is cancelled at Razorpay and flagged (refund due once it charged)', async () => {
+  const t = setup({ apply: { ok: true, status: 'active', reason: 'second_subscription' } });
+  await send(t.handler, chargedEvent());
+  assert(t.calls.includes('cancel:sub_1'));
+  assertEquals(t.events.get('evt_1')!.flag, 'second_subscription_refund_due');
+});
+
+Deno.test('a second subscription whose cancel fails: flagged cancel_failed, answer stays 200', async () => {
+  const t = setup({ apply: { ok: true, status: 'active', reason: 'second_subscription' } }, { cancelFails: true });
+  assertEquals((await send(t.handler, chargedEvent())).status, 200);
+  assertEquals(t.events.get('evt_1')!.flag, 'cancel_failed');
+});
+
+Deno.test('the usual charge is not cancelled', async () => {
+  const t = setup({ apply: { ok: true, status: 'active' } });
+  await send(t.handler, chargedEvent());
+  assert(!t.calls.some((c) => c.startsWith('cancel')));
+});

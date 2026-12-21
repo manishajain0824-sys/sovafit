@@ -180,7 +180,19 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
         facts.payment = paymentFacts(pay);
       }
     }
-    await store.apply(ws, intent, facts, eventId);
+    const result = await store.apply(ws, intent, facts, eventId);
+    // Billing audit M3: a second paid subscription for a workspace that already pays (two tabs, two tiers) keeps charging
+    // unless it is cancelled here. A charge on it is already recorded and invoiced; the admin refunds it by hand.
+    if (result.reason === 'second_subscription' && (intent === 'authenticated' || intent === 'charged')) {
+      try {
+        await api.cancelSubscriptionNow(subId);
+        await store.flagEvent(eventId, intent === 'charged' ? 'second_subscription_refund_due' : 'second_subscription_cancelled', 'second subscription cancelled at Razorpay');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('billing-webhook: cancel of a second subscription failed', message);
+        await store.flagEvent(eventId, 'cancel_failed', message.slice(0, 200));
+      }
+    }
   }
 
   const handle = async (req: Request): Promise<Response> => {
