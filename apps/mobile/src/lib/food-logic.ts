@@ -573,3 +573,24 @@ export function missingMealView(status: DayStatus | undefined): 'gone' | 'loadin
 export function savedMacros(hasItems: boolean, typed: MealMacros, before: { macros: MealMacros } | null): MealMacros {
   return hasItems && before ? before.macros : typed;
 }
+
+/**
+ * The Meals card keeps every logged meal that no Today's-plan row shows. A plan row shows only the first meal of a closed
+ * slot, so a second meal in that slot's window, or one logged offline in a planned slot, stays on the card.
+ * A group of a planned slot is returned only when a meal is left (its kcal re-added from what is left); a group of an
+ * unplanned type always stays, empty ones included, so each keeps its + button.
+ */
+export function mealsOutsidePlan<T extends { id: string; macros: { calories: number | null } }>(
+  groups: ReadonlyArray<{ type: MealType; meals: T[]; calories: number }>,
+  slots: ReadonlyArray<{ open: boolean; meals: ReadonlyArray<{ id: string }> }>,
+  planned: ReadonlySet<string>,
+): Array<{ type: MealType; meals: T[]; calories: number }> {
+  const shown = new Set(slots.filter((s) => !s.open && s.meals[0]).map((s) => s.meals[0].id));
+  return groups.flatMap((g) => {
+    if (!planned.has(g.type)) return [g];
+    const meals = g.meals.filter((m) => !shown.has(m.id));
+    if (meals.length === 0) return [];
+    const calories = meals.length === g.meals.length ? g.calories : Math.round(meals.reduce((a, m) => a + (m.macros.calories ?? 0), 0));
+    return [{ type: g.type, meals, calories }];
+  });
+}

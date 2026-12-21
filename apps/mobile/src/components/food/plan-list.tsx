@@ -11,7 +11,7 @@ import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './p
 import { ThinChevron } from './tab-icons';
 
 /** What a row of the plan list shows for one meal of the day. */
-function rowText(s: SlotView): { title: string; line: string | null } {
+export function rowText(s: SlotView): { title: string; line: string | null } {
   if (!s.open) {
     const eaten = s.meals[0];
     const title = s.state === 'as_planned' || !eaten?.name ? (s.shown[0]?.name ?? s.slot) : eaten.name;
