@@ -111,11 +111,18 @@ describe('recipeTotals', () => {
 
 describe('micronutrient order', () => {
   it('follows owner feedback', () => {
-    expect(MICRONUTRIENTS.map((m) => m.key)).toEqual(['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'vitaminC', 'vitaminD', 'cholesterol']);
+    expect(MICRONUTRIENTS.map((m) => m.key)).toEqual(['fiber', 'sugar', 'addedSugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'vitaminC', 'vitaminD', 'cholesterol']);
+  });
+  it('added sugar sits under Sugar: shown with its grams, a dash when the source gave none', () => {
+    const withAdded = { ...oats, micros: { ...oats.micros, addedSugar: 12.5 } };
+    const rows = microRows(withAdded, true);
+    expect(rows.slice(1, 3).map((r) => [r.key, r.label, r.value, r.known])).toEqual([['sugar', 'Sugar', oats.sugar, true], ['addedSugar', 'Added sugar', 12.5, true]]);
+    expect(microRows(oats, true).find((r) => r.key === 'addedSugar')).toMatchObject({ value: 0, known: false });
+    expect(microRows(oats).some((r) => r.key === 'addedSugar')).toBe(false);
   });
   it('microRows hides empty rows unless all', () => {
     expect(microRows(oats).map((r) => r.key)).toEqual(['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'iron']);
-    expect(microRows(oats, true)).toHaveLength(10);
+    expect(microRows(oats, true)).toHaveLength(11);
   });
   it('microRows marks missing micros as unknown (no 0 mg)', () => {
     const rows = microRows(oats, true);

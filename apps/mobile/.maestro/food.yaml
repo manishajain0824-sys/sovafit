@@ -17,8 +17,7 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- tapOn:
-    id: tab-food
+- runFlow: helpers/open-food-tab.yaml
 - assertVisible:
     id: food-day-today
 # Today's meals sit under the coach's recipes now, below the fold: scroll to the empty state, then back up.

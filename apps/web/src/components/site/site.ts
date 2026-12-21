@@ -3,6 +3,8 @@ import { headers } from 'next/headers';
 import { COACH_HOST, GYM_PLANS, PRICE_TIERS, YEARLY_MONTHS, formatPrice } from '@caltracker/shared';
 import { siteClaims, type SiteClaims } from '@/lib/marketing/claims';
 import { siteEnv } from '@/lib/marketing/gate';
+import { billingEnabled } from '@/lib/marketing/signup-db';
+import { ctaLabel } from '@/lib/marketing/trial-copy';
 import { countryName, marketFor, regionFor, regionOverride, siteHref, type Region } from '@/lib/marketing/region';
 
 /** "Log in" on the public site: the coach site's sign-in. */
@@ -19,10 +21,14 @@ export type Site = {
   isPublic: boolean;
   /** Claims gated on facts that aren't true yet (GST registration, a working checkout). */
   claims: SiteClaims;
+  /** app_config.billing_enabled: the free trial can start. While false, sign-up is "Request access" (MJ, 20 Dec). */
+  trialOpen: boolean;
+  /** The site's main button label: "Start free trial" while sign-up is open, else "Request access". */
+  cta: string;
 };
 
 export async function loadSite(searchParams: SitePageProps['searchParams']): Promise<Site> {
-  const [q, h] = await Promise.all([searchParams, headers()]);
+  const [q, h, trialOpen] = await Promise.all([searchParams, headers(), billingEnabled()]);
   const override = regionOverride(q.region);
   const cf = h.get('cf-ipcountry');
   const region = regionFor(cf, override);
@@ -33,6 +39,8 @@ export async function loadSite(searchParams: SitePageProps['searchParams']): Pro
     country: override ? (override === 'in' ? 'India' : 'United States') : countryName(cf),
     isPublic: siteEnv().isPublic,
     claims: siteClaims(),
+    trialOpen,
+    cta: ctaLabel(trialOpen),
   };
 }
 

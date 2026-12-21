@@ -22,7 +22,6 @@ export type CalculatorResult = {
   per: string;
   line: string;
   note: string;
-  cta: string;
   nc: string;
   spoken: string;
 };
@@ -44,7 +43,6 @@ export function calculate(
       per: '',
       line: 'More than 50 clients: contact us and we will set up a plan.',
       note: '',
-      cta: 'Contact us',
       nc: 'A person replies within one working day.',
       spoken: 'More than 50 active clients, contact us',
     };
@@ -63,7 +61,6 @@ export function calculate(
     note: last
       ? 'More than 50 clients? Contact us and we will set up a plan.'
       : 'No surprise charges. You choose when to change plans.',
-    cta: 'Start free trial',
     nc: '',
     spoken: `${n} active ${n === 1 ? 'client' : 'clients'}, ${tier.name}, ${shown}${unit ? ` ${unit}` : ''}`,
   };
@@ -93,11 +90,14 @@ export function PricingCalculator({
   gstIncluded,
   signupHref,
   contactHref,
+  cta,
 }: {
   market: BillingMarket;
   gstIncluded: boolean;
   signupHref: string;
   contactHref: string;
+  /** The main button label (site.cta). */
+  cta: string;
 }) {
   const [n, setN] = useState(30);
   const [yearly, setYearly] = useState(false);
@@ -159,7 +159,7 @@ export function PricingCalculator({
                   ) : null}
                   {yearly && r.per ? <p className={s.planLine}>{r.line.replace(/^Up to \d+ active clients\. /, '')}</p> : null}
                   <a className={on ? s.btn : `${s.btn} ${s.quiet}`} href={signupHref}>
-                    Start free trial
+                    {cta}
                   </a>
                 </div>
               </li>

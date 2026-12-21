@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
 
 // Coach self sign-up (billing step 2) on the public site (127.0.0.1 = the root domain, playwright.config.ts). While
-// app_config.billing_enabled is false the page is today's "Start free trial" form; switched on, a coach signs up with an
+// app_config.billing_enabled is false the page is the "Request access" form; switched on, a coach signs up with an
 // emailed code, lands on the coach site's sign-in (localhost) and goes on to the two-step set-up, then sees the trial.
 // The switch is shared by the whole local database, so it is on only inside one serial test and always put back.
 
@@ -83,16 +83,13 @@ async function fillDetails(page: Page, email: string, business: string) {
   await form.getByRole('button', { name: 'Start free trial' }).click();
 }
 
-test('billing off: the sign-up page still shows the real trial form (submitting says it is not open yet)', async ({ page }) => {
+test('billing off: the sign-up page shows the request-access form, not the trial form', async ({ page }) => {
   await setBilling(false);
   await preview(page);
   await page.goto(`${SITE}/signup`);
-  await expect(page.getByRole('heading', { level: 1, name: /Start your free trial/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start free trial' })).toBeVisible();
-  await fillDetails(page, `closed-${Date.now()}@example.com`, 'Closed Gym');
-  const form = page.getByRole('form', { name: 'Start your free trial' });
-  await form.getByRole('button', { name: 'Start free trial' }).click();
-  await expect(page.getByText(/not open yet/)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Request access' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Request access' }).getByRole('button', { name: 'Request access' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start free trial' })).toHaveCount(0);
   await expect(page.getByLabel('Code')).toHaveCount(0);
 });
 
