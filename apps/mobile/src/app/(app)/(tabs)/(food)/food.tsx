@@ -1,9 +1,11 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
+import { ChevronIcon } from '@/components/food/icons';
 import { KcalCard } from '@/components/food/kcal-card';
 import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
@@ -35,7 +37,7 @@ import { useTheme } from '@/theme/use-theme';
  * Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   const router = useRouter();
   const food = useFood();
   // Food notes card (MJ, 20 Dec, Q1): under Today's plan until the client has sent notes; checked again on focus.
@@ -184,7 +186,26 @@ export default function FoodScreen() {
       />
 
       {showWeek ? (
-        <WeekPlanCard week={week} />
+        <>
+          {/* MJ 20 Dec: Your week opens from a row at the top of the Week view. */}
+          <Pressable
+            onPress={() => router.navigate('/your-week')}
+            accessibilityRole="link"
+            accessibilityLabel="Your week, how it went"
+            testID="food-your-week"
+            style={({ pressed }) => [styles.yourWeek, lift(), pressed && { opacity: pressedOpacity }]}
+          >
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+              <Path d="M4 20V10M10 20V4M16 20v-8M21 20H3" />
+            </Svg>
+            <View style={styles.yourWeekTitle}>
+              <Text style={font(800, 16)}>Your week</Text>
+              <Text style={[font(500, 13), foodText.muted]}>Meals on plan, macros and top foods</Text>
+            </View>
+            <ChevronIcon />
+          </Pressable>
+          <WeekPlanCard week={week} />
+        </>
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
@@ -302,6 +323,8 @@ function FreeDayCard({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   top: { gap: space[3.5] },
+  yourWeek: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
+  yourWeekTitle: { flex: 1 },
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.

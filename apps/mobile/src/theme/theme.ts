@@ -72,6 +72,12 @@ export const macroColor = {
 };
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
+/** Your week: the kcal / P / C / F switch track, the same as the Day | Week track on the Food tab (mockup v21 screen 5). */
+export const weekSwitchTrack = dynamicColor(colors.light.track, colors.dark.track, colors.light.track, colors.dark.track);
+/** Your week: the top card's 1 pt outline: the brand slate in Light (as Next up on the Food tab), copper in Dark. */
+export const weekHeroEdge = dynamicColor(colors.light.brand, colors.dark.brand, colors.light.brand, XD.selectedEdge);
+/** The soft 1 pt edge of a no-photo meal tile (mockup v21: Light #E5E6E4, Dark #3E3E3F). */
+export const softTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
@@ -448,6 +454,9 @@ export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,
 export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
 export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
 
+/** Your week's By meal bar (mockup v20): four strengths of the one accent (Light slate, Dark copper), darkest first; the share text on each (white where the fill is dark, ink where it is light). */
+export const mealShareFill = [dynamicColor('#4A6075', '#E07B39'), dynamicColor('#8795A4', '#A85E2A'), dynamicColor('#AEB8C2', '#8A5028'), dynamicColor('#D5DAE0', '#5E3B22')] as const;
+export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF')] as const;
 /** Look-check v21 (My meal plan): the soft edge of a no-photo tile, the card edge (8% ink) and the soft card shadow. */
 export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
