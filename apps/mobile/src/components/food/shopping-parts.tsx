@@ -182,7 +182,7 @@ function PickChip({ chip, on, onPress }: { chip: AddItemChip; on: boolean; onPre
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       testID={`add-items-chip-${chip.key}`}
-      style={({ pressed }) => [styles.chip, on ? styles.chipOn : [styles.chipOff, lift('outline')], pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.chip, on ? styles.chipOn : [styles.chipOff, lift('outline'), { borderColor: palette.line }], pressed && { opacity: pressedOpacity }]}
     >
       {on ? <TickMark size={14} color={palette.onPrimary} /> : null}
       <Text style={[font(on ? 800 : 700, 14), on && styles.onPrimary]}>{chip.name}</Text>
