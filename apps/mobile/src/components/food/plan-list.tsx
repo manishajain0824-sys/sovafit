@@ -4,7 +4,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { recipeMediaOf, type BookRecipe, type DayView, type MobilePlanItem, type RecipeMedia, type SlotView } from '@/lib/meal-plan-logic';
-import { contentMaxWidth, nextRowFill, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
+import { contentMaxWidth, nextRowFill, palette, planCardEdge, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './plan-parts';
@@ -53,7 +53,7 @@ export function PlanList({
   const slots = view.slots.filter((s) => s.items.length > 0);
   const allLogged = view.day === today && slots.length > 0 && slots.every((s) => !s.open);
   return (
-    <View style={[styles.card, lift()]} testID="plan-list">
+    <View style={[styles.card, next ? styles.pull : null, lift()]} testID="plan-list">
       <View style={styles.head}>
         <View style={styles.flex}>
           <View style={styles.titleRow}>
@@ -219,7 +219,9 @@ const styles = StyleSheet.create({
   skelHead: { gap: 8, paddingVertical: 12, paddingHorizontal: 12 },
   skelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingHorizontal: 12 },
   skelLines: { flex: 1, gap: 6 },
-  card: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill, overflow: 'hidden' },
+  /* Mockup: 10 pt between Next up and this card; the screen's block gap is 14. */
+  pull: { marginTop: -4 },
+  card: { borderRadius: radius.card, borderWidth: 1, borderColor: planCardEdge, backgroundColor: tileFill, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   seePlan: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
