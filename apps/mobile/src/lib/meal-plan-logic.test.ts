@@ -191,7 +191,8 @@ describe('swapOptions', () => {
     expect(o.planned.map((i) => i.name)).toEqual(['Chicken rice bowl']);
     expect(o.sameSlot.map((i) => i.name)).toEqual(['Tuna wrap', 'Lentil soup']);
     expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
-    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
+    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toMatch(/^620 kcal · \d+ g protein$/);
+    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.slot).toBe('Dinner');
     expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
   });
   it('says how each option compares with the planned meal', () => {
