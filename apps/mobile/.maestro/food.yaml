@@ -246,6 +246,15 @@ env:
 - extendedWaitUntil:
     visible: 'No meals logged this day.'
     timeout: 10000
+# The arrows page the strip by a week: go back one week and forward again; this week's strip (with today's pill) is back.
+- tapOn:
+    id: food-older-day
+- waitForAnimationToEnd
+- tapOn:
+    id: food-newer-day
+- waitForAnimationToEnd
+- assertVisible:
+    id: food-day-today
 # The strip always shows the seven days ending today (the arrows beside it move a whole week), so today's pill is still there: tap it.
 - tapOn:
     id: food-day-today
