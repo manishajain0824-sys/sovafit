@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
-import { PlateIcon } from '@/components/food/icons';
+import { BowlIcon } from '@/components/food/icons';
+import { claimsSheetDrag, sheetDragOffset, sheetDragRelease } from '@/lib/bottom-sheet-motion';
 import { CheckIcon, SwapIcon } from '@/components/food/plan-parts';
 import { Button, Divider, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -51,6 +52,23 @@ function plannedLine(i: MobilePlanItem): string {
  */
 export default function SwapFromPlanScreen() {
   const router = useRouter();
+  // Swipe down on the top strip: the sheet follows the finger and closes past the usual distance or speed (bottom-sheet-motion).
+  const drag = useRef(new Animated.Value(0)).current;
+  const closeRef = useRef(() => router.back());
+  closeRef.current = () => router.back();
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dx, g.dy),
+        onPanResponderMove: (_e, g) => drag.setValue(sheetDragOffset(g.dy, false)),
+        onPanResponderRelease: (_e, g) => {
+          if (sheetDragRelease(g.dy, g.vy) === 'close') closeRef.current();
+          else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [drag],
+  );
   const { lift } = useTheme();
   const params = useLocalSearchParams<{ day?: string; slot?: string }>();
   const day = (params.day ?? localToday());
@@ -115,7 +133,7 @@ export default function SwapFromPlanScreen() {
               testID={`swap-option-${o.id}`}
               style={({ pressed }) => [styles.row, on && styles.rowOn, plan.busy !== null && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}
             >
-              <View style={styles.tile}>{photo ? <PlanPhoto url={photo} height={44} width={44} testID={`swap-photo-${o.id}`} /> : <PlateIcon size={22} />}</View>
+              <View style={styles.tile}>{photo ? <PlanPhoto url={photo} height={44} width={44} testID={`swap-photo-${o.id}`} /> : <BowlIcon size={20} color={palette.text2} />}</View>
               <View style={styles.flex}>
                 <Text style={[font(800, 11), foodText.muted, styles.up]}>{o.slot}</Text>
                 <Text style={font(800, 15)}>{o.name}</Text>
@@ -135,7 +153,9 @@ export default function SwapFromPlanScreen() {
     <View style={styles.modal}>
       {/* The dim area above the sheet closes it (a bottom sheet drawn by us: edge to edge, as in mockup v19 screen 3). */}
       <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="swap-scrim" />
-      <View style={styles.sheet}>
+      <Animated.View style={[styles.sheet, { transform: [{ translateY: drag }] }]}>
+        {/* Swipe down from the top strip (grab bar and title) closes the sheet; the close button stays tappable on the right. */}
+        <View style={styles.dragStrip} {...pan.panHandlers} testID="swap-drag-strip" />
     <Screen
       inSheet
       header={
@@ -170,7 +190,7 @@ export default function SwapFromPlanScreen() {
       {options && slot ? (
         <>
           <View style={[styles.planned, lift()]}>
-            <View style={styles.tile}>{plannedPhoto ? <PlanPhoto url={plannedPhoto} height={48} width={48} testID="swap-planned-photo" /> : <PlateIcon size={22} />}</View>
+            <View style={styles.tile}>{plannedPhoto ? <PlanPhoto url={plannedPhoto} height={48} width={48} testID="swap-planned-photo" /> : <BowlIcon size={20} color={palette.text2} />}</View>
             <View style={styles.flex}>
               <Text style={[font(800, 12), foodText.muted, styles.up]}>Planned</Text>
               {options.planned.map((i) => (
@@ -199,13 +219,14 @@ export default function SwapFromPlanScreen() {
       )}
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="swap-error">{plan.error}</ErrorText> : null}
     </Screen>
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: palette.scrim },
+  dragStrip: { position: 'absolute', top: 0, left: 0, right: 72, height: 64, zIndex: 2 },
   sheet: { height: '90%', backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line, marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
@@ -213,7 +234,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   titleText: { flex: 1, fontSize: 26, lineHeight: 30 },
   planned: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.card, backgroundColor: palette.card },
-  tile: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: palette.fill, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 10 },
   up: { textTransform: 'uppercase', letterSpacing: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
