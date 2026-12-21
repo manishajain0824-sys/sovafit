@@ -13,7 +13,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
-import { FoodCallError, keepScanned, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
+import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood, setScannedNote } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -57,10 +57,7 @@ export default function ScanFoodScreen() {
           setPickedFood(r.food);
           // Kept in Saved > Foods (best effort: a scan still works offline or before the table exists).
           // Waits at most ~1 s so a slow connection never delays opening the food; errors are swallowed.
-          if (me) {
-            const kept = keepScanned(me, r.food.versionId).then(() => setScannedNote(true), () => undefined);
-            await Promise.race([kept, new Promise<void>((done) => setTimeout(done, 1000))]);
-          }
+          if (me && (await keepScannedQuietly(me, r.food.versionId))) setScannedNote(true);
           router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
           return;
         }

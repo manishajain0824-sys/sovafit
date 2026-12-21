@@ -311,6 +311,18 @@ export async function keepScanned(userId: string, versionId: string): Promise<vo
   if (error) throw toError(error);
 }
 
+/**
+ * Keeps a scan without ever blocking or failing it: waits at most `waitMs` and swallows every error (offline, a missing
+ * table, anything). True only when the food was kept in time.
+ */
+export async function keepScannedQuietly(userId: string, versionId: string, waitMs = 1000): Promise<boolean> {
+  const kept = keepScanned(userId, versionId).then(() => true, () => false);
+  return Promise.race([kept, new Promise<boolean>((done) => setTimeout(() => done(false), waitMs))]);
+}
+
+/** The scanned list for Saved > Foods; any failure (offline, a missing table) reads as an empty list, never an error. */
+export const readScannedQuietly = (userId: string): Promise<ListedFood[]> => fetchScannedFoods(userId).catch(() => []);
+
 /** Takes a food off the scanned list only; meals already logged with it are untouched. */
 export async function removeScanned(userId: string, foodId: string): Promise<void> {
   const { error } = await supabase.from('scanned_foods').delete().eq('user_id', userId).eq('food_id', foodId);
