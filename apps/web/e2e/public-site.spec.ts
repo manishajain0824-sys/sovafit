@@ -17,7 +17,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/signup', /Start your free trial|Request access/],
   ['/contact', /Talk to us/],
   ['/about', /About Sovafit/],
-  ['/terms', /^Terms$/],
+  ['/terms', /^Terms of Service$/],
   ['/privacy', /Privacy/],
   ['/refund', /Refund/],
 ];

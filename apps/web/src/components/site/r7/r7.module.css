@@ -690,3 +690,7 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .doc h2{font-size:21px;margin-top:32px}
   .doc p{font-size:16px}
 }
+
+/* Legal pages (terms, privacy, refund): the sub-headings, lists and bold words inside .doc. */
+.doc h3 { font-size: 16.5px; font-weight: 650; margin-top: 20px; }
+.doc ol { margin-top: 10px; display: grid; gap: 6px; padding-left: 22px; list-style: decimal; }
