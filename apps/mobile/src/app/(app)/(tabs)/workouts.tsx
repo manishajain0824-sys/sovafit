@@ -122,7 +122,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 }
 
 export default function Workouts() {
-  const { text, space, lift } = useTheme();
+  const { text, space, lift, scheme } = useTheme();
   const push = usePushOnce();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
@@ -432,7 +432,7 @@ export default function Workouts() {
             key={w.doc.id}
             workout={w}
             heading={cardEyebrow(selected, today, chosen ? null : w.programDay)}
-            photo={workoutPhoto(w.doc.id, w.scheduledOn, dayIds)}
+            photo={workoutPhoto(w.doc.id, w.scheduledOn, dayIds, scheme)}
             status={statuses[w.doc.id] ?? null}
             swap={swaps[w.doc.id] ?? null}
             showSwap={swapButtonVisible({
@@ -467,7 +467,7 @@ export default function Workouts() {
               key={x.id}
               extra={x}
               heading={selectedHeading(selected, today)}
-              photo={extraPhoto(x.id, selected, dayIds, extraIds)}
+              photo={extraPhoto(x.id, selected, dayIds, extraIds, scheme)}
               onResume={(id) => void resumeLog(id)}
               onView={openSummary}
             />
