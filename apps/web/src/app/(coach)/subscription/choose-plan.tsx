@@ -37,7 +37,7 @@ function loadCheckoutScript(): Promise<RazorpayCheckout> {
  * double tap can't create two subscriptions. Paying only starts the payment: the plan switches on when Razorpay confirms
  * it to our server, so after a payment this says "processing" and refreshes the page.
  */
-export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof startCheckout }) {
+export function ChoosePlan({ onStart = startCheckout, market = 'inr' }: { onStart?: typeof startCheckout; market?: 'usd' | 'inr' }) {
   const router = useRouter();
   const [interval, setInterval] = useState<Interval>('monthly');
   const [busy, setBusy] = useState(false);
@@ -109,8 +109,8 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
               {`${t.name}: up to ${t.clientLimit} clients`}
               <span className={styles.price}>
                 {interval === 'monthly'
-                  ? `${formatPrice(t.monthlyMinor.inr, 'inr')} a month, renews every month`
-                  : `${formatPrice(t.monthlyMinor.inr * YEARLY_MONTHS, 'inr')} a year, renews every year`}
+                  ? `${formatPrice(t.monthlyMinor[market], market)} a month, renews every month`
+                  : `${formatPrice(t.monthlyMinor[market] * YEARLY_MONTHS, market)} a year, renews every year`}
               </span>
             </span>
             <Button variant="secondary" disabled={disabled} aria-busy={disabled} onClick={() => choose(t.code as Tier)}>
@@ -120,7 +120,7 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
         ))}
       </ul>
       <p className={billingStyles.muted} role="status">
-        {message ?? 'You pay on the secure Razorpay page. Your plan starts when the payment is confirmed.'}
+        {message ?? 'You pay on the secure Razorpay page. Your plan starts when the payment is confirmed. If you are on your free trial, Solo starts when the trial ends.'}
       </p>
     </Card>
   );

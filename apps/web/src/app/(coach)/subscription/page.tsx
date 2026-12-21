@@ -12,6 +12,7 @@ import { loadReferrals } from '@/lib/referrals/load';
 import { siteOrigin } from '@/lib/referrals/view';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ChoosePlan } from './choose-plan';
+import { subscriptionView } from './subscription-view';
 import styles from './subscription.module.css';
 
 export const metadata = { title: 'Subscription' };
@@ -29,7 +30,7 @@ const longDate = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numer
 export default async function SubscriptionPage() {
   const coach = await requireCoach();
   const supabase = await createServerSupabase();
-  const [{ state, status }, limits, invites, referrals, h] = await Promise.all([
+  const [{ state, status, market }, limits, invites, referrals, h] = await Promise.all([
     loadWorkspaceBilling(supabase, coach.workspaceId),
     loadBilling(supabase, coach.workspaceId),
     loadOpenInvites(supabase, coach.workspaceId),
@@ -39,23 +40,7 @@ export default async function SubscriptionPage() {
   ]);
   if (status === null) notFound();
 
-  const summary =
-    state.kind === 'trial'
-      ? `Free trial until ${longDate(state.endsAt)}: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`
-      : state.kind === 'ended'
-        ? `Free plan: up to ${FREE_LIMIT} clients. Your free trial has ended; nothing was deleted.`
-        : status === 'comped'
-          ? 'Your account is free of charge. Nothing to do here.'
-          : status === 'active'
-            ? 'Your plan is active. Thank you!'
-            : status === 'past_due'
-              ? 'Your last payment did not go through. Write to us below and we will help.'
-              : status === 'lapsed' || status === 'cancelled'
-                ? `Your plan has ended. The Free plan applies: up to ${FREE_LIMIT} clients. Nothing was deleted. Choose a plan below to start again.`
-                : `Free trial: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`;
-  // Client limits (step 4) only once they are enforced, and never for an unlimited (comped) workspace.
-  // Paid plans can be chosen by a coach on the trial or on Free (billing is on, or this page is a 404).
-  const canChoose = status !== 'comped' && (state.kind === 'trial' || state.kind === 'ended' || status === 'lapsed' || status === 'cancelled');
+  const { summary, canChoose } = subscriptionView({ status, state, freeLimit: FREE_LIMIT, trialClientLimit: TRIAL_CLIENT_LIMIT, longDate });
   const limited = limits !== null && limits.enforced && limits.limit !== null;
 
   return (
@@ -65,7 +50,7 @@ export default async function SubscriptionPage() {
         <p className={styles.summary} data-ph-safe="">{summary}</p>
       </Card>
 
-      {canChoose ? <ChoosePlan /> : null}
+      {canChoose ? <ChoosePlan market={market} /> : null}
 
       {limited ? (
         <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
