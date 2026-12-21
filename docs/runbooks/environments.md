@@ -454,6 +454,7 @@ For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smo
 - a metric value logged by the coach, and one logged by Dana (added on `Fixture · Push-ups` when missing);
 - an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
   counts days), each with Walking (treadmill), a `cardio_incline` exercise.
+- a recipe of Dana's own, `Fixture · Egg and rice bowl`, with 3 ingredients from the food database (nutrition worked out by `save_recipe`, written as Dana).
 
 Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
 carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
