@@ -119,7 +119,7 @@ const SECTIONS: LegalSection[] = [
           days to show it.
         </li>
         <li>
-          For rupee payments, the refund includes the GST you paid. Dollar payments carry no Indian GST, so there is none to refund.
+          For rupee payments, the refund includes any GST you paid. Dollar payments carry no Indian GST, so there is none to refund.
         </li>
         <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
       </ul>

@@ -180,11 +180,10 @@ const SECTIONS: LegalSection[] = [
             Turnstile), limits on repeated attempts, one free trial per person, and a log of key staff actions.
           </li>
           <li>
-            <b>For billing and tax</b>: subscriptions, receipts, refunds, and records Indian tax law asks us to keep.
+            <b>For billing and tax</b>: subscriptions, refunds, and records Indian tax law asks us to keep.
           </li>
           <li>
-            <b>To email you</b> about your account: invitations, sign-in codes, receipts, trial reminders, payment problems
-            and important changes.
+            <b>To email you</b> about your account: invitations, sign-in codes and important changes.
           </li>
           <li>
             <b>To improve Sovafit</b>, using usage statistics that don’t identify you by name or email.
@@ -485,7 +484,7 @@ const SECTIONS: LegalSection[] = [
     title: '13. Emails and notifications',
     body: (
       <p>
-        Emails about your account (invitations, sign-in codes, receipts, trial and payment notices) are part of the service.
+        Emails about your account (invitations, sign-in codes and important notices) are part of the service.
         We send newsletters or offers only to coaches who have agreed to them, each with a one-click unsubscribe link,
         and never to clients. You can turn notifications off in the app’s settings or in iPhone
         Settings › Notifications.

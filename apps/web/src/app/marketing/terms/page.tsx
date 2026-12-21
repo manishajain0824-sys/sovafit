@@ -245,7 +245,7 @@ const SECTIONS: LegalSection[] = [
     title: '7. Cancelling and refunds',
     body: (
       <p>
-        You can cancel any time in Settings › Subscription. You keep your plan until the end of the period you have paid
+        You can cancel any time by emailing <Mail />. You keep your plan until the end of the period you have paid
         for, then move to the Free plan. We don’t refund part of a month or year, except where the law requires it or as
         our <a href="/refund">Refund and Cancellation Policy</a> says (for example if we charged you by mistake, or if you
         ask within 7 days of a yearly payment).
