@@ -7,6 +7,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { PlusMark } from './meal-type-icon';
+import { HeartIcon } from './icons';
 
 /** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
 export function FoodChip({ label, selected, onPress, testID, accessibilityLabel }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string }) {
@@ -119,7 +120,25 @@ export function FoodPlusButton({ onPress, label, testID, disabled = false, busy 
   );
 }
 
+/** The small heart at the left of a food row (Favorites): filled copper when it is a favorite, outline grey when not. A 32 x 44 pt target, away from the "+". */
+export function FoodHeartButton({ on, onPress, name, testID, disabled = false }: { on: boolean; onPress: () => void; name: string; testID: string; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={on ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+      accessibilityState={{ selected: on, disabled }}
+      testID={testID}
+      style={({ pressed }) => [styles.heart, (pressed || disabled) && { opacity: pressedOpacity }]}
+    >
+      <HeartIcon size={14} filled={on} color={on ? palette.copperText : palette.text2} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  heart: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
   plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },

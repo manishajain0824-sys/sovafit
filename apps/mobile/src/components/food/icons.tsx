@@ -125,9 +125,9 @@ export function PlateIcon({ size = 40, color = palette.text2 }: { size?: number;
 }
 
 /** Favourite heart: outline when off, filled (ink) when on. */
-export function HeartIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
+export function HeartIcon({ size = 22, filled = false, color = palette.ink }: { size?: number; filled?: boolean; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.2} fill={filled ? palette.ink : 'none'} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} fill={filled ? color : 'none'} {...hidden}>
       <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
     </Svg>
   );

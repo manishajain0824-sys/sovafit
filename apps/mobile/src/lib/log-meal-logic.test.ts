@@ -79,7 +79,7 @@ describe('log meal tabs data', () => {
 describe('log meal title and sheet', () => {
   const today = '2026-12-19'; // a Saturday
   it('has the three chips and the three Create entries, Manual only through Create', () => {
-    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Assigned', 'Saved']);
+    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Favorites', 'Assigned', 'Saved']);
     expect(LOG_CHIPS.map((c) => c.key)).not.toContain('manual');
     expect(CREATE_ENTRIES.map((c) => c.label)).toEqual(['Custom food', 'New meal', 'Type calories']);
   });
@@ -116,6 +116,7 @@ describe('one search box for the chips', () => {
   });
   it('typing on Assigned moves to Recent, where the search runs; clearing stays put', () => {
     expect(searchTyped('assigned', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+    expect(searchTyped('favorites', 'dal')).toEqual({ tab: 'search', query: 'dal' });
     expect(searchTyped('assigned', '  ')).toEqual({ tab: 'assigned', query: '  ' });
     expect(searchTyped('search', 'dal')).toEqual({ tab: 'search', query: 'dal' });
   });

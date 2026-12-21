@@ -39,7 +39,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
 import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
-import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
@@ -52,7 +52,7 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, removeFavourite, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
@@ -61,6 +61,7 @@ import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
+import { recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -143,6 +144,9 @@ export default function AddMealScreen() {
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
+  // Favorites (food_favourites, newest first): the Favorites list, and which foods get a filled heart. null = not read yet.
+  const [favs, setFavs] = useState<ListedFood[] | null>(null);
+  const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
   const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery), logged), [items, savedQuery, logged]);
@@ -178,6 +182,8 @@ export default function AddMealScreen() {
       // Each list fails on its own: this is only a shortcut, the food search below still works.
       void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
         if (!alive) return;
+        setFavs(fav as ListedFood[]);
+        setFavOverride({});
         const seen = new Set<string>();
         // One row per food (favourites win), whichever saved version a list holds.
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
@@ -446,12 +452,37 @@ export default function AddMealScreen() {
   );
 
   // A food from Recent & frequent: its usual amount, kcal and P/C/F; + adds it at that amount, the row opens the amount step.
+  const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId);
+  // The heart: saves (or removes) the favorite at once, then reads the list again so the Favorites pill matches.
+  async function toggleHeart(foodId: string, versionId: string, amount: { servingLabel: string; quantity: number }) {
+    if (!me) return;
+    const on = !isFav(foodId);
+    setFavOverride((o) => ({ ...o, [foodId]: on }));
+    setError(null);
+    try {
+      if (on) await saveFavourite(me, versionId, amount.servingLabel, amount.quantity);
+      else await removeFavourite(me, versionId);
+      setFavs(await fetchFavouriteFoods(me));
+      setFavOverride((o) => {
+        const { [foodId]: _gone, ...rest } = o;
+        return rest;
+      });
+    } catch (e) {
+      setFavOverride((o) => {
+        const { [foodId]: _gone, ...rest } = o;
+        return rest;
+      });
+      setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+    }
+  }
+
   function renderRecentFood(f: RecentFood) {
     const k = `food:${f.foodId}`;
     const amount = amountLabel(f.usual);
     const meta = [amount, compactMacroLine({ calories: f.macros.kcal, protein: f.macros.protein, carbs: f.macros.carbs, fat: f.macros.fat })].filter(Boolean).join(' · ');
     return (
       <View key={k} style={styles.row}>
+        <FoodHeartButton on={isFav(f.foodId)} onPress={() => void toggleHeart(f.foodId, f.versionId, f.usual)} name={f.name} testID={`recent-food-heart-${f.name}`} />
         <Pressable
           onPress={() => openRecentFood(f)}
           accessibilityRole="button"
@@ -470,6 +501,38 @@ export default function AddMealScreen() {
         ) : (
           <FoodPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
         )}
+      </View>
+    );
+  }
+
+  // A favorite at the serving and amount it was saved with: heart (left) removes it, the row opens the amount step, + adds it.
+  function renderFavorite(f: ListedFood) {
+    const k = `fav:${f.dbFoodId}`;
+    const add = recentQuickAdd(f, '');
+    const amount = f.last ? amountLabel(f.last) : null;
+    return (
+      <View key={k} style={styles.row}>
+        <FoodHeartButton on={isFav(f.dbFoodId)} onPress={() => void toggleHeart(f.dbFoodId, f.versionId, f.last ?? { servingLabel: add?.servingLabel ?? '', quantity: add?.quantity ?? 1 })} name={f.snapshot.name} testID={`favorite-heart-${f.snapshot.name}`} />
+        <Pressable
+          onPress={() => openFood(f)}
+          accessibilityRole="button"
+          accessibilityLabel={[f.snapshot.name, amount].filter(Boolean).join(', ')}
+          accessibilityHint="Opens it to choose the amount"
+          testID={`favorite-${f.snapshot.name}`}
+          style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+        >
+          <View style={styles.flex}>
+            <Text style={font(700, 16)} numberOfLines={2}>{f.snapshot.name}</Text>
+            {amount ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{amount}</Text> : null}
+          </View>
+        </Pressable>
+        {add ? (
+          isAdded(k) ? (
+            addedTag(`favorite-added-${f.snapshot.name}`)
+          ) : (
+            <FoodPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to ${target.meal}`} testID={`favorite-add-${f.snapshot.name}`} ph="log_favorite_add" />
+          )
+        ) : null}
       </View>
     );
   }
@@ -560,6 +623,24 @@ export default function AddMealScreen() {
         </View>
 
         {tab !== 'search' ? <View style={styles.column}>
+          {tab === 'favorites' ? (
+            <>
+              <FoodSectionLabel style={styles.heading}>Your favorites</FoodSectionLabel>
+              {favs !== null && favs.length === 0 ? (
+                <View style={styles.emptyBox} testID="add-favorites-empty">
+                  <Text style={font(800, 16)}>No favorites yet</Text>
+                  <Text style={[font(500, 14), foodText.muted]}>Tap the heart on any food to keep it here for one-tap logging.</Text>
+                  <View style={styles.actions}>
+                    <Pill title="Go to Recent" testID="add-favorites-recent" onPress={() => setTab('search')} />
+                  </View>
+                </View>
+              ) : (
+                <FoodGroup testID="add-favorites-list">{(favs ?? []).filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
+              )}
+              {favs !== null && favs.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap a filled heart to remove it from favorites (it stays in Recent). Foods only.</Text> : null}
+            </>
+          ) : null}
+
           {tab === 'assigned' ? (
             <>
               <FoodSectionLabel style={styles.heading}>Assigned by your coach</FoodSectionLabel>
