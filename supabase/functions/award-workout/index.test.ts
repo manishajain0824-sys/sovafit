@@ -10,11 +10,15 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const PASSWORD = 'award-password-123';
 const SECRET = 'test-award-secret';
 const MIN = 60 * 1000;
+// A fixed "now" in the middle of a week (Wed 16 Dec 2026, 12:00 UTC): tests that put logs minutes or hours ago must not
+// straddle a UTC midnight or a Monday, which made them fail in the first hours of a day or week.
+const PINNED_NOW = Date.parse('2026-12-16T12:00:00.000Z');
+const pinnedNow = () => new Date(PINNED_NOW);
 
 const admin: SupabaseClient = createClient(URL_, SERVICE, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
-const handlerWith = (rng: Rng = () => 0.5) => createHandler({ supabaseAdmin: admin, cronSecret: SECRET, rng });
+const handlerWith = (rng: Rng = () => 0.5) => createHandler({ supabaseAdmin: admin, cronSecret: SECRET, rng, now: pinnedNow });
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const workspaceIds: string[] = [];
@@ -66,7 +70,7 @@ async function makeLog(
   opts: { status?: 'completed' | 'in_progress'; minutesAgo?: number; trackingType?: 'weight_reps' | 'reps'; loggedBy?: string; finishedAt?: string } = {},
 ) {
   const status = opts.status ?? 'completed';
-  const finished = opts.finishedAt ?? new Date(Date.now() - (opts.minutesAgo ?? 10) * MIN).toISOString();
+  const finished = opts.finishedAt ?? new Date(PINNED_NOW - (opts.minutesAgo ?? 10) * MIN).toISOString();
   const { data: log, error } = await admin
     .from('workout_logs')
     .insert({
@@ -249,7 +253,7 @@ t('a caller with no valid JWT or secret gets 401', async () => {
   assertEquals((await call(handler, { logId }, { authorization: `Bearer ${ANON}` })).status, 401, 'the anon key is no user');
   assertEquals((await call(handler, { logId }, { authorization: 'Bearer not-a-jwt' })).status, 401);
   assertEquals((await call(handler, { logId }, { 'x-award-secret': 'wrong' })).status, 401);
-  const noSecret = createHandler({ supabaseAdmin: admin, cronSecret: '' });
+  const noSecret = createHandler({ supabaseAdmin: admin, cronSecret: '', now: pinnedNow });
   assertEquals((await call(noSecret, { logId }, { 'x-award-secret': '' })).status, 401, 'an unset secret opens nothing');
   assertEquals(await awardRows(logId), []);
 });
@@ -273,7 +277,7 @@ t('a client sending recompute: true for their own log gets the stored award; onl
       return typeof value === 'function' ? value.bind(target) : value;
     },
   }) as SupabaseClient;
-  const spied = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.5 });
+  const spied = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.5, now: pinnedNow });
 
   const res = await call(spied, { logId, recompute: true }, asUser(client.token));
   assertEquals(res.status, 200);
@@ -488,8 +492,8 @@ t('the lock: two catch-up calls that both read before writing give one awarded a
   const client = await addClient(ws);
   const { logId } = await makeLog(ws, client.id, exerciseId, five(60));
   const { spy, statuses } = spiedAdmin(2);
-  const a = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0 });
-  const b = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.999 });
+  const a = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0, now: pinnedNow });
+  const b = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.999, now: pinnedNow });
   const [ra, rb] = await Promise.all([
     call(a, { logId }, { 'x-award-secret': SECRET }),
     call(b, { logId }, { 'x-award-secret': SECRET }),
@@ -507,7 +511,7 @@ t('two workouts of one client awarded at once: one retries, and the stickers add
   const l1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 30 });
   const l2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 20 });
   const { spy, statuses } = spiedAdmin(2);
-  const handler = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.5 });
+  const handler = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.5, now: pinnedNow });
   const [r1, r2] = await Promise.all([
     call(handler, { logId: l1.logId }, asUser(client.token)),
     call(handler, { logId: l2.logId }, asUser(client.token)),
@@ -802,7 +806,7 @@ t('a workout finished before the cutoff and awarded late keeps the old rule: its
   const w1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 120 });
   const w2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 90 });
   await call(handler, { logId: w1.logId }, asUser(client.token));
-  await setOneStickerFrom(new Date(Date.now() - 60 * MIN).toISOString());
+  await setOneStickerFrom(new Date(PINNED_NOW - 60 * MIN).toISOString());
   // The catch-up job reaches workout 2 only now, after the rule started: it was finished before, so the old rule.
   const a2 = (await (await call(handler, { logId: w2.logId }, { 'x-award-secret': SECRET })).json()) as AwardResult;
   assertNotEquals(a2.ladder, null);

@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: SitePageProps) {
   // Payment lines only once coaches can actually pay (SITE_CHECKOUT_LIVE). The last line is the owner's choice.
   const trust = [
     ...(!claims.checkoutLive
-      ? ['Paid plans open soon. Start free today.']
+      ? [site.trialOpen ? 'Paid plans open soon. Start free today.' : 'Paid plans open soon.']
       : region === 'in'
         ? ['Card or UPI AutoPay, handled by Razorpay', 'Change plans from Settings']
         : ['Pay by card. Cancel any time from Settings.']),
@@ -63,6 +63,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             market={marketFor(region)}
             gstIncluded={claims.gstRegistered}
             signupHref={href('/signup')}
+            cta={site.cta}
             contactHref={href('/contact')}
           />
           <ul className={s.trust}>
@@ -74,6 +75,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
 
+      {site.trialOpen ? (
       <section className={s.sec} aria-labelledby="trial-h">
         <div className={s.wrap}>
           <h2 className={s.h2} id="trial-h">
@@ -102,6 +104,18 @@ export default async function Page({ searchParams }: SitePageProps) {
               <span>After {TRIAL_LENGTH}, stay free with up to 5. Your clients&apos; history is kept.</span>
             </li>
           </ol>
+        </div>
+      </section>
+      ) : null}
+
+      <section className={s.sec} aria-labelledby="deliv-h">
+        <div className={s.wrap}>
+          <h2 className={s.h3} id="deliv-h">
+            Delivery
+          </h2>
+          <p className={s.sub}>
+            Sovafit is a digital service. Nothing is shipped: access starts right after sign-up or approval.
+          </p>
         </div>
       </section>
 
@@ -150,10 +164,12 @@ export default async function Page({ searchParams }: SitePageProps) {
               A client who has accepted your invite. A pending invite holds a seat until it is accepted or you cancel it.
               Clients you remove no longer count.
             </Q>
+            {site.trialOpen ? (
             <Q q="What happens when my trial ends?">
               You move to the Free plan, which covers 5 clients. If you have more than 5, you choose who stays active.
               Nothing is deleted, and we never asked for a card, so nothing is charged.
             </Q>
+            ) : null}
             <Q q="What if I go over my plan?">
               You can’t invite more clients until you upgrade or free up a seat. If you move to a smaller plan, you choose
               who stays active and the others are paused. A paused client can’t use the app until you make them active
@@ -162,12 +178,12 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Q q="Can I change or cancel any time?">
               {claims.checkoutLive
                 ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you have paid for.'
-                : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
+                : (site.trialOpen ? 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.' : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel.')}
             </Q>
             <Q q="Do my clients pay?">No. The iPhone app (Android coming soon) is free for them.</Q>
             <Q q="How do I pay?">
               {!claims.checkoutLive
-                ? 'Paid plans open soon. Until then, start free: the trial and the Free plan need no card.'
+                ? (site.trialOpen ? 'Paid plans open soon. Until then, start free: the trial and the Free plan need no card.' : 'Paid plans open soon. Until then, request access: the Free plan needs no card.')
                 : `${region === 'in' ? 'By card or UPI AutoPay.' : 'By card.'} Payments are handled by Razorpay. We never see your full card number.${region === 'in' && claims.gstRegistered ? ' Every price includes GST.' : ''}`}
             </Q>
             <Q q="Do you offer gym plans?">

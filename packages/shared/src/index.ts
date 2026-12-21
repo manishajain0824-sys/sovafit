@@ -989,6 +989,8 @@ export {
   weekDays,
 } from './food/food';
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
+export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
+export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
 export {
@@ -1125,6 +1127,8 @@ export {
   selectFeedback,
 } from './food/day-feedback';
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
+export { WEEK_METRICS, mealShares, topFoods, weekRecap } from './food/your-week';
+export type { MealShare, RecapMeal, TopFood, WeekMetric, WeekRecap } from './food/your-week';
 export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
@@ -1200,6 +1204,7 @@ export {
 } from './progress/facts';
 export type { FinishedLite, HubRow, ProgressFacts, ProgressFactsInput, StickerLite, StoredStreak } from './progress/facts';
 export * from './nutrition/recipe-categories';
+export * from './nutrition/food-notes';
 export * from './analytics/index';
 export * from './push/index';
 export * from './admin/index';
@@ -1562,6 +1567,7 @@ export {
   packetServing,
   parsePacketGrams,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
 } from './nutrition/food-nutrients';
@@ -1878,3 +1884,23 @@ export type {
   ReferredPayment,
   ReferredQualification,
 } from './billing/referrals';
+export {
+  COMMON_SHOPPING_ITEMS,
+  SHOPPING_LIMITS,
+  addItemsSuggestions,
+  formatShoppingAmount,
+  listNameProblem,
+  mergeShoppingLines,
+  newOwnItems,
+  planShoppingLines,
+  shoppingFromText,
+  shoppingIsLiquid,
+  shoppingLineKey,
+  shoppingListText,
+  shoppingSummary,
+  shoppingWeek,
+  shoppingWeekLabel,
+} from './food/shopping-list';
+export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
+export type { CardItem, MealCardText } from './food/my-meal-plan';

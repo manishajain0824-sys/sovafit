@@ -206,7 +206,7 @@ describe('11: offline with nothing kept says it could not load, not "No meals ye
     expect(foodEmptyText('offline', false)).toBe('No meals logged this day.');
   });
   it('the Food tab shows it with a retry', () => {
-    const s = src('../app/(app)/(tabs)/food.tsx');
+    const s = src('../app/(app)/(tabs)/(food)/food.tsx');
     expect(s).toMatch(/foodEmptyText\(status, day === today\)/);
     expect(s).toMatch(/testID="food-load-retry"/);
   });

@@ -81,3 +81,24 @@ Deno.test('normalizeQuery: trims, lowercases and collapses whitespace', () => {
   assertEquals(normalizeQuery('Dal\n Makhani'), 'dal makhani');
   assertEquals(normalizeQuery('rice'), 'rice');
 });
+
+Deno.test('added sugars: USDA 1235 and OFF added-sugars_100g land in micros.addedSugar (grams, no scaling)', () => {
+  const u = usdaSnapshot({
+    description: 'Biscuit',
+    foodNutrients: [{ nutrientId: 1008, value: 480, unitName: 'KCAL' }, { nutrientId: 2000, value: 25, unitName: 'G' }, { nutrientId: 1235, value: 18.5, unitName: 'G' }],
+  })!;
+  assertEquals(u.per100g.micros, { addedSugar: 18.5 });
+  const o = offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480, sugars_100g: 25, 'added-sugars_100g': 18.5 } })!;
+  assertEquals(o.per100g.micros, { addedSugar: 18.5 });
+  const none = offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480 } })!;
+  assertEquals('addedSugar' in none.per100g.micros, false);
+});
+
+Deno.test('added sugars above the total sugars (or the carbs when sugars are missing) are dropped, not cached', () => {
+  const off = (n: Record<string, number>) => offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480, ...n } })!.per100g.micros;
+  assertEquals(off({ carbs_100g: 70, carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 250 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 30 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 25 }), { addedSugar: 25 });
+  assertEquals(off({ carbohydrates_100g: 20, 'added-sugars_100g': 30 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, 'added-sugars_100g': 30 }), { addedSugar: 30 });
+});

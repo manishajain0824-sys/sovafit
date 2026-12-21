@@ -202,7 +202,7 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
     <form
       ref={form}
       className={cx('formcard')}
-      aria-label="Request your free trial"
+      aria-label="Request access"
       action={action}
       onSubmit={onSubmit}
     >
@@ -253,7 +253,6 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
       <button className={cx('btn')} type="submit" disabled={pending}>
         {pending ? 'Sending…' : 'Request access'}
       </button>
-      <p className={cx('nc')}>No card needed</p>
       {statusLine}
       {legal}
     </form>

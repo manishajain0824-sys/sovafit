@@ -82,9 +82,9 @@ export default async function Page({ searchParams }: SitePageProps) {
             </p>
             <div className={s.heroCta}>
               <a className={s.btn} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
-              <small>No card needed</small>
+              <small>{site.trialOpen ? 'No card needed' : 'We will email you to set up your account'}</small>
             </div>
           </div>
           {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
@@ -616,7 +616,9 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.headRow}>
             <div className={s.head}>
               <h2 className={s.h2}>Pay for the clients you coach</h2>
-              <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.</p>
+              <p className={s.sub}>
+                {site.trialOpen ? `Free for ${TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.` : 'Free for up to 5 clients. Request access and we will email you to set up your account.'}
+              </p>
             </div>
             <a className={s.link} href={href('/pricing')}>
               See all plans
@@ -631,7 +633,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <small>always</small>
               </span>
               <a className={`${s.btn} ${s.quiet}`} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
             </div>
             <div className={s.plan}>
@@ -697,13 +699,15 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Faq q="Are some features only on bigger plans?">
               No. Coach plans differ only by how many active clients you coach.
             </Faq>
+            {site.trialOpen ? (
             <Faq q="What happens when the trial ends?">
               You move to the Free plan for up to 5 clients unless you choose a paid plan. Nothing is deleted.
             </Faq>
+            ) : null}
             <Faq q="Can I change or cancel any time?">
               {claims.checkoutLive
                 ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you’ve paid for.'
-                : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
+                : (site.trialOpen ? 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.' : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel.')}
             </Faq>
           </div>
         </div>
@@ -723,7 +727,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <h2 className={s.h2}>Try it with your next client</h2>
               <p className={s.sub}>Run an assessment and send their first corrective workout today.</p>
               <a className={s.btn} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
             </div>
           </div>
