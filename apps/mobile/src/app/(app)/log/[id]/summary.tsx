@@ -1,5 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  buildSummaryView,
   canReopen,
   describePlanChanges,
   logVolumeKg,
@@ -27,7 +28,6 @@ import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
-import { buildSummaryView } from '@/lib/summary-view';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
 import { LoggedByCoachPill } from '@/components/log/coach-logging-banner';
