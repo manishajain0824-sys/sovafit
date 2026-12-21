@@ -19,8 +19,7 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- tapOn:
-    id: tab-food
+- runFlow: helpers/open-food-tab.yaml
 # Screen 1 (mockup v17): Lunch is the Next up card, and every planned meal is a row of Today's plan.
 - extendedWaitUntil:
     visible:
