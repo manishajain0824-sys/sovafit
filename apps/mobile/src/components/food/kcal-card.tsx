@@ -38,7 +38,7 @@ export function KcalCard({
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the number. */
   eaten?: number;
   kcalTarget?: number | null;
-  /** The add row (Search, Scan, Quick add, Recipes), drawn at the bottom of the card. */
+  /** The add row (Search, Scan, Manual, Recipes), drawn at the bottom of the card. */
   children?: ReactNode;
 }) {
   const { restyled, lift, scheme } = useTheme();
