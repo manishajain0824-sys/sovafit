@@ -699,13 +699,15 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Faq q="Are some features only on bigger plans?">
               No. Coach plans differ only by how many active clients you coach.
             </Faq>
+            {site.trialOpen ? (
             <Faq q="What happens when the trial ends?">
               You move to the Free plan for up to 5 clients unless you choose a paid plan. Nothing is deleted.
             </Faq>
+            ) : null}
             <Faq q="Can I change or cancel any time?">
               {claims.checkoutLive
                 ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you’ve paid for.'
-                : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
+                : (site.trialOpen ? 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.' : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel.')}
             </Faq>
           </div>
         </div>

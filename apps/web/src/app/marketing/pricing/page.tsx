@@ -75,6 +75,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
 
+      {site.trialOpen ? (
       <section className={s.sec} aria-labelledby="trial-h">
         <div className={s.wrap}>
           <h2 className={s.h2} id="trial-h">
@@ -105,6 +106,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           </ol>
         </div>
       </section>
+      ) : null}
 
       <section className={s.sec} aria-labelledby="inc-h">
         <div className={`${s.wrap} ${s.incGrid}`}>
@@ -151,10 +153,12 @@ export default async function Page({ searchParams }: SitePageProps) {
               A client who has accepted your invite. A pending invite holds a seat until it is accepted or you cancel it.
               Clients you remove no longer count.
             </Q>
+            {site.trialOpen ? (
             <Q q="What happens when my trial ends?">
               You move to the Free plan, which covers 5 clients. If you have more than 5, you choose who stays active.
               Nothing is deleted, and we never asked for a card, so nothing is charged.
             </Q>
+            ) : null}
             <Q q="What if I go over my plan?">
               You can’t invite more clients until you upgrade or free up a seat. If you move to a smaller plan, you choose
               who stays active and the others are paused. A paused client can’t use the app until you make them active
@@ -163,12 +167,12 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Q q="Can I change or cancel any time?">
               {claims.checkoutLive
                 ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you have paid for.'
-                : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
+                : (site.trialOpen ? 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.' : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel.')}
             </Q>
             <Q q="Do my clients pay?">No. The iPhone app (Android coming soon) is free for them.</Q>
             <Q q="How do I pay?">
               {!claims.checkoutLive
-                ? 'Paid plans open soon. Until then, start free: the trial and the Free plan need no card.'
+                ? (site.trialOpen ? 'Paid plans open soon. Until then, start free: the trial and the Free plan need no card.' : 'Paid plans open soon. Until then, request access: the Free plan needs no card.')
                 : `${region === 'in' ? 'By card or UPI AutoPay.' : 'By card.'} Payments are handled by Razorpay. We never see your full card number.${region === 'in' && claims.gstRegistered ? ' Every price includes GST.' : ''}`}
             </Q>
             <Q q="Do you offer gym plans?">
