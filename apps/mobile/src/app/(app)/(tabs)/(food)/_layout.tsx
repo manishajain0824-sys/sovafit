@@ -17,7 +17,9 @@ export default function FoodStackLayout() {
     <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}>
       <Stack.Screen name="food" />
       <Stack.Screen name="meal-plan/index" />
-      <Stack.Screen name="meal-plan/swap" options={{ presentation: 'modal' }} />
+      {/* Swap sheet: our own bottom sheet, edge to edge and 90% of the screen (mockup v19 screen 3); a native formSheet floats inset on iOS 26. */}
+      {/* Swap sheet: our own bottom sheet, edge to edge and 90% of the screen (mockup v19 screen 3); the screen only fades (the dim must not slide), the sheet slides in by itself. */}
+      <Stack.Screen name="meal-plan/swap" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="meal-plan/from-plan" options={{ presentation: 'modal' }} />
       <Stack.Screen name="meal-plan/pick" />
       <Stack.Screen name="meal-plan/review" />
