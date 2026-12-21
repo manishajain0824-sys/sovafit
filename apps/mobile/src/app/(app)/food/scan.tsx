@@ -56,7 +56,11 @@ export default function ScanFoodScreen() {
         if (r.kind === 'found') {
           setPickedFood(r.food);
           // Kept in Saved > Foods (best effort: a scan still works offline or before the table exists).
-          if (me) await keepScanned(me, r.food.versionId).then(() => setScannedNote(true), () => undefined);
+          // Waits at most ~1 s so a slow connection never delays opening the food; errors are swallowed.
+          if (me) {
+            const kept = keepScanned(me, r.food.versionId).then(() => setScannedNote(true), () => undefined);
+            await Promise.race([kept, new Promise<void>((done) => setTimeout(done, 1000))]);
+          }
           router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
           return;
         }

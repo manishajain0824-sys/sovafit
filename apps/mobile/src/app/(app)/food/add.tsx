@@ -507,7 +507,6 @@ export default function AddMealScreen() {
     );
   }
 
-  // A favorite at the serving and amount it was saved with: heart (left) removes it, the row opens the amount step, + adds it.
   // Saved > Foods (board 6): scanned foods, then the ones I created; a heart, the amount, a tag, and "+" to add one.
   async function dropScanned(foodId: string) {
     if (!me) return;
@@ -591,6 +590,7 @@ export default function AddMealScreen() {
     );
   }
 
+  // A favorite at the serving and amount it was saved with: heart (left) removes it, the row opens the amount step, + adds it.
   function renderFavorite(f: ListedFood) {
     const k = `fav:${f.dbFoodId}`;
     const add = recentQuickAdd(f, '');
