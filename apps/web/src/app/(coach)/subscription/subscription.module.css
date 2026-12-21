@@ -47,21 +47,18 @@
 .note { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
 .note a { color: var(--ct-copper-text); }
 
-.intervalRow {
-  display: flex;
-  gap: var(--space-2, 8px);
-  margin-bottom: var(--space-3, 12px);
-}
+.interval { margin-bottom: var(--ct-space-3); }
 .planList {
   list-style: none;
-  margin: 0 0 var(--space-3, 12px);
+  margin: 0 0 var(--ct-space-3);
   padding: 0;
   display: grid;
-  gap: var(--space-2, 8px);
+  gap: var(--ct-space-2);
 }
 .planRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3, 12px);
+  gap: var(--ct-space-3);
 }
+.price { display: block; color: var(--ct-text2); font-size: var(--ct-size-caption); }

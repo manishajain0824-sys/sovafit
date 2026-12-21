@@ -2,8 +2,9 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { errorMessage, PRICE_TIERS } from '@caltracker/shared';
+import { errorMessage, formatPrice, PRICE_TIERS, YEARLY_MONTHS } from '@caltracker/shared';
 import { Button, Card } from '@/components/ui';
+import { Segment } from '@/components/ui/painter-kit';
 import billingStyles from '@/components/billing/billing.module.css';
 import { startCheckout } from './actions';
 import styles from './subscription.module.css';
@@ -71,12 +72,12 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
           name: 'Sovafit',
           handler: () => {
             setPaid(true);
-            setMessage('Thank you! Your payment is being confirmed. Your plan switches on in a moment.');
+            setMessage('Thank you! Your payment is being confirmed. Your plan shows here once it is. If you are still on your free trial, a Solo plan starts when the trial ends.');
             router.refresh();
           },
           modal: { ondismiss: release },
         });
-        checkout.on('payment.failed', () => setMessage('The payment did not go through. You were not charged; please try again.'));
+        checkout.on('payment.failed', () => setMessage('The payment did not go through. Please try again.'));
         checkout.open();
       } catch {
         setMessage(errorMessage('checkout_failed'));
@@ -90,18 +91,29 @@ export function ChoosePlan({ onStart = startCheckout }: { onStart?: typeof start
       <h2 id="plans-title" className={billingStyles.sectionTitle}>
         Choose a plan
       </h2>
-      <div role="group" aria-label="Billing period" className={styles.intervalRow}>
-        {(['monthly', 'yearly'] as const).map((value) => (
-          <Button key={value} variant={interval === value ? 'primary' : 'secondary'} aria-pressed={interval === value} disabled={disabled} onClick={() => setInterval(value)}>
-            {value === 'monthly' ? 'Monthly' : 'Yearly'}
-          </Button>
-        ))}
+      <div className={styles.interval}>
+        <Segment
+          aria-label="Billing period"
+          value={interval}
+          options={[
+            { value: 'monthly', label: 'Monthly' },
+            { value: 'yearly', label: 'Yearly' },
+          ]}
+          onChange={(v) => !disabled && setInterval(v)}
+        />
       </div>
       <ul className={styles.planList}>
         {PRICE_TIERS.filter((t) => t.code !== 'free').map((t) => (
           <li key={t.code} className={styles.planRow}>
-            <span>{`${t.name}: up to ${t.clientLimit} clients`}</span>
-            <Button variant="primary" disabled={disabled} aria-busy={disabled} onClick={() => choose(t.code as Tier)}>
+            <span>
+              {`${t.name}: up to ${t.clientLimit} clients`}
+              <span className={styles.price}>
+                {interval === 'monthly'
+                  ? `${formatPrice(t.monthlyMinor.inr, 'inr')} a month, renews every month`
+                  : `${formatPrice(t.monthlyMinor.inr * YEARLY_MONTHS, 'inr')} a year, renews every year`}
+              </span>
+            </span>
+            <Button variant="secondary" disabled={disabled} aria-busy={disabled} onClick={() => choose(t.code as Tier)}>
               {`Choose ${t.name}`}
             </Button>
           </li>

@@ -46,10 +46,16 @@ export default async function SubscriptionPage() {
         ? `Free plan: up to ${FREE_LIMIT} clients. Your free trial has ended; nothing was deleted.`
         : status === 'comped'
           ? 'Your account is free of charge. Nothing to do here.'
-          : `Free trial: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`;
+          : status === 'active'
+            ? 'Your plan is active. Thank you!'
+            : status === 'past_due'
+              ? 'Your last payment did not go through. Write to us below and we will help.'
+              : status === 'lapsed' || status === 'cancelled'
+                ? `Your plan has ended. The Free plan applies: up to ${FREE_LIMIT} clients. Nothing was deleted. Choose a plan below to start again.`
+                : `Free trial: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`;
   // Client limits (step 4) only once they are enforced, and never for an unlimited (comped) workspace.
   // Paid plans can be chosen by a coach on the trial or on Free (billing is on, or this page is a 404).
-  const canChoose = status !== 'comped' && (state.kind === 'trial' || state.kind === 'ended');
+  const canChoose = status !== 'comped' && (state.kind === 'trial' || state.kind === 'ended' || status === 'lapsed' || status === 'cancelled');
   const limited = limits !== null && limits.enforced && limits.limit !== null;
 
   return (

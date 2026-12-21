@@ -28,6 +28,13 @@ afterEach(() => {
 });
 
 describe('ChoosePlan', () => {
+  it('shows what recurs before the payment window: price and renewal, monthly then yearly', () => {
+    act(() => root.render(createElement(ChoosePlan, { onStart: vi.fn() })));
+    expect(host.textContent).toContain('₹1,499 a month, renews every month');
+    act(() => button('Yearly').click());
+    expect(host.textContent).toContain('₹14,990 a year, renews every year');
+  });
+
   it('a double tap starts one checkout; the buttons stay disabled while it runs', async () => {
     let release!: (v: { ok: false; code: 'checkout_busy' }) => void;
     const onStart = vi.fn(() => new Promise<{ ok: false; code: 'checkout_busy' }>((r) => (release = r)));
