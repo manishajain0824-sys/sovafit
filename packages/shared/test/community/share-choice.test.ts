@@ -26,15 +26,20 @@ describe('shareCanPost', () => {
     expect(shareCanPost({ sticker: true, summary: true }, { sticker: false, summary: false })).toBe(false);
     expect(shareCanPost({ sticker: true, summary: true }, { sticker: true, summary: false })).toBe(true);
     expect(shareCanPost({ sticker: false, summary: true }, { sticker: true, summary: false })).toBe(false);
+    // nothing listed (no tick list): the plain card posts as before
+    expect(shareCanPost({ sticker: false, summary: false }, { sticker: true, summary: true })).toBe(true);
     expect(shareCanPost({ sticker: false, summary: true }, { sticker: false, summary: true })).toBe(true);
   });
 });
 
 describe('shareAvailable', () => {
   it('lists what the full card carries', () => {
-    expect(shareAvailable({ kind: 'workout', stickerKey: 'yeti', summary: {} } as never)).toEqual({ sticker: true, summary: true });
+    const sm = { hasPrevious: false, metric: 'load', current: 1, previous: null, up: 0, same: 0, total: 1 };
+    expect(shareAvailable({ kind: 'workout', stickerKey: 'yeti', summary: sm } as never)).toEqual({ sticker: true, summary: true });
+    // a summary with nothing in it (no total, no measured exercise) would draw an empty box
+    expect(shareAvailable({ kind: 'workout', summary: { ...sm, metric: null, total: 0 } } as never)).toEqual({ sticker: false, summary: false });
     expect(shareAvailable({ kind: 'workout', stickerKey: null } as never)).toEqual({ sticker: false, summary: false });
-    expect(shareAvailable({ kind: 'workout', summary: {} } as never)).toEqual({ sticker: false, summary: true });
+    expect(shareAvailable({ kind: 'workout', summary: sm } as never)).toEqual({ sticker: false, summary: true });
   });
 });
 

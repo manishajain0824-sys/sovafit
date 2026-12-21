@@ -343,7 +343,7 @@ begin
       v_result := jsonb_set(v_result, '{volumeKg}', p_result #> '{award,volumeKg}');
     end if;
 
-    -- The Workout Summary follows the correction too (20261220100000), so a re-finished workout never shares a stale one.
+    -- The Workout Summary follows the correction too (20261221700000), so a re-finished workout never shares a stale one.
     if jsonb_typeof(p_result #> '{award,summary}') = 'object' then
       v_result := jsonb_set(v_result, '{summary}', p_result #> '{award,summary}');
     end if;

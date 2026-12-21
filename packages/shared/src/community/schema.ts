@@ -78,7 +78,7 @@ export const CommunityCard = z.discriminatedUnion('kind', [
      */
     firstEarn: z.boolean().nullable().optional(),
     /**
-     * The Workout Summary the author saw, so the post looks like it (the 20261220… migration): the headline and the total
+     * The Workout Summary the author saw, so the post looks like it (the 20261221700000 migration): the headline and the total
      * this time against last time. Copied from the stored award (award-workout works it out). Missing on cards built before.
      */
     summary: ShareSummary.nullable().optional(),
