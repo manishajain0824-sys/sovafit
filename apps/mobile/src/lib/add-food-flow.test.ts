@@ -45,7 +45,7 @@ describe('addFoodToDay', () => {
     setEditMeal({ mealId: 'edited', day, meal: 'Lunch' });
     const { add, d } = deps([]);
     await addFoodToDay(d, 'Dinner', day, item, noon);
-    await addFoodToDay(d, 'Lunch', '2026-12-11' as IsoDate, item, noon);
+    await addFoodToDay(d, 'Lunch', '2026-12-11', item, noon);
     setEditMeal(null);
     for (const c of add.mock.calls) expect(c[0]).toMatchObject({ workspaceId: 'ws' });
   });
