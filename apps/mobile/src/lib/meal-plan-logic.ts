@@ -514,6 +514,6 @@ export type AddMealKind = 'search' | 'scan' | 'manual' | 'recipes';
 export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add' | '/recipes'; params: Record<string, string> } {
   if (kind === 'search') return { pathname: '/food/search', params: { day } };
   if (kind === 'scan') return { pathname: '/food/scan', params: { day } };
-  if (kind === 'recipes') return { pathname: '/recipes', params: {} };
+  if (kind === 'recipes') return { pathname: '/recipes', params: { day } };
   return { pathname: '/food/add', params: { day, start: kind } };
 }
