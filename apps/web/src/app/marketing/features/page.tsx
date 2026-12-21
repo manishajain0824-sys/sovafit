@@ -302,7 +302,9 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.ctaBand}>
             <div>
               <h2 className={s.h2}>Try it with your next client</h2>
-              <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. No card needed.</p>
+              <p className={s.sub}>
+                {site.trialOpen ? `Free for ${TRIAL_LENGTH} with up to 15 clients. No card needed.` : 'Tell us about your coaching and we will email you to set up your account.'}
+              </p>
             </div>
             <a className={s.btn} href={href('/signup')}>
               {site.cta}

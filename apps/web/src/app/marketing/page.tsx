@@ -84,7 +84,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <a className={s.btn} href={href('/signup')}>
                 {site.cta}
               </a>
-              <small>No card needed</small>
+              <small>{site.trialOpen ? 'No card needed' : 'We will email you to set up your account'}</small>
             </div>
           </div>
           {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
@@ -616,7 +616,9 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.headRow}>
             <div className={s.head}>
               <h2 className={s.h2}>Pay for the clients you coach</h2>
-              <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.</p>
+              <p className={s.sub}>
+                {site.trialOpen ? `Free for ${TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.` : 'Free for up to 5 clients. Request access and we will email you to set up your account.'}
+              </p>
             </div>
             <a className={s.link} href={href('/pricing')}>
               See all plans

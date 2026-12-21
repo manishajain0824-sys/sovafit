@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
 
 // Coach self sign-up (billing step 2) on the public site (127.0.0.1 = the root domain, playwright.config.ts). While
-// app_config.billing_enabled is false the page is today's "Start free trial" form; switched on, a coach signs up with an
+// app_config.billing_enabled is false the page is the "Request access" form; switched on, a coach signs up with an
 // emailed code, lands on the coach site's sign-in (localhost) and goes on to the two-step set-up, then sees the trial.
 // The switch is shared by the whole local database, so it is on only inside one serial test and always put back.
 

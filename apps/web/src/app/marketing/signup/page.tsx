@@ -6,10 +6,17 @@ import { SignupForm } from '@/components/site/signup-form';
 import { SiteForm } from '@/components/site/site-form';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 import { turnstileSiteKey } from '@/lib/coach-security/turnstile';
+import { billingEnabled } from '@/lib/marketing/signup-db';
 
 // Sign-up (r7). One job: start the trial with no friction, so the form is on screen at once on a phone, under a slim
 // header. The trial form while app_config.billing_enabled is true; until then the request-access form (MJ, 20 Dec).
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
+  if (!(await billingEnabled())) {
+    return {
+      title: { absolute: 'Request access to Sovafit' },
+      description: 'Tell us about your coaching and we will email you to set up your account.',
+    };
+  }
   return {
     title: { absolute: 'Start your Sovafit free trial' },
     description: `Start your free trial: ${TRIAL_LENGTH}, every feature, up to 15 clients, no card.`,
