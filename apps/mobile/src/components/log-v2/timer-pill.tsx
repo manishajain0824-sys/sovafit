@@ -2,16 +2,17 @@
 // seconds) and "Start timer" runs it. Running: the countdown in copper; tap stops it. At zero it shows "Time's up"
 // until tapped. An hourglass, so it never reads as the stopwatch (which counts up, with the stopwatch icon).
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { setTimerDone, setTimerLeft, type SetTimer } from '@/lib/set-timer';
 import { stopwatchLabel } from '@/lib/stopwatch';
+import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
 import { BigTimerView } from './big-timer-view';
-import { BIG_TIMER_PRESETS, bigStaysOpen, selectedBigPreset, timerToolLabel } from './tool-state';
+import { BIG_TIMER_PRESETS, bigStaysOpen, selectedBigPreset, timerPillText, timerToolLabel } from './tool-state';
 import { TimeWheelSheet } from './time-wheel-sheet';
 
 /** Hourglass. */
@@ -35,6 +36,7 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
   }, [running]);
   const done = running && setTimerDone(timer, now);
   const clock = running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : stopwatchLabel((lastSeconds ?? 0) * 1000);
+  const pillText = timerPillText(running, clock);
   const tint = running ? palette.primary : palette.text2;
   return (
     <>
@@ -50,7 +52,11 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={tint} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
           <Path d={TIMER_ICON} />
         </Svg>
-        {running ? <View testID="set-timer-running-dot" style={styles.dot} /> : null}
+        {pillText ? (
+          <Text testID="set-timer-clock" accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.clock, { color: palette.copperText }]}>
+            {pillText}
+          </Text>
+        ) : null}
       </Pressable>
       <BigTimerView
         testID="set-timer-big"
@@ -87,6 +93,7 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
 
 const styles = StyleSheet.create({
   // Icon only; the row gives every tool the same share of the width (flex: 1).
-  pill: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card },
-  dot: { position: 'absolute', top: 6, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: palette.primary },
+  pill: { flex: 1, flexDirection: 'row', gap: 6, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card },
+  // The live countdown beside the hourglass (it replaces the old dot); tabular digits so it does not jitter.
+  clock: { fontSize: 15, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'] },
 });

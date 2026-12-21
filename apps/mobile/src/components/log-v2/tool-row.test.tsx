@@ -8,7 +8,7 @@ vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('@/components/ui', () => ({ Button: 'Button' }));
 vi.mock('@/components/ui/painter-logger', () => ({ toolPillStyle: () => ({}) }));
-vi.mock('@/lib/time-wheel', () => ({ presetLabel: (s: number) => `${s} s` }));
+vi.mock('@/lib/time-wheel', () => ({ presetLabel: (s: number) => `${s} s`, TIME_PRESETS: [15, 30, 45, 60, 90, 120, 180, 300, 600] }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'x' }));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.7 }));
 vi.mock('@/theme/typography', () => ({ logMaxFontScale: () => 1 }));
@@ -94,6 +94,11 @@ describe('tool state', () => {
     expect(bigStaysOpen(true, true)).toBe(true);
     expect(bigStaysOpen(true, false)).toBe(false);
     expect(bigStaysOpen(false, true)).toBe(false);
+  });
+  it('the timer pill shows the live countdown while running and nothing when idle', async () => {
+    const { timerPillText } = await import('./tool-state');
+    expect(timerPillText(true, '0:28')).toBe('0:28');
+    expect(timerPillText(false, '1:00')).toBeNull();
   });
   it('the full-screen timer offers rest times, and marks the current length', async () => {
     const { BIG_TIMER_PRESETS, selectedBigPreset } = await import('./tool-state');
