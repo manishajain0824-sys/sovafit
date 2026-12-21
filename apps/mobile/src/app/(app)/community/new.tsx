@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View }
 import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, shareAvailable, shareCanPost, shareRequestFor, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
+import { StickerIcon, SummaryIcon, TickIcon } from '@/components/ui/icons';
 import { nestedBoxStyle } from '@/components/ui/painter-community';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useRevealOnFocus } from '@/components/ui/screen';
@@ -44,16 +45,22 @@ function CaptionInput(props: ComponentProps<typeof TextInput>) {
   );
 }
 
-/** One item of the Share sheet's tick list: a pill with a tick box, side by side with its neighbour (wraps only when too narrow). */
-function TickPill({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
+/**
+ * One item of the Share sheet's tick list: a pill with a square check box, an icon of what it is and its word, side by
+ * side with its neighbour (wraps only when too narrow). `disabled` = not available for this workout: greyed, dashed
+ * box, cannot be ticked.
+ */
+function TickPill({ label, icon, on, disabled = false, onPress, testID }: { label: string; icon: 'sticker' | 'summary'; on: boolean; disabled?: boolean; onPress: () => void; testID: string }) {
   const { text, space, radius, colors } = useTheme();
+  const ink = colors.text;
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={disabled ? `${label}, not available for this workout` : label}
       style={({ pressed }) => [
         {
           flexGrow: 1,
@@ -64,13 +71,29 @@ function TickPill({ label, on, onPress, testID }: { label: string; on: boolean; 
           minHeight: 44,
           paddingHorizontal: space[3],
           borderRadius: radius.input,
-          borderWidth: 1,
-          borderColor: on ? colors.text : colors.text2,
+          borderWidth: on ? 2 : 1,
+          borderColor: on ? ink : colors.text2,
+          opacity: disabled ? 0.45 : 1,
         },
-        pressed && { opacity: pressedOpacity },
+        pressed && !disabled && { opacity: pressedOpacity },
       ]}
     >
-      <Text style={[text('body'), { width: 20, textAlign: 'center' }]}>{on ? '✓' : ''}</Text>
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: 6,
+          borderWidth: 2,
+          borderStyle: disabled ? 'dashed' : 'solid',
+          borderColor: ink,
+          backgroundColor: on ? ink : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {on ? <TickIcon size={14} color={colors.bg} /> : null}
+      </View>
+      {icon === 'sticker' ? <StickerIcon color={ink} /> : <SummaryIcon color={ink} />}
       <Text style={text('button')}>{label}</Text>
     </Pressable>
   );
@@ -214,8 +237,8 @@ export default function NewPostScreen() {
         <View style={{ gap: space[2] }} testID="share-ticks">
           <Text style={text('caption')}>What to share</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-            {available.sticker ? <TickPill label="Sticker" on={ticks.sticker} testID="share-tick-sticker" onPress={() => setTicks((t) => ({ ...t, sticker: !t.sticker }))} /> : null}
-            {available.summary ? <TickPill label="Summary" on={ticks.summary} testID="share-tick-summary" onPress={() => setTicks((t) => ({ ...t, summary: !t.summary }))} /> : null}
+            <TickPill label="Sticker" icon="sticker" on={available.sticker && ticks.sticker} disabled={!available.sticker} testID="share-tick-sticker" onPress={() => setTicks((t) => ({ ...t, sticker: !t.sticker }))} />
+            {available.summary ? <TickPill label="Summary" icon="summary" on={ticks.summary} testID="share-tick-summary" onPress={() => setTicks((t) => ({ ...t, summary: !t.summary }))} /> : null}
           </View>
         </View>
       ) : null}
