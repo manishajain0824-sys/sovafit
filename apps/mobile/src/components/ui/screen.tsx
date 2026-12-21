@@ -188,7 +188,7 @@ export function Screen({
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
         >
           {header ? (
-            <View style={styles.header}>
+            <View style={[styles.header, inSheet && styles.headerInSheet]}>
               <View style={column}>{header}</View>
             </View>
           ) : null}
@@ -246,6 +246,8 @@ const styles = StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   bleedTop: { paddingTop: 0 },
   header: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: PAD, paddingBottom: space[3], backgroundColor: palette.bg },
+  // In a bottom sheet the grabber sits 10 pt below the sheet's top edge (mockup v19 screen 3).
+  headerInSheet: { paddingTop: 10 },
   underHeader: { paddingTop: space[3] },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },
