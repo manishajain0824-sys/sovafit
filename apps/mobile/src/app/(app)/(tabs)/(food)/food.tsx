@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
+import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, showTodayJump, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { ChevronIcon } from '@/components/food/icons';
@@ -178,11 +178,8 @@ export default function FoodScreen() {
         onPick={setDay}
         onEarlier={earlier}
         onLater={later}
-        right={
-          week ? (
-            <DayWeekSwitch value={view} onChange={setView} />
-          ) : null
-        }
+        onToday={showTodayJump(day, today) ? () => setDay(today) : null}
+        right={week ? <DayWeekSwitch value={view} onChange={setView} /> : null}
       />
 
       {showWeek ? (

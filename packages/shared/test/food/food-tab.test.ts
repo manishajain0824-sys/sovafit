@@ -1,8 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { dayStrip } from '../../src/food/food';
-import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from '../../src/food/food-tab';
+import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, compactStripTitle, showTodayJump, stripTitle, weeksBackOf } from '../../src/food/food-tab';
 
 // Food tab screen 1 (nutrition mockup v17, compact): the week strip, the kcal card, Next up and the Today's plan list.
+
+describe('showTodayJump', () => {
+  it('hidden on today (the strip then is the current week)', () => {
+    expect(showTodayJump('2026-12-22', '2026-12-22')).toBe(false);
+  });
+  it('shown on an earlier day, in this week or an older one', () => {
+    expect(showTodayJump('2026-12-21', '2026-12-22')).toBe(true);
+    expect(showTodayJump('2026-12-01', '2026-12-22')).toBe(true);
+  });
+  it('shown when the picked day is ahead of today (never offered by the strip, but safe)', () => {
+    expect(showTodayJump('2026-12-23', '2026-12-22')).toBe(true);
+  });
+});
+
+describe('compactStripTitle', () => {
+  it('shortens "Last 7 days" to "7 days" on a narrow phone only', () => {
+    expect(compactStripTitle('Last 7 days', true)).toBe('7 days');
+    expect(compactStripTitle('Last 7 days', false)).toBe('Last 7 days');
+  });
+  it('leaves a same-month range alone', () => {
+    expect(compactStripTitle('9–15 Dec', true)).toBe('9–15 Dec');
+  });
+  it('tightens a range across a month or a year (no spaces round the dash, no years) on a narrow phone only', () => {
+    expect(compactStripTitle('28 Dec – 3 Jan', true)).toBe('28 Dec–3 Jan');
+    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', true)).toBe('28 Dec–3 Jan');
+    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', false)).toBe('28 Dec 2026 – 3 Jan 2027');
+  });
+});
 
 describe('stripTitle', () => {
   it('reads "Last 7 days" on the week ending today', () => {
