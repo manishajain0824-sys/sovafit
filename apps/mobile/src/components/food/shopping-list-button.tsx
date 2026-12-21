@@ -1,10 +1,9 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
+import { elevatedFill, mealCardShadow, mealTileEdge, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ListTicksIcon } from './icons';
-import { dynamicColor } from '@/theme/dynamic-color';
 
 /** Where the Shopping list (screen 6) lives. */
 export const SHOPPING_LIST_ROUTE = '/meal-plan/shopping';
@@ -31,7 +30,7 @@ export function ShoppingListButton({ testID = 'meal-plan-shopping' }: { testID?:
 }
 
 const styles = StyleSheet.create({
-  round: { width: tapTarget.min, height: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.surface, borderWidth: 1, borderColor: dynamicColor('#E5E6E4', '#3E3E3F'), boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.08)', alignItems: 'center', justifyContent: 'center' },
+  round: { width: tapTarget.min, height: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.surface, borderWidth: 1, borderColor: mealTileEdge, boxShadow: mealCardShadow, alignItems: 'center', justifyContent: 'center' },
   white: { backgroundColor: elevatedFill },
   pressed: { opacity: pressedOpacity },
 });

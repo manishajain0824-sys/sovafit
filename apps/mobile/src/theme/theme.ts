@@ -442,3 +442,8 @@ export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,
 /** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
 export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
 export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
+
+/** Look-check v21 (My meal plan): the soft edge of a no-photo tile, the card edge (8% ink) and the soft card shadow. */
+export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
+export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
+export const mealCardShadow = '0px 1px 3px rgba(0, 0, 0, 0.08)';

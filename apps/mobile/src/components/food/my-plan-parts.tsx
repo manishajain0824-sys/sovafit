@@ -6,8 +6,7 @@ import { bottomSheetStyle } from '@/components/ui/painter-logger';
 import type { MealCard } from '@/lib/my-meal-plan-cards';
 import type { MobilePlanItem } from '@/lib/meal-plan-logic';
 import { itemLine } from '@/lib/meal-plan-logic';
-import { palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
-import { dynamicColor } from '@/theme/dynamic-color';
+import { mealCardEdge, mealCardShadow, mealTileEdge, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CheckIcon, SwapIcon } from './plan-parts';
@@ -363,9 +362,6 @@ export function MyPlanSkeleton() {
 }
 
 
-const tileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
-const cardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
-
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   caps: { textTransform: 'uppercase', letterSpacing: 0.6 },
@@ -376,12 +372,12 @@ const styles = StyleSheet.create({
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
   cell: { flex: 1, minWidth: 0 },
-  card: { flex: 1, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: cardEdge, backgroundColor: tileFill, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.08)' },
+  card: { flex: 1, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: mealCardEdge, backgroundColor: tileFill, boxShadow: mealCardShadow },
   photoBox: { flexGrow: 1, minHeight: 108, backgroundColor: palette.line },
   photoTop: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10 },
   minutes: { position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 9, minHeight: 24, borderRadius: 99, justifyContent: 'center', backgroundColor: tileFill },
   textTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 14 },
-  iconTile: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: tileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  iconTile: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: mealTileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
   cardText: { gap: 3, padding: 14 },
   swapRound: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 10, borderRadius: 99, backgroundColor: palette.fill },
