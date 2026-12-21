@@ -36,7 +36,7 @@ import {
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
+import { BarcodeIcon, CameraIcon, HeartIcon, SearchIcon } from '@/components/food/icons';
 import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
@@ -494,14 +494,14 @@ export default function AddMealScreen() {
           style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
         >
           <View style={styles.flex}>
-            <Text style={font(700, 16)} numberOfLines={2}>{f.name}</Text>
-            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{meta}</Text>
+            <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.name}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{meta}</Text>
           </View>
         </Pressable>
         {isAdded(k) ? (
           addedTag(`recent-food-added-${f.name}`)
         ) : (
-          <FoodPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
+          <FoodSmallPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
         )}
       </View>
     );
@@ -607,8 +607,8 @@ export default function AddMealScreen() {
           style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
         >
           <View style={styles.flex}>
-            <Text style={font(700, 16)} numberOfLines={2}>{f.snapshot.name}</Text>
-            {amount ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{amount}</Text> : null}
+            <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.snapshot.name}</Text>
+            {amount ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{amount}</Text> : null}
           </View>
         </Pressable>
         {add ? (
@@ -655,7 +655,7 @@ export default function AddMealScreen() {
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
     <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 150 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 220 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
             <LogWhenTitle when={when} today={today} onChange={setPicked} testID="add-meal-when" />
@@ -679,13 +679,14 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
                 {LOG_CHIPS.map((c) => (
                   <FoodChip
                     key={c.key}
                     label={c.key === 'assigned' && assigned.length > 0 ? `${c.label} ${assigned.length}` : c.label}
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
+                    compact
                     testID={`add-tab-${c.key}`}
                     onPress={() => {
                       const next = chipTapped(c.key);
@@ -694,7 +695,7 @@ export default function AddMealScreen() {
                     }}
                   />
                 ))}
-              </View>
+              </ScrollView>
             </>
           ) : (
             <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
@@ -712,15 +713,16 @@ export default function AddMealScreen() {
             <>
               <FoodSectionLabel style={styles.heading}>Your favorites</FoodSectionLabel>
               {favs !== null && favs.length === 0 ? (
-                <View style={styles.emptyBox} testID="add-favorites-empty">
-                  <Text style={font(800, 16)}>No favorites yet</Text>
-                  <Text style={[font(500, 14), foodText.muted]}>Tap the heart on any food to keep it here for one-tap logging.</Text>
-                  <View style={styles.actions}>
+                <FoodGroup insetRight testID="add-favorites-empty">
+                  <View style={styles.emptyCard}>
+                    <HeartIcon size={26} />
+                    <Text style={font(800, 16)}>No favorites yet</Text>
+                    <Text style={[font(500, 14), foodText.muted, styles.centerText]}>Tap the heart on any food to keep it here for one-tap logging.</Text>
                     <Pill title="Go to Recent" testID="add-favorites-recent" onPress={() => setTab('search')} />
                   </View>
-                </View>
+                </FoodGroup>
               ) : (
-                <FoodGroup testID="add-favorites-list">{(favs ?? []).filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
+                <FoodGroup insetRight testID="add-favorites-list">{(favs ?? []).filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
               )}
               {favs !== null && favs.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap a filled heart to remove it from favorites (it stays in Recent). Foods only.</Text> : null}
             </>
@@ -739,7 +741,7 @@ export default function AddMealScreen() {
                   </View>
                 </View>
               ) : (
-                <FoodGroup testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
+                <FoodGroup insetRight testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
               )}
               {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap + to log it as eaten</Text> : null}
             </>
@@ -816,7 +818,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
+                  <FoodGroup insetRight testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
                 )
               ) : savedKind === 'foods' ? (
                 renderSavedFoods()
@@ -826,7 +828,7 @@ export default function AddMealScreen() {
                   <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Recipes your coach shares with you appear here.'}</Text>
                 </View>
               ) : (
-                <FoodGroup testID="add-saved-recipes-list">
+                <FoodGroup insetRight testID="add-saved-recipes-list">
                 {savedRecipeRows.map((r) => (
                     <Pressable
                       key={r.id}
@@ -849,7 +851,7 @@ export default function AddMealScreen() {
 
         {tab === 'search' ? (
         <View style={styles.column}>
-          <FoodGroup testID="add-meal-list">
+          <FoodGroup insetRight testID="add-meal-list">
           {!searching && copies.length > 0 ? (
             <Pressable
               onPress={copy}
@@ -945,7 +947,7 @@ export default function AddMealScreen() {
           {showNew && pastMeals.length > 0 ? (
             <>
               <FoodSectionLabel style={styles.sectionHeading}>Meals you logged</FoodSectionLabel>
-              <FoodGroup testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
+              <FoodGroup insetRight testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
             </>
           ) : null}
         </View>
@@ -1000,7 +1002,7 @@ function BarButton({ title, label, icon, onPress, testID, ph, disabled = false }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
-  scroll: { paddingTop: 8, paddingBottom: 150 },
+  scroll: { paddingTop: 8, paddingBottom: 220 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -1019,8 +1021,10 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
+  chipsOne: { flexDirection: 'row', gap: 8, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: 8 },
+  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
   barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
@@ -1042,6 +1046,8 @@ const styles = StyleSheet.create({
   numbers: { fontVariant: ['lining-nums', 'tabular-nums'] },
   savedSearch: { marginTop: 10, marginBottom: 12 },
   // Empty states sit straight under their label, on the same left edge (no card, no indent).
+  emptyCard: { alignItems: 'center', gap: 8, paddingVertical: 22, paddingHorizontal: 16 },
+  centerText: { textAlign: 'center' },
   emptyBox: { gap: groupSpace.insideRows, alignItems: 'flex-start' },
   manual: { gap: 12, paddingTop: 16 },
   field: { gap: 6 },
