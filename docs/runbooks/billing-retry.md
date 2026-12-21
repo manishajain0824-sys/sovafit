@@ -23,5 +23,7 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 
 ## Refunds, cancels and second subscriptions (billing audit PR D)
 - **Second subscription** (two tabs, two tiers): the webhook cancels the extra one at Razorpay and flags the event `second_subscription_cancelled`, or `second_subscription_refund_due` when it already charged. Refund that payment in the Razorpay dashboard; the plan the coach already pays for stays.
-- **Pro-rata yearly refund (M7)**: a partial refund changes nothing in the app. Until an admin action exists, do both by hand, in this order: cancel the subscription in Razorpay (the plan runs to the period end), then refund the amount. Nothing else is needed; the app follows the cancel.
+- **Pro-rata yearly refund (M7)**: a partial refund changes nothing in the app. Until an admin action exists, do both by hand, in this order: cancel the subscription in Razorpay (the plan runs to the period end once billing PR A is deployed), then refund the amount. Nothing else is needed; the app follows the cancel.
 - **Deleting a coach with a paid plan**: refused until the Razorpay subscription is cancelled (admin Delete coach shows why).
+- **Deleting a comped coach**: check Razorpay for a subscription first (a comp does not clear the subscription id); the delete guard does not block comped workspaces.
+- If the webhook dies between recording a second subscription's charge and cancelling it, nothing retries the cancel; it heals on the next charge (another refund). Watch the flagged list.

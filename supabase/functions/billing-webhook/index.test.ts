@@ -422,10 +422,17 @@ Deno.test('a second paid subscription is cancelled at Razorpay and flagged (refu
   assertEquals(t.events.get('evt_1')!.flag, 'second_subscription_refund_due');
 });
 
-Deno.test('a second subscription whose cancel fails: flagged cancel_failed, answer stays 200', async () => {
+Deno.test('a second subscription whose cancel fails: the flag still says refund due, answer stays 200', async () => {
   const t = setup({ apply: { ok: true, status: 'active', reason: 'second_subscription' } }, { cancelFails: true });
   assertEquals((await send(t.handler, chargedEvent())).status, 200);
-  assertEquals(t.events.get('evt_1')!.flag, 'cancel_failed');
+  assertEquals(t.events.get('evt_1')!.flag, 'second_subscription_cancel_failed_refund_due');
+});
+
+Deno.test('a second subscription on the authenticated event (no charge yet): cancelled, no refund due', async () => {
+  const t = setup({ apply: { ok: true, status: 'authenticated', reason: 'second_subscription' } }, { sub: { id: 'sub_1', status: 'authenticated', plan_id: 'plan_1' } });
+  await send(t.handler, { event: 'subscription.authenticated', created_at: 1_790_000_100, payload: { subscription: { entity: { id: 'sub_1' } } } });
+  assert(t.calls.includes('cancel:sub_1'));
+  assertEquals(t.events.get('evt_1')!.flag, 'second_subscription_cancelled');
 });
 
 Deno.test('the usual charge is not cancelled', async () => {

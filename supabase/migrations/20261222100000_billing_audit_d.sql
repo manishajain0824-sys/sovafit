@@ -14,7 +14,7 @@ language sql stable security definer set search_path = '' as $$
     -- with no workspace to apply the payments to. Cancel the subscription first (it is then free / cancelled / lapsed).
     when exists (select 1 from public.workspace_billing b where b.workspace_id = p_ws
                  and (b.razorpay_subscription_id is not null or b.replacement_subscription_id is not null)
-                 and b.status in ('trialing', 'active', 'past_due'))
+                 and b.status in ('trialing', 'free', 'active', 'past_due'))  -- free: a trial ended while a Solo subscription waits for its first charge
       then 'This coach still has a live Razorpay subscription. Cancel it first (billing page or the Razorpay dashboard), then delete.'
     -- Workouts, substitutes and logs refuse to lose an exercise (on delete restrict). Another workspace can't normally
     -- use this workspace's custom exercises; refuse clearly (before any file is removed) instead of failing on the
