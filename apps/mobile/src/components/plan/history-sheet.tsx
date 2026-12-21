@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '@/components/ui';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import type { ExerciseLine, PreviewHistory } from '@/lib/preview-history';
+import { linePoints, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
 import { sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -31,7 +31,8 @@ function LoadBars({ bars }: { bars: PreviewHistory['bars'] }) {
 /** One exercise's top set across the sessions: a line through the sessions that had one. */
 function TopSetLine({ line }: { line: ExerciseLine }) {
   const { colors } = useTheme();
-  const pts = line.sets.flatMap((t, i) => (t ? [{ i, w: t.weightKg }] : []));
+  // Points of the latest kind only (see linePoints): another kind is not on the same scale.
+  const pts = linePoints(line.sets).map((p) => ({ i: p.i, w: p.value }));
   const lo = Math.min(...pts.map((p) => p.w));
   const hi = Math.max(...pts.map((p) => p.w));
   const x = (i: number) => 4 + (i / Math.max(line.sets.length - 1, 1)) * (LINE_W - 8);
@@ -72,9 +73,9 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
             </>
           ) : (
             <>
-              <SectionLabel>Total load, last 6 sessions</SectionLabel>
+              <SectionLabel>{history.noLoad ? 'Total load' : 'Total load, last 6 sessions'}</SectionLabel>
               <Card variant="l1" testID="history-load">
-                <LoadBars bars={history.bars} />
+                {history.noLoad ? <Text style={text('body')}>{NO_LOAD_NOTE}</Text> : <LoadBars bars={history.bars} />}
               </Card>
               <SectionLabel>Top set by exercise</SectionLabel>
               {history.lines.map((line) => (

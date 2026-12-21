@@ -1,7 +1,7 @@
 import { toKg, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type TrackingType, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { compareWithLastSession } from '@caltracker/shared';
-import { buildSummaryView, compareCard, summaryTone } from './summary-view';
+import { buildSummaryView, compareCard, summaryTone } from '../../src/workouts/summary-view';
 
 let counter = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`;

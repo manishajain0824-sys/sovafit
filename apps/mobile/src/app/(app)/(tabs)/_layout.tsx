@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useSegments } from 'expo-router';
 import { StyleSheet, Text, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
@@ -28,6 +28,8 @@ export default function TabsLayout() {
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
   const unread = useUnreadCount() + useGroupUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
+  // Your week is a hidden tab with no button of its own: the Food tab stays lit while it is open (mockup v19 screen 5).
+  const foodLit = (useSegments() as string[]).includes('your-week');
   return (
     <Tabs
       screenOptions={{
@@ -76,9 +78,15 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => <TabIcon name="community" focused={focused} color={iconColor(focused, color)} />,
         }}
       />
+      {/* Food is a stack of its own ((food)/_layout.tsx): My meal plan and the Shopping list keep the tab bar (MJ, 20 Dec). */}
       <Tabs.Screen
-        name="food"
-        options={{ title: 'Food', tabBarButtonTestID: 'tab-food', tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused} color={iconColor(focused, color)} /> }}
+        name="(food)"
+        options={{
+          title: 'Food',
+          tabBarButtonTestID: 'tab-food',
+          tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused || foodLit} color={iconColor(focused || foodLit, color)} />,
+          ...(foodLit ? { tabBarLabel: ({ children }: { children: string }) => <Text maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.label, { color: colors.copperText, fontFamily: fontFamilyFor('sans', 800) }]}>{children}</Text> } : {}),
+        }}
       />
       <Tabs.Screen
         name="progress"
@@ -89,6 +97,10 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => <TabIcon name="progress" focused={focused} color={iconColor(focused, color)} />,
         }}
       />
+      {/* Your week: opens from the Food Week view, keeps the tab bar (MJ 20 Dec); no tab of its own. */}
+      {/* Not href: null: in this expo-router that marks the tab `hidden`, and navigating to a hidden tab redirects to the first
+          tab (Today). A tab with no button stays reachable and keeps the bar. */}
+      <Tabs.Screen name="your-week" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

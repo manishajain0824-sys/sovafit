@@ -547,6 +547,9 @@ t('a reopened and re-finished log is recomputed on the next call, and its sticke
   const first = (await (await call(handler, { logId: log.logId }, asUser(client.token))).json()) as AwardResult;
   assertEquals(first.prs, []);
   assertEquals(first.volumeKg, 2500, 'the volume is stored with the award, for shared cards');
+  assertEquals(first.summary?.metric, 'load', 'the Workout Summary is stored with the award, for shared cards');
+  assertEquals(first.summary?.current, 2500);
+  assertEquals(first.summaryExercises?.length, 1);
   const stickersBefore = await stickers(client.id);
 
   // The client reopens the workout, adds weight to the last set and finishes again: the phone's revision goes up.
@@ -560,13 +563,18 @@ t('a reopened and re-finished log is recomputed on the next call, and its sticke
   assertEquals(res.status, 200);
   const after = (await res.json()) as AwardResult;
   assertEquals(after.prs.map((p) => p.kind).sort(), ['e1rm', 'heaviest']);
-  // Same animal and rolls; only the multiple and the stored volume follow the new volume (2,600 kg).
+  // The Workout Summary follows the reopened log too (new total, new heaviest set).
+  assertEquals(after.summary?.current, 2600);
+  assertEquals(after.summaryExercises?.[0]?.now?.best?.weightKg, 120);
+  // Same animal and rolls; only the multiple, the stored volume and the summary follow the new volume (2,600 kg).
   assertEquals(
     { ...after, prs: [] },
     {
       ...first,
       prs: [],
       volumeKg: 2600,
+      summary: after.summary,
+      summaryExercises: after.summaryExercises,
       ladder: first.ladder && { ...first.ladder, multiple: 2600 / weightOf(first.ladder.key) },
     },
     'same stickers, same rolls',

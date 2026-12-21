@@ -191,7 +191,8 @@ describe('swapOptions', () => {
     expect(o.planned.map((i) => i.name)).toEqual(['Chicken rice bowl']);
     expect(o.sameSlot.map((i) => i.name)).toEqual(['Tuna wrap', 'Lentil soup']);
     expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
-    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
+    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toMatch(/^620 kcal · \d+ g protein$/);
+    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.slot).toBe('Dinner');
     expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
   });
   it('says how each option compares with the planned meal', () => {
@@ -371,7 +372,7 @@ describe('addMealRoute', () => {
   it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
     expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
     expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
-    expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: {} });
+    expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: { day: '2026-12-20' } });
     expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
   });
 });

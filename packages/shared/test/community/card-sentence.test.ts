@@ -191,6 +191,15 @@ describe('a workout card with a non-weight sticker says why it was earned (coach
     expect(cardText(workout(), 'lb', 'Vera K').lines).toEqual(['VK Upper', '11 exercises · 10 sets']);
     expect(cardText(workout({ stickerKey: null, multiple: null }), 'lb', 'Vera K').lines).toEqual(['VK Upper', '11 exercises · 10 sets']);
   });
+  it('keeps the shared Workout Summary and its exercises apart; older cards have neither', () => {
+    const summary = { hasPrevious: true, metric: 'load', current: 100, previous: 90, up: 1, same: 0, total: 1 };
+    const tally = { exerciseId: 'e1', name: 'Bench', style: 'weight', perSide: false, best: { weightKg: 60, reps: 8 }, heaviestKg: 60, bestReps: 8, bestSeconds: 0, meters: 0 };
+    expect(parseCard({ ...workout(), summary })).toMatchObject({ summary });
+    expect(parseCard({ ...workout(), summary, summaryExercises: [{ now: tally, before: null }] })).not.toBeNull();
+    expect(parseCard(workout())).not.toBeNull();
+    expect(parseCard({ ...workout(), summary: { ...summary, current: -1 } })).toBeNull();
+  });
+
   it('keeps firstEarn from the database; older cards have none', () => {
     expect(parseCard({ ...workout(), firstEarn: true })).toMatchObject({ firstEarn: true });
     expect(parseCard({ ...workout(), firstEarn: null })).not.toBeNull();
