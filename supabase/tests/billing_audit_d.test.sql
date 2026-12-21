@@ -10,13 +10,13 @@ select tests.create_workspace('DD WS', :'c') as ws \gset
 
 select is(private.admin_delete_coach_blocker(:'adm', :'ws'), '', 'no subscription: can be deleted');
 update public.workspace_billing set razorpay_subscription_id = 'sub_dd', status = 'active' where workspace_id = :'ws';
-select like(private.admin_delete_coach_blocker(:'adm', :'ws'), '%live Razorpay subscription%', 'active with a subscription: blocked');
+select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%live Razorpay subscription%', 'active with a subscription: blocked');
 update public.workspace_billing set status = 'past_due' where workspace_id = :'ws';
-select like(private.admin_delete_coach_blocker(:'adm', :'ws'), '%live Razorpay subscription%', 'past due: blocked');
+select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%live Razorpay subscription%', 'past due: blocked');
 update public.workspace_billing set status = 'trialing' where workspace_id = :'ws';
-select like(private.admin_delete_coach_blocker(:'adm', :'ws'), '%live Razorpay subscription%', 'trialing with a Solo subscription waiting: blocked');
+select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%live Razorpay subscription%', 'trialing with a Solo subscription waiting: blocked');
 update public.workspace_billing set razorpay_subscription_id = null, replacement_subscription_id = 'sub_new' where workspace_id = :'ws';
-select like(private.admin_delete_coach_blocker(:'adm', :'ws'), '%live Razorpay subscription%', 'a replacement subscription counts');
+select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%live Razorpay subscription%', 'a replacement subscription counts');
 update public.workspace_billing set status = 'cancelled', razorpay_subscription_id = 'sub_dd' where workspace_id = :'ws';
 select is(private.admin_delete_coach_blocker(:'adm', :'ws'), '', 'cancelled: can be deleted');
 update public.workspace_billing set status = 'active' where workspace_id = :'ws';
