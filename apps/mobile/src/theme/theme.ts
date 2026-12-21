@@ -67,6 +67,10 @@ export const macroColor = {
 };
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
+/** Your week: the kcal / P / C / F switch track, the same as the Day | Week track on the Food tab (mockup v21 screen 5). */
+export const weekSwitchTrack = dynamicColor(colors.light.track, colors.dark.track, colors.light.track, colors.dark.track);
+/** Your week: the top card's 1 pt outline: the brand slate in Light (as Next up on the Food tab), copper in Dark. */
+export const weekHeroEdge = dynamicColor(colors.light.brand, colors.dark.brand, colors.light.brand, XD.selectedEdge);
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 

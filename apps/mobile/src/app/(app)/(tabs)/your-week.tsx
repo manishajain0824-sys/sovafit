@@ -13,7 +13,7 @@ import type { EatenRow, PlanData } from '@/lib/meal-plan-logic';
 import { gridState, weekComparisons, weekDates, weekRangeLabel } from '@/lib/your-week-logic';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
-import { chipOnEdge, macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill } from '@/theme/theme';
+import { macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill, weekHeroEdge, weekSwitchTrack } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   centre: { textAlign: 'center' },
-  heroCard: { borderWidth: 1, borderColor: chipOnEdge },
+  heroCard: { borderWidth: 1, borderColor: weekHeroEdge },
   card: { borderRadius: radius.card, backgroundColor: tileFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, overflow: 'hidden' },
   pad: { padding: 14, gap: 10 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
@@ -270,14 +270,14 @@ const styles = StyleSheet.create({
   slotName: { width: 64 },
   cell: { flex: 1, textAlign: 'center' },
   cellBox: { flex: 1, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
-  dotSmall: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
+  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.2, borderStyle: 'dotted', borderColor: palette.text2 },
+  dotSmall: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.2, borderStyle: 'dotted', borderColor: palette.text2 },
   markSmall: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, columnGap: 12 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 4 },
   cardTitle: { ...font(800, 16), lineHeight: 20, color: palette.text },
-  seg: { flexDirection: 'row', backgroundColor: trackFill, borderRadius: 999, padding: 4, gap: 4, borderWidth: 1, borderColor: palette.line },
+  seg: { flexDirection: 'row', backgroundColor: weekSwitchTrack, borderRadius: 999, padding: 4, gap: 4, borderWidth: 1, borderColor: palette.line },
   segItem: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
