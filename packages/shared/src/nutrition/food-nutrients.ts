@@ -48,6 +48,7 @@ export const MAX_RECIPE_INGREDIENTS = 60;
 export const MICRONUTRIENTS = [
   { key: 'fiber', label: 'Fiber', unit: 'g' },
   { key: 'sugar', label: 'Sugar', unit: 'g' },
+  { key: 'addedSugar', label: 'Added sugar', unit: 'g' },
   { key: 'satFat', label: 'Saturated fat', unit: 'g' },
   { key: 'sodium', label: 'Sodium', unit: 'mg' },
   { key: 'potassium', label: 'Potassium', unit: 'mg' },
