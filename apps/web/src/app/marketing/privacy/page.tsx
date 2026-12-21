@@ -86,7 +86,8 @@ const SECTIONS: LegalSection[] = [
         <h3>If you are a coach</h3>
         <ul>
           <li>
-            <b>Account:</b> your name, business name, email, password (stored only in scrambled form), profile photo, bio,
+            <b>Account:</b> your name, business name, email, password (stored only in scrambled form), your date of birth if you
+            give it (to confirm you are 18 or over), profile photo, bio,
             time zone, and your space’s name and branding.
           </li>
           <li>

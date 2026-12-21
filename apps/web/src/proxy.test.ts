@@ -216,6 +216,8 @@ describe('the public site on the root domain (sovafit.app)', () => {
       expect(res.status, path).toBe(307);
       expect(res.headers.get('location'), path).toBe(`https://sovafit.app${path}`);
     }
+    const q = await proxy(new NextRequest(`https://${LEGACY_SITE_HOST}/privacy?utm=app`));
+    expect(q.headers.get('location')).toBe('https://sovafit.app/privacy?utm=app');
   });
 
   it('answers /robots.txt itself (disallow while hidden) and still redirects every other path', async () => {

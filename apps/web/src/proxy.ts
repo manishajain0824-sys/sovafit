@@ -142,10 +142,10 @@ export async function proxy(request: NextRequest) {
   // The public privacy policy and terms need no session on any host (they used to be left out of the matcher; the
   // root domain's preview now needs the proxy to see them).
   if (LEGACY_LEGAL_PATHS.includes(request.nextUrl.pathname)) {
-    // Once the site is public with its final legal text, only sovafit.app serves it: the coach host would show a second
+    // Once the site is public with its final legal text, only sovafit.app serves it: any other host would show a second
     // version of the same policy, so it sends people there.
-    if (legalTextLive() && siteEnv().isPublic && hostOf(request) === COACH_HOST) {
-      const url = new URL(`https://${SITE_HOST}${request.nextUrl.pathname}`);
+    if (legalTextLive() && siteEnv().isPublic && hostOf(request) !== SITE_HOST) {
+      const url = new URL(`https://${SITE_HOST}${request.nextUrl.pathname}${request.nextUrl.search}`);
       const res = NextResponse.redirect(url, 307);
       res.headers.set('Cache-Control', 'no-store');
       return res;
