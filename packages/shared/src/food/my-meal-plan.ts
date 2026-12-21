@@ -62,6 +62,11 @@ export function stripDayNote(d: IsoDate, today: IsoDate, free: boolean): 'Today'
 export type CardItem = { name: string; kcal: number; protein: number; altGroup?: number | null; pick?: boolean };
 export type MealCardText = { title: string; line: string; chip: string | null };
 
+/** "620 kcal · 42 g protein" for one option of a choice (protein only when known). */
+export function itemFacts(i: { kcal: number; protein: number }): string {
+  return [`${Math.round(i.kcal)} kcal`, i.protein ? `${Math.round(i.protein)} g protein` : null].filter(Boolean).join(' · ');
+}
+
 const joinAnd = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /**
