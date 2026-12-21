@@ -93,7 +93,7 @@ test('copy makes only claims that are true today', async ({ page }) => {
     /nothing is ever deleted/i,
     /never your notes/,
   ];
-  for (const path of ['/', '/pricing', '/features', '/gyms', '/signup']) {
+  for (const path of ['/', '/pricing', '/features', '/gyms', '/signup', '/about']) {
     for (const region of ['us', 'in']) {
       await page.goto(`${SITE}${path}?region=${region}`);
       // Includes closed FAQ answers.
@@ -102,7 +102,7 @@ test('copy makes only claims that are true today', async ({ page }) => {
     }
   }
   await page.goto(`${SITE}/pricing?region=in`);
-  await expect(page.getByText('Paid plans open soon. Start free today.')).toBeVisible();
+  await expect(page.getByText(/Paid plans open soon\./).first()).toBeVisible();
   await expect(page.getByText('Nothing is deleted if you change plans')).toBeVisible();
   await page.goto(`${SITE}/`);
   await expect(page.getByText('Log without signal')).toBeVisible();

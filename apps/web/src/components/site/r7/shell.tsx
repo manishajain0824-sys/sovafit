@@ -121,7 +121,7 @@ export async function SiteShell({
           <div className={`${s.wrap} ${s.bar}`}>
             <span>© 2026 Sovafit Technologies, New Delhi, India</span>
             <span>support@sovafit.app</span>
-            <nav className={s.barLinks} aria-label="Legal">
+            <nav className={s.barLinks} aria-label="Footer">
               <a href={href('/about')}>About</a>
               <a href={href('/contact')}>Contact</a>
               <a href={href('/terms')}>Terms</a>

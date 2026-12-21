@@ -1,7 +1,7 @@
 # Public website (sovafit.app)
 
 The marketing site from the approved mockup (`sovafit-ops/mockups/website-final`): home, pricing, features, gyms,
-sign-up (request access), contact, terms, privacy, refund. It is part of the coach web app (same Worker) and is served
+sign-up (request access), about, contact, terms, privacy, refund. It is part of the coach web app (same Worker) and is served
 only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.app` are unchanged.
 
 ## How it is wired
