@@ -232,6 +232,19 @@ describe('listNameProblem', () => {
 });
 
 describe('liquids (ml)', () => {
+  it('stays fast on a long run of "(" with no ")" (no quadratic backtracking)', () => {
+    const t0 = performance.now();
+    expect(shoppingIsLiquid('('.repeat(100_000), null)).toBe(false);
+    expect(shoppingIsLiquid(`Olive oil ${'('.repeat(100_000)}`, null)).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+
+  it('ignores a bracketed note when reading the name', () => {
+    expect(shoppingIsLiquid('Tuna (canned) in oil', null)).toBe(false);
+    expect(shoppingIsLiquid('Olive oil (extra virgin)', null)).toBe(true);
+    expect(shoppingIsLiquid('Milk (whole) powder', null)).toBe(false);
+  });
+
   it('knows a liquid by its serving label first, then by its name', () => {
     expect(shoppingIsLiquid('Olive oil', null)).toBe(true);
     expect(shoppingIsLiquid('Semi-skimmed milk', '1 cup')).toBe(true);
