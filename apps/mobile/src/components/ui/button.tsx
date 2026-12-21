@@ -72,6 +72,8 @@ type ButtonProps = {
   icon?: ReactNode;
   /** Draw the icon before the label (the swap sheet's "⇄ Swap meal"). */
   iconFirst?: boolean;
+  /** Puts `icon` before the label instead (e.g. Share list's share icon). */
+  iconBefore?: boolean;
   /**
    * Over a workout photo (card-photo.tsx): a secondary button gets the see-through dark fill and a light label in both
    * themes, so it reads over the photo; primary buttons are solid and stay as they are.
@@ -95,7 +97,7 @@ type ButtonProps = {
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
@@ -156,10 +158,10 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
           >
             {icon || state.spinner ? (
               <View style={styles.withIcon}>
-                {iconFirst && !state.spinner ? icon : null}
+                {(iconFirst || iconBefore) && !state.spinner ? icon : null}
                 {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
                 <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
-                {state.spinner || iconFirst ? null : icon}
+                {state.spinner || (iconFirst || iconBefore) ? null : icon}
               </View>
             ) : (
               <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
