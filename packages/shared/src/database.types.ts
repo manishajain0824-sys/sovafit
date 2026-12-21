@@ -148,6 +148,7 @@ export type Database = {
           one_sticker_min_build: number | null
           referrals_enabled: boolean
           sticker_set2_min_build: number | null
+          supplier_state_code: string | null
           updated_at: string
         }
         Insert: {
@@ -170,6 +171,7 @@ export type Database = {
           one_sticker_min_build?: number | null
           referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
+          supplier_state_code?: string | null
           updated_at?: string
         }
         Update: {
@@ -192,6 +194,7 @@ export type Database = {
           one_sticker_min_build?: number | null
           referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
+          supplier_state_code?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -963,6 +966,59 @@ export type Database = {
           },
         ]
       }
+      billing_credit_notes: {
+        Row: {
+          amount_minor: number
+          billing_invoice_id: string
+          cgst_minor: number
+          currency: string
+          fy: string
+          id: string
+          igst_minor: number
+          is_test: boolean
+          issued_at: string
+          number: string
+          sgst_minor: number
+          taxable_minor: number
+        }
+        Insert: {
+          amount_minor: number
+          billing_invoice_id: string
+          cgst_minor?: number
+          currency: string
+          fy: string
+          id?: string
+          igst_minor?: number
+          is_test: boolean
+          issued_at?: string
+          number: string
+          sgst_minor?: number
+          taxable_minor: number
+        }
+        Update: {
+          amount_minor?: number
+          billing_invoice_id?: string
+          cgst_minor?: number
+          currency?: string
+          fy?: string
+          id?: string
+          igst_minor?: number
+          is_test?: boolean
+          issued_at?: string
+          number?: string
+          sgst_minor?: number
+          taxable_minor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_credit_notes_billing_invoice_id_fkey"
+            columns: ["billing_invoice_id"]
+            isOneToOne: true
+            referencedRelation: "billing_invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_email_log: {
         Row: {
           about: string
@@ -1069,6 +1125,7 @@ export type Database = {
           billing_payment_id: string
           buyer_gstin: string | null
           buyer_name: string | null
+          buyer_state_code: string | null
           cgst_minor: number
           currency: string
           fy: string
@@ -1088,6 +1145,7 @@ export type Database = {
           billing_payment_id: string
           buyer_gstin?: string | null
           buyer_name?: string | null
+          buyer_state_code?: string | null
           cgst_minor?: number
           currency: string
           fy: string
@@ -1107,6 +1165,7 @@ export type Database = {
           billing_payment_id?: string
           buyer_gstin?: string | null
           buyer_name?: string | null
+          buyer_state_code?: string | null
           cgst_minor?: number
           currency?: string
           fy?: string
@@ -8163,6 +8222,9 @@ export type Database = {
       workspace_billing: {
         Row: {
           active_choice_at: string | null
+          buyer_gstin: string | null
+          buyer_legal_name: string | null
+          buyer_state_code: string | null
           cancel_at_period_end: boolean
           cancelled_at: string | null
           client_limit_override: number | null
@@ -8198,6 +8260,9 @@ export type Database = {
         }
         Insert: {
           active_choice_at?: string | null
+          buyer_gstin?: string | null
+          buyer_legal_name?: string | null
+          buyer_state_code?: string | null
           cancel_at_period_end?: boolean
           cancelled_at?: string | null
           client_limit_override?: number | null
@@ -8233,6 +8298,9 @@ export type Database = {
         }
         Update: {
           active_choice_at?: string | null
+          buyer_gstin?: string | null
+          buyer_legal_name?: string | null
+          buyer_state_code?: string | null
           cancel_at_period_end?: boolean
           cancelled_at?: string | null
           client_limit_override?: number | null
@@ -8813,6 +8881,12 @@ export type Database = {
           workspace_name: string
           would_pause: string[]
           would_pause_names: string[]
+        }[]
+      }
+      billing_live_readiness: {
+        Args: never
+        Returns: {
+          problem: string
         }[]
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
@@ -9889,6 +9963,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      set_billing_buyer_details: {
+        Args: { p_gstin: string; p_name: string; p_state: string; p_ws: string }
+        Returns: undefined
       }
       set_client_required_metrics: {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
