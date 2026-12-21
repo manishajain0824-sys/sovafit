@@ -9,9 +9,9 @@ only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.
 - `apps/web/src/proxy.ts` asks `lib/marketing/gate.ts` what to do with each root-domain request. Site pages are
   rewritten to `app/marketing/…`; that folder is a 404 by its real path on every host.
 - Every other root-domain path (`/sign-in`, `/invite/…`, …) still gets the temporary 307 to `coach.sovafit.app`.
-- `/privacy` and `/terms` keep serving the existing, complete legal pages (`app/(legal)`) to everyone except previewers:
-  the phone app and the App Store link there. The site's own Terms and Privacy are drafts; once the final text is in
-  `app/marketing/terms` and `/privacy`, set `SITE_LEGAL_FINAL = true` in `gate.ts` in the same pull request.
+- While the site is hidden, `/privacy` and `/terms` keep serving the older complete legal pages (`app/(legal)`) to
+  everyone except previewers; they are also what coach.sovafit.app serves. The site's own Terms and Privacy are final
+  and `SITE_LEGAL_FINAL = true`, so once `MARKETING_SITE_PUBLIC` is on, the phone app and the App Store link there get the site's pages.
 - The legal pages name who runs Sovafit from `apps/web/src/lib/marketing/legal-identity.ts` (trade name Sovafit
   Technologies, New Delhi, India; `support@sovafit.app` for support and grievances; the named Grievance Officer; Delhi
   courts). Owner decision (20 Dec 2026): the public site shows city only, with no phone, street address, GSTIN or legal
@@ -72,7 +72,7 @@ the token logs every previewer out.
 1. Real photos, the final legal text, the registered business name and address (design playbook, "Before the real site
    goes live"). Without the final legal text, `/privacy` and `/terms` keep showing the existing pages (see above).
    **Go-live steps:**
-   - Done in the 20 Dec 2026 PR: identity filled, `LEGAL_IDENTITY_IS_PLACEHOLDER = false`, "(draft)" and the Draft banner removed. Set `SITE_LEGAL_FINAL = true` in `gate.ts` to go live.
+   - Done in the 20 Dec 2026 PR: identity filled, `LEGAL_IDENTITY_IS_PLACEHOLDER = false`, "(draft)" and the Draft banner removed. `SITE_LEGAL_FINAL = true` (21 Dec 2026 PR); the site's Terms and Privacy replace `/terms` and `/privacy` as soon as `MARKETING_SITE_PUBLIC` is on.
    - Check the business block shows on `/contact`, the legal pages and (once the footer is ported) the site footer.
    - Email and in-app notice to existing users before the new terms apply (the terms promise it), and a reminder of
      the content rules every three months.
@@ -86,7 +86,7 @@ the token logs every previewer out.
      Subscription (today: by email); a three-monthly reminder of the community rules; a postal address in marketing emails.
    - **Promised, so it must exist before go-live:** the content-complaint response times in Terms §17 (24 h acknowledge,
      36 h removal, 2 h intimate images, 3 h government orders) need a real process and an owner.
-   - The live `app/(legal)/privacy` page says backups last 30 days; the new Privacy page says 12 months. Align them in the PR that sets `SITE_LEGAL_FINAL = true`.
+   - Done in the `SITE_LEGAL_FINAL` PR: the older `app/(legal)/privacy` page (still served on coach.sovafit.app) now says backups are gone when they expire, within 12 months, like the new Privacy page.
    - Billing lane: refund §4 promises a full refund for mistakes, but the code lapses the plan on any full refund.
    - Set `SITE_GST_REGISTERED=true` only when GST invoices are actually being issued.
    - File the Letter of Undertaking before the first USD charge.
@@ -94,7 +94,7 @@ the token logs every previewer out.
      says the apps remove the IP before sending and IP location lookup is off; the project setting is the backstop.
    - Client consent on the invite screen (Terms, Privacy and health data) must ship in the app before this text goes
      live: Privacy §4 says "When you join, we show you this policy".
-   - Only then set `SITE_LEGAL_FINAL = true`.
+   - `SITE_LEGAL_FINAL` is already true; the items above must be true before `MARKETING_SITE_PUBLIC` is turned on.
 2. Set `MARKETING_SITE_PUBLIC` to `true` on the Worker. No deploy is needed: it is read on every request.
 3. Check `https://sovafit.app/` in a private window: it shows the site, with no `noindex`.
 

@@ -3,6 +3,8 @@ import { COACH_HOST, CSP_HEADER, LEGACY_SITE_HOST, REPORTING_ENDPOINTS, buildCsp
 import { updateSession } from '@/lib/supabase/middleware';
 import {
   LEGACY_LEGAL_PATHS,
+  SITE_HOST,
+  legalTextLive,
   PREVIEW_COOKIE,
   PREVIEW_MAX_AGE_SECONDS,
   decideSite,
@@ -139,7 +141,17 @@ export async function proxy(request: NextRequest) {
   if (site) return site;
   // The public privacy policy and terms need no session on any host (they used to be left out of the matcher; the
   // root domain's preview now needs the proxy to see them).
-  if (LEGACY_LEGAL_PATHS.includes(request.nextUrl.pathname)) return NextResponse.next();
+  if (LEGACY_LEGAL_PATHS.includes(request.nextUrl.pathname)) {
+    // Once the site is public with its final legal text, only sovafit.app serves it: any other host would show a second
+    // version of the same policy, so it sends people there.
+    if (legalTextLive() && siteEnv().isPublic && hostOf(request) !== SITE_HOST) {
+      const url = new URL(`https://${SITE_HOST}${request.nextUrl.pathname}${request.nextUrl.search}`);
+      const res = NextResponse.redirect(url, 307);
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+    return NextResponse.next();
+  }
   const host = hostOf(request);
   // The old coach address: permanent, same path and query. GET/HEAD get a 301 (cached by browsers and search engines);
   // anything else a 308 (keeps the method). A form posted from a tab left open on staging does not carry its session:

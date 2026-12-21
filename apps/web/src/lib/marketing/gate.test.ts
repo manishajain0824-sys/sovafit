@@ -82,9 +82,10 @@ describe('decideSite: public', () => {
   it('serves the public delete-account page (Google Play needs a web link)', () => {
     expect(ask(live, '/delete-account')).toEqual({ kind: 'render', rewrite: '/marketing/delete-account', noindex: false });
   });
-  it('keeps the complete privacy policy and terms at their App Store addresses until the site’s legal text is final', () => {
-    expect(ask(live, '/privacy')).toEqual({ kind: 'legacy-legal' });
-    expect(ask(live, '/terms')).toEqual({ kind: 'legacy-legal' });
+  it('serves the site’s own privacy policy and terms at the App Store addresses once the legal text is final', () => {
+    expect(legalTextLive()).toBe(true);
+    expect(ask(live, '/privacy')).toEqual({ kind: 'render', rewrite: '/marketing/privacy', noindex: false });
+    expect(ask(live, '/terms')).toEqual({ kind: 'render', rewrite: '/marketing/terms', noindex: false });
   });
 });
 
