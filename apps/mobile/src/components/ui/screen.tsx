@@ -59,6 +59,7 @@ export function Screen({
   onRefresh,
   onScrollBegin,
   footer,
+  footerLine = true,
   header,
   inSheet = false,
   backdrop,
@@ -81,6 +82,8 @@ export function Screen({
    * keyboard is up, since the keyboard covers it).
    */
   footer?: ReactNode;
+  /** The hairline above the footer; off where the mockup draws the footer straight on the page (Shopping list). */
+  footerLine?: boolean;
   /**
    * Pinned above the scrolling content: a sheet's title and close button, so they stay in view while the keyboard
    * is up and the body scrolls (build 13 review, New meal). Same centred column as the content.
@@ -188,7 +191,7 @@ export function Screen({
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
         >
           {header ? (
-            <View style={styles.header}>
+            <View style={[styles.header, inSheet && styles.headerInSheet]}>
               <View style={column}>{header}</View>
             </View>
           ) : null}
@@ -228,7 +231,7 @@ export function Screen({
           </View>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
-              <Divider edge="top" />
+              {footerLine ? <Divider edge="top" /> : null}
               <View style={column}>{footer}</View>
             </View>
           ) : null}
@@ -246,6 +249,8 @@ const styles = StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   bleedTop: { paddingTop: 0 },
   header: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: PAD, paddingBottom: space[3], backgroundColor: palette.bg },
+  // In a bottom sheet the grabber sits 10 pt below the sheet's top edge (mockup v19 screen 3).
+  headerInSheet: { paddingTop: 10 },
   underHeader: { paddingTop: space[3] },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },

@@ -1,16 +1,7 @@
-import {
-  bestText,
-  compareWithLastSession,
-  exerciseTallies,
-  type ExerciseTally,
-  previousComparableLog,
-  type CompareOptions,
-  type CompareStatus,
-  type LastSessionCompare,
-  type SessionTotalCompare,
-  type UnitsLike,
-  type WorkoutLogDoc,
-} from '@caltracker/shared';
+import type { WorkoutLogDoc } from '../logs/schema';
+import { bestText, exerciseTallies, previousComparableLog, type ExerciseTally } from '../progress/recap';
+import type { UnitsLike } from '../units/units';
+import { compareWithLastSession, type CompareOptions, type CompareStatus, type LastSessionCompare, type SessionTotalCompare } from './session-compare';
 
 // The Workout Summary's view model (painter P6): every number comes from the shared compareWithLastSession; this file only
 // picks the headline variant, the words and the bar sizes. Pure, so it is unit tested.

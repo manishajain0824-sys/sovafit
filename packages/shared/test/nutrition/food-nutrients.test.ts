@@ -17,6 +17,7 @@ import {
   recipeTotals,
   scaleNutrients,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
   type FoodSnapshot,
@@ -194,5 +195,25 @@ describe('packet serving', () => {
     const food = snap('Milk Bikis', { ...oats, kcal: 500 });
     const p = packetServing(34)!;
     expect(nutrientsForServings(food, p, 1).kcal).toBe(170);
+  });
+});
+
+describe('servingLabelGrams', () => {
+  it('reads the weight in a serving label, the same units servingChoices offers', () => {
+    expect(servingLabelGrams('g', 150)).toBe(150);
+    expect(servingLabelGrams('100 g', 1.5)).toBe(150);
+    expect(servingLabelGrams('ml', 200)).toBe(200);
+    expect(servingLabelGrams('oz', 2)).toBe(56.7);
+    expect(servingLabelGrams('1 serving (40 g)', 2)).toBe(80);
+    expect(servingLabelGrams('Packet (34.5 g)', 1)).toBe(34.5);
+    expect(servingLabelGrams('1 cup (240 ml)', 0.5)).toBe(120);
+    expect(servingLabelGrams('kg', 0.5)).toBe(500);
+  });
+  it('is null for a serving without a weight, or no quantity', () => {
+    expect(servingLabelGrams('medium', 2)).toBeNull();
+    expect(servingLabelGrams('serving', 1)).toBeNull();
+    expect(servingLabelGrams(null, 1)).toBeNull();
+    expect(servingLabelGrams('g', null)).toBeNull();
+    expect(servingLabelGrams('g', 0)).toBeNull();
   });
 });
