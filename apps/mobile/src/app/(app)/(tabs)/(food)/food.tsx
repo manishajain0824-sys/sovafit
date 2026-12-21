@@ -179,11 +179,7 @@ export default function FoodScreen() {
         onEarlier={earlier}
         onLater={later}
         onToday={showTodayJump(day, today) ? () => setDay(today) : null}
-        right={
-          week ? (
-            <DayWeekSwitch value={view} onChange={setView} />
-          ) : null
-        }
+        right={<DayWeekSwitch value={view} onChange={setView} />}
       />
 
       {showWeek ? (
@@ -207,6 +203,11 @@ export default function FoodScreen() {
           </Pressable>
           <WeekPlanCard week={week} />
         </>
+      ) : view === 'week' ? (
+        // MJ (card B): the switch is always there; a week the coach's plan does not cover says so.
+        <Text testID="food-week-none" style={[font(500, 14), foodText.muted, { paddingVertical: 12 }]}>
+          No weekly plan covers this week.
+        </Text>
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
