@@ -1,11 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
 import { ForkKnifeIcon } from '@/components/food/icons';
-import { claimsSheetDrag, sheetDragOffset, sheetDragRelease } from '@/lib/bottom-sheet-motion';
+import { SHEET_ENTER_MS, claimsSheetDrag, sheetDragOffset, sheetDragRelease } from '@/lib/bottom-sheet-motion';
 import { CheckIcon, SwapIcon } from '@/components/food/plan-parts';
 import { Button, Divider, ErrorText, Screen } from '@/components/ui';
 import { useReduceMotion } from '@/components/ui/button';
@@ -66,7 +66,7 @@ export default function SwapFromPlanScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const enter = useRef(new Animated.Value(reduceMotion ? 0 : 1)).current;
   useEffect(() => {
-    if (!reduceRef.current) Animated.timing(enter, { toValue: 0, duration: 260, useNativeDriver: true }).start();
+    if (!reduceRef.current) Animated.timing(enter, { toValue: 0, duration: SHEET_ENTER_MS, easing: Easing.out((t: number) => Easing.cubic(t)), useNativeDriver: true }).start();
   }, [enter]);
   const settle = (toValue: number) => {
     if (reduceRef.current) drag.setValue(toValue);
@@ -98,6 +98,8 @@ export default function SwapFromPlanScreen() {
     router.back();
   };
   closeRef.current = close;
+  // Android back (or anything that leaves the screen) while a save finishes must not go back a second time.
+  useEffect(() => () => { closed.current = true; }, []);
   const options = useMemo(() => (plan.data && plan.view && slot ? swapOptions(plan.data, plan.view.plan, slot) : null), [plan.data, plan.view, slot]);
 
   const [picked, setPicked] = useState<string | null>(null);
