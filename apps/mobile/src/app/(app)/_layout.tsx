@@ -97,8 +97,8 @@ export default function AppLayout() {
         <Stack.Screen name="recipes/[id]" />
         <Stack.Screen name="recipes/edit" />
         <Stack.Screen name="meal-plan/index" />
-        {/* Swap sheet: our own bottom sheet, edge to edge and 90% of the screen (mockup v19 screen 3); a native formSheet floats inset on iOS 26. */}
-        <Stack.Screen name="meal-plan/swap" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
+        {/* Swap sheet: our own bottom sheet, edge to edge and 90% of the screen (mockup v19 screen 3); the screen only fades (the dim must not slide), the sheet slides in by itself; a native formSheet floats inset on iOS 26. */}
+        <Stack.Screen name="meal-plan/swap" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="meal-plan/from-plan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="meal-plan/pick" />
         <Stack.Screen name="meal-plan/review" />

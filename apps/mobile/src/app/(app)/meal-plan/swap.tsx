@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
@@ -8,6 +8,7 @@ import { ForkKnifeIcon } from '@/components/food/icons';
 import { claimsSheetDrag, sheetDragOffset, sheetDragRelease } from '@/lib/bottom-sheet-motion';
 import { CheckIcon, SwapIcon } from '@/components/food/plan-parts';
 import { Button, Divider, ErrorText, Screen } from '@/components/ui';
+import { useReduceMotion } from '@/components/ui/button';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { recipeMediaOf, swapOptions, type MobilePlanItem, type SwapOption } from '@/lib/meal-plan-logic';
 import { coachFirst } from '@/lib/tasks-logic';
@@ -57,18 +58,30 @@ export default function SwapFromPlanScreen() {
   const router = useRouter();
   // Swipe down on the top strip: the sheet follows the finger and closes past the usual distance or speed (bottom-sheet-motion).
   const drag = useRef(new Animated.Value(0)).current;
-  const closeRef = useRef(() => router.back());
-  closeRef.current = () => router.back();
+  const closeRef = useRef(() => {});
+  const reduceMotion = useReduceMotion();
+  const reduceRef = useRef(reduceMotion);
+  reduceRef.current = reduceMotion;
+  // The sheet slides in by itself (the screen only fades, so the dim never slides); Reduce Motion: no slide, no spring.
+  const { height: windowHeight } = useWindowDimensions();
+  const enter = useRef(new Animated.Value(reduceMotion ? 0 : 1)).current;
+  useEffect(() => {
+    if (!reduceRef.current) Animated.timing(enter, { toValue: 0, duration: 260, useNativeDriver: true }).start();
+  }, [enter]);
+  const settle = (toValue: number) => {
+    if (reduceRef.current) drag.setValue(toValue);
+    else Animated.spring(drag, { toValue, useNativeDriver: true }).start();
+  };
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dx, g.dy),
-        onPanResponderMove: (_e, g) => drag.setValue(sheetDragOffset(g.dy, false)),
+        onPanResponderMove: (_e, g) => drag.setValue(sheetDragOffset(g.dy, reduceRef.current)),
         onPanResponderRelease: (_e, g) => {
           if (sheetDragRelease(g.dy, g.vy) === 'close') closeRef.current();
-          else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+          else settle(0);
         },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+        onPanResponderTerminate: () => settle(0),
       }),
     [drag],
   );
@@ -77,6 +90,14 @@ export default function SwapFromPlanScreen() {
   const day = (params.day ?? localToday());
   const slot = MEAL_TYPES.find((m) => m === params.slot);
   const plan = useMealPlan(day);
+  // Close once: not while a swap is saving, and not again after the save went back.
+  const closed = useRef(false);
+  const close = () => {
+    if (closed.current || plan.busy !== null) return;
+    closed.current = true;
+    router.back();
+  };
+  closeRef.current = close;
   const options = useMemo(() => (plan.data && plan.view && slot ? swapOptions(plan.data, plan.view.plan, slot) : null), [plan.data, plan.view, slot]);
 
   const [picked, setPicked] = useState<string | null>(null);
@@ -87,7 +108,10 @@ export default function SwapFromPlanScreen() {
 
   async function confirm() {
     if (!slot || !picked) return;
-    if (await plan.swap(slot, picked)) router.back();
+    if (await plan.swap(slot, picked) && !closed.current) {
+      closed.current = true;
+      router.back();
+    }
   }
   const card = (o: SwapOption) => {
     const on = picked === o.id;
@@ -155,8 +179,12 @@ export default function SwapFromPlanScreen() {
   return (
     <View style={styles.modal}>
       {/* The dim area above the sheet closes it (a bottom sheet drawn by us: edge to edge, as in mockup v19 screen 3). */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="swap-scrim" />
-      <Animated.View style={[styles.sheet, { transform: [{ translateY: drag }] }]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityElementsHidden importantForAccessibility="no" testID="swap-scrim" />
+      <Animated.View
+        style={[styles.sheet, { transform: [{ translateY: Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [0, windowHeight] })) }] }]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={close}
+      >
         {/* Swipe down from the top strip (grab bar and title) closes the sheet; the close button stays tappable on the right. */}
         <View style={styles.dragStrip} {...pan.panHandlers} testID="swap-drag-strip" />
     <Screen
@@ -174,7 +202,7 @@ export default function SwapFromPlanScreen() {
               </View>
               <Text style={[font(500, 14), foodText.muted]}>Pick another meal from your plan.</Text>
             </View>
-            <CloseButton testID="swap-back" onPress={() => router.back()} />
+            <CloseButton testID="swap-back" onPress={close} />
           </View>
         </View>
       }
