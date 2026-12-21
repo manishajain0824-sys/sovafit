@@ -205,7 +205,7 @@ export default function SwapFromPlanScreen() {
 }
 
 const styles = StyleSheet.create({
-  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: "rgba(0,0,0,0.4)" },
+  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: palette.scrim },
   sheet: { height: '90%', backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line, marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
