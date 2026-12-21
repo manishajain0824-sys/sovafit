@@ -123,7 +123,7 @@ select is(
     -- own recipe is then hidden and emptied by recipes_owner_gone).
     'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
     'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
-    'scan_field_settings(updated_by)>auth.users:n',
+    'scan_field_settings(updated_by)>auth.users:n', 'scanned_foods(user_id)>auth.users:c',
     -- Shopping lists: the client's own; erased with the account (items go with their list).
     'shopping_lists(client_id)>auth.users:c',
     'sticker_awards(client_id)>auth.users:c',
@@ -347,6 +347,7 @@ insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
 -- A favourite food, Vic's own.
 insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
+insert into public.scanned_foods (user_id, food_id) values (:'vic', :'dr_fav_food');
 insert into public.user_food_servings (user_id, food_id, label, grams) values (:'vic', :'dr_fav_food', 'Packet (34 g)', 34);
 -- A shopping list with an item, Vic's own.
 insert into public.shopping_lists (workspace_id, client_id, kind, name) values (:'ws', :'vic', 'own', 'DR list') returning id as dr_sl \gset
