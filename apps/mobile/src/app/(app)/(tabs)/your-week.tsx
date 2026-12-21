@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { MEAL_TYPES, WEEK_METRICS, cycleWeekOf, localToday, mealShares, planWeekDates, topFoods, weekRecap, type PlanSlotState, type WeekMetric } from '@caltracker/shared';
+import { MEAL_TYPES, WEEK_METRICS, cycleWeekOf, localToday, mealShares, planWeekDates, topFoods, weekRecap, type WeekMetric } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { Mark } from '@/components/food/your-week-parts';
 import { Divider, Screen } from '@/components/ui';
