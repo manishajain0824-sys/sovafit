@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gridState, weekDates, weekRangeLabel } from './your-week-logic';
+import { planWeekDates as weekDates } from '@caltracker/shared';
+import { gridState, weekRangeLabel } from './your-week-logic';
 
 describe('your week dates', () => {
   it('is Monday to Sunday around the day', () => {

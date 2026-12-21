@@ -85,7 +85,7 @@ export default function TabsLayout() {
           title: 'Food',
           tabBarButtonTestID: 'tab-food',
           tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused || foodLit} color={iconColor(focused || foodLit, color)} />,
-          ...(foodLit ? { tabBarLabel: ({ children }: { children: string }) => <Text numberOfLines={1} style={[styles.label, { color: colors.copperText, fontFamily: fontFamilyFor('sans', 800) }]}>{children}</Text> } : {}),
+          ...(foodLit ? { tabBarLabel: ({ children }: { children: string }) => <Text maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.label, { color: colors.copperText, fontFamily: fontFamilyFor('sans', 800) }]}>{children}</Text> } : {}),
         }}
       />
       <Tabs.Screen
