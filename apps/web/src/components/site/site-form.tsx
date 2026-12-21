@@ -253,7 +253,6 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
       <button className={cx('btn')} type="submit" disabled={pending}>
         {pending ? 'Sending…' : 'Request access'}
       </button>
-      <p className={cx('nc')}>No card needed</p>
       {statusLine}
       {legal}
     </form>
