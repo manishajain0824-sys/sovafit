@@ -84,7 +84,7 @@ export function LegalDoc({
             <p className={cx('meta')}>
               Last updated: 20 December 2026 · Version 1.0
             </p>
-            <div className={cx('short')}>
+            <div className={cx('docShort')}>
               <h2 id="short-version">The short version</h2>
               {short}
             </div>

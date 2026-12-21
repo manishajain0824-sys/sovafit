@@ -20,6 +20,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/terms', /^Terms of Service$/],
   ['/privacy', /Privacy/],
   ['/refund', /Refund/],
+  ['/delete-account', /Delete your Sovafit account/],
 ];
 
 async function preview(page: Page) {
@@ -39,6 +40,15 @@ test('hidden by default: the root domain still sends visitors to the coach site'
   expect(res.headers().location).toBe('https://coach.sovafit.app/pricing');
   const wrong = await request.get(`${SITE}/?preview=wrong-token-0123456789abcdef`, { maxRedirects: 0 });
   expect(wrong.status()).toBe(307);
+});
+
+test('the legal pages show their "short version" box on a desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await preview(page);
+  for (const path of ['/terms', '/privacy', '/refund']) {
+    await page.goto(`${SITE}${path}`);
+    await expect(page.getByRole('heading', { name: 'The short version' }), path).toBeVisible();
+  }
 });
 
 test('with the preview link every page renders, says noindex, and fits a phone', async ({ page }) => {
