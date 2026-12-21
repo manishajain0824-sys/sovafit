@@ -16,7 +16,7 @@ describe('showFoodNotesPrompt (Food tab card, MJ 20 Dec Q1: until notes are sent
 });
 
 describe('Food tab wiring (food.tsx)', () => {
-  const src = readFileSync(join(__dirname, '../app/(app)/(tabs)/food.tsx'), 'utf8');
+  const src = readFileSync(join(__dirname, '../app/(app)/(tabs)/(food)/food.tsx'), 'utf8');
   it('puts the card under Today’s plan, never above Next up, and opens Food notes', () => {
     const at = src.indexOf('<FoodNotesPrompt');
     expect(at).toBeGreaterThan(src.indexOf('<PlanList'));

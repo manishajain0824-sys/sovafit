@@ -78,8 +78,9 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => <TabIcon name="community" focused={focused} color={iconColor(focused, color)} />,
         }}
       />
+      {/* Food is a stack of its own ((food)/_layout.tsx): My meal plan and the Shopping list keep the tab bar (MJ, 20 Dec). */}
       <Tabs.Screen
-        name="food"
+        name="(food)"
         options={{
           title: 'Food',
           tabBarButtonTestID: 'tab-food',
