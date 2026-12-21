@@ -13,6 +13,8 @@
 --   c. an unstarted fixture workout on Dana's today and one on her tomorrow ("today" = public.client_today, the same
 --      day the app and the push triggers use: Dana's time zone, else her coach's)
 --   d. each fixture workout holds a cardio exercise: Walking (treadmill), tracked as cardio_incline
+--   f. one recipe of Dana's own, "Fixture · Egg and rice bowl", with 3 ingredients from the food database (so its
+--      nutrition is worked out), for checking Recipes on the phone
 --
 -- Marking: every row this file adds is recognisable. Named rows start with "Fixture · "; workouts also carry a note.
 -- Metric values have no name or note column, so the ones added here are logged on the Fixture · Push-ups metric
@@ -48,6 +50,8 @@ declare
   c_prefix constant text := 'Fixture · ';
   c_metric_name constant text := 'Fixture · Push-ups';
   c_workout_name constant text := 'Fixture · Squat + treadmill';
+  c_recipe_name constant text := 'Fixture · Egg and rice bowl';
+  v_vers jsonb;
   c_note constant text := 'Staging test fixture (scripts/staging-fixtures.sql). Use it up freely: it is topped up daily.';
 begin
   -- Who and where -----------------------------------------------------------------------------------------------------
@@ -168,6 +172,34 @@ begin
       v_created := v_created || ('workout "' || c_workout_name || '" on ' || v_day);
     end if;
   end loop;
+
+  -- f. A recipe of the client's own, with ingredients from the food database ------------------------------------------
+  if not exists (
+    select 1 from public.recipes r
+    where r.workspace_id = v_ws and r.owner_id = v_client and r.owner_role = 'client' and r.name = c_recipe_name
+      and r.deleted_at is null
+  ) then
+    select jsonb_agg(jsonb_build_object('food_version_id', x.current_version_id, 'serving_label', '100 g', 'quantity', x.q)) into v_vers
+    from (
+      select f.current_version_id, (array[1.5, 1, 0.5])[row_number() over (order by f.name)] as q
+      from public.foods f
+      join public.food_versions fv on fv.id = f.current_version_id
+      where f.kind in ('usda', 'off') and f.deleted_at is null and fv.kcal > 0 and fv.protein_g >= 0
+      order by f.name
+      limit 3
+    ) x;
+    if v_vers is not null and jsonb_array_length(v_vers) >= 2 then
+      perform set_config('request.jwt.claims', json_build_object('sub', v_client, 'role', 'authenticated')::text, true);
+      perform set_config('role', 'authenticated', true);
+      perform public.save_recipe(
+        jsonb_build_object('workspace_id', v_ws, 'name', c_recipe_name, 'yield_servings', 2,
+          'how_to', 'Staging test fixture (scripts/staging-fixtures.sql). Mix and serve.'),
+        v_vers);
+      perform set_config('role', 'none', true);
+      perform set_config('request.jwt.claims', '', true);
+      v_created := v_created || ('recipe "' || c_recipe_name || '"');
+    end if;
+  end if;
 
   perform set_config('fixtures.created', array_to_string(v_created, '; '), true);
   perform set_config('fixtures.coach_session', (v_session is not null)::text, true);

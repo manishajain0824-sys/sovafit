@@ -80,6 +80,9 @@ select
   exists (select 1 from public.custom_metrics m, d
     where m.workspace_id = d.ws and m.created_by_role = 'coach' and m.archived_at is null
       and (m.client_id is null or m.client_id = d.client)) as e_coach_custom_metric,
+  exists (select 1 from public.recipes r, d
+    where r.workspace_id = d.ws and r.owner_id = d.client and r.owner_role = 'client'
+      and r.name = 'Fixture · Egg and rice bowl' and r.deleted_at is null) as f_client_recipe,
   (select count(*) from planned) as unstarted_fixture_workouts,
   exists (select 1 from public.coach_secure_sessions s, d where s.user_id = d.coach and s.expires_at > now())
     as coach_session_live
@@ -87,7 +90,7 @@ SQL
 ) || fail "the verify query failed."
 
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
-missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-e]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
+missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-f]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
 if [ -n "$missing" ]; then
   echo "staging-fixtures: missing after the top-up: $missing" >&2
   if [ "$(jq -r '.[0].coach_session_live' <<<"$verify")" != true ]; then
