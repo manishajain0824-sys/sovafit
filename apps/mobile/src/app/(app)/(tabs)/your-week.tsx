@@ -230,6 +230,15 @@ function Stat({ value, label, divider }: { value: string; label: string; divider
   );
 }
 
+/** The "not logged" mark (mockup #none icon): a 15 pt circle, stroke 2.6 in a 24 box, 3.2 on / 3.2 off, round caps. */
+function NotLoggedIcon() {
+  return (
+    <Svg width={15} height={15} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Circle cx={12} cy={12} r={7} fill="none" stroke={palette.text2} strokeWidth={2.6} strokeDasharray="3.2 3.2" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 function Key({ mark, label }: { mark: ReactNode; label: string }) {
   return (
     <View style={styles.key}>
@@ -244,7 +253,7 @@ function Mark({ state, small }: { state: PlanSlotState | 'upcoming'; small?: boo
   const box = small ? styles.markSmall : styles.cellBox;
   const label = state === 'as_planned' ? 'As planned' : state === 'swapped' ? 'Swapped in plan' : state === 'other' ? 'Something else' : state === 'not_logged' ? 'Not logged' : state === 'upcoming' ? 'Coming up' : 'Free day';
   const inner =
-    state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : state === 'not_logged' ? <View style={small ? styles.dotSmall : styles.dot} /> : null;
+    state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : state === 'not_logged' ? <NotLoggedIcon /> : null;
   const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line } : null;
   return (
     <View style={[box, fill]} accessible accessibilityLabel={label}>
@@ -270,8 +279,6 @@ const styles = StyleSheet.create({
   slotName: { width: 64 },
   cell: { flex: 1, textAlign: 'center' },
   cellBox: { flex: 1, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.2, borderStyle: 'dotted', borderColor: palette.text2 },
-  dotSmall: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.2, borderStyle: 'dotted', borderColor: palette.text2 },
   markSmall: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, columnGap: 12 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
