@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setEditMeal, setFoodTarget } from '@/lib/food-target';
 import { saveOnce } from '@/lib/save-once';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -132,6 +132,14 @@ export default function MealScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   // "+ Add food": the add screens put what is picked into this very meal; the pick shows when this screen comes back.
   useEffect(() => () => setEditMeal(null), []);
+  const [reloadKey, setReloadKey] = useState(0);
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) setReloadKey((n) => n + 1);
+      focusedBefore.current = true;
+    }, []),
+  );
   function addFood() {
     if (!before) return;
     const target = { meal: mealTypeForTime(before.eatenAt), day: before.eatenOn };
@@ -366,7 +374,7 @@ export default function MealScreen() {
       </View>
       </View>
 
-      {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} onAdd={addFood} /> : null}
+      {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} onAdd={addFood} reloadKey={reloadKey} /> : null}
       {queueError ? (
         <ErrorText testID="meal-queue-error" code="meal_item_failed">
           {queueError}

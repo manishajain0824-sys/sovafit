@@ -1,4 +1,3 @@
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { amountText, foodErrorMessage, servingDisplay, moreExceedsCap, amountStepFor, stepAmountFor } from '@caltracker/shared';
@@ -22,7 +21,7 @@ export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 
 /** + is off when the next step would take the food past the 5,000 g a meal food can hold. */
 const moreWouldExceedCap = (i: MealItem): boolean => moreExceedsCap(i.quantity, i.grams, i.servingLabel);
 
-export function MealItems({ mealId, onItems, onChanged, onAdd }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void; onAdd?: () => void }) {
+export function MealItems({ mealId, onItems, onChanged, onAdd, reloadKey }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void; onAdd?: () => void; reloadKey?: number }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -45,14 +44,10 @@ export function MealItems({ mealId, onItems, onChanged, onAdd }: { mealId: strin
   useEffect(() => {
     void load();
   }, [load]);
-  // Coming back from "+ Add food" shows the food that was added there.
-  const seen = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (seen.current) void load();
-      seen.current = true;
-    }, [load]),
-  );
+  // The screen bumps reloadKey when it comes back from "+ Add food", so the food added there shows.
+  useEffect(() => {
+    if (reloadKey) void load();
+  }, [reloadKey, load]);
   // A list that could not be read (offline) is tried again every few seconds, so Save wakes up when the signal returns.
   const [loadFailed, setLoadFailed] = useState(false);
   const failed = loadFailed;
