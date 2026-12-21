@@ -94,9 +94,11 @@ if [ "$REBUILD" = 1 ] || [ ! -d "$APP" ]; then
     pnpm exec expo prebuild --platform ios --clean --no-install
   (cd ios && pod install)
   check_disk
+  # Ad-hoc signed (no certificate): an unsigned build has no keychain entitlement, so the session store (SecureStore) throws
+  # and sign-in shows "Something went wrong" (21 Dec 2026).
   xcodebuild -workspace ios/Sovafit.xcworkspace -scheme Sovafit -configuration Debug -sdk iphonesimulator \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-    CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build >"$MOBILE/.expo-e2e-build.log" 2>&1 &
+    CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build >"$MOBILE/.expo-e2e-build.log" 2>&1 &
   BUILD_PID=$!
   # The build needs several GB: stop it (and delete what it wrote) rather than fill the disk.
   while kill -0 "$BUILD_PID" 2>/dev/null; do
