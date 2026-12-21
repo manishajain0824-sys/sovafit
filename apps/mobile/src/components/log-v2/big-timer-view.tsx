@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { Modal } from '@/components/ui/app-modal';
 import { Button } from '@/components/ui';
+import { presetLabel } from '@/lib/time-wheel';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -24,6 +25,7 @@ export function BigTimerView({
   onPrimary,
   resetLabel = null,
   onReset = null,
+  presets = null,
   onClose,
   testID,
 }: {
@@ -36,6 +38,8 @@ export function BigTimerView({
   /** null: no reset button right now. */
   resetLabel?: string | null;
   onReset?: (() => void) | null;
+  /** Time options shown under the time (seconds); a tap picks one. null: none (the stopwatch). */
+  presets?: { seconds: readonly number[]; selected: number | null; onPick: (seconds: number) => void } | null;
   onClose: () => void;
   testID: string;
 }) {
@@ -75,6 +79,29 @@ export function BigTimerView({
             {time}
           </Text>
         </View>
+        {presets ? (
+          <View style={[styles.presets, { paddingHorizontal: space[4], gap: space[2] }]} accessibilityLabel="Timer length">
+            {presets.seconds.map((s) => {
+              const on = presets.selected === s;
+              return (
+                <Pressable
+                  key={s}
+                  testID={`${testID}-preset-${s}`}
+                  onPress={() => presets.onPick(s)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Start ${presetLabel(s)}`}
+                  accessibilityState={{ selected: on }}
+                  style={({ pressed }) => [styles.preset, on && styles.presetOn, pressed && { opacity: pressedOpacity }]}
+                >
+                  {on ? <View pointerEvents="none" style={styles.presetTint} /> : null}
+                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.presetText, on && styles.presetTextOn]}>
+                    {presetLabel(s)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
         <View style={[styles.actions, { padding: space[4], gap: space[3] }]}>
           <Button testID={`${testID}-primary`} title={primaryLabel} size="logging" onPress={onPrimary} />
           {resetLabel && onReset ? <Button testID={`${testID}-reset`} title={resetLabel} size="logging" variant="secondary" onPress={onReset} /> : null}
@@ -93,5 +120,12 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   time: { width: '100%', textAlign: 'center', fontSize: BIG_TIME_SIZE, lineHeight: BIG_TIME_SIZE * 1.15, color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'] },
   timeRunning: { color: palette.copperText },
+  presets: { flexDirection: 'row', flexWrap: 'wrap' },
+  // Three to a row (the same pills as the time picker's presets).
+  preset: { flexBasis: '31%', flexGrow: 1, minHeight: tapTarget.min + 4, borderRadius: 16, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  presetOn: { borderColor: palette.primary },
+  presetTint: { ...StyleSheet.absoluteFill, backgroundColor: palette.primary, opacity: 0.25 },
+  presetText: { color: palette.text, textAlign: 'center' },
+  presetTextOn: { fontFamily: fontFamilyFor('sans', 800) },
   actions: {},
 });

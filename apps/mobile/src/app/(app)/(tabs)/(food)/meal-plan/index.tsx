@@ -46,7 +46,7 @@ export default function MyMealPlanScreen() {
   const freeActions = (
     <FreeDayButtons
       onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
-      onFromRecipes={() => router.push('/recipes')}
+      onFromRecipes={() => router.push({ pathname: '/recipes', params: { day } })}
       onType={() => router.push({ pathname: '/food/add', params: { day, start: 'manual' } })}
     />
   );
