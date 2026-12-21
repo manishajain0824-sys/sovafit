@@ -67,6 +67,8 @@ export const macroColor = {
 };
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
+/** The soft 1 pt edge of a no-photo meal tile (mockup v21: Light #E5E6E4, Dark #3E3E3F). */
+export const softTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
