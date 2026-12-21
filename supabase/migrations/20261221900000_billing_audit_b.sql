@@ -124,6 +124,10 @@ begin
   where b.razorpay_subscription_id is not null and b.status in ('active', 'past_due')
     and ((b.current_period_end is not null and b.current_period_end < now() - interval '1 day')
          or (b.status = 'past_due' and b.past_due_since < now() - interval '4 days'))
+    -- already flagged "period behind" in the last 7 days: one flag a week, so stuck rows cannot starve the others
+    and not exists (select 1 from public.billing_events e
+      where e.razorpay_event_id like 'reconcile\_' || b.razorpay_subscription_id || '\_period\_behind\_%'
+        and e.received_at > now() - interval '7 days')
   order by b.current_period_end nulls first, b.workspace_id
   limit least(greatest(coalesce(p_limit, 25), 1), 100);
 end;

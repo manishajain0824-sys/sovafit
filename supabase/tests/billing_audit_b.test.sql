@@ -2,7 +2,7 @@
 -- readable by coaches; M1 a trial ending with a Solo subscription waiting keeps its limit for 48 h and sends no
 -- "trial ended" email; M2 the reconcile claim and the admin "needs attention" list.
 begin;
-select plan(30);
+select plan(33);
 
 select tests.create_user('bb-owner@t.local', 'BB Admin') as adm \gset
 insert into public.admin_users (user_id, role) values (:'adm', 'owner');
@@ -52,9 +52,18 @@ select is((select count(*)::int from public.claim_billing_reconcile() where work
 update public.workspace_billing set status = 'past_due', past_due_since = now() - interval '5 days',
   current_period_end = now() + interval '10 days' where workspace_id = :'ws4';
 select is((select count(*)::int from public.claim_billing_reconcile() where workspace_id = :'ws4'), 1, 'M2: past due for 4 days is checked');
+insert into public.billing_events (razorpay_event_id, event_type, payload, received_at, processed_at, flag)
+values ('reconcile_sub_bb3_period_behind_2026-12-20', 'reconcile.period_behind', '{}', now() - interval '1 day', now(), 'reconcile_period_behind');
+select is((select count(*)::int from public.claim_billing_reconcile() where workspace_id = :'ws3'), 0, 'M2: flagged period-behind in the last 7 days: skipped');
+update public.billing_events set received_at = now() - interval '8 days' where razorpay_event_id like 'reconcile_sub_bb3%';
+select is((select count(*)::int from public.claim_billing_reconcile() where workspace_id = :'ws3'), 1, 'M2: checked again after 7 days');
 select ok(not has_function_privilege('authenticated', 'public.claim_billing_reconcile(integer)', 'execute')
   and has_function_privilege('service_role', 'public.claim_billing_reconcile(integer)', 'execute'), 'M2: only the service role claims');
 select ok(exists (select 1 from cron.job where jobname = 'billing-reconcile' and schedule = '47 4 * * *'), 'M2: the daily job is scheduled');
+
+update public.app_config set billing_enabled = false;
+select is((select count(*)::int from public.claim_billing_reconcile()), 0, 'M2: billing off: nothing is claimed');
+update public.app_config set billing_enabled = true;
 
 -- M2: admin list ---------------------------------------------------------------------------------------------------------
 insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name, received_at, processed_at, attempts, flag)

@@ -35,7 +35,7 @@ export interface RetryDeps {
     /** Stores a synthetic event the way the webhook stores a real one. */
     storeEvent: (e: { id: string; type: string; payload: unknown }) => Promise<'new' | 'processed' | 'unprocessed'>;
     /** An event that changes nothing but needs the admin's eye (flag) is stored as processed with that flag. */
-    markIgnored: (eventId: string, flag: string | null) => Promise<void>;
+    markIgnored: (eventId: string, flag: string | null, workspaceId?: string) => Promise<void>;
   };
 }
 
@@ -89,7 +89,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
       let applied = 0;
       let flagged = 0;
       let failed = 0;
-      for (const w of (data ?? []) as { subscription_id: string; status: string; current_period_end: string | null }[]) {
+      for (const w of (data ?? []) as { workspace_id: string; subscription_id: string; status: string; current_period_end: string | null }[]) {
         try {
           const sub = await reconcile.getSubscription(w.subscription_id);
           const type = END_EVENT[sub.status ?? ''];
@@ -110,7 +110,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
             // Razorpay has charged again but we never heard: the charge event is lost. The admin looks (billing log, flagged).
             const id = `reconcile_${w.subscription_id}_period_behind_${day}`;
             if ((await reconcile.storeEvent({ id, type: 'reconcile.period_behind', payload: {} })) === 'new') {
-              await reconcile.markIgnored(id, 'reconcile_period_behind');
+              await reconcile.markIgnored(id, 'reconcile_period_behind', w.workspace_id);
               flagged++;
             }
           }
@@ -157,6 +157,7 @@ if (import.meta.main) {
   const keySecret = env.get('RAZORPAY_KEY_SECRET') ?? '';
   const store = supabaseStore(admin);
   const api = keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret);
+  if (!api) console.error('billing-retry: Razorpay keys missing or refused; the daily reconcile will answer 501', keyProblem ?? 'RAZORPAY_KEY_SECRET is missing');
   const webhook = createWebhookHandler({
     store,
     webhookSecret: '',
@@ -170,7 +171,10 @@ if (import.meta.main) {
         supabaseAdmin: admin,
         cronSecret: env.get('BILLING_RETRY_SECRET') ?? '',
         process: webhook.process,
-        reconcile: !api ? undefined : { getSubscription: (id) => api!.getSubscription(id), storeEvent: (e) => store.storeEvent(e), markIgnored: (id, flag) => store.markIgnored(id, flag) },
+        reconcile: !api ? undefined : { getSubscription: (id) => api!.getSubscription(id), storeEvent: (e) => store.storeEvent(e), markIgnored: async (id, flag, workspaceId) => {
+          await store.markIgnored(id, flag);
+          if (workspaceId) await admin.from('billing_events').update({ workspace_id: workspaceId }).eq('razorpay_event_id', id);
+        } },
         markFailed: async (eventId, message, retryAt) => {
           const { error } = await admin
             .from('billing_events')
