@@ -38,7 +38,8 @@ export function DayWeekSwitch({ value, onChange }: { value: DayOrWeek; onChange:
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.track },
+  // Fixed width (2 x 52 + 3 + 3 + 1 + 1), so the header row's arithmetic is exact: 375pt phone = 343 usable = 72 arrows + 112 switch + 68 pill slot + 8 gaps + 83 title.
+  track: { width: 112, flexDirection: 'row', padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.track },
   option: { flex: 1, minHeight: 28, borderRadius: radius.pill, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9 },
   chosen: { backgroundColor: tileFill, borderColor: palette.text },
   label: { color: palette.text },

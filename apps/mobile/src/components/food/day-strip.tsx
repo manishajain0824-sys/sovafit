@@ -65,7 +65,7 @@ export function DayStrip({
       <View style={styles.pagerRow}>
         <View style={styles.pager}>
           <Arrow direction="left" label="Earlier week" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
-          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} testID="food-strip-title" accessibilityRole="header">
+          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} testID="food-strip-title" accessibilityRole="header">
             {compactStripTitle(title, onToday != null, narrow)}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
@@ -142,9 +142,10 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
 
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
-  pagerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
-  pager: { flexDirection: 'row', alignItems: 'center', flexGrow: 1, flexShrink: 1, minHeight: tapTarget.min },
-  title: { flexShrink: 1 },
+  // One line, never wraps: the row's parts have fixed widths and the title gives way (shrinks, then ellipsizes).
+  pagerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 4 },
+  pager: { flexDirection: 'row', alignItems: 'center', flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: tapTarget.min },
+  title: { flexShrink: 1, minWidth: 0 },
   right: { flexShrink: 0 },
   arrow: { minWidth: 36, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },

@@ -25,9 +25,11 @@ export function showTodayJump(selected: IsoDate, today: IsoDate): boolean {
   return selected !== today;
 }
 
-/** The strip title on one tight row: "Last 7 days" becomes "7 days" only while the Today pill shows on a narrow phone. */
+/** The strip title on one tight row, only while the Today pill shows on a narrow phone: "Last 7 days" becomes "7 days"; a range across a month or year loses the spaces round the dash and the years ("28 Dec–3 Jan"). */
 export function compactStripTitle(title: string, pillShown: boolean, narrow: boolean): string {
-  return pillShown && narrow && title === 'Last 7 days' ? '7 days' : title;
+  if (!pillShown || !narrow) return title;
+  if (title === 'Last 7 days') return '7 days';
+  return title.includes(' – ') ? title.replace(/ \d{4}/g, '').replace(' – ', '–') : title;
 }
 
 /** The one-letter weekday over a strip day ("W", "T"). */
