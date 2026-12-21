@@ -8,6 +8,7 @@ vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('@/components/ui', () => ({ Button: 'Button' }));
 vi.mock('@/components/ui/painter-logger', () => ({ toolPillStyle: () => ({}) }));
+vi.mock('@/lib/time-wheel', () => ({ presetLabel: (s: number) => `${s} s` }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'x' }));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.7 }));
 vi.mock('@/theme/typography', () => ({ logMaxFontScale: () => 1 }));
@@ -94,6 +95,12 @@ describe('tool state', () => {
     expect(bigStaysOpen(true, false)).toBe(false);
     expect(bigStaysOpen(false, true)).toBe(false);
   });
+  it('the full-screen timer offers rest times, and marks the current length', async () => {
+    const { BIG_TIMER_PRESETS, selectedBigPreset } = await import('./tool-state');
+    expect(BIG_TIMER_PRESETS).toEqual([30, 45, 60, 90, 120, 180]);
+    expect(selectedBigPreset(90)).toBe(90);
+    expect(selectedBigPreset(75)).toBeNull();
+  });
 });
 
 describe('full-screen buttons', () => {
@@ -106,5 +113,14 @@ describe('full-screen buttons', () => {
     fire(el, 'big-primary');
     fire(el, 'big-reset');
     expect(calls).toEqual(['close', 'stop', 'restart']);
+  });
+  it('a time option starts that time (also at "Time\'s up"); no options, none drawn', () => {
+    const picked: number[] = [];
+    const base = { visible: true, title: 'Timer', time: "Time's up", running: false, primaryLabel: 'Done', onPrimary: () => {}, onClose: () => {}, testID: 'big' };
+    const el = BigTimerView({ ...base, presets: { seconds: [30, 60], selected: 60, onPick: (n) => picked.push(n) } });
+    (find(el, (e) => e.props.testID === 'big-preset-30')[0].props.onPress as () => void)();
+    expect(picked).toEqual([30]);
+    expect(find(el, (e) => e.props.testID === 'big-preset-60')[0].props.accessibilityState).toEqual({ selected: true });
+    expect(find(BigTimerView(base), (e) => String(e.props.testID).startsWith('big-preset-'))).toHaveLength(0);
   });
 });

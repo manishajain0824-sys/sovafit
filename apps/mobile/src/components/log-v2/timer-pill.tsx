@@ -11,7 +11,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
 import { BigTimerView } from './big-timer-view';
-import { bigStaysOpen, timerToolLabel } from './tool-state';
+import { BIG_TIMER_PRESETS, bigStaysOpen, selectedBigPreset, timerToolLabel } from './tool-state';
 import { TimeWheelSheet } from './time-wheel-sheet';
 
 /** Hourglass. */
@@ -65,6 +65,8 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
         }}
         resetLabel={done ? null : 'Restart'}
         onReset={() => onStart(timer.total)}
+        // One tap on a time starts it, also at "Time's up" (no Close and restart).
+        presets={{ seconds: BIG_TIMER_PRESETS, selected: selectedBigPreset(timer.total), onPick: onStart }}
         onClose={() => setBig(false)}
       />
       <TimeWheelSheet
