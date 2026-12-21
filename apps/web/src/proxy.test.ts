@@ -209,6 +209,15 @@ describe('the public site on the root domain (sovafit.app)', () => {
     expect(signIn.headers.get('location')).toBe(`https://${COACH_HOST}/sign-in`);
   });
 
+  it('public: the coach host sends /privacy and /terms to sovafit.app (one version only)', async () => {
+    vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
+    for (const path of ['/privacy', '/terms']) {
+      const res = await proxy(new NextRequest(`https://${COACH_HOST}${path}`));
+      expect(res.status, path).toBe(307);
+      expect(res.headers.get('location'), path).toBe(`https://sovafit.app${path}`);
+    }
+  });
+
   it('answers /robots.txt itself (disallow while hidden) and still redirects every other path', async () => {
     const robots = await proxy(new NextRequest('https://sovafit.app/robots.txt'));
     expect(robots.status).toBe(200);

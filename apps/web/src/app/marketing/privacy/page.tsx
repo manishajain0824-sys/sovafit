@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 };
 
 // Every data item, provider and retention period here comes from the code; the table it
-// was derived from is ~/sovafit-ops/legal/data-inventory.md. It keeps every commitment of the live policy in
-// app/(legal)/privacy; the older page now states the same backup period (12 months).
+// was derived from is ~/sovafit-ops/legal/data-inventory.md. It carries the commitments of the older policy in
+// app/(legal)/privacy (date of birth, sex and crash reports included); that page states the same backup period (12 months).
 
 const SECTIONS: LegalSection[] = [
   {
@@ -50,6 +50,12 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Account:</b> your name and email (from your coach’s invitation), password (stored only in scrambled form),
             profile photo and bio, time zone and units.
+          </li>
+          <li>
+            <b>Date of birth and sex:</b> your date of birth, to confirm you are 18 or over and so your coach knows your
+            age, and your sex if you choose to add it (Female, Male or Prefer not to say), used only to show the typical
+            range for your age and sex on Metrics. Only you and your coach can see them, and they are never part of usage
+            statistics.
           </li>
           <li>
             <b>Training:</b> workouts, sets, reps, weights, times, notes, personal bests, streaks and stickers.
@@ -110,6 +116,10 @@ const SECTIONS: LegalSection[] = [
             things take, error codes, and the device type and operating system. These know you only by a random account
             number and your coach’s space number, never by your name or email. Our apps remove the IP address from usage statistics events before sending them, and IP-based location lookup is turned off. We don’t record screens or sessions in the app or on the coach website. You can turn
             usage statistics off with the switch in Settings.
+          </li>
+          <li>
+            <b>Crash reports:</b> when something breaks, the kind of error and where in our code it happened, never what
+            was on your screen or anything you typed. They follow the same usage statistics switch.
           </li>
           <li>
             <b>Your connection:</b> like every website and app, our providers see your IP address when you connect. We use it
