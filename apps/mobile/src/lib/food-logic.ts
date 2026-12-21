@@ -585,7 +585,7 @@ export function mealsOutsidePlan<T extends { id: string; macros: { calories: num
   slots: ReadonlyArray<{ open: boolean; meals: ReadonlyArray<{ id: string }> }>,
   planned: ReadonlySet<string>,
 ): Array<{ type: MealType; meals: T[]; calories: number }> {
-  const shown = new Set(slots.filter((s) => !s.open && s.meals[0]).map((s) => s.meals[0]!.id));
+  const shown = new Set(slots.filter((s) => !s.open && s.meals[0]).map((s) => s.meals[0].id));
   return groups.flatMap((g) => {
     if (!planned.has(g.type)) return [g];
     const meals = g.meals.filter((m) => !shown.has(m.id));
