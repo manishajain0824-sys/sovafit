@@ -319,7 +319,7 @@ export function PlanHero({
         {slot.swapped ? (
           <PillButton big label="Undo swap" testID={`plan-undo-${key}`} disabled={busy !== null} onPress={onUndo} />
         ) : (
-          <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon size={28} />} onPress={onSwap} />
+          <PillButton big label="Swap" testID={`plan-swap-${key}`} disabled={busy !== null} icon={<SwapIcon size={20} />} onPress={onSwap} />
         )}
         {inline || ahead ? null : (
           <Pressable onPress={() => setMoreOpen(true)} accessibilityRole="button" accessibilityLabel="More: view recipe, log other" testID={`plan-more-${key}`} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: pressedOpacity }]}>
