@@ -10,12 +10,12 @@ import { PlusMark } from './meal-type-icon';
 import { HeartIcon } from './icons';
 
 /** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
-export function FoodChip({ label, selected, onPress, testID, accessibilityLabel }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string }) {
+export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean }) {
   const { scheme } = useTheme();
   const s = foodChipStyle(selected, scheme);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
-      <Text style={[font(700, 15), s.text]} maxFontSizeMultiplier={1.4}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 12 }, pressed && { opacity: pressedOpacity }]}>
+      <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4}>
         {label}
       </Text>
     </Pressable>
@@ -40,7 +40,8 @@ export function FoodSectionLabel({ children, style }: { children: ReactNode; sty
 }
 
 /** A grouped list: one card, the rows inside it separated by hairlines (rules 14, 26). */
-export function FoodGroup({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
+/** `insetRight` stops the row dividers short of the card's right edge too (the add sheet, board 3). */
+export function FoodGroup({ children, style, testID, insetRight = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; insetRight?: boolean }) {
   const { scheme } = useTheme();
   const g = groupListStyle(scheme);
   const rows = Children.toArray(children);
@@ -48,7 +49,7 @@ export function FoodGroup({ children, style, testID }: { children: ReactNode; st
     <View style={[g.card, style]} testID={testID}>
       {rows.map((r, i) => (
         <Fragment key={i}>
-          {i > 0 ? <View style={g.separator} /> : null}
+          {i > 0 ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
           {r}
         </Fragment>
       ))}
