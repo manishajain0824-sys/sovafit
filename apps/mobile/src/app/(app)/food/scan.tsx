@@ -13,8 +13,8 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
-import { FoodCallError, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
-import { setPickedFood } from '@/lib/food-pick';
+import { FoodCallError, keepScanned, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
+import { setPickedFood, setScannedNote } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
 
@@ -55,6 +55,8 @@ export default function ScanFoodScreen() {
         const r: ScanResult<LoggableFood> = await resolveScan(data, lookup);
         if (r.kind === 'found') {
           setPickedFood(r.food);
+          // Kept in Saved > Foods (best effort: a scan still works offline or before the table exists).
+          if (me) await keepScanned(me, r.food.versionId).then(() => setScannedNote(true), () => undefined);
           router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
           return;
         }

@@ -52,7 +52,7 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, removeFavourite, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchScannedFoods, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
@@ -63,7 +63,7 @@ import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { favoriteMeta, recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -146,6 +146,10 @@ export default function AddMealScreen() {
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
   // Favorites (food_favourites, newest first): the Favorites list, and which foods get a filled heart. null = not read yet.
   const [favs, setFavs] = useState<ListedFood[] | null>(null);
+  // Saved > Foods: scanned foods (scanned_foods) and the foods I created, with the tag filter.
+  const [scanned, setScanned] = useState<ListedFood[]>([]);
+  const [created, setCreated] = useState<LoggableFood[]>([]);
+  const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
   const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
@@ -180,8 +184,10 @@ export default function AddMealScreen() {
       if (!me || !workspaceId) return;
       let alive = true;
       // Each list fails on its own: this is only a shortcut, the food search below still works.
-      void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
+      void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => []), fetchScannedFoods(me).catch(() => [])]).then(([fav, rec, mine, scan]) => {
         if (!alive) return;
+        setScanned(scan);
+        setCreated(mine.filter((f) => f.ownerId === me));
         setFavs(fav);
         setFavOverride({});
         const seen = new Set<string>();
@@ -502,6 +508,89 @@ export default function AddMealScreen() {
   }
 
   // A favorite at the serving and amount it was saved with: heart (left) removes it, the row opens the amount step, + adds it.
+  // Saved > Foods (board 6): scanned foods, then the ones I created; a heart, the amount, a tag, and "+" to add one.
+  async function dropScanned(foodId: string) {
+    if (!me) return;
+    setError(null);
+    try {
+      await removeScanned(me, foodId);
+      setScanned((l) => l.filter((x) => x.dbFoodId !== foodId));
+    } catch (e) {
+      setError({ code: 'form_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+    }
+  }
+  function renderSavedFoods() {
+    const rows = savedFoodRows(
+      scanned.map((f) => ({ id: f.dbFoodId, food: f as LoggableFood })),
+      created.map((f) => ({ id: f.foodId ?? f.versionId, food: f })),
+      savedQuery,
+      foodTag,
+    );
+    return (
+      <>
+        <View style={styles.chips}>
+          {FOOD_TAG_CHIPS.map((c) => (
+            <FoodChip key={c.key} label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
+          ))}
+        </View>
+        {rows.length === 0 ? (
+          <View style={styles.emptyBox} testID="add-saved-foods-empty">
+            <Text style={font(800, 16)}>{savedQuery.trim() ? 'No foods match' : foodTag === 'Created' ? 'No created foods yet' : 'No scanned foods yet'}</Text>
+            <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Foods you scan are kept here automatically.'}</Text>
+          </View>
+        ) : (
+          <FoodGroup testID="add-saved-foods-list">
+            {rows.map((r) => {
+              const f = r.food;
+              const k = `sfood:${r.id}`;
+              const add = recentQuickAdd(f, '');
+              const amount = add ? favoriteMeta({ ...f, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
+              const meta = [f.snapshot.brand, amount].filter(Boolean).join(' · ');
+              return (
+                <View key={k} style={styles.row}>
+                  <FoodHeartButton on={isFav(r.id)} onPress={() => void toggleHeart(r.id, f.versionId, add ?? { servingLabel: '', quantity: 1 })} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
+                  <Pressable
+                    onPress={() => openFood(f)}
+                    accessibilityRole="button"
+                    accessibilityLabel={[f.snapshot.name, meta, r.tag].filter(Boolean).join(', ')}
+                    accessibilityHint="Opens it to choose the amount"
+                    testID={`saved-food-${f.snapshot.name}`}
+                    style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+                  >
+                    <View style={styles.flex}>
+                      <Text style={font(700, 16)} numberOfLines={2}>{f.snapshot.name}</Text>
+                      {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2}>{meta}</Text> : null}
+                      <Text style={[font(700, 12), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
+                    </View>
+                  </Pressable>
+                  {r.tag === 'Scanned' ? (
+                    <Pressable
+                      onPress={() => void dropScanned(r.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${f.snapshot.name} from scanned foods`}
+                      testID={`saved-food-remove-${f.snapshot.name}`}
+                      hitSlop={8}
+                      style={({ pressed }) => pressed && { opacity: pressedOpacity }}
+                    >
+                      <Text style={[font(700, 12), foodText.muted]}>Remove</Text>
+                    </Pressable>
+                  ) : null}
+                  {add ? (
+                    isAdded(k) ? (
+                      addedTag(`saved-food-added-${f.snapshot.name}`)
+                    ) : (
+                      <FoodSmallPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to the meal`} testID={`saved-food-add-${f.snapshot.name}`} />
+                    )
+                  ) : null}
+                </View>
+              );
+            })}
+          </FoodGroup>
+        )}
+      </>
+    );
+  }
+
   function renderFavorite(f: ListedFood) {
     const k = `fav:${f.dbFoodId}`;
     const add = recentQuickAdd(f, '');
@@ -729,6 +818,8 @@ export default function AddMealScreen() {
                 ) : (
                   <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
                 )
+              ) : savedKind === 'foods' ? (
+                renderSavedFoods()
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
                   <Text style={font(800, 16)}>{savedQuery.trim() ? 'No recipes match' : 'No recipes yet'}</Text>
