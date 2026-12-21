@@ -246,9 +246,9 @@ env:
 - extendedWaitUntil:
     visible: 'No meals logged this day.'
     timeout: 10000
-# The pills end on the selected day, so today's pill is gone: step forward a day.
+# The strip always shows the seven days ending today (the arrows beside it move a whole week), so today's pill is still there: tap it.
 - tapOn:
-    id: food-newer-day
+    id: food-day-today
 - assertVisible: 'Maestro toast, .*'
 
 # Delete all three.
