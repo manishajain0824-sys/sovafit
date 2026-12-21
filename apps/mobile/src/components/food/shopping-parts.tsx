@@ -326,7 +326,7 @@ function NameForm({ mode, start, onSave, onClose }: { mode: 'new' | 'rename'; st
   };
   return (
     <>
-      <TextField label="List name" value={name} onChangeText={setName} placeholder="Weekend guests" maxLength={SHOPPING_LIMITS.listName} autoFocus returnKeyType="done" onSubmitEditing={() => void save()} testID="list-name-input" error={tried && problem ? 'shopping_list_name_invalid' : null} errorText={tried && problem ? problem : undefined} />
+      <TextField label="List name" value={name} onChangeText={setName} placeholder="Weekend guests" maxLength={SHOPPING_LIMITS.listName} autoFocus returnKeyType="done" onSubmitEditing={() => void save()} testID="list-name-input" style={tried && problem ? listNamePill : [listNamePill, { borderColor: palette.line }]} error={tried && problem ? 'shopping_list_name_invalid' : null} errorText={tried && problem ? problem : undefined} />
       <Button title={saving ? 'Saving…' : mode === 'new' ? 'Make list' : 'Save'} busy={saving} onPress={() => void save()} testID="list-name-save" />
       {error ? (
         <ErrorText code="shopping_list_save_failed" testID="list-name-error">
@@ -373,6 +373,9 @@ function ItemForm({ start, onSave, onRemove, onClose }: { start: string; onSave:
     </>
   );
 }
+
+/** Mockup state 2: the name field is a pill with a 1 pt line border, also while it has focus (look-check v21). */
+const listNamePill = { borderRadius: 999, paddingHorizontal: 18 } as const;
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
