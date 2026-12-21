@@ -42,7 +42,7 @@ export function DayStrip({
   /** The Day | Week switch, when the coach's weekly plan applies. */
   right?: ReactNode;
 }) {
-  const { scheme, colors } = useTheme();
+  const { scheme } = useTheme();
   // The handlers change with the page, so the responder reads them through a ref.
   const steps = useRef({ onEarlier, onLater });
   steps.current = { onEarlier, onLater };
@@ -64,21 +64,22 @@ export function DayStrip({
             {title}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
-          {onToday ? (
-            <Pressable
-              onPress={onToday}
-              accessibilityRole="button"
-              accessibilityLabel="Jump to today"
-              testID="food-jump-today"
-              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              style={({ pressed }) => [styles.todayPill, { borderColor: colors.line }, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 13), { color: colors.text }]}>
-                Today
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
+        {onToday ? (
+          // MJ-approved (option 2): a filled slate pill, top right of the row, only when today is not the picked day.
+          <Pressable
+            onPress={onToday}
+            accessibilityRole="button"
+            accessibilityLabel="Jump to today"
+            testID="food-jump-today"
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            style={({ pressed }) => [styles.todayPill, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 14), { color: palette.onPrimary }]}>
+              Today
+            </Text>
+          </Pressable>
+        ) : null}
         {right ? <View style={styles.right}>{right}</View> : null}
       </View>
       <View style={[painterCardStyle('tile', scheme), styles.strip]} testID="food-day-strip" {...swipe.panHandlers}>
@@ -138,8 +139,8 @@ const styles = StyleSheet.create({
   right: { width: 156, flexShrink: 0, marginLeft: 'auto' },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
-  // A small outlined pill beside the later-week arrow; painter rules: pill radius 999, `line` border.
-  todayPill: { minHeight: 32, paddingHorizontal: 12, marginLeft: 4, borderRadius: 999, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  // Filled slate pill (palette.primary / onPrimary), 7/16 padding; the 44pt touch target comes from hitSlop.
+  todayPill: { paddingVertical: 7, paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
   day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   dow: { color: palette.text2 },
