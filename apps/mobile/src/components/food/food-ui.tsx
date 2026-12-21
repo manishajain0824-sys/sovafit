@@ -102,6 +102,25 @@ export function FoodPill({ title, onPress, testID, ph, disabled = false, add = f
   );
 }
 
+/** Favorites rows: a "+" drawn as the same 28 pt outlined circle as the heart (44 pt tap area), the same distance from the row edge. */
+export function FoodSmallPlusButton({ onPress, label, testID, disabled = false, busy = false, ph }: { onPress: () => void; label: string; testID: string; disabled?: boolean; busy?: boolean; ph?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      testID={testID}
+      ph-label={ph}
+      style={({ pressed }) => [styles.heart, { borderColor: palette.copperText }, (pressed || disabled || busy) && { opacity: pressedOpacity }]}
+    >
+      <Text style={[font(800, 18), { color: palette.copperText, lineHeight: 22 }]}>+</Text>
+    </Pressable>
+  );
+}
+
 /** The round filled "+" that logs or adds at once (rule 28: icon-only, 44 pt). */
 export function FoodPlusButton({ onPress, label, testID, disabled = false, busy = false, ph }: { onPress: () => void; label: string; testID: string; disabled?: boolean; busy?: boolean; ph?: string }) {
   return (
@@ -120,7 +139,7 @@ export function FoodPlusButton({ onPress, label, testID, disabled = false, busy 
   );
 }
 
-/** The heart at the left of a food row (Favorites): an outlined circle the same size as the "+" (44 pt), copper heart and edge when it is a favorite, grey when not. Same distance from the row edge as the "+", so the two never get mixed up. */
+/** The heart at the left of a food row (Favorites): an outlined 28 pt circle (44 pt tap area), copper heart and edge when it is a favorite, grey when not. Same distance from the row edge as the "+", so the two never get mixed up. */
 export function FoodHeartButton({ on, onPress, name, testID, disabled = false }: { on: boolean; onPress: () => void; name: string; testID: string; disabled?: boolean }) {
   return (
     <Pressable
@@ -130,15 +149,16 @@ export function FoodHeartButton({ on, onPress, name, testID, disabled = false }:
       accessibilityLabel={on ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
       accessibilityState={{ selected: on, disabled }}
       testID={testID}
+      hitSlop={8}
       style={({ pressed }) => [styles.heart, { borderColor: on ? palette.copperText : palette.divider }, (pressed || disabled) && { opacity: pressedOpacity }]}
     >
-      <HeartIcon size={18} filled={on} color={on ? palette.copperText : palette.text2} />
+      <HeartIcon size={14} filled={on} color={on ? palette.copperText : palette.text2} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  heart: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
   plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },

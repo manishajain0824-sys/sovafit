@@ -1,6 +1,6 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
 
 export type SearchCallbacks = {
@@ -126,4 +126,13 @@ export function inlineFoodRows(term: string, used: readonly LoggableFood[], refH
   for (const m of merged) if (m.ref) rows.push({ kind: 'ref', ref: m.ref });
   for (const m of merged) if (m.hit) rows.push({ kind: 'hit', hit: m.hit });
   return rows;
+}
+
+/** A favorite's line under its name: the saved amount, then the numbers at that amount ("2 × 1 medium · 210 kcal · 2.6 P ..."). Null when its amount is not known or its serving is gone. */
+export function favoriteMeta(food: LoggableFood): string | null {
+  if (!food.last) return null;
+  const choice = servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase());
+  if (!choice) return null;
+  const n = nutrientsForServings(food.snapshot, choice, food.last.quantity);
+  return [amountLabel(food.last), compactMacroLine({ calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat })].filter(Boolean).join(' · ');
 }

@@ -39,7 +39,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
 import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
-import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
@@ -61,7 +61,7 @@ import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
-import { recentQuickAdd } from '@/lib/food-search-flow';
+import { favoriteMeta, recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -505,7 +505,7 @@ export default function AddMealScreen() {
   function renderFavorite(f: ListedFood) {
     const k = `fav:${f.dbFoodId}`;
     const add = recentQuickAdd(f, '');
-    const amount = f.last ? amountLabel(f.last) : null;
+    const amount = favoriteMeta(f);
     return (
       <View key={k} style={styles.row}>
         <FoodHeartButton on={isFav(f.dbFoodId)} onPress={() => void toggleHeart(f.dbFoodId, f.versionId, f.last ?? { servingLabel: add?.servingLabel ?? '', quantity: add?.quantity ?? 1 })} name={f.snapshot.name} testID={`favorite-heart-${f.snapshot.name}`} />
@@ -526,7 +526,7 @@ export default function AddMealScreen() {
           isAdded(k) ? (
             addedTag(`favorite-added-${f.snapshot.name}`)
           ) : (
-            <FoodPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to ${target.meal}`} testID={`favorite-add-${f.snapshot.name}`} ph="log_favorite_add" />
+            <FoodSmallPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to ${target.meal}`} testID={`favorite-add-${f.snapshot.name}`} ph="log_favorite_add" />
           )
         ) : null}
       </View>
