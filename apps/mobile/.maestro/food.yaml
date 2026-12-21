@@ -98,8 +98,12 @@ env:
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-3
 # Save sits above the number pad (which has no return key). With the pad up, Maestro can aim at where Save sat before
-# the pad rose and hit a key instead (300 became 3005), so the pad is put away first.
-- hideKeyboard
+# the pad rose and hit a key instead (300 became 3005), so the pad is put away first (see the title tap below).
+# The decimal pad has no Done/return key, so Maestro's hideKeyboard cannot dismiss it: tap the sheet title (not an input).
+# Save sits in a footer above the pad, so the scroll + tap that follow still reach it.
+- tapOn:
+    text: 'New meal|Edit meal'
+    index: 0
 - scrollUntilVisible:
     element:
       id: meal-save
@@ -166,7 +170,11 @@ env:
 - assertVisible:
     id: meal-calories
     text: '300'
-- hideKeyboard
+# The decimal pad has no Done/return key, so Maestro's hideKeyboard cannot dismiss it: tap the sheet title (not an input).
+# Save sits in a footer above the pad, so the scroll + tap that follow still reach it.
+- tapOn:
+    text: 'New meal|Edit meal'
+    index: 0
 - tapOn:
     id: meal-save
 - extendedWaitUntil:
@@ -194,8 +202,12 @@ env:
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-5
 # Save sits above the number pad (which has no return key). With the pad up, Maestro can aim at where Save sat before
-# the pad rose and hit a key instead (300 became 3005), so the pad is put away first.
-- hideKeyboard
+# the pad rose and hit a key instead (300 became 3005), so the pad is put away first (see the title tap below).
+# The decimal pad has no Done/return key, so Maestro's hideKeyboard cannot dismiss it: tap the sheet title (not an input).
+# Save sits in a footer above the pad, so the scroll + tap that follow still reach it.
+- tapOn:
+    text: 'New meal|Edit meal'
+    index: 0
 - scrollUntilVisible:
     element:
       id: meal-save
