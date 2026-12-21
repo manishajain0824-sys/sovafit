@@ -521,7 +521,7 @@ export default function AddMealScreen() {
   }
   function renderSavedFoods() {
     const rows = savedFoodRows(
-      scanned.map((f) => ({ id: f.dbFoodId, food: f as LoggableFood })),
+      scanned.map((f) => ({ id: f.dbFoodId, food: f })),
       created.map((f) => ({ id: f.foodId ?? f.versionId, food: f })),
       savedQuery,
       foodTag,
