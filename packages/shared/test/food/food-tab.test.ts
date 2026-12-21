@@ -18,19 +18,17 @@ describe('showTodayJump', () => {
 });
 
 describe('compactStripTitle', () => {
-  it('shortens "Last 7 days" to "7 days" only with the Today pill showing on a narrow phone', () => {
-    expect(compactStripTitle('Last 7 days', true, true)).toBe('7 days');
-    expect(compactStripTitle('Last 7 days', false, true)).toBe('Last 7 days');
-    expect(compactStripTitle('Last 7 days', true, false)).toBe('Last 7 days');
+  it('shortens "Last 7 days" to "7 days" on a narrow phone only', () => {
+    expect(compactStripTitle('Last 7 days', true)).toBe('7 days');
+    expect(compactStripTitle('Last 7 days', false)).toBe('Last 7 days');
   });
   it('leaves a same-month range alone', () => {
-    expect(compactStripTitle('9–15 Dec', true, true)).toBe('9–15 Dec');
+    expect(compactStripTitle('9–15 Dec', true)).toBe('9–15 Dec');
   });
-  it('tightens a range across a month or a year (no spaces round the dash, no years) only when tight', () => {
-    expect(compactStripTitle('28 Dec – 3 Jan', true, true)).toBe('28 Dec–3 Jan');
-    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', true, true)).toBe('28 Dec–3 Jan');
-    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', false, true)).toBe('28 Dec 2026 – 3 Jan 2027');
-    expect(compactStripTitle('28 Dec – 3 Jan', true, false)).toBe('28 Dec – 3 Jan');
+  it('tightens a range across a month or a year (no spaces round the dash, no years) on a narrow phone only', () => {
+    expect(compactStripTitle('28 Dec – 3 Jan', true)).toBe('28 Dec–3 Jan');
+    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', true)).toBe('28 Dec–3 Jan');
+    expect(compactStripTitle('28 Dec 2026 – 3 Jan 2027', false)).toBe('28 Dec 2026 – 3 Jan 2027');
   });
 });
 

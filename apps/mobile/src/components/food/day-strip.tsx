@@ -10,7 +10,7 @@ import { ThinChevron } from './tab-icons';
 
 /** Day tiles stop growing here, so seven still fit across a phone at the largest text sizes. */
 const DAY_MAX_SCALE = 1.3;
-/** Phones narrower than this (points) get "7 days" when the Today pill shows, so the row stays one line. */
+/** Phones narrower than this (points) get "7 days" (always, with or without the pill), so the row stays one line. */
 const NARROW = 400;
 /** The one-row header (arrows, title, switch, pill) stops growing with text here, so it fits an iPhone SE. */
 const ROW_MAX_SCALE = 1.15;
@@ -66,7 +66,7 @@ export function DayStrip({
         <View style={styles.pager}>
           <Arrow direction="left" label="Earlier week" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
           <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} accessibilityLabel={title} adjustsFontSizeToFit minimumFontScale={0.8} testID="food-strip-title" accessibilityRole="header">
-            {compactStripTitle(title, onToday != null, narrow)}
+            {compactStripTitle(title, narrow)}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
         </View>
