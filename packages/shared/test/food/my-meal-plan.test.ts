@@ -4,7 +4,7 @@ import {
   MY_PLAN_TEXT,
   futureLogReason,
   longDayLabel,
-  mealCardText,
+  itemFacts, mealCardText,
   planMadeForLine,
   planRunsLine,
   plannedDayLine,
@@ -71,5 +71,13 @@ describe('My meal plan wording (screen 2, mockup v19)', () => {
     for (const t of Object.values(MY_PLAN_TEXT)) expect(findBannedWord(t)).toBeNull();
     expect(MY_PLAN_TEXT.freeDay).toBe('Nothing planned. Pick a meal you know, or log anything.');
     expect(MY_PLAN_TEXT.hint).toBe('Tap a meal to open the recipe, log it or swap it.');
+  });
+});
+
+describe('itemFacts', () => {
+  it('names kcal and protein, and drops protein when it is not known', () => {
+    const base = { kcal: 619.6, protein: 42.2 };
+    expect(itemFacts(base)).toBe('620 kcal · 42 g protein');
+    expect(itemFacts({ ...base, protein: 0 })).toBe('620 kcal');
   });
 });

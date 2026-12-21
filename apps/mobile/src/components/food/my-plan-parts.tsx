@@ -1,11 +1,11 @@
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, futureLogReason, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
+import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, futureLogReason, itemFacts, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
 import { BottomSheet, Divider, Skeleton } from '@/components/ui';
 import { bottomSheetStyle } from '@/components/ui/painter-logger';
 import type { MealCard } from '@/lib/my-meal-plan-cards';
 import type { MobilePlanItem } from '@/lib/meal-plan-logic';
-import { itemFacts, itemLine } from '@/lib/meal-plan-logic';
+import { itemLine } from '@/lib/meal-plan-logic';
 import { mealCardEdge, mealCardShadow, mealTileEdge, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -103,61 +103,69 @@ export function MealPictureCard({ card, onOpen, onSwap, onUndo, onPick, busy }: 
       <SwapIcon size={14} />
     </Pressable>
   ) : null;
+  const hasActions = card.undo || card.pick;
+  // The card is a plain View: the open tap covers the picture and words only, and Swap / Undo / Pick are siblings, so
+  // VoiceOver and Maestro reach them (a Pressable parent hides nested buttons on iOS).
   return (
-    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${card.slot}, ${card.title}, ${card.line}${card.chip ? `, ${card.chip}` : ''}`} testID={`meal-card-${key}`} style={({ pressed }) => [styles.card, pressed && { opacity: pressedOpacity }]}>
-      {card.photoUrl ? (
-        <View style={styles.photoBox}>
-          <Image source={{ uri: card.photoUrl }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors accessible={false} testID={`meal-card-photo-${key}`} />
-          <View style={styles.photoTop}>
-            <CardChip card={card} />
-            <View style={styles.flex} />
-            {swapBtn}
+    <View testID={`meal-card-${key}`} style={styles.card}>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${card.slot}, ${card.title}, ${card.line}${card.chip ? `, ${card.chip}` : ''}`} testID={`meal-card-open-${key}`} style={({ pressed }) => [styles.openArea, pressed && { opacity: pressedOpacity }]}>
+        {card.photoUrl ? (
+          <View style={styles.photoBox}>
+            <Image source={{ uri: card.photoUrl }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors accessible={false} testID={`meal-card-photo-${key}`} />
+            <View style={styles.photoTop}>
+              <CardChip card={card} />
+              <View style={styles.flex} />
+              {card.swap ? <View style={styles.swapSpacer} /> : null}
+            </View>
+            {card.minutes !== null ? (
+              <View style={styles.minutes}>
+                <Text style={font(800, 12)}>{card.minutes} min</Text>
+              </View>
+            ) : null}
           </View>
-          {card.minutes !== null ? (
-            <View style={styles.minutes}>
-              <Text style={font(800, 12)}>{card.minutes} min</Text>
+        ) : (
+          <View style={styles.textTop}>
+            <View style={styles.iconTile}>
+              <MealNeutralIcon />
+            </View>
+          </View>
+        )}
+        <View style={[styles.cardText, hasActions && styles.cardTextTight]}>
+          {!card.photoUrl && card.chip ? (
+            <View style={styles.chipLine}>
+              <CardChip card={card} />
             </View>
           ) : null}
-        </View>
-      ) : (
-        <View style={styles.textTop}>
-          <View style={styles.iconTile}>
-            <MealNeutralIcon />
-          </View>
-          <View style={styles.flex} />
-          {swapBtn}
-        </View>
-      )}
-      <View style={styles.cardText}>
-        {!card.photoUrl && card.chip ? (
-          <View style={styles.chipLine}>
-            <CardChip card={card} />
-          </View>
-        ) : null}
-        <Text style={[font(800, 12), foodText.muted, styles.caps]}>{card.slot}</Text>
-        <Text style={font(800, 16)} testID={`meal-card-title-${key}`}>
-          {card.title}
-        </Text>
-        <Text style={[font(500, 13), foodText.muted]}>{card.line}</Text>
-        {card.plannedNote ? <Text style={[font(500, 13), foodText.muted]}>{card.plannedNote}</Text> : null}
-        {card.undo ? (
-          <Pressable onPress={onUndo} disabled={busy} accessibilityRole="button" accessibilityLabel={`Undo swap for ${card.slot}`} testID={`meal-card-undo-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
-            <UndoIcon />
-            <Text style={font(800, 14)}>Undo</Text>
-          </Pressable>
-        ) : null}
-        {card.undo ? (
-          <Text style={[font(500, 12), foodText.muted]} testID={`meal-card-undo-note-${key}`}>
-            {MY_PLAN_TEXT.undoNote}
+          <Text style={[font(800, 12), foodText.muted, styles.caps]}>{card.slot}</Text>
+          <Text style={font(800, 16)} testID={`meal-card-title-${key}`}>
+            {card.title}
           </Text>
-        ) : null}
-        {card.pick ? (
-          <Pressable onPress={onPick} disabled={busy} accessibilityRole="button" testID={`meal-card-pick-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
-            <Text style={font(800, 14)}>{card.pickLabel}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </Pressable>
+          <Text style={[font(500, 13), foodText.muted]}>{card.line}</Text>
+          {card.plannedNote ? <Text style={[font(500, 13), foodText.muted]}>{card.plannedNote}</Text> : null}
+        </View>
+      </Pressable>
+      {swapBtn ? <View style={card.photoUrl ? styles.swapPhoto : styles.swapText}>{swapBtn}</View> : null}
+      {hasActions ? (
+        <View style={styles.actions}>
+          {card.undo ? (
+            <Pressable onPress={onUndo} disabled={busy} accessibilityRole="button" accessibilityLabel={`Undo swap for ${card.slot}`} testID={`meal-card-undo-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
+              <UndoIcon />
+              <Text style={font(800, 14)}>Undo</Text>
+            </Pressable>
+          ) : null}
+          {card.undo ? (
+            <Text style={[font(500, 12), foodText.muted]} testID={`meal-card-undo-note-${key}`}>
+              {MY_PLAN_TEXT.undoNote}
+            </Text>
+          ) : null}
+          {card.pick ? (
+            <Pressable onPress={onPick} disabled={busy} accessibilityRole="button" testID={`meal-card-pick-${key}`} style={({ pressed }) => [styles.outline, busy && styles.half, pressed && { opacity: pressedOpacity }]}>
+              <Text style={font(800, 14)}>{card.pickLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -437,7 +445,13 @@ const styles = StyleSheet.create({
   minutes: { position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 9, minHeight: 24, borderRadius: 99, justifyContent: 'center', backgroundColor: tileFill },
   textTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 14 },
   iconTile: { width: 48, height: 48, borderRadius: 14, borderWidth: 1, borderColor: mealTileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  openArea: { flexGrow: 1 },
   cardText: { gap: 3, padding: 14 },
+  cardTextTight: { paddingBottom: 3 },
+  actions: { gap: 3, paddingHorizontal: 14, paddingBottom: 14 },
+  swapSpacer: { width: 28, height: 28 },
+  swapPhoto: { position: 'absolute', top: 10, right: 10 },
+  swapText: { position: 'absolute', top: 24, right: 14 },
   chipLine: { flexDirection: 'row', marginBottom: 4 },
   swapRound: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 10, borderRadius: 99, backgroundColor: palette.fill },

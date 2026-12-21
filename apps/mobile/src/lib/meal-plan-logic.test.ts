@@ -9,7 +9,6 @@ import {
   dayCardLine,
   dayView,
   itemFromRow,
-  itemFacts,
   itemLine,
   logBlockReason,
   overrideFromRow,
@@ -396,13 +395,5 @@ describe('showDayCard (one Next card on the Food tab)', () => {
   });
   it('shows it when there is no Next up meal', () => {
     expect(showDayCard(false, null)).toBe(true);
-  });
-});
-
-describe('itemFacts', () => {
-  it('names kcal and protein, and drops protein when it is not known', () => {
-    const base = { kcal: 619.6, protein: 42.2 } as Parameters<typeof itemFacts>[0];
-    expect(itemFacts(base)).toBe('620 kcal · 42 g protein');
-    expect(itemFacts({ ...base, protein: 0 })).toBe('620 kcal');
   });
 });
