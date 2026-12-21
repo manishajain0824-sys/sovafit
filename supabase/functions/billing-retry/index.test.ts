@@ -83,3 +83,64 @@ Deno.test('backoff doubles from 5 minutes and stops at 6 hours', () => {
   assertEquals([0, 1, 2, 3].map(backoffMs), [300000, 600000, 1200000, 2400000]);
   assertEquals(backoffMs(9), 6 * 60 * 60 * 1000);
 });
+
+// Daily reconcile -------------------------------------------------------------------------------------------------------
+function reconcileSetup(workspaces: { subscription_id: string; status: string; current_period_end: string | null }[], subs: Record<string, { status: string; current_end?: number }>) {
+  const calls = { process: [] as unknown[][], stored: [] as unknown[][], ignored: [] as unknown[][], rpc: [] as string[] };
+  const admin = {
+    rpc: (fn: string) => {
+      calls.rpc.push(fn);
+      return Promise.resolve({ data: workspaces, error: null });
+    },
+  } as unknown as SupabaseClient;
+  const handler = createHandler({
+    supabaseAdmin: admin,
+    cronSecret: 's3cret',
+    now: () => new Date('2026-12-21T04:47:00Z'),
+    process: (id, type, payload) => {
+      calls.process.push([id, type, payload]);
+      return Promise.resolve();
+    },
+    markFailed: () => Promise.resolve(),
+    reconcile: {
+      getSubscription: (id) => Promise.resolve({ id, ...subs[id]! }),
+      storeEvent: (e) => {
+        calls.stored.push([e.id, e.type]);
+        return Promise.resolve('new');
+      },
+      markIgnored: (id, flag) => {
+        calls.ignored.push([id, flag]);
+        return Promise.resolve();
+      },
+    },
+  });
+  const post = () => handler(new Request('http://x/', { method: 'POST', headers: { 'x-billing-secret': 's3cret' }, body: JSON.stringify({ task: 'reconcile' }) }));
+  return { calls, post };
+}
+
+Deno.test('reconcile: a subscription Razorpay has halted is processed as the halted event', async () => {
+  const { calls, post } = reconcileSetup([{ subscription_id: 'sub_1', status: 'active', current_period_end: '2026-12-10T00:00:00Z' }], { sub_1: { status: 'halted' } });
+  assertEquals(await (await post()).json(), { checked: 1, applied: 1, flagged: 0, failed: 0 });
+  assertEquals(calls.rpc, ['claim_billing_reconcile']);
+  assertEquals(calls.process[0]!.slice(0, 2), ['reconcile_sub_1_halted_2026-12-21', 'subscription.halted']);
+});
+
+Deno.test('reconcile: Razorpay charged again but we never heard: flagged for the admin, nothing applied', async () => {
+  const { calls, post } = reconcileSetup([{ subscription_id: 'sub_2', status: 'active', current_period_end: '2026-12-10T00:00:00Z' }], { sub_2: { status: 'active', current_end: Date.parse('2027-01-10T00:00:00Z') / 1000 } });
+  assertEquals(await (await post()).json(), { checked: 1, applied: 0, flagged: 1, failed: 0 });
+  assertEquals(calls.ignored[0], ['reconcile_sub_2_period_behind_2026-12-21', 'reconcile_period_behind']);
+  assertEquals(calls.process.length, 0);
+});
+
+Deno.test('reconcile: an active, up-to-date subscription is left alone', async () => {
+  const { calls, post } = reconcileSetup([{ subscription_id: 'sub_3', status: 'active', current_period_end: '2026-12-10T00:00:00Z' }], { sub_3: { status: 'active', current_end: Date.parse('2026-12-10T00:00:00Z') / 1000 } });
+  assertEquals(await (await post()).json(), { checked: 1, applied: 0, flagged: 0, failed: 0 });
+  assertEquals([calls.process.length, calls.stored.length], [0, 0]);
+});
+
+Deno.test('reconcile: refused without the secret, and not configured is 501', async () => {
+  const none = createHandler({ supabaseAdmin: {} as SupabaseClient, cronSecret: 's3cret', process: () => Promise.resolve(), markFailed: () => Promise.resolve() });
+  const body = JSON.stringify({ task: 'reconcile' });
+  assertEquals((await none(new Request('http://x/', { method: 'POST', body }))).status, 401);
+  assertEquals((await none(new Request('http://x/', { method: 'POST', headers: { 'x-billing-secret': 's3cret' }, body }))).status, 501);
+});
