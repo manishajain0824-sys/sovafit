@@ -182,7 +182,7 @@ export default function AddMealScreen() {
       // Each list fails on its own: this is only a shortcut, the food search below still works.
       void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
         if (!alive) return;
-        setFavs(fav as ListedFood[]);
+        setFavs(fav);
         setFavOverride({});
         const seen = new Set<string>();
         // One row per food (favourites win), whichever saved version a list holds.
@@ -453,6 +453,8 @@ export default function AddMealScreen() {
 
   // A food from Recent & frequent: its usual amount, kcal and P/C/F; + adds it at that amount, the row opens the amount step.
   const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId);
+  const clearOverride = (foodId: string) =>
+    setFavOverride((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== foodId)));
   // The heart: saves (or removes) the favorite at once, then reads the list again so the Favorites pill matches.
   async function toggleHeart(foodId: string, versionId: string, amount: { servingLabel: string; quantity: number }) {
     if (!me) return;
@@ -463,15 +465,9 @@ export default function AddMealScreen() {
       if (on) await saveFavourite(me, versionId, amount.servingLabel, amount.quantity);
       else await removeFavourite(me, versionId);
       setFavs(await fetchFavouriteFoods(me));
-      setFavOverride((o) => {
-        const { [foodId]: _gone, ...rest } = o;
-        return rest;
-      });
+      clearOverride(foodId);
     } catch (e) {
-      setFavOverride((o) => {
-        const { [foodId]: _gone, ...rest } = o;
-        return rest;
-      });
+      clearOverride(foodId);
       setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
     }
   }
