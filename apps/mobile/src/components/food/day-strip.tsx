@@ -65,7 +65,7 @@ export function DayStrip({
       <View style={styles.pagerRow}>
         <View style={styles.pager}>
           <Arrow direction="left" label="Earlier week" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
-          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} testID="food-strip-title" accessibilityRole="header">
+          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} accessibilityLabel={title} adjustsFontSizeToFit minimumFontScale={0.8} testID="food-strip-title" accessibilityRole="header">
             {compactStripTitle(title, onToday != null, narrow)}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
@@ -84,7 +84,7 @@ export function DayStrip({
               hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => [styles.todayPill, pressed && { opacity: pressedOpacity }]}
             >
-              <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(700, 13), { color: palette.onPrimary }]}>
+              <Text maxFontSizeMultiplier={ROW_MAX_SCALE} numberOfLines={1} style={[font(700, 13), { color: palette.onPrimary }]}>
                 Today
               </Text>
             </Pressable>
@@ -109,6 +109,7 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       testID={testID}
+      hitSlop={{ left: 4, right: 4 }}
       style={({ pressed }) => [styles.arrow, disabled && styles.disabled, pressed && { opacity: pressedOpacity }]}
     >
       <ThinChevron direction={direction} size={20} />
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   arrow: { minWidth: 36, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
   // Filled slate pill (palette.primary / onPrimary), 7/12 padding (13 pt text), 44pt hit area via hitSlop; the slot keeps its width when hidden.
-  todaySlot: { width: 68, justifyContent: 'center', minHeight: tapTarget.min },
+  todaySlot: { width: 72, justifyContent: 'center', minHeight: tapTarget.min },
   todayPill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
   day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
