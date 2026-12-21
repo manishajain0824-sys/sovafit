@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MEAL_TYPES, localToday } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { PlanPhoto, useOneColumn } from '@/components/food/plan-photo';
+import { PlateIcon } from '@/components/food/icons';
 import { CheckIcon, SwapIcon } from '@/components/food/plan-parts';
 import { Button, Divider, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -114,7 +115,7 @@ export default function SwapFromPlanScreen() {
               testID={`swap-option-${o.id}`}
               style={({ pressed }) => [styles.row, on && styles.rowOn, plan.busy !== null && { opacity: 0.5 }, pressed && { opacity: pressedOpacity }]}
             >
-              <View style={styles.tile}>{photo ? <PlanPhoto url={photo} height={44} width={44} testID={`swap-photo-${o.id}`} /> : null}</View>
+              <View style={styles.tile}>{photo ? <PlanPhoto url={photo} height={44} width={44} testID={`swap-photo-${o.id}`} /> : <PlateIcon size={22} />}</View>
               <View style={styles.flex}>
                 <Text style={[font(800, 11), foodText.muted, styles.up]}>{o.slot}</Text>
                 <Text style={font(800, 15)}>{o.name}</Text>
@@ -153,8 +154,8 @@ export default function SwapFromPlanScreen() {
       footer={
         options && slot && (options.sameSlot.length > 0 || options.other.length > 0) ? (
           <View style={styles.footer}>
-            {/* Nothing picked: the same primary button at 50% (UI rules 4.2); focusable, reports disabled, a tap does nothing but say why. */}
-            <Button title="Swap meal" icon={<SwapIcon size={18} />} iconFirst onPress={() => void confirm()} ariaDisabled={!picked} ariaHint="Pick a meal first" busy={plan.busy !== null} testID="swap-confirm" />
+            {/* Nothing picked: the kit's disabled look (neutral fill, outline, muted label) as drawn in mockup v19 state 1; the reason is the line below. */}
+            <Button title="Swap meal" icon={<SwapIcon size={18} />} iconFirst onPress={() => void confirm()} disabled={!picked} busy={plan.busy !== null} testID="swap-confirm" />
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
               {picked ? `${coachLabel} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
@@ -165,7 +166,7 @@ export default function SwapFromPlanScreen() {
       {options && slot ? (
         <>
           <View style={[styles.planned, lift()]}>
-            <View style={styles.tile}>{plannedPhoto ? <PlanPhoto url={plannedPhoto} height={48} width={48} testID="swap-planned-photo" /> : null}</View>
+            <View style={styles.tile}>{plannedPhoto ? <PlanPhoto url={plannedPhoto} height={48} width={48} testID="swap-planned-photo" /> : <PlateIcon size={22} />}</View>
             <View style={styles.flex}>
               <Text style={[font(800, 12), foodText.muted, styles.up]}>Planned</Text>
               {options.planned.map((i) => (
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   titleText: { flex: 1, fontSize: 26, lineHeight: 30 },
   planned: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.card, backgroundColor: palette.card },
-  tile: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: palette.line },
+  tile: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 10 },
   up: { textTransform: 'uppercase', letterSpacing: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -218,8 +219,8 @@ const styles = StyleSheet.create({
   pickedCorner: { position: 'absolute', top: 8, left: 8 },
   pickedInline: { alignSelf: 'center' },
   listCard: { borderRadius: radius.card, backgroundColor: palette.card, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
-  rowOn: { backgroundColor: palette.selected },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1.5, borderColor: 'transparent', borderRadius: radius.card },
+  rowOn: { borderColor: palette.primary },
   footer: { gap: 6 },
   center: { textAlign: 'center' },
 });
