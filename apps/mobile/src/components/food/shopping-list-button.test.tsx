@@ -5,9 +5,9 @@ const push = vi.fn();
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, flatten: (s: unknown) => s }, Pressable: 'Pressable' }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
-vi.mock('@/theme/theme', () => ({ palette: { surface: 's' }, elevatedFill: 'w', pressedOpacity: 0.75 }));
+vi.mock('@/theme/theme', () => ({ palette: { surface: 's' }, elevatedFill: 'w', pressedOpacity: 0.75, mealCardShadow: 'x', mealTileEdge: 'e' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ restyled: true, lift: () => ({}) }) }));
-vi.mock('./icons', () => ({ ListIcon: 'ListIcon' }));
+vi.mock('./icons', () => ({ ListTicksIcon: 'ListTicksIcon' }));
 
 const { ShoppingListButton, SHOPPING_LIST_ROUTE } = await import('./shopping-list-button');
 

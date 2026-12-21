@@ -451,3 +451,7 @@ export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
 /** Your week's By meal bar (mockup v20): four strengths of the one accent (Light slate, Dark copper), darkest first; the share text on each (white where the fill is dark, ink where it is light). */
 export const mealShareFill = [dynamicColor('#4A6075', '#E07B39'), dynamicColor('#8795A4', '#B8672F'), dynamicColor('#AEB8C2', '#8A5028'), dynamicColor('#D5DAE0', '#5E3B22')] as const;
 export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF')] as const;
+/** Look-check v21 (My meal plan): the soft edge of a no-photo tile, the card edge (8% ink) and the soft card shadow. */
+export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
+export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
+export const mealCardShadow = '0px 1px 3px rgba(0, 0, 0, 0.08)';

@@ -168,6 +168,15 @@ export function ListIcon({ size = 20, color = palette.ink }: { size?: number; co
   );
 }
 
+/** A list with ticks: the Shopping list button (look-check v21). */
+export function ListTicksIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M3.5 6l1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5M3.5 18l1.5 1.5L8 16.5M12 6h9M12 12h9M12 18h9" />
+    </Svg>
+  );
+}
+
 export function ShareIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>

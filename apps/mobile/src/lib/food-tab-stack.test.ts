@@ -18,11 +18,18 @@ describe('Food tab stack', () => {
   });
 
   it('the meal plan screens live in the Food stack (tab bar shown), not over the tabs', () => {
-    for (const f of ['index', 'shopping', 'swap', 'from-plan', 'pick', 'review']) {
+    for (const f of ['index', 'swap', 'from-plan', 'pick', 'review']) {
       expect(existsSync(app(`(tabs)/(food)/meal-plan/${f}.tsx`))).toBe(true);
       expect(existsSync(app(`meal-plan/${f}.tsx`))).toBe(false);
     }
-    expect(read('_layout.tsx')).not.toContain('meal-plan/');
+    expect(read('_layout.tsx')).not.toContain('meal-plan/index');
+  });
+
+  // Look-check v21: mockup screen 6 draws no tab bar, so the Shopping list stays in the outer stack, over the tabs.
+  it('the Shopping list shows over the tabs (no tab bar), as in the mockup', () => {
+    expect(existsSync(app('meal-plan/shopping.tsx'))).toBe(true);
+    expect(existsSync(app('(tabs)/(food)/meal-plan/shopping.tsx'))).toBe(false);
+    expect(read('_layout.tsx')).toContain('name="meal-plan/shopping"');
   });
 
   // PR 734 review: a screen opened from another tab must close / go Back to that tab. A route inside the Food tab's stack
@@ -88,7 +95,7 @@ describe('Food tab stack', () => {
     expect(new Set(urls).size).toBe(urls.length);
     const food = files.filter((f) => f.startsWith('(app)/(tabs)/(food)/')).map(url).sort();
     expect(food).toEqual(
-      ['/food', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/shopping', '/meal-plan/swap'].sort(),
+      ['/food', '/meal-plan', '/meal-plan/from-plan', '/meal-plan/pick', '/meal-plan/review', '/meal-plan/swap'].sort(),
     );
   });
 

@@ -65,6 +65,8 @@ export default function AppLayout() {
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
         <Stack.Screen name="coach" />
+        {/* Shopping list (mockup screen 6 draws no tab bar): over the tabs, Back returns to My meal plan. */}
+        <Stack.Screen name="meal-plan/shopping" />
         <Stack.Screen name="messages/index" />
         <Stack.Screen name="messages/group/[groupId]" />
         <Stack.Screen name="messages/members/[groupId]" />
