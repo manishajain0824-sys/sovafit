@@ -2,7 +2,7 @@
 -- for the current subscription's latest payment; H2 a cancel keeps the tier until the paid period ends and an hourly job
 -- then drops it; H3 a charge the webhook refused (facts.mismatch) is still recorded and invoiced, the flag is readable.
 begin;
-select plan(29);
+select plan(35);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -91,6 +91,27 @@ select is((select count(*)::int from public.billing_invoices i join public.billi
 select is((select flag from public.billing_events where razorpay_event_id = 'b3'), 'amount_mismatch', 'H3: the event carries the flag');
 select ok((select bool_and(flag is not null) and count(*) > 0 from private.admin_billing_event_rows(null, null, 100, true, true)),
   'H3: the admin log can show flagged events only');
+
+-- H1/H2 edges (Opus review of #741): a refund of the latest payment ends a cancelled plan that still has paid time left;
+-- a cancel that arrives after the period end drops to Free at once. --------------------------------------------------------
+select tests.create_user('aa-c3@t.local', 'AA Three') as c3 \gset
+select tests.create_workspace('AA Three', :'c3') as ws3 \gset
+select tests.create_user('aa-c4@t.local', 'AA Four') as c4 \gset
+select tests.create_workspace('AA Four', :'c4') as ws4 \gset
+update public.workspace_billing set market = 'inr' where workspace_id in (:'ws3', :'ws4');
+insert into public.billing_checkout_attempts (workspace_id, razorpay_subscription_id, tier_code, interval, market) values
+  (:'ws3', 'sub_c', 'solo', 'month', 'inr'), (:'ws4', 'sub_d', 'solo', 'month', 'inr');
+select tests.ba(:'ws3', 'charged', tests.bc('sub_c', 'plan_t_inr_solo_month', '2030-01-16T00:00:00Z', 'pay_c1'), 'c1');
+select tests.ba(:'ws3', 'cancelled', '{"subscription_id":"sub_c"}', 'c2');
+select is((tests.brow(:'ws3')).status, 'cancelled'::public.billing_status, 'edge: cancelled with paid time left');
+select is(private.client_limit(:'ws3'), 15, 'edge: the paid limit holds while time is left');
+select is(tests.ba(:'ws3', 'refund_full', '{"payment":{"id":"pay_c1"}}', 'c3') ->> 'flag', 'refund_full', 'edge: refund of the latest payment: lapse');
+select is((tests.brow(:'ws3')).status, 'lapsed'::public.billing_status, 'edge: a cancelled plan with time left lapses on the refund');
+select is(private.client_limit(:'ws3'), 5, 'edge: Free limit after that refund');
+select tests.ba(:'ws4', 'charged', tests.bc('sub_d', 'plan_t_inr_solo_month', '2030-01-16T00:00:00Z', 'pay_d1'), 'd1');
+update public.workspace_billing set current_period_end = now() - interval '1 hour' where workspace_id = :'ws4';
+select tests.ba(:'ws4', 'cancelled', '{"subscription_id":"sub_d"}', 'd2');
+select is((tests.brow(:'ws4')).tier_code, 'free'::public.billing_tier, 'edge: a cancel after the period end drops to Free at once');
 
 select * from finish();
 rollback;
