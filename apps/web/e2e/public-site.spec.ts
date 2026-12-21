@@ -16,6 +16,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   // Request access while billing is off, the trial page while it is on (coach-signup.spec.ts switches it on briefly, and may run alongside).
   ['/signup', /Start your free trial|Request access/],
   ['/contact', /Talk to us/],
+  ['/about', /About Sovafit/],
   ['/terms', /^Terms$/],
   ['/privacy', /Privacy/],
   ['/refund', /Refund/],
