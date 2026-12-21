@@ -212,7 +212,7 @@ export default function SwapFromPlanScreen() {
         options && slot && (options.sameSlot.length > 0 || options.other.length > 0) ? (
           <View style={styles.footer}>
             {/* Nothing picked: the kit's disabled look (neutral fill, outline, muted label) as drawn in mockup v19 state 1; the reason is the line below. */}
-            <Button title="Swap meal" icon={<SwapIcon size={18} />} iconFirst onPress={() => void confirm()} disabled={!picked} busy={plan.busy !== null} testID="swap-confirm" />
+            <Button title="Swap meal" icon={<SwapIcon size={18} color={picked ? palette.onPrimary : palette.text} />} iconFirst onPress={() => void confirm()} disabled={!picked} busy={plan.busy !== null} testID="swap-confirm" />
             <Text style={[font(500, 13), foodText.muted, styles.center]} testID="swap-note">
               {picked ? `${coachLabel} gets a short note. Your targets stay the same. You can undo this any time.` : 'Pick a meal'}
             </Text>
