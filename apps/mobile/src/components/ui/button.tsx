@@ -69,7 +69,7 @@ type ButtonProps = {
   /** 'logging': the workout logging pages' bigger label. */
   size?: 'regular' | 'logging';
   /** A small decorative icon after the label (e.g. open-in-new); the label carries the meaning. */
-  icon?: ReactNode;
+  icon?: ReactNode | ((color: ColorValue) => ReactNode);
   /** Draw the icon before the label (the swap sheet's "⇄ Swap meal"). */
   iconFirst?: boolean;
   /**
@@ -114,6 +114,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
   // The pressed fill is deep, so its label is white (Obsidian on Deep Copper is only 2.8 : 1).
   const shownLabel = (pressed: boolean) => (pressed && !off && variant !== 'secondary' ? colors.onPressed : labelColor);
+  // An icon given as a function is drawn in the label's colour in every state (enabled, pressed, disabled).
+  const shownIcon = (pressed: boolean) => (typeof icon === 'function' ? icon(shownLabel(pressed)) : icon);
 
   return (
     <Pressable
@@ -156,10 +158,10 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
           >
             {icon || state.spinner ? (
               <View style={styles.withIcon}>
-                {iconFirst && !state.spinner ? icon : null}
+                {iconFirst && !state.spinner ? shownIcon(pressed) : null}
                 {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
                 <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
-                {state.spinner || iconFirst ? null : icon}
+                {state.spinner || iconFirst ? null : shownIcon(pressed)}
               </View>
             ) : (
               <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
