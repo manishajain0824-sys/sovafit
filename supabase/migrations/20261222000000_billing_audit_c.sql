@@ -7,12 +7,12 @@
 
 -- H4a ---------------------------------------------------------------------------------------------------------------------
 alter table public.app_config
-  add column supplier_state_code text check (supplier_state_code ~ '^[0-9]{2}$');
+  add column supplier_state_code text check (supplier_state_code ~ '^(0[1-9]|[12][0-9]|3[0-8]|97)$');
 
 alter table public.workspace_billing
   add column buyer_legal_name text check (char_length(buyer_legal_name) <= 200),
   add column buyer_gstin text check (buyer_gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'),
-  add column buyer_state_code text check (buyer_state_code ~ '^[0-9]{2}$');
+  add column buyer_state_code text check (buyer_state_code ~ '^(0[1-9]|[12][0-9]|3[0-8]|97)$');
 -- The new columns are not in the coaches' column grant: they set them through set_billing_buyer_details only.
 
 alter table public.billing_invoices add column buyer_state_code text;
@@ -33,6 +33,9 @@ begin
   update public.workspace_billing
   set buyer_legal_name = nullif(btrim(p_name), ''), buyer_gstin = v_gstin, buyer_state_code = coalesce(v_state, left(v_gstin, 2))
   where workspace_id = p_ws;
+  if not found then
+    raise exception 'this workspace has no billing row' using errcode = 'P0002';
+  end if;
 end;
 $$;
 revoke execute on function public.set_billing_buyer_details(uuid, text, text, text) from public, anon;
@@ -65,11 +68,14 @@ begin
   v_fy := private.billing_fy(coalesce(p.paid_at, now()));
   if upper(p.currency) = 'INR' then
     v_supply := case
+      -- ASSUMPTION (CA Q2, Q0): the buyer's own state decides; with no state known (the webhook never sends place_of_supply)
+      -- the invoice is CGST+SGST. Q0: we are not GST-registered yet, but the invoice still charges 18%.
       when v_ours is not null and b.buyer_state_code is not null then case when v_ours = b.buyer_state_code then 'intra' else 'inter' end
       when p_supply = 'inter' then 'inter'
       else 'intra' end;
     v_taxable := round(p.amount_minor::numeric * 100 / 118)::bigint;
   else
+    -- ASSUMPTION (CA Q8): USD is an export of services (no GST) even if the coach has an Indian GSTIN or state.
     v_supply := 'export';
     v_taxable := p.amount_minor;
   end if;
@@ -97,16 +103,16 @@ alter table public.billing_invoice_counters
 
 create table public.billing_credit_notes (
   id uuid primary key default gen_random_uuid(),
-  -- The invoice carries the workspace; invoices are never deleted (payments restrict it), so cascade never fires.
-  billing_invoice_id uuid not null unique references public.billing_invoices (id) on delete cascade,
+  -- The invoice carries the workspace; a credit note is a tax record, so its invoice can never be deleted.
+  billing_invoice_id uuid not null unique references public.billing_invoices (id) on delete restrict,
   number text not null unique check (char_length(number) <= 16),
   fy text not null check (fy ~ '^\d{4}-\d{2}$'),
   currency text not null,
   amount_minor bigint not null check (amount_minor >= 0),
   taxable_minor bigint not null check (taxable_minor >= 0),
-  cgst_minor bigint not null default 0,
-  sgst_minor bigint not null default 0,
-  igst_minor bigint not null default 0,
+  cgst_minor bigint not null default 0 check (cgst_minor >= 0),
+  sgst_minor bigint not null default 0 check (sgst_minor >= 0),
+  igst_minor bigint not null default 0 check (igst_minor >= 0),
   issued_at timestamptz not null default now(),
   is_test boolean not null,
   check (taxable_minor + cgst_minor + sgst_minor + igst_minor = amount_minor)
@@ -132,6 +138,7 @@ begin
 end;
 $$;
 
+-- ASSUMPTION (CA Q7): a lost dispute gets a credit note like a refund (the CA may say: keep the invoice, book a loss).
 -- A payment that turns refunded (or a lost dispute) gets one credit note for the whole invoice (the app only handles
 -- full refunds, billing_apply refund_full). Partial refunds are not modelled: see the CA questions.
 create function private.billing_credit_note_on_refund() returns trigger
@@ -168,6 +175,12 @@ language sql stable security definer set search_path = '' as $$
     union all
     select 'supplier_state_code is not set: every INR invoice would be CGST+SGST'
       where (select c.supplier_state_code from public.app_config c limit 1) is null
+    union all
+    select 'workspace ' || coalesce(pay.workspace_name, pay.workspace_id::text) || ' paid in INR but has no buyer_state_code'
+    from (select distinct bp.workspace_id, bp.workspace_name from public.billing_payments bp
+          where bp.status = 'captured' and upper(bp.currency) = 'INR') pay
+    left join public.workspace_billing wb on wb.workspace_id = pay.workspace_id
+    where wb.buyer_state_code is null
   ) x;
 $$;
 revoke execute on function public.billing_live_readiness() from public, anon, authenticated;
