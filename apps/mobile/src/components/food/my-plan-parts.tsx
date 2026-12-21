@@ -1,11 +1,11 @@
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, futureLogReason, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
-import { BottomSheet, Skeleton } from '@/components/ui';
+import { BottomSheet, Divider, Skeleton } from '@/components/ui';
 import { bottomSheetStyle } from '@/components/ui/painter-logger';
 import type { MealCard } from '@/lib/my-meal-plan-cards';
 import type { MobilePlanItem } from '@/lib/meal-plan-logic';
-import { itemLine } from '@/lib/meal-plan-logic';
+import { itemFacts, itemLine } from '@/lib/meal-plan-logic';
 import { mealCardEdge, mealCardShadow, mealTileEdge, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -75,7 +75,7 @@ function ChatIcon({ color }: { color: ColorValue }) {
 /** The neutral fork-and-knife on every no-photo meal (look-check v21): ink colour, not a per-meal icon. */
 function MealNeutralIcon({ size = 20 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10" />
     </Svg>
   );
@@ -225,12 +225,66 @@ export function MealSheet({
   const off = !!reason || busy !== null;
   const saving = (id: string) => busy === `log:${card?.slot}:${id}`;
   const one = s && s.shown.length === 1 && s.logItemId ? s.shown[0] : null;
+  const choose = card?.chip === 'Choose one' && !!s && s.several;
   const facts = card ? [card.line, card.minutes !== null ? `${card.minutes} min` : null].filter(Boolean).join(' · ') : '';
   return (
     <BottomSheet visible={card !== null} onClose={onClose} dragToDismiss sheetTestID="meal-sheet" sheetStyle={[styles.sheet, bottomSheetStyle(scheme)]}>
       {card && s ? (
         <View style={styles.sheetBody}>
           <View style={styles.grab} {...hidden} />
+          {choose ? (
+            <View style={styles.chooseCard} testID="meal-sheet-choose">
+              <View style={styles.chooseHead}>
+                <Text style={font(800, 16)} accessibilityRole="header">
+                  {card.slot}
+                </Text>
+                <Text style={[font(500, 13), foodText.muted]}>Choose one</Text>
+              </View>
+              {s.shown.map((i, n) => (
+                <View key={i.id}>
+                  {n > 0 ? (
+                    <View style={styles.orLine} accessibilityRole="text" accessibilityLabel="or">
+                      <View style={styles.orRule} />
+                      <Text style={[font(800, 11), foodText.muted, styles.orWord]}>OR</Text>
+                      <View style={styles.orRule} />
+                    </View>
+                  ) : null}
+                  <View style={styles.chooseBox}>
+                    <View style={styles.chooseTile}>
+                      <MealNeutralIcon />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={font(800, 15)}>{i.name}</Text>
+                      <Text style={[font(500, 13), foodText.muted]}>{itemFacts(i)}</Text>
+                    </View>
+                    <Pressable onPress={() => onLog(i)} disabled={off} accessibilityRole="button" accessibilityLabel={`Log ${i.name}`} accessibilityState={{ disabled: off }} testID={`meal-sheet-log-${i.id}`} style={({ pressed }) => [styles.logSmall, off && styles.half, pressed && { opacity: pressedOpacity }]}>
+                      <Text style={font(800, 14)}>{saving(i.id) ? 'Saving…' : 'Log'}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              {reason ? (
+                <Text style={[font(500, 12), foodText.muted]} testID="meal-sheet-reason">
+                  {reason}
+                </Text>
+              ) : null}
+              {error ? (
+                <Text style={[font(700, 13), styles.error]} testID="meal-sheet-error" accessibilityLiveRegion="polite">
+                  {error}
+                </Text>
+              ) : null}
+              <View style={styles.chooseFoot}>
+                <Divider edge="top" />
+                <Pressable onPress={onSwap} disabled={busy !== null} accessibilityRole="button" testID="meal-sheet-swap" hitSlop={6} style={({ pressed }) => [styles.footBtn, pressed && { opacity: pressedOpacity }]}>
+                  <SwapIcon />
+                  <Text style={font(800, 14)}>Swap meal</Text>
+                </Pressable>
+                <Pressable onPress={onOther} accessibilityRole="button" testID="meal-sheet-other" hitSlop={6} style={({ pressed }) => [styles.footBtn, styles.footEnd, pressed && { opacity: pressedOpacity }]}>
+                  <Text style={font(800, 14)}>{MEAL_PLAN_TEXT.logSomethingElse}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               {card.photoUrl ? <Image source={{ uri: card.photoUrl }} style={styles.thumb} accessible={false} /> : (
@@ -247,19 +301,8 @@ export function MealSheet({
               </View>
             </View>
             {s.several
-              ? s.shown.map((i, n) => (
-                  <View key={i.id}>
-                    {n > 0 ? (
-                      <View style={styles.orLine} accessibilityRole="text" accessibilityLabel="or">
-                        <View style={styles.orRule} />
-                        <Text style={[font(800, 11), foodText.muted]}>OR</Text>
-                        <View style={styles.orRule} />
-                      </View>
-                    ) : null}
-                    <View style={[styles.itemRow, styles.itemBox]}>
-                    <View style={styles.itemTile}>
-                      <MealNeutralIcon />
-                    </View>
+              ? s.shown.map((i) => (
+                  <View key={i.id} style={styles.itemRow}>
                     <View style={styles.flex}>
                       <Text style={font(700, 15)}>{i.name}</Text>
                       <Text style={[font(500, 13), foodText.muted]}>{itemLine(i)}</Text>
@@ -267,11 +310,10 @@ export function MealSheet({
                     <Pressable onPress={() => onLog(i)} disabled={off} accessibilityRole="button" accessibilityLabel={`${MEAL_PLAN_TEXT.logThis}: ${i.name}`} testID={`meal-sheet-log-${i.id}`} style={({ pressed }) => [styles.outline, off && styles.half, pressed && { opacity: pressedOpacity }]}>
                       <Text style={font(800, 14)}>{saving(i.id) ? 'Saving…' : MEAL_PLAN_TEXT.logThis}</Text>
                     </Pressable>
-                    </View>
                   </View>
                 ))
               : null}
-            <View style={[styles.sheetActions, s.several && styles.hide]}>
+            <View style={styles.sheetActions}>
               {one ? (
                 <Pressable onPress={() => onLog(one)} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off }} accessibilityHint={reason ?? undefined} testID="meal-sheet-log" style={({ pressed }) => [styles.primary, styles.flex, off && styles.half, pressed && { opacity: pressedOpacity }]}>
                   <Text style={[font(800, 15), styles.onPrimary]}>{saving(one.id) ? 'Saving…' : MEAL_PLAN_TEXT.logThis}</Text>
@@ -292,18 +334,7 @@ export function MealSheet({
                 {error}
               </Text>
             ) : null}
-            {s.several ? (
-              <View style={styles.halves}>
-                <Pressable onPress={onSwap} disabled={busy !== null} accessibilityRole="button" testID="meal-sheet-swap-meal" style={({ pressed }) => [styles.half2, styles.halfRule, pressed && { opacity: pressedOpacity }]}>
-                  <SwapIcon size={14} />
-                  <Text style={font(800, 14)}>Swap meal</Text>
-                </Pressable>
-                <Pressable onPress={onOther} accessibilityRole="button" testID="meal-sheet-other" style={({ pressed }) => [styles.half2, pressed && { opacity: pressedOpacity }]}>
-                  <Text style={font(800, 14)}>{MEAL_PLAN_TEXT.logSomethingElse}</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            <View style={[styles.halves, s.several && styles.hide]}>
+            <View style={styles.halves}>
               {card.recipeId ? (
                 <Pressable onPress={() => onRecipe(card.recipeId as string)} accessibilityRole="button" testID="meal-sheet-recipe" style={({ pressed }) => [styles.half2, styles.halfRule, pressed && { opacity: pressedOpacity }]}>
                   <BookIcon />
@@ -315,6 +346,7 @@ export function MealSheet({
               </Pressable>
             </View>
           </View>
+          )}
         </View>
       ) : null}
     </BottomSheet>
@@ -416,6 +448,17 @@ const styles = StyleSheet.create({
   primary: { minHeight: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   onPrimary: { color: palette.onPrimary },
   sheet: { borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 },
+  chooseCard: { gap: 10, padding: 12, borderRadius: radius.card, borderWidth: 1, borderColor: palette.line, backgroundColor: tileFill },
+  chooseHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  chooseBox: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: palette.fill },
+  chooseTile: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: mealTileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  orLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 2 },
+  orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
+  orWord: { letterSpacing: 1 },
+  logSmall: { minWidth: 56, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', backgroundColor: tileFill },
+  chooseFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
+  footBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 4 },
+  footEnd: { marginLeft: 'auto' },
   sheetBody: { gap: 10, padding: 16 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line },
   sheetCard: { gap: 12, padding: 14, borderRadius: radius.card, borderWidth: 1, borderColor: palette.brand },
@@ -423,11 +466,6 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: palette.line },
   sheetTitle: { fontSize: 20, lineHeight: 24 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemBox: { padding: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.line },
-  itemTile: { width: 48, height: 48, borderRadius: 14, borderWidth: 1, borderColor: mealTileEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
-  orLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
-  hide: { display: 'none' },
   sheetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   error: { color: palette.error },
   halves: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.line, marginHorizontal: -14, marginBottom: -14 },
