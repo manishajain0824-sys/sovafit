@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { dayStrip } from '../../src/food/food';
-import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, stripTitle, weeksBackOf } from '../../src/food/food-tab';
+import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, showTodayJump, stripTitle, weeksBackOf } from '../../src/food/food-tab';
 
 // Food tab screen 1 (nutrition mockup v17, compact): the week strip, the kcal card, Next up and the Today's plan list.
+
+describe('showTodayJump', () => {
+  it('hidden on today (the strip then is the current week)', () => {
+    expect(showTodayJump('2026-12-22', '2026-12-22')).toBe(false);
+  });
+  it('shown on an earlier day, in this week or an older one', () => {
+    expect(showTodayJump('2026-12-21', '2026-12-22')).toBe(true);
+    expect(showTodayJump('2026-12-01', '2026-12-22')).toBe(true);
+  });
+  it('shown when the picked day is ahead of today (never offered by the strip, but safe)', () => {
+    expect(showTodayJump('2026-12-23', '2026-12-22')).toBe(true);
+  });
+});
 
 describe('stripTitle', () => {
   it('reads "Last 7 days" on the week ending today', () => {

@@ -25,6 +25,7 @@ export function DayStrip({
   onPick,
   onEarlier,
   onLater,
+  onToday,
   right,
 }: {
   /** "Last 7 days" or the week's dates. */
@@ -36,10 +37,12 @@ export function DayStrip({
   onEarlier: (() => void) | null;
   /** One week forward (null = on the week ending today). */
   onLater: (() => void) | null;
+  /** Jump to the current week and today; null (hidden) when today is already picked. */
+  onToday?: (() => void) | null;
   /** The Day | Week switch, when the coach's weekly plan applies. */
   right?: ReactNode;
 }) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   // The handlers change with the page, so the responder reads them through a ref.
   const steps = useRef({ onEarlier, onLater });
   steps.current = { onEarlier, onLater };
@@ -61,6 +64,20 @@ export function DayStrip({
             {title}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
+          {onToday ? (
+            <Pressable
+              onPress={onToday}
+              accessibilityRole="button"
+              accessibilityLabel="Jump to today"
+              testID="food-jump-today"
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              style={({ pressed }) => [styles.todayPill, { borderColor: colors.line }, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 13), { color: colors.text }]}>
+                Today
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         {right ? <View style={styles.right}>{right}</View> : null}
       </View>
@@ -121,6 +138,8 @@ const styles = StyleSheet.create({
   right: { width: 156, flexShrink: 0, marginLeft: 'auto' },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
+  // A small outlined pill beside the later-week arrow; painter rules: pill radius 999, `line` border.
+  todayPill: { minHeight: 32, paddingHorizontal: 12, marginLeft: 4, borderRadius: 999, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
   day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   dow: { color: palette.text2 },

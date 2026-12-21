@@ -20,6 +20,11 @@ export function weeksBackOf(day: IsoDate, today: IsoDate): number {
   return Math.max(0, Math.floor(diffDays(day, today) / 7));
 }
 
+/** The "Today" jump on the Food strip: shown whenever the picked day is not today (the strip always shows the picked day's week, so another week implies another day). */
+export function showTodayJump(selected: IsoDate, today: IsoDate): boolean {
+  return selected !== today;
+}
+
 /** The one-letter weekday over a strip day ("W", "T"). */
 export function dayInitial(d: StripDay): string {
   return d.dow.charAt(0);
