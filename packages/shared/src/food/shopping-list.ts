@@ -49,7 +49,9 @@ export function shoppingIsLiquid(name: string, servingLabel: string | null | und
   const unit = (servingLabel ?? '').trim().toLowerCase().replace(/^[\d.,\s×x]+/, '');
   if (/^(g|gram|grams|kg|oz|lb|lbs)$/.test(unit)) return false;
   if (/^(ml|l|litre|litres|liter|liters|cl|dl)$/.test(unit)) return true;
-  const head = name.toLowerCase().split(',')[0]!.replace(/\([^)]*\)/g, ' ').trim();
+  // Cap first and match only a bracket with no bracket inside: `[^)]*` rescans to the end from every "(" without a ")"
+  // (quadratic on a long run of them); `[^()]*` stops at the next "(", so the match is linear.
+  const head = name.slice(0, 200).toLowerCase().split(',')[0]!.replace(/\([^()]*\)/g, ' ').trim();
   if (/\s(in|with)\s/.test(` ${head} `)) return false;
   const words = head.split(/[\s-]+/).filter(Boolean);
   const last = words[words.length - 1] ?? '';
