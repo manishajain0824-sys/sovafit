@@ -76,6 +76,8 @@ export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRE
 export const weekSwitchTrack = dynamicColor(colors.light.track, colors.dark.track, colors.light.track, colors.dark.track);
 /** Your week: the top card's 1 pt outline: the brand slate in Light (as Next up on the Food tab), copper in Dark. */
 export const weekHeroEdge = dynamicColor(colors.light.brand, colors.dark.brand, colors.light.brand, XD.selectedEdge);
+/** The soft 1 pt edge of a no-photo meal tile (mockup v21: Light #E5E6E4, Dark #3E3E3F). */
+export const softTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
