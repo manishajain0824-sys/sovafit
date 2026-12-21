@@ -33,8 +33,8 @@ values ('ab-pay-1', :'ws', 'AB Ann Fit', 149900, 'INR', 'captured', now());
 -- Access ---------------------------------------------------------------------------------------------------------------
 select ok(not has_function_privilege('anon', f, 'execute'), 'anon cannot call ' || f)
 from unnest(array['public.admin_billing_coaches()', 'public.admin_billing_paused(uuid)',
-  'public.admin_billing_events(uuid, text, integer, boolean)', 'public.admin_billing_event_types()',
-  'public.admin_billing_events_export(uuid, text, boolean)', 'public.admin_billing_payments(uuid, integer)']) f;
+  'public.admin_billing_events(uuid, text, integer, boolean, boolean)', 'public.admin_billing_event_types()',
+  'public.admin_billing_events_export(uuid, text, boolean, boolean)', 'public.admin_billing_payments(uuid, integer)']) f;
 select tests.act_as_aal(:'nobody', 'aal2');
 select throws_ok('select * from public.admin_billing_coaches()', '42501', 'admin: not authorised', 'a non-admin is refused');
 select throws_ok(format('select * from public.admin_billing_paused(%L)', :'ws'), '42501', 'admin: not authorised', 'non-admin: paused');

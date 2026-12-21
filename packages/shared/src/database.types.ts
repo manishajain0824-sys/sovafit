@@ -8479,6 +8479,7 @@ export type Database = {
       admin_billing_events: {
         Args: {
           p_limit?: number
+          p_flagged_only?: boolean
           p_show_test?: boolean
           p_type?: string
           p_ws?: string
@@ -8491,13 +8492,14 @@ export type Database = {
           next_retry_at: string
           processed_at: string
           razorpay_event_id: string
+          flag: string | null
           received_at: string
           workspace_id: string
           workspace_name: string
         }[]
       }
       admin_billing_events_export: {
-        Args: { p_show_test?: boolean; p_type?: string; p_ws?: string }
+        Args: { p_flagged_only?: boolean; p_show_test?: boolean; p_type?: string; p_ws?: string }
         Returns: {
           attempts: number
           error: string
@@ -8506,6 +8508,7 @@ export type Database = {
           next_retry_at: string
           processed_at: string
           razorpay_event_id: string
+          flag: string | null
           received_at: string
           workspace_id: string
           workspace_name: string
