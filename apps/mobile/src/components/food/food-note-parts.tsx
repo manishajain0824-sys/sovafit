@@ -156,7 +156,9 @@ export function FoodNotesPrompt({ coachName, onPress }: { coachName: string | nu
       ph-label="food_notes_prompt"
       style={({ pressed }) => [styles.prompt, { backgroundColor: c.card, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
     >
-      <Text style={[font(700, 15), { color: c.text }, styles.promptText]}>{label}</Text>
+      <Text style={[font(700, 14), { color: c.text }, styles.promptText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {label}
+      </Text>
       <ThinChevron size={18} color={c.text2} />
     </Pressable>
   );
