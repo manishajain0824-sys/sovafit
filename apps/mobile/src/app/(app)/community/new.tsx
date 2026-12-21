@@ -96,7 +96,9 @@ function TickPill({ label, icon, on, disabled = false, stacked = false, onPress,
         {on ? <TickIcon size={14} color={colors.bg} /> : null}
       </View>
       {icon === 'sticker' ? <StickerIcon color={ink} /> : <SummaryIcon color={ink} />}
-      <Text style={[text('button'), { flexShrink: 1 }]}>{label}</Text>
+      <Text style={[text('button'), { flexShrink: 1 }]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -232,7 +234,7 @@ export default function NewPostScreen() {
           <Text style={[text('caption'), styles.centre]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="new-post-audience">
             Only your coach’s group sees this
           </Text>
-          <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} ariaDisabled={!canPost} ariaHint="Tick Sticker or Summary to share" onPress={() => void submit()} />
+          <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing || !canPost} ariaHint="Tick Sticker or Summary to share" onPress={() => void submit()} />
         </View>
       }
     >
@@ -261,7 +263,7 @@ export default function NewPostScreen() {
         <View testID="community-card-preview">
           <CardView card={preview} units={units} authorName="You" />
         </View>
-      ) : card ? (
+      ) : card && canPost ? (
         <View style={nestedBoxStyle(scheme)} testID="community-card-request">
           <Text style={text('sectionHeading')}>{cardRequestLabel(card)}</Text>
           <Text style={text('caption')}>Shown as a card with your stats once posted.</Text>
