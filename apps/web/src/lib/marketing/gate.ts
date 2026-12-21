@@ -27,12 +27,12 @@ export const SITE_PREFIX = '/marketing';
 export const LEGACY_LEGAL_PATHS: readonly string[] = ['/privacy', '/terms'];
 
 /**
- * The site's Terms and Privacy pages are drafts. While false, making the site public still leaves sovafit.app/privacy
- * and /terms on the existing, complete legal pages (the App Store's privacy link must never show a draft). Set it to
- * true in the same change that puts the final text into app/marketing/privacy and /terms. It has no effect while
- * legal-identity.ts still holds placeholders (LEGAL_IDENTITY_IS_PLACEHOLDER), and a test fails in that state.
+ * The site's Terms and Privacy pages are final (20-21 Dec 2026 review). While false, making the site public would
+ * leave sovafit.app/privacy and /terms on the older legal pages in app/(legal); true makes the site's own pages replace
+ * them (the App Store and Play links keep the same addresses). It has no effect while legal-identity.ts still holds
+ * placeholders (LEGAL_IDENTITY_IS_PLACEHOLDER), and a test fails in that state.
  */
-export const SITE_LEGAL_FINAL = false;
+export const SITE_LEGAL_FINAL = true;
 
 /**
  * Whether the site's legal pages replace the existing ones. Never while legal-identity.ts is still a draft,
@@ -131,7 +131,7 @@ export function decideSite(req: SiteRequest, env: SiteEnv): SiteDecision {
   const previewing = Boolean(env.previewToken && req.previewCookie && sameSecret(req.previewCookie, env.previewToken));
   const legacyLegal = LEGACY_LEGAL_PATHS.includes(path);
   if (!env.isPublic && !previewing) return legacyLegal ? { kind: 'legacy-legal' } : { kind: 'coach' };
-  // Public: the App Store's privacy and terms links keep the complete pages until the site's legal text is final.
+  // Public: the App Store's privacy and terms links keep the older complete pages until the site's legal text is final.
   if (legacyLegal && !legalTextLive() && !previewing) return { kind: 'legacy-legal' };
   return { kind: 'render', rewrite: path === '/' ? SITE_PREFIX : `${SITE_PREFIX}${path}`, noindex: !env.isPublic };
 }

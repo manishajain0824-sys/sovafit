@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 // Every data item, provider and retention period here comes from the code; the table it
 // was derived from is ~/sovafit-ops/legal/data-inventory.md. It keeps every commitment of the live policy in
-// app/(legal)/privacy except the backup period, which is flagged to the owner.
+// app/(legal)/privacy; the older page now states the same backup period (12 months).
 
 const SECTIONS: LegalSection[] = [
   {
