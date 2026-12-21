@@ -30,6 +30,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-recipe client@demo.local   the seed coach shares "E2E Rice bowl" (4 servings, vegetarian, 10 min prep)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first; the recipe stays when the service role cannot delete it)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-plan client@demo.local   seed-meal-plan, then the client picks "E2E Rice bowl" for Dinner on Mon and Tue of the shopping week
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-meal-plan client@demo.local   end that plan's assignments (the plan and E2E recipe stay; seeding again reuses them; run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
@@ -1443,6 +1444,35 @@ export async function seedMealPlan(email: string): Promise<void> {
   if (assigned.error) throw assigned.error;
 }
 
+/**
+ * seed-meal-plan, then the client picks "E2E Rice bowl" (1 serving) for Dinner on Monday and Tuesday of the shopping week
+ * (this week until Thursday, next week from Friday), so the shopping list has plan lines. Password demo-password-123.
+ */
+export async function seedShoppingPlan(email: string): Promise<void> {
+  await seedMealPlan(email);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`User ${email} not found`);
+  const live = await admin.from('client_meal_plans').select('id, version_id').eq('client_id', clientId).neq('status', 'ended').order('created_at', { ascending: false }).limit(1).single();
+  if (live.error) throw live.error;
+  const recipe = await admin.from('recipes').select('id').eq('name', 'E2E Rice bowl').limit(1).single();
+  if (recipe.error) throw recipe.error;
+  const today = utcDay();
+  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // 0 = Monday
+  const monday = new Date(`${today}T00:00:00Z`).getTime() + ((dow >= 4 ? 7 : 0) - dow) * 86_400_000;
+  const key = (process.env.SUPABASE_ANON_KEY as string | undefined) ?? localPublicKey(localStatus);
+  if (!key) throw new Error('Run local Supabase (pnpm db:start) or set SUPABASE_ANON_KEY.');
+  const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
+  const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
+  if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
+  for (const n of [0, 1]) {
+    const day = new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
+    const item = await admin.from('meal_plan_items').select('id').eq('version_id', live.data.version_id).eq('kind', 'pick').eq('day', n + 1).single();
+    if (item.error) throw item.error;
+    const picked = await client.rpc('pick_from_recipe_book', { p_assignment_id: live.data.id, p_day: day, p_plan_item_id: item.data.id, p_picks: [{ recipe_id: recipe.data.id, servings: 1 }] as never });
+    if (picked.error) throw picked.error;
+  }
+}
+
 /** Deletes every meal (and meal photo) and the targets of the seed demo client. Nobody else's. */
 export async function cleanupFood(email: string): Promise<void> {
   if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`cleanup-food only clears ${DEMO_CLIENT}`);
@@ -1592,6 +1622,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'seed-coach-recipe') await seedCoachRecipe(email);
   else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
   else if (action === 'seed-meal-plan') await seedMealPlan(email);
+  else if (action === 'seed-shopping-plan') await seedShoppingPlan(email);
   else if (action === 'cleanup-meal-plan') await cleanupMealPlan();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);

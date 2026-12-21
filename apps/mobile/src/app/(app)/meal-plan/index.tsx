@@ -5,6 +5,7 @@ import { MEAL_PLAN_TEXT, addDays, cycleWeekOf, fitChip, fitCheck, localToday, sh
 import { FitChipView } from '@/components/food/plan-parts';
 import { font, foodText } from '@/components/food/food-type';
 import { MessageCoachButton } from '@/components/food/message-coach';
+import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
@@ -55,6 +56,7 @@ export default function MyMealPlanScreen() {
             My meal plan
           </Text>
         </View>
+        {plan.status !== 'loading' ? <ShoppingListButton /> : null}
       </View>
 
       {!data ? (

@@ -1561,6 +1561,7 @@ export {
   packetServing,
   parsePacketGrams,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
 } from './nutrition/food-nutrients';
@@ -1877,3 +1878,21 @@ export type {
   ReferredPayment,
   ReferredQualification,
 } from './billing/referrals';
+export {
+  COMMON_SHOPPING_ITEMS,
+  SHOPPING_LIMITS,
+  addItemsSuggestions,
+  formatShoppingAmount,
+  listNameProblem,
+  mergeShoppingLines,
+  newOwnItems,
+  planShoppingLines,
+  shoppingFromText,
+  shoppingIsLiquid,
+  shoppingLineKey,
+  shoppingListText,
+  shoppingSummary,
+  shoppingWeek,
+  shoppingWeekLabel,
+} from './food/shopping-list';
+export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';

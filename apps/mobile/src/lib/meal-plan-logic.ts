@@ -34,12 +34,13 @@ const KINDS: readonly string[] = ['food', 'recipe', 'coach_meal', 'quick', 'pick
 const SLOTS: readonly string[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
 /** A plan item with what the phone needs besides the shared fields. */
-export type MobilePlanItem = PlanItem & { kind: ItemKind; servingLabel: string | null; quantity: number | null; /** Set for recipe items only: where the picture and minutes come from. */ recipeVersionId: string | null };
+export type MobilePlanItem = PlanItem & { kind: ItemKind; servingLabel: string | null; quantity: number | null; /** Set for recipe items only: where the picture and minutes come from. */ recipeVersionId: string | null; /** What the shopping list needs (screen 6): grams planned, the recipe version and the coach meal behind the item. */ shop?: PlanItemShop };
+export type PlanItemShop = { grams: number | null; recipeVersionId: string | null; coachMealId: string | null };
 
-export const ITEM_COLUMNS = 'id, week, day, slot, position, alt_group, kind, recipe_version_id, serving_label, quantity, name, kcal, protein_g, carbs_g, fat_g';
+export const ITEM_COLUMNS = 'id, week, day, slot, position, alt_group, kind, recipe_version_id, coach_meal_id, grams, serving_label, quantity, name, kcal, protein_g, carbs_g, fat_g';
 
 type Num = number | string | null;
-export type ItemRow = { id: string; week: number; day: number; slot: string; position: number; alt_group: number | null; kind: string; recipe_version_id?: string | null; serving_label: string | null; quantity: Num; name: string; kcal: Num; protein_g: Num; carbs_g: Num; fat_g: Num };
+export type ItemRow = { id: string; week: number; day: number; slot: string; position: number; alt_group: number | null; kind: string; recipe_version_id?: string | null; coach_meal_id?: string | null; grams?: Num; serving_label: string | null; quantity: Num; name: string; kcal: Num; protein_g: Num; carbs_g: Num; fat_g: Num };
 export type OverrideRow = { day: string; slot: string; cleared: boolean; items: unknown };
 export type ChoiceRow = { day: string; slot: string; kind: string; plan_item_id: string; item: unknown; picks: unknown };
 
@@ -60,6 +61,7 @@ export function itemFromRow(r: ItemRow): MobilePlanItem | null {
     servingLabel: r.serving_label,
     quantity: r.quantity === null ? null : num(r.quantity),
     recipeVersionId: r.kind === 'recipe' ? (r.recipe_version_id ?? null) : null,
+    shop: { grams: r.grams == null ? null : num(r.grams), recipeVersionId: r.recipe_version_id ?? null, coachMealId: r.coach_meal_id ?? null },
     kcal: num(r.kcal),
     protein: num(r.protein_g),
     carbs: num(r.carbs_g),
@@ -83,6 +85,7 @@ function snapshotItem(i: unknown, slot: MealPlanSlot, n: number): MobilePlanItem
     servingLabel: typeof i.serving_label === 'string' ? i.serving_label : null,
     quantity: i.quantity == null ? null : num(i.quantity),
     recipeVersionId: null,
+    shop: { grams: i.grams == null ? null : num(i.grams), recipeVersionId: typeof i.recipe_version_id === 'string' ? i.recipe_version_id : null, coachMealId: typeof i.coach_meal_id === 'string' ? i.coach_meal_id : null },
     kcal: num(i.kcal),
     protein: num(i.protein),
     carbs: num(i.carbs),
