@@ -4,7 +4,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { recipeMediaOf, type BookRecipe, type DayView, type MobilePlanItem, type RecipeMedia, type SlotView } from '@/lib/meal-plan-logic';
-import { contentMaxWidth, nextRowFill, palette, planCardEdge, pressedOpacity, radius, tileFill } from '@/theme/theme';
+import { contentMaxWidth, nextRowFill, palette, pressedOpacity, radius, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './plan-parts';
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   skelLines: { flex: 1, gap: 6 },
   /* Mockup: 10 pt between Next up and this card; the screen's block gap is 14. */
   pull: { marginTop: -4 },
-  card: { borderRadius: radius.card, borderWidth: 1, borderColor: planCardEdge, backgroundColor: tileFill, overflow: 'hidden' },
+  card: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, backgroundColor: tileFill, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   seePlan: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
