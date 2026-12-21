@@ -33,13 +33,13 @@ env:
     direction: UP
 - assertVisible:
     id: food-kcal-caption
-    text: 'kcal left today'
+    text: 'kcal left of 2,000'
 - assertVisible:
     id: food-kcal-headline
     text: '2,000'
-- assertVisible:
+# The coach set these targets and the client has not changed them: no "Changed by you" / "coach hasn't set targets" line.
+- assertNotVisible:
     id: food-targets-by
-    text: 'Targets set by .*'
 # Carbs and fat have no target: their numbers show, without an empty bar.
 - assertVisible:
     id: food-track-protein
