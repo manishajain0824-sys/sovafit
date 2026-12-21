@@ -19,8 +19,7 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- tapOn:
-    id: tab-food
+- runFlow: helpers/open-food-tab.yaml
 - extendedWaitUntil:
     visible:
       id: plan-slot-lunch

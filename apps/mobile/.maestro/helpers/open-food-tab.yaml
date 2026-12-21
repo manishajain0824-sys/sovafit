@@ -1,0 +1,24 @@
+# Opens the Food tab from Today and waits until Today has gone. Run after sign-in (and any seed step).
+# A tab press that lands while Today is still settling (targets seeded just before launch re-render it) can be lost
+# and Today stays selected (food flows, 20-21 Dec 2026), so wait for a settled Today first and press again if it is still shown.
+# A second press on Food itself only scrolls it to the top, so it is harmless when the first one worked.
+appId: app.sovafit.client
+---
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-food
+- waitForAnimationToEnd:
+    timeout: 2000
+- runFlow:
+    when:
+      visible:
+        id: today-greeting
+    commands:
+      - tapOn:
+          id: tab-food
+      - waitForAnimationToEnd:
+          timeout: 2000
