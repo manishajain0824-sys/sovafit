@@ -29,8 +29,9 @@ update public.billing_checkout_attempts set status = 'created', tier_code = 'stu
 where razorpay_subscription_id = 'sub_rl_1';
 select is(public.billing_checkout_prepare(:'ws', :'owner_in', 'studio', 'year') ->> 'reuse_subscription_id', 'sub_rl_1',
   'at the limit, an unpaid same-plan subscription is reused, not refused');
-select is(public.billing_checkout_prepare(:'ws', :'owner_in', 'studio', 'year') -> 'recent_subscription_ids', '["sub_rl_1"]'::jsonb,
-  'the recent unpaid attempts are listed (so a paid-but-unlinked one can be refused by the function)');
+select is((select jsonb_agg(x order by x) from jsonb_array_elements_text(public.billing_checkout_prepare(:'ws', :'owner_in', 'studio', 'year') -> 'recent_subscription_ids') x),
+  '["sub_rl_1","sub_rl_2","sub_rl_3","sub_rl_4","sub_rl_5"]'::jsonb,
+  'the recent attempts, created and superseded alike, are listed (a superseded one may be the one the coach paid in another tab)');
 select is(public.billing_checkout_prepare(:'ws2', :'owner2', 'solo', 'month') -> 'recent_subscription_ids', '[]'::jsonb, 'none for a workspace without attempts');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws', :'owner2'),
   '42501', null, 'not the owner: refused');
