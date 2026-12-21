@@ -6,7 +6,7 @@ let reply: { data: unknown; error: unknown } = { data: null, error: null };
 function builder(): Record<string, unknown> {
   const b: Record<string, unknown> = {};
   for (const m of ['select', 'eq', 'order', 'limit', 'single', 'upsert', 'delete']) b[m] = () => b;
-  b.then = (ok: (v: typeof reply) => unknown, bad?: (e: unknown) => unknown) => (hang ? new Promise(() => undefined) : Promise.resolve(reply)).then(ok, bad);
+  b.then = (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => (hang ? new Promise(() => undefined) : Promise.resolve(reply)).then(ok, bad);
   return b;
 }
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'x' }));
