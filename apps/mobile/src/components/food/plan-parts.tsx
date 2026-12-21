@@ -38,9 +38,9 @@ export function ReplacedIcon({ size = 17 }: { size?: number }) {
 }
 
 /** The loop icon (mockups v8/v12, symbol #swap): every Swap button, the swap sheet title, "Swap meal" and "Swapped" labels. */
-export function SwapIcon({ size = 16 }: { size?: number }) {
+export function SwapIcon({ size = 16, color = palette.text }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d="M17 2l4 4-4 4M3 11V9.5A3.5 3.5 0 0 1 6.5 6H21M7 22l-4-4 4-4M21 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3" />
     </Svg>
   );

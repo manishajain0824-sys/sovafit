@@ -283,7 +283,6 @@ const trimNum = (n: number) => String(Math.round(n * 100) / 100);
 
 // ---- Swap from your plan ----------------------------------------------------------------------------------------------
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export type SwapOption = { id: string; name: string; kcal: number; protein: number; slot: MealPlanSlot; meta: string; /** "About the same" or "+60 kcal" against the planned meal; null for "or" slots and recipe-book picks. */ compare: string | null; recipeVersionId: string | null };
 export type SwapOptions = { planned: MobilePlanItem[]; sameSlot: SwapOption[]; other: SwapOption[] };
 const MAX_OTHER = 12;
@@ -309,8 +308,9 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
     if (seen.has(k)) continue;
     seen.add(k);
     const base = { id: i.id, name: i.name, kcal: Math.round(i.kcal), protein: Math.round(i.protein), slot: i.slot, compare: swapCompareChip(plannedKcal, Math.round(i.kcal)), recipeVersionId: i.recipeVersionId };
-    if (i.slot === slot) sameSlot.push({ ...base, meta: `${base.kcal} kcal · ${base.protein} g protein` });
-    else if (other.length < MAX_OTHER) other.push({ ...base, meta: `${base.kcal} kcal · ${i.slot} on ${WEEKDAYS[(i.day || 1) - 1] ?? ''}`.trim() });
+    const meta = `${base.kcal} kcal · ${base.protein} g protein`;
+    if (i.slot === slot) sameSlot.push({ ...base, meta });
+    else if (other.length < MAX_OTHER) other.push({ ...base, meta });
   }
   return { planned: planned as MobilePlanItem[], sameSlot, other };
 }

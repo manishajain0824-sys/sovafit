@@ -6,6 +6,15 @@ import { palette } from '@/theme/theme';
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
+/** Fork and knife: the glyph of a meal with no photo on the swap sheet (mockup v21 screen 3). */
+export function ForkKnifeIcon({ size = 20, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.8} {...hidden}>
+      <Path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10" />
+    </Svg>
+  );
+}
+
 export function CameraIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
