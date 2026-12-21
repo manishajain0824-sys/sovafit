@@ -37,4 +37,56 @@ describe('buildPreviewHistory', () => {
     const other = [{ exerciseId: '00000000-0000-4000-8000-0000000000ff', name: 'Squat' }];
     expect(buildPreviewHistory([session(9, 60)], other, 'kg', 'UTC').empty).toBe(true);
   });
+
+  describe('bodyweight and cardio exercises (no weight)', () => {
+    const ID = '00000000-0000-4000-8000-0000000000a1';
+    const with1 = (day: number, trackingType: string, set: Record<string, number | null>) => {
+      const log = sampleLog({ status: 'completed', finishedAt: `2026-11-${String(day).padStart(2, '0')}T09:00:00.000Z` });
+      const e = log.blocks[0].exercises[0];
+      e.exerciseId = ID;
+      e.trackingType = trackingType as typeof e.trackingType;
+      Object.assign(e.sets[0], { actualWeightKg: null, actualReps: null, actualDurationS: null, actualDistanceM: null, ...set });
+      return { finishedAt: log.finishedAt!, doc: log };
+    };
+    const one = [{ exerciseId: ID, name: 'Bodyweight Squat' }];
+
+    it('a bodyweight exercise with no weight gets a line from its best reps, not "Needs 2 sessions"', () => {
+      const h = buildPreviewHistory([with1(9, 'weight_reps', { actualReps: 12 }), with1(8, 'weight_reps', { actualReps: 8 })], one, 'kg', 'UTC');
+      expect(h.lines[0].sets.map((t) => t?.value)).toEqual([8, 12]);
+      expect(h.lines[0].topText).toBe('Best set 12 reps');
+      expect(h.lines[0].needsMore).toBe(false);
+    });
+
+    it('takes the most reps of the session as the best', () => {
+      const log = with1(9, 'reps', { actualReps: 10 });
+      log.doc.blocks[0].exercises[0].sets.push({ ...log.doc.blocks[0].exercises[0].sets[0], id: '00000000-0000-4000-8000-0000000000b2', actualReps: 15 });
+      expect(buildPreviewHistory([log], one, 'kg', 'UTC').lines[0].topText).toBe('Best set 15 reps');
+    });
+
+    it('a cardio exercise reads its longest distance, else its longest time', () => {
+      const km = buildPreviewHistory([with1(9, 'cardio', { actualDistanceM: 5000, actualDurationS: 1800 }), with1(8, 'cardio', { actualDistanceM: 3000, actualDurationS: 1500 })], [{ exerciseId: ID, name: 'Treadmill' }], 'kg', 'UTC');
+      expect(km.lines[0].sets.map((t) => t?.value)).toEqual([3000, 5000]);
+      expect(km.lines[0].topText).toContain('Best');
+      expect(km.lines[0].needsMore).toBe(false);
+      const mins = buildPreviewHistory([with1(9, 'time', { actualDurationS: 60 }), with1(8, 'time', { actualDurationS: 45 })], [{ exerciseId: ID, name: 'Plank' }], 'kg', 'UTC');
+      expect(mins.lines[0].sets.map((t) => t?.value)).toEqual([45, 60]);
+      expect(mins.lines[0].topText).toBe('Best 1:00');
+    });
+
+    it('still needs two sessions when only one was done', () => {
+      const h = buildPreviewHistory([with1(9, 'weight_reps', { actualReps: 12 })], one, 'kg', 'UTC');
+      expect(h.lines[0].needsMore).toBe(true);
+      expect(h.lines[0].topText).toBe('Best set 12 reps');
+    });
+
+    it('hides the load bars when nothing in this workout is lifted, and keeps them when something is', () => {
+      expect(buildPreviewHistory([with1(9, 'weight_reps', { actualReps: 12 })], one, 'kg', 'UTC').noLoad).toBe(true);
+      expect(buildPreviewHistory([session(9, 60)], ex, 'kg', 'UTC').noLoad).toBe(false);
+    });
+
+    it('weighted exercises keep the heaviest set even when other sets have more reps', () => {
+      const h = buildPreviewHistory([session(9, 60)], ex, 'kg', 'UTC');
+      expect(h.lines[0].topText).toBe('Top set 60 kg');
+    });
+  });
 });

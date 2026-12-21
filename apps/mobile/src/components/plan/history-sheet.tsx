@@ -31,7 +31,9 @@ function LoadBars({ bars }: { bars: PreviewHistory['bars'] }) {
 /** One exercise's top set across the sessions: a line through the sessions that had one. */
 function TopSetLine({ line }: { line: ExerciseLine }) {
   const { colors } = useTheme();
-  const pts = line.sets.flatMap((t, i) => (t ? [{ i, w: t.weightKg }] : []));
+  // Points of one kind only (weight, reps, distance or time): a session that changed kind is not on the same scale.
+  const last = [...line.sets].reverse().find((t) => t !== null);
+  const pts = line.sets.flatMap((t, i) => (t && t.kind === last?.kind ? [{ i, w: t.value }] : []));
   const lo = Math.min(...pts.map((p) => p.w));
   const hi = Math.max(...pts.map((p) => p.w));
   const x = (i: number) => 4 + (i / Math.max(line.sets.length - 1, 1)) * (LINE_W - 8);
@@ -72,9 +74,9 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
             </>
           ) : (
             <>
-              <SectionLabel>Total load, last 6 sessions</SectionLabel>
+              <SectionLabel>{history.noLoad ? 'Total load' : 'Total load, last 6 sessions'}</SectionLabel>
               <Card variant="l1" testID="history-load">
-                <LoadBars bars={history.bars} />
+                {history.noLoad ? <Text style={text('body')}>No weight lifted in this workout, so there is no total load.</Text> : <LoadBars bars={history.bars} />}
               </Card>
               <SectionLabel>Top set by exercise</SectionLabel>
               {history.lines.map((line) => (

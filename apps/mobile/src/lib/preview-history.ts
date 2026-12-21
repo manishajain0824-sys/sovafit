@@ -1,6 +1,6 @@
 // The preview's History: this workout's last sessions as total-load bars and one top-set line per exercise. Pure
 // (volume, units and wording come from @caltracker/shared); the read is in preview-history-api.ts.
-import { formatLogVolume, formatWeight, logVolumeKg, localDateOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
+import { formatLogVolume, formatResult, formatWeight, logVolumeKg, localDateOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** Sessions drawn ("Total load, last 6 sessions"). */
 export const HISTORY_SESSIONS = 6;
@@ -8,28 +8,61 @@ export const HISTORY_SESSIONS = 6;
 export const MIN_LINE_SESSIONS = 2;
 
 export type HistorySession = { finishedAt: string; doc: WorkoutLogDoc };
-export type TopSet = { weightKg: number; reps: number | null };
+/**
+ * One session's best set of an exercise. `kind` is what "best" means: the heaviest weight, else (bodyweight) the most
+ * reps, else (cardio, timed holds) the longest distance, else the longest time. `value` is that number, for the line.
+ */
+export type TopSet = {
+  kind: 'weight' | 'reps' | 'distance' | 'time';
+  value: number;
+  weightKg: number | null;
+  reps: number | null;
+  durationS: number | null;
+  distanceM: number | null;
+  trackingType: string;
+};
 export type ExerciseLine = { exerciseId: string; name: string; sets: Array<TopSet | null>; topText: string | null; needsMore: boolean };
 export type PreviewHistory = {
   /** Oldest first, at most HISTORY_SESSIONS: the bars. */
   bars: Array<{ date: string; volumeKg: number; label: string }>;
   lines: ExerciseLine[];
+  /** Nothing in this workout is lifted (bodyweight, cardio): total load would be 0 kg every time, so the bars are not drawn. */
+  noLoad: boolean;
   empty: boolean;
 };
 
-/** The heaviest ticked set of one exercise in a session (null when none had a weight). */
+/**
+ * The best ticked set of one exercise in a session (null when none was ticked with a number). The heaviest weight when
+ * any set had one; with no weight (bodyweight) the most reps; else the longest distance, else the longest time.
+ */
 function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
   let best: TopSet | null = null;
+  const take = (t: TopSet) => {
+    const rank = { weight: 3, reps: 2, distance: 1, time: 0 } as const;
+    if (!best || rank[t.kind] > rank[best.kind] || (rank[t.kind] === rank[best.kind] && t.value > best.value)) best = t;
+  };
   for (const b of doc.blocks) {
     for (const e of b.exercises) {
       if (e.exerciseId !== exerciseId) continue;
       for (const s of e.sets) {
-        if (s.completedAt === null || s.actualWeightKg === null || s.actualWeightKg <= 0) continue;
-        if (!best || s.actualWeightKg > best.weightKg) best = { weightKg: s.actualWeightKg, reps: s.actualReps };
+        if (s.completedAt === null) continue;
+        const base = { weightKg: s.actualWeightKg, reps: s.actualReps, durationS: s.actualDurationS, distanceM: s.actualDistanceM, trackingType: e.trackingType };
+        if (s.actualWeightKg !== null && s.actualWeightKg > 0) take({ ...base, kind: 'weight', value: s.actualWeightKg });
+        else if (s.actualReps !== null && s.actualReps > 0) take({ ...base, kind: 'reps', value: s.actualReps });
+        else if (s.actualDistanceM !== null && s.actualDistanceM > 0) take({ ...base, kind: 'distance', value: s.actualDistanceM });
+        else if (s.actualDurationS !== null && s.actualDurationS > 0) take({ ...base, kind: 'time', value: s.actualDurationS });
       }
     }
   }
   return best;
+}
+
+/** "Top set 59 kg" for a weighted exercise; "Best set 12 reps", "Best 1:00" or "Best 30:00 · 5 km" without a weight. */
+function topText(t: TopSet, units: UnitsLike): string | null {
+  if (t.kind === 'weight') return `Top set ${formatWeight(t.value, units)}`;
+  const text = formatResult({ reps: t.reps, weightKg: null, durationS: t.durationS, distanceM: t.distanceM }, t.trackingType as Parameters<typeof formatResult>[1], units);
+  if (text === null) return null;
+  return t.kind === 'reps' ? `Best set ${text}` : `Best ${text}`;
 }
 
 /** Sessions that did any of `exercises`, newest first in; the last six, oldest first, out. */
@@ -57,9 +90,9 @@ export function buildPreviewHistory(
       exerciseId: ex.exerciseId,
       name: ex.name,
       sets,
-      topText: last ? `Top set ${formatWeight(last.weightKg, units)}` : null,
+      topText: last ? topText(last, units) : null,
       needsMore: done.length < MIN_LINE_SESSIONS,
     };
   });
-  return { bars, lines, empty: mine.length === 0 };
+  return { bars, lines, noLoad: bars.every((b) => b.volumeKg === 0), empty: mine.length === 0 };
 }
