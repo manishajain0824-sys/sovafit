@@ -108,6 +108,17 @@ export default async function Page({ searchParams }: SitePageProps) {
       </section>
       ) : null}
 
+      <section className={s.sec} aria-labelledby="deliv-h">
+        <div className={s.wrap}>
+          <h2 className={s.h3} id="deliv-h">
+            Delivery
+          </h2>
+          <p className={s.sub}>
+            Sovafit is a digital service. Nothing is shipped: access starts right after sign-up or approval.
+          </p>
+        </div>
+      </section>
+
       <section className={s.sec} aria-labelledby="inc-h">
         <div className={`${s.wrap} ${s.incGrid}`}>
           <div className={s.head}>

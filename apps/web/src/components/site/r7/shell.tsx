@@ -15,7 +15,7 @@ const sans = Instrument_Sans({
   display: 'swap',
 });
 
-export type SitePage = 'home' | 'features' | 'pricing' | 'gyms' | 'contact' | 'signup' | 'terms' | 'privacy' | 'refund';
+export type SitePage = 'home' | 'features' | 'pricing' | 'gyms' | 'contact' | 'about' | 'signup' | 'terms' | 'privacy' | 'refund';
 
 /** The full S-O-V-A owl lockup (design rules: never the simplified mark at this size). The word follows the text colour. */
 function Logo({ uid }: { uid: string }) {
@@ -122,6 +122,8 @@ export async function SiteShell({
             <span>© 2026 Sovafit Technologies, New Delhi, India</span>
             <span>support@sovafit.app</span>
             <nav className={s.barLinks} aria-label="Legal">
+              <a href={href('/about')}>About</a>
+              <a href={href('/contact')}>Contact</a>
               <a href={href('/terms')}>Terms</a>
               <a href={href('/privacy')}>Privacy</a>
               <a href={href('/refund')}>Refund</a>
@@ -149,6 +151,7 @@ export async function SiteShell({
                 <h3>Account</h3>
                 <a href={href('/signup')}>Sign up</a>
                 <a href={LOG_IN_URL}>Log in</a>
+                <a href={href('/about')}>About</a>
                 <a href={href('/contact')}>Contact</a>
               </nav>
               <nav className={s.footNav} aria-label="Legal">

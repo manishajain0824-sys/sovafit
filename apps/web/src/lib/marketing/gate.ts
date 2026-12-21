@@ -11,7 +11,7 @@
 export const SITE_HOST = 'sovafit.app';
 
 /** The pages of the public site, by their address on the root domain. */
-export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/terms', '/privacy', '/refund'] as const;
+export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/about', '/terms', '/privacy', '/refund'] as const;
 export type SitePath = (typeof SITE_PATHS)[number];
 
 /** Where those pages live in the app (app/marketing/…). Only reachable through the proxy's rewrite on the root domain. */

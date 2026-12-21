@@ -56,6 +56,9 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <a href="#payments">Payments</a>
               </li>
               <li>
+                <a href="#delivery">Delivery</a>
+              </li>
+              <li>
                 <a href="#changing-or-cancelling">Changing or cancelling</a>
               </li>
               <li>
@@ -118,6 +121,15 @@ export default async function Page({ searchParams }: SitePageProps) {
             <p>
               Paid plans are billed monthly or yearly by secure card payment.
               Prices are shown before you pay.
+            </p>
+            <h2 id="delivery">
+              Delivery
+              <a className={cx('anchor')} href="#delivery" aria-label="Link to Delivery">
+                #
+              </a>
+            </h2>
+            <p>
+              Sovafit is a digital service. Nothing is shipped: access starts right after sign-up or approval.
             </p>
             <h2 id="changing-or-cancelling">
               Changing or cancelling
