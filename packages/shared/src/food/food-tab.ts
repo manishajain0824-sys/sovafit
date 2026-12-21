@@ -20,6 +20,18 @@ export function weeksBackOf(day: IsoDate, today: IsoDate): number {
   return Math.max(0, Math.floor(diffDays(day, today) / 7));
 }
 
+/** The "Today" jump on the Food strip: shown whenever the picked day is not today (the strip always shows the picked day's week, so another week implies another day). */
+export function showTodayJump(selected: IsoDate, today: IsoDate): boolean {
+  return selected !== today;
+}
+
+/** The strip title on one tight row, only while the Today pill shows on a narrow phone: "Last 7 days" becomes "7 days"; a range across a month or year loses the spaces round the dash and the years ("28 Dec–3 Jan"). */
+export function compactStripTitle(title: string, pillShown: boolean, narrow: boolean): string {
+  if (!pillShown || !narrow) return title;
+  if (title === 'Last 7 days') return '7 days';
+  return title.includes(' – ') ? title.replace(/ \d{4}/g, '').replace(' – ', '–') : title;
+}
+
 /** The one-letter weekday over a strip day ("W", "T"). */
 export function dayInitial(d: StripDay): string {
   return d.dow.charAt(0);

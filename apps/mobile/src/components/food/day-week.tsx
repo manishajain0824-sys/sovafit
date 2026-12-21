@@ -12,7 +12,7 @@ const OPTIONS: readonly { key: DayOrWeek; label: string }[] = [
 /**
  * The Food tab's Day | Week switch (mockup v19 screen 1; MJ round 2, comment 2): a pill-shaped darker track with a 1 pt
  * edge; the chosen option is a card-colour pill with a 1.5 pt ink outline; both labels at full strength, so the choice
- * reads by its outline in Light and Dark. The track is 44 pt tall (1 + 3 + 36 pill + 3 + 1, as drawn); hitSlop keeps each option a 44 pt target. Food tab only: other screens keep the shared Segmented control.
+ * reads by its outline in Light and Dark. Compact (MJ, option B, one-row header): 12 pt labels, a 36 pt track, hitSlop keeps each option a 44 pt target. Food tab only: other screens keep the shared Segmented control.
  */
 export function DayWeekSwitch({ value, onChange }: { value: DayOrWeek; onChange: (v: DayOrWeek) => void }) {
   return (
@@ -23,13 +23,13 @@ export function DayWeekSwitch({ value, onChange }: { value: DayOrWeek; onChange:
           <Pressable
             key={o.key}
             testID={`food-view-${o.key}`}
-            hitSlop={{ top: 4, bottom: 4 }}
+            hitSlop={{ top: 8, bottom: 8 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.key)}
             style={({ pressed }) => [styles.option, on && styles.chosen, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[font(800, 14), styles.label]}>{o.label}</Text>
+            <Text maxFontSizeMultiplier={1.15} style={[font(800, 12), styles.label]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -38,8 +38,9 @@ export function DayWeekSwitch({ value, onChange }: { value: DayOrWeek; onChange:
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.track },
-  option: { flex: 1, minHeight: 36, borderRadius: radius.pill, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  // Fixed width (2 x 52 + 3 + 3 + 1 + 1), so the header row's arithmetic is exact: 375pt phone = 343 usable = 72 arrows + 112 switch + 72 pill slot + 8 gaps + 79 title.
+  track: { width: 112, flexDirection: 'row', padding: 3, borderRadius: radius.pill, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.track },
+  option: { flex: 1, minHeight: 28, borderRadius: radius.pill, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9 },
   chosen: { backgroundColor: tileFill, borderColor: palette.text },
   label: { color: palette.text },
 });
