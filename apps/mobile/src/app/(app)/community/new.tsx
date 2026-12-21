@@ -219,12 +219,6 @@ export default function NewPostScreen() {
           </View>
         </View>
       ) : null}
-      {baseCard?.kind === 'workout' && available?.summary && ticks.summary ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }} testID="share-exercises-row">
-          <Text style={[text('body'), { flex: 1 }]}>Share each exercise’s best set</Text>
-          <Switch value={showExercises} onValueChange={setShowExercises} accessibilityLabel="Share each exercise’s best set" testID="share-exercises-switch" />
-        </View>
-      ) : null}
       {!canPost ? (
         <View style={nestedBoxStyle(scheme)} testID="share-nothing-ticked">
           <Text style={text('caption')}>Nothing ticked. Tick Sticker or Summary to share.</Text>
@@ -238,6 +232,12 @@ export default function NewPostScreen() {
         <View style={nestedBoxStyle(scheme)} testID="community-card-request">
           <Text style={text('sectionHeading')}>{cardRequestLabel(card)}</Text>
           <Text style={text('caption')}>Shown as a card with your stats once posted.</Text>
+        </View>
+      ) : null}
+      {baseCard?.kind === 'workout' && available?.summary && ticks.summary ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }} testID="share-exercises-row">
+          <Text style={[text('body'), { flex: 1 }]}>Share each exercise’s best set</Text>
+          <Switch value={showExercises} onValueChange={setShowExercises} accessibilityLabel="Share each exercise’s best set" testID="share-exercises-switch" />
         </View>
       ) : null}
       <CaptionInput
