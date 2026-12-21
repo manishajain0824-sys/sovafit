@@ -25,6 +25,11 @@ export function showTodayJump(selected: IsoDate, today: IsoDate): boolean {
   return selected !== today;
 }
 
+/** The strip title on one tight row: "Last 7 days" becomes "7 days" only while the Today pill shows on a narrow phone. */
+export function compactStripTitle(title: string, pillShown: boolean, narrow: boolean): string {
+  return pillShown && narrow && title === 'Last 7 days' ? '7 days' : title;
+}
+
 /** The one-letter weekday over a strip day ("W", "T"). */
 export function dayInitial(d: StripDay): string {
   return d.dow.charAt(0);

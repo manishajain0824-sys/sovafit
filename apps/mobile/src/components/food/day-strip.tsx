@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { dayInitial, formatPlainDay, type IsoDate, type StripDay } from '@caltracker/shared';
+import { compactStripTitle, dayInitial, formatPlainDay, type IsoDate, type StripDay } from '@caltracker/shared';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
@@ -10,6 +10,10 @@ import { ThinChevron } from './tab-icons';
 
 /** Day tiles stop growing here, so seven still fit across a phone at the largest text sizes. */
 const DAY_MAX_SCALE = 1.3;
+/** Phones narrower than this (points) get "7 days" when the Today pill shows, so the row stays one line. */
+const NARROW = 400;
+/** The one-row header (arrows, title, switch, pill) stops growing with text here, so it fits an iPhone SE. */
+const ROW_MAX_SCALE = 1.15;
 /** A sideways swipe at least this far (points) pages a week. */
 const SWIPE = 40;
 
@@ -43,6 +47,7 @@ export function DayStrip({
   right?: ReactNode;
 }) {
   const { scheme } = useTheme();
+  const narrow = useWindowDimensions().width < NARROW;
   // The handlers change with the page, so the responder reads them through a ref.
   const steps = useRef({ onEarlier, onLater });
   steps.current = { onEarlier, onLater };
@@ -60,13 +65,14 @@ export function DayStrip({
       <View style={styles.pagerRow}>
         <View style={styles.pager}>
           <Arrow direction="left" label="Earlier week" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
-          <Text style={[font(800, 15), styles.title]} numberOfLines={1} testID="food-strip-title" accessibilityRole="header">
-            {title}
+          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} testID="food-strip-title" accessibilityRole="header">
+            {compactStripTitle(title, onToday != null, narrow)}
           </Text>
           <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
         </View>
+        {right ? <View style={styles.right}>{right}</View> : null}
         {/* A fixed slot: the pill's room is kept when it is hidden, so the row never changes shape when it shows or hides
-            (on a 375pt phone the Day | Week switch then sits under the title row, always). */}
+            (one row: arrows and title, the compact Day | Week switch, the pill; MJ chose this layout, B). */}
         <View style={styles.todaySlot}>
           {onToday ? (
             // MJ-approved (option 2): a filled slate pill, top right of the row, only when today is not the picked day.
@@ -75,15 +81,15 @@ export function DayStrip({
               accessibilityRole="button"
               accessibilityLabel="Jump to today"
               testID="food-jump-today"
+              hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => [styles.todayPill, pressed && { opacity: pressedOpacity }]}
             >
-              <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 14), { color: palette.onPrimary }]}>
+              <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(700, 13), { color: palette.onPrimary }]}>
                 Today
               </Text>
             </Pressable>
           ) : null}
         </View>
-        {right ? <View style={styles.right}>{right}</View> : null}
       </View>
       <View style={[painterCardStyle('tile', scheme), styles.strip]} testID="food-day-strip" {...swipe.panHandlers}>
         {days.map((d) => (
@@ -139,12 +145,12 @@ const styles = StyleSheet.create({
   pagerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
   pager: { flexDirection: 'row', alignItems: 'center', flexGrow: 1, flexShrink: 1, minHeight: tapTarget.min },
   title: { flexShrink: 1 },
-  right: { width: 156, flexShrink: 0, marginLeft: 'auto' },
-  arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
+  right: { flexShrink: 0 },
+  arrow: { minWidth: 36, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
-  // Filled slate pill (palette.primary / onPrimary), 16 side padding, 44pt tall; the slot keeps its width when hidden.
-  todaySlot: { width: 88, alignItems: 'flex-end', justifyContent: 'center', minHeight: tapTarget.min },
-  todayPill: { minHeight: tapTarget.min, paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  // Filled slate pill (palette.primary / onPrimary), 7/12 padding (13 pt text), 44pt hit area via hitSlop; the slot keeps its width when hidden.
+  todaySlot: { width: 68, justifyContent: 'center', minHeight: tapTarget.min },
+  todayPill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
   day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   dow: { color: palette.text2 },

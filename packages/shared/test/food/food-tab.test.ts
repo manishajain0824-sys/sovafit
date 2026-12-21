@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayStrip } from '../../src/food/food';
-import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, showTodayJump, stripTitle, weeksBackOf } from '../../src/food/food-tab';
+import { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, slotGroupHead, compactStripTitle, showTodayJump, stripTitle, weeksBackOf } from '../../src/food/food-tab';
 
 // Food tab screen 1 (nutrition mockup v17, compact): the week strip, the kcal card, Next up and the Today's plan list.
 
@@ -14,6 +14,17 @@ describe('showTodayJump', () => {
   });
   it('shown when the picked day is ahead of today (never offered by the strip, but safe)', () => {
     expect(showTodayJump('2026-12-23', '2026-12-22')).toBe(true);
+  });
+});
+
+describe('compactStripTitle', () => {
+  it('shortens "Last 7 days" to "7 days" only with the Today pill showing on a narrow phone', () => {
+    expect(compactStripTitle('Last 7 days', true, true)).toBe('7 days');
+    expect(compactStripTitle('Last 7 days', false, true)).toBe('Last 7 days');
+    expect(compactStripTitle('Last 7 days', true, false)).toBe('Last 7 days');
+  });
+  it('leaves a date range alone', () => {
+    expect(compactStripTitle('9–15 Dec', true, true)).toBe('9–15 Dec');
   });
 });
 
