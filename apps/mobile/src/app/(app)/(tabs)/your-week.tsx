@@ -147,6 +147,7 @@ export default function YourWeekScreen() {
                   accessibilityLabel={METRIC_LABEL[m].spoken}
                   accessibilityState={{ selected: metric === m }}
                   testID={`your-week-metric-${m}`}
+                  hitSlop={{ top: 1, bottom: 1 }}
                   style={[styles.segItem, metric === m && styles.segOn]}
                 >
                   <Text style={[font(metric === m ? 800 : 700, 14), metric === m ? null : foodText.muted]}>{METRIC_LABEL[m].short}</Text>
@@ -259,8 +260,9 @@ const styles = StyleSheet.create({
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 4 },
   cardTitle: { ...font(800, 16), lineHeight: 20, color: palette.text },
-  seg: { flexDirection: 'row', backgroundColor: weekSwitchTrack, borderRadius: 999, padding: 4, gap: 4, borderWidth: 1, borderColor: palette.line },
-  segItem: { flex: 1, minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  seg: { flexDirection: 'row', backgroundColor: weekSwitchTrack, borderRadius: 999, padding: 3, gap: 4, borderWidth: 1, borderColor: palette.line },
+  // Drawn 50 / 42 pt (mockup v21 screen 5); hitSlop on the item keeps the 44 pt touch area.
+  segItem: { flex: 1, minHeight: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
   stackItem: { alignItems: 'center', justifyContent: 'center' },
