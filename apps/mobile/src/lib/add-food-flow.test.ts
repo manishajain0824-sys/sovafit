@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IsoDate } from '@caltracker/shared';
 import { addFoodToDay, addFoodToDayWithRetry } from './add-food-flow';
+import { setEditMeal } from './food-target';
 
 const day = '2026-12-12' as IsoDate;
 const item = { versionId: 'v', servingLabel: 'g', quantity: 100 };
@@ -32,6 +33,21 @@ describe('addFoodToDay', () => {
     const { add, d } = deps([]);
     await addFoodToDay(d, 'Breakfast', day, item, noon);
     expect(add.mock.calls[0]?.[0]).toMatchObject({ eatenAt: at(8) });
+  });
+  it('adds to the meal being edited, even when another meal of that type holds items', async () => {
+    setEditMeal({ mealId: 'edited', day, meal: 'Lunch' });
+    const { add, d } = deps([{ id: 'm1', eatenAt: at(12, 30), hasItems: true }]);
+    await addFoodToDay(d, 'Lunch', day, item, noon);
+    setEditMeal(null);
+    expect(add).toHaveBeenCalledWith({ mealId: 'edited' }, item);
+  });
+  it('ignores the meal being edited for another day or meal type', async () => {
+    setEditMeal({ mealId: 'edited', day, meal: 'Lunch' });
+    const { add, d } = deps([]);
+    await addFoodToDay(d, 'Dinner', day, item, noon);
+    await addFoodToDay(d, 'Lunch', '2026-12-11' as IsoDate, item, noon);
+    setEditMeal(null);
+    for (const c of add.mock.calls) expect(c[0]).toMatchObject({ workspaceId: 'ws' });
   });
   it('passes a refused add on', async () => {
     const d = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add: () => Promise.reject(new Error('x')) };
