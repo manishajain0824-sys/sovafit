@@ -252,9 +252,9 @@ end;
 $$;
 revoke execute on function private.billing_end_cancelled_plans() from public, anon, authenticated;
 
--- Hourly at :17 (cron_stagger.test.sql: nothing on a quarter-hour mark). Re-running must not duplicate the job.
+-- Hourly at :19 (cron_stagger.test.sql: nothing on a quarter-hour mark). Re-running must not duplicate the job.
 select cron.unschedule(jobid) from cron.job where jobname = 'billing-end-cancelled';
-select cron.schedule('billing-end-cancelled', '17 * * * *', 'select private.billing_end_cancelled_plans()');
+select cron.schedule('billing-end-cancelled', '19 * * * *', 'select private.billing_end_cancelled_plans()');
 
 -- Admin Billing log: the flag column and a flagged-only filter.
 drop function public.admin_billing_events(uuid, text, integer, boolean);

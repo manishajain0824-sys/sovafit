@@ -97,7 +97,7 @@ select results_eq(format('select razorpay_event_id from public.admin_billing_eve
   $$values ('ab-ev-2'), ('ab-ev-1')$$, 'export returns the same rows');
 reset role;
 select results_eq(format('select action, details from public.admin_audit_log where admin_id = %L', :'owner'),
-  format('values (%L, %L::jsonb)', 'export_billing_log', json_build_object('workspace_id', :'ws', 'event_type', null, 'show_test', false, 'rows', 2)),
+  format('values (%L, %L::jsonb)', 'export_billing_log', json_build_object('workspace_id', :'ws', 'event_type', null, 'show_test', false, 'flagged_only', false, 'rows', 2)),
   'the export writes one audit row');
 
 -- Test workspaces' events only with Show test accounts --------------------------------------------------------------

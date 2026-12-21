@@ -75,7 +75,7 @@ update public.workspace_billing set current_period_end = now() - interval '1 min
 select is(private.billing_end_cancelled_plans(), 1, 'H2: the job ends a plan whose paid period is over');
 select is((tests.brow(:'ws2')).tier_code, 'free'::public.billing_tier, 'H2: tier Free after the job');
 select is(private.client_limit(:'ws2'), 5, 'H2: Free limit after the job');
-select ok(exists (select 1 from cron.job where jobname = 'billing-end-cancelled' and schedule = '17 * * * *'),
+select ok(exists (select 1 from cron.job where jobname = 'billing-end-cancelled' and schedule = '19 * * * *'),
   'H2: the hourly job is scheduled');
 
 -- H3: a refused charge is still recorded and invoiced; the flag is visible to the admin -----------------------------------
