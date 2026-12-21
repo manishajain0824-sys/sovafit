@@ -147,7 +147,7 @@ begin
   insert into public.billing_credit_notes (billing_invoice_id, number, fy, currency, amount_minor,
     taxable_minor, cgst_minor, sgst_minor, igst_minor, is_test)
   values (i.id, private.billing_alloc_credit_note_no(v_fy, i.is_test), v_fy, i.currency, i.amount_minor,
-    i.taxable_minor, i.cgst_minor, i.sgst_minor, i.igst_minor, i.is_test)
+    i.taxable_minor, i.cgst_minor, i.sgst_minor, i.igst_minor, i.is_test);
   return new;
 end;
 $$;
