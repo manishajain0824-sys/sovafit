@@ -90,8 +90,11 @@ begin
     raise exception 'Unknown card' using errcode = '22023';
   end if;
   -- `exercises: true` (the share preview's switch, off by default) asks for each exercise's best set on the card.
-  -- `sticker: false` / `summary: false` (the Share sheet's tick list, both on when missing) leave that part off the card.
+  -- The Share sheet's tick list: `sticker: false` leaves the animal off (sticker is on when missing, as before); the
+  -- summary goes on the card only when the request says `summary: true` (missing means off, so an older app that sends
+  -- just {kind, logId} never shares the summary without asking). Workout cards only: a pr card names only its log.
   if exists (select 1 from jsonb_object_keys(p_card) k where k not in ('kind', 'logId', 'exercises', 'sticker', 'summary'))
+    or (v_kind = 'pr' and p_card ?| array['exercises', 'sticker', 'summary'])
     or (p_card ? 'exercises' and jsonb_typeof(p_card -> 'exercises') is distinct from 'boolean')
     or (p_card ? 'sticker' and jsonb_typeof(p_card -> 'sticker') is distinct from 'boolean')
     or (p_card ? 'summary' and jsonb_typeof(p_card -> 'summary') is distinct from 'boolean')
@@ -140,12 +143,12 @@ begin
       || case when v_key is not null then jsonb_build_object('firstEarn', v_first) else '{}'::jsonb end
       -- The Workout Summary the author saw (award-workout stored it in the award): the headline and the total, and, as a
       -- field of its own, each exercise's best set this time and last time, only when the request says `exercises: true`. Only whitelisted keys are copied.
-      || case when coalesce(p_card -> 'summary' <> 'false'::jsonb, true) and jsonb_typeof(v_award -> 'summary') = 'object' then jsonb_build_object('summary', jsonb_build_object(
+      || case when p_card -> 'summary' = 'true'::jsonb and jsonb_typeof(v_award -> 'summary') = 'object' then jsonb_build_object('summary', jsonb_build_object(
           'hasPrevious', v_award #> '{summary,hasPrevious}', 'metric', v_award #> '{summary,metric}',
           'current', v_award #> '{summary,current}', 'previous', v_award #> '{summary,previous}',
           'up', v_award #> '{summary,up}', 'same', v_award #> '{summary,same}', 'total', v_award #> '{summary,total}'))
         else '{}'::jsonb end
-      || case when p_card -> 'exercises' = 'true'::jsonb and coalesce(p_card -> 'summary' <> 'false'::jsonb, true)
+      || case when p_card -> 'exercises' = 'true'::jsonb and p_card -> 'summary' = 'true'::jsonb
         and jsonb_typeof(v_award -> 'summaryExercises') = 'array' and jsonb_array_length(v_award -> 'summaryExercises') <= 40
         then jsonb_build_object('summaryExercises', (select coalesce(jsonb_agg(jsonb_build_object(
           'now', private.share_tally(e -> 'now'),
@@ -154,7 +157,8 @@ begin
         else '{}'::jsonb end;
     -- Without the sticker, no animal on the card (a card with a summary and no sticker draws as the summary alone).
     if p_card -> 'sticker' = 'false'::jsonb then
-      v_out := v_out - 'stickerKey' - 'multiple' - 'shiny' - 'firstEarn';
+      -- The card shape stays valid for every reader (old apps, the coach web feed): the animal fields are null, not missing.
+      v_out := (v_out - 'firstEarn') || jsonb_build_object('stickerKey', null, 'multiple', null, 'shiny', false);
       if not v_out ? 'summary' then
         raise exception 'Nothing to share without the sticker' using errcode = '22023';
       end if;

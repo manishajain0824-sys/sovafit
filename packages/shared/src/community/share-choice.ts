@@ -5,14 +5,14 @@ import type { CardRequest, CommunityCard } from './schema';
 
 export type ShareTicks = { sticker: boolean; summary: boolean; exercises: boolean };
 
-/** The request for a ticked selection. Both ticked is the plain request; only what is unticked is named. */
+/** The request for a ticked selection. Always names both (an older app's bare request means sticker only: the summary is never shared unasked). */
 export function shareRequestFor(base: CardRequest, t: ShareTicks): CardRequest {
   if (base.kind !== 'workout') return base;
   return {
     kind: 'workout',
     logId: base.logId,
-    ...(t.sticker ? {} : { sticker: false }),
-    ...(t.summary ? {} : { summary: false }),
+    sticker: t.sticker,
+    summary: t.summary,
     ...(t.summary && t.exercises ? { exercises: true } : {}),
   };
 }

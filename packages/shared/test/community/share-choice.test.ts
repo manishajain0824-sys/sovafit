@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { parseCard } from '../../src/community/schema';
 import { shareAvailable, shareCanPost, shareRequestFor, summaryOnly } from '../../src/community/share-choice';
 
 const base = { kind: 'workout' as const, logId: '11111111-1111-4111-8111-111111111111' };
 
 describe('shareRequestFor', () => {
-  it('both ticked asks for the default card (sticker and summary)', () => {
-    expect(shareRequestFor(base, { sticker: true, summary: true, exercises: false })).toEqual(base);
-  });
-  it('leaves out what is unticked', () => {
-    expect(shareRequestFor(base, { sticker: false, summary: true, exercises: false })).toEqual({ ...base, sticker: false });
-    expect(shareRequestFor(base, { sticker: true, summary: false, exercises: false })).toEqual({ ...base, summary: false });
+  const on = { sticker: true, summary: true, exercises: false };
+  it('always names both ticks, so the summary is never shared unasked', () => {
+    expect(shareRequestFor(base, on)).toEqual({ ...base, sticker: true, summary: true });
+    expect(shareRequestFor(base, { ...on, sticker: false })).toEqual({ ...base, sticker: false, summary: true });
+    expect(shareRequestFor(base, { ...on, summary: false })).toEqual({ ...base, sticker: true, summary: false });
   });
   it('asks for each exercise only while the summary is ticked and the switch is on', () => {
-    expect(shareRequestFor(base, { sticker: true, summary: true, exercises: true })).toEqual({ ...base, exercises: true });
-    expect(shareRequestFor(base, { sticker: true, summary: false, exercises: true })).toEqual({ ...base, summary: false });
+    expect(shareRequestFor(base, { ...on, exercises: true })).toEqual({ ...base, sticker: true, summary: true, exercises: true });
+    expect(shareRequestFor(base, { sticker: true, summary: false, exercises: true })).toEqual({ ...base, sticker: true, summary: false });
   });
   it('leaves other cards alone', () => {
     const pr = { kind: 'pr' as const, logId: base.logId };
@@ -44,5 +44,18 @@ describe('summaryOnly', () => {
     expect(summaryOnly({ kind: 'workout', stickerKey: 'yeti', summary: {} } as never)).toBe(false);
     expect(summaryOnly({ kind: 'workout' } as never)).toBe(false);
     expect(summaryOnly({ kind: 'pr' } as never)).toBe(false);
+  });
+});
+
+describe('a summary-only card, shaped as the database builds it (sticker off)', () => {
+  const dbCard = {
+    kind: 'workout', logId: base.logId, workoutName: 'Push day', finishedAt: '2026-12-21T10:00:00Z', exerciseCount: 5, setCount: 15,
+    stickerKey: null, multiple: null, shiny: false, volumeKg: 100,
+    summary: { hasPrevious: true, metric: 'load', current: 100, previous: 90, up: 1, same: 0, total: 1 },
+  };
+  it('still parses for every reader and draws as the summary alone', () => {
+    const card = parseCard(dbCard);
+    expect(card).not.toBeNull();
+    expect(card && summaryOnly(card)).toBe(true);
   });
 });

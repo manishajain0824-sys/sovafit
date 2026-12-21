@@ -1,13 +1,17 @@
 begin;
-select plan(23);
+select plan(31);
 
--- A workout card carries the author's Workout Summary (20261220100000): `summary` (headline counts + total) always, and,
+-- A workout card carries the author's Workout Summary (20261221700000): `summary` (headline counts + total) always, and,
 -- as a field of its own, `summaryExercises` only when the request says `exercises: true` (the share preview's switch,
 -- off by default). Copied from the author's own stored award, keys whitelisted, nothing from the phone.
 select tests.create_user('scs-coach@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('scs-a1@t.local', 'Luis Ortega') as a1 \gset
 select tests.create_workspace('SCS Workspace', :'coach_a') as ws \gset
 select tests.add_client(:'ws', :'a1');
+select tests.create_user('scs-a2@t.local', 'Other Client') as a2 \gset
+select tests.add_client(:'ws', :'a2');
+select tests.create_user('scs-coach2@t.local', 'Coach B') as coach_b \gset
+select tests.create_workspace('SCS Two', :'coach_b') as ws2 \gset
 select id as comm from public.communities where workspace_id = :'ws' \gset
 select tests.create_log(:'ws', :'a1') as l_sum \gset
 select tests.create_log(:'ws', :'a1') as l_old \gset
@@ -38,7 +42,7 @@ insert into public.awards (log_id, client_id, workspace_id, result, log_revision
 create function pg_temp.card(l uuid, withx boolean default null) returns jsonb language sql as $$
   select public.build_community_card(
     (select workspace_id from public.workout_logs where id = l), (select client_id from public.workout_logs where id = l),
-    jsonb_build_object('kind', 'workout', 'logId', l) || case when withx is null then '{}'::jsonb else jsonb_build_object('exercises', withx) end) $$;
+    jsonb_build_object('kind', 'workout', 'logId', l, 'summary', true) || case when withx is null then '{}'::jsonb else jsonb_build_object('exercises', withx) end) $$;
 
 select is(pg_temp.card(:'l_sum') #>> '{summary,current}', '100', 'the card carries the summary total');
 select is(pg_temp.card(:'l_sum') #>> '{summary,up}', '1', '... and the headline count');
@@ -62,7 +66,7 @@ select ok(octet_length(pg_temp.card(:'l_big', true)::text) <= 3800
   and pg_temp.card(:'l_big', true) #>> '{summary,total}' = '40', 'a 40-exercise card is trimmed to fit, keeping the headline');
 select tests.act_as(:'a1');
 select lives_ok(format($$select public.create_community_post(gen_random_uuid(), %L, 'Big one',
-  jsonb_build_object('kind', 'workout', 'logId', %L, 'exercises', true))$$, :'comm', :'l_big'),
+  jsonb_build_object('kind', 'workout', 'logId', %L, 'summary', true, 'exercises', true))$$, :'comm', :'l_big'),
   'the 40-exercise card posts through create_community_post');
 reset role;
 
@@ -95,16 +99,34 @@ select is((select result #>> '{summary,current}' from public.awards where log_id
 create function pg_temp.pick(l uuid, o jsonb) returns jsonb language sql as $$
   select public.build_community_card((select workspace_id from public.workout_logs where id = l),
     (select client_id from public.workout_logs where id = l), jsonb_build_object('kind', 'workout', 'logId', l) || o) $$;
-select ok(pg_temp.pick(:'l_stk', '{}') ? 'stickerKey' and pg_temp.pick(:'l_stk', '{}') ? 'summary', 'default: the sticker and the summary');
-select ok(pg_temp.pick(:'l_stk', '{"summary": false}') ? 'stickerKey' and not (pg_temp.pick(:'l_stk', '{"summary": false}') ? 'summary'),
-  'summary off: the sticker alone, no summary');
-select ok(not (pg_temp.pick(:'l_stk', '{"sticker": false}') ?| array['stickerKey', 'multiple', 'shiny', 'firstEarn'])
-  and pg_temp.pick(:'l_stk', '{"sticker": false}') ? 'summary', 'sticker off: the summary alone, no animal');
+select ok(pg_temp.pick(:'l_stk', '{}') ? 'stickerKey' and not (pg_temp.pick(:'l_stk', '{}') ? 'summary'),
+  'a bare request (an older app): the sticker, and the summary is not shared unasked');
+select ok(pg_temp.pick(:'l_stk', '{"summary": true}') ? 'stickerKey' and pg_temp.pick(:'l_stk', '{"summary": true}') ? 'summary',
+  'summary true: the sticker and the summary');
+select ok(pg_temp.pick(:'l_stk', '{"sticker": true, "summary": false}') ? 'stickerKey'
+  and not (pg_temp.pick(:'l_stk', '{"sticker": true, "summary": false}') ? 'summary'), 'summary off: the sticker alone');
+select ok(pg_temp.pick(:'l_stk', '{"sticker": false, "summary": true}') -> 'stickerKey' = 'null'::jsonb
+  and pg_temp.pick(:'l_stk', '{"sticker": false, "summary": true}') -> 'multiple' = 'null'::jsonb
+  and pg_temp.pick(:'l_stk', '{"sticker": false, "summary": true}') -> 'shiny' = 'false'::jsonb
+  and not (pg_temp.pick(:'l_stk', '{"sticker": false, "summary": true}') ? 'firstEarn')
+  and pg_temp.pick(:'l_stk', '{"sticker": false, "summary": true}') ? 'summary', 'sticker off: the summary alone, animal fields null (the card shape stays valid)');
 select ok(not (pg_temp.pick(:'l_stk', '{"summary": false, "exercises": true}') ? 'summaryExercises'), 'the exercises follow the summary: off with it');
-select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": false}')$$, :'l_old'), '22023', null, 'sticker off with no summary stored: nothing to share');
-select throws_ok(format($$select pg_temp.pick(%L, '{"summary": false}')$$, :'l_sum'), '22023', null, 'summary off with no sticker earned: nothing to share');
+select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": false, "summary": true}')$$, :'l_old'), '22023', null, 'sticker off with no summary stored: nothing to share');
+select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": true, "summary": false}')$$, :'l_sum'), '22023', null, 'summary off with no sticker earned: nothing to share');
 select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": "no"}')$$, :'l_stk'), '22023', null, 'the ticks must be booleans');
-select ok(pg_temp.pick(:'l_sum', '{"sticker": true}') ? 'summary', 'a no-sticker workout posts its summary with sticker ticked or not');
+select ok(pg_temp.pick(:'l_sum', '{"sticker": true, "summary": true}') ? 'summary', 'a no-sticker workout posts its summary with sticker ticked or not');
+select ok(not (pg_temp.pick(:'l_sum', '{}') ? 'summary'), 'a bare request on a no-sticker workout is a plain card, not an error (older apps)');
+select throws_ok(format($$select pg_temp.pick(%L, '{"sticker": false, "summary": false}')$$, :'l_stk'), '22023', null, 'nothing ticked is refused');
+select throws_ok(format($$select public.build_community_card(%L, %L, %L::jsonb)$$, :'ws', :'a2',
+  jsonb_build_object('kind', 'workout', 'logId', :'l_sum', 'summary', true)), '42501', null, 'another client''s workout cannot be shared (same workspace)');
+select throws_ok(format($$select public.build_community_card(%L, %L, %L::jsonb)$$, :'ws2', :'a1',
+  jsonb_build_object('kind', 'workout', 'logId', :'l_sum', 'summary', true)), '42501', null, 'a workout cannot be shared into another workspace');
+select throws_ok(format($$select public.build_community_card(%L, %L, %L::jsonb)$$, :'ws', :'a1',
+  jsonb_build_object('kind', 'pr', 'logId', :'l_sum', 'summary', true)), '22023', null, 'a pr card refuses summary');
+select throws_ok(format($$select public.build_community_card(%L, %L, %L::jsonb)$$, :'ws', :'a1',
+  jsonb_build_object('kind', 'pr', 'logId', :'l_sum', 'sticker', false)), '22023', null, 'a pr card refuses sticker');
+select throws_ok(format($$select public.build_community_card(%L, %L, %L::jsonb)$$, :'ws', :'a1',
+  jsonb_build_object('kind', 'pr', 'logId', :'l_sum', 'exercises', true)), '22023', null, 'a pr card refuses exercises');
 
 select * from finish();
 rollback;

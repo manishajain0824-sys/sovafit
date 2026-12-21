@@ -36,7 +36,7 @@ export type CardPr = z.infer<typeof CardPr>;
  */
 export const CardRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sticker'), stickerKey: z.string().min(1).max(100) }),
-  // sticker / summary false: that part is left off the card (both are on when missing).
+  // sticker false: no animal (on when missing). summary true: the Workout Summary goes on the card (off when missing, so older apps never share it unasked).
   z.strictObject({ kind: z.literal('workout'), logId: uuid, exercises: z.boolean().optional(), sticker: z.boolean().optional(), summary: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('pr'), logId: uuid }),
 ]);
