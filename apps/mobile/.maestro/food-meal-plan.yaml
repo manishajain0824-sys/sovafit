@@ -21,10 +21,13 @@ env:
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - tapOn:
     id: tab-food
+# Screen 1 (mockup v17): Lunch is the Next up card, and every planned meal is a row of Today's plan.
 - extendedWaitUntil:
     visible:
-      id: plan-slot-lunch
+      id: plan-hero
     timeout: 15000
+- assertVisible:
+    id: plan-row-lunch
 # Swap from your plan: saved, nothing logged yet
 - tapOn:
     id: plan-swap-lunch
@@ -44,7 +47,7 @@ env:
     timeout: 10000
 - assertVisible:
     id: plan-undo-lunch
-# Undo goes back to the planned meal, then swap again and log it
+# Undo swap goes back to the planned meal, then swap again and log it
 - tapOn:
     id: plan-undo-lunch
 - extendedWaitUntil:
@@ -71,9 +74,15 @@ env:
     id: plan-log-lunch
 - extendedWaitUntil:
     notVisible:
-      id: plan-slot-lunch
+      id: plan-log-lunch
     timeout: 10000
-# Pick your meals -> Review your picks -> Confirm saves the picks; Log this logs them
+# Dinner's row opens its card in a sheet: Pick your meals -> Review your picks -> Confirm saves the picks; Log this logs them
+- tapOn:
+    id: plan-row-dinner
+- extendedWaitUntil:
+    visible:
+      id: plan-slot-dinner
+    timeout: 10000
 - tapOn:
     id: plan-pick-dinner
 - extendedWaitUntil:
@@ -94,17 +103,21 @@ env:
     id: review-confirm
 - extendedWaitUntil:
     visible:
+      id: plan-row-dinner
+    timeout: 15000
+- tapOn:
+    id: plan-row-dinner
+- extendedWaitUntil:
+    visible:
       id: plan-pick-line-dinner-0
     timeout: 15000
-- assertVisible:
-    id: plan-slot-dinner
 - tapOn:
     id: plan-log-dinner
 - extendedWaitUntil:
     notVisible:
       id: plan-slot-dinner
     timeout: 10000
-# A future day can't be opened any more (#674): the day strip stops at today. The swap/"Log this is off" check on a future day
+# A future day can't be opened any more (#674): the week strip stops at today (its forward arrow is off on this week). The swap/"Log this is off" check on a future day
 # is gone with it (logged in ~/sovafit-ops/later.md); this keeps the stop-at-today rule covered.
 - evalScript: ${output.tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
 - assertVisible:

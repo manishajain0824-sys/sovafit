@@ -1,15 +1,16 @@
+import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { groupNumber, type DayKind, type DayTargetView, type KcalCard as KcalCardData } from '@caltracker/shared';
+import Svg, { Circle } from 'react-native-svg';
+import { DAY_KIND_LABELS, groupNumber, kcalLeftLine, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, macroColor, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
-import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
+import { kcalCardLight } from '@/components/ui/painter-food';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { font } from './food-type';
-import { DayKindChip, dayKindNote } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
@@ -17,105 +18,85 @@ const BIG_MAX_SCALE = 1.4;
 const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
 
 /**
- * The day's copper hero card (TH4): kcal left (or the day's total), each macro (with a bar when it has a target), and who
- * set the targets. Light-theme refresh: the tab's charcoal feature card (dark refresh: the elevated charcoal with a copper hairline), the total in the bold sans (onFeature, onFeature2
- * and trackOnFeature are today's ink, secondary and sand when the refresh is off).
+ * Food tab screen 1 (nutrition mockup v17, compact): a small ring, "1,390 kcal left of 1,800", the day-kind chip
+ * ("Training day"), three macro columns with thin bars, then the add row (children) inside the same card. Light is the
+ * white hero card, Dark the charcoal one (owner, 17 Dec). Says who set the targets only when the client changed them
+ * or none are set.
  */
 export function KcalCard({
   card,
   source = null,
   kind = null,
-  highSource = null,
   eaten = 0,
   kcalTarget = null,
-  dateLabel = null,
+  children,
 }: {
   card: KcalCardData;
   source?: GoalSource | null;
-  /** N3: the day's kind in the coach's weekly plan (null = no plan: the card is exactly as before). */
+  /** N3: the day's kind in the coach's weekly plan (null = no plan: no chip). */
   kind?: DayKind | null;
-  /** E8: why a higher day is higher (the coach's pick or a scheduled workout), for the note under the chip. */
-  highSource?: DayTargetView['highSource'];
-  /** Kcal eaten and the day's kcal target (null = none set): the ring and the Target column. */
+  /** Kcal eaten and the day's kcal target (null = none set): the ring and the number. */
   eaten?: number;
   kcalTarget?: number | null;
-  /** The day's header ("Fri 11 Dec"), shown with the day-kind chip as in the N3 mockup. */
-  dateLabel?: string | null;
+  /** The add row (Search, Scan, Quick add, Recipes), drawn at the bottom of the card. */
+  children?: ReactNode;
 }) {
   const { restyled, lift, scheme } = useTheme();
+  const chip = kind !== null && kind !== 'standard' ? DAY_KIND_LABELS[kind] : null;
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
   const on = lt ? { color: lt.on } : styles.on;
   const muted = lt ? { color: lt.on2 } : styles.muted;
+  const line = kcalLeftLine(eaten, kcalTarget);
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
-  // The N3 card has no "set by" line; it only says so when the client changed the goal or no targets exist.
   const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
-  const note = dayKindNote(kind, highSource);
+  // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
-    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
-      <View style={styles.top}>
-        <View style={styles.headRow}>
-          <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${card.headline} ${card.caption}`} />
-          <View style={styles.headText}>
-            <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
-              {card.headline}
-            </Text>
-            <Text style={[font(700, 12), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
-              {card.caption}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.bars}>
-          {card.bars.map((b) => {
-            const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
-            const color = lt ? lt.macro[b.key] : macroColor[b.key];
-            return (
-              <View key={b.key} style={styles.bar}>
-                <View style={styles.barHead}>
-                  <MacroIcon kind={b.key} color={color} />
-                  <Text style={[font(800, 13), { color }, styles.flexShrink]}>{NAMES[b.key]}</Text>
-                  {/* Accessibility text sizes: the numbers wrap under the name instead of clipping. */}
-                  <Text style={[font(700, 12), muted, styles.grow, styles.right]} testID={`food-bar-${b.key}`}>
-                    <Text style={[font(800, 12), on]}>{b.eaten}</Text>
-                    {b.target !== null ? ` / ${b.target}` : ''} g
-                  </Text>
-                </View>
-                {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
-                {pct !== null ? (
-                  <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
-                    <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-      </View>
-      <View style={styles.kindRow}>
-        {dateLabel ? (
-          <Text style={[font(800, 14), on, styles.flexShrink]} accessibilityRole="header">
-            {dateLabel}
+    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">
+      <View style={styles.headRow}>
+        <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${line.headline} ${line.caption}`} />
+        <View style={styles.headText}>
+          <Text style={[styles.big, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+            {line.headline}
           </Text>
-        ) : null}
-        <DayKindChip kind={kind} />
-        <Text style={[font(700, 13), muted, styles.grow]} testID="food-kcal-target">
-          Target {kcalTarget === null ? '–' : groupNumber(kcalTarget)} kcal · eaten {groupNumber(eaten)}
-        </Text>
-      </View>
-      {note ? (
-        <View style={styles.kindRow} testID="food-day-kind">
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={lt ? lt.on2 : onFeature2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
-            <Path d="M4 6h16v14H4zM8 3v4M16 3v4M4 11h16" />
-          </Svg>
-          <Text style={[font(700, 13), muted, styles.flex]}>{note}</Text>
+          <Text style={[font(500, 13), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
+            {line.caption}
+          </Text>
         </View>
-      ) : null}
+        {chip ? (
+          <View style={styles.chip} testID="food-day-kind">
+            <Text style={[font(800, 12), on]}>{chip}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.macros}>
+        {card.bars.map((b) => {
+          const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
+          const color = lt ? lt.macro[b.key] : macroColor[b.key];
+          return (
+            <View key={b.key} style={styles.macro}>
+              <Text style={[font(500, 12), muted]} testID={`food-bar-${b.key}`}>
+                <Text style={[font(800, 13), on]}>{b.eaten}</Text>
+                {b.target !== null ? ` / ${b.target}` : ''} g
+              </Text>
+              <Text style={[font(500, 12), muted]}>{NAMES[b.key]}</Text>
+              {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
+              {pct !== null ? (
+                <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
+                  <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
       {footer ? (
-        <Text style={[font(700, 13), muted]} testID="food-targets-by">
+        <Text style={[font(500, 13), muted]} testID="food-targets-by">
           {footer}
         </Text>
       ) : null}
+      {children}
     </Hero>
   );
 }
@@ -151,40 +132,21 @@ function Ring({ size, fraction, stroke, track = trackOnFeature, color = palette.
   );
 }
 
-const iconProps = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round', accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
-
-/** Protein (flexed arm), carbs (grain), fat (drop). */
-function MacroIcon({ kind, color }: { kind: 'protein' | 'carbs' | 'fat'; color: ColorValue }) {
-  return (
-    <Svg {...iconProps} stroke={color}>
-      {kind === 'protein' ? <Path d="M5 17c0-4 2-6 5-6l1-4 3 1-1 3c3 0 5 2 5 5 0 2-2 3-4 3H9c-2 0-4-1-4-2z" /> : null}
-      {kind === 'carbs' ? <Path d="M12 21V8M12 8c0-2 1-4 3-5 0 2-1 4-3 5zM12 8C12 6 11 4 9 3c0 2 1 4 3 5zM12 14c0-2 1-4 3-5 0 2-1 4-3 5zM12 14c0-2-1-4-3-5 0 2 1 4 3 5z" /> : null}
-      {kind === 'fat' ? <Path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" /> : null}
-    </Svg>
-  );
-}
-
 const styles = StyleSheet.create({
-  card: { gap: 10 },
-  top: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 8, flexWrap: 'wrap' },
+  card: { gap: 10, padding: 12 },
+  plain: { borderRadius: 18 },
+  // The day kind (mockup v19): a plain neutral chip, no icon, no outline.
+  chip: { minHeight: 24, paddingHorizontal: 10, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
   ring: { alignItems: 'center', justifyContent: 'center' },
-  headRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, flexGrow: 1, flexShrink: 1, flexBasis: 150 },
-  headText: { flex: 1, minWidth: 0 },
-  bars: { flex: 1, minWidth: 150, gap: 8 },
-  center: { textAlign: 'center' },
-  right: { textAlign: 'right' },
-  // The big number in the serif (UI rules §1.10).
+  headRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 },
+  headText: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
+  // The big number (UI rules §1.10).
   big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 26, lineHeight: 30, color: onFeature },
-  bigRefresh: { fontFamily: fontFamilyFor('sans', 800) },
   feature: { backgroundColor: featureFill },
   on: { color: onFeature },
   muted: { color: onFeature2 },
-  bar: { gap: 4 },
-  barHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
-  grow: { flexGrow: 1, flexShrink: 1 },
-  flex: { flex: 1 },
-  flexShrink: { flexShrink: 1 },
-  kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  track: { height: 7, borderRadius: 4, backgroundColor: trackOnFeature, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 4 },
+  macros: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  macro: { flexGrow: 1, flexBasis: 80, gap: 2 },
+  track: { height: 5, marginTop: 4, borderRadius: 3, backgroundColor: trackOnFeature, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
 });
