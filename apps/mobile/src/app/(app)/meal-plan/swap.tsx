@@ -66,7 +66,7 @@ export default function SwapFromPlanScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const enter = useRef(new Animated.Value(reduceMotion ? 0 : 1)).current;
   useEffect(() => {
-    if (!reduceRef.current) Animated.timing(enter, { toValue: 0, duration: SHEET_ENTER_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    if (!reduceRef.current) Animated.timing(enter, { toValue: 0, duration: SHEET_ENTER_MS, easing: Easing.out((t: number) => Easing.cubic(t)), useNativeDriver: true }).start();
   }, [enter]);
   const settle = (toValue: number) => {
     if (reduceRef.current) drag.setValue(toValue);
