@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleLog } from './log-fixtures';
-import { buildPreviewHistory, HISTORY_SESSIONS } from './preview-history';
+import { buildPreviewHistory, HISTORY_SESSIONS, linePoints, NO_LOAD_NOTE } from './preview-history';
 
 const EX = '00000000-0000-4000-8000-000000000004';
 const ex = [{ exerciseId: EX, name: 'Bench press' }];
@@ -87,6 +87,39 @@ describe('buildPreviewHistory', () => {
     it('weighted exercises keep the heaviest set even when other sets have more reps', () => {
       const h = buildPreviewHistory([session(9, 60)], ex, 'kg', 'UTC');
       expect(h.lines[0].topText).toBe('Top set 60 kg');
+    });
+
+    it('needs two sessions of the latest kind: weighted then reps-only is one session of reps', () => {
+      const weighted = with1(8, 'weight_reps', { actualWeightKg: 40, actualReps: 8 });
+      const h = buildPreviewHistory([with1(9, 'weight_reps', { actualReps: 12 }), weighted], one, 'kg', 'UTC');
+      expect(h.lines[0].sets.map((t) => t?.kind)).toEqual(['weight', 'reps']);
+      expect(linePoints(h.lines[0].sets)).toEqual([{ i: 1, value: 12 }]);
+      expect(h.lines[0].needsMore).toBe(true);
+      expect(h.lines[0].topText).toBe('Best set 12 reps');
+    });
+
+    it('a workout with a lifted exercise and a bodyweight one keeps its bars', () => {
+      const log = sampleLog({ status: 'completed', finishedAt: '2026-11-09T09:00:00.000Z' });
+      const bw = structuredClone(log.blocks[0].exercises[0]);
+      bw.id = '00000000-0000-4000-8000-0000000000c3';
+      bw.exerciseId = ID;
+      bw.sets[0].id = '00000000-0000-4000-8000-0000000000c5';
+      Object.assign(bw.sets[0], { actualWeightKg: null, actualReps: 12 });
+      log.blocks[0].exercises.push(bw);
+      const h = buildPreviewHistory([{ finishedAt: log.finishedAt!, doc: log }], [...ex, ...one], 'kg', 'UTC');
+      expect(h.noLoad).toBe(false);
+      expect(h.bars[0].volumeKg).toBeGreaterThan(0);
+    });
+
+    it('a flat line (same best every session) still draws: two points, equal values', () => {
+      const h = buildPreviewHistory([with1(9, 'weight_reps', { actualReps: 10 }), with1(8, 'weight_reps', { actualReps: 10 })], one, 'kg', 'UTC');
+      expect(linePoints(h.lines[0].sets)).toEqual([{ i: 0, value: 10 }, { i: 1, value: 10 }]);
+      expect(h.lines[0].needsMore).toBe(false);
+    });
+
+    it('says why there are no load bars when nothing is lifted', () => {
+      expect(NO_LOAD_NOTE).toBe('No weight lifted in this workout, so there is no total load.');
+      expect(buildPreviewHistory([with1(9, 'cardio', { actualDurationS: 600 })], one, 'kg', 'UTC').noLoad).toBe(true);
     });
   });
 });

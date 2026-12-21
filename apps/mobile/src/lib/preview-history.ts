@@ -12,6 +12,8 @@ export type HistorySession = { finishedAt: string; doc: WorkoutLogDoc };
  * One session's best set of an exercise. `kind` is what "best" means: the heaviest weight, else (bodyweight) the most
  * reps, else (cardio, timed holds) the longest distance, else the longest time. `value` is that number, for the line.
  */
+type LogExercise = WorkoutLogDoc['blocks'][number]['exercises'][number];
+
 export type TopSet = {
   kind: 'weight' | 'reps' | 'distance' | 'time';
   value: number;
@@ -19,7 +21,7 @@ export type TopSet = {
   reps: number | null;
   durationS: number | null;
   distanceM: number | null;
-  trackingType: string;
+  trackingType: LogExercise['trackingType'];
 };
 export type ExerciseLine = { exerciseId: string; name: string; sets: Array<TopSet | null>; topText: string | null; needsMore: boolean };
 export type PreviewHistory = {
@@ -57,10 +59,24 @@ function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
   return best;
 }
 
+/** Shown in place of the load bars when nothing in the workout is lifted. */
+export const NO_LOAD_NOTE = 'No weight lifted in this workout, so there is no total load.';
+
+/**
+ * The points of an exercise's line: the sessions whose best set is of the latest session's kind (weight, reps, distance
+ * or time), as {session index, value}. A session of another kind is on a different scale, so it is left out, and the
+ * line needs MIN_LINE_SESSIONS of these.
+ */
+export function linePoints(sets: ReadonlyArray<TopSet | null>): Array<{ i: number; value: number }> {
+  const latest = [...sets].reverse().find((t) => t !== null);
+  if (!latest) return [];
+  return sets.flatMap((t, i) => (t && t.kind === latest.kind ? [{ i, value: t.value }] : []));
+}
+
 /** "Top set 59 kg" for a weighted exercise; "Best set 12 reps", "Best 1:00" or "Best 30:00 · 5 km" without a weight. */
 function topText(t: TopSet, units: UnitsLike): string | null {
   if (t.kind === 'weight') return `Top set ${formatWeight(t.value, units)}`;
-  const text = formatResult({ reps: t.reps, weightKg: null, durationS: t.durationS, distanceM: t.distanceM }, t.trackingType as Parameters<typeof formatResult>[1], units);
+  const text = formatResult({ reps: t.reps, weightKg: null, durationS: t.durationS, distanceM: t.distanceM }, t.trackingType, units);
   if (text === null) return null;
   return t.kind === 'reps' ? `Best set ${text}` : `Best ${text}`;
 }
@@ -91,7 +107,7 @@ export function buildPreviewHistory(
       name: ex.name,
       sets,
       topText: last ? topText(last, units) : null,
-      needsMore: done.length < MIN_LINE_SESSIONS,
+      needsMore: linePoints(sets).length < MIN_LINE_SESSIONS,
     };
   });
   return { bars, lines, noLoad: bars.every((b) => b.volumeKg === 0), empty: mine.length === 0 };
