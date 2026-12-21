@@ -7,7 +7,7 @@ import s from './r7.module.css';
 import { THEME_BOOT, ThemeSwitch } from './theme-toggle';
 
 // The public site's frame (r7, 8 Dec 2026): header, page, footer, on every site page. The Light/Dark switch lives in
-// the footer's bottom bar and, on phones, in the menu (owner, 8 Dec); the header is logo, nav, Log in, Start free trial.
+// the footer's bottom bar and, on phones, in the menu (owner, 8 Dec); the header is logo, nav, Log in and the sign-up button (trial or request-access wording).
 const sans = Instrument_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],

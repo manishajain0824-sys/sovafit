@@ -128,6 +128,11 @@ test('forms: request access, contact and gym plans have labelled fields; Log in 
   const form = page.getByRole('form', { name: /Start your free trial|Request access/ });
   for (const label of ['Your name', 'Business name', 'Email']) await expect(form.getByLabel(label, { exact: true })).toBeVisible();
   await expect(form.getByRole('button', { name: /Start free trial|Request access/ })).toBeVisible();
+  // While billing is off the page is "Request access" and must not promise a trial or say no card is needed.
+  if (await page.getByRole('form', { name: 'Request access' }).count()) {
+    await expect(page.getByText(/After 30 days/)).toHaveCount(0);
+    await expect(page.getByText(/No card needed/i)).toHaveCount(0);
+  }
   await page.goto(`${SITE}/contact`);
   await expect(page.getByRole('form', { name: 'Send us a message' }).getByLabel('Message')).toBeVisible();
   await page.goto(`${SITE}/gyms`);
