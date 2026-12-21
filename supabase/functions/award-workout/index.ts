@@ -5,6 +5,7 @@ import {
   logRowToDoc,
   planAward,
   safeTimeZone,
+  shareSummary,
   type AwardResult,
   type LogTreeRow,
   type QueuedBonus,
@@ -193,8 +194,9 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
       }
 
       const ladderAwards = (inputs.ladder_awards ?? []).map((a) => ({ logId: a.log_id, finishedAt: a.finished_at, key: a.key }));
+      const docs = inputs.logs.map(logRowToDoc);
       const ctx = awardContext(
-        inputs.logs.map(logRowToDoc),
+        docs,
         logId,
         safeTimeZone(inputs.time_zone),
         now().toISOString(),
@@ -225,7 +227,15 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
         coachLogged: inputs.log.coach_logged === true,
         seasonsEarned: inputs.season_awards ?? [],
       });
-      const award = plan.award;
+      // The Workout Summary the client sees, stored with the award so a shared workout card can look like it. The award
+      // never fails for it.
+      let award = plan.award;
+      try {
+        const shared = shareSummary(ctx.log, docs);
+        award = { ...award, summary: shared.summary, summaryExercises: shared.exercises };
+      } catch (err) {
+        logFailure('share summary', err);
+      }
 
       const { data: applied, error: applyError } = await admin.rpc('apply_award', {
         p_log_id: logId,
