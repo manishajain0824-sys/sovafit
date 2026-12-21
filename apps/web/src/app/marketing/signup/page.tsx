@@ -68,10 +68,12 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <b>A free app for clients</b>
                 <span>Invite clients by email. They download the iPhone app (Android coming soon) and see today’s workout.</span>
               </li>
-              <li>
-                <b>After {TRIAL_LENGTH}</b>
-                <span>You move to the Free plan (5 clients) unless you choose a paid one. Nothing is deleted if you change plans.</span>
-              </li>
+              {site.trialOpen ? (
+                <li>
+                  <b>After {TRIAL_LENGTH}</b>
+                  <span>You move to the Free plan (5 clients) unless you choose a paid one. Nothing is deleted if you change plans.</span>
+                </li>
+              ) : null}
               <li>
                 <b>Help from a person</b>
                 <span>
