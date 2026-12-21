@@ -235,7 +235,7 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
     ownPaths.get(id)?.filter((p) => !ownFailed.has(p)) ??
     (pictures.get(id) ?? []).filter((i) => !failed.has(i.path)).map((i) => exerciseImageObjectPath(i.path));
   // Exercises whose source has no steps: keep our written steps on a re-import (migration
-  // 20261222200000 filled them; the link is not part of this upsert so it is left alone).
+  // 20261222400000 filled them; the link is not part of this upsert so it is left alone).
   const fixes = JSON.parse(await readFile(path.join(here, 'exercise-description-fixes.json'), 'utf8')) as Record<
     string,
     { instructions: string[] }

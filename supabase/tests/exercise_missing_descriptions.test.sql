@@ -6,7 +6,7 @@ insert into public.exercises (workspace_id, source, external_id, name, tracking_
 select null, 'builtin', x, replace(x, '_', ' '), 'reps' from unnest(array['Iron_Cross', 'One-Arm_Kettlebell_Swings', 'Push_Press', 'Side_Bridge', 'Side_Jackknife']) x
 on conflict (external_id) do update set instructions = '{}', youtube_url = null;
 
--- The migration's update (same statement as supabase/migrations/20261222200000_exercise_missing_descriptions.sql)
+-- The migration's update (same statement as supabase/migrations/20261222400000_exercise_missing_descriptions.sql)
 update public.exercises e set instructions = v.instructions, youtube_url = coalesce(e.youtube_url, v.youtube_url)
 from (values
   ('Iron_Cross', array[
