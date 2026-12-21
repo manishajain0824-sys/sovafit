@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import s from '@/components/site/r7/r7.module.css';
 import { SiteShell } from '@/components/site/r7/shell';
 import { SignupForm } from '@/components/site/signup-form';
+import { SiteForm } from '@/components/site/site-form';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 import { turnstileSiteKey } from '@/lib/coach-security/turnstile';
 
 // Sign-up (r7). One job: start the trial with no friction, so the form is on screen at once on a phone, under a slim
-// header. Always the real trial form; while billing is off the server action answers "not open yet" (billing spec §4).
+// header. The trial form while app_config.billing_enabled is true; until then the request-access form (MJ, 20 Dec).
 export function generateMetadata(): Metadata {
   return {
     title: { absolute: 'Start your Sovafit free trial' },
@@ -29,9 +30,19 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.signHead}>
         <div className={`${s.wrap} ${s.signGrid}`}>
           <div className={s.signForm}>
-            <h1 className={s.h1s}>Start your free trial</h1>
-            <p className={s.signLede}>{TRIAL_LENGTH}, every feature, up to 15 clients. No card.</p>
-            <SignupForm siteKey={turnstileSiteKey()} country={site.country} legal={legal('By signing up')} />
+            {site.trialOpen ? (
+              <>
+                <h1 className={s.h1s}>Start your free trial</h1>
+                <p className={s.signLede}>{TRIAL_LENGTH}, every feature, up to 15 clients. No card.</p>
+                <SignupForm siteKey={turnstileSiteKey()} country={site.country} legal={legal('By signing up')} />
+              </>
+            ) : (
+              <>
+                <h1 className={s.h1s}>Request access</h1>
+                <p className={s.signLede}>Tell us a little about you. We will email you to set up your account.</p>
+                <SiteForm kind="access" siteKey={turnstileSiteKey()} country={site.country} legal={legal('By requesting access')} />
+              </>
+            )}
           </div>
           <aside className={s.signAside} aria-labelledby="day-one">
             <h2 className={s.h3} id="day-one">

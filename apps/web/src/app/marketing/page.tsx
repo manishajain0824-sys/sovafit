@@ -82,7 +82,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </p>
             <div className={s.heroCta}>
               <a className={s.btn} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
               <small>No card needed</small>
             </div>
@@ -631,7 +631,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <small>always</small>
               </span>
               <a className={`${s.btn} ${s.quiet}`} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
             </div>
             <div className={s.plan}>
@@ -723,7 +723,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <h2 className={s.h2}>Try it with your next client</h2>
               <p className={s.sub}>Run an assessment and send their first corrective workout today.</p>
               <a className={s.btn} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
             </div>
           </div>

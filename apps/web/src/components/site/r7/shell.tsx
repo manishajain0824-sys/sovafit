@@ -87,7 +87,7 @@ export async function SiteShell({
             {!slim && (
               <>
                 <a className={`${s.btn} ${s.topBtn}`} href={href('/signup')}>
-                  Start free trial
+                  {site.cta}
                 </a>
                 <details className={s.menu}>
                   <summary className={s.iconBtn} aria-label="Menu">

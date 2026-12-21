@@ -63,6 +63,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             market={marketFor(region)}
             gstIncluded={claims.gstRegistered}
             signupHref={href('/signup')}
+            cta={site.cta}
             contactHref={href('/contact')}
           />
           <ul className={s.trust}>

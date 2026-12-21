@@ -202,7 +202,7 @@ export function SiteForm({ kind, siteKey, country, legal }: Props) {
     <form
       ref={form}
       className={cx('formcard')}
-      aria-label="Request your free trial"
+      aria-label="Request access"
       action={action}
       onSubmit={onSubmit}
     >

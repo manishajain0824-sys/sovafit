@@ -305,7 +305,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. No card needed.</p>
             </div>
             <a className={s.btn} href={href('/signup')}>
-              Start free trial
+              {site.cta}
             </a>
           </div>
         </div>

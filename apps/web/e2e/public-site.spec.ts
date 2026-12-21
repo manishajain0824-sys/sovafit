@@ -14,7 +14,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/features', /What you and your clients get/],
   ['/gyms', /Gym plans are coming soon/],
   // Start free trial while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
-  ['/signup', /Start your free trial/],
+  ['/signup', /Start your free trial|Request access/],
   ['/contact', /Talk to us/],
   ['/terms', /^Terms$/],
   ['/privacy', /Privacy/],
@@ -112,11 +112,11 @@ test('copy makes only claims that are true today', async ({ page }) => {
 test('forms: request access, contact and gym plans have labelled fields; Log in goes to the coach site', async ({ page }) => {
   await preview(page);
   await page.goto(`${SITE}/signup`);
-  // Start free trial while billing is off; coach-signup.spec.ts switches billing on briefly and may run alongside (it
-  // checks the Start free trial form exactly while billing is off). Both forms have these labelled fields.
-  const form = page.getByRole('form', { name: /Start your free trial/ });
+  // Request access while billing is off, the trial form while it is on (coach-signup.spec.ts switches it on briefly and
+  // may run alongside). Both forms have these labelled fields.
+  const form = page.getByRole('form', { name: /Start your free trial|Request access/ });
   for (const label of ['Your name', 'Business name', 'Email']) await expect(form.getByLabel(label, { exact: true })).toBeVisible();
-  await expect(form.getByRole('button', { name: /Start free trial/ })).toBeVisible();
+  await expect(form.getByRole('button', { name: /Start free trial|Request access/ })).toBeVisible();
   await page.goto(`${SITE}/contact`);
   await expect(page.getByRole('form', { name: 'Send us a message' }).getByLabel('Message')).toBeVisible();
   await page.goto(`${SITE}/gyms`);
