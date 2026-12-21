@@ -120,7 +120,7 @@ export function FoodPlusButton({ onPress, label, testID, disabled = false, busy 
   );
 }
 
-/** The small heart at the left of a food row (Favorites): filled copper when it is a favorite, outline grey when not. A 32 x 44 pt target, away from the "+". */
+/** The heart at the left of a food row (Favorites): an outlined circle the same size as the "+" (44 pt), copper heart and edge when it is a favorite, grey when not. Same distance from the row edge as the "+", so the two never get mixed up. */
 export function FoodHeartButton({ on, onPress, name, testID, disabled = false }: { on: boolean; onPress: () => void; name: string; testID: string; disabled?: boolean }) {
   return (
     <Pressable
@@ -130,15 +130,15 @@ export function FoodHeartButton({ on, onPress, name, testID, disabled = false }:
       accessibilityLabel={on ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
       accessibilityState={{ selected: on, disabled }}
       testID={testID}
-      style={({ pressed }) => [styles.heart, (pressed || disabled) && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.heart, { borderColor: on ? palette.copperText : palette.divider }, (pressed || disabled) && { opacity: pressedOpacity }]}
     >
-      <HeartIcon size={14} filled={on} color={on ? palette.copperText : palette.text2} />
+      <HeartIcon size={18} filled={on} color={on ? palette.copperText : palette.text2} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  heart: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
   plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
