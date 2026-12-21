@@ -71,7 +71,7 @@ function TickPill({ label, on, onPress, testID }: { label: string; on: boolean; 
       ]}
     >
       <Text style={[text('body'), { width: 20, textAlign: 'center' }]}>{on ? '✓' : ''}</Text>
-      <Text style={[text('body'), { fontWeight: '700' }]}>{label}</Text>
+      <Text style={text('button')}>{label}</Text>
     </Pressable>
   );
 }
