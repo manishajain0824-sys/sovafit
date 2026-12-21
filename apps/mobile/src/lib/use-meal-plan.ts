@@ -47,6 +47,12 @@ export function useMealPlan(day: IsoDate): MealPlanState {
   const [book, setBook] = useState<BookRecipe[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A failed save's error belongs to its day: a new day starts without it (PR 714 review).
+  const [errorDay, setErrorDay] = useState(day);
+  if (errorDay !== day) {
+    setErrorDay(day);
+    setError(null);
+  }
   const ids = useRef(new Map<string, string>());
   const alive = useRef(true);
   const today = localToday();
@@ -60,6 +66,8 @@ export function useMealPlan(day: IsoDate): MealPlanState {
   const monday = startOfWeek(day);
   const reload = useCallback(async () => {
     if (!userId || !workspaceId) return;
+    // A reload (coming back to the screen, pull to refresh) starts fresh: the last failure's error goes.
+    setError(null);
     try {
       const [plan, rows] = await Promise.all([fetchPlanData(userId, workspaceId, day, monday, addDays(monday, 6)), fetchEatenRows(userId, workspaceId, day)]);
       if (!alive.current) return;

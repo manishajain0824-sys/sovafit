@@ -1,4 +1,5 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
@@ -28,7 +29,7 @@ import type { ShownError } from '@/lib/error-shown';
  * first, then newest, each with its newest comments. New posts, comments and reactions arrive live.
  */
 export default function CommunityScreen() {
-  const router = useRouter();
+  const push = usePushOnce();
   const { text, space, scheme } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
@@ -196,7 +197,7 @@ export default function CommunityScreen() {
             testID="community-notifications"
             accessibilityRole="button"
             accessibilityLabel={badge ? `Notifications, ${badge} new` : 'Notifications'}
-            onPress={() => router.push('/community/notifications')}
+            onPress={() => push('/community/notifications')}
             hitSlop={bellButton.hitSlop}
             style={({ pressed }) => [bellButton.box, pressed && { opacity: pressedOpacity }]}
           >
@@ -234,7 +235,7 @@ export default function CommunityScreen() {
               testID="community-new-post"
               accessibilityRole="button"
               accessibilityLabel="New post. Share a win or ask the group"
-              onPress={() => router.push('/community/new')}
+              onPress={() => push('/community/new')}
               style={({ pressed }) => [styles.shareText, pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[text('body'), styles.placeholder]}>Share a win or ask the group…</Text>
@@ -243,7 +244,7 @@ export default function CommunityScreen() {
               testID="community-new-photo"
               accessibilityRole="button"
               accessibilityLabel="New post with photos"
-              onPress={() => router.push({ pathname: '/community/new', params: { photos: '1' } })}
+              onPress={() => push({ pathname: '/community/new', params: { photos: '1' } })}
               hitSlop={bellButton.hitSlop}
               style={({ pressed }) => [bellButton.box, pressed && { opacity: pressedOpacity }]}
             >
@@ -300,7 +301,7 @@ export default function CommunityScreen() {
               avatarOf={media.avatarOf}
               photoUrls={media.photos}
               fullUrls={media.fullUrl}
-              onOpenComments={() => router.push({ pathname: '/community/[id]', params: { id: p.id } })}
+              onOpenComments={() => push({ pathname: '/community/[id]', params: { id: p.id } })}
             />
           ))}
           <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} />

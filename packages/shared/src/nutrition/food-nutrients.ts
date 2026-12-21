@@ -152,6 +152,27 @@ export function servingChoices(servings: readonly ServingOption[]): ServingOptio
   return out;
 }
 
+/** True when the food came with a serving of its own (a scan or a database hit without one starts on 100 g). */
+export function hasOwnServing(servings: readonly ServingOption[]): boolean {
+  return servings.some((o) => o.label.trim() !== '' && o.grams > 0);
+}
+
+/** The "Packet serving" a person typed in for a food: one chip, `Packet (34 g)`. Null when it is not a usable weight. */
+export function packetServing(grams: number | null): ServingOption | null {
+  if (grams === null || !Number.isFinite(grams) || grams <= 0 || grams > 5000) return null;
+  const g = round(grams, 1);
+  return { label: `Packet (${g} g)`, grams: g };
+}
+
+/** Parses the typed packet weight ("34", "34.5", "34 g"); null when it is empty or not a weight. */
+export function parsePacketGrams(text: string): number | null {
+  // Trim first and cap the length, so the pattern has no run of spaces to backtrack over (CodeQL: polynomial regex).
+  const t = text.trim();
+  if (t.length > 20) return null;
+  const m = /^(\d+(?:[.,]\d+)?) ?g?$/i.exec(t);
+  if (!m) return null;
+  return packetServing(Number(m[1]!.replace(',', '.')))?.grams ?? null;
+}
 export type RecipeIngredient = { snapshot: FoodSnapshot; grams: number };
 
 export type RecipeTotals = {

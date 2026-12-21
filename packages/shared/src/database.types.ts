@@ -1149,12 +1149,17 @@ export type Database = {
           fee_minor: number | null
           id: string
           initiated_by: string | null
+          interval: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor: number | null
           method: string | null
           paid_at: string | null
+          price_book: number | null
+          promo_code: string | null
           razorpay_payment_id: string
           razorpay_subscription_id: string | null
           status: string
           tax_minor: number | null
+          tier_code: Database["public"]["Enums"]["billing_tier"] | null
           upi_id: string | null
           workspace_id: string | null
           workspace_name: string | null
@@ -1169,12 +1174,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id: string
           razorpay_subscription_id?: string | null
           status: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
@@ -1189,12 +1199,17 @@ export type Database = {
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
+          interval?: Database["public"]["Enums"]["billing_interval"] | null
+          list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          price_book?: number | null
+          promo_code?: string | null
           razorpay_payment_id?: string
           razorpay_subscription_id?: string | null
           status?: string
           tax_minor?: number | null
+          tier_code?: Database["public"]["Enums"]["billing_tier"] | null
           upi_id?: string | null
           workspace_id?: string | null
           workspace_name?: string | null
@@ -1756,6 +1771,62 @@ export type Database = {
           },
           {
             foreignKeyName: "client_flags_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_food_notes: {
+        Row: {
+          cannot_eat: string[]
+          cannot_eat_own: string[]
+          client_id: string
+          coach_seen_at: string | null
+          diet: string[]
+          diet_own: string[]
+          leave_out: string[]
+          leave_out_own: string[]
+          like_meals: string[]
+          like_proteins: string[]
+          updated_at: string
+          weeknight_minutes: number | null
+          workspace_id: string
+        }
+        Insert: {
+          cannot_eat?: string[]
+          cannot_eat_own?: string[]
+          client_id: string
+          coach_seen_at?: string | null
+          diet?: string[]
+          diet_own?: string[]
+          leave_out?: string[]
+          leave_out_own?: string[]
+          like_meals?: string[]
+          like_proteins?: string[]
+          updated_at?: string
+          weeknight_minutes?: number | null
+          workspace_id: string
+        }
+        Update: {
+          cannot_eat?: string[]
+          cannot_eat_own?: string[]
+          client_id?: string
+          coach_seen_at?: string | null
+          diet?: string[]
+          diet_own?: string[]
+          leave_out?: string[]
+          leave_out_own?: string[]
+          like_meals?: string[]
+          like_proteins?: string[]
+          updated_at?: string
+          weeknight_minutes?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_food_notes_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -4141,6 +4212,7 @@ export type Database = {
           id: string
           kind: string
           max: number
+          metric_group: string
           min: number
           name: string
           unit_label: string
@@ -4156,6 +4228,7 @@ export type Database = {
           id?: string
           kind?: string
           max: number
+          metric_group?: string
           min: number
           name: string
           unit_label?: string
@@ -4171,6 +4244,7 @@ export type Database = {
           id?: string
           kind?: string
           max?: number
+          metric_group?: string
           min?: number
           name?: string
           unit_label?: string
@@ -7313,6 +7387,7 @@ export type Database = {
       }
       referrals: {
         Row: {
+          checked_at: string | null
           code_used: string | null
           first_paid_at: string | null
           flags: string[]
@@ -7330,6 +7405,7 @@ export type Database = {
           void_reason: string | null
         }
         Insert: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
@@ -7347,6 +7423,7 @@ export type Database = {
           void_reason?: string | null
         }
         Update: {
+          checked_at?: string | null
           code_used?: string | null
           first_paid_at?: string | null
           flags?: string[]
@@ -7404,6 +7481,91 @@ export type Database = {
             foreignKeyName: "scan_field_settings_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_list_items: {
+        Row: {
+          amount: string | null
+          checked: boolean
+          created_at: string
+          id: string
+          list_id: string
+          name: string
+          plan_key: string | null
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: string | null
+          checked?: boolean
+          created_at?: string
+          id?: string
+          list_id: string
+          name: string
+          plan_key?: string | null
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: string | null
+          checked?: boolean
+          created_at?: string
+          id?: string
+          list_id?: string
+          name?: string
+          plan_key?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_list_items_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_lists: {
+        Row: {
+          client_id: string
+          created_at: string
+          id: string
+          kind: string
+          name: string | null
+          updated_at: string
+          week_start: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          name?: string | null
+          updated_at?: string
+          week_start?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string | null
+          updated_at?: string
+          week_start?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_lists_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
@@ -7482,6 +7644,38 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_food_servings: {
+        Row: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          food_id: string
+          grams: number
+          label: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          food_id?: string
+          grams?: number
+          label?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_food_servings_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
             referencedColumns: ["id"]
           },
         ]
@@ -8622,6 +8816,7 @@ export type Database = {
         }[]
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
+      billing_retry_dispatch: { Args: never; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
       birth_dates: {
         Args: { p_people: string[] }
@@ -8692,6 +8887,16 @@ export type Database = {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined
       }
+      claim_billing_events_for_retry: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          event_type: string
+          payload: Json
+          razorpay_event_id: string
+          received_at: string
+        }[]
+      }
       claim_invites: {
         Args: never
         Returns: {
@@ -8738,6 +8943,10 @@ export type Database = {
       }
       clear_meal_plan_choice: {
         Args: { p_assignment_id: string; p_day: string; p_slot: string }
+        Returns: undefined
+      }
+      clear_my_food_notes: {
+        Args: { p_workspace_id: string }
         Returns: undefined
       }
       clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
@@ -9129,6 +9338,10 @@ export type Database = {
       mark_community_notifications_read: { Args: never; Returns: undefined }
       mark_conversation_read: {
         Args: { p_conversation_id: string }
+        Returns: undefined
+      }
+      mark_food_notes_seen: {
+        Args: { p_client_id: string; p_workspace_id: string }
         Returns: undefined
       }
       mark_group_read: { Args: { p_group_id: string }; Returns: undefined }
@@ -9567,6 +9780,21 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_my_food_notes: {
+        Args: {
+          p_cannot_eat: string[]
+          p_cannot_eat_own: string[]
+          p_diet: string[]
+          p_diet_own: string[]
+          p_leave_out: string[]
+          p_leave_out_own: string[]
+          p_like_meals: string[]
+          p_like_proteins: string[]
+          p_weeknight_minutes: number
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       save_my_metric_prefs: {
         Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }

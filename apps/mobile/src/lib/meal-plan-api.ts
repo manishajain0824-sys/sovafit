@@ -4,7 +4,9 @@
 // Plan versions never change, so a version's items are kept in memory once read.
 import type { IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
-import { ITEM_COLUMNS, bookFromRow, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
+import { cachedMedia, rememberMedia } from './recipe-media-cache';
+import { recipePhotoUrls } from './recipes-api';
+import { ITEM_COLUMNS, bookFromRow, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -13,6 +15,35 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
 }
 
 const versionItems = new Map<string, MobilePlanItem[]>();
+
+/** Picture link and minutes for the recipe items of a plan. Best effort: any failure leaves the plain text layout. */
+export async function fetchRecipeMedia(userId: string, versionIds: string[], now: number = Date.now()): Promise<Record<string, RecipeMedia>> {
+  const ids = [...new Set(versionIds)];
+  const out: Record<string, RecipeMedia> = {};
+  const missing: string[] = [];
+  for (const id of ids) {
+    const hit = cachedMedia(userId, id, now);
+    if (hit) out[id] = hit;
+    else missing.push(id);
+  }
+  if (missing.length === 0) return out;
+  try {
+    // recipes has two links to recipe_versions (this version's recipe, and the recipe's current version): name the first.
+    const { data, error } = await supabase.from('recipe_versions').select('id, recipe_id, recipes!recipe_versions_recipe_id_fkey(photo_thumb_path, prep_minutes, cook_minutes)').in('id', missing);
+    if (error || !data) return out;
+    const rows = recipeMediaFromRows(data);
+    const urls = await recipePhotoUrls([...new Set(Object.values(rows).flatMap((m) => (m.thumbPath ? [m.thumbPath] : [])))]);
+    for (const [id, m] of Object.entries(rows)) {
+      const media = { photoUrl: m.thumbPath ? (urls[m.thumbPath] ?? null) : null, minutes: m.minutes, recipeId: m.recipeId };
+      out[id] = media;
+      // A photo that failed to sign is not remembered, so the next read tries again.
+      if (!m.thumbPath || media.photoUrl) rememberMedia(userId, id, media, now);
+    }
+  } catch {
+    // keep what the cache gave
+  }
+  return out;
+}
 
 /**
  * My plan around `day`: the assignment covering that day (an early-ended one still covers its days) with its items and
@@ -45,7 +76,9 @@ export async function fetchPlanData(userId: string, workspaceId: string, day: Is
   }
   if (overrides.error) throw toError(overrides.error);
   if (choices.error) throw toError(choices.error);
+  const media = await fetchRecipeMedia(userId, (items ?? []).flatMap((i) => (i.recipeVersionId ? [i.recipeVersionId] : [])));
   return {
+    media,
     assignment: {
       id: row.id,
       name: (row.meal_plans as unknown as { name: string } | null)?.name ?? 'Meal plan',

@@ -12,11 +12,19 @@ import { MealTypeIcon, PlusMark } from './meal-type-icon';
 /** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
 export type MealEntry = { id: string; label: string; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
 
+/** "Banana, raw ×2, Oats + 1 more": a meal's foods on one line (the same food twice shows once with ×2). */
+export function foodNamesLine(all: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const n of all) if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const names = [...counts].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} + ${names.length - 3} more` : names.join(', ');
+}
+
 export function mealEntries(meals: readonly ShownMeal[]): MealEntry[] {
   return meals.map((m) => ({
     id: m.id,
-    // Unnamed entries sit under their type already ("Lunch"), so they don't repeat it.
-    label: m.name?.trim() || 'Meal',
+    // The meal's own name, else the foods in it; only a meal with neither says "Meal" (the type is already above).
+    label: m.name?.trim() || foodNamesLine(m.foodNames ?? []) || 'Meal',
     calories: m.macros.calories,
     status: m.pending === 'failed' ? 'failed' : m.pending === 'sending' ? 'sending' : null,
     meal: m,
@@ -57,6 +65,8 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
   const { type, meals, calories } = group;
   const key = type.toLowerCase();
   const entries = mealEntries(meals);
+  // A type's kcal sits once in its header; each entry repeats its own only when there is more than one.
+  const showEntryKcal = entries.length > 1;
   return (
     <View style={styles.row} testID={`food-group-${key}`}>
       <View style={styles.head}>
@@ -65,7 +75,7 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
         </View>
         <View style={styles.text}>
           <View style={styles.titleRow}>
-            <Text style={[font(700, 15), styles.titleText]} accessibilityRole="header" numberOfLines={1}>
+            <Text style={[font(700, 15), styles.titleText]} accessibilityRole="header">
               {type}
             </Text>
             {planChip ? (
@@ -105,7 +115,7 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
           style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
         >
           <View style={styles.text}>
-            <Text style={[font(500, 13), foodText.muted]} numberOfLines={1}>
+            <Text style={[font(500, 13), foodText.muted]}>
               {e.label}
             </Text>
             {e.status ? (
@@ -114,9 +124,11 @@ function MealRow({ group, onOpen, onAdd, planChip }: { group: MealGroup<ShownMea
               </Text>
             ) : null}
           </View>
-          <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3}>
-            {e.calories === null ? "–" : `${groupNumber(e.calories)} kcal`}
-          </Text>
+          {showEntryKcal ? (
+            <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3}>
+              {e.calories === null ? "–" : `${groupNumber(e.calories)} kcal`}
+            </Text>
+          ) : null}
         </Pressable>
       ))}
     </View>
@@ -128,7 +140,7 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line, marginHorizontal: space[2] },
   row: { paddingVertical: space[1] },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 64 },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: tapTarget.min, paddingLeft: 40 + space[2], paddingRight: tapTarget.min + space[2] },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: tapTarget.min, paddingVertical: space[1], paddingLeft: 40 + space[2], paddingRight: tapTarget.min + space[2] },
   tile: { width: 40, height: 40, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },

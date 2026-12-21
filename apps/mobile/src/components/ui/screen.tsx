@@ -14,6 +14,8 @@ import { useScrollToTop } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
 import { Divider } from '@/components/ui/divider';
+import { ToastLayer } from '@/components/ui/toast';
+import { toastBottom } from '@/components/ui/toast-logic';
 
 const PAD = space[6];
 /** Room left above a focused field, so the label line above it stays visible too (build 13 review: 16 pt cut it). */
@@ -62,6 +64,7 @@ export function Screen({
   backdrop,
   bleedTop = false,
   maxWidth,
+  toast,
 }: {
   children: ReactNode;
   centred?: boolean;
@@ -100,6 +103,11 @@ export function Screen({
   bleedTop?: boolean;
   /** A wider centred column than contentMaxWidth (Today and the workout summary on iPad: tabletColumnMaxWidth). */
   maxWidth?: number;
+  /**
+   * A Toast, floated over the bottom of the content above the tab bar, footer or home indicator, so showing it never
+   * moves the content (audit D1).
+   */
+  toast?: ReactNode;
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null);
   // The bottom inset is room inside the scrolling content, not a fixed strip under it, so content scrolls under
@@ -185,35 +193,39 @@ export function Screen({
             </View>
           ) : null}
           {inTabs ? <ScrollToTopOnTabPress scrollRef={scrollRef} /> : null}
-          <ScrollView
-            ref={scrollRef}
-            style={styles.fill}
-            contentContainerStyle={[
-              styles.content,
-              !inTabs && { paddingBottom: PAD + (footer ? 0 : bottomInset) },
-              centred && styles.centred,
-              backdrop ? { paddingTop: insets.top + space[1] } : null,
-              bleedTop && styles.bleedTop,
-              header ? styles.underHeader : null,
-            ]}
-            scrollEnabled={!scrollLocked}
-            keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={onScrollBegin}
-            refreshControl={
-              onRefresh ? (
-                <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={palette.ink} />
-              ) : undefined
-            }
-          >
-            {backdrop ? (
-              <View pointerEvents="none" style={styles.backdrop}>
-                {backdrop}
+          {/* The toast floats over the bottom of the scrolling content, so showing it never moves anything. */}
+          <View style={styles.fill}>
+            <ScrollView
+              ref={scrollRef}
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.content,
+                !inTabs && { paddingBottom: PAD + (footer ? 0 : bottomInset) },
+                centred && styles.centred,
+                backdrop ? { paddingTop: insets.top + space[1] } : null,
+                bleedTop && styles.bleedTop,
+                header ? styles.underHeader : null,
+              ]}
+              scrollEnabled={!scrollLocked}
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={onScrollBegin}
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={palette.ink} />
+                ) : undefined
+              }
+            >
+              {backdrop ? (
+                <View pointerEvents="none" style={styles.backdrop}>
+                  {backdrop}
+                </View>
+              ) : null}
+              <View ref={columnRef} style={column}>
+                {children}
               </View>
-            ) : null}
-            <View ref={columnRef} style={column}>
-              {children}
-            </View>
-          </ScrollView>
+            </ScrollView>
+            {toast ? <ToastLayer bottom={toastBottom({ inTabs, hasFooter, bottomInset })}>{toast}</ToastLayer> : null}
+          </View>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
               <Divider edge="top" />

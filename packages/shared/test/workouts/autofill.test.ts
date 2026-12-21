@@ -213,6 +213,13 @@ describe('weight basis from equipment (WB4)', () => {
     expect(weightIsEach('barbell', 'Bent-Arm Barbell Pullover')).toBe(false);
   });
 
+  it('one-legged dumbbell moves still hold both dumbbells, so they are "each" (MJ, 2026-12-19)', () => {
+    for (const n of ['Single-Leg Romanian Deadlift', 'Single Leg Dumbbell RDL', 'One-Leg Dumbbell Calf Raise', 'One-Legged Dumbbell Squat', 'Split Squat with Dumbbells', 'Bulgarian Split Squat'])
+      expect(weightIsEach('dumbbell', n)).toBe(true);
+    // One-arm and single-implement moves are unchanged.
+    for (const n of ['Single Arm Dumbbell Row', 'Single Dumbbell Raise']) expect(weightIsEach('dumbbell', n)).toBe(false);
+  });
+
   it('withWeightBasis keeps a goblet squat un-doubled (B5)', () => {
     const { doc } = oneExercise(1, { equipment: 'kettlebells', weightPerSide: true });
     const goblet = { ...doc, blocks: doc.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, exerciseName: 'Goblet Squat' })) })) };

@@ -77,7 +77,7 @@ test('the coach posts with a photo, a client reacts and comments live, and the c
   const sam = await newClient('Sam');
   await openCommunity(page);
 
-  const text = `Welcome to the group ${unique()} — see https://caltracker.app`;
+  const text = `Welcome to the group ${unique()} — see https://sovafit.app`;
   const composer = page.getByRole('region', { name: 'New post' });
   await composer.getByLabel('Write a post').fill(text);
   await composer.getByLabel('Add photos').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: PNG });
@@ -85,7 +85,7 @@ test('the coach posts with a photo, a client reacts and comments live, and the c
   await composer.getByRole('button', { name: 'Post', exact: true }).click();
   const mine = post(page, text);
   await expect(mine).toBeVisible();
-  await expect(mine.getByRole('link', { name: 'https://caltracker.app' })).toHaveAttribute('target', '_blank');
+  await expect(mine.getByRole('link', { name: 'https://sovafit.app' })).toHaveAttribute('target', '_blank');
   await expect(mine.getByRole('link', { name: 'Open photo 1 full size' })).toBeVisible();
   // The feed shows the full-size photo (not the small thumbnail stretched), whole: uncropped, at its stored size.
   const feedPhoto = mine.getByRole('img', { name: 'Photo 1' });

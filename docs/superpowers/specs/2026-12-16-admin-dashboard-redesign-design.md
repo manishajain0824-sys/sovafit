@@ -87,5 +87,5 @@ Left for later from the shell PR: the URL moves (`/overview`, `/billing`, `/logs
 No new paid or third-party service. pg_cron for scheduled work. Every new table or job states its free-tier cost.
 
 ## 8. Open (defaults until the owner answers)
-Influencer share is after GST and the payment fee; support address support@caltracker.app; reported community posts are
+Influencer share is after GST and the payment fee; support address support@sovafit.app; reported community posts are
 not hidden; deleted photos are not kept.

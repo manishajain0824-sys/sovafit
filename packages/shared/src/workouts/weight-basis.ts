@@ -10,9 +10,10 @@ const PER_DUMBBELL = /\b(dumbbells?|kettlebells?)\b/i;
 // Moves done with ONE implement (or one at a time): the entered weight is the whole load, never doubled and never
 // "each". From the library names (Goblet Squat, One-Arm Kettlebell Swings, Kettlebell Halo, Bent-Arm Dumbbell
 // Pullover, Kettlebell Turkish Get-Up, Kettlebell Windmill, Suitcase Carry, Single Dumbbell Raise, ...). A name
-// that says "Double", "Two-Arm" or "Two-Dumbbell" is a pair again.
+// that says "Double", "Two-Arm" or "Two-Dumbbell" is a pair again. One-LEGGED moves (single-leg RDL, split squat)
+// still hold both dumbbells, so they are not here (MJ, 2026-12-19).
 const ONE_IMPLEMENT =
-  /\b(goblet|swings?|single|one[- ]arm(ed)?|one[- ]leg(ged)?|one[- ]hand(ed)?|pullovers?|turkish|get[- ]?ups?|windmills?|halos?|suitcase|sumo|around the worlds?|figure 8|pirate ships|pass between)\b/i;
+  /\b(goblet|swings?|single(?![- ]leg)|one[- ]arm(ed)?|one[- ]hand(ed)?|pullovers?|turkish|get[- ]?ups?|windmills?|halos?|suitcase|sumo|around the worlds?|figure 8|pirate ships|pass between)\b/i;
 const PAIR = /\b(double|two[- ]arm|two[- ]dumbbells?|two kettlebells)\b/i;
 
 /** True when the exercise name is a one-implement move (see ONE_IMPLEMENT). */

@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The real useMealPlan, rendered with the fake hook runtime: a failed save's error must not go stale (PR 714 review).
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'meal-1' }));
+vi.mock('expo-router', async () => {
+  const { hooks } = await import('./fake-hooks');
+  // Focused the whole test: re-runs when the callback changes, as React Navigation does.
+  return { useFocusEffect: (cb: () => void) => hooks.useEffect(cb, [cb]) };
+});
+const { FoodCallError } = vi.hoisted(() => ({
+  FoodCallError: class FoodCallError extends Error {
+    constructor(
+      readonly code: string | null,
+      readonly offline: boolean,
+    ) {
+      super('x');
+    }
+  },
+}));
+vi.mock('./food-items-api', () => ({ FoodCallError }));
+const api = vi.hoisted(() => ({
+  fetchPlanData: vi.fn(),
+  fetchEatenRows: vi.fn(),
+  swapPlannedItem: vi.fn(),
+  logPlannedItem: vi.fn(),
+  clearPlanChoice: vi.fn(),
+  fetchRecipeBook: vi.fn(),
+}));
+vi.mock('./meal-plan-api', () => api);
+vi.mock('./meal-plan-logic', () => ({
+  dayView: () => null,
+  logBlockReason: () => null,
+  planErrorText: (code: string | null, offline: boolean) => (offline ? 'No signal.' : `Failed ${code ?? ''}`),
+}));
+vi.mock('./session', () => ({ useSession: () => ({ session: { user: { id: 'u1' } }, workspace: { workspaceId: 'w1' } }) }));
+vi.mock('./use-food', () => ({ useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()) }) }));
+
+const { mount, unmount } = await import('./fake-hooks');
+const { useMealPlan } = await import('./use-meal-plan');
+type State = ReturnType<typeof useMealPlan>;
+
+const PLAN = { assignment: { id: 'a1' }, choices: [] };
+const flush = () => new Promise((r) => setTimeout(r, 0));
+let day = '2026-12-16';
+
+async function failedSwap() {
+  const view = mount(() => useMealPlan(day));
+  await flush();
+  api.swapPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true));
+  await (view.result() as State).swap('Lunch', 'i1');
+  await flush();
+  expect((view.result() as State).error).toBe('No signal.');
+  return view;
+}
+
+beforeEach(() => {
+  day = '2026-12-16';
+  Object.values(api).forEach((f) => f.mockReset());
+  api.fetchPlanData.mockResolvedValue(PLAN);
+  api.fetchEatenRows.mockResolvedValue([]);
+  api.fetchRecipeBook.mockResolvedValue([]);
+});
+afterEach(() => unmount());
+
+describe('useMealPlan error (PR 714 review)', () => {
+  it('a failed swap shows its error', async () => {
+    await failedSwap();
+  });
+
+  it('clears when the day changes', async () => {
+    const view = await failedSwap();
+    day = '2026-12-17';
+    view.rerender();
+    expect((view.result() as State).error).toBeNull();
+  });
+
+  it('clears when the plan reloads (pull to refresh, coming back to the screen)', async () => {
+    const view = await failedSwap();
+    let finish: () => void = () => undefined;
+    api.fetchPlanData.mockReturnValueOnce(new Promise((r) => (finish = () => r(PLAN))));
+    const reloading = (view.result() as State).reload();
+    expect((view.result() as State).error).toBeNull();
+    finish();
+    await reloading;
+  });
+});

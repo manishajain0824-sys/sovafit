@@ -6,6 +6,7 @@ import {
   LOG_TREE_SELECT,
   addDays,
   doneSwapLogs,
+  isEmptyMeal,
   logRowToDoc,
   startOfWeek,
   type HomeWorkout,
@@ -179,7 +180,7 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
   const [meals, targets] = await Promise.all([
     supabase
       .from('meals')
-      .select('eaten_on, calories, protein_g, carbs_g, fat_g, photo_path')
+      .select('eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, meal_items(position)')
       .eq('client_id', userId)
       .eq('workspace_id', workspaceId)
       .gte('eaten_on', addDays(today, -27))
@@ -189,11 +190,15 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
   if (meals.error) throw new Error(`meals: ${meals.error.message}`);
   const num = (v: number | string | null) => (v === null ? null : Number(v));
   const range: FoodRange = {
-    meals: meals.data.map((m) => ({
-      eatenOn: m.eaten_on,
-      hasPhoto: m.photo_path !== null,
-      macros: { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) },
-    })),
+    // A meal emptied of every food is not a logged meal (audit 1, MJ 19 Dec).
+    meals: meals.data.flatMap((m) => {
+      const meal = {
+        eatenOn: m.eaten_on,
+        hasPhoto: m.photo_path !== null,
+        macros: { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) },
+      };
+      return isEmptyMeal({ macros: meal.macros, foodCount: m.meal_items.length, hasPhoto: meal.hasPhoto, name: m.name, note: m.note }) ? [] : [meal];
+    }),
     targets,
   };
   save(foodRangeCacheKey(userId, workspaceId), range);

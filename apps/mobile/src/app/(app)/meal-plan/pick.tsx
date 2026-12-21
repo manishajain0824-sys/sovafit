@@ -13,6 +13,7 @@ import { fetchRecipeBook } from '@/lib/meal-plan-api';
 import { beginPicks, setPicks, usePicks } from '@/lib/meal-plan-picks';
 import { filterBook, pickItems, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
 import { useMealPlan } from '@/lib/use-meal-plan';
+import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -145,13 +146,13 @@ export default function PickMealsScreen() {
                     <MacroChips m={m} />
                     {p && item ? (
                       <View style={styles.step}>
-                        <Pressable onPress={() => setPicks(setServings(picks, item.id, r.recipeId, stepServings(p.servings, -1)))} accessibilityRole="button" accessibilityLabel={`Fewer servings of ${r.name}`} testID={`pick-less-${r.recipeId}`} hitSlop={6} style={styles.stepBtn}>
+                        <Pressable onPress={() => setPicks(setServings(picks, item.id, r.recipeId, stepServings(p.servings, -1)))} accessibilityRole="button" accessibilityLabel={`Fewer servings of ${r.name}`} testID={`pick-less-${r.recipeId}`} hitSlop={6} style={withPressed(styles.stepBtn)}>
                           <Text style={font(800, 18)}>–</Text>
                         </Pressable>
                         <Text style={font(800, 14)} testID={`pick-servings-${r.recipeId}`}>
                           {p.servings} {p.servings === 1 ? 'serving' : 'servings'}
                         </Text>
-                        <Pressable onPress={() => setPicks(setServings(picks, item.id, r.recipeId, stepServings(p.servings, 1)))} accessibilityRole="button" accessibilityLabel={`More servings of ${r.name}`} testID={`pick-more-${r.recipeId}`} hitSlop={6} style={styles.stepBtn}>
+                        <Pressable onPress={() => setPicks(setServings(picks, item.id, r.recipeId, stepServings(p.servings, 1)))} accessibilityRole="button" accessibilityLabel={`More servings of ${r.name}`} testID={`pick-more-${r.recipeId}`} hitSlop={6} style={withPressed(styles.stepBtn)}>
                           <Text style={font(800, 18)}>+</Text>
                         </Pressable>
                       </View>

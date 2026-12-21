@@ -89,7 +89,7 @@ export default function LoggedMealScreen() {
       await food?.loadDay(target.day);
       // Back to Food, then the meal they went to (as adding one food does).
       router.dismissAll();
-      router.push({ pathname: '/food/meal', params: { id: mealId } });
+      router.push({ pathname: '/food/meal', params: { id: mealId, day: target.day } });
     } catch (e) {
       setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     } finally {

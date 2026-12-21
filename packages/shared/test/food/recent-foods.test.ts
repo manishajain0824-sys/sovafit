@@ -137,6 +137,10 @@ describe('mealsYouLogged', () => {
     const big = ['A', 'B', 'C', 'D', 'E', 'F'].map((x, i) => item({ foodId: x, name: x, mealId: 'big', position: i }));
     expect(mealsYouLogged(big, today, { timeZone: TZ })[0]?.contents).toBe('A, B, C, D + 2 more');
   });
+  it('shows a repeated food once with ×2', () => {
+    const rep = [item({ foodId: 'banana', name: 'Banana, raw', mealId: 'r', position: 0 }), item({ foodId: 'banana', name: 'Banana, raw', mealId: 'r', position: 1 }), item({ foodId: 'oats', name: 'Oats', mealId: 'r', position: 2 })];
+    expect(mealsYouLogged(rep, today, { timeZone: TZ })[0]?.contents).toBe('Banana, raw ×2, Oats');
+  });
   it('keeps to the window and the limit', () => {
     const old = breakfast.map((i) => ({ ...i, mealId: 'old', foodId: `${i.foodId}-o`, eatenOn: '2026-10-01', eatenAt: '2026-10-01T08:00:00Z' }));
     expect(mealsYouLogged([...old, ...breakfast], today, { timeZone: TZ }).map((m) => m.mealId)).toEqual(['b1']);

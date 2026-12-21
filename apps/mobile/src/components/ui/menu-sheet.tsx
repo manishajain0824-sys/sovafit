@@ -1,12 +1,10 @@
 import { Fragment, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { palette, pressedOpacity, space } from '@/theme/theme';
+import { pressedOpacity, space } from '@/theme/theme';
 import { SHEET_ROW_MIN, grabBar, sheetDivider, sheetGroup, sheetHeading, sheetIconColor, sheetLabel, sheetNote, sheetSurface } from './painter-sheet';
 import { useTheme } from '@/theme/use-theme';
-import { useReduceMotion } from './button';
+import { BottomSheet } from './bottom-sheet';
 import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/menu-popover-logic';
 
 export type { MenuAnchor } from '@/lib/menu-popover-logic';
@@ -89,7 +87,6 @@ export function MenuSheet({
 }) {
   const { radius, scheme } = useTheme();
   const window = useWindowDimensions();
-  const reduceMotion = useReduceMotion();
   const pending = useRef<(() => void) | null>(null);
   const runPending = () => {
     const run = pending.current;
@@ -162,34 +159,30 @@ export function MenuSheet({
     </View>
   );
   return (
-    <Modal
+    <BottomSheet
       visible={title !== null}
-      transparent
-      animationType={reduceMotion || place ? 'fade' : 'slide'}
-      onRequestClose={onClose}
+      onClose={onClose}
       onDismiss={runPending}
+      floating={place !== null}
+      dragToDismiss
+      scrimLabel="Close menu"
+      sheetStyle={sheetSurface(scheme)}
     >
-      {/* The dimmer covers the whole screen, behind the sheet, so the sheet's rounded corners sit on it too. */}
-      <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={onClose} accessibilityLabel="Close menu" />
       {place ? (
         <View testID="menu-popover" style={[styles.popover, place, sheetSurface(scheme), { borderRadius: radius.card, borderWidth: 1 }]}>
           {body}
         </View>
       ) : (
-        <View style={styles.bottom} pointerEvents="box-none">
-          <SafeAreaView edges={['bottom']} style={sheetSurface(scheme)}>
-            <View testID="menu-grab-bar" style={grabBar(scheme)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-            {body}
-          </SafeAreaView>
-        </View>
+        <>
+          <View testID="menu-grab-bar" style={grabBar(scheme)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          {body}
+        </>
       )}
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  bottom: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: palette.scrim },
   popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, overflow: 'hidden' },
   inner: { padding: space[2], gap: space[2] },
   // The heading sits on the sheet above the first row card, not inside it.

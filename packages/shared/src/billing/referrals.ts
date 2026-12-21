@@ -115,8 +115,16 @@ export type Referrer = { isPartner: boolean; isTest: boolean; comped: boolean };
  */
 export function grantVerdict(referrer: Referrer, credits: ReferralCredit[]): 'grant' | 'cap_reached' | 'not_eligible' {
   if (referrer.isPartner || referrer.isTest || referrer.comped) return 'not_eligible';
-  const used = credits.filter((c) => c.source === 'referral' && c.status !== 'void').length;
-  return used >= REFERRAL_CREDIT_CAP ? 'cap_reached' : 'grant';
+  return countedReferralMonths(credits) >= REFERRAL_CREDIT_CAP ? 'cap_reached' : 'grant';
+}
+
+/**
+ * Months that count toward the cap of 3: earned by inviting and not voided (pending, being used, used or lapsed: D3,
+ * D4). Hand-given months never count. Takes plain strings so the coach site can pass the RPC rows (which add
+ * 'claiming') straight in.
+ */
+export function countedReferralMonths(credits: readonly { source: string; status: string }[]): number {
+  return credits.filter((c) => c.source === 'referral' && c.status !== 'void').length;
 }
 
 /** Null when `earnedAt` can't be read. */
