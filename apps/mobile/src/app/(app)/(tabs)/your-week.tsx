@@ -13,7 +13,7 @@ import type { EatenRow, PlanData } from '@/lib/meal-plan-logic';
 import { gridState, weekComparisons, weekDates, weekRangeLabel } from '@/lib/your-week-logic';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
-import { macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill } from '@/theme/theme';
+import { chipOnEdge, macroColor, mealShareFill, mealShareText, palette, radius, tileFill, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -87,7 +87,7 @@ export default function YourWeekScreen() {
             {weekRangeLabel(dates)} · {data.assignment.name}, week {cycleWeekOf(data.assignment.startsOn, today, data.assignment.cycleWeeks)}
           </Text>
 
-          <View style={[styles.card, styles.heroCard, lift()]} testID="your-week-hero">
+          <View style={[styles.card, lift(), styles.heroCard]} testID="your-week-hero">
             <View style={styles.heroTop}>
               <Ring pct={recap.onPlanPct} />
               <View style={styles.flex}>
@@ -137,7 +137,7 @@ export default function YourWeekScreen() {
           </View>
 
           <View style={[styles.card, styles.pad, lift()]} testID="your-week-macros">
-            <Text style={foodText.overline}>Macros</Text>
+            <Text style={styles.cardTitle}>Macros</Text>
             <View style={styles.seg} accessibilityRole="tablist">
               {WEEK_METRICS.map((m) => (
                 <Pressable
@@ -244,8 +244,8 @@ function Mark({ state, small }: { state: PlanSlotState | 'upcoming'; small?: boo
   const box = small ? styles.markSmall : styles.cellBox;
   const label = state === 'as_planned' ? 'As planned' : state === 'swapped' ? 'Swapped in plan' : state === 'other' ? 'Something else' : state === 'not_logged' ? 'Not logged' : state === 'upcoming' ? 'Coming up' : 'Free day';
   const inner =
-    state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : null;
-  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line } : state === 'not_logged' ? { borderWidth: 1.5, borderColor: palette.line, borderStyle: 'dashed' as const } : null;
+    state === 'as_planned' ? <CheckIcon size={small ? 13 : 15} /> : state === 'swapped' ? <ReplacedIcon size={small ? 15 : 17} /> : state === 'other' ? <ShuffleIcon size={small ? 15 : 17} /> : state === 'free' || state === 'upcoming' ? <Text style={[font(700, 13), foodText.muted]}>–</Text> : state === 'not_logged' ? <View style={small ? styles.dotSmall : styles.dot} /> : null;
+  const fill = state === 'as_planned' ? { backgroundColor: palette.successBg } : state === 'swapped' || state === 'other' ? { backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.line } : null;
   return (
     <View style={[box, fill]} accessible accessibilityLabel={label}>
       {inner}
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   centre: { textAlign: 'center' },
-  heroCard: { borderWidth: 1, borderColor: palette.primary },
+  heroCard: { borderWidth: 1, borderColor: chipOnEdge },
   card: { borderRadius: radius.card, backgroundColor: tileFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.line, overflow: 'hidden' },
   pad: { padding: 14, gap: 10 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
@@ -270,11 +270,14 @@ const styles = StyleSheet.create({
   slotName: { width: 64 },
   cell: { flex: 1, textAlign: 'center' },
   cellBox: { flex: 1, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
+  dotSmall: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
   markSmall: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, columnGap: 12 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 4 },
-  seg: { flexDirection: 'row', backgroundColor: trackFill, borderRadius: 999, padding: 4, gap: 4 },
+  cardTitle: { ...font(800, 16), lineHeight: 20, color: palette.text },
+  seg: { flexDirection: 'row', backgroundColor: trackFill, borderRadius: 999, padding: 4, gap: 4, borderWidth: 1, borderColor: palette.line },
   segItem: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.text },
   stack: { flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', gap: 2 },
