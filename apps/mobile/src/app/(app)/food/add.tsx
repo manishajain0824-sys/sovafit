@@ -61,7 +61,7 @@ import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
-import { favoriteMeta, recentQuickAdd } from '@/lib/food-search-flow';
+import { favoriteMeta, myFoodQuickAdd, recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -529,7 +529,7 @@ export default function AddMealScreen() {
       <>
         <View style={styles.chips}>
           {FOOD_TAG_CHIPS.map((c) => (
-            <FoodChip key={c.key} label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
+            <FoodChip key={c.key} compact label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
           ))}
         </View>
         {rows.length === 0 ? (
@@ -538,16 +538,16 @@ export default function AddMealScreen() {
             <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Foods you scan are kept here automatically.'}</Text>
           </View>
         ) : (
-          <FoodGroup testID="add-saved-foods-list">
+          <FoodGroup insetRight testID="add-saved-foods-list">
             {rows.map((r) => {
               const f = r.food;
               const k = `sfood:${r.id}`;
-              const add = recentQuickAdd(f, '');
+              const add = myFoodQuickAdd(f, favs ?? [], k);
               const amount = add ? favoriteMeta({ ...f, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
               const meta = [f.snapshot.brand, amount].filter(Boolean).join(' · ');
               return (
                 <View key={k} style={styles.row}>
-                  <FoodHeartButton on={isFav(r.id)} onPress={() => void toggleHeart(r.id, f.versionId, add ?? { servingLabel: '', quantity: 1 })} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
+                  <FoodHeartButton on={isFav(r.id)} onPress={() => void (add && toggleHeart(r.id, f.versionId, add))} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
                   <Pressable
                     onPress={() => openFood(f)}
                     accessibilityRole="button"
@@ -557,9 +557,11 @@ export default function AddMealScreen() {
                     style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
                   >
                     <View style={styles.flex}>
-                      <Text style={font(700, 16)} numberOfLines={2}>{f.snapshot.name}</Text>
+                      <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.snapshot.name}</Text>
                       {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2}>{meta}</Text> : null}
-                      <Text style={[font(700, 12), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
+                      <View style={[styles.tagPill, { borderColor: r.tag === 'Scanned' ? palette.copperText : palette.borderStrong }]}>
+                        <Text style={[font(700, 11), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} maxFontSizeMultiplier={1.3} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
+                      </View>
                     </View>
                   </Pressable>
                   {r.tag === 'Scanned' ? (
@@ -1022,6 +1024,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
+  tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
   chipsOne: { flexDirection: 'row', gap: 8, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },

@@ -15,6 +15,7 @@
 --   d. each fixture workout holds a cardio exercise: Walking (treadmill), tracked as cardio_incline
 --   f. one recipe of Dana's own, "Fixture · Egg and rice bowl", with 3 ingredients from the food database (so its
 --      nutrition is worked out), for checking Recipes on the phone
+--   g. two scanned foods for Dana (Saved > Foods, tag "Scanned", Remove button), taken from the food database
 --
 -- Marking: every row this file adds is recognisable. Named rows start with "Fixture · "; workouts also carry a note.
 -- Metric values have no name or note column, so the ones added here are logged on the Fixture · Push-ups metric
@@ -198,6 +199,21 @@ begin
       perform set_config('role', 'none', true);
       perform set_config('request.jwt.claims', '', true);
       v_created := v_created || ('recipe "' || c_recipe_name || '"');
+    end if;
+  end if;
+
+  -- g. Scanned foods for the client (Saved > Foods), from packaged foods already in the food database ----------------------
+  if not exists (select 1 from public.scanned_foods sf where sf.user_id = v_client) then
+    insert into public.scanned_foods (user_id, food_id)
+    select v_client, f.id
+    from public.foods f
+    join public.food_versions fv on fv.id = f.current_version_id
+    where f.kind = 'off' and f.deleted_at is null and fv.kcal > 0
+    order by f.name
+    limit 2
+    on conflict do nothing;
+    if found then
+      v_created := v_created || 'scanned foods';
     end if;
   end if;
 
