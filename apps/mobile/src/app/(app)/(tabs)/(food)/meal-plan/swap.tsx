@@ -132,6 +132,10 @@ export default function SwapFromPlanScreen() {
   const coachLabel = coach ? `Coach ${coach}` : 'Your coach';
 
   return (
+    <View style={styles.modal}>
+      {/* The dim area above the sheet closes it (a bottom sheet drawn by us: edge to edge, as in mockup v19 screen 3). */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="swap-scrim" />
+      <View style={styles.sheet}>
     <Screen
       inSheet
       header={
@@ -195,10 +199,14 @@ export default function SwapFromPlanScreen() {
       )}
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="swap-error">{plan.error}</ErrorText> : null}
     </Screen>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: palette.scrim },
+  sheet: { height: '90%', backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line, marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   flex: { flex: 1 },
