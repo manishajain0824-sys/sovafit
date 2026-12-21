@@ -1,17 +1,22 @@
 -- Billing audit 21 Dec 2026, PR C (20261222000000_billing_audit_c.sql): buyer details, place of supply from the buyer's
 -- state, credit note on refund, live readiness list.
 begin;
-select plan(17);
+select plan(25);
 
 update public.app_config set billing_enabled = true, supplier_state_code = '29';
 select tests.create_user('cc-c@t.local', 'CC Coach') as c \gset
 select tests.create_workspace('CC WS', :'c') as ws \gset
 select tests.create_user('cc-o@t.local', 'CC Other') as o \gset
+select tests.create_user('cc-s@t.local', 'CC Staff') as st \gset
+select tests.create_user('cc-k@t.local', 'CC Client') as cl \gset
 select tests.create_workspace('CC Other WS', :'o') as ws_o \gset
 insert into public.billing_payments (razorpay_payment_id, workspace_id, workspace_name, amount_minor, currency, status, paid_at)
 values ('cc_1', :'ws', 'CC WS', 118000, 'INR', 'captured', '2026-12-16T10:00:00Z'),
        ('cc_2', :'ws', 'CC WS', 118000, 'INR', 'captured', '2026-12-17T10:00:00Z'),
        ('cc_3', :'ws', 'CC WS', 118000, 'INR', 'captured', '2026-12-18T10:00:00Z');
+
+select tests.add_client(:'ws', :'cl');
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'st', 'staff');
 
 -- Buyer details --------------------------------------------------------------------------------------------------------
 select tests.act_as_aal(:'c', 'aal2');
@@ -21,7 +26,22 @@ select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', 'bad'
 select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, :'ws_o'), '42501', null, 'not another workspace');
 reset role;
 select is((select buyer_state_code from public.workspace_billing where workspace_id = :'ws'), '27', 'state stored');
-select ok(not has_column_privilege('authenticated', 'public.workspace_billing', 'buyer_gstin', 'select'), 'coaches read the GSTIN only through the app, not the table');
+select ok(not has_column_privilege('authenticated', 'public.workspace_billing', col, 'select'), 'coaches cannot read ' || col)
+from unnest(array['buyer_gstin', 'buyer_legal_name', 'buyer_state_code']) col;
+select tests.act_as_aal(:'st', 'aal2');
+select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, :'ws'), '42501', null, 'staff of the same workspace cannot');
+reset role;
+select tests.act_as(:'cl');
+select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, :'ws'), '42501', null, 'a client cannot');
+reset role;
+select tests.act_as_anon();
+select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, :'ws'), '42501', null, 'anon cannot');
+reset role;
+select throws_ok($$update public.workspace_billing set buyer_state_code = '00'$$, '23514', null, 'state code 00 is not a state');
+select throws_ok($$update public.workspace_billing set buyer_state_code = '99'$$, '23514', null, 'state code 99 is not accepted');
+select tests.act_as_aal(:'c', 'aal2');
+select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, gen_random_uuid()), '42501', null, 'a workspace that does not exist: refused');
+reset role;
 
 -- Place of supply -------------------------------------------------------------------------------------------------------
 select private.billing_issue_invoice((select id from public.billing_payments where razorpay_payment_id = 'cc_1'), 'intra') as inv1 \gset
@@ -49,7 +69,8 @@ select is(char_length((select number from public.billing_credit_notes where bill
 select ok(not has_table_privilege('authenticated', 'public.billing_credit_notes', 'select'), 'coaches cannot read the table');
 
 -- Readiness -------------------------------------------------------------------------------------------------------------
-select is((select count(*)::int from public.billing_live_readiness()), 1, 'invoice switch off: one problem (our state is set)');
+select is((select count(*)::int from public.billing_live_readiness()), 2, 'invoice switch off, and CC WS paid in INR with no buyer state: two problems');
+update public.workspace_billing set buyer_state_code = '27' where workspace_id = :'ws';
 update public.app_config set billing_invoices_live = true;
 select is((select count(*)::int from public.billing_live_readiness()), 0, 'ready');
 
