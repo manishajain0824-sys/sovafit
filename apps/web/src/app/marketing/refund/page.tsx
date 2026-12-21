@@ -1,151 +1,184 @@
 import type { Metadata } from 'next';
-import { cx } from '@/components/site/cx';
-import { SiteShell } from '@/components/site/r7/shell';
+import { GrievanceLine, LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Sovafit refund and cancellation policy (draft)' },
-  description: 'Sovafit refund and cancellation policy (draft).',
+  title: { absolute: 'Sovafit refund and cancellation policy' },
+  description: 'Sovafit refund and cancellation policy.',
 };
+
+// Razorpay asks for this page. Rules from the billing spec and the owner's decisions;
+// including the optional 7-day yearly refund from the spec (section 11).
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'who-this-is-for',
+    title: '1. Who this policy is for',
+    body: (
+      <p>
+        Coaches who pay for a Sovafit plan. Clients never pay for Sovafit, and the iPhone and Android app has no purchases. This
+        policy is part of our <a href="/terms">Terms of Service</a>. Sovafit is an online service. Nothing is shipped: your
+        plan starts as soon as your payment is confirmed.
+      </p>
+    ),
+  },
+  {
+    id: 'free-trial',
+    title: '2. The free trial',
+    body: (
+      <p>
+        The 30-day trial needs no card, so nothing is charged when it ends and there is nothing to refund. When it ends you
+        move to the Free plan (up to 5 active clients) unless you have chosen a paid plan.
+      </p>
+    ),
+  },
+  {
+    id: 'cancelling',
+    title: '3. Cancelling',
+    body: (
+      <ul>
+        <li>
+          Cancel any time by emailing <Mail />. There is no cancellation fee.
+        </li>
+        <li>
+          Cancelling stops future renewals. You keep your plan until the end of the month or year you have paid for, then
+          move to the Free plan.
+        </li>
+        <li>You can ask us to undo a cancellation before the paid period ends.</li>
+        <li>
+          On the Free plan, if you have more than 5 active clients you choose who stays active; the others are paused.
+          Nothing is deleted.
+        </li>
+        <li>Closing your Sovafit account cancels your subscription first.</li>
+      </ul>
+    ),
+  },
+  {
+    id: 'refunds',
+    title: '4. Refunds',
+    body: (
+      <>
+        <p>
+          We don’t refund part of a month or year that has already started, or time you didn’t use. We do refund in full:
+        </p>
+        <ul>
+          <li>a payment we took by mistake, such as a double charge or a charge after you cancelled;</li>
+          <li>
+            the unused part of a period you paid for, if we close Sovafit or remove a major paid feature (we tell you at
+            least 30 days ahead);
+          </li>
+          <li>any other case where the law requires a refund.</li>
+        </ul>
+        <p>
+          <b>Yearly plans:</b> if you change your mind, tell us within 7 days of a yearly payment and we will refund the
+          unused part of the year (pro rata, by days).
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'changing-plans',
+    title: '5. Changing plans',
+    body: (
+      <ul>
+        <li>
+          <b>Upgrading:</b> the higher client limit starts as soon as the payment for the new plan is confirmed.
+        </li>
+        <li>
+          <b>Downgrading:</b> takes effect at the end of your paid period, with no refund for the current period. We warn
+          you beforehand how many clients will be paused. Nothing is deleted.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: 'failed-payments-and-disputes',
+    title: '6. Failed payments and disputes',
+    body: (
+      <>
+        <p>
+          If a renewal payment fails, Razorpay tries again. If it still hasn’t worked when Razorpay stops
+          trying, your plan ends and the Free plan’s limits apply. Nothing is deleted, and you can choose a plan again at
+          any time.
+        </p>
+        <p>
+          If you think a charge is wrong, please email us first: we can usually fix it faster than your bank. If your
+          bank decides a dispute against us, your plan ends and the Free plan’s limits apply. Nothing is deleted.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'how-refunds-are-paid',
+    title: '7. How refunds are paid',
+    body: (
+      <ul>
+        <li>Refunds go back to the card or UPI account you paid with, through Razorpay, in the currency you paid.</li>
+        <li>
+          We start an approved refund within 5 working days. Your bank usually takes another 5 to 10 working
+          days to show it.
+        </li>
+        <li>
+          For rupee payments, the refund includes any GST you paid. Dollar payments carry no Indian GST, so there is none to refund.
+        </li>
+        <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
+      </ul>
+    ),
+  },
+  {
+    id: 'how-to-ask',
+    title: '8. How to ask for a refund or complain',
+    body: (
+      <>
+        <p>
+          Email <Mail /> with your account email, the payment date and amount, and the Razorpay payment ID from your
+          receipt. We acknowledge within 48 hours and decide within 30 days.
+        </p>
+        <p>
+          If you are not happy with the answer, write to our Grievance Officer: <GrievanceLine />
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'seller-details',
+    title: '9. Who you are paying',
+    body: (
+      <ul>
+        <li>
+          <b>Seller:</b> <Who field="name" />, a sole proprietorship
+        </li>
+        <li>
+          <b>Location:</b> <Who field="address" />
+        </li>
+        <li>
+          <b>Email:</b> <Mail />
+        </li>
+        <li>
+          <b>Payments processed by:</b> Razorpay
+        </li>
+      </ul>
+    ),
+  },
+];
 
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
   return (
-    <SiteShell site={site} current="refund">
-      <section className={cx('phead plain')}>
-        <div className={cx('wrap in')}>
-          <h1 className={cx('h1')}>Refund and cancellation policy</h1>
-          <p className={cx('draft')}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7.5v5M12 16v.5" />
-            </svg>
-            Draft. To be finalised before launch.
-          </p>
-          <p className={cx('lede')}>
-            This policy will explain how cancelling works and when refunds
-            apply. The points below are the intended position and are not final.
-          </p>
-        </div>
-      </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap lgrid')}>
-          <details className={cx('tocm')}>
-            <summary>On this page</summary>
-            <ol>
-              <li>
-                <a href="#cancelling">Cancelling</a>
-              </li>
-              <li>
-                <a href="#refunds">Refunds</a>
-              </li>
-              <li>
-                <a href="#free-trial">Free trial</a>
-              </li>
-              <li>
-                <a href="#changing-plans">Changing plans</a>
-              </li>
-              <li>
-                <a href="#how-refunds-are-paid">How refunds are paid</a>
-              </li>
-              <li>
-                <a href="#contact">Contact</a>
-              </li>
-            </ol>
-          </details>
-          <div className={cx('doc')}>
-            <h2 id="cancelling">
-              Cancelling
-              <a className={cx('anchor')} href="#cancelling" aria-label="Link to Cancelling">
-                #
-              </a>
-            </h2>
-            <p>
-              Cancel any time from Settings. Your plan stays active until the
-              end of the period you have paid for.
-            </p>
-            <h2 id="refunds">
-              Refunds
-              <a className={cx('anchor')} href="#refunds" aria-label="Link to Refunds">
-                #
-              </a>
-            </h2>
-            <p>
-              We do not refund part of a month or year that has already started,
-              unless the law requires it.
-            </p>
-            <h2 id="free-trial">
-              Free trial
-              <a className={cx('anchor')} href="#free-trial" aria-label="Link to Free trial">
-                #
-              </a>
-            </h2>
-            <p>
-              The 30-day trial needs no card, so there is nothing to refund.
-            </p>
-            <h2 id="changing-plans">
-              Changing plans
-              <a className={cx('anchor')} href="#changing-plans" aria-label="Link to Changing plans">
-                #
-              </a>
-            </h2>
-            <p>
-              Upgrades start right away. Downgrades take effect at the end of
-              the paid period, and nothing is deleted.
-            </p>
-            <h2 id="how-refunds-are-paid">
-              How refunds are paid
-              <a className={cx('anchor')} href="#how-refunds-are-paid" aria-label="Link to How refunds are paid">
-                #
-              </a>
-            </h2>
-            <p>
-              Where a refund applies, it goes back to the original payment
-              method.
-            </p>
-            <h2 id="contact">
-              Contact
-              <a className={cx('anchor')} href="#contact" aria-label="Link to Contact">
-                #
-              </a>
-            </h2>
-            <p>Billing questions: support@sovafit.app.</p>
-          </div>
-          <aside className={cx('toc')} aria-label="On this page">
-            <p>On this page</p>
-            <ol>
-              <li>
-                <a href="#cancelling">Cancelling</a>
-              </li>
-              <li>
-                <a href="#refunds">Refunds</a>
-              </li>
-              <li>
-                <a href="#free-trial">Free trial</a>
-              </li>
-              <li>
-                <a href="#changing-plans">Changing plans</a>
-              </li>
-              <li>
-                <a href="#how-refunds-are-paid">How refunds are paid</a>
-              </li>
-              <li>
-                <a href="#contact">Contact</a>
-              </li>
-            </ol>
-          </aside>
-        </div>
-      </section>
-    </SiteShell>
+    <LegalDoc
+      site={site}
+      current="refund"
+      title="Refund and Cancellation Policy"
+      lede="How cancelling works for coaches’ plans, and when we give refunds."
+      short={
+        <ul>
+          <li>The free trial needs no card, so it never charges you.</li>
+          <li>Cancel any time: you keep your plan until the end of the period you paid for.</li>
+          <li>No refunds for part of a month or year, except mistakes, yearly plans within 7 days, and where the law requires it.</li>
+          <li>Refunds go back to how you paid.</li>
+        </ul>
+      }
+      sections={SECTIONS}
+    />
   );
 }

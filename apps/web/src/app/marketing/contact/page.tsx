@@ -57,6 +57,10 @@ export default async function Page({ searchParams }: SitePageProps) {
               </li>
             </ul>
             <p className={s.about}>
+              Sovafit Technologies, New Delhi, India. We reply by email, usually within one working day. Sovafit is a digital
+              service: nothing is shipped, and access starts right after sign-up or approval.
+            </p>
+            <p className={s.about}>
               Sovafit is coaching software for personal trainers in the USA and India: a website for coaches and a free
               iPhone app for their clients (Android coming soon).
             </p>

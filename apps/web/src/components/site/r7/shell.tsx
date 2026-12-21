@@ -7,7 +7,7 @@ import s from './r7.module.css';
 import { THEME_BOOT, ThemeSwitch } from './theme-toggle';
 
 // The public site's frame (r7, 8 Dec 2026): header, page, footer, on every site page. The Light/Dark switch lives in
-// the footer's bottom bar and, on phones, in the menu (owner, 8 Dec); the header is logo, nav, Log in, Start free trial.
+// the footer's bottom bar and, on phones, in the menu (owner, 8 Dec); the header is logo, nav, Log in and the sign-up button (trial or request-access wording).
 const sans = Instrument_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
@@ -15,7 +15,7 @@ const sans = Instrument_Sans({
   display: 'swap',
 });
 
-export type SitePage = 'home' | 'features' | 'pricing' | 'gyms' | 'contact' | 'signup' | 'terms' | 'privacy' | 'refund';
+export type SitePage = 'home' | 'features' | 'pricing' | 'gyms' | 'contact' | 'about' | 'signup' | 'terms' | 'privacy' | 'refund';
 
 /** The full S-O-V-A owl lockup (design rules: never the simplified mark at this size). The word follows the text colour. */
 function Logo({ uid }: { uid: string }) {
@@ -87,7 +87,7 @@ export async function SiteShell({
             {!slim && (
               <>
                 <a className={`${s.btn} ${s.topBtn}`} href={href('/signup')}>
-                  Start free trial
+                  {site.cta}
                 </a>
                 <details className={s.menu}>
                   <summary className={s.iconBtn} aria-label="Menu">
@@ -119,8 +119,11 @@ export async function SiteShell({
       {slim ? (
         <footer className={`${s.foot} ${s.footSlim}`} data-foot="">
           <div className={`${s.wrap} ${s.bar}`}>
-            <span>© 2026 Sovafit</span>
-            <nav className={s.barLinks} aria-label="Legal">
+            <span>© 2026 Sovafit Technologies, New Delhi, India</span>
+            <span>support@sovafit.app</span>
+            <nav className={s.barLinks} aria-label="Footer">
+              <a href={href('/about')}>About</a>
+              <a href={href('/contact')}>Contact</a>
               <a href={href('/terms')}>Terms</a>
               <a href={href('/privacy')}>Privacy</a>
               <a href={href('/refund')}>Refund</a>
@@ -148,6 +151,7 @@ export async function SiteShell({
                 <h3>Account</h3>
                 <a href={href('/signup')}>Sign up</a>
                 <a href={LOG_IN_URL}>Log in</a>
+                <a href={href('/about')}>About</a>
                 <a href={href('/contact')}>Contact</a>
               </nav>
               <nav className={s.footNav} aria-label="Legal">
@@ -158,7 +162,7 @@ export async function SiteShell({
               </nav>
             </div>
             <div className={s.footBar}>
-              <span>© 2026 Sovafit</span>
+              <span>© 2026 Sovafit Technologies, New Delhi, India</span>
               <span>support@sovafit.app</span>
               <ThemeSwitch className={s.seg} id="theme-foot" />
             </div>
