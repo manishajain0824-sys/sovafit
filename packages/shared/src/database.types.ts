@@ -5588,6 +5588,7 @@ export type Database = {
       }
       meals: {
         Row: {
+          added_sugar_g: number | null
           calories: number | null
           carbs_g: number | null
           client_id: string
@@ -5615,6 +5616,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           calories?: number | null
           carbs_g?: number | null
           client_id?: string
@@ -5642,6 +5644,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           calories?: number | null
           carbs_g?: number | null
           client_id?: string

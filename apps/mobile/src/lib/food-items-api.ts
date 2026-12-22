@@ -138,6 +138,13 @@ export async function fetchCustomFood(foodId: string): Promise<LoggableFood | nu
   return data && v ? { ...foodFromVersionRow(v, 'custom'), ownerId: data.owner_id, barcode: data.barcode } : null;
 }
 
+/** save_custom_food returns the new VERSION id, not the food id: look the food up through its version. */
+export async function fetchCustomFoodByVersion(versionId: string): Promise<LoggableFood | null> {
+  const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? fetchCustomFood(data.food_id) : null;
+}
+
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
@@ -356,6 +363,13 @@ export async function readSavedServing(versionId: string): Promise<number | null
   const { data, error } = await supabase.from('user_food_servings').select('grams').eq('food_id', foodId).maybeSingle();
   if (error) throw toError(error);
   return data ? Number(data.grams) : null;
+}
+
+/** All the packet servings this person saved, by food id (one read, owner-only), for the quick "+" on Recent / Favourites / Saved. */
+export async function fetchSavedPackets(): Promise<Record<string, { label: string; grams: number }>> {
+  const { data, error } = await supabase.from('user_food_servings').select('food_id,label,grams').limit(500);
+  if (error) throw toError(error);
+  return Object.fromEntries((data ?? []).map((r) => [r.food_id, { label: r.label, grams: Number(r.grams) }]));
 }
 
 /** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
