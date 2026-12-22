@@ -358,6 +358,13 @@ export async function readSavedServing(versionId: string): Promise<number | null
   return data ? Number(data.grams) : null;
 }
 
+/** All the packet servings this person saved, by food id (one read, owner-only), for the quick "+" on Recent / Favourites / Saved. */
+export async function fetchSavedPackets(): Promise<Record<string, { label: string; grams: number }>> {
+  const { data, error } = await supabase.from('user_food_servings').select('food_id,label,grams').limit(500);
+  if (error) throw toError(error);
+  return Object.fromEntries((data ?? []).map((r) => [r.food_id, { label: r.label, grams: Number(r.grams) }]));
+}
+
 /** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
 export async function saveServing(versionId: string, label: string, grams: number): Promise<void> {
   const foodId = await foodIdOfVersion(versionId);

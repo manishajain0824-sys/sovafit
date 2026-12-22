@@ -128,6 +128,12 @@ export default function FoodDetailScreen() {
   useEffect(() => {
     if (!packet || packetStarted.current || !started.current) return;
     packetStarted.current = true;
+    // Last logged at the packet: start at that amount (the packet chip was not in the list yet when the amount was first set).
+    if (item?.last?.servingLabel.toLowerCase() === packet.label.toLowerCase()) {
+      setServingLabel(packet.label);
+      setQuantityText(amountText(item.last.quantity));
+      return;
+    }
     if (item?.last && item.last.servingLabel !== 'g' && item.last.servingLabel !== '100 g') return;
     setServingLabel(packet.label);
     setQuantityText(amountText(1));
