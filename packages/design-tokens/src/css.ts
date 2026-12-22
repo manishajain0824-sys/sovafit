@@ -41,7 +41,7 @@ export function lookVars(t: ThemeName): string {
   vars.push(`--ct-shadow-card:${elevation[t].card};`, `--ct-shadow-feature:${elevation[t].feature};`);
   vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
   vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
-  vars.push(`--ct-glow-control:${controlGlow[t].control};`, `--ct-glow-save:${controlGlow[t].save};`);
+  vars.push(`--ct-glow-control:${controlGlow[t].control};`, `--ct-glow-day:${controlGlow[t].day};`, `--ct-glow-save:${controlGlow[t].save};`);
   for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
   vars.push(`--ct-icon-badge-tint:${iconBadgeTint[t]};`);
   vars.push(`--ct-shadow-sm:${shadow.sm[t]};`, `--ct-shadow-md:${shadow.md[t]};`, `--ct-shadow-lg:${shadow.lg[t]};`, `--ct-shadow-edge:${shadowEdge[t]};`);

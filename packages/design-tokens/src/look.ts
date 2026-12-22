@@ -5,6 +5,8 @@
  * Secondary copper (#B8734F): MARKS only (secondary bars, edges, the logo). The primary accent is `brand` / `accentText`
  * in colors.ts (Dark #E27D3D, Light Slate Blue). Words never use this one on cards or inputs (4.1 / 3.6 : 1).
  */
+import { colors } from './colors';
+
 export const copper = '#B8734F';
 
 /** Card lift: a soft, low shadow (owner 12 Dec: keep the card pop). Light is tinted cool (Sumi #292D32), Dark black. */
@@ -44,16 +46,21 @@ export const glow = {
 } as const;
 
 /**
- * Control glow (ui-rules 8): Dark only, soft copper, one strength 0.20 (Save = 1.25 x = 0.25), blur 13 px (Save 22 px).
- * Light = none. Only the New meal plan controls drawn in Version 24 use it; the glow sits outside, so contrast is unchanged.
+ * Control glow (ui-rules 8, Version 24 `--glow-strength`): Dark only, the Dark primary at 20% (Save 25% = 1.25 x).
+ * control = Linear / Zigzag pill and Edit calories pill (14 px); day = higher-day buttons, phone higher-day boxes and
+ * the selected phone day (12 px); save = Save (0 6px 22px). Light = none. The glow sits outside, so contrast is unchanged.
  */
+const hexToRgb = (hex: string): string => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
+const glowRgb = hexToRgb(colors.dark.primary);
 export const controlGlow = {
   strength: 0.2,
   saveStrength: 0.25,
-  blur: 13,
-  saveBlur: 22,
-  light: { control: 'none', save: 'none' },
-  dark: { control: '0 0 13px rgba(184, 115, 79, 0.2)', save: '0 0 22px rgba(184, 115, 79, 0.25)' },
+  light: { control: 'none', day: 'none', save: 'none' },
+  dark: {
+    control: `0 0 14px rgba(${glowRgb}, 0.2)`,
+    day: `0 0 12px rgba(${glowRgb}, 0.2)`,
+    save: `0 6px 22px rgba(${glowRgb}, 0.25)`,
+  },
 } as const;
 
 /** The 40 px rounded-square badge that leads icon cards (icon 22, line 1.75), and the 20 px inline icon. */

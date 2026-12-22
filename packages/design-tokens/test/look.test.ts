@@ -74,19 +74,19 @@ describe('shared look tokens', () => {
     expect(toCssVariables('dark')).toContain('--ct-surface-page:#17191B;');
     expect(css).not.toContain('undefined');
   });
-  it('control glow: Dark copper 0.20 (Save 0.25, 22 px), Light none', () => {
+  it('control glow (Version 24): Dark primary 20% (Save 25%), Light none', () => {
+    expect(colors.dark.primary).toBe('#E27D3D'); // glow colour is derived from this token
     expect(controlGlow.strength).toBe(0.2);
     expect(controlGlow.saveStrength).toBeCloseTo(controlGlow.strength * 1.25, 10);
-    expect(controlGlow.blur).toBeGreaterThanOrEqual(12);
-    expect(controlGlow.blur).toBeLessThanOrEqual(14);
-    expect(controlGlow.saveBlur).toBe(22);
-    expect(controlGlow.light.control).toBe('none');
-    expect(controlGlow.light.save).toBe('none');
-    expect(controlGlow.dark.control).toBe('0 0 13px rgba(184, 115, 79, 0.2)');
-    expect(controlGlow.dark.save).toBe('0 0 22px rgba(184, 115, 79, 0.25)');
+    expect(controlGlow.dark.control).toBe('0 0 14px rgba(226, 125, 61, 0.2)');
+    expect(controlGlow.dark.day).toBe('0 0 12px rgba(226, 125, 61, 0.2)');
+    expect(controlGlow.dark.save).toBe('0 6px 22px rgba(226, 125, 61, 0.25)');
+    expect(controlGlow.light).toEqual({ control: 'none', day: 'none', save: 'none' });
     const light = toCssVariables('light');
-    expect(light).toContain('--ct-glow-control:none;');
-    expect(light).toContain('--ct-glow-save:none;');
-    expect(toCssVariables('dark')).toContain('--ct-glow-save:0 0 22px rgba(184, 115, 79, 0.25);');
+    for (const v of ['control', 'day', 'save']) expect(light).toContain(`--ct-glow-${v}:none;`);
+    const dark = toCssVariables('dark');
+    expect(dark).toContain('--ct-glow-control:0 0 14px rgba(226, 125, 61, 0.2);');
+    expect(dark).toContain('--ct-glow-day:0 0 12px rgba(226, 125, 61, 0.2);');
+    expect(dark).toContain('--ct-glow-save:0 6px 22px rgba(226, 125, 61, 0.25);');
   });
 });
