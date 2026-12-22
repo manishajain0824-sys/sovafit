@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -7,6 +7,7 @@ import {
   foodErrorMessage,
   localToday,
   microRows,
+  microText,
   nutrientsForServings,
   parseFoodAmount,
   defaultAmountFor,
@@ -21,6 +22,7 @@ import {
   foodSourceLine,
   creditParts,
   canEditCustomFood,
+  itemTooLarge,
   customFoodLabel,
 } from '@caltracker/shared';
 import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
@@ -34,7 +36,7 @@ import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
 import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
@@ -70,6 +72,32 @@ export default function FoodDetailScreen() {
   }, [params.fdcId]);
   useEffect(load, [load]);
 
+  // After Edit food: when this screen is shown again, read the food anew (new name and numbers, new version for Add); a deleted
+  // food closes this screen too. Only after a trip to Edit food, so the first focus costs nothing.
+  const editing = useRef(false);
+  const foodIdRef = useRef<string | null>(null);
+  foodIdRef.current = item?.foodId ?? null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!editing.current) return;
+      editing.current = false;
+      const id = foodIdRef.current;
+      if (!id) return;
+      let alive = true;
+      fetchCustomFood(id).then(
+        (f) => {
+          if (!alive) return;
+          if (!f) router.back();
+          else setItem((old) => (old ? { ...f, last: old.last } : f));
+        },
+        () => undefined,
+      );
+      return () => {
+        alive = false;
+      };
+    }, [router]),
+  );
+
   // A food with no serving of its own starts on 100 g: the packet weight typed in once becomes its first serving (saved to the account).
   const [packetGrams, setPacketGrams] = useState<number | null>(null);
   const packet = useMemo(() => packetServing(packetGrams), [packetGrams]);
@@ -102,6 +130,12 @@ export default function FoodDetailScreen() {
   useEffect(() => {
     if (!packet || packetStarted.current || !started.current) return;
     packetStarted.current = true;
+    // Last logged at the packet: start at that amount (the packet chip was not in the list yet when the amount was first set).
+    if (item?.last?.servingLabel.toLowerCase() === packet.label.toLowerCase()) {
+      setServingLabel(packet.label);
+      setQuantityText(amountText(item.last.quantity));
+      return;
+    }
     if (item?.last && item.last.servingLabel !== 'g' && item.last.servingLabel !== '100 g') return;
     setServingLabel(packet.label);
     setQuantityText(amountText(1));
@@ -207,7 +241,9 @@ export default function FoodDetailScreen() {
   }
 
   const title = item?.snapshot.name ?? 'Food';
-  const canAdd = !!item && !!serving && quantity !== null && !busy;
+  // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
+  const tooLarge = !!shown && itemTooLarge(shown.kcal);
+  const canAdd = !!item && !!serving && quantity !== null && !busy && !tooLarge;
   // Picking an ingredient for my own recipe: the button adds this food, serving and amount to the recipe and goes back to it
   // (Add food and this screen are the two sheets above the recipe).
   const picking = params.pick === 'recipe';
@@ -249,12 +285,27 @@ export default function FoodDetailScreen() {
         </View>
       }
       footer={
-        <Button
-          title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
-          onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
-          disabled={!canAdd}
-          testID="food-add-to"
-        />
+        <View style={styles.footer}>
+          {tooLarge ? (
+            <ErrorText testID="food-amount-too-large" code="food_add_failed">
+              That's more than one item can hold (over 10,000 kcal). Try a smaller amount.
+            </ErrorText>
+          ) : null}
+          {error ? (
+            <View style={styles.errorRow}>
+              <ErrorText testID="food-add-error" code="food_add_failed">
+                {error}
+              </ErrorText>
+              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
+            </View>
+          ) : null}
+          <Button
+            title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
+            onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
+            disabled={!canAdd}
+            testID="food-add-to"
+          />
+        </View>
       }
     >
       {scannedSaved && item ? (
@@ -278,14 +329,6 @@ export default function FoodDetailScreen() {
         </View>
       ) : (
         <>
-          {error ? (
-            <View style={styles.errorRow}>
-              <ErrorText testID="food-add-error" code="food_add_failed">
-                {error}
-              </ErrorText>
-              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
-            </View>
-          ) : null}
           {favError ? (
             <ErrorText testID="food-fav-error" code="form_save_failed">
               Couldn't update favourites. Please try again.
@@ -325,7 +368,7 @@ export default function FoodDetailScreen() {
                 {microRows(shown, true).map((r) => (
                   <View key={r.key} style={styles.microRow}>
                     <Text style={font(500, 15)}>{r.label}</Text>
-                    <Text style={font(700, 15)}>{r.known ? `${r.value} ${r.unit}` : '—'}</Text>
+                    <Text style={font(700, 15)}>{r.known ? microText(r.value, r.unit) : '—'}</Text>
                   </View>
                 ))}
               </FoodGroup>
@@ -335,7 +378,10 @@ export default function FoodDetailScreen() {
           {canEditCustomFood(item, me) && item.foodId ? (
             <View style={styles.ownRow} testID="food-detail-own">
               <Text style={[font(500, 14), foodText.muted, styles.flex]}>{customFoodLabel(item, me)}</Text>
-              <TextButton title="Edit food" testID="food-detail-edit" onPress={() => router.push({ pathname: '/food/custom', params: { edit: item.foodId ?? '' } })} />
+              <TextButton title="Edit food" testID="food-detail-edit" onPress={() => {
+                  editing.current = true;
+                  router.push({ pathname: '/food/custom', params: { edit: item.foodId ?? '' } });
+                }} />
             </View>
           ) : null}
         </>
@@ -353,6 +399,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
+  footer: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   card: { gap: 12 },
   // The key number in the serif (rule 27).
