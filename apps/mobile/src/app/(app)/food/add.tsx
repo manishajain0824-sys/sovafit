@@ -61,6 +61,7 @@ import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
+import { tidyBrand } from '@/lib/food-brand';
 import { favoriteMeta, myFoodQuickAdd, recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
@@ -82,12 +83,6 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
  * Recent & frequent (once foods were logged): single foods at their usual amount (+ adds, the row opens the amount step) and
  * Meals you logged by what is in them ("Add all N", the row opens the logged-meal picker).
  */
-/** USDA brands arrive in capitals ("BETTER'N PEANUT BUTTER"); show them as written on a shelf, leave mixed-case brands alone. */
-function tidyBrand(brand: string | null | undefined): string | null {
-  if (!brand) return null;
-  return brand === brand.toUpperCase() ? brand.toLowerCase().replace(/(^|[\s'&-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()) : brand;
-}
-
 export default function AddMealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -822,7 +817,7 @@ export default function AddMealScreen() {
           {tab === 'saved' ? (
             <>
               <View style={styles.savedSwitch}>
-                <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
+                <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit fit />
               </View>
               {savedKind === 'meals' ? (
                 savedMeals.length === 0 ? (

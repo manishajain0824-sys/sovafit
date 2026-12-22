@@ -58,6 +58,7 @@ export function Segmented<K extends string>({
   label,
   testIDPrefix,
   kit = false,
+  fit = false,
 }: {
   options: readonly { key: K; label: string }[];
   value: K;
@@ -66,6 +67,8 @@ export function Segmented<K extends string>({
   testIDPrefix: string;
   /** Painter look: a track with a primary-filled selected option (P9). */
   kit?: boolean;
+  /** One line per label, shrinking to fit and capped at 1.3x text size (opt-in: used by the add-food sheet's Saved segments). */
+  fit?: boolean;
 }) {
   const { text, radius, space, refresh, lift, scheme } = useTheme();
   if (kit) {
@@ -76,7 +79,7 @@ export function Segmented<K extends string>({
           const s = segmentStyle(on, scheme);
           return (
             <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
-              <Text style={s.text}>{o.label}</Text>
+              <Text style={s.text} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.3 } : {})}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -96,7 +99,7 @@ export function Segmented<K extends string>({
             onPress={() => onChange(o.key)}
             style={({ pressed }) => [styles.segment, { borderRadius: radius.input - 2 }, on && [styles.segmentOn, lift('segment')], pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('sectionHeading'), on && styles.segmentOnText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{o.label}</Text>
+            <Text style={[text('sectionHeading'), on && styles.segmentOnText]}>{o.label}</Text>
           </Pressable>
         );
       })}
