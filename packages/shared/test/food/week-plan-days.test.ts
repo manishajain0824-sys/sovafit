@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from '../../src/food/week-plan-days';
+import { WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from '../../src/food/week-plan-days';
 
 describe('giveBackEvenly', () => {
   it('takes a typed day extra evenly off the other six, keeping the total', () => {
@@ -16,6 +16,32 @@ describe('giveBackEvenly', () => {
   it('lowering a day raises the others', () => {
     const out = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 6, 1700);
     expect(out.slice(0, 6)).toEqual([2050, 2050, 2050, 2050, 2050, 2050]);
+  });
+  it('typing a 2nd day keeps the 1st typed day and spreads only the change over the untyped days', () => {
+    const first = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 4, 2300);
+    const typed = [false, false, false, false, true, false, false];
+    const out = giveBackEvenly(first, 6, 2200, typed);
+    expect(out[4]).toBe(2300);
+    expect(out[6]).toBe(2200);
+    expect([out[0], out[1], out[2], out[3], out[5]]).toEqual([1900, 1900, 1900, 1900, 1900]);
+    expect(out.reduce((a, b) => a + b, 0)).toBe(14000);
+  });
+  it('leaves typed days alone and shares remainders over the untyped ones', () => {
+    const out = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 0, 2001, [false, true, true, false, false, false, false]);
+    expect(out[1]).toBe(2000);
+    expect(out[2]).toBe(2000);
+    expect(out.reduce((a, b) => a + b, 0)).toBe(14000);
+  });
+  it('shares over all other days when every other day is typed', () => {
+    const out = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 0, 2060, [false, true, true, true, true, true, true]);
+    expect(out.slice(1)).toEqual([1990, 1990, 1990, 1990, 1990, 1990]);
+  });
+  it('a give-back can push untyped days under the floor, which checkWeekDays then names', () => {
+    const out = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 4, 3000, [false, false, false, false, true, false, false]);
+    expect(out[0]).toBe(1834);
+    const out2 = giveBackEvenly([1500, 1500, 1500, 1500, 2500, 2500, 2500], 6, 3000, [false, false, false, false, true, true, true]);
+    expect(out2.slice(0, 4)).toEqual([1375, 1375, 1375, 1375]);
+    expect(checkWeekDays(out2, 2000, 1500)).toMatchObject({ ok: false, code: 'below_floor', days: [1, 2, 3, 4] });
   });
 });
 
@@ -34,5 +60,12 @@ describe('checkWeekDays', () => {
   });
   it('accepts days exactly at the floor', () => {
     expect(checkWeekDays([1500, 1500, 1500, 1500, 2667, 2667, 2666], 2000, 1500).ok).toBe(true);
+  });
+  it('allows exactly 3 days above the daily goal and refuses a 4th', () => {
+    expect(WEEK_MAX_HIGHER_DAYS).toBe(3);
+    expect(checkWeekDays([1925, 1925, 1925, 1925, 2100, 2100, 2100], 2000, 1500).ok).toBe(true);
+    expect(checkWeekDays([1850, 1850, 1850, 2050, 2050, 2050, 2050], 2000, 1500)).toEqual({
+      ok: false, code: 'too_many_higher_days', days: [4, 5, 6, 7], max: 3,
+    });
   });
 });
