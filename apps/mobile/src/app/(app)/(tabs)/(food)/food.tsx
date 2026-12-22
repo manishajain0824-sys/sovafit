@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, showTodayJump, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
@@ -36,9 +36,22 @@ import { useTheme } from '@/theme/use-theme';
  * logged outside the plan, the "didn't save" box and Message coach. No plan: the kcal card and the day's meals, as before.
  * Works with no signal: meals are queued on the phone and saved when back online.
  */
+/** A small target (the Goals pill's icon). */
+function GoalsIcon() {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Circle cx={12} cy={12} r={9} stroke={palette.copperText} strokeWidth={2.2} />
+      <Circle cx={12} cy={12} r={4.5} stroke={palette.copperText} strokeWidth={2.2} />
+      <Circle cx={12} cy={12} r={1} fill={palette.copperText} />
+    </Svg>
+  );
+}
+
 export default function FoodScreen() {
   const { text, lift } = useTheme();
   const router = useRouter();
+  // On the narrowest phones (an iPhone SE) the Goals pill is just its icon, so the row stays one line.
+  const iconOnly = useWindowDimensions().width < 360;
   const food = useFood();
   // Food notes card (MJ, 20 Dec, Q1): under Today's plan until the client has sent notes; checked again on focus.
   const { session, workspace } = useSession();
@@ -151,22 +164,23 @@ export default function FoodScreen() {
               Food
             </Text>
           </OfflineTitle>
-        </View>
-        <View style={styles.titleActions}>
-          {/* The active goal, which the client may change (their coach is told). */}
-          {food.targets ? (
+          {/* Only while another day is picked; it sits beside the title, where Goals used to be (MJ 21 Dec, board 5 H3). */}
+          {showTodayJump(day, today) ? (
             <Pressable
-              onPress={() => router.push('/food/goals')}
+              onPress={() => setDay(today)}
               accessibilityRole="button"
-              accessibilityLabel="My goals"
-              testID="food-my-goals"
-              ph-label="food_my_goals"
-              hitSlop={6}
-              style={({ pressed }) => [styles.goals, pressed && { opacity: pressedOpacity }]}
+              accessibilityLabel="Jump to today"
+              testID="food-jump-today"
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={({ pressed }) => [styles.todayPill, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
+              <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[font(700, 13), { color: palette.onPrimary }]}>
+                Today
+              </Text>
             </Pressable>
           ) : null}
+        </View>
+        <View style={styles.titleActions}>
           <HeaderIcons idPrefix="food" />
         </View>
       </View>
@@ -178,7 +192,26 @@ export default function FoodScreen() {
         onPick={setDay}
         onEarlier={earlier}
         onLater={later}
-        onToday={showTodayJump(day, today) ? () => setDay(today) : null}
+        goals={
+          food.targets ? (
+            <Pressable
+              onPress={() => router.push('/food/goals')}
+              accessibilityRole="button"
+              accessibilityLabel="My goals"
+              testID="food-my-goals"
+              ph-label="food_my_goals"
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              style={({ pressed }) => [styles.goals, iconOnly && styles.goalsIcon, pressed && { opacity: pressedOpacity }]}
+            >
+              <GoalsIcon />
+              {iconOnly ? null : (
+                <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[font(800, 13), styles.goalsLabel]}>
+                  Goals
+                </Text>
+              )}
+            </Pressable>
+          ) : null
+        }
         right={week ? <DayWeekSwitch value={view} onChange={setView} /> : null}
       />
 
@@ -325,12 +358,14 @@ const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.
-  titleBox: { flexGrow: 1, flexShrink: 0 },
+  titleBox: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   titleActions: { flexDirection: 'row', alignItems: 'center', gap: space[2], marginLeft: 'auto' },
   flex: { flex: 1 },
   // A clear button, not a link: the client's way into their goals (design review, PR #289).
-  goals: { minHeight: 44, paddingHorizontal: space[4], borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
-  goalsLabel: { color: palette.ink },
+  goals: { minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.copperText, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  goalsIcon: { width: 32, paddingHorizontal: 0 },
+  goalsLabel: { color: palette.copperText },
+  todayPill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   // Add meal is the screen's one copper button (TH4, UI rules §2.1).
   add: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },
