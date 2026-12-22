@@ -11,7 +11,7 @@ const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
 const item = { versionId: 'v', servingLabel: 'g', quantity: 100 };
 
 async function addFromEditMeal(eatenAt: Date, now: Date, mealType?: string) {
-  const add = vi.fn((_t: unknown, _i: unknown) => Promise.resolve('x'));
+  const add = vi.fn<(t: unknown, i: unknown) => Promise<string>>(() => Promise.resolve('x'));
   const refs = [{ id: 'other-breakfast', eatenAt: at(8).toISOString(), hasItems: true }];
   const d = { workspaceId: 'ws', mealRefs: () => Promise.resolve(refs), add };
   // meal.tsx addFood()
