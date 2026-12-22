@@ -214,7 +214,7 @@ export type LoggedRow = {
   carbs_g: Num;
   fat_g: Num;
   food_version_id: string | null;
-  meals: { eaten_at: string; eaten_on: string } | null;
+  meals: { eaten_at: string; eaten_on: string; meal_type?: string | null } | null;
   food_versions: { food_id: string; foods: { deleted_at: string | null } | null } | null;
 };
 
@@ -242,6 +242,7 @@ export function loggedFoodsFrom(rows: LoggedRow[]): LoggedItem[] {
       fat: Number(r.fat_g),
       eatenOn: r.meals.eaten_on,
       eatenAt: r.meals.eaten_at,
+      mealType: r.meals.meal_type ?? null,
     });
   }
   return out;
