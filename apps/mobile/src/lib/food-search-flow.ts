@@ -3,6 +3,20 @@
 import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
 
+/** Pause before the one silent retry of the USDA search. */
+export const SEARCH_RETRY_PAUSE_MS = 600;
+
+/**
+ * Worth one more silent try: a lost signal, or the function's 502 (upstream_unavailable | cache_failed) / a gateway 504.
+ * Never busy (429), not configured (503), sign-in (401) or a bad request (400): trying again would not change them.
+ */
+export function isRetryableSearchError(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  const { code, offline } = e as { code?: unknown; offline?: unknown };
+  if (offline === true) return true;
+  return code === 'upstream_unavailable' || code === 'cache_failed' || code === '502' || code === '504';
+}
+
 export type SearchCallbacks = {
   /** Regional matches (possibly none). Called once, as soon as the local search answers. */
   onLocal: (foods: RefFood[]) => void;
@@ -21,6 +35,7 @@ export function runLocalFirstSearch(
   term: string,
   searches: { ref: (q: string) => Promise<RefFood[]>; usda: (q: string) => Promise<FoodHit[]> },
   cb: SearchCallbacks,
+  retryPauseMs: number = SEARCH_RETRY_PAUSE_MS,
 ): Promise<void> {
   const local = searches.ref(term).then(
     (foods) => {
@@ -31,7 +46,15 @@ export function runLocalFirstSearch(
       if (cb.alive()) cb.onLocal([]);
     },
   );
-  const usda = searches.usda(term).then(
+  // USDA is sometimes slow on a first search: one silent second try for a lost signal or a 502/504, then the error shows.
+  const usdaOnce = (): Promise<FoodHit[]> =>
+    searches.usda(term).catch(async (e: unknown) => {
+      if (!isRetryableSearchError(e) || !cb.alive()) throw e;
+      await new Promise((r) => setTimeout(r, retryPauseMs));
+      if (!cb.alive()) throw e;
+      return searches.usda(term);
+    });
+  const usda = usdaOnce().then(
     (hits) => {
       if (cb.alive()) cb.onUsda(hits);
     },
