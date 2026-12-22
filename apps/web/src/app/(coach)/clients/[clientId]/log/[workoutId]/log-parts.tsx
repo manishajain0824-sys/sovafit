@@ -32,6 +32,7 @@ import {
   type WorkoutLogDoc,
   type UnitsLike,
   weightUnitOf,
+  replayIds,
 } from '@caltracker/shared';
 import { Button, Chip } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -272,7 +273,10 @@ export function SubstituteCard({
                   variant="secondary"
                   className={styles.subSwitch}
                   aria-label={`Switch to ${o.exerciseName}`}
-                  onClick={() => edit((l) => chooseSubstitute(l, exercise.id, o.substituteId, uuid, nowIso()))}
+                  onClick={() => {
+                    const ids = replayIds(uuid);
+                    edit((l) => chooseSubstitute(l, exercise.id, o.substituteId, ids(), nowIso()));
+                  }}
                 >
                   Switch
                 </Button>

@@ -510,6 +510,7 @@ export {
   updateActual,
 } from './logs/ops';
 export type { ActualPatch } from './logs/ops';
+export { replayIds } from './logs/replay-ids';
 export { FEELINGS, LOG_NOTES_MAX, composeFinishNotes, readFinishNotes } from './logs/finish-note';
 export type { Feeling } from './logs/finish-note';
 export {

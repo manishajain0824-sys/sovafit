@@ -439,9 +439,12 @@ export function addLogExercise(
   afterBlockId?: string | null,
 ): WorkoutLogDoc {
   if (log.blocks.length >= MAX_LOG_BLOCKS) return log;
+  const blockId = makeId();
+  // The same edit applied again (a save retried after a lost reply) adds nothing.
+  if (log.blocks.some((b) => b.id === blockId)) return log;
   const at = afterBlockId ? log.blocks.findIndex((b) => b.id === afterBlockId) : -1;
   const block: LogBlockDoc = {
-    id: makeId(),
+    id: blockId,
     sectionId: at >= 0 ? log.blocks[at]!.sectionId : null,
     pickedExerciseId: null,
     kind: 'straight',

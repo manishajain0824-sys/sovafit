@@ -79,6 +79,7 @@ import {
   type UnitsLike,
   weightUnitOf,
   type ClientFlag,
+  replayIds,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -535,7 +536,10 @@ function BlockPage({
           exercise={swapping}
           workspaceId={workspaceId}
           units={units}
-          onSubstitute={(substituteId) => edit((l) => chooseSubstitute(l, swapping.id, substituteId, uuid, nowIso()))}
+          onSubstitute={(substituteId) => {
+            const ids = replayIds(uuid);
+            edit((l) => chooseSubstitute(l, swapping.id, substituteId, ids(), nowIso()));
+          }}
           onSwap={(pick) => edit((l) => swapLogExercise(l, swapping.id, pick, nowIso()))}
           onClose={() => setSwapFor(null)}
         />
@@ -1162,7 +1166,9 @@ export function SessionLogger({
   const addExerciseAfter = (pick: ExercisePick) => {
     const before = logRef.current;
     const after = block?.id ?? null;
-    edit((l) => addLogExercise(l, pick, uuid, nowIso(), after));
+    // The ids are made once for this tap, so a save retried after a lost reply adds the exercise only once.
+    const ids = replayIds(uuid);
+    edit((l) => addLogExercise(l, pick, ids(), nowIso(), after));
     if (logRef.current === before) return;
     focusHeading.current = true;
     turnPage(page + 1);
