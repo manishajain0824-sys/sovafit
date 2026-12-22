@@ -255,6 +255,11 @@ describe('withPacketServing', () => {
     const withIt = withPacketServing(food(), 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
     expect(recentQuickAdd(withIt, 'k')).toEqual({ versionId: 'v1', servingLabel: 'Packet (34 g)', quantity: 2, key: 'k' });
   });
+  it('a scanned food (no foodId of its own) gets its packet through its database food id', () => {
+    const scanned = { ...food(), foodId: null } as LoggableFood;
+    expect(recentQuickAdd(withPacketServing(scanned, 'db-food', { 'db-food': { label: 'Packet (34 g)', grams: 34 } }), 'k')).not.toBeNull();
+    expect(withPacketServing(scanned, '', { 'db-food': { label: 'Packet (34 g)', grams: 34 } })).toBe(scanned);
+  });
   it('leaves the food alone with no packet or when it is already listed', () => {
     const f = food();
     expect(withPacketServing(f, 'f', {})).toBe(f);

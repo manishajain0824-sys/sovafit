@@ -588,7 +588,7 @@ export default function AddMealScreen() {
             {rows.map((r) => {
               const f = r.food;
               const k = `sfood:${r.id}`;
-              const withPacket = withPacketServing(f, f.foodId ?? '', packets);
+              const withPacket = withPacketServing(f, r.id, packets);
               const add = myFoodQuickAdd(withPacket, favs ?? [], k);
               const amount = add ? favoriteMeta({ ...withPacket, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
               const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ').replace(/(\d) (kcal|g|P|C|F)\b/g, '$1\u00A0$2');
