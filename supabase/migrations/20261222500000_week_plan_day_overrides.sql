@@ -1,7 +1,7 @@
 -- Weekly Plan redesign (coach web): a plan can set each weekday's own target.
 --
---   nutrition_week_plans.day_overrides   null, or { "1": {calories, protein, carbs, fat}, ... "7": ... } (ISO weekday, Monday = 1,
---                                        all seven days). Only on a 'linear' row; the other patterns keep working as before.
+--   nutrition_week_plans.day_overrides   null, or { "1": {calories, protein, carbs, fat, higher}, ... "7": ... } (ISO weekday,
+--                                        Monday = 1, all seven days; higher = the coach marked it a higher day). Only on a 'linear' row; the other patterns keep working as before.
 --   save_nutrition_week_plan_days        new function (the old save_nutrition_week_plan is NOT changed and stays the only
 --                                        writer of linear / zigzag / training_rest).
 --
@@ -31,10 +31,12 @@ revoke execute on function private.week_plan_clear_day_overrides() from public, 
 create trigger nutrition_week_plans_clear_day_overrides before insert or update of pattern, updated_at on public.nutrition_week_plans
   for each row execute function private.week_plan_clear_day_overrides();
 
--- p_days: { "1": { "calories": 2300, "protein": 150, "carbs": 260, "fat": 70 }, ... "7": { ... } }  (all seven weekdays).
+-- p_days: { "1": { "calories": 2300, "protein": 150, "carbs": 260, "fat": 70, "higher": true }, ... "7": { ... } }
+-- (all seven weekdays; higher is a required boolean).
 -- Rules (the same as week-plan-days.ts in packages/shared): every day is at or over the floor (max(1,200, the coach's
 -- minimum)); no macro under 0; the seven days add up to seven times the daily goal, give or take 7 kcal of rounding (the
--- weekly total is fixed); at most 3 days are higher than the daily goal. Same access, pause and date checks as save_nutrition_week_plan.
+-- weekly total is fixed); at most 3 days carry higher = true (the flag,
+-- not kcal against the goal). Same access, pause and date checks as save_nutrition_week_plan.
 -- Refuses: 42501 not this coach's current client / two-step; PT429 client paused; 55000 no base goal (hint no_base_goal);
 -- 22023 bad input (hint bad_days / bad_number / bad_date / bad_note); 23514 hint below_floor (the day is named in the
 -- message), hint too_many_higher_days or hint week_total_changed.
@@ -53,6 +55,7 @@ declare
   v_p numeric; v_c numeric; v_f numeric;
   v_total numeric := 0;
   v_higher integer := 0;
+  v_flag jsonb;
   v_clean jsonb := '{}'::jsonb;
   v_id uuid;
 begin
@@ -94,17 +97,21 @@ begin
     v_p := private.week_plan_num(v_e -> 'protein', 0, 1000, 1, 'day ' || v_d || ' protein');
     v_c := private.week_plan_num(v_e -> 'carbs', 0, 1000, 1, 'day ' || v_d || ' carbs');
     v_f := private.week_plan_num(v_e -> 'fat', 0, 1000, 1, 'day ' || v_d || ' fat');
+    v_flag := v_e -> 'higher';
+    if v_flag is null or jsonb_typeof(v_flag) <> 'boolean' then
+      raise exception 'Set all seven days.' using errcode = '22023', hint = 'bad_days';
+    end if;
     if v_kcal < v_floor then
       raise exception 'Day % would be % kcal, under the % kcal floor.', v_d, v_kcal, v_floor
         using errcode = '23514', hint = 'below_floor';
     end if;
     v_total := v_total + v_kcal;
-    if v_kcal > v_base.calories then v_higher := v_higher + 1; end if;
+    if (v_flag)::text = 'true' then v_higher := v_higher + 1; end if;
     v_clean := v_clean || jsonb_build_object(v_d::text,
-      jsonb_build_object('calories', v_kcal, 'protein', v_p, 'carbs', v_c, 'fat', v_f));
+      jsonb_build_object('calories', v_kcal, 'protein', v_p, 'carbs', v_c, 'fat', v_f, 'higher', v_flag));
   end loop;
   if v_higher > 3 then
-    raise exception 'At most 3 days can be higher than the daily goal.' using errcode = '23514', hint = 'too_many_higher_days';
+    raise exception 'At most 3 days can be marked higher.' using errcode = '23514', hint = 'too_many_higher_days';
   end if;
   if abs(v_total - v_base.calories * 7) > 7 then
     raise exception 'The week adds up to % kcal; it must stay at % kcal.', v_total, v_base.calories * 7

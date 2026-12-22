@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { WeekDay } from '../../src/food/week-plan-days';
 import { WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from '../../src/food/week-plan-days';
 
 describe('giveBackEvenly', () => {
@@ -41,30 +42,34 @@ describe('giveBackEvenly', () => {
     expect(out[0]).toBe(1834);
     const out2 = giveBackEvenly([1500, 1500, 1500, 1500, 2500, 2500, 2500], 6, 3000, [false, false, false, false, true, true, true]);
     expect(out2.slice(0, 4)).toEqual([1375, 1375, 1375, 1375]);
-    expect(checkWeekDays(out2, 2000, 1500)).toMatchObject({ ok: false, code: 'below_floor', days: [1, 2, 3, 4] });
+    expect(checkWeekDays(out2.map((kcal) => ({ kcal, higher: false })), 2000, 1500)).toMatchObject({ ok: false, code: 'below_floor', days: [1, 2, 3, 4] });
   });
 });
 
 describe('checkWeekDays', () => {
-  const ok = [2000, 2000, 2000, 2000, 2300, 1850, 1850];
+  // kcal values Monday first; `high` lists the 0-based days flagged higher
+  const week = (kcal: number[], high: number[] = []): WeekDay[] => kcal.map((k, i) => ({ kcal: k, higher: high.includes(i) }));
   it('accepts a week at the fixed total with every day at or over the floor', () => {
-    expect(checkWeekDays(ok, 2000, 1500)).toEqual({ ok: true });
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2300, 1850, 1850], [4]), 2000, 1500)).toEqual({ ok: true });
   });
   it('names the days under the floor', () => {
-    const r = checkWeekDays([1450, 1450, 1450, 1450, 3000, 2600, 2600], 2000, 1500);
+    const r = checkWeekDays(week([1450, 1450, 1450, 1450, 3000, 2600, 2600], [4, 5, 6]), 2000, 1500);
     expect(r).toEqual({ ok: false, code: 'below_floor', days: [1, 2, 3, 4], floor: 1500 });
   });
   it('refuses a week whose total moved more than the tolerance', () => {
-    expect(checkWeekDays([2000, 2000, 2000, 2000, 2000, 2000, 2000 + WEEK_TOTAL_TOLERANCE_KCAL + 1], 2000, 1500).ok).toBe(false);
-    expect(checkWeekDays([2000, 2000, 2000, 2000, 2000, 2000, 2000 + WEEK_TOTAL_TOLERANCE_KCAL], 2000, 1500).ok).toBe(true);
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, 2000 + WEEK_TOTAL_TOLERANCE_KCAL + 1]), 2000, 1500).ok).toBe(false);
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, 2000 + WEEK_TOTAL_TOLERANCE_KCAL]), 2000, 1500).ok).toBe(true);
   });
   it('accepts days exactly at the floor', () => {
-    expect(checkWeekDays([1500, 1500, 1500, 1500, 2667, 2667, 2666], 2000, 1500).ok).toBe(true);
+    expect(checkWeekDays(week([1500, 1500, 1500, 1500, 2667, 2667, 2666], [4, 5, 6]), 2000, 1500).ok).toBe(true);
   });
-  it('allows exactly 3 days above the daily goal and refuses a 4th', () => {
+  it('lowering one day is fine: the others rise above the goal but carry no flag', () => {
+    expect(checkWeekDays(week([2050, 2050, 2050, 2050, 2050, 2050, 1700]), 2000, 1500)).toEqual({ ok: true });
+  });
+  it('counts the flags, not kcal against the goal: 3 flags pass, a 4th is refused', () => {
     expect(WEEK_MAX_HIGHER_DAYS).toBe(3);
-    expect(checkWeekDays([1925, 1925, 1925, 1925, 2100, 2100, 2100], 2000, 1500).ok).toBe(true);
-    expect(checkWeekDays([1850, 1850, 1850, 2050, 2050, 2050, 2050], 2000, 1500)).toEqual({
+    expect(checkWeekDays(week([1925, 1925, 1925, 1925, 2100, 2100, 2100], [4, 5, 6]), 2000, 1500).ok).toBe(true);
+    expect(checkWeekDays(week([1800, 1800, 1800, 2150, 2150, 2150, 2150], [3, 4, 5, 6]), 2000, 1500)).toEqual({
       ok: false, code: 'too_many_higher_days', days: [4, 5, 6, 7], max: 3,
     });
   });

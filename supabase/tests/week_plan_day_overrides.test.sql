@@ -1,5 +1,5 @@
 begin;
-select plan(26);
+select plan(30);
 
 create function tests.wpd_err(p_sql text) returns text language plpgsql as $$
 declare v_state text; v_hint text;
@@ -15,12 +15,18 @@ create function tests.wpd(p_ws uuid, p_client uuid, p_days text, p_from date def
 language sql as $$
   select tests.wpd_err(format('select public.save_nutrition_week_plan_days(%L, %L, %L, %L::jsonb)', p_ws, p_client, p_from, p_days));
 $$;
--- A week of 7 days from Monday-first kcal values (grams fixed; only kcal and the floor matter here).
-create function tests.wpd_week(variadic k int[]) returns text language sql as $$
-  select jsonb_object_agg(i::text, jsonb_build_object('calories', k[i], 'protein', 150, 'carbs', 200, 'fat', 60))::text
+-- A week of 7 days from Monday-first kcal values (grams fixed; only kcal, the floor and the higher flag matter here).
+-- wpd_week: no day flagged higher. wpd_weekh: the weekdays in h (1 = Monday) are flagged higher.
+create function tests.wpd_weekh(k int[], h int[]) returns text language sql as $$
+  select jsonb_object_agg(i::text, jsonb_build_object('calories', k[i], 'protein', 150, 'carbs', 200, 'fat', 60,
+    'higher', i = any (h)))::text
   from generate_subscripts(k, 1) i;
 $$;
-grant execute on function tests.wpd_err(text), tests.wpd(uuid, uuid, text, date), tests.wpd_week(int[]) to anon, authenticated;
+create function tests.wpd_week(variadic k int[]) returns text language sql as $$
+  select tests.wpd_weekh(k, '{}');
+$$;
+grant execute on function tests.wpd_err(text), tests.wpd(uuid, uuid, text, date), tests.wpd_week(int[]),
+  tests.wpd_weekh(int[], int[]) to anon, authenticated;
 
 select tests.create_user('wpd-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('wpd-a1@t.local', 'Client A1') as a1 \gset
@@ -57,9 +63,17 @@ select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(2000, 2000, 2000, 2000, 2000,
 select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1450, 1450, 1450, 1450, 3000, 2600, 2600)), '23514:below_floor',
   'a day under the 1,500 floor is refused even if the total is right');
 select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1500, 1500, 1500, 1500, 2667, 2667, 2666)), 'ok', 'days exactly at the floor save');
-select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1925, 1925, 1925, 1925, 2100, 2100, 2100)), 'ok', '3 days above the daily goal save');
-select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1800, 1800, 1800, 2150, 2150, 2150, 2150)), '23514:too_many_higher_days',
-  'a 4th day above the daily goal is refused');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_weekh(array[1925, 1925, 1925, 1925, 2100, 2100, 2100], array[5, 6, 7])), 'ok',
+  '3 days flagged higher save');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_weekh(array[1800, 1800, 1800, 2150, 2150, 2150, 2150], array[4, 5, 6, 7])), '23514:too_many_higher_days',
+  'a 4th higher flag is refused');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_weekh(array[2050, 2050, 2050, 2050, 2050, 2050, 1700], array[]::int[])), 'ok',
+  'lowering one day (the other six take the give-back, no flags) saves');
+select is((select day_overrides -> '7' ->> 'higher' from public.nutrition_week_plans where client_id = :'a1'), 'false', 'the flag is stored');
+select is(tests.wpd(:'ws_a', :'a1', replace(tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000), ', "higher": false', '')),
+  '22023:bad_days', 'a missing higher flag is refused');
+select is(tests.wpd(:'ws_a', :'a1', replace(tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000), '"higher": false', '"higher": "yes"')),
+  '22023:bad_days', 'a non-boolean higher flag is refused');
 -- A side update (a co-coach account deleted: created_by / updated_by set null) keeps the overrides
 reset role;
 update public.nutrition_week_plans set updated_by = null, created_by = null where client_id = :'a1';
