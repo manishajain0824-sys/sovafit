@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import type { EnergyData } from '@/lib/energy';
+import { FOOD_NOTES_COLUMNS, type FoodNotesRow } from '@/lib/food-notes-view';
 import { loadClientMealPlan, type ClientMealPlan } from '@/lib/meal-plan-client';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 import { loadAutomationSettings } from '@/lib/automations';
@@ -139,7 +140,10 @@ export type NutritionTabData = {
   energy: EnergyData | null;
   /** N4: the client's assigned meal plan with this week's planned vs eaten (none = no plan). */
   mealPlan: ClientMealPlan;
+  /** The client's Food notes (read only), or null when none were sent. */
+  foodNotes: FoodNotesData | null;
 };
+export type FoodNotesData = { row: FoodNotesRow; updatedAt: string; seen: boolean };
 
 const PLAN_COLUMNS =
   'id, effective_from, pattern, high_days, high_days_from, manual_high_dates, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
@@ -186,7 +190,7 @@ const goalOf = (c: number | string | null, p: number | string | null, cb: number
 });
 
 export async function loadNutritionTab(supabase: Db, workspaceId: string, clientId: string): Promise<NutritionTabData> {
-  const [active, changes, planRows, profile, wording, reminderRows] = await Promise.all([
+  const [active, changes, planRows, profile, wording, reminderRows, foodNotes] = await Promise.all([
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase
       .from('nutrition_goal_changes')
@@ -202,7 +206,9 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     supabase.from('nutrition_feedback_wording').select('lines').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     // E7: the next-morning reminder is the existing 'missed_session' automation (client's own row, else all clients').
     loadAutomationSettings(supabase, workspaceId, clientId),
+    supabase.from('client_food_notes').select(FOOD_NOTES_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
   ]);
+  if (foodNotes.error) throw new Error(`Could not load the food notes: ${foodNotes.error.message}`);
   if (wording.error) throw new Error(`Could not load the message wording: ${wording.error.message}`);
   if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
   if (planRows.error) throw new Error(`Could not load weekly plans: ${planRows.error.message}`);
@@ -255,5 +261,6 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
     mealPlan,
+    foodNotes: foodNotes.data ? { row: foodNotes.data, updatedAt: foodNotes.data.updated_at, seen: foodNotes.data.coach_seen_at !== null } : null,
   };
 }

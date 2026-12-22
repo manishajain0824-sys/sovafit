@@ -35,6 +35,7 @@ describe('loadNutritionTab', () => {
       automation_settings: { data: [], error: null },
       profiles: { data: null, error: { message: 'boom' } },
       workouts: { data: [], error: null },
+      client_food_notes: { data: null, error: null },
     });
     await expect(loadNutritionTab(db as never, 'w', 'c')).rejects.toThrow("Could not load the client's time zone: boom");
   });

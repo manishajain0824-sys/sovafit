@@ -39,3 +39,11 @@
 
 .reviewNote { margin: 0; padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); font-style: italic; color: var(--ct-ink-muted); }
 .anchor { scroll-margin-top: var(--ct-space-4); }
+
+/* Food notes card (read only) and the one-line reminder above the sections. */
+.notes { margin: 0; display: flex; flex-direction: column; }
+.noteRow { display: grid; grid-template-columns: minmax(110px, 190px) 1fr; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
+.noteRow:first-child { border-top: 0; }
+.noteRow .hd { margin: 0; }
+.noteVal { margin: 0; font-size: var(--ct-size-body); overflow-wrap: anywhere; }
+@media (max-width: 480px) { .noteRow { grid-template-columns: 1fr; gap: 0; } }
