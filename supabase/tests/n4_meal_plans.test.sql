@@ -1,5 +1,5 @@
 begin;
-select plan(175);
+select plan(179);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -269,6 +269,8 @@ select throws_ok(format('update public.meals set plan_item_id = gen_random_uuid(
   'a client cannot set a plan link');
 select tests.act_as(:'a2');
 select is((select count(*)::int from public.client_meal_plans where client_id = :'a1'), 0, 'A2 cannot read A1''s assignments');
+select is((select count(*)::int from public.meal_plan_versions where id = :'pbv') + (select count(*)::int from public.meal_plan_items where version_id = :'pbv'),
+  0, 'A2 reads no version or item of workspace B''s plan (cross-workspace)');
 select tests.act_as(:'b1');
 select is((select count(*)::int from public.client_meal_plans) + (select count(*)::int from public.meal_plans)
   + (select count(*)::int from public.meal_plan_items), 0, 'B1 reads nothing');
@@ -582,6 +584,19 @@ select is((select string_agg(private.meal_plan_cycle_week('2026-12-16', d::date,
   'meal_plan_cycle_week matches cycleWeekOf (Monday-first weeks)');
 select is((select string_agg(coalesce(private.meal_plan_banned_word(t), '-'), ' ' order by n) from unnest(array['Detox week',
   'Breakfast', 'Steadfast', 'No skipping']) with ordinality u(t, n)), 'detox - - skipping', 'meal_plan_banned_word matches findBannedWord');
+
+-- assign_meal_plan cuts only a running plan that really overlaps the new one
+reset role;
+select tests.act_as(:'coach_a');
+select ends_on as ended_before from public.client_meal_plans where id = :'asg_a1' \gset
+select (:'asg2'::jsonb -> 'assignments' -> 0 ->> 'assignment_id') as asg2_id \gset
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date, 1) as asg3 \gset
+select is((select ends_on from public.client_meal_plans where id = :'asg_a1'), :'ended_before'::date, 'an assignment that already ended is not cut again');
+select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'active:13',
+  'a plan that only starts after the new plan''s last day is left alone');
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date + 10, 1) as asg4 \gset
+select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'ended:9',
+  'a running plan that overlaps the new one still ends the day before it');
 
 select * from finish();
 rollback;
