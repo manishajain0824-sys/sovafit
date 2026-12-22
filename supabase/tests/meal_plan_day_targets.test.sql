@@ -1,5 +1,5 @@
 begin;
-select plan(47);
+select plan(52);
 
 -- Coach day targets (20261223600000_meal_plan_day_targets.sql): the coach's CHOICES, not per-day numbers.
 -- Workspace A: coach A, client A1 (assigned a plan). Workspace B: coach B, client B1.
@@ -7,6 +7,7 @@ select tests.create_user('dt-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('dt-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('dt-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('dt-b1@t.local', 'Client B1') as b1 \gset
+select tests.create_user('dt-staff@t.local', 'Staff A') as staff_a \gset
 select tests.create_workspace('DT A', :'coach_a') as ws_a \gset
 select tests.create_workspace('DT B', :'coach_b') as ws_b \gset
 select tests.add_client(:'ws_a', :'a1');
@@ -111,10 +112,33 @@ select throws_ok(format($$select public.save_meal_plan(jsonb_build_object('works
   'naming its own workspace with another workspace''s plan id does not work either');
 reset role;
 
+-- Locked and removed coaches read nothing (two-step policy and membership), with a positive control each
+select tests.act_as(:'coach_a');
+select ok((select count(*) from public.meal_plan_version_day_targets) > 0, 'control: the signed-in, verified coach reads the choices');
+reset role;
+select gen_random_uuid() as s_locked \gset
+select tests.act_as_session(:'coach_a', :'s_locked', 'aal1');
+select is((select count(*)::int from public.meal_plan_version_day_targets), 0, 'two-step locked coach reads 0 rows');
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_a', :'staff_a', 'staff');
+select tests.act_as(:'staff_a');
+select ok((select count(*) from public.meal_plan_version_day_targets) > 0, 'control: a staff coach of the workspace reads the choices');
+reset role;
+select set_config('request.jwt.claims', '', true);
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'staff_a';
+select tests.act_as(:'staff_a');
+select is((select count(*)::int from public.meal_plan_version_day_targets), 0, 'a removed coach reads 0 rows');
+reset role;
+
 -- Cross-client: an assigned client of A, a client of B, and anon read nothing
 select tests.act_as(:'coach_a');
 select public.assign_meal_plan(:'p1'::uuid, array[:'a1'::uuid], current_date, 1);
 reset role;
+select set_config('request.jwt.claims', '', true);
+select ok(exists (select 1 from public.meal_plans p join public.meal_plan_version_day_targets t on t.version_id = p.current_version_id
+  where p.id = :'p1' and p.current_version_id in (select version_id from public.client_meal_plans where client_id = :'a1'::uuid) ),
+  'control: the version assigned to A1 really has a targets row');
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.meal_plan_version_day_targets), 0, 'an assigned client reads nothing');
 select throws_ok(format($$select public.save_meal_plan(jsonb_build_object('workspace_id', %L, 'id', %L, 'name', 'x', 'cycle_weeks', 1,
