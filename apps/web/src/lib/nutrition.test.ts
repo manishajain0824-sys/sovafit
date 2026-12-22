@@ -50,6 +50,8 @@ describe('loadNutritionTab', () => {
       profiles: { data: null, error: null },
       workouts: { data: [], error: null },
       client_food_notes: { data: null, error: { message: 'boom' } },
+      client_energy_settings: { data: null, error: null },
+      client_meal_plans: { data: null, error: null },
     });
     const data = await loadNutritionTab(db as never, 'w', 'c');
     expect(data.foodNotes).toBeNull();
