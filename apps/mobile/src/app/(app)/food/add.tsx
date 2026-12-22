@@ -598,6 +598,7 @@ export default function AddMealScreen() {
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
                     compact
+                    icon={c.key === 'favorites' ? 'heart' : c.key === 'saved' ? 'bookmark' : undefined}
                     testID={`add-tab-${c.key}`}
                     onPress={() => {
                       const next = chipTapped(c.key);
