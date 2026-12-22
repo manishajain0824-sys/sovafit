@@ -46,7 +46,7 @@ import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
 import { CreateMenu } from '@/components/food/create-menu';
 import { LogWhenTitle } from '@/components/food/log-when-sheet';
-import { ErrorText } from '@/components/ui';
+import { ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { PhotoError } from '@/lib/compress-photo';
@@ -63,6 +63,7 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { tidyBrand } from '@/lib/food-brand';
+import { takeCreatedNote } from '@/lib/food-pick';
 import { favoriteMeta, myFoodQuickAdd, recentQuickAdd, withPacketServing } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
@@ -184,6 +185,8 @@ export default function AddMealScreen() {
     [me, workspaceId],
   );
   // A failed list read stays null/flagged (the screen says so and offers Retry, never "No favorites yet").
+  // A food just created (from Create or a failed scan): a line says where it is kept.
+  const [createdName, setCreatedName] = useState<string | null>(null);
   const [listsFailed, setListsFailed] = useState(false);
   const [packets, setPackets] = useState<Record<string, ServingOption>>({});
   const loadLists = useCallback(
@@ -211,6 +214,8 @@ export default function AddMealScreen() {
   useFocusEffect(
     useCallback(() => {
       let on = true;
+      const made = takeCreatedNote();
+      if (made !== null) setCreatedName(made);
       loadLists(() => on);
       loadLogged(() => on);
       return () => {
@@ -754,6 +759,11 @@ export default function AddMealScreen() {
             </Pressable>
           )}
 
+          {createdName !== null ? (
+            <Text style={[font(700, 13), { color: palette.copperText }]} accessibilityLiveRegion="polite" testID="add-created-note">
+              {`✓ ${createdName || 'Your food'} is saved in Saved > Foods > Created`}
+            </Text>
+          ) : null}
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
           {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : showNew ? 'Recent & frequent foods' : 'Recent & frequent'}</FoodSectionLabel> : null}
