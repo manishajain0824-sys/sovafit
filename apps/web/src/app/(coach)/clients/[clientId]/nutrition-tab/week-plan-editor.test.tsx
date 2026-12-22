@@ -54,6 +54,8 @@ afterEach(() => {
 const tiles = () => [...host.querySelectorAll<HTMLElement>('[data-week-preview] > *')];
 const tileKcal = () => tiles().map((t) => t.querySelector('b:last-of-type')?.textContent);
 const type = (el: HTMLInputElement, v: string) => {
+  // React tracks the value setter: use the native one so the input event is seen.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set as (this: HTMLInputElement, v: string) => void;
   act(() => {
     set.call(el, v);
