@@ -118,6 +118,9 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   };
 }
 
+/** The meal an edit sends: only when the client touched When (a note-only save, or one after a refresh, never carries it). */
+export const shownMealType = (isEdit: boolean, touched: boolean, when: When): { mealType?: MealType } => (isEdit && touched ? { mealType: whenType(when) } : {});
+
 /** How many weeks the Food tab's strip pages back. */
 export const MAX_WEEKS_BACK = 12;
 /** Days of meals the phone keeps for search, "log again" and the strip's dots: every day the strip can reach. */

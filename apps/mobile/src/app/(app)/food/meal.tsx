@@ -28,7 +28,7 @@ import { MenuSheet } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { PhotoError } from '@/lib/compress-photo';
-import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, whenFromParams, whenType, type PhotoChoice, type When } from '@/lib/food-logic';
+import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, shownMealType, whenFromParams, whenType, type PhotoChoice, type When } from '@/lib/food-logic';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
@@ -255,7 +255,7 @@ export default function MealScreen() {
     setBusy(true);
     void saveOnce(
       saving,
-      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...(before ? { mealType: whenType(when) } : {}), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId }, choice),
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...shownMealType(before !== null, timeTouched, when), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId }, choice),
       // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
       () => {
         setBusy(false);
