@@ -250,3 +250,35 @@ describe('summary view: Steady wording follows the data', () => {
     expect(view(fresh, [prev]).hero?.sentence).toBe('Steady work builds strength.');
   });
 });
+
+describe('summary view: bodyweight with added weight reads "Best N reps · +load" (MJ, 22 Dec 2026)', () => {
+  const SQ = id(40);
+  const earlier = log('2026-11-24T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ reps: 12 }] }]);
+  const rowOf = (l: WorkoutLogDoc, e: WorkoutLogDoc[] | null) => view(l, e).rows.find((r) => r.exerciseId === SQ)!;
+  it('added load now, bodyweight reps last time: best reps, then the added load, pill kept', () => {
+    const now = log('2026-12-01T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ reps: 12 }, { lb: 50, reps: 10 }] }]);
+    const r = rowOf(now, [earlier]);
+    expect(r.detail).toBe('Best 12 reps · +50 lb');
+    expect(r.pill).not.toBe('');
+  });
+  it('added load both times, and with no earlier session (first time), the same wording', () => {
+    const before = log('2026-11-24T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ lb: 25, reps: 12 }] }]);
+    const now = log('2026-12-01T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ lb: 50, reps: 12 }] }]);
+    expect(rowOf(now, [before]).detail).toBe('Best 12 reps · +50 lb');
+    expect(rowOf(now, [])).toMatchObject({ detail: 'Best 12 reps · +50 lb', pill: 'First time' });
+  });
+  it('a single rep reads "1 rep"; plain bodyweight (no added load) is unchanged', () => {
+    expect(rowOf(log('2026-12-01T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ lb: 50, reps: 1 }] }]), [earlier]).detail).toBe('Best 1 rep · +50 lb');
+    expect(rowOf(log('2026-12-01T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ reps: 15 }] }]), [earlier]).detail).toBe('Last 12 reps');
+  });
+  it('weighted lifts, time and distance keep their wording', () => {
+    const v = view(thisSession, [lastSession]);
+    expect(v.rows.find((r) => r.name === 'Bench Press')!.detail).toBe('Last 185 lb × 8');
+    expect(v.rows.find((r) => r.name === 'Plank')!.detail).toMatch(/^Last /);
+    expect(view(thisSession, []).rows.every((r) => r.detail.startsWith('Best '))).toBe(true);
+  });
+  it('the progress is not known yet (earlier null): still the added load, never dropped', () => {
+    const now = log('2026-12-01T10:00:00.000Z', [{ id: SQ, name: 'Bodyweight Squat', sets: [{ lb: 50, reps: 12 }] }]);
+    expect(rowOf(now, null).detail).toBe('Best 12 reps · +50 lb');
+  });
+});

@@ -1,6 +1,7 @@
 import type { WorkoutLogDoc } from '../logs/schema';
 import { bestText, exerciseTallies, previousComparableLog, type ExerciseTally } from '../progress/recap';
-import type { UnitsLike } from '../units/units';
+import { loadText } from '../progress/heaviest';
+import { weightUnitOf, type UnitsLike } from '../units/units';
 import { compareWithLastSession, type CompareOptions, type CompareStatus, type LastSessionCompare, type SessionTotalCompare } from './session-compare';
 
 // The Workout Summary's view model (painter P6): every number comes from the shared compareWithLastSession; this file only
@@ -127,6 +128,8 @@ export function exerciseRows(
   return exerciseRowsFromTallies(c, exerciseTallies(log), last ? exerciseTallies(last) : new Map(), units, known);
 }
 
+const bestRepsText = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
+
 /** The rows from the two sides' tallies (a shared workout card stores those instead of the logs). */
 export function exerciseRowsFromTallies(
   c: LastSessionCompare,
@@ -138,8 +141,12 @@ export function exerciseRowsFromTallies(
   return c.exercises.map((e) => {
     const prevTally = before.get(e.exerciseId);
     const curTally = now.get(e.exerciseId);
-    const detail =
-      known && e.status !== 'first' && prevTally ? `Last ${bestText(prevTally, units)}` : curTally ? `Best ${bestText(curTally, units)}` : '';
+    // A bodyweight move done with added weight reads "Best 12 reps · +50 lb" (best reps, then the heaviest load), whatever the
+    // last time was, so the added load is never left out of the row (MJ, 22 Dec 2026).
+    const addedLoad = curTally && curTally.style === 'added' && curTally.heaviestKg !== null && curTally.bestReps > 0;
+    const detail = addedLoad
+      ? `Best ${bestRepsText(curTally.bestReps)} · ${loadText(curTally.heaviestKg, weightUnitOf(units), 'added')}`
+      : known && e.status !== 'first' && prevTally ? `Last ${bestText(prevTally, units)}` : curTally ? `Best ${bestText(curTally, units)}` : '';
     const max = Math.max(e.current, e.previous ?? 0);
     return {
       exerciseId: e.exerciseId,
