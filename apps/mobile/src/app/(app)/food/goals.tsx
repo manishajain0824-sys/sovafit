@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   MACRO_GRAM_KEYS,
@@ -18,7 +18,7 @@ import { FoodInput } from '@/components/food/food-input';
 import { FoodGroup, FoodHero, FoodSkeleton } from '@/components/food/food-ui';
 import { segmentStyle, segmentTrackStyle } from '@/components/ui/painter-style';
 import { font, foodText } from '@/components/food/food-type';
-import { ErrorText, Screen } from '@/components/ui';
+import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { fetchMyGoal, saveMyGoal, type MyGoal } from '@/lib/food-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -48,6 +48,9 @@ export default function GoalsScreen() {
   const [mode, setMode] = useState<'percent' | 'grams'>('percent');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // Two quick taps on Save must send one goal (and give the coach one notice): the ref is set before the state re-renders.
+  const saving = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
   // What is being typed in a box, so "1" on the way to "120" isn't reformatted under the finger, and the goal when
   // typing in that box began (typeIntoGoal applies every keystroke to it, so "2", "20" kcal never wreck the split).
@@ -56,6 +59,7 @@ export default function GoalsScreen() {
   useEffect(() => {
     if (!me || !workspaceId) return;
     let alive = true;
+    setLoadError(null);
     fetchMyGoal(me, workspaceId).then(
       (g) => {
         if (!alive) return;
@@ -67,7 +71,7 @@ export default function GoalsScreen() {
     return () => {
       alive = false;
     };
-  }, [me, workspaceId]);
+  }, [me, workspaceId, attempt]);
 
   const percents = goal ? percentsFromGrams(goal) : null;
   const changed = goal !== null && loaded?.active != null && (['calories', ...MACRO_GRAM_KEYS] as const).some((k) => goal[k] !== loaded.active![k]);
@@ -76,10 +80,11 @@ export default function GoalsScreen() {
   const canSave = changed && !belowFloor && !busy;
 
   function save() {
-    if (!goal || !workspaceId) return;
+    if (!goal || !workspaceId || saving.current) return;
     const all = clientGoalProblems(goal, loaded?.floor ?? null);
     setProblems(all);
     if (all.length > 0) return;
+    saving.current = true;
     setBusy(true);
     saveMyGoal(workspaceId, goal, note)
       .then(() => {
@@ -89,6 +94,7 @@ export default function GoalsScreen() {
       })
       .catch((e: unknown) => {
         setProblems([e instanceof Error ? e.message : "Couldn't save your goals. Please try again."]);
+        saving.current = false;
         setBusy(false);
       });
   }
@@ -152,7 +158,12 @@ export default function GoalsScreen() {
         ) : undefined
       }
     >
-      {loadError ? <Text style={text('body')}>{loadError}</Text> : null}
+      {loadError ? (
+        <>
+          <Text style={text('body')}>{loadError}</Text>
+          <Button variant="secondary" title="Try again" testID="goals-retry" onPress={() => setAttempt((n) => n + 1)} />
+        </>
+      ) : null}
       {!loadError && !loaded ? <FoodSkeleton rows={4} /> : null}
       {loaded && !goal ? (
         <Text style={text('body')} testID="goals-none">

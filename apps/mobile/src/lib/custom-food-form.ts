@@ -1,4 +1,4 @@
-import type { CustomFoodField, CustomFoodPayloadResult } from '@caltracker/shared';
+import type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult } from '@caltracker/shared';
 
 /** Create a food screen wiring (pure, so it is tested without a renderer). */
 export type FieldErrors = Partial<Record<CustomFoodField, string>>;
@@ -27,6 +27,11 @@ export const fieldSummary = (n: number): string | null => (n === 0 ? null : n ==
 export function formNotes(s: { fields: FieldErrors; problems: readonly string[]; calories: string | null; checked: boolean }): { summary: string | null; calorieNote: string | null } {
   const summary = fieldSummary(Object.values(s.fields).filter(Boolean).length);
   return { summary, calorieNote: s.checked && s.calories && s.problems.length === 0 && !summary ? s.calories : null };
+}
+
+/** Has anything been typed since the form opened (or loaded for an edit)? Only then does Close ask "Discard changes?". */
+export function customFormDirty(start: CustomFoodForm, now: CustomFoodForm): boolean {
+  return (Object.keys(now) as (keyof CustomFoodForm)[]).some((k) => (now[k] ?? '') !== (start[k] ?? ''));
 }
 
 /** Where Save food goes: a newly created food opens its food detail page (replacing this form, so Back returns to the

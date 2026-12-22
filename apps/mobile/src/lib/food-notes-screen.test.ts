@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX } from '@caltracker/shared';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { foodNotesButton, foodNotesCopy, ownItemProblem, showFoodNotesPrompt, startingFoodNotes } from './food-notes-screen';
+import { commitPendingOwn, foodNotesButton, foodNotesCopy, hasPendingOwn, ownItemProblem, showFoodNotesPrompt, startingFoodNotes } from './food-notes-screen';
 
 describe('showFoodNotesPrompt (Food tab card, MJ 20 Dec Q1: until notes are sent)', () => {
   it('shows only when notes are known to be unsent, in the day view, once loaded', () => {
@@ -91,5 +91,31 @@ describe('foodNotesButton', () => {
     expect(foodNotesButton({ firstTime: false, dirty: false, busy: false, copy })).toEqual({ label: 'Save changes', enabled: false, reason: 'Change an answer to save.' });
     expect(foodNotesButton({ firstTime: false, dirty: true, busy: false, copy })).toEqual({ label: 'Save changes', enabled: true, reason: null });
     expect(foodNotesButton({ firstTime: false, dirty: true, busy: true, copy })).toEqual({ label: 'Saving…', enabled: false, reason: null });
+  });
+});
+
+describe('commitPendingOwn (Send keeps what is typed but not yet added)', () => {
+  it('adds a typed can’t-eat item the way Enter would', () => {
+    const r = commitPendingOwn(EMPTY_FOOD_NOTES, { cannotEat: ' kiwi ' });
+    expect(r.error).toBeNull();
+    expect(r.notes.cannotEatOwn).toEqual(['kiwi']);
+  });
+  it('skips blank and already-added items, and adds several rows', () => {
+    const have = { ...EMPTY_FOOD_NOTES, leaveOutOwn: ['okra'] };
+    const r = commitPendingOwn(have, { leaveOut: 'Okra', cannotEat: 'kiwi', diet: '   ' });
+    expect(r.error).toBeNull();
+    expect(r.notes.leaveOutOwn).toEqual(['okra']);
+    expect(r.notes.cannotEatOwn).toEqual(['kiwi']);
+    expect(r.notes.dietOwn).toEqual([]);
+  });
+  it('stops on a refusal (too long) and says which row', () => {
+    const r = commitPendingOwn(EMPTY_FOOD_NOTES, { cannotEat: 'x'.repeat(FOOD_NOTE_OWN_LENGTH + 1) });
+    expect(r.error).toEqual({ row: 'cannotEat', text: `Up to ${FOOD_NOTE_OWN_LENGTH} characters.` });
+    expect(r.notes).toBe(EMPTY_FOOD_NOTES);
+  });
+  it('hasPendingOwn is true only for non-blank text', () => {
+    expect(hasPendingOwn({})).toBe(false);
+    expect(hasPendingOwn({ diet: '  ' })).toBe(false);
+    expect(hasPendingOwn({ diet: 'kiwi' })).toBe(true);
   });
 });
