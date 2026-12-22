@@ -590,7 +590,7 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              <View style={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
                 {LOG_CHIPS.map((c) => (
                   <FoodChip
                     key={c.key}
@@ -607,7 +607,7 @@ export default function AddMealScreen() {
                     }}
                   />
                 ))}
-              </ScrollView>
+              </View>
             </>
           ) : (
             <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
@@ -932,7 +932,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
-  chipsOne: { flexDirection: 'row', gap: 6, paddingTop: 10, paddingRight: 16 },
+  chipsOne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
