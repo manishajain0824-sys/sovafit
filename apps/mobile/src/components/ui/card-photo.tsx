@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { photoFrame, type WorkoutPhoto } from '@/lib/workout-photos';
 import { photoShade } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { useReduceTransparencySetting } from './button';
 
 /**
@@ -28,6 +29,7 @@ export function useCardPhoto<T>(photo: T | null): T | null {
  */
 export function CardPhoto({ photo, testID }: { photo: WorkoutPhoto; testID?: string }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const { scheme } = useTheme();
   return (
     <View
       testID={testID}
@@ -44,7 +46,7 @@ export function CardPhoto({ photo, testID }: { photo: WorkoutPhoto; testID?: str
       {size ? (
         <Image source={photo.source} style={[styles.photo, photoFrame(photo, size.w, size.h)]} resizeMode="cover" accessibilityIgnoresInvertColors />
       ) : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoShade() }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoShade(scheme) }]} />
     </View>
   );
 }
