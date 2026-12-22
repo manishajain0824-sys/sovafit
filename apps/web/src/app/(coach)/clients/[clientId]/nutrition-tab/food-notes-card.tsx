@@ -26,7 +26,7 @@ export function FoodNotesCard({ clientId, firstName, notes, readOnly, loadFailed
         <h2 className={styles.heading}>Food notes</h2>
       </div>
       {loadFailed ? (
-        <ErrorText code="food_notes_load_failed">Couldn't load the food notes. Reload the page to try again.</ErrorText>
+        <ErrorText code="food_notes_load_failed">Couldn&apos;t load the food notes. Reload the page to try again.</ErrorText>
       ) : !notes ? (
         <p className={styles.muted}>{name} has not sent food notes yet. They can from the app: Food › Food notes.</p>
       ) : (
