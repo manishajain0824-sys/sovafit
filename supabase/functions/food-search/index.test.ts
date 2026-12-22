@@ -53,15 +53,21 @@ function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: 
 
 type Route = (url: string) => Response | Promise<Response>;
 function fakeFetch(route: Route) {
-  const seen: { url: string; headers: Headers }[] = [];
+  const seen: { url: string; headers: Headers; method: string; body: string | null }[] = [];
   const f = ((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    seen.push({ url, headers: new Headers(init?.headers) });
+    seen.push({ url, headers: new Headers(init?.headers), method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : null });
     return Promise.resolve(route(url));
   }) as typeof fetch;
   return { f, seen };
 }
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+/** USDA refusing the search itself (seen for an unmatched bracket): a JSON 400. */
+const badJson = () => new Response('{"error":{"code":"API_ERROR","message":"Invalid request. Please try again."}}', { status: 400, headers: { 'content-type': 'application/json' } });
+/** USDA's front end failing at random (seen on GET for plain terms): a 400 HTML page. */
+const badHtml = () => new Response('<html><body>Bad Request</body></html>', { status: 400, headers: { 'content-type': 'text/html' } });
+/** The JSON body a call sent. */
+const sentBody = (s: { body: string | null }) => JSON.parse(s.body ?? 'null');
 
 function call(body: unknown, opts: { auth?: string | null; method?: string; store?: ReturnType<typeof fakeStore>; route?: Route; key?: string | null; timeoutMs?: number; now?: () => number } = {}) {
   const s = opts.store ?? fakeStore();
@@ -119,10 +125,11 @@ Deno.test('search: calls USDA with the key in a header, only the term leaves, re
   assertEquals(r.json.total, 99);
   assertEquals(r.json.hits, [{ fdc_id: '171077', name: 'Chicken breast, raw', brand: null, kcal: 120, protein: 22.5, carbs: 0, fat: 2.6 }]);
   const seen = r.net.seen[0];
-  const u = new URL(seen.url);
-  assertEquals(u.origin + u.pathname, 'https://api.nal.usda.gov/fdc/v1/foods/search');
-  assertEquals(u.searchParams.get('query'), 'chicken');
-  assertEquals(u.searchParams.get('pageNumber'), '2');
+  // POST with a JSON body (USDA's GET form fails at random); the term is not in the URL.
+  assertEquals([seen.method, seen.url], ['POST', 'https://api.nal.usda.gov/fdc/v1/foods/search']);
+  assertEquals(seen.headers.get('content-type'), 'application/json');
+  assertEquals(sentBody(seen), { query: 'chicken', pageSize: 12, pageNumber: 2, dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'] });
+  assert(!seen.body!.includes('test-key') && !seen.body!.includes(USER));
   assert(!seen.url.includes('test-key') && !seen.url.includes(USER));
   assertEquals(seen.headers.get('x-api-key'), 'test-key');
   assert(!JSON.stringify([...seen.headers]).includes(USER));
@@ -333,6 +340,9 @@ Deno.test('barcode: not in Open Food Facts falls back to USDA Branded (leading z
   assertEquals([r.json.food.source, r.json.food.source_id], ['usda', '999']);
   assertEquals(r.json.food.attribution, undefined);
   assertEquals(r.store.calls.quota, ['off', 'fdc']);
+  const usda = r.net.seen[1];
+  assertEquals([usda.method, usda.url], ['POST', 'https://api.nal.usda.gov/fdc/v1/foods/search']);
+  assertEquals(sentBody(usda), { query: '12345678905', dataType: ['Branded'], pageSize: 5 });
   const none = await call({ action: 'barcode', code: '99999999' }, { route });
   assertEquals([none.res.status, none.json], [404, { error: 'not_found' }]);
   const noKey = await call({ action: 'barcode', code: '99999999' }, { route, key: null });
@@ -406,14 +416,14 @@ Deno.test('upstream retry: a timeout is retried once and logged as a timeout', a
   }
 });
 
-Deno.test('upstream retry: a 400, 404 or bad body is not retried', async () => {
+Deno.test('upstream retry: a JSON 400, 404 or bad body is not retried', async () => {
   const log = captureLog();
   try {
-    const r = await call({ action: 'search', q: 'rice' }, { route: () => new Response('x', { status: 400 }) });
+    const r = await call({ action: 'search', q: 'rice' }, { route: badJson });
     assertEquals(r.res.status, 200);
     assertEquals(r.net.seen.length, 1);
-    assertEquals(log.lines, ['food-search upstream status=400']);
-    const o = await call({ action: 'open', fdcId: 5 }, { route: () => new Response('x', { status: 400 }) });
+    assertEquals(log.lines, ['food-search upstream status=400 kind=json']);
+    const o = await call({ action: 'open', fdcId: 5 }, { route: badJson });
     assertEquals(o.res.status, 502);
     assertEquals(o.net.seen.length, 1);
   } finally {
@@ -425,26 +435,56 @@ Deno.test('search: USDA refusing the term (400) is an empty list, not 502; nothi
   const log = captureLog();
   try {
     const store = fakeStore();
-    const r = await call({ action: 'search', q: 'secretfood' }, { store, route: () => new Response('x', { status: 400 }) });
+    const r = await call({ action: 'search', q: 'secretfood' }, { store, route: badJson });
     assertEquals(r.res.status, 200);
     assertEquals(r.json, { hits: [], total: 0 });
     assertEquals(store.calls.searchPut.length, 0);
-    assertEquals(log.lines, ['food-search upstream status=400']);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=json']);
     assert(!log.lines.join(' ').includes('secretfood'));
   } finally {
     log.restore();
   }
   // A stale cached copy still answers first.
   const stale = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
-  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: () => new Response('x', { status: 400 }) });
+  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: badJson });
   assertEquals([s.res.status, s.json], [200, HITS]);
+});
+
+Deno.test('search: a 400 HTML page is a passing failure: retried once (one quota), then 502, never an empty list', async () => {
+  const log = captureLog();
+  try {
+    let n = 0;
+    const store = fakeStore();
+    const once = await call({ action: 'search', q: 'secretfood' }, { store, route: () => (++n === 1 ? badHtml() : ok({ foods: [usdaFood()] })) });
+    assertEquals(once.res.status, 200);
+    assertEquals(once.json.hits.length, 1);
+    assertEquals(once.net.seen.length, 2);
+    assertEquals(store.calls.quota, ['fdc']);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=html']);
+    log.lines.length = 0;
+    const twice = await call({ action: 'search', q: 'secretfood' }, { route: badHtml });
+    assertEquals([twice.res.status, twice.json], [502, { error: 'upstream_unavailable' }]);
+    assertEquals(twice.net.seen.length, 2);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=html', 'food-search upstream status=400 kind=html']);
+    // A 400 that is not JSON (plain text too) counts as the passing kind.
+    log.lines.length = 0;
+    const text = await call({ action: 'search', q: 'secretfood' }, { route: () => new Response('x', { status: 400 }) });
+    assertEquals([text.res.status, text.net.seen.length], [502, 2]);
+    assert(!log.lines.join(' ').includes('secretfood'));
+  } finally {
+    log.restore();
+  }
+  // With a stale copy: no retry, the copy answers.
+  const stale = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
+  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: badHtml });
+  assertEquals([s.res.status, s.json, s.net.seen.length], [200, HITS, 1]);
 });
 
 Deno.test('search: USDA operators are sent as plain words (an unmatched bracket typed mid-word cannot reach USDA)', async () => {
   const store = fakeStore();
   const r = await call({ action: 'search', q: 'Kadhi (no' }, { store, route: () => ok({ foods: [usdaFood()] }) });
   assertEquals(r.res.status, 200);
-  assertEquals(new URL(r.net.seen[0].url).searchParams.get('query'), 'kadhi no');
+  assertEquals(sentBody(r.net.seen[0]).query, 'kadhi no');
   assertEquals(store.calls.searchGet, ['kadhi no|1']);
   assertEquals((store.calls.searchPut[0] as { q: string }).q, 'kadhi no');
 });
@@ -460,7 +500,7 @@ Deno.test('search: a term with under 2 characters left after cleaning is an empt
 
 Deno.test('search asks USDA for 12 results', async () => {
   const r = await call({ action: 'search', q: 'rice' }, { route: () => ok({ foods: [] }) });
-  assertEquals(new URL(r.net.seen[0].url).searchParams.get('pageSize'), '12');
+  assertEquals(sentBody(r.net.seen[0]).pageSize, 12);
 });
 
 /** A clock that moves forward by `ms` each time the fake upstream is called (the call "took" that long). */
@@ -477,7 +517,10 @@ Deno.test('time budget: a retry starts only while at least 2 s of the 8 s remain
   const late = slowUpstream(6500, 503); // 1.5 s left: no retry
   const b = await call({ action: 'search', q: 'rice' }, { now: late.now, route: late.route });
   assertEquals(b.net.seen.length, 1);
-  assertEquals(b.res.status, 502);
+  assertEquals(b.res.status, 502);  // The 400 HTML page follows the same budget.
+  const html = slowUpstream(6500, 400);
+  const c = await call({ action: 'search', q: 'rice' }, { now: html.now, route: html.route });
+  assertEquals([c.net.seen.length, c.res.status], [1, 502]);
 });
 
 Deno.test('time budget: a stale copy is served right after the first failed attempt, no retry', async () => {
