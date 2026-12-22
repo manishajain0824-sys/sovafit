@@ -202,14 +202,14 @@ begin
     end if;
   end if;
 
-  -- g. Scanned foods for the client (Saved > Foods), from packaged foods already in the food database ----------------------
+  -- g. Scanned foods for the client (Saved > Foods), from foods already in the database (packaged ones first; staging may hold none) ----------------------
   if not exists (select 1 from public.scanned_foods sf where sf.user_id = v_client) then
     insert into public.scanned_foods (user_id, food_id)
     select v_client, f.id
     from public.foods f
     join public.food_versions fv on fv.id = f.current_version_id
-    where f.kind = 'off' and f.deleted_at is null and fv.kcal > 0
-    order by f.name
+    where f.kind in ('off', 'usda', 'ref') and f.deleted_at is null and fv.kcal > 0
+    order by (f.kind = 'off') desc, f.name
     limit 2
     on conflict do nothing;
     if found then
