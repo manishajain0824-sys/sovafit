@@ -13,7 +13,7 @@ const short = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 
  * Client profile > Nutrition: the client's real Food notes answers, read only (mockup board section 3). Client text is
  * rendered as React text only. Opening it marks the notes seen for the workspace's coaches.
  */
-export function FoodNotesCard({ clientId, firstName, notes, readOnly }: { clientId: string; firstName: string; notes: FoodNotesData | null; readOnly: boolean }) {
+export function FoodNotesCard({ clientId, firstName, notes, readOnly, loadFailed = false }: { clientId: string; firstName: string; notes: FoodNotesData | null; readOnly: boolean; loadFailed?: boolean }) {
   const unseen = notes !== null && !notes.seen;
   useEffect(() => {
     if (unseen && !readOnly) void markFoodNotesSeen(clientId).catch(() => undefined);
@@ -25,11 +25,13 @@ export function FoodNotesCard({ clientId, firstName, notes, readOnly }: { client
       <div id="food-notes" className={styles.anchor}>
         <h2 className={styles.heading}>Food notes</h2>
       </div>
-      {!notes ? (
+      {loadFailed ? (
+        <p role="alert" className={styles.loadError}>Could not load the food notes. Reload to try again.</p>
+      ) : !notes ? (
         <p className={styles.muted}>{name} has not sent food notes yet. They can from the app: Food › Food notes.</p>
       ) : (
         <>
-          <p className={styles.muted}>Updated {short(notes.updatedAt)} · opened by you now</p>
+          <p className={styles.muted}>Updated {short(notes.updatedAt)}{readOnly ? '' : ' · opened by you now'}</p>
           <dl className={styles.notes}>
             {foodNotesCard(notes.row).map((l) => (
               <div key={l.label} className={styles.noteRow}>

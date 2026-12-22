@@ -142,6 +142,8 @@ export type NutritionTabData = {
   mealPlan: ClientMealPlan;
   /** The client's Food notes (read only), or null when none were sent. */
   foodNotes: FoodNotesData | null;
+  /** True when the Food notes read failed: only that card shows an error, the rest of the tab still renders. */
+  foodNotesError: boolean;
 };
 export type FoodNotesData = { row: FoodNotesRow; updatedAt: string; seen: boolean };
 
@@ -208,7 +210,6 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     loadAutomationSettings(supabase, workspaceId, clientId),
     supabase.from('client_food_notes').select(FOOD_NOTES_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
   ]);
-  if (foodNotes.error) throw new Error(`Could not load the food notes: ${foodNotes.error.message}`);
   if (wording.error) throw new Error(`Could not load the message wording: ${wording.error.message}`);
   if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
   if (planRows.error) throw new Error(`Could not load weekly plans: ${planRows.error.message}`);
@@ -261,6 +262,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
     mealPlan,
-    foodNotes: foodNotes.data ? { row: foodNotes.data, updatedAt: foodNotes.data.updated_at, seen: foodNotes.data.coach_seen_at !== null } : null,
+    foodNotesError: foodNotes.error !== null,
+    foodNotes: !foodNotes.error && foodNotes.data ? { row: foodNotes.data, updatedAt: foodNotes.data.updated_at, seen: foodNotes.data.coach_seen_at !== null } : null,
   };
 }

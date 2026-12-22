@@ -39,4 +39,20 @@ describe('loadNutritionTab', () => {
     });
     await expect(loadNutritionTab(db as never, 'w', 'c')).rejects.toThrow("Could not load the client's time zone: boom");
   });
+
+  it('a failed food notes read only marks the notes card as failed; the rest of the tab still loads', async () => {
+    const db = stub({
+      nutrition_targets: { data: null, error: null },
+      nutrition_goal_changes: { data: [], error: null },
+      nutrition_week_plans: { data: [], error: null },
+      nutrition_feedback_wording: { data: null, error: null },
+      automation_settings: { data: [], error: null },
+      profiles: { data: null, error: null },
+      workouts: { data: [], error: null },
+      client_food_notes: { data: null, error: { message: 'boom' } },
+    });
+    const data = await loadNutritionTab(db as never, 'w', 'c');
+    expect(data.foodNotes).toBeNull();
+    expect(data.foodNotesError).toBe(true);
+  });
 });
