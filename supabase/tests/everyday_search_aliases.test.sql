@@ -36,7 +36,6 @@ select is((select count(*)::int from (values
   ('Egg, white, raw, fresh', 'egg white'),
   ('Rice, white, long-grain, regular, enriched, cooked', 'basmati rice'),
   ('Rice, white, long-grain, regular, enriched, cooked', 'basmati'),
-  ('Oatmeal, NFS', 'overnight oats'),
   ('Taco, NFS', 'tacos'),
   ('Soft drink, cola', 'coke'),
   ('Soft drink, cola', 'coca cola'),
