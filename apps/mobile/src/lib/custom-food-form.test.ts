@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customFoodPayload, emptyCustomFoodForm } from '@caltracker/shared';
-import { afterSaveTarget, errorsAfterChange, errorsFromSave, fieldSummary, formNotes, routesWithoutFormUnderTop } from './custom-food-form';
+import { afterSaveTarget, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
 
 describe('Create a food screen wiring', () => {
   it('Save puts field messages under the fields and the rest beside Save', () => {
@@ -43,16 +43,5 @@ describe('after Save food', () => {
   it('an edit, or a food that could not be reloaded, goes back as before', () => {
     expect(afterSaveTarget(true, true, '2026-12-22')).toEqual({ to: 'back' });
     expect(afterSaveTarget(false, false, '2026-12-22')).toEqual({ to: 'back' });
-  });
-});
-
-describe('routesWithoutFormUnderTop', () => {
-  const r = (name: string) => ({ name });
-  it('takes the form out from under the detail page', () => {
-    expect(routesWithoutFormUnderTop([r('(tabs)'), r('food/add'), r('food/custom'), r('food/detail')], 'food/custom', 'food/detail')).toEqual([r('(tabs)'), r('food/add'), r('food/detail')]);
-  });
-  it('does nothing when the detail page is not on top of the form', () => {
-    expect(routesWithoutFormUnderTop([r('food/add'), r('food/custom')], 'food/custom', 'food/detail')).toBeNull();
-    expect(routesWithoutFormUnderTop([r('food/detail')], 'food/custom', 'food/detail')).toBeNull();
   });
 });

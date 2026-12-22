@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
@@ -10,7 +10,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
-import { afterSaveTarget, errorsAfterChange, errorsFromSave, formNotes, routesWithoutFormUnderTop, type FieldErrors } from '@/lib/custom-food-form';
+import { afterSaveTarget, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
@@ -31,7 +31,6 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
@@ -49,9 +48,6 @@ export default function CustomFoodScreen() {
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
-  const removeFormTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The delayed stack clean-up after Save food must not run once this screen is gone.
-  useEffect(() => () => { if (removeFormTimer.current) clearTimeout(removeFormTimer.current); }, []);
   const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
 
   useEffect(() => {
@@ -117,24 +113,13 @@ export default function CustomFoodScreen() {
     setFieldErrors({});
     try {
       const versionId = await saveCustomFood(r.food);
-      // A new food opens its detail page (this form is removed from the stack, so Back lands on the add-food sheet); an edit goes back.
+      // A new food opens its detail page (this form is replaced, so Back lands on the add-food sheet); an edit goes back.
       let created: LoggableFood | null = null;
       if (!editId) created = await fetchCustomFoodByVersion(versionId).catch(() => null);
       const next = afterSaveTarget(!!editId, !!created, params.day);
       if (next.to === 'detail' && created) {
         setPickedFood(created);
-        // A replace made the add sheet show for ~0.8 s between this form leaving and the detail page rising (look-check 789).
-        // So push the detail page over this form (this form still covers the add sheet), then, once it has risen, take this form
-        // out of the stack underneath it: Back from the detail still lands on the add sheet, as with a replace.
-        router.push({ pathname: '/food/detail', params: next.params });
-        removeFormTimer.current = setTimeout(() => {
-          // If the person already came back to this form, there is nothing under it to remove; leave it.
-          if (navigation.isFocused()) return;
-          const state = navigation.getState();
-          const routes = state ? routesWithoutFormUnderTop(state.routes, 'food/custom', 'food/detail') : null;
-          // A plain reset action (the same shape as CommonActions.reset) with this form's route left out.
-          if (state && routes) navigation.dispatch({ type: 'RESET', payload: { ...state, routes, index: routes.length - 1 } });
-        }, 900);
+        router.replace({ pathname: '/food/detail', params: next.params });
       } else {
         // Went back instead (an edit, or the new food could not be read): a new food gets the "saved in Saved > Foods > Created" note.
         if (!editId) setCreatedNote(form.name.trim());
