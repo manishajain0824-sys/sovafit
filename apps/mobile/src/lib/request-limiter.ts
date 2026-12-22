@@ -2,7 +2,7 @@
 // timeout that aborts the request. Pure and framework-free so it is unit tested; supabase.ts wires it in.
 // Incident 15 Dec 2026: one phone's cold open made 100+ parallel requests and stacked more on every relaunch.
 
-import { createBreaker, isAuthUrl, isServerBusyStatus, requestKind, type BreakerOptions } from './request-breaker';
+import { createBreaker, isAuthUrl, isFoodSearchUrl, isServerBusyStatus, requestKind, type BreakerOptions } from './request-breaker';
 
 export type RequestKind = 'read' | 'write';
 
@@ -175,13 +175,15 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
     if (!shouldLimit(url)) return base(input, init);
     const callerSignal = init?.signal ?? undefined;
     const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : undefined);
-    const counts = !isAuthUrl(url);
+    const counts = !isAuthUrl(url); // lane choice: everything but auth shares the main lane
+    // food-search (USDA) neither counts toward nor is held by the brake: it says nothing about our database.
+    const braked = counts && !isFoodSearchUrl(url);
     const kind = requestKind(method, url);
     return (counts ? main : auth).run(
       async () => {
         // Held reads fail at once, as if offline: the screen shows its saved copy and the Offline pill.
         let probe = false;
-        if (counts && kind === 'read') {
+        if (braked && kind === 'read') {
           const d = breaker.check();
           if (d === 'hold') throw networkError();
           probe = d === 'probe';
@@ -196,7 +198,7 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
         const merged = mergeSignals([callerSignal, timeout.signal]);
         try {
           const res = await base(input, { ...init, signal: merged.signal });
-          if (counts) {
+          if (braked) {
             // Every 5xx means the server is struggling; anything below 500 shows it answers.
             if (isServerBusyStatus(res.status) || res.status >= 500) breaker.failure();
             else breaker.success();
@@ -204,7 +206,7 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
           return res;
         } catch (e) {
           if (timedOut) {
-            if (counts) breaker.failure();
+            if (braked) breaker.failure();
             // Whatever name this JS engine gives an abort, the library must not retry it: ABORT_ERR says so.
             throw networkError(e);
           }
