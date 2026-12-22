@@ -11,7 +11,7 @@ import {
   usdaId,
   usdaSearchHits,
   usdaSnapshot,
-  normalizeQuery,
+  fdcSearchTerm,
 } from './normalize.ts';
 
 // Food search for the phone and the coach web (N2, plan: sovafit-ops/plans/nutrition/n2-plan.md). POST JSON, the
@@ -23,7 +23,7 @@ import {
 //   { action: 'barcode', code }      cache, then Open Food Facts, then USDA Branded → { food } | 404 not_found
 // food = { source: 'usda'|'off', source_id, version_id, snapshot, attribution? }.
 // Errors: 400 invalid_request, 401 unauthorized, 404 not_found, 405, 413 too_large, 429 food_search_busy,
-// 502 upstream_unavailable | cache_failed, 503 not_configured (no FDC_API_KEY) | quota_unavailable.
+// 502 upstream_unavailable | cache_failed (a search USDA refuses as a bad request is an empty list, not 502), 503 not_configured (no FDC_API_KEY) | quota_unavailable.
 // Only the search term, FDC id or barcode leaves for USDA / Open Food Facts: no user id, no profile data.
 // Nothing is logged that names a query, barcode or user (food choices are health data).
 
@@ -46,6 +46,7 @@ const FRESH_DAYS = { usda: 365, off: 90 } as const;
 export const SEARCH_FRESH_DAYS = 90;
 const SEARCH_FRESH_MS = SEARCH_FRESH_DAYS * 86_400_000;
 export const OFF_ATTRIBUTION = 'Data from Open Food Facts';
+const NO_HITS: SearchResult = { hits: [], total: 0 };
 
 const Request = z.discriminatedUnion('action', [
   z.strictObject({
@@ -109,8 +110,8 @@ function concat(chunks: Uint8Array[], total: number): Uint8Array {
 }
 
 class UpstreamError extends Error {
-  /** retryable: a timeout, 429 or 5xx (the same call may work a moment later). */
-  constructor(message: string, readonly retryable = false) {
+  /** retryable: a timeout, 429 or 5xx (the same call may work a moment later). status: the HTTP status, when there was one. */
+  constructor(message: string, readonly retryable = false, readonly status?: number) {
     super(message);
   }
 }
@@ -132,7 +133,7 @@ async function fetchOnce(url: string, headers: Record<string, string>, f: typeof
     if (res.status === 404) throw new NotFound();
     if (!res.ok || !res.body) {
       logUpstream(`status=${res.status}`);
-      throw new UpstreamError('status', res.status === 429 || res.status >= 500);
+      throw new UpstreamError('status', res.status === 429 || res.status >= 500, res.status);
     }
     const declared = Number(res.headers.get('content-length') ?? 0);
     if (declared > MAX_UPSTREAM_BYTES) {
@@ -235,7 +236,9 @@ export function createHandler(deps: HandlerDeps) {
   }
 
   async function search(userId: string, rawQ: string, page: number) {
-    const q = normalizeQuery(rawQ);
+    const q = fdcSearchTerm(rawQ);
+    // Nothing searchable left (only brackets, quotes ...): no USDA call, no quota, no cache.
+    if (q.length < 2) return json(NO_HITS);
     // The cache is an optimisation: if it cannot be read or written, the search still works.
     const cached = await store.getSearch(q, page).catch(() => null);
     if (cached && clock() - Date.parse(cached.fetchedAt) < SEARCH_FRESH_MS) return json(cached.result);
@@ -251,6 +254,9 @@ export function createHandler(deps: HandlerDeps) {
       return json(result);
     } catch (e) {
       if (cached && e instanceof UpstreamError) return json(cached.result);
+      // USDA refused this term as a bad request: answer "no USDA results" so the phone still shows its own foods, not an
+      // error. Not cached, so a USDA-side fix is picked up at once.
+      if (e instanceof UpstreamError && e.status === 400) return json(NO_HITS);
       throw e;
     }
   }

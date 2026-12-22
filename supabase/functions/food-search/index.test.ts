@@ -410,11 +410,51 @@ Deno.test('upstream retry: a 400, 404 or bad body is not retried', async () => {
   const log = captureLog();
   try {
     const r = await call({ action: 'search', q: 'rice' }, { route: () => new Response('x', { status: 400 }) });
-    assertEquals(r.res.status, 502);
+    assertEquals(r.res.status, 200);
     assertEquals(r.net.seen.length, 1);
     assertEquals(log.lines, ['food-search upstream status=400']);
+    const o = await call({ action: 'open', fdcId: 5 }, { route: () => new Response('x', { status: 400 }) });
+    assertEquals(o.res.status, 502);
+    assertEquals(o.net.seen.length, 1);
   } finally {
     log.restore();
+  }
+});
+
+Deno.test('search: USDA refusing the term (400) is an empty list, not 502; nothing cached; never the query in the log', async () => {
+  const log = captureLog();
+  try {
+    const store = fakeStore();
+    const r = await call({ action: 'search', q: 'secretfood' }, { store, route: () => new Response('x', { status: 400 }) });
+    assertEquals(r.res.status, 200);
+    assertEquals(r.json, { hits: [], total: 0 });
+    assertEquals(store.calls.searchPut.length, 0);
+    assertEquals(log.lines, ['food-search upstream status=400']);
+    assert(!log.lines.join(' ').includes('secretfood'));
+  } finally {
+    log.restore();
+  }
+  // A stale cached copy still answers first.
+  const stale = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
+  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: () => new Response('x', { status: 400 }) });
+  assertEquals([s.res.status, s.json], [200, HITS]);
+});
+
+Deno.test('search: USDA operators are sent as plain words (an unmatched bracket typed mid-word cannot reach USDA)', async () => {
+  const store = fakeStore();
+  const r = await call({ action: 'search', q: 'Kadhi (no' }, { store, route: () => ok({ foods: [usdaFood()] }) });
+  assertEquals(r.res.status, 200);
+  assertEquals(new URL(r.net.seen[0].url).searchParams.get('query'), 'kadhi no');
+  assertEquals(store.calls.searchGet, ['kadhi no|1']);
+  assertEquals((store.calls.searchPut[0] as { q: string }).q, 'kadhi no');
+});
+
+Deno.test('search: a term with under 2 characters left after cleaning is an empty list with no quota, fetch or cache', async () => {
+  for (const q of ['((', '"*', 'a(', '( )']) {
+    const store = fakeStore();
+    const r = await call({ action: 'search', q }, { store });
+    assertEquals([r.res.status, r.json], [200, { hits: [], total: 0 }], q);
+    assertEquals([r.net.seen.length, store.calls.quota.length, store.calls.searchGet.length, store.calls.searchPut.length], [0, 0, 0, 0], q);
   }
 });
 
