@@ -41,6 +41,6 @@ select set_config('app.ver', public.save_custom_food(json_build_object('workspac
 select public.add_food_to_new_meal(:'m3', :'ws', now(), current_date,
   json_build_array(json_build_object('food_version_id', current_setting('app.ver'), 'serving_label', 'slice', 'quantity', 2))::jsonb);
 update public.meals set sodium_mg = 5555, fiber_g = 99, sugar_g = 99, added_sugar_g = 50, sat_fat_g = 99 where id = :'m3';
-select ok((select sodium_mg is distinct from 5555 and added_sugar_g is null and fiber_g is distinct from 99 from public.meals where id = :'m3'), 'item-backed meal ignores direct edits');
+select ok((select sodium_mg is distinct from 5555 and added_sugar_g is null and fiber_g is distinct from 99 and sat_fat_g is distinct from 99 and sugar_g is distinct from 99 from public.meals where id = :'m3'), 'item-backed meal ignores direct edits');
 select * from finish();
 rollback;
