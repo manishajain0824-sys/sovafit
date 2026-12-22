@@ -1559,6 +1559,7 @@ export {
   fromGrams,
   gramsForServing,
   microRows,
+  microText,
   microValue,
   nutrientsForServings,
   recipeServingGrams,

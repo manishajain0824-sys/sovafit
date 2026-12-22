@@ -7,6 +7,7 @@ import {
   foodErrorMessage,
   localToday,
   microRows,
+  microText,
   nutrientsForServings,
   parseFoodAmount,
   defaultAmountFor,
@@ -367,7 +368,7 @@ export default function FoodDetailScreen() {
                 {microRows(shown, true).map((r) => (
                   <View key={r.key} style={styles.microRow}>
                     <Text style={font(500, 15)}>{r.label}</Text>
-                    <Text style={font(700, 15)}>{r.known ? `${r.value} ${r.unit}` : '—'}</Text>
+                    <Text style={font(700, 15)}>{r.known ? microText(r.value, r.unit) : '—'}</Text>
                   </View>
                 ))}
               </FoodGroup>
