@@ -203,18 +203,18 @@ begin
   end if;
 
   -- g. Scanned foods for the client (Saved > Foods), from foods already in the database (packaged ones first; staging may hold none) ----------------------
-  if not exists (select 1 from public.scanned_foods sf where sf.user_id = v_client) then
-    insert into public.scanned_foods (user_id, food_id)
-    select v_client, f.id
-    from public.foods f
-    join public.food_versions fv on fv.id = f.current_version_id
-    where f.kind in ('off', 'usda') and f.deleted_at is null and fv.kcal > 0
-    order by (f.kind = 'off') desc, f.name
-    limit 2
-    on conflict do nothing;
-    if found then
-      v_created := v_created || array['scanned foods'];
-    end if;
+  -- Top up to two: a re-run restores the rows a Remove check took away (staging only).
+  insert into public.scanned_foods (user_id, food_id)
+  select v_client, f.id
+  from public.foods f
+  join public.food_versions fv on fv.id = f.current_version_id
+  where f.kind in ('off', 'usda') and f.deleted_at is null and fv.kcal > 0
+    and not exists (select 1 from public.scanned_foods sf where sf.user_id = v_client and sf.food_id = f.id)
+  order by (f.kind = 'off') desc, f.name
+  limit greatest(0, 2 - (select count(*) from public.scanned_foods sf2 where sf2.user_id = v_client))
+  on conflict do nothing;
+  if found then
+    v_created := v_created || array['scanned foods'];
   end if;
 
   perform set_config('fixtures.created', array_to_string(v_created, '; '), true);

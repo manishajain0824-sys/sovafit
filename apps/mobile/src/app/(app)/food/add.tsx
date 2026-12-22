@@ -558,7 +558,7 @@ export default function AddMealScreen() {
                     style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
                   >
                     <View style={styles.flex}>
-                      <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.snapshot.name}</Text>
+                      <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{titleCaseIfShouting(f.snapshot.name)}</Text>
                       {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} maxFontSizeMultiplier={1.3}>{meta}</Text> : null}
                       <View style={[styles.tagPill, { borderColor: r.tag === 'Scanned' ? palette.copperText : palette.borderStrong }]}>
                         <Text style={[font(700, 11), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} maxFontSizeMultiplier={1.3} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
