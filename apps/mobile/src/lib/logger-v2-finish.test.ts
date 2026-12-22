@@ -100,6 +100,13 @@ describe('Go to sets not done (feature #75): the first step, in workout order, w
     const log = logOf([block(0, 'superset', [ex('A', [set(true), set(true)]), ex('B', [set(true), set(false)])])]);
     expect(firstUntickedStop(log, order(log))).toEqual({ blockIndex: 0, exerciseIndex: 1, round: 2 });
   });
+  it('a merged superset screen (3 and 4 sets): set 3 ticked, set 4 open is found on that screen, not a later exercise', () => {
+    const log = logOf([
+      block(0, 'superset', [ex('A', [set(true), set(true), set(true)]), ex('B', [set(true), set(true), set(true), set(false)])]),
+      block(1, 'straight', [ex('C', [set(false)])]),
+    ]);
+    expect(firstUntickedStop(log, order(log))).toEqual({ blockIndex: 0, exerciseIndex: 1, round: 3 });
+  });
   it('a skipped superset (unticked) before a later unticked exercise is found first', () => {
     const log = logOf([block(0, 'superset', [ex('A', [set(false)]), ex('B', [set(false)])]), block(1, 'straight', [ex('C', [set(false)])])]);
     expect(firstUntickedStop(log, order(log))).toEqual({ blockIndex: 0, exerciseIndex: 0, round: 1 });
