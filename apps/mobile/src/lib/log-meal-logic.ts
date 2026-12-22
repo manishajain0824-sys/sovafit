@@ -48,10 +48,11 @@ export function sheetDays(today: IsoDate, chosen: IsoDate = today): SheetDay[] {
 }
 
 /** Saved holds what the client logged by hand ("Logged meals") and their recipes. */
-export type SavedKind = 'meals' | 'recipes';
+export type SavedKind = 'meals' | 'recipes' | 'foods';
 export const SAVED_KINDS: readonly { key: SavedKind; label: string }[] = [
   { key: 'meals', label: 'Logged meals' },
   { key: 'recipes', label: 'Recipes' },
+  { key: 'foods', label: 'Foods' },
 ];
 
 const SAVED_LIMIT = 50;
@@ -126,4 +127,37 @@ export function savedMealRows(items: readonly MealSearchItem[], logged: readonly
         ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · ') }
         : { item: m, title: m.name, overline: null, meta: kcal ?? '' };
     });
+}
+
+export type FoodTag = 'Scanned' | 'Created';
+/** A food row of Saved > Foods: the food, its database id and why it is listed. */
+export type SavedFoodRow<F> = { id: string; food: F; tag: FoodTag };
+/** The tag chips above the list (board 6): All, Scanned, Created. */
+export const FOOD_TAG_CHIPS: readonly { key: 'all' | FoodTag; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'Scanned', label: 'Scanned' },
+  { key: 'Created', label: 'Created' },
+];
+
+/**
+ * Saved > Foods: scanned foods (newest first) then the foods the person created, one row per food (Scanned wins when
+ * both apply), narrowed by a tag and a typed name or brand.
+ */
+export function savedFoodRows<F extends { snapshot: { name: string; brand?: string | null } }>(
+  scanned: readonly { id: string; food: F }[],
+  created: readonly { id: string; food: F }[],
+  query: string,
+  tag: 'all' | FoodTag,
+): SavedFoodRow<F>[] {
+  const seen = new Set<string>();
+  const rows: SavedFoodRow<F>[] = [];
+  for (const [list, t] of [[scanned, 'Scanned'], [created, 'Created']] as const) {
+    for (const r of list) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      rows.push({ id: r.id, food: r.food, tag: t });
+    }
+  }
+  const q = query.trim().toLowerCase();
+  return rows.filter((r) => (tag === 'all' || r.tag === tag) && (q === '' || `${r.food.snapshot.name} ${r.food.snapshot.brand ?? ''}`.toLowerCase().includes(q)));
 }

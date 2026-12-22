@@ -15,7 +15,7 @@ export function FoodChip({ label, selected, onPress, testID, accessibilityLabel,
   const s = foodChipStyle(selected, scheme);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 10 }, pressed && { opacity: pressedOpacity }]}>
-      <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4}>
+      <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
     </Pressable>
