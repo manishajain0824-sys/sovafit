@@ -12,7 +12,7 @@ const { fetchMealRefs } = await import('./food-items-api');
 
 describe('fetchMealRefs', () => {
   it('lists the day\'s meals in a fixed order (eaten_at, then id) so a retry hits the same meal', async () => {
-    await fetchMealRefs('u', 'ws', '2026-12-22' as IsoDate);
+    await fetchMealRefs('u', 'ws', '2026-12-22');
     const orders = calls.filter((c) => c.startsWith('order:'));
     expect(orders.slice(0, 2)).toEqual(['order:eaten_at', 'order:id']);
   });
