@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const rpc = vi.fn(async () => ({ error: null }));
-vi.mock('@/lib/auth', () => ({ requireCoach: async () => ({ workspaceId: 'w1' }) }));
-vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: async () => ({ rpc }) }));
+const rpc = vi.fn(() => Promise.resolve({ error: null }));
+vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'w1' }) }));
+vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ rpc }) }));
 const { markFoodNotesSeen } = await import('./food-notes-actions');
 
 const CLIENT = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
