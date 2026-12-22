@@ -7,6 +7,14 @@ export type WeekInputs = { pattern: 'linear' | 'zigzag'; highDays: number[]; ext
 /** Frame 1: a new plan opens on Zigzag with Sat + Sun higher and an extra of 25 P / 50 C / 10 F. */
 export const DEFAULT_WEEK_INPUTS: WeekInputs = { pattern: 'zigzag', highDays: [6, 7], extra: { protein: '25', carbs: '50', fat: '10' } };
 
+/** The inputs a plan shows for her weekly plan (read only or the starting point); Training / rest has none, the defaults stay. */
+export function inputsFromPlan(plan: WeekPlan, fallback: WeekInputs): WeekInputs {
+  if (plan.pattern === 'zigzag') {
+    return { pattern: 'zigzag', highDays: [...plan.highDays].sort((a, b) => a - b), extra: { protein: String(plan.extra.protein), carbs: String(plan.extra.carbs), fat: String(plan.extra.fat) } };
+  }
+  return { ...fallback, pattern: 'linear' };
+}
+
 const grams = (s: string): number => (s.trim() === '' ? 0 : /^\d+$/.test(s.trim()) ? Number(s.trim()) : Number.NaN);
 
 /** The inputs as the client week plan logic reads them. A bad extra (not digits) becomes NaN, which validateWeekPlan refuses. */

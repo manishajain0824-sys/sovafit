@@ -1,6 +1,9 @@
 // Server reads for N4 meal plans (coach web). Writes go through the definer functions (nutrition/plans/actions.ts).
 // RLS keeps every read to the coach's own workspace; a past client's plan is still readable for history.
 import { createServerSupabase } from '@/lib/supabase/server';
+import { addDays, isoWeekday, type IsoDate, type WeekPlan } from '@caltracker/shared';
+import { planInEffect, planRowOf } from '@/lib/nutrition';
+import { planFromRow } from '@/lib/week-plan-editor';
 import { itemsFromRows, type BuilderItem, type DayTotalsMap } from '@/lib/meal-plan-builder';
 
 
@@ -20,7 +23,9 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
   return plans.data.map((p) => ({ id: p.id, name: p.name, note: p.note, cycleWeeks: p.cycle_weeks, clients: clients.get(p.id)?.size ?? 0, updatedAt: p.updated_at }));
 }
 
-export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null };
+export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; hers: HerWeek };
+/** Her own weekly plan in force today, what her row keeps (hints, positive wording, note), and her scheduled workout days this week (Mon to Sun). */
+export type HerWeek = { plan: WeekPlan; hintsOn: boolean; positiveOn: boolean; note: string; trainingDays: IsoDate[]; weekOf: IsoDate };
 export type PlanDetail = {
   id: string;
   name: string;
@@ -69,15 +74,23 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
 export async function listAssignClients(workspaceId: string): Promise<AssignClient[]> {
   const supabase = await createServerSupabase();
   const today = new Date().toISOString().slice(0, 10);
-  const [members, targets, active] = await Promise.all([
+  const monday = addDays(today, 1 - isoWeekday(today));
+  const [members, targets, active, weekPlans, workouts] = await Promise.all([
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
     supabase.from('nutrition_targets').select('client_id, calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId),
     supabase.from('client_meal_plans').select('client_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', today),
+    supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).order('effective_from', { ascending: false }).limit(2000),
+    supabase.from('workouts').select('client_id, scheduled_on').eq('workspace_id', workspaceId).gte('scheduled_on', monday).lte('scheduled_on', addDays(monday, 6)).limit(2000),
   ]);
   const ids = (members.data ?? []).map((m) => m.user_id);
   const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name').in('id', ids) : { data: [], error: null };
   const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
   const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
+  const hersOf = (clientId: string): HerWeek => {
+    const row = planInEffect((weekPlans.data ?? []).filter((r) => r.client_id === clientId).map((r) => planRowOf(r, '')), today);
+    const days = (workouts.data ?? []).filter((w) => w.client_id === clientId && w.scheduled_on).map((w) => w.scheduled_on as IsoDate);
+    return { plan: row ? planFromRow(row) : { pattern: 'linear' }, hintsOn: row?.hintsOn ?? false, positiveOn: row?.positiveOn ?? true, note: row?.note ?? '', trainingDays: days, weekOf: monday };
+  };
   const num = (v: unknown) => (v == null ? null : Number(v));
   return (profiles.data ?? [])
     .map((p) => {
@@ -92,6 +105,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
         fat: num(t?.fat_g),
         minCalories: num(t?.min_calories),
         onPlan: onPlan.get(p.id) ?? null,
+        hers: hersOf(p.id),
       };
     })
     .sort((x, y) => x.name.localeCompare(y.name));

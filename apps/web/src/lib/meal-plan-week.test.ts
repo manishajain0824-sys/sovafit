@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
+import { inputsFromPlan, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
 
 const base = { clientCount: 0, inputs: DEFAULT_WEEK_INPUTS, dailyKcal: 2000, clientHasGoal: true, matchesHers: false, belowMinimumOpen: false, hadSavedInputs: false };
 
@@ -81,5 +81,12 @@ describe('words', () => {
   it('Starts and the run end read as drawn', () => {
     expect(shortDate('2026-12-22')).toBe('Tue 22 Dec');
     expect(runsTo('2026-12-22', 4)).toBe('Mon 18 Jan');
+  });
+});
+
+describe('inputsFromPlan', () => {
+  it('her Zigzag becomes the inputs; Linear keeps the typed values behind', () => {
+    expect(inputsFromPlan({ pattern: 'zigzag', highDays: [7, 6], extra: { protein: 0, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS)).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: '0', carbs: '60', fat: '10' } });
+    expect(inputsFromPlan({ pattern: 'linear' }, DEFAULT_WEEK_INPUTS)).toEqual({ ...DEFAULT_WEEK_INPUTS, pattern: 'linear' });
   });
 });
