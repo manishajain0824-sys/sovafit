@@ -9370,7 +9370,11 @@ export type Database = {
         Returns: undefined
       }
       mark_food_notes_seen: {
-        Args: { p_client_id: string; p_workspace_id: string }
+        Args: {
+          p_client_id: string
+          p_updated_at?: string
+          p_workspace_id: string
+        }
         Returns: undefined
       }
       mark_group_read: { Args: { p_group_id: string }; Returns: undefined }

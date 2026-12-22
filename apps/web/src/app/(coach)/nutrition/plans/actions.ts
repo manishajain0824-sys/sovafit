@@ -6,11 +6,11 @@ import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
-import type { ErrorCode } from '@caltracker/shared';
+import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const isUuid = (s: string) => new RegExp(`^${UUID}$`, 'i').test(s);
-const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const isDate = (s: string) => IsoDateSchema.safeParse(s).success;
 const SLOTS: readonly string[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
 type DbError = { code?: string | null; message?: string | null; hint?: string | null } | null;
