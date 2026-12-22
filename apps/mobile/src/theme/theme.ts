@@ -465,9 +465,8 @@ export function recapColors(scheme: 'light' | 'dark'): RecapColors {
 /** The barcode scanner's viewfinder: dark in both themes because it shows the camera, with a white frame and label. */
 export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)' } as const;
 
-/** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
-export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
-export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
+/** The meal icon tile (Food tab meal cards, the Add-to card): the kit's slate tint in Light, the dark fill in Dark (the icon on it is the accent: slate in Light, orange in Dark). One token for every meal icon. */
+export const mealIconTile = dynamicColor(colors.light.track, colors.dark.fill);
 
 /** Your week's By meal bar (mockup v20): four strengths of the one accent (Light slate, Dark copper), darkest first; the share text on each (white where the fill is dark, ink where it is light). */
 export const mealShareFill = [dynamicColor('#4A6075', '#E07B39'), dynamicColor('#8795A4', '#A85E2A'), dynamicColor('#AEB8C2', '#8A5028'), dynamicColor('#D5DAE0', '#5E3B22')] as const;

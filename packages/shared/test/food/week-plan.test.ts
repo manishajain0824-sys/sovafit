@@ -208,3 +208,11 @@ describe('bad numbers', () => {
     expect(validateWeekPlan(base, tr(-40)).errors).toEqual([]);
   });
 });
+
+describe('dayTargets: a goal lowered under a saved plan', () => {
+  it('never returns a negative macro', () => {
+    const base = { calories: 1500, protein: 20, carbs: 150, fat: 40 };
+    const t = dayTargets(base, { pattern: 'zigzag', highDays: [1, 2, 3], extra: { protein: 60, carbs: 0, fat: 0 } }, '2026-12-24', false);
+    expect(t.protein).toBe(0);
+  });
+});

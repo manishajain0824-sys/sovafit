@@ -1,5 +1,5 @@
 begin;
-select plan(78);
+select plan(79);
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).
 create function tests.els_err(p_sql text) returns text language plpgsql as $$
@@ -118,6 +118,8 @@ select is(tests.els_factor(:'ws_a', :'a1', '1.255'), '22023:bad_factor', 'more t
 select is(tests.els_err(format($$insert into public.client_energy_settings (workspace_id, client_id, base_factor) values (%L, %L, 1.3)$$,
   :'ws_a', :'a2')), '42501:', 'the coach cannot write the table directly');
 select is(tests.els_factor(:'ws_a', :'b1', '1.30'), '42501:', 'a client of another workspace is refused (cross-workspace)');
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.client_energy_settings), 0, 'the client cannot read their own energy settings row');
 select tests.act_as(:'staff_a');
 select is((select count(*)::int from public.client_energy_settings), 1, 'staff of the workspace read it too');
 select tests.act_as(:'coach_b');
@@ -167,9 +169,9 @@ select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s,%s,%s}', :
   '3 dates in one week are fine');
 select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s}', :'monday'::date - 1)), '22023:bad_manual_dates',
   'a date before this week is refused');
-select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s}', :'today'::date + 57)), '22023:bad_manual_dates',
-  'a date more than 8 weeks ahead is refused');
-select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s}', :'today'::date + 56)), 'ok', 'exactly 8 weeks ahead is fine');
+select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s}', :'monday'::date + 63)), '22023:bad_manual_dates',
+  'a date after this week''s Monday + 62 days is refused (the editor''s bound)');
+select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', format('{%s}', :'monday'::date + 62)), 'ok', 'exactly Monday + 62 days is fine');
 select is(tests.els_plan(:'ws_a', :'a1', :'zz', 'manual', '{NULL}'), '22023:bad_manual_dates', 'a null date is refused');
 select is(tests.els_err(format($$update public.nutrition_week_plans set high_days_from = 'manual' where client_id = %L$$, :'a1')), '42501:',
   'the coach cannot edit the plan table directly');
