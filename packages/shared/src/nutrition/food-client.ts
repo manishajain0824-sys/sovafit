@@ -407,7 +407,12 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   // 0.05 of slack: per-100 values are rounded, so 2.33 + 2.33 + 2.34 g in 7 g comes to 100.01.
-  if (macros > 100.05) errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+  if (macros > 100.05) {
+    errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+    // Also mark the three fields (the form shows field messages where they were typed; the message above sits below them).
+    const here = `Together with the other two, this is more than the amount (${amountText(per ?? 100)} ${unit}).`;
+    for (const k of ['protein', 'carbs', 'fat'] as const) fields[k] ??= here;
+  }
   // Parts cannot outweigh the whole (hard errors, checked here only).
   const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];
