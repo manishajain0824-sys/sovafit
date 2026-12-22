@@ -1069,6 +1069,7 @@ export {
   DAY_FLOOR_KCAL,
   DAY_KIND_LABELS,
   HIGHER_DAY_WARN_SHARE,
+  MANUAL_HIGH_DAYS_LAST_OFFSET,
   MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD,
   WEEK_PATTERNS,
   WEEK_PATTERN_LABELS,
@@ -1907,5 +1908,5 @@ export {
 export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
 export type { CardItem, MealCardText } from './food/my-meal-plan';
-export { WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
+export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
 export type { WeekDay, WeekDaysCheck } from './food/week-plan-days';
