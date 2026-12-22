@@ -11,6 +11,8 @@ import {
   isExerciseUnavailable,
   isNotAClient,
   lostCompletedSets,
+  unavailableExerciseId,
+  withoutDeadSwap,
   resolveRefusal,
   stuckReason,
   type SaveLogResult,
@@ -582,7 +584,7 @@ function withTicked(over: Partial<WorkoutLogDoc>, sets: number, ticked: number[]
   return log;
 }
 const rejectedCopy = (storage: Map<string, string>) =>
-  (JSON.parse(storage.get('caltracker.activeLog.user-1.rejected') ?? 'null') as { log: WorkoutLogDoc } | null)?.log ?? null;
+  (JSON.parse(storage.get('caltracker.activeLog.user-1.rejected') ?? '[]') as { log: WorkoutLogDoc }[]).at(-1)?.log ?? null;
 
 describe('lostCompletedSets', () => {
   it('lists the sets ticked on the phone that the server copy lacks or has not ticked', () => {
@@ -924,6 +926,98 @@ describe('createLogSync: a log with an exercise that is no longer available', ()
     expect(onUnavailable).toHaveBeenCalledTimes(1);
     expect(onUnavailable).toHaveBeenCalledWith(first);
     expect(await store.load()).toMatchObject({ log: { id: second.id }, lastSyncedRevision: 1 });
+  });
+});
+
+const DEAD = '00000000-0000-4000-8000-0000000000e1';
+const deadFor = (id: string) =>
+  Object.assign(new Error(`save_workout_log: Exercise ${id} is not available in this workspace.`), { code: '42501', hint: null });
+/** A ticked log whose first exercise was planned from `swappedFrom` (an exercise that may since have been deleted). */
+const swappedLog = (swappedFrom: string | null, over: Partial<WorkoutLogDoc> = {}): WorkoutLogDoc => {
+  const log = withTicked({ revision: 4, ...over }, 2, [0, 1]);
+  return { ...log, blocks: log.blocks.map((b, i) => (i === 0 ? { ...b, exercises: b.exercises.map((e, j) => (j === 0 ? { ...e, swappedFromExerciseId: swappedFrom } : e)) } : b)) };
+};
+
+describe('unavailableExerciseId and withoutDeadSwap', () => {
+  it('reads the id out of the refusal', () => {
+    expect(unavailableExerciseId(unavailable())).toBe(DEAD);
+    expect(unavailableExerciseId(new Error('nope'))).toBeNull();
+    expect(unavailableExerciseId(null)).toBeNull();
+  });
+
+  it('clears only the dead planned-from link, keeping every set', () => {
+    const log = swappedLog(DEAD);
+    const cleaned = withoutDeadSwap(log, DEAD)!;
+    expect(cleaned.blocks[0]!.exercises[0]!.swappedFromExerciseId).toBeNull();
+    expect({ ...cleaned, blocks: [] }).toEqual({ ...log, blocks: [] });
+    expect(cleaned.blocks[0]!.exercises[0]!.sets).toEqual(log.blocks[0]!.exercises[0]!.sets);
+  });
+
+  it('is null when nothing was planned from that exercise (it was really logged) or the id is unknown', () => {
+    expect(withoutDeadSwap(swappedLog(null), DEAD)).toBeNull();
+    expect(withoutDeadSwap(swappedLog('00000000-0000-4000-8000-0000000000e2'), DEAD)).toBeNull();
+    expect(withoutDeadSwap(swappedLog(DEAD), null)).toBeNull();
+  });
+});
+
+describe('createLogSync: a deleted exercise the workout was only planned from', () => {
+  it('drops that link and saves again: nothing is lost, nothing is rejected', async () => {
+    const storage = memoryStorage();
+    const store = createLogStore(storage, 'user-1');
+    const log = swappedLog(DEAD);
+    await store.save({ log, lastSyncedRevision: 2 });
+    const save = vi.fn((doc: WorkoutLogDoc) =>
+      doc.blocks.some((b) => b.exercises.some((e) => e.swappedFromExerciseId === DEAD)) ? Promise.reject(deadFor(DEAD)) : Promise.resolve(applied(doc)),
+    );
+    const onUnavailable = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onUnavailable });
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(onUnavailable).not.toHaveBeenCalled();
+    expect(rejectedCopy(storage.map)).toBeNull();
+    expect(await store.load()).toMatchObject({ log: { id: log.id }, lastSyncedRevision: 4 });
+  });
+
+  it('handles several dead planned-from exercises, one refusal each', async () => {
+    const store = await storeWith(swappedLog(DEAD), 2);
+    const other = '00000000-0000-4000-8000-0000000000e3';
+    const base = (await store.load())!.log;
+    const two: WorkoutLogDoc = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: [...b.exercises, { ...b.exercises[0]!, id: '00000000-0000-4000-8000-0000000000f1', swappedFromExerciseId: other, sets: b.exercises[0]!.sets.map((st) => ({ ...st, id: '00000000-0000-4000-8000-0000000000f2' })) }] })) };
+    await store.save({ log: two, lastSyncedRevision: 2 });
+    const save = vi.fn((doc: WorkoutLogDoc) => {
+      const dead = doc.blocks.flatMap((b) => b.exercises).map((e) => e.swappedFromExerciseId).find((id) => id === DEAD || id === other);
+      return dead ? Promise.reject(deadFor(dead)) : Promise.resolve(applied(doc));
+    });
+    expect(await store.load()).not.toBeNull();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it('a really logged exercise that is gone is still final, and the copy is kept with its sets', async () => {
+    const storage = memoryStorage();
+    const store = createLogStore(storage, 'user-1');
+    const log = swappedLog(null);
+    await store.save({ log, lastSyncedRevision: 2 });
+    const logged = log.blocks[0]!.exercises[0]!.exerciseId;
+    const save = vi.fn(() => Promise.reject(deadFor(logged)));
+    const onUnavailable = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onUnavailable });
+    await sync.flushNow();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledWith(log);
+    expect(rejectedCopy(storage.map)).toEqual(log);
+  });
+
+  it('two refused logs are both kept (the second never overwrites the first)', async () => {
+    const storage = memoryStorage();
+    const store = createLogStore(storage, 'user-1');
+    const a = swappedLog(null, { id: '00000000-0000-4000-8000-000000000a01' });
+    const b = swappedLog(null, { id: '00000000-0000-4000-8000-000000000a02' });
+    await store.keepRejected(a);
+    await store.keepRejected(b);
+    const kept = JSON.parse(storage.map.get('caltracker.activeLog.user-1.rejected') ?? '[]') as { log: WorkoutLogDoc }[];
+    expect(kept.map((k) => k.log.id)).toEqual([a.id, b.id]);
   });
 });
 

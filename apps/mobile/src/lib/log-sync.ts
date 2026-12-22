@@ -153,6 +153,31 @@ export function isExerciseUnavailable(e: unknown): boolean {
   return code === '42501' && typeof message === 'string' && /\bExercise \S+ is not available in this workspace\b/.test(message);
 }
 
+/** The exercise id inside the "Exercise <id> is not available in this workspace." message, or null. */
+export function unavailableExerciseId(e: unknown): string | null {
+  const message = typeof e === 'object' && e !== null ? (e as { message?: unknown }).message : null;
+  return typeof message === 'string' ? (/\bExercise (\S+) is not available in this workspace\b/.exec(message)?.[1] ?? null) : null;
+}
+
+/**
+ * The log with `deadId` removed from every exercise's "swapped from" link (that link only says what was planned, so
+ * losing it loses no set), or null when no exercise has that link: then the dead exercise is one that was really
+ * logged, and the log cannot be saved as it is.
+ */
+export function withoutDeadSwap(doc: WorkoutLogDoc, deadId: string | null): WorkoutLogDoc | null {
+  if (!deadId) return null;
+  let found = false;
+  const blocks = doc.blocks.map((b) => ({
+    ...b,
+    exercises: b.exercises.map((ex) => {
+      if (ex.swappedFromExerciseId !== deadId) return ex;
+      found = true;
+      return { ...ex, swappedFromExerciseId: null };
+    }),
+  }));
+  return found ? { ...doc, blocks } : null;
+}
+
 /** A refusal that no retry can change: the log leaves the phone (a copy is kept) and the screen is told why. */
 type Final = 'gone' | 'unavailable';
 
@@ -278,13 +303,21 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   async function send(doc: WorkoutLogDoc): Promise<SaveLogResult | Final> {
     // Never upload after stop(): a save now would go out under whoever is signed in next.
     if (stopped) throw new Error('log sync stopped');
-    try {
-      return await save(doc);
-    } catch (e) {
-      if (isNotAClient(e)) return 'gone';
-      if (isExerciseUnavailable(e)) return 'unavailable';
-      throw e;
+    let current = doc;
+    // A planned-from exercise that was deleted must not cost the client the whole workout: drop that link and send
+    // again (a few times: each refusal names one exercise). Only a really logged exercise that is gone is final.
+    for (let tries = 0; tries < 6; tries++) {
+      try {
+        return await save(current);
+      } catch (e) {
+        if (isNotAClient(e)) return 'gone';
+        if (!isExerciseUnavailable(e)) throw e;
+        const cleaned = withoutDeadSwap(current, unavailableExerciseId(e));
+        if (!cleaned) return 'unavailable';
+        current = cleaned;
+      }
     }
+    return 'unavailable';
   }
 
   function notifyFinal(kind: Final, local: WorkoutLogDoc) {

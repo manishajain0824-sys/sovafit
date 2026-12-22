@@ -244,13 +244,29 @@ describe('park and the pending list', () => {
     expect(await store.load()).toEqual(live);
   });
 
-  it('keeps the latest rejected copy under its own key', async () => {
+  it('keeps the refused copies as a list under their own key, newest last, at most 5', async () => {
     const storage = memoryStorage();
     const store = createLogStore(storage, 'user-1');
-    await store.keepRejected(sampleLog({ name: 'First' }));
-    await store.keepRejected(sampleLog({ name: 'Second' }));
-    const kept = JSON.parse(storage.map.get('caltracker.activeLog.user-1.rejected') ?? '{}') as { log?: { name?: string } };
-    expect(kept.log?.name).toBe('Second');
+    for (let i = 1; i <= 7; i++) await store.keepRejected(sampleLog({ name: `Log ${i}` }));
+    const kept = JSON.parse(storage.map.get('caltracker.activeLog.user-1.rejected') ?? '[]') as { log: { name: string } }[];
+    expect(kept.map((k) => k.log.name)).toEqual(['Log 3', 'Log 4', 'Log 5', 'Log 6', 'Log 7']);
+  });
+
+  it('reads the single copy an older app version wrote, and keeps it', async () => {
+    const storage = memoryStorage();
+    storage.map.set('caltracker.activeLog.user-1.rejected', JSON.stringify({ log: sampleLog({ name: 'Old' }), keptAt: '2026-12-01T00:00:00.000Z' }));
+    const store = createLogStore(storage, 'user-1');
+    await store.keepRejected(sampleLog({ name: 'New' }));
+    const kept = JSON.parse(storage.map.get('caltracker.activeLog.user-1.rejected') ?? '[]') as { log: { name: string } }[];
+    expect(kept.map((k) => k.log.name)).toEqual(['Old', 'New']);
+  });
+
+  it('an unreadable stored value is replaced, never a crash', async () => {
+    const storage = memoryStorage();
+    storage.map.set('caltracker.activeLog.user-1.rejected', '{not json');
+    const store = createLogStore(storage, 'user-1');
+    await store.keepRejected(sampleLog({ name: 'New' }));
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.rejected') ?? '[]')).toHaveLength(1);
   });
 });
 
