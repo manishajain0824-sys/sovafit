@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: SitePageProps) {
   // Payment lines only once coaches can actually pay (SITE_CHECKOUT_LIVE). The last line is the owner's choice.
   const trust = [
     ...(!claims.checkoutLive
-      ? ['Paid plans open soon. Payment by card or UPI AutoPay through Razorpay.']
+      ? [site.trialOpen ? 'Paid plans open soon. Start free today.' : 'Paid plans open soon.']
       : region === 'in'
         ? ['Card or UPI AutoPay, handled by Razorpay', 'Change plans from Settings']
         : ['Pay by card. Cancel any time from Settings.']),
