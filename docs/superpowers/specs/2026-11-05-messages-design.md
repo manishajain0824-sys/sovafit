@@ -14,8 +14,8 @@ juggling two apps. Success means:
 
 ## Decisions (product owner)
 
-- One private conversation per coach–client pair. There are no group chats, broadcasts or voice notes; those are
-  not in Version 1.
+- One private conversation per coach–client pair. Group chats and broadcasts were added later and are in
+  Version 1 (approved by the product owner; recorded 2026-12-21). Voice notes are not in Version 1.
 - Messages can carry text and **up to 4 photos**. A YouTube link shows a preview card and opens on YouTube.
 - Unread counts and a "Seen" marker on the sender's latest message.
 - **Lock-screen push notifications come later.** They need the paid Apple Developer account. Push is added as a
@@ -110,5 +110,5 @@ juggling two apps. Success means:
 
 - Push notifications (added later with the Apple account).
 - Editing, deleting or reacting to messages.
-- Voice notes, files other than photos, group chats and broadcasts.
+- Voice notes and files other than photos. (Group chats and broadcasts are now in Version 1; recorded 2026-12-21.)
 - Typing indicators.

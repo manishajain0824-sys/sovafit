@@ -112,6 +112,13 @@ env:
 - extendedWaitUntil:
     visible: 'Maestro toast, .*'
     timeout: 10000
+# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+- runFlow:
+    when:
+      notVisible: 'Maestro toast, .*'
+    commands:
+      - tapOn:
+          id: food-toggle-breakfast
 - assertVisible: 'Maestro toast, 300 kilocalories'
 - assertVisible:
     id: food-kcal-headline
@@ -186,6 +193,13 @@ env:
     notVisible: 'Saving…'
     timeout: 20000
 
+# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+- runFlow:
+    when:
+      notVisible: 'Maestro toast, .*'
+    commands:
+      - tapOn:
+          id: food-toggle-breakfast
 # Edit one. Scroll it clear of the tab bar first, or the tap lands on a tab.
 - scrollUntilVisible:
     element:
@@ -258,12 +272,25 @@ env:
 # The strip always shows the seven days ending today (the arrows beside it move a whole week), so today's pill is still there: tap it.
 - tapOn:
     id: food-day-today
+# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+- runFlow:
+    when:
+      notVisible: 'Maestro toast, .*'
+    commands:
+      - tapOn:
+          id: food-toggle-breakfast
 - assertVisible: 'Maestro toast, .*'
 
 # Delete all three.
 - repeat:
     times: 3
     commands:
+      - runFlow:
+          when:
+            notVisible: 'Maestro toast, .*'
+          commands:
+            - tapOn:
+                id: food-toggle-breakfast
       - scrollUntilVisible:
           element:
             text: 'Maestro toast, .*'

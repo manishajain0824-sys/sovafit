@@ -1,7 +1,7 @@
 name: Staging keep-alive
 
 # Supabase pauses a free project after about a week without activity. Production is pinged by the sovafit-backup
-# repo's keep-alive and by the Uptime workflow; the staging project (made-up data, docs/runbooks/environments.md) is
+# repo's keep-alive; the staging project (made-up data, docs/runbooks/environments.md) is
 # only touched when something is deployed there, so a quiet week would pause it and the next deploy would fail. Once a
 # day this reads one public row from staging, which counts as activity. A failure (most likely: the project is already
 # paused) fails the run, and GitHub emails whoever last changed this schedule.
