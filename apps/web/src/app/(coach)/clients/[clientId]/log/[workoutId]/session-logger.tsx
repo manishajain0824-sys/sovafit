@@ -8,14 +8,11 @@ import {
   addDropSet,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
-  addLogExercise,
-  addLogSet,
   addedLabel,
   blockRoundCount,
   canAddLogExercise,
   canRemoveLogSet,
   canStartSessionOn,
-  chooseSubstitute,
   completeAllOpenSets,
   completeAllSets,
   completeSetWith,
@@ -80,6 +77,7 @@ import {
   weightUnitOf,
   type ClientFlag,
 } from '@caltracker/shared';
+import { addExerciseTap, addSetTap, switchTap } from '@/lib/log-taps';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
@@ -286,7 +284,7 @@ function ExerciseTable({
         canDrop={drop.kind === 'ready'}
         onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
         addLabel={rowWords(exercise.trackingType).add}
-        onAdd={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}
+        onAdd={() => edit(addSetTap(exercise, uuid, nowIso()))}
         noDrop={cardio}
       />
       <label className={styles.noteLabel}>
@@ -531,7 +529,7 @@ function BlockPage({
           exercise={swapping}
           workspaceId={workspaceId}
           units={units}
-          onSubstitute={(substituteId) => edit((l) => chooseSubstitute(l, swapping.id, substituteId, uuid, nowIso()))}
+          onSubstitute={(substituteId) => edit(switchTap(swapping.id, substituteId, uuid, nowIso()))}
           onSwap={(pick) => edit((l) => swapLogExercise(l, swapping.id, pick, nowIso()))}
           onClose={() => setSwapFor(null)}
         />
@@ -1158,7 +1156,7 @@ export function SessionLogger({
   const addExerciseAfter = (pick: ExercisePick) => {
     const before = logRef.current;
     const after = block?.id ?? null;
-    edit((l) => addLogExercise(l, pick, uuid, nowIso(), after));
+    edit(addExerciseTap(pick, after, uuid, nowIso()));
     if (logRef.current === before) return;
     focusHeading.current = true;
     turnPage(page + 1);
