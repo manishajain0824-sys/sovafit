@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { loggerStops, nextStop } from '../../src/logs/logger-v2';
+import { advanceAfterTick, exerciseStop, jumpStop, loggerStops, nextStop, openingStop, prevStop, stopRounds, stopSetIds, stopCurrentSetIds, tickedSetStop } from '../../src/logs/logger-v2';
+import { completeSet } from '../../src/logs/ops';
 import { addDropSet } from '../../src/logs/drops';
 import { addLogSet } from '../../src/logs/ops';
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
 import { fixtureWorkout, uuid } from './fixture';
 
-// The superset pager with UNEVEN sets (22 Dec, the "same set twice" report: B1 has 3 sets, B2 has 4, so round 4 holds B2
-// alone and a swipe from Round 3 B2 lands on Round 4 B2). These pin what the pager does TODAY; the wanted look is waiting
-// for MJ's answer (Luis asked), and the expectations marked CURRENT flip when it is decided.
+// The superset pager with UNEVEN sets (22 Dec, the "same set twice" report). MJ chose "A: show it once": when the same
+// exercise would come up two or more times in a row, that is ONE screen (its first round is the screen's key); its sets
+// list stays whole, the outline and "Round X of Y" follow the first open set. Spec: ~/sovafit-ops/checks/superset-repeat-fix-luis-spec.md
 const T0 = '2026-12-22T10:00:00.000Z';
 const fresh = () => startLogFromWorkout(fixtureWorkout(), uuid, T0);
 const ORDER = [0, 1];
@@ -23,36 +24,34 @@ const threeWay = (l: WorkoutLogDoc): WorkoutLogDoc => {
 /** The same exercise on two steps in a row = the repeated list the client saw. */
 const repeats = (l: WorkoutLogDoc) => loggerStops(l, ORDER).filter((s, i, all) => i > 0 && s.blockIndex === all[i - 1]!.blockIndex && s.exerciseIndex === all[i - 1]!.exerciseIndex).map((s) => `B${s.exerciseIndex + 1}r${s.round}`);
 
-describe('superset steps with uneven sets (CURRENT behaviour)', () => {
-  it('even sets: never the same exercise twice in a row', () => {
+/** Builds a superset of exercises with the given number of sets each (the fixture's superset block 1 grown or cut). */
+const shaped = (counts: number[]): WorkoutLogDoc => {
+  let l = fresh();
+  const ss = l.blocks[1]!;
+  const exercises = counts.map((n, i) => {
+    const base = ss.exercises[i % ss.exercises.length]!;
+    const sets = Array.from({ length: n }, (_, k) => ({ ...base.sets[k % base.sets.length]!, id: uuid() }));
+    return { ...base, id: uuid(), sets };
+  });
+  l = { ...l, blocks: [l.blocks[0]!, { ...ss, exercises }] };
+  return l;
+};
+const names = (l: WorkoutLogDoc) => loggerStops(l, ORDER).filter((s) => s.blockIndex === 1).map((s) => `E${s.exerciseIndex + 1}r${s.round}`);
+
+describe('the spec table: one screen when the same exercise comes up twice or more in a row', () => {
+  it.each([
+    ['3, 4 (MJ\'s)', [3, 4], ['E1r1', 'E2r1', 'E1r2', 'E2r2', 'E1r3', 'E2r3']],
+    ['4, 3', [4, 3], ['E1r1', 'E2r1', 'E1r2', 'E2r2', 'E1r3', 'E2r3', 'E1r4']],
+    ['3, 5', [3, 5], ['E1r1', 'E2r1', 'E1r2', 'E2r2', 'E1r3', 'E2r3']],
+    ['5, 3', [5, 3], ['E1r1', 'E2r1', 'E1r2', 'E2r2', 'E1r3', 'E2r3', 'E1r4']],
+    ['3, 3, 4', [3, 3, 4], ['E1r1', 'E2r1', 'E3r1', 'E1r2', 'E2r2', 'E3r2', 'E1r3', 'E2r3', 'E3r3']],
+    ['3, 4, 4', [3, 4, 4], ['E1r1', 'E2r1', 'E3r1', 'E1r2', 'E2r2', 'E3r2', 'E1r3', 'E2r3', 'E3r3', 'E2r4', 'E3r4']],
+    ['3, 5, 3', [3, 5, 3], ['E1r1', 'E2r1', 'E3r1', 'E1r2', 'E2r2', 'E3r2', 'E1r3', 'E2r3', 'E3r3', 'E2r4']],
+  ])('%s', (_n, counts, expected) => {
+    expect(names(shaped(counts))).toEqual(expected);
+  });
+  it('even sets are unchanged', () => {
     expect(label(fresh())).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3']);
-    expect(repeats(fresh())).toEqual([]);
-  });
-  it('B1 3 sets, B2 4 sets (the report): round 4 is B2 alone, so B2 shows twice in a row', () => {
-    const l = add(fresh(), 1);
-    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B2r4']);
-    expect(repeats(l)).toEqual(['B2r4']);
-  });
-  it('B1 4 sets, B2 3 sets: round 4 is B1 alone; it follows B2r3, so no exercise repeats back to back (it shows again after the loop)', () => {
-    const l = add(fresh(), 0);
-    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B1r4']);
-    expect(repeats(l)).toEqual([]);
-  });
-  it('B1 3 sets, B2 5 sets: a gap of two repeats B2 on rounds 4 and 5', () => {
-    const l = adds(fresh(), 1, 2);
-    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B2r4', 'B2r5']);
-    expect(repeats(l)).toEqual(['B2r4', 'B2r5']);
-  });
-  it('B1 5 sets, B2 3 sets: a gap of two repeats B1 on rounds 4 and 5', () => {
-    const l = adds(fresh(), 0, 2);
-    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B1r4', 'B1r5']);
-    expect(repeats(l)).toEqual(['B1r5']);
-  });
-  it('three exercises with 3, 4 and 2 sets: the later rounds hold whoever is left', () => {
-    const l = threeWay(add(fresh(), 1));
-    const two = { ...l, blocks: [l.blocks[0]!, { ...l.blocks[1]!, exercises: [l.blocks[1]!.exercises[0]!, l.blocks[1]!.exercises[1]!, { ...l.blocks[1]!.exercises[2]!, sets: l.blocks[1]!.exercises[2]!.sets.slice(0, 2) }] }] };
-    expect(label(two)).toEqual(['B1r1', 'B2r1', 'B3r1', 'B1r2', 'B2r2', 'B3r2', 'B1r3', 'B2r3', 'B2r4']);
-    expect(repeats(two)).toEqual(['B2r4']);
   });
   it('a drop row on B2 does not make a round of its own', () => {
     const l = fresh();
@@ -60,11 +59,77 @@ describe('superset steps with uneven sets (CURRENT behaviour)', () => {
     const withDrop = addDropSet(l, b2.id, b2.sets[b2.sets.length - 1]!.id, uuid(), 'kg', [], T0);
     expect(label(withDrop)).toEqual(label(fresh()));
   });
-  it('Next walks every step, ends after the repeated one, and never loops', () => {
-    const l = adds(fresh(), 1, 1);
+  it('Next walks every screen once and ends; Prev comes back to the one screen', () => {
+    const l = shaped([3, 4]);
     const all = loggerStops(l, ORDER);
     const seen = [all[0]!];
     for (let s = nextStop(l, ORDER, all[0]!); s; s = nextStop(l, ORDER, s)) seen.push(s);
     expect(seen).toEqual(all);
+    const last = all[all.length - 1]!;
+    expect(prevStop(l, ORDER, last)).toEqual(all[all.length - 2]);
+  });
+});
+
+describe('the one screen (3, 4): its sets, outline and "Round X of Y"', () => {
+  const l0 = shaped([3, 4]);
+  const screen = () => loggerStops(l0, ORDER).filter((s) => s.blockIndex === 1 && s.exerciseIndex === 1).pop()!;
+  const ex2 = (l: WorkoutLogDoc) => l.blocks[1]!.exercises[1]!;
+  const tickSets = (l: WorkoutLogDoc, upTo: number) => ex2(l).sets.slice(0, upTo).reduce((acc, s, i) => completeSet(acc, s.id, T0), l);
+  it('Y is the largest number of sets; X and the outline follow the first open set', () => {
+    expect(stopRounds(l0, screen())).toEqual({ round: 3, rounds: 4 });
+    expect(stopCurrentSetIds(l0, screen())).toEqual([ex2(l0).sets[2]!.id]);
+    const t3 = tickSets(l0, 3);
+    expect(stopRounds(t3, screen())).toEqual({ round: 4, rounds: 4 });
+    expect(stopCurrentSetIds(t3, screen())).toEqual([ex2(t3).sets[3]!.id]);
+  });
+  it('all ticked: the last set is the current one', () => {
+    const t4 = tickSets(l0, 4);
+    expect(stopRounds(t4, screen())).toEqual({ round: 4, rounds: 4 });
+    expect(stopCurrentSetIds(t4, screen())).toEqual([ex2(t4).sets[3]!.id]);
+  });
+  it('the screen holds sets 3 and 4', () => {
+    expect(stopSetIds(l0, screen())).toEqual([ex2(l0).sets[2]!.id, ex2(l0).sets[3]!.id]);
+  });
+  it('after set 3 the screen stays; after set 4 it moves on', () => {
+    const t3 = tickSets(l0, 3);
+    expect(advanceAfterTick(t3, ORDER, screen(), ex2(t3).sets[2]!.id)).toBeNull();
+    const t4 = tickSets(l0, 4);
+    expect(advanceAfterTick(t4, ORDER, screen(), ex2(t4).sets[3]!.id)).toEqual(nextStop(t4, ORDER, screen()));
+  });
+  it('the overview jump, the opening step and a lock-screen tick all land on the one screen', () => {
+    const t2 = tickSets(l0, 2);
+    expect(jumpStop(t2, ORDER, 1, 1)).toEqual(screen());
+    expect(tickedSetStop(l0, ORDER, ex2(l0).sets[3]!.id)).toEqual(screen());
+    expect(tickedSetStop(l0, ORDER, ex2(l0).sets[2]!.id)).toEqual(screen());
+    expect(exerciseStop(t2, 1, 1)).toEqual(screen());
+    const e1 = t2.blocks[1]!.exercises[0]!;
+    const all12 = e1.sets.reduce((acc, x) => completeSet(acc, x.id, T0), t2);
+    expect(openingStop(all12, ORDER, 1)).toEqual(screen());
+  });
+  it('+ Add set grows the same screen (Y goes up) and makes no new screen', () => {
+    const grown = add(l0, 1);
+    expect(loggerStops(grown, ORDER)).toEqual(loggerStops(l0, ORDER));
+    expect(stopRounds(grown, screen()).rounds).toBe(5);
+    expect(stopSetIds(grown, screen())).toHaveLength(3);
+  });
+  it('saved sets, volume and personal bests do not change: the steps never touch the sets', () => {
+    const t = tickSets(l0, 3);
+    loggerStops(t, ORDER);
+    expect(t.blocks[1]!.exercises[1]!.sets.map((x) => x.completedAt)).toEqual([T0, T0, T0, null]);
+  });
+});
+
+describe('Add set after a set to failure (22 Dec: "Set 4")', () => {
+  it('copies reps, weight and rest but is not to failure', () => {
+    let l = fresh();
+    const ex = l.blocks[1]!.exercises[1]!;
+    const lastId = ex.sets[ex.sets.length - 1]!.id;
+    l = { ...l, blocks: l.blocks.map((b, bi) => (bi !== 1 ? b : { ...b, exercises: b.exercises.map((e) => (e.id !== ex.id ? e : { ...e, sets: e.sets.map((s) => (s.id === lastId ? { ...s, target: { ...s.target, toFailure: true } } : s)) })) })) };
+    const grown = add(l, 1);
+    const sets = grown.blocks[1]!.exercises[1]!.sets;
+    const before = l.blocks[1]!.exercises[1]!.sets;
+    expect(sets).toHaveLength(before.length + 1);
+    expect(sets[sets.length - 1]!.target).toEqual({ ...before[before.length - 1]!.target, toFailure: false });
+    expect(sets[before.length - 1]!.target.toFailure).toBe(true);
   });
 });

@@ -16,8 +16,8 @@ import {
   sideCards,
   stopKey,
   stopName,
+  stopCurrentSetIds,
   stopRounds,
-  stopSetIds,
   type ProgressionHistory,
   type Stop,
   type WorkoutLogDoc,
@@ -136,11 +136,11 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const doc = block.exercises[stop.exerciseIndex] ?? block.exercises[0];
   const superset = model.kind === 'superset';
   const prefill = prefillSets(doc, last, { history, units });
-  const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopSetIds(log, stop) : undefined);
+  const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopCurrentSetIds(log, stop) : undefined);
   // A drop goes directly under the set it drops from: a superset step's round set (or a later set ticked on this step),
   // else the set ticked last (shared).
   // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
-  const roundSetId = superset ? (stopSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
+  const roundSetId = superset ? (stopCurrentSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
   const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId, superset ? tickedHere(stopKey(stop)) : null);
   const letter = superset ? (supersetLetters(log.blocks)[stop.blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, stop);

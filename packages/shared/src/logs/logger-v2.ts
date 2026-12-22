@@ -222,8 +222,8 @@ function roundGroups(block: LogBlockDoc): Map<number, number[][]> {
   return out;
 }
 
-/** The steps one page holds, in order. */
-function stopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
+/** A superset's steps one per exercise per round, before same-exercise runs are merged (see stopsOf). */
+function rawStopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
   const block = log.blocks[blockIndex];
   if (!block) return [];
   if (block.kind === 'choice') return [{ blockIndex, exerciseIndex: liveExercises(block)[0]?.exerciseIndex ?? 0, round: 1 }];
@@ -239,6 +239,35 @@ function stopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
     }
   }
   return out;
+}
+
+/**
+ * The steps one page holds, in order. A superset's uneven sets leave the longer exercise alone in its last rounds; two
+ * or more steps in a row of the same exercise are ONE screen (owner, 22 Dec 2026: "show it once"), keyed by the first
+ * of those rounds. Its sets are all of those rounds' sets; see stopSetIndexes.
+ */
+function stopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
+  const raw = rawStopsOf(log, blockIndex);
+  return raw.filter((s, i) => {
+    const before = raw[i - 1];
+    return !(before && before.exerciseIndex === s.exerciseIndex);
+  });
+}
+
+/** The rounds one screen holds: its own round, plus the rounds after it that are the same exercise alone. */
+function runRounds(log: WorkoutLogDoc, at: Stop): number[] {
+  const raw = rawStopsOf(log, at.blockIndex);
+  const i = raw.findIndex((s) => sameStop(s, at));
+  if (i < 0) return [at.round];
+  const out = [at.round];
+  for (let j = i + 1; j < raw.length && raw[j]!.exerciseIndex === at.exerciseIndex; j += 1) out.push(raw[j]!.round);
+  return out;
+}
+
+/** The screen that holds a round of an exercise (its own step, or the run it was merged into). */
+function screenOfRound(log: WorkoutLogDoc, blockIndex: number, exerciseIndex: number, round: number): Stop {
+  const mine = stopsOf(log, blockIndex).filter((s) => s.exerciseIndex === exerciseIndex && s.round <= round);
+  return mine[mine.length - 1] ?? { blockIndex, exerciseIndex, round };
 }
 
 /** Every step of the workout, page by page (`blockOrder`: the pages' blocks in the order the logger shows them). */
@@ -275,7 +304,7 @@ function stopOfSet(log: WorkoutLogDoc, blockOrder: readonly number[], setId: str
     const setIndex = block.exercises[exerciseIndex]!.sets.findIndex((x) => x.id === setId);
     const g = roundGroups(block).get(exerciseIndex) ?? [];
     const r = g.findIndex((idx) => idx.includes(setIndex));
-    return r < 0 ? null : { blockIndex, exerciseIndex, round: r + 1 };
+    return r < 0 ? null : screenOfRound(log, blockIndex, exerciseIndex, r + 1);
   }
   return null;
 }
@@ -308,7 +337,7 @@ export function exerciseStop(log: WorkoutLogDoc, blockIndex: number, exerciseInd
   const g = roundGroups(block).get(exerciseIndex) ?? [];
   const sets = block.exercises[exerciseIndex]?.sets ?? [];
   const open = g.findIndex((idx) => idx.some((i) => sets[i]?.completedAt === null));
-  return { blockIndex, exerciseIndex, round: open >= 0 ? open + 1 : Math.max(1, g.length) };
+  return screenOfRound(log, blockIndex, exerciseIndex, open >= 0 ? open + 1 : Math.max(1, g.length));
 }
 
 /**
@@ -362,7 +391,20 @@ export function stopSetIndexes(log: WorkoutLogDoc, at: Stop): number[] {
   const ex = block?.exercises[at.exerciseIndex];
   if (!block || !ex) return [];
   if (block.kind !== 'superset') return ex.sets.map((_, i) => i);
-  return roundGroups(block).get(at.exerciseIndex)?.[at.round - 1] ?? [];
+  const g = roundGroups(block).get(at.exerciseIndex) ?? [];
+  return runRounds(log, at).flatMap((r) => g[r - 1] ?? []);
+}
+
+/** The rows a screen outlines: its round's sets; on a merged screen, the first round not fully ticked (the last once all are). */
+export function stopCurrentSetIds(log: WorkoutLogDoc, at: Stop): string[] {
+  const block = log.blocks[at.blockIndex];
+  const ex = block?.exercises[at.exerciseIndex];
+  if (!block || !ex) return [];
+  if (block.kind !== 'superset') return stopSetIds(log, at);
+  const g = roundGroups(block).get(at.exerciseIndex) ?? [];
+  const rounds = runRounds(log, at);
+  const open = rounds.find((r) => (g[r - 1] ?? []).some((i) => ex.sets[i]!.completedAt === null));
+  return (g[(open ?? rounds[rounds.length - 1]!) - 1] ?? []).map((i) => ex.sets[i]!.id);
 }
 
 /** The set ids of a step (see stopSetIndexes): the rows a superset's Sets card outlines for this round. */
@@ -374,7 +416,11 @@ export function stopSetIds(log: WorkoutLogDoc, at: Stop): string[] {
 /** A superset's rounds: "Round 2 of 3". */
 export function stopRounds(log: WorkoutLogDoc, at: Stop): { round: number; rounds: number } {
   const block = log.blocks[at.blockIndex];
-  return { round: at.round, rounds: block ? Math.max(1, blockRoundCount(block)) : 1 };
+  const ex = block?.exercises[at.exerciseIndex];
+  const ids = block && ex && block.kind === 'superset' ? stopCurrentSetIds(log, at) : [];
+  const g = block ? (roundGroups(block).get(at.exerciseIndex) ?? []) : [];
+  const shown = ids.length > 0 && ex ? g.findIndex((idx) => idx.includes(ex.sets.findIndex((x) => x.id === ids[0]))) + 1 : 0;
+  return { round: shown > 0 ? shown : at.round, rounds: block ? Math.max(1, blockRoundCount(block)) : 1 };
 }
 
 /** The step's name: the exercise's, or a pick-one group's options ("Goblet Squat or Leg Press") before a pick. */

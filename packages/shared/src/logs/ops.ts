@@ -177,7 +177,8 @@ export function addLogSet(
       const fresh: LogSetDoc = {
         id: makeId(),
         setType: 'normal',
-        target: last ? { ...last.target } : emptyTarget(null),
+        // Reps, weight and rest are copied; a set ADDED after a set to failure is a normal set (owner, 22 Dec: "Set 4").
+        target: last ? { ...last.target, toFailure: false } : emptyTarget(null),
         actualReps: null,
         actualWeightKg: null,
         actualDurationS: null,
@@ -373,7 +374,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
         const was = before.get(s.id);
-        const target = was ? { ...was.target } : s.setType !== 'drop' && lastTarget ? { ...lastTarget } : s.target;
+        const target = was ? { ...was.target } : s.setType !== 'drop' && lastTarget ? { ...lastTarget, toFailure: false } : s.target;
         return {
           ...s,
           target: {
