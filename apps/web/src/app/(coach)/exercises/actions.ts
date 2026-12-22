@@ -47,15 +47,15 @@ async function writeOverride(
     .insert({ workspace_id: workspaceId, exercise_id: exerciseId, youtube_url: youtubeUrl, coach_notes: coachNotes });
 }
 
-// Clearing the video and notes removes the row, unless it still holds the coach's own pictures (then only those two
-// fields are cleared).
+// Clearing the video and notes removes the row, unless it still holds the coach's own pictures or muscles (then only
+// those two fields are cleared). The row also carries primary/secondary muscles: deleting it would lose them.
 async function clearOverride(supabase: SupabaseClient<Database>, workspaceId: string, exerciseId: string) {
   const kept = await supabase
     .from('exercise_overrides')
     .update({ youtube_url: null, coach_notes: null })
     .eq('workspace_id', workspaceId)
     .eq('exercise_id', exerciseId)
-    .not('start_photo_path', 'is', null)
+    .or('start_photo_path.not.is.null,primary_muscles.not.is.null,secondary_muscles.not.is.null')
     .select('exercise_id');
   if (kept.error || kept.data.length > 0) return kept;
   return supabase
@@ -63,7 +63,9 @@ async function clearOverride(supabase: SupabaseClient<Database>, workspaceId: st
     .delete()
     .eq('workspace_id', workspaceId)
     .eq('exercise_id', exerciseId)
-    .is('start_photo_path', null);
+    .is('start_photo_path', null)
+    .is('primary_muscles', null)
+    .is('secondary_muscles', null);
 }
 
 export async function saveOverride(
@@ -326,7 +328,7 @@ export async function saveOverridePictures(exerciseId: string, pictures: Overrid
 
 /**
  * "Use default pictures" (after the coach confirmed): CalTracker's illustrations again, and the coach's files are
- * deleted. The override row goes too when it holds nothing else (no video, no notes).
+ * deleted. The override row goes too when it holds nothing else (no video, no notes, no muscles).
  */
 export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: true } | ActionFailure> {
   const where = 'action:exercises.restoreDefaultPictures';
@@ -341,8 +343,8 @@ export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: 
   const before = overridePictures(current.data);
   if (!current.data || before.length === 0) return { ok: true };
 
-  // The row goes only while it still has no video and no notes (checked in the delete itself, so a video saved at the
-  // same moment is kept); otherwise just the pictures are cleared.
+  // The row goes only while it still has no video, no notes and no muscles (checked in the delete itself, so a video
+  // saved at the same moment is kept); otherwise just the pictures are cleared.
   let result = await supabase
     .from('exercise_overrides')
     .delete()
@@ -350,6 +352,8 @@ export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: 
     .eq('exercise_id', id)
     .is('youtube_url', null)
     .is('coach_notes', null)
+    .is('primary_muscles', null)
+    .is('secondary_muscles', null)
     .select('exercise_id');
   if (!result.error && result.data.length === 0) {
     result = await supabase.from('exercise_overrides').update(overridePictureColumns([])).eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id');
