@@ -335,7 +335,7 @@ select is((select meal_type from public.meals where id = :'m_early'), 'lunch', '
 reset role;
 update public.meals set meal_type = 'snack' where id = :'m1';
 select private.meal_type_reset_backfill();
-select is((select meal_type from public.meals where id = :'m1'), 'lunch', 'the reset gives a plan-linked meal its slot''s type');
+select is((select meal_type from public.meals where id = :'m1'), null, 'the reset sets a plan-linked meal to null too');
 select is((select count(*)::int from public.meals where meal_type is not null and plan_item_id is null), 0, 'and no meal without a plan link keeps a type');
 select tests.act_as(:'a1');
 select public.log_planned_item(:'m2', :'asg_a1', current_date, :'dinner_item') as m2_ret \gset

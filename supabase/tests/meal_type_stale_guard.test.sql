@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(19);
 
 -- 20261223500000_meal_type_plan_rows_and_stale_guard.sql: the stored meal type follows a moved time only when the
 -- app did not send the type (decided by the UPDATE's column list, not by comparing values).
@@ -71,9 +71,11 @@ select is((select meal_type from public.meals where id = '00000000-0000-4000-800
 update public.meals set eaten_at = '2026-12-20 08:00+05:30' where id = '00000000-0000-4000-8000-0000000000a1';
 select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), 'breakfast', 'an update with no type in the SET list is re-derived');
 
--- (h) unknown zone: a client still on the default UTC, and a coach on another zone (client_zone would use the coach's)
-update public.meals set eaten_at = '2026-12-20 08:00+00' where id = '00000000-0000-4000-8000-0000000000a5';
-select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a5'), null, 'client zone unknown (default UTC): the type goes null, never the coach''s zone');
+-- (h) default-UTC client (zone unknown; client_zone would use the coach's): seconds-only keeps a picked type, a real minute change nulls it
+update public.meals set eaten_at = '2026-12-20 12:30:40+00' where id = '00000000-0000-4000-8000-0000000000a5';
+select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a5'), 'lunch', 'unknown zone, seconds-only change: the picked type is kept');
+update public.meals set eaten_at = '2026-12-20 13:45+00' where id = '00000000-0000-4000-8000-0000000000a5';
+select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a5'), null, 'unknown zone, minute moved: null');
 
 -- (g) another client cannot touch the meal (RLS unchanged)
 select tests.act_as(:'c2');

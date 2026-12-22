@@ -13,8 +13,8 @@
 --                            the zone is unknown, so readers fall back to the time rule). It always clears the mark.
 -- 3. Existing rows: the types #646 stored were only worked out from the time of day, so they can be wrong (a time moved
 --    later by an older app, or a profile still on the default UTC). They are set back to null, so every reader keeps
---    going by the time exactly as today. A meal logged from a plan row whose item still exists gets that slot's type
---    (the link is exact). Nothing reads meals.meal_type yet and no shipped app sends it; the update does not touch
+--    going by the time exactly as today (a swapped meal keeps the chosen item's id, not its slot, so plan links are
+--    not used). New plan-row logs still get their slot's type. Nothing reads meals.meal_type yet and no shipped app sends it; the update does not touch
 --    updated_at (meals_before_write is switched off around it, as #646 did) and no table notifies on meals.
 -- 4. lock_timeout: a plain SET (not SET LOCAL: the migration runner does not always wrap a file in a transaction, and
 --    SET LOCAL then does nothing), reset at the end.
@@ -28,9 +28,6 @@ language plpgsql security definer set search_path = '' as $$
 begin
   alter table public.meals disable trigger meals_before_write;
   update public.meals set meal_type = null where meal_type is not null;
-  update public.meals m set meal_type = lower(i.slot)
-  from public.meal_plan_items i
-  where m.plan_item_id = i.id and m.meal_type is null;
   alter table public.meals enable trigger meals_before_write;
 end;
 $$;
@@ -61,17 +58,15 @@ begin
   if new.eaten_at is distinct from old.eaten_at and old.meal_type is not null then
     -- The client's OWN zone only (client_zone would fall back to the coach's). A profile still on the default 'UTC'
     -- cannot be told from a real one, so it counts as unknown: the type goes null and readers use the time rule.
-    select p.time_zone into v_zone from public.profiles p where p.id = new.client_id;
-    if v_zone is null or v_zone = 'UTC' then
-      new.meal_type := null;
-    else
-      v_new := private.local_minutes(new.eaten_at, v_zone);
-      v_old := private.local_minutes(old.eaten_at, v_zone);
-      -- Only when the clock minute really moved: seconds-only or whole-day changes keep the type (an older app
-      -- rounds the time to the minute on every edit, e.g. a rename of a 10:40:23 Lunch).
-      if v_new is distinct from v_old then
-        new.meal_type := private.meal_type_for_minutes(v_new);
-      end if;
+    select coalesce(p.time_zone, 'UTC') into v_zone from public.profiles p where p.id = new.client_id;
+    v_zone := coalesce(v_zone, 'UTC');
+    v_new := private.local_minutes(new.eaten_at, v_zone);
+    v_old := private.local_minutes(old.eaten_at, v_zone);
+    -- Only when the clock minute really moved (seconds-only or day-only changes keep the type: an older app rounds
+    -- the time to the minute on every edit). Then: a known zone re-derives; unknown (still the default 'UTC', which
+    -- cannot be told from a real one) goes null so readers use the time rule.
+    if v_new is distinct from v_old then
+      new.meal_type := case when v_zone = 'UTC' then null else private.meal_type_for_minutes(v_new) end;
     end if;
   end if;
   return new;
