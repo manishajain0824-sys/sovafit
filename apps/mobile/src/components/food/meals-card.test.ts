@@ -10,7 +10,7 @@ vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'Pl
 vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'FoodSmallPlusButton' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 
-const { mealEntries, foodNamesLine, foodLines, mealSummary } = await import('./meals-card');
+const { mealEntries, foodNamesLine, foodLines, entryLines, mealSummary } = await import('./meals-card');
 
 const meal = (id: string, name: string | null, calories: number, pending: 'sending' | 'failed' | null = null) =>
   ({ id, name, macros: { calories }, pending }) as never;
@@ -48,5 +48,13 @@ describe('mealSummary', () => {
   it('an open meal lists one food per line, never a joined paragraph', () => {
     expect(foodLines(['Banana', 'Oats', 'Banana', 'Milk'])).toEqual(['Banana ×2', 'Oats', 'Milk']);
     expect(foodLines([])).toEqual([]);
+  });
+
+  it('entryLines: one line per food with its own kcal; falls back to the meal total on the first line', () => {
+    expect(entryLines(null, ['Banana', 'Oats'], [105, 150], 255)).toEqual([{ text: 'Banana', kcal: 105 }, { text: 'Oats', kcal: 150 }]);
+    expect(entryLines(null, ['Banana', 'Banana'], [105, 105], 210)).toEqual([{ text: 'Banana ×2', kcal: 210 }]);
+    expect(entryLines(null, ['Banana', 'Oats'], undefined, 255)).toEqual([{ text: 'Banana', kcal: 255 }, { text: 'Oats', kcal: null }]);
+    expect(entryLines('Smoothie', ['Banana'], [105], 300)).toEqual([{ text: 'Smoothie', kcal: 300 }]);
+    expect(entryLines(null, [], undefined, 90)).toEqual([{ text: 'Meal', kcal: 90 }]);
   });
 });

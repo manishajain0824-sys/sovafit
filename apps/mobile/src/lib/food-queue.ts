@@ -34,6 +34,8 @@ export type MealRecord = {
   hasItems?: boolean;
   /** The attached foods' names in order (for the meal's line on the Food tab); missing on an older cached copy. */
   foodNames?: string[];
+  /** Each food's kcal, same order as foodNames (null = unknown); missing on an older cached copy. */
+  foodKcals?: (number | null)[];
 };
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */
