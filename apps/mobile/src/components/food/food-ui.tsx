@@ -131,22 +131,9 @@ export function FoodSmallPlusButton({ onPress, label, testID, disabled = false, 
   );
 }
 
-/** The round filled "+" that logs or adds at once (rule 28: icon-only, 44 pt). */
-export function FoodPlusButton({ onPress, label, testID, disabled = false, busy = false, ph }: { onPress: () => void; label: string; testID: string; disabled?: boolean; busy?: boolean; ph?: string }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      testID={testID}
-      ph-label={ph}
-      style={({ pressed }) => [styles.plus, (pressed || disabled) && { opacity: pressedOpacity }]}
-    >
-      {busy ? <FoodSkeleton rows={1} /> : <PlusMark />}
-    </Pressable>
-  );
+/** The "+" that logs or adds at once: the one "+" style on the Food tab (the outlined 28 pt circle, 44 pt tap area), same as FoodSmallPlusButton. */
+export function FoodPlusButton(props: { onPress: () => void; label: string; testID: string; disabled?: boolean; busy?: boolean; ph?: string }) {
+  return <FoodSmallPlusButton {...props} />;
 }
 
 /** The heart at the left of a food row (Favorites): an outlined 28 pt circle (44 pt tap area), copper heart and edge when it is a favorite, grey when not. Same distance from the row edge as the "+", so the two never get mixed up. */

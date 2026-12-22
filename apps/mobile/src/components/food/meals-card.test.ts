@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react', async (orig) => await orig());
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
-vi.mock('@/theme/theme', () => ({ mealKcalPill: 'x', palette: {}, pressedOpacity: 0.75, radius: {}, space: {}, tileFill: 'x' }));
+vi.mock('@/theme/theme', () => ({ mealIconTile: 'x', palette: {}, pressedOpacity: 0.75, radius: {}, space: {}, tileFill: 'x' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
 vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }));
 vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'PlusMark' }));
+vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'FoodSmallPlusButton' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 
 const { mealEntries, foodNamesLine, mealSummary } = await import('./meals-card');

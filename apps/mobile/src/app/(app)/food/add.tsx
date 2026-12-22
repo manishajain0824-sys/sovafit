@@ -843,6 +843,9 @@ export default function AddMealScreen() {
                           if (manualProblems.length > 0) setManualProblems([]);
                         }}
                         {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
+                        // React Native adds its own "Done" bar above a number pad, which floated over the Log meal button next to the
+                        // Done beside Nutrition. An id with no InputAccessoryView behind it turns that bar off: one Done, nothing over Log meal.
+                        inputAccessoryViewID="add-manual-no-accessory"
                         returnKeyType="done"
                         onSubmitEditing={() => Keyboard.dismiss()}
                         placeholder="0"

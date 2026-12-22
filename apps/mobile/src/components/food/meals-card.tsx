@@ -2,11 +2,12 @@ import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { groupNumber, type MealGroup } from '@caltracker/shared';
 import type { ShownMeal } from '@/lib/food-logic';
-import { mealKcalPill, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
+import { mealIconTile, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
+import { FoodSmallPlusButton } from './food-ui';
 import { font, foodText } from './food-type';
-import { MealTypeIcon, PlusMark } from './meal-type-icon';
+import { MealTypeIcon } from './meal-type-icon';
 
 /** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
 export type MealEntry = { id: string; label: string; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
@@ -116,17 +117,7 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
             {hasEntries ? (open ? '⌄' : '›') : ''}
           </Text>
         </Pressable>
-        <Pressable
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel={`Add food to ${type}`}
-          testID={`food-add-${key}`}
-          ph-label="log_add_meal"
-          hitSlop={8}
-          style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-        >
-          <PlusMark size={14} color={palette.copperText} />
-        </Pressable>
+        <FoodSmallPlusButton onPress={onAdd} label={`Add food to ${type}`} testID={`food-add-${key}`} ph="log_add_meal" />
       </View>
       {open
         ? entries.map((e) => (
@@ -137,6 +128,7 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
               accessibilityLabel={`${e.label}${e.calories === null ? '' : `, ${groupNumber(e.calories)} kilocalories`}${e.status === 'failed' ? ", didn't save" : e.status === 'sending' ? ', saving' : ''}`}
               accessibilityHint="Open this meal"
               testID={`meal-${e.id}`}
+              hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
             >
               <View style={styles.text}>
@@ -165,8 +157,8 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 3 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 2, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
-  tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 32, paddingVertical: 0, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
+  tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealIconTile },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   titleText: { flexShrink: 1 },
@@ -174,5 +166,4 @@ const styles = StyleSheet.create({
   kcal: { textAlign: 'right' },
   chevron: { width: 14, textAlign: 'center' },
   failed: { color: palette.error },
-  plus: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: palette.copperText, alignItems: 'center', justifyContent: 'center' },
 });
