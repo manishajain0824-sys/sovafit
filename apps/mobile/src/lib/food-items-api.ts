@@ -422,7 +422,10 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
     .select('id, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
-    .eq('eaten_on', day);
+    .eq('eaten_on', day)
+    // A fixed order, so a retry after a lost reply picks the same meal as the first try.
+    .order('eaten_at')
+    .order('id');
   if (error) throw toError(error);
   const items = await fetchMealItems(data.map((m) => m.id));
   return data.map((m) => {
