@@ -27,6 +27,26 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 10v4.5M12 17.5v.01" />
     </>
   ),
+  bars: <path d="M5 20v-8M10 20V5M15 20V9M20 20v-5" />,
+  chat: (
+    <>
+      <path d="M4 5.5h16v11H9.5L5 20.5v-4H4v-11Z" />
+      <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+    </>
+  ),
+  flame: <path d="M12 3c.8 3.6 5 5 5 10a5 5 0 0 1-10 0c0-2 .9-3.2 2-4.2.1 1.6.9 2.4 2 2.7C11.5 8.6 11 6 12 3Z" />,
+  layers: <path d="M12 3l9 5-9 5-9-5 9-5ZM3 12.5l9 5 9-5M3 16.5l9 5 9-5" />,
+  shield: (
+    <>
+      <path d="M12 3l8 3v6c0 4.4-3.2 7.6-8 9-4.8-1.4-8-4.6-8-9V6l8-3Z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </>
+  ),
+  pencil: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1ZM14 7l3 3" />,
+  bell: <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 21h4" />,
+  note: <path d="M4 5h16v14H4V5ZM4 9.5h16" />,
+  chevron: <path d="M9 5l7 7-7 7" />,
+  refresh: <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />,
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -66,43 +86,39 @@ export function KindChip({ kind }: { kind: DayKind }) {
 }
 
 export type TileData = {
-  /** "Mon 7". */
+  /** "Mon". */
   label: string;
   kind: DayKind;
   calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  /** Training / rest: the scheduled workout's name, or "No workout". */
-  workout?: string;
   below: boolean;
   floor: number;
+  /** Training / rest: the scheduled workout's name, or "No workout". */
+  sub?: string;
 };
 
-/** One day of the week preview: an accent card (3 px left bar, left gradient, icon tile). */
-export function DayTile({ d }: { d: TileData }) {
-  const g = (n: number) => groupNumber(Math.round(n * 10) / 10);
-  const aria = `${d.label}, ${DAY_KIND_LABELS[d.kind].toLowerCase()}, ${groupNumber(d.calories)} kcal${d.below ? `, below the ${groupNumber(d.floor)} kcal floor` : ''}`;
-  return (
-    <div className={cx(styles.tile, d.below && styles.tileBad)} tabIndex={0} aria-label={aria} data-day-kind={d.kind}>
-      <span className={styles.tileIcon}>
-        <Icon name={KIND_ICON[d.kind]} />
-      </span>
+/**
+ * One day of the week (mockup W1): name, arrow, kcal. The whole tile is the button that opens the day sheet; `onOpen`
+ * absent (Training / rest, where the calendar decides) makes it a plain card. Higher = accent border and tint.
+ */
+export function DayTile({ d, onOpen }: { d: TileData; onOpen?: (() => void) | undefined }) {
+  const arrow = d.kind === 'higher' ? 'up' : d.kind === 'lower' ? 'down' : null;
+  const aria = `${d.label}, ${DAY_KIND_LABELS[d.kind].toLowerCase()}, ${groupNumber(d.calories)} kcal${d.below ? `, below the ${groupNumber(d.floor)} kcal floor` : ''}${onOpen ? '. Change this day' : ''}`;
+  const body = (
+    <>
       <b className={styles.tileDay}>{d.label}</b>
-      <KindChip kind={d.kind} />
-      <b className={styles.tileKcal}>
-        {groupNumber(d.calories)} <small>kcal</small>
-      </b>
-      {d.workout !== undefined ? <span className={styles.tileSub}>{d.workout}</span> : null}
-      {d.below ? (
-        <span className={styles.tileBelow}>
-          <Icon name="alert" className={styles.inlineIcon} />
-          Below floor
-        </span>
-      ) : null}
-      <span className={styles.tileMac}>
-        {g(d.protein)} / {g(d.carbs)} / {g(d.fat)} g
-      </span>
+      <span className={styles.tileArrow}><Icon name={arrow ?? KIND_ICON[d.kind]} /></span>
+      <b className={styles.tileKcal}>{groupNumber(d.calories)}</b>
+      {d.sub !== undefined ? <span className={styles.tileSub}>{d.sub}</span> : null}
+    </>
+  );
+  const cls = cx(styles.tile, d.kind === 'higher' && styles.tileHigh, d.below && styles.tileBad);
+  return onOpen ? (
+    <button type="button" className={cls} aria-label={aria} data-day-kind={d.kind} onClick={onOpen}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls} tabIndex={0} aria-label={aria} data-day-kind={d.kind}>
+      {body}
     </div>
   );
 }

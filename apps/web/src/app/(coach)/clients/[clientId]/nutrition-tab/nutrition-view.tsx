@@ -55,6 +55,12 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   const firstPending = [...history].reverse().find((h) => h.kind === 'client_edit' && h.review === null) ?? null;
   const restoreKcal = coach ? coach.calories : (firstPending?.before?.calories ?? null);
 
+  const name = firstName || 'The client';
+  const mine = coach ?? firstPending?.before ?? null;
+  const wordingNode = active ? (
+    <WordingEditor clientId={clientId} firstName={firstName} wording={data.wording} direction={history.find((h) => h.calculation)?.calculation?.direction ?? null} />
+  ) : null;
+
   async function review(action: 'keep' | 'restore') {
     if (!pendingChangeId) return;
     setPending(action);
@@ -70,9 +76,9 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
     }
   }
 
-  const name = firstName || 'The client';
   return (
     <div className={styles.tab}>
+      {readOnly ? (
       <Card className={styles.card}>
         <div className={styles.head}>
           <h2 className={styles.heading}>Goals</h2>
@@ -134,10 +140,43 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
             {error ? <ErrorText code={error.code} /> : null}
           </div>
         ) : null}
-      </Card>
+      </Card> ) : (
+        <>
+          {pendingRow ? (
+            <Card className={styles.card} data-goal-notice>
+              <div className={styles.head}>
+                <h2 className={styles.heading}>Goal changed</h2>
+                <Chip tone="warning">Changed by {name.toLowerCase() === 'the client' ? 'client' : name}</Chip>
+              </div>
+              <p className={styles.reviewText}>
+                Your numbers {mine ? `${fmt(mine.calories, ' kcal')} · P ${fmt(mine.protein, '')} · C ${fmt(mine.carbs, '')} · F ${fmt(mine.fat, '')}` : 'are not on file'}.{' '}
+                {name}’s active goal: {fmt(active?.calories ?? null, ' kcal')}.
+              </p>
+              {pendingRow.note ? <p className={styles.reviewNote}>“{pendingRow.note}”</p> : null}
+              <div className={styles.actions}>
+                {restoreKcal !== null ? (
+                  <Button variant="primary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void review('restore')} phSafe>
+                    Keep mine
+                  </Button>
+                ) : null}
+                <Button variant="secondary" size="compact" pending={pending === 'keep'} disabled={pending !== null} onClick={() => void review('keep')} phSafe>
+                  Restore {name}’s
+                </Button>
+              </div>
+              {error ? <ErrorText code={error.code} /> : null}
+            </Card>
+          ) : null}
+          {!active ? (
+            <Card className={styles.card}>
+              <p className={styles.muted}>No goal yet. Use the macro calculator to work one out and send it to {firstName || 'the client'}.</p>
+              <ButtonLink href={`/calculators/macros?client=${clientId}`} variant="secondary" size="compact" phSafe>
+                Recalculate
+              </ButtonLink>
+            </Card>
+          ) : null}
+        </>
+      )}
 
-      {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} /> : null}
-      <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 
       {!readOnly && active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? (
         <div id="week-plan" className={styles.anchor}>
@@ -149,18 +188,14 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           plans={data.plans}
           week={data.week}
           reminder={data.reminder}
+          wordingSlot={wordingNode}
         />
         </div>
       ) : null}
 
-      {!readOnly && active ? (
-        <WordingEditor
-          clientId={clientId}
-          firstName={firstName}
-          wording={data.wording}
-          direction={history.find((h) => h.calculation)?.calculation?.direction ?? null}
-        />
-      ) : null}
+
+      {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} /> : null}
+      <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 
       {data.plans.length > 0 ? (
         <Card className={styles.card}>

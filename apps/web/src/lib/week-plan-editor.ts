@@ -9,6 +9,8 @@ import {
   normalizeHighDays,
   weekTargets,
   type DayKind,
+  type DayMacros,
+  type SetDayResult,
   type FixOption,
   type HighDaysFrom,
   type ManualHighDatesIssue,
@@ -44,6 +46,8 @@ export type WeekPlanRow = {
   /** Whole-target overrides for a training / rest day, when the coach set one. */
   trainingTarget: NutritionGoal | null;
   restTarget: NutritionGoal | null;
+  /** Per-day targets the coach set (Monday first), or null when the pattern decides the days. */
+  dayOverrides: DayMacros[] | null;
   hintsOn: boolean;
   positiveOn: boolean;
   note: string;
@@ -61,6 +65,8 @@ export type Draft = {
   /** Training / rest: the whole macro target of each day kind. */
   training: MacroText;
   rest: MacroText;
+  /** The coach typed a day: seven targets (Monday first) that replace the pattern's numbers. Null = the pattern decides. */
+  days: DayMacros[] | null;
   note: string;
   hintsOn: boolean;
   positiveOn: boolean;
@@ -85,6 +91,7 @@ export function newDraft(base: NutritionGoal): Draft {
     extra: { protein: '0', carbs: '60', fat: '10' },
     training: plus(base, { protein: 0, carbs: 40, fat: 0 }),
     rest: plus(base, { protein: 0, carbs: -Math.min(40, Math.round(base.carbs)), fat: 0 }),
+    days: null,
     note: '',
     hintsOn: false,
     positiveOn: true,
@@ -105,6 +112,12 @@ export function planFromRow(r: WeekPlanRow): WeekPlan {
 
 export function draftFromRow(r: WeekPlanRow, base: NutritionGoal): Draft {
   const d = { ...newDraft(base), note: r.note, hintsOn: r.hintsOn, positiveOn: r.positiveOn, pattern: r.pattern };
+  // A saved per-day plan opens on the Zigzag tab: the higher days are the days above the daily goal (at most 3, the highest).
+  if (r.dayOverrides) {
+    const high = r.dayOverrides.flatMap((x, i) => (x.calories > base.calories ? [{ n: i + 1, k: x.calories }] : []));
+    const top = high.sort((a, b) => b.k - a.k).slice(0, ZIGZAG_MAX_HIGH_DAYS).map((h) => h.n);
+    return { ...d, pattern: 'zigzag', highDays: normalizeHighDays(top.length ? top : [6, 7]), days: r.dayOverrides.map((x) => ({ ...x })) };
+  }
   if (r.pattern === 'zigzag' && r.highDays && r.extra) return { ...d, highDays: [...r.highDays], highDaysFrom: r.highDaysFrom, manualHighDates: [...r.manualHighDates], extra: macroText(r.extra) };
   if (r.pattern === 'training_rest' && r.train && r.rest) {
     return { ...d, training: r.trainingTarget ? macroText(r.trainingTarget) : plus(base, r.train), rest: r.restTarget ? macroText(r.restTarget) : plus(base, r.rest) };
@@ -379,4 +392,65 @@ export function planSummary(r: WeekPlanRow, base: NutritionGoal | null): string 
     return t && rest ? `Training / rest: training ${t}, rest ${rest}` : 'Training / rest';
   }
   return 'Linear: the same every day';
+}
+
+/** The saved `day_overrides` json ({"1": {calories, protein, carbs, fat}, ... "7"}) as seven days, Monday first. Null when absent or not whole. */
+export function parseDayOverrides(json: unknown): DayMacros[] | null {
+  if (typeof json !== 'object' || json === null) return null;
+  const o = json as Record<string, unknown>;
+  const out: DayMacros[] = [];
+  for (let d = 1; d <= 7; d++) {
+    const e = o[String(d)] as Record<string, unknown> | undefined;
+    if (!e || typeof e !== 'object') return null;
+    const [calories, protein, carbs, fat] = [e.calories, e.protein, e.carbs, e.fat].map(Number);
+    if (![calories, protein, carbs, fat].every((n) => Number.isFinite(n))) return null;
+    out.push({ calories: calories!, protein: protein!, carbs: carbs!, fat: fat! });
+  }
+  return out;
+}
+
+/** The seven days as the `p_days` json of save_nutrition_week_plan_days. */
+export function daysPayload(days: readonly DayMacros[]): Record<string, DayMacros> {
+  return Object.fromEntries(days.map((d, i) => [String(i + 1), { calories: Math.round(d.calories), protein: d.protein, carbs: d.carbs, fat: d.fat }]));
+}
+
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const dayName = (index: number): string => DAY_NAMES[index] ?? '';
+
+/** ISO weekdays (1 = Monday) as "Mon–Thu" for a run of 3 or more, else "Mon, Wed and Thu". */
+export function dayListText(isoDays: readonly number[]): string {
+  const days = [...isoDays].sort((a, b) => a - b);
+  const names = days.map((d) => WEEKDAY_SHORT[d - 1] ?? '');
+  const last = names[names.length - 1] ?? '';
+  const run = days.length >= 3 && days.every((d, i) => i === 0 || d === (days[i - 1] ?? 0) + 1);
+  if (run) return `${names[0]}\u2013${last}`;
+  if (names.length <= 1) return last;
+  return `${names.slice(0, -1).join(', ')} and ${last}`;
+}
+
+/** The plain line for a day edit the shared setDayTarget refused (the day sheet, mockup W2b). `index` is the day being typed. */
+export function dayEditBlockedLine(r: Extract<SetDayResult, { ok: false }>, index: number): string {
+  const floor = groupNumber(r.floor);
+  if (r.code === 'day_below_floor') return `${dayName(index)} can't go under ${floor}. Raise ${dayName(index)} or lower the daily target.`;
+  return `That leaves ${dayListText(r.days)} under ${floor}. Lower ${dayName(index)} or raise the daily target.`;
+}
+
+/** Each macro's share of the day's calories, whole percent, adding to 100 (largest remainder). */
+export function macroPercents(g: { protein: number; carbs: number; fat: number }): { protein: number; carbs: number; fat: number } {
+  const k = [4 * g.protein, 4 * g.carbs, 9 * g.fat];
+  const total = k[0]! + k[1]! + k[2]!;
+  if (total <= 0) return { protein: 0, carbs: 0, fat: 0 };
+  const raw = k.map((x) => (100 * x) / total);
+  const out = raw.map((x) => Math.floor(x));
+  let left = 100 - out.reduce((a, b) => a + b, 0);
+  raw
+    .map((x, i) => ({ i, r: x - Math.floor(x) }))
+    .sort((a, b) => b.r - a.r)
+    .forEach(({ i }) => {
+      if (left > 0) {
+        out[i]! += 1;
+        left -= 1;
+      }
+    });
+  return { protein: out[0]!, carbs: out[1]!, fat: out[2]! };
 }

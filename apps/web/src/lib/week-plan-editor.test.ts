@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { validateWeekPlan, type NutritionGoal } from '@caltracker/shared';
-import { manualIssueLine, nextRadioIndex, weekHasNoPreview, planSummary, applyFix, draftFromRow, draftToPlan, fixChoices, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
+import { dayEditBlockedLine, dayListText, daysPayload, macroPercents, parseDayOverrides, manualIssueLine, nextRadioIndex, weekHasNoPreview, planSummary, applyFix, draftFromRow, draftToPlan, fixChoices, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
 
 const base: NutritionGoal = { calories: 1990, protein: 150, carbs: 190, fat: 60 };
 const MON = '2026-12-07';
 
 const row = (over: Partial<WeekPlanRow>): WeekPlanRow => ({
-  id: 'p1', effectiveFrom: '2026-12-07', pattern: 'linear', highDays: null, highDaysFrom: 'weekdays', manualHighDates: [], extra: null, train: null, rest: null, trainingTarget: null, restTarget: null,
+  id: 'p1', effectiveFrom: '2026-12-07', pattern: 'linear', highDays: null, highDaysFrom: 'weekdays', manualHighDates: [], extra: null, train: null, rest: null, trainingTarget: null, restTarget: null, dayOverrides: null,
   hintsOn: false, positiveOn: true, note: '', createdAt: '2026-12-07T08:00:00Z', byName: 'Coach', ...over,
 });
 
@@ -253,5 +253,37 @@ describe('weekdays fallback', () => {
     const d = { ...newDraft(base), highDaysFrom: 'scheduled' as const, highDays: [] as number[] };
     const r = draftToPlan(d, base, MON);
     expect(r.ok && r.plan.pattern === 'zigzag' ? r.plan.highDays : null).toEqual([6, 7]);
+  });
+});
+
+describe('per-day plan helpers', () => {
+  const base = { calories: 2060, protein: 185, carbs: 195, fat: 60 };
+  const days = [1812, 1812, 1813, 1813, 2390, 2390, 2390].map((calories) => ({ calories, protein: 185, carbs: 195, fat: 60 }));
+  it('round-trips the saved json', () => {
+    const json = daysPayload(days);
+    expect(Object.keys(json)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(parseDayOverrides(json)).toEqual(days);
+    expect(parseDayOverrides(null)).toBeNull();
+    expect(parseDayOverrides({ '1': days[0] })).toBeNull();
+  });
+  it('a saved per-day plan opens on Zigzag with the days above the goal as higher days', () => {
+    const d = draftFromRow(row({ dayOverrides: days }), base);
+    expect(d.pattern).toBe('zigzag');
+    expect(d.highDays).toEqual([5, 6, 7]);
+    expect(d.days).toEqual(days);
+  });
+  it('names the days a blocked edit would push under the floor', () => {
+    expect(dayListText([1, 2, 3, 4])).toBe('Mon\u2013Thu');
+    expect(dayListText([1, 3])).toBe('Mon and Wed');
+    expect(dayListText([1, 2, 4])).toBe('Mon, Tue and Thu');
+    expect(dayEditBlockedLine({ ok: false, code: 'others_below_floor', days: [1, 2, 3, 4], floor: 1750 }, 4)).toBe(
+      'That leaves Mon\u2013Thu under 1,750. Lower Friday or raise the daily target.',
+    );
+    expect(dayEditBlockedLine({ ok: false, code: 'day_below_floor', days: [5], floor: 1750 }, 4)).toBe("Friday can't go under 1,750. Raise Friday or lower the daily target.");
+  });
+  it('macro shares add to 100', () => {
+    expect(macroPercents(base)).toEqual({ protein: 36, carbs: 38, fat: 26 });
+    const p = macroPercents({ protein: 100, carbs: 100, fat: 100 });
+    expect(p.protein + p.carbs + p.fat).toBe(100);
   });
 });

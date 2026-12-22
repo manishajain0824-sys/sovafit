@@ -3,7 +3,7 @@ import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, typ
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import type { EnergyData } from '@/lib/energy';
 import { loadClientMealPlan, type ClientMealPlan } from '@/lib/meal-plan-client';
-import type { WeekPlanRow } from '@/lib/week-plan-editor';
+import { parseDayOverrides, type WeekPlanRow } from '@/lib/week-plan-editor';
 import { loadAutomationSettings } from '@/lib/automations';
 import { reminderOf, type Reminder } from '@/lib/reminder-setting';
 
@@ -142,7 +142,7 @@ export type NutritionTabData = {
 };
 
 const PLAN_COLUMNS =
-  'id, effective_from, pattern, high_days, high_days_from, manual_high_dates, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
+  'id, effective_from, pattern, high_days, high_days_from, manual_high_dates, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, day_overrides, hints_on, positive_on, note, created_at, updated_by';
 
 type PlanDbRow = Database['public']['Tables']['nutrition_week_plans']['Row'];
 const grams = (p: number | string | null, c: number | string | null, f: number | string | null) =>
@@ -163,6 +163,7 @@ export function planRowOf(r: PlanDbRow, byName: string): WeekPlanRow {
     rest: grams(r.rest_protein_g, r.rest_carbs_g, r.rest_fat_g),
     trainingTarget: whole(r.training_calories, r.training_protein_g, r.training_carbs_g, r.training_fat_g),
     restTarget: whole(r.rest_calories, r.rest_override_protein_g, r.rest_override_carbs_g, r.rest_override_fat_g),
+    dayOverrides: parseDayOverrides(r.day_overrides),
     hintsOn: r.hints_on,
     positiveOn: r.positive_on,
     note: r.note,
