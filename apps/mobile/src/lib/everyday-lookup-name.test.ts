@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RefFood } from '@caltracker/shared';
-import { lookupQuery, pickExact } from './use-everyday-lookup';
+import { lookupQuery, pickExact } from './everyday-lookup-name';
 
 const row = (name: string) => ({ versionId: name, snapshot: { name } }) as unknown as RefFood;
 const LONG = "Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)";
