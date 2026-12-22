@@ -1,5 +1,5 @@
 begin;
-select plan(188);
+select plan(191);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -328,6 +328,16 @@ select is((select recipe_version_id from public.meal_items where meal_id = :'m1'
 select is(public.log_planned_item(:'m1', :'asg_a1', current_date, :'lunch_item'), :'m1'::uuid, 'a repeat returns the same meal');
 select is((select count(*)::int from public.meal_items where meal_id = :'m1'), 1, 'and adds nothing (idempotent)');
 select is((select meal_type from public.meals where id = :'m1'), 'lunch', 'a food / recipe logged from a Lunch plan row is stored as lunch (whatever the time)');
+-- A Lunch plan row eaten at 10:40 (UTC clock): stays Lunch.
+select public.log_planned_item(gen_random_uuid(), :'asg_a1', current_date, :'lunch_item', current_date + time '10:40', 'Lunch') as m_early \gset
+select is((select meal_type from public.meals where id = :'m_early'), 'lunch', 'a Lunch plan row logged at 10:40 is stored as lunch, not breakfast');
+-- The one-off reset: a wrong stored type on a plan-linked meal goes back to its slot; one with no plan link goes null.
+reset role;
+update public.meals set meal_type = 'snack' where id = :'m1';
+select private.meal_type_reset_backfill();
+select is((select meal_type from public.meals where id = :'m1'), 'lunch', 'the reset gives a plan-linked meal its slot''s type');
+select is((select count(*)::int from public.meals where meal_type is not null and plan_item_id is null), 0, 'and no meal without a plan link keeps a type');
+select tests.act_as(:'a1');
 select public.log_planned_item(:'m2', :'asg_a1', current_date, :'dinner_item') as m2_ret \gset
 select is((select calories || ':' || name from public.meals where id = :'m2_ret'),
   '650:Rice and greens', 'a quick line logs a named meal with its numbers');
