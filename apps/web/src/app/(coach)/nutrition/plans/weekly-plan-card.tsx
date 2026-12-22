@@ -1,0 +1,176 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type PlanDayRow } from '@caltracker/shared';
+import { PainterCard } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
+import { dayName } from '@/lib/meal-plan-builder';
+import { digitsOnly, type WeekInputs } from '@/lib/meal-plan-week';
+import styles from './plans.module.css';
+
+const WARN = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}>
+    <path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" />
+  </svg>
+);
+const UP = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.arrow}>
+    <path d="M6 14l6-6 6 6" />
+  </svg>
+);
+const DOWN = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.arrow}>
+    <path d="M6 10l6 6 6-6" />
+  </svg>
+);
+
+const MACROS = [
+  { key: 'protein', label: 'Protein (g)', short: 'P' },
+  { key: 'carbs', label: 'Carbs (g)', short: 'C' },
+  { key: 'fat', label: 'Fat (g)', short: 'F' },
+] as const;
+
+export type WeeklyPlanCardProps = {
+  /** No client in For: the card holds Daily calories. */
+  template: boolean;
+  dailyText: string;
+  onDaily: (v: string) => void;
+  inputs: WeekInputs;
+  onPattern: (p: 'linear' | 'zigzag') => void;
+  /** Zigzag is off with this sentence (goal or Daily calories under the minimum); null when it works. */
+  zigzagOff: string | null;
+  /** Two clients or a client with no goal: the controls are read only. */
+  readOnly: boolean;
+  /** Fixed line shown for the read-only states. */
+  readOnlyNote: string | null;
+  weekLine: string | null;
+  extraKcal: number;
+  onExtra: (key: 'protein' | 'carbs' | 'fat', value: string) => void;
+  errors: readonly string[];
+  warnings: readonly string[];
+  belowMinimum: BelowMinimumWords | null;
+  /** Week pills (plans of 2 weeks or more, addendum b). */
+  cycle: number;
+  week: number;
+  onWeek: (w: number) => void;
+  children: ReactNode;
+};
+
+/** The Weekly plan card (Version 24): title, Daily calories (template), Linear | Zigzag, the week line, the Extra row, messages, week pills, then the grid. */
+export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
+  const [extraOpen, setExtraOpen] = useState(false);
+  const [info, setInfo] = useState(false);
+  const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null;
+  const segOn = zig ? 'zigzag' : 'linear';
+  return (
+    <PainterCard variant="hero" className={cx(styles.gridCard, styles.weekly)}>
+      <div className={styles.chead}>
+        <h2 className={styles.ctitle}>Weekly plan</h2>
+        {p.template ? (
+          <label className={styles.daily}>
+            <span className={styles.label}>Daily calories</span>
+            <span className={styles.dailyBox}>
+              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={p.dailyText} onChange={(e) => p.onDaily(e.target.value.replace(/[^\d,]/g, ''))} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
+              <span className={styles.tail}>kcal</span>
+            </span>
+          </label>
+        ) : null}
+        <div className={cx(styles.pillSeg, p.readOnly && styles.segDim)} role="group" aria-label="Weekly plan pattern">
+          {(['linear', 'zigzag'] as const).map((k) => {
+            const off = k === 'zigzag' && p.zigzagOff !== null;
+            return (
+              <button key={k} type="button" className={styles.pillSegBtn} aria-pressed={segOn === k} aria-disabled={off || p.readOnly || undefined} aria-describedby={off ? 'zigzag-off' : undefined} onClick={() => { if (!off && !p.readOnly) p.onPattern(k); }} data-testid={`pattern-${k}`}>
+                {k === 'linear' ? 'Linear' : 'Zigzag'}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {p.zigzagOff ? <p id="zigzag-off" className={cx(styles.msg, styles.msgNote)}>{p.zigzagOff}</p> : null}
+      {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
+
+      {p.weekLine ? (
+        <div className={styles.wline}>
+          <span data-testid="week-line">{p.weekLine}</span>
+          {zig ? (
+            <button type="button" className={styles.infoBtn} aria-label="About higher days" aria-expanded={info} onClick={() => setInfo((v) => !v)}>i</button>
+          ) : null}
+        </div>
+      ) : null}
+      {info && zig ? (
+        <p className={cx(styles.msg, styles.msgNote)}>
+          <span className={styles.tipIpad}>{PLAN_DAY_WORDS.infoIpad}</span>
+          <span className={styles.tipPhone}>{PLAN_DAY_WORDS.infoPhone}</span>
+        </p>
+      ) : null}
+      {!zig && !p.readOnly && p.zigzagOff === null && !p.template ? null : null}
+      {!zig && p.zigzagOff === null && !p.readOnly && p.weekLine ? <p className={cx(styles.msg, styles.msgNote)}>{PLAN_DAY_WORDS.linearNote}</p> : null}
+
+      {zig ? (
+        <div className={cx(styles.extra, extraOpen && styles.extraOpen)}>
+          <div className={styles.erow}>
+            <span className={styles.elab}>Extra on higher days</span>
+            <span className={cx(styles.eval, styles.num)}>+{groupNumber(p.extraKcal)} kcal</span>
+            {extraOpen ? null : (
+              <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
+            )}
+            <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
+              {extraOpen ? 'Done' : 'Edit'}
+            </button>
+          </div>
+          {extraOpen ? (
+            <div className={styles.macros}>
+              {MACROS.map((m) => (
+                <label key={m.key} className={styles.field}>
+                  <span className={styles.label}>{m.label}</span>
+                  <input className={cx(styles.input, styles.num)} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, digitsOnly(e.target.value))} data-testid={`extra-${m.key}`} autoComplete="off" />
+                </label>
+              ))}
+              {p.errors.length === 0 ? <p className={styles.hint}>0 to 300 g each</p> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {p.errors.map((e) => (
+        <p key={e} className={cx(styles.msg, styles.msgError)} role="alert">{WARN}<span>{e}</span></p>
+      ))}
+      {p.warnings.map((w) => (
+        <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span>{w}</span></p>
+      ))}
+      {p.belowMinimum ? (
+        <div className={styles.minBox} role="alert" data-testid="below-minimum">
+          <p className={styles.minHead}>{WARN}<span>{p.belowMinimum.headline}</span></p>
+          <p className={styles.minBody}>{p.belowMinimum.reason}</p>
+          <ul className={styles.minList}>{p.belowMinimum.fixes.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      ) : null}
+
+      {p.cycle > 1 ? (
+        <div className={styles.pillSeg} role="group" aria-label="Week of the plan">
+          {Array.from({ length: p.cycle }, (_, i) => i + 1).map((w) => (
+            <button key={w} type="button" className={styles.pillSegBtn} aria-pressed={p.week === w} onClick={() => p.onWeek(w)} data-testid={`week-${w}`}>Week {w}</button>
+          ))}
+        </div>
+      ) : null}
+
+      {p.children}
+    </PainterCard>
+  );
+}
+
+/** One cell of the Day target row: a button on Zigzag (aria-pressed = higher day), plain text on Linear or read only. */
+export function DayTargetCell({ day, row, tappable, onToggle }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void }) {
+  if (!row) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.tgDash)}>–</span></div>;
+  const text = groupNumber(row.kcal);
+  if (!tappable) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.num)}>{text}</span></div>;
+  return (
+    <div role="gridcell" className={styles.tgCell}>
+      <button type="button" className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow)} aria-pressed={row.higher} aria-label={`${dayName(day)} target ${text} kcal${row.higher ? ', higher day' : ''}`} onClick={onToggle} data-testid={`target-${day}`}>
+        {row.higher ? UP : DOWN}
+        <span className={styles.num}>{text}</span>
+      </button>
+    </div>
+  );
+}
