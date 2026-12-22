@@ -22,7 +22,8 @@ it('labels every logging control with its fixed ph-label', () => {
     const source = readFileSync(join(SRC, file), 'utf8');
     for (const label of labels) {
       expect(LABEL_PATTERN.test(label)).toBe(true);
-      expect(source, `${file} should carry ph-label="${label}"`).toContain(`ph-label="${label}"`);
+      // A shared button takes the label as its `ph` prop and sets ph-label itself (FoodSmallPlusButton).
+      expect(source.includes(`ph-label="${label}"`) || source.includes(` ph="${label}"`), `${file} should carry ph-label="${label}"`).toBe(true);
     }
   }
 });

@@ -158,7 +158,6 @@ const styles = StyleSheet.create({
   chipInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heart: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
-  plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   skeleton: { gap: 10, paddingVertical: 8 },
 });
