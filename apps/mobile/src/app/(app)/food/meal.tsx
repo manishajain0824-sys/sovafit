@@ -65,7 +65,7 @@ export default function MealScreen() {
   const completeMeal = useAnalyticsTask('log_meal', !params.id);
 
   const [initialWhen] = useState<When>(() => {
-    if (before) return { day: before.eatenOn, minutes: minutesOf(before.eatenAt) };
+    if (before) return { day: before.eatenOn, minutes: minutesOf(before.eatenAt), mealType: mealTypeOf(before) };
     const fromParams = whenFromParams(params, today);
     if (fromParams) return fromParams;
     const day = IsoDateSchema.safeParse(params.day).success && params.day <= today ? params.day : today;

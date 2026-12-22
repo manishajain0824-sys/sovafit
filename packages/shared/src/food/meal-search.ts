@@ -52,6 +52,8 @@ export type MealSearchItem = {
   lastEatenOn: IsoDate | null;
   /** Own meals: the id of the latest meal of this kind (its foods are listed by it). */
   lastMealId?: string | null;
+  /** Own meals: the type the latest meal of this kind was saved with (meals.meal_type); missing = read from the time. */
+  lastMealType?: string | null;
   /**
    * A thumbnail to show beside it: the newest photo of this kind of own meal (meal-photos bucket), or the coach
    * meal's photo (coach-meal-photos bucket, as `source` says). Null without one.
@@ -92,6 +94,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         lastEatenAt: m.eatenAt,
         lastEatenOn: m.eatenOn,
         lastMealId: m.id,
+        lastMealType: m.mealType ?? null,
         thumbPath: m.thumbPath ?? null,
         thumbAt: m.thumbPath ? m.eatenAt : null,
       });
@@ -109,6 +112,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
       g.lastEatenAt = m.eatenAt;
       g.lastEatenOn = m.eatenOn;
       g.lastMealId = m.id;
+      g.lastMealType = m.mealType ?? null;
     }
   }
   return [...groups.values()].map((g): MealSearchItem => {

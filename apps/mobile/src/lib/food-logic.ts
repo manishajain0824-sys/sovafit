@@ -326,7 +326,11 @@ export function savedTime(
 // ---- When a meal was eaten (Add a meal's "Lunch · Today ▾" line and its picker) ----
 
 /** A day and a clock time (minutes after midnight) on the phone's clock. */
-export type When = { day: IsoDate; minutes: number };
+/** `mealType` is the meal an edited meal was saved as, when its time reads as another one (logged in another time zone); absent = read from the time. */
+export type When = { day: IsoDate; minutes: number; mealType?: MealType };
+
+/** The meal a When means: the stored one, else the one its time falls in. */
+export const whenType = (w: When): MealType => w.mealType ?? mealTypeForMinutes(w.minutes);
 
 const DAY_MINUTES = 24 * 60;
 
@@ -355,15 +359,15 @@ export function whenFor(type: MealType, day: IsoDate, now: Date = new Date()): W
  * time until its meal or day is changed.
  */
 export function pickWhen(current: When, pick: { type?: MealType; day?: IsoDate }, now: Date = new Date()): When {
-  const type = pick.type ?? mealTypeForMinutes(current.minutes);
+  const type = pick.type ?? whenType(current);
   const day = pick.day ?? current.day;
-  if (type === mealTypeForMinutes(current.minutes) && day === current.day) return current;
+  if (type === whenType(current) && day === current.day) return current;
   return whenFor(type, day, now);
 }
 
 /** "Lunch · Today" (the type comes from the time; the time itself isn't shown). */
 export function whenLabel(when: When, today: IsoDate): string {
-  return `${mealTypeForMinutes(when.minutes)} · ${foodDayLabel(when.day, today)}`;
+  return `${whenType(when)} · ${foodDayLabel(when.day, today)}`;
 }
 
 /** The days the picker offers, newest first: today and the six before it. */
@@ -379,7 +383,7 @@ export const rolledToday = (shown: IsoDate, now: Date = new Date()): IsoDate => 
 
 /** The meals "Copy yesterday's lunch" logs again: the day before's meals of the same type, earliest first. */
 export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When, copied: ReadonlySet<string> = new Set()): HistoryMeal[] {
-  const type = mealTypeForMinutes(when.minutes);
+  const type = whenType(when);
   const before = addDays(when.day, -1);
   // A meal's own type: the one saved with it, else the phone-clock time it was eaten at.
   const typeOfMeal = (m: HistoryMeal) => storedMealType(m.mealType) ?? mealTypeForMinutes(minutesOf(m.eatenAt));
@@ -409,7 +413,7 @@ export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When, cop
 
 /** "Copy yesterday's lunch" when logging for today, otherwise "Copy lunch from the day before". */
 export function copyLabel(when: When, today: IsoDate): string {
-  const type = mealTypeForMinutes(when.minutes).toLowerCase();
+  const type = whenType(when).toLowerCase();
   return when.day === today ? `Copy yesterday’s ${type}` : `Copy ${type} from the day before`;
 }
 
@@ -455,7 +459,7 @@ export function whenFromParams(params: Record<string, string | string[] | undefi
 export function logNowLabel(name: string, when: When, today: IsoDate): string {
   const label = foodDayLabel(when.day, today);
   const day = label === 'Today' ? 'today' : label === 'Yesterday' ? 'yesterday' : `on ${label}`;
-  return `Log ${name} for ${mealTypeForMinutes(when.minutes).toLowerCase()} ${day}`;
+  return `Log ${name} for ${whenType(when).toLowerCase()} ${day}`;
 }
 
 /**
