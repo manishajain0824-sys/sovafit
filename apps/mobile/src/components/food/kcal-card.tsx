@@ -81,7 +81,7 @@ export function KcalCard({
                 <Text style={[font(800, 13), on]}>{b.eaten}</Text>
                 {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>
-              <Text style={[font(500, 12), muted]}>{NAMES[b.key]}</Text>
+              <Text style={[font(500, 12), muted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{NAMES[b.key]}</Text>
               {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
               {pct !== null ? (
                 <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>

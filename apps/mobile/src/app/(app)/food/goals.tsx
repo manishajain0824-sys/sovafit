@@ -110,9 +110,10 @@ export default function GoalsScreen() {
         onBlur={() => setTyping(null)}
         {...numericInputProps('whole', Platform.OS === 'ios' && Platform.isPad)}
         wrapStyle={styles.flex}
+        maxFontSizeMultiplier={1.3}
         style={[font(800, 18), styles.number]}
       />
-      <Text style={[font(700, 14), foodText.muted]}>{unit}</Text>
+      <Text style={[font(700, 14), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{unit}</Text>
     </View>
   );
 
@@ -121,7 +122,7 @@ export default function GoalsScreen() {
       inSheet
       header={
         <View style={styles.header}>
-          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.3}>
             My goals
           </Text>
           <CloseButton testID="goals-cancel" onPress={() => router.back()} />
@@ -146,7 +147,7 @@ export default function GoalsScreen() {
               ph-label="food_goals_save"
               style={({ pressed }) => [styles.save, (pressed || !canSave) && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>{busy ? 'Saving…' : 'Save goals'}</Text>
+              <Text style={[font(800, 17), styles.onPrimary, bigLabel()]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{busy ? 'Saving…' : 'Save goals'}</Text>
             </Pressable>
           </View>
         ) : undefined
@@ -177,9 +178,9 @@ export default function GoalsScreen() {
           </FoodHero>
 
           <View style={styles.modeRow}>
-            <Text style={[font(700, 15), styles.flex]}>Macros</Text>
+            <Text style={[font(700, 15), styles.flex]} maxFontSizeMultiplier={1.3}>Macros</Text>
             <View style={styles.editAs}>
-            <Text style={[font(700, 14), foodText.muted]}>Edit as</Text>
+            <Text style={[font(700, 14), foodText.muted]} maxFontSizeMultiplier={1.3}>Edit as</Text>
             <View style={[segmentTrackStyle(scheme), styles.segment]} accessibilityRole="radiogroup" accessibilityLabel="Edit macros as">
             {(['percent', 'grams'] as const).map((m) => (
               <Pressable
@@ -190,7 +191,7 @@ export default function GoalsScreen() {
                 testID={`goals-mode-${m}`}
                 style={[segmentStyle(mode === m, scheme).box, styles.mode]}
               >
-                <Text style={[font(700, 14), segmentStyle(mode === m, scheme).text]}>{m === 'percent' ? '%' : 'grams'}</Text>
+                <Text style={[font(700, 14), segmentStyle(mode === m, scheme).text]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{m === 'percent' ? '%' : 'grams'}</Text>
               </Pressable>
             ))}
             </View>
@@ -201,7 +202,7 @@ export default function GoalsScreen() {
           {MACRO_GRAM_KEYS.map((k) => (
             <View key={k} style={styles.macroRow}>
               <View style={styles.macroName}>
-                <Text style={font(800, 16)}>{NAMES[k]}</Text>
+                <Text style={font(800, 16)} maxFontSizeMultiplier={1.3}>{NAMES[k]}</Text>
                 {loaded?.coach?.[k] != null ? <Text style={[font(700, 12), foodText.muted]}>Coach: {Math.round(loaded.coach[k])} g</Text> : null}
               </View>
               <View style={styles.macroBox}>
@@ -209,11 +210,11 @@ export default function GoalsScreen() {
                   ? box(`${k}-pct`, percents[k], `${NAMES[k]} percent`, '%', `goals-${k}-pct`)
                   : box(`${k}-g`, goal[k], `${NAMES[k]} grams`, 'g', `goals-${k}-g`)}
               </View>
-              <Text style={[font(700, 14), foodText.muted, styles.other]}>{mode === 'percent' ? `${goal[k]} g` : `${percents[k]}%`}</Text>
+              <Text style={[font(700, 14), foodText.muted, styles.other]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{mode === 'percent' ? `${goal[k]} g` : `${percents[k]}%`}</Text>
             </View>
           ))}
           </FoodGroup>
-          <Text style={[font(700, 14), foodText.muted]} testID="goals-total">
+          <Text style={[font(700, 14), foodText.muted]} testID="goals-total" maxFontSizeMultiplier={1.3}>
             Total {percents.protein + percents.carbs + percents.fat}% · {groupNumber(kcalFromGrams(goal))} kcal
           </Text>
 
@@ -252,8 +253,8 @@ const styles = StyleSheet.create({
   invalid: { borderColor: palette.error },
   macroRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 12 },
   macroName: { flex: 1, gap: 2 },
-  macroBox: { width: 120 },
-  other: { width: 56, textAlign: 'right' },
+  macroBox: { width: 120, flexShrink: 1 },
+  other: { minWidth: 64, textAlign: 'right' },
   footer: { paddingTop: 8, gap: 8 },
   save: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },
