@@ -12,6 +12,8 @@ export type HistoryMeal = {
   id: string;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** meals.meal_type as saved; missing = read from the time. */
+  mealType?: string | null;
   name: string | null;
   macros: MealMacros;
   hasPhoto: boolean;
@@ -74,7 +76,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
   for (const m of history) {
     // An unnamed (Manual) meal is listed under its type ("Lunch"), as the Food log shows it, so it can be logged again.
     if (!withUnnamed && !m.name?.trim()) continue;
-    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt });
+    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt, mealType: m.mealType ?? null });
     if (!hasAnyMacro(m.macros) || m.eatenOn < from) continue;
     const key = kindKey(name, m.macros);
     const g = groups.get(key);

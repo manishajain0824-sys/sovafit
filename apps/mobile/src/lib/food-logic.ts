@@ -13,6 +13,7 @@ import {
   localDateOf,
   mealPhotoPaths,
   mealTypeForMinutes,
+  storedMealType,
   type CoachMeal,
   type HistoryMeal,
   type IsoDate,
@@ -131,7 +132,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
 
 /** A meal as search and "log again" see it. */
 export function historyOf(m: MealRecord): HistoryMeal {
-  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId };
+  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId };
 }
 
 /** The server's history with the queued saves and deletes applied (a queued meal counts at once). */
@@ -322,8 +323,8 @@ export function whenInstant(when: When): Date {
 /**
  * The time a meal and day picked in "When did you eat?" are saved with (there is no time to pick). On today it is now,
  * when now is that meal's time; otherwise the meal's usual time (Breakfast 8:00, Lunch 12:30, Dinner 19:00, Snack 15:30),
- * on the phone's clock, even when that is later today (pre-logging dinner at 1 pm saves 19:00), because the type is not
- * stored but read back from the time: the meal picked always stays the meal saved. Days after today can't be picked.
+ * on the phone's clock, even when that is later today (pre-logging dinner at 1 pm saves 19:00). The type itself is saved
+ * with the meal (meals.meal_type); the time only has to stay sensible, and older meals without a type still read it from the time. Days after today can't be picked.
  */
 export function whenFor(type: MealType, day: IsoDate, now: Date = new Date()): When {
   const at = whenNow(now);
@@ -362,16 +363,18 @@ export const rolledToday = (shown: IsoDate, now: Date = new Date()): IsoDate => 
 export function mealsToCopy(history: ReadonlyArray<HistoryMeal>, when: When, copied: ReadonlySet<string> = new Set()): HistoryMeal[] {
   const type = mealTypeForMinutes(when.minutes);
   const before = addDays(when.day, -1);
+  // A meal's own type: the one saved with it, else the phone-clock time it was eaten at.
+  const typeOfMeal = (m: HistoryMeal) => storedMealType(m.mealType) ?? mealTypeForMinutes(minutesOf(m.eatenAt));
   const sameKind = (m: HistoryMeal) => `${(m.name ?? '').trim().toLowerCase()}|${[m.macros.calories, m.macros.protein, m.macros.carbs, m.macros.fat].map((v) => v ?? '').join('|')}`;
   // What is already on the chosen day for this meal type (saved or still queued on the phone): a copy that was logged once
   // is not offered again, a half-finished copy offers only what is missing. One match uses up one source meal.
   const have = new Map<string, number>();
   for (const m of history) {
-    if (m.eatenOn !== when.day || mealTypeForMinutes(minutesOf(m.eatenAt)) !== type) continue;
+    if (m.eatenOn !== when.day || typeOfMeal(m) !== type) continue;
     have.set(sameKind(m), (have.get(sameKind(m)) ?? 0) + 1);
   }
   return history
-    .filter((m) => m.eatenOn === before && (hasAnyMacro(m.macros) || !!m.name?.trim()) && mealTypeForMinutes(minutesOf(m.eatenAt)) === type)
+    .filter((m) => m.eatenOn === before && (hasAnyMacro(m.macros) || !!m.name?.trim()) && typeOfMeal(m) === type)
     .sort((a, b) => Date.parse(a.eatenAt) - Date.parse(b.eatenAt))
     // Copies made on this phone are on record (copy-marks.ts); the history match below also catches copies made elsewhere.
     .filter((m) => !copied.has(`${when.day}|${m.id}`))

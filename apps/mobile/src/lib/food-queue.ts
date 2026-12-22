@@ -21,6 +21,8 @@ export type MealRecord = {
   workspaceId: string;
   eatenAt: string;
   eatenOn: IsoDate;
+  /** meals.meal_type (lower case) as saved; missing or null = read it from the time (shared mealTypeOf). */
+  mealType?: string | null;
   name: string | null;
   note: string;
   macros: MealMacros;
