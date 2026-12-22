@@ -20,7 +20,7 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
   return plans.data.map((p) => ({ id: p.id, name: p.name, note: p.note, cycleWeeks: p.cycle_weeks, clients: clients.get(p.id)?.size ?? 0, updatedAt: p.updated_at }));
 }
 
-export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; minCalories: number | null; onPlan: string | null };
+export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null };
 export type PlanDetail = {
   id: string;
   name: string;
@@ -44,30 +44,13 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   if (plan.error) throw new Error(`Could not load the meal plan: ${plan.error.message}`);
   if (!plan.data) return null;
   const versionId = plan.data.current_version_id;
-  const today = new Date().toISOString().slice(0, 10);
-  const [version, items, members, targets, active] = await Promise.all([
+  const [version, items] = await Promise.all([
     versionId ? supabase.from('meal_plan_versions').select('totals').eq('id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     versionId ? supabase.from('meal_plan_items').select(ITEM_COLUMNS).eq('version_id', versionId).limit(400) : Promise.resolve({ data: [], error: null }),
-    supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
-    supabase.from('nutrition_targets').select('client_id, calories, min_calories').eq('workspace_id', workspaceId),
-    supabase.from('client_meal_plans').select('client_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', today),
   ]);
   if (version.error) throw new Error(`Could not load the meal plan: ${version.error.message}`);
   if (items.error) throw new Error(`Could not load the meal plan items: ${items.error.message}`);
-  const ids = (members.data ?? []).map((m) => m.user_id);
-  const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name').in('id', ids) : { data: [], error: null };
-  const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
-  const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
-  const clients: AssignClient[] = (profiles.data ?? [])
-    .map((p) => ({
-      id: p.id,
-      name: p.full_name || 'Client',
-      firstName: p.first_name || (p.full_name || '').split(' ')[0] || '',
-      calories: target.get(p.id)?.calories == null ? null : Number(target.get(p.id)!.calories),
-      minCalories: target.get(p.id)?.min_calories == null ? null : Number(target.get(p.id)!.min_calories),
-      onPlan: onPlan.get(p.id) ?? null,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const clients = await listAssignClients(workspaceId);
   const built = itemsFromRows(items.data);
   return {
     id: plan.data.id,
@@ -80,4 +63,36 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
     recipes: [...new Set(built.filter((i) => i.kind === 'recipe').map((i) => i.name))],
     clients,
   };
+}
+
+/** The workspace's clients with their goal (kcal and grams) and the plan each is on now: the choices of "For". */
+export async function listAssignClients(workspaceId: string): Promise<AssignClient[]> {
+  const supabase = await createServerSupabase();
+  const today = new Date().toISOString().slice(0, 10);
+  const [members, targets, active] = await Promise.all([
+    supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
+    supabase.from('nutrition_targets').select('client_id, calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId),
+    supabase.from('client_meal_plans').select('client_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', today),
+  ]);
+  const ids = (members.data ?? []).map((m) => m.user_id);
+  const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name').in('id', ids) : { data: [], error: null };
+  const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
+  const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
+  const num = (v: unknown) => (v == null ? null : Number(v));
+  return (profiles.data ?? [])
+    .map((p) => {
+      const t = target.get(p.id);
+      return {
+        id: p.id,
+        name: p.full_name || 'Client',
+        firstName: p.first_name || (p.full_name || '').split(' ')[0] || '',
+        calories: num(t?.calories),
+        protein: num(t?.protein_g),
+        carbs: num(t?.carbs_g),
+        fat: num(t?.fat_g),
+        minCalories: num(t?.min_calories),
+        onPlan: onPlan.get(p.id) ?? null,
+      };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
 }

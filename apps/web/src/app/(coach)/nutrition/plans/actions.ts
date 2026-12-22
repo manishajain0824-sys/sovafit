@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { findBannedWord, validateMealPlan, type MealPlanSlot, type PlanMacros } from '@caltracker/shared';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { dayTargetsValid, type DayTargetsPayload } from '@/lib/meal-plan-week';
 import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
@@ -29,7 +30,7 @@ function planCode(error: NonNullable<DbError>, fallback: ErrorCode, where: strin
   }
 }
 
-export type PlanInput = { id: string | null; name: string; note: string; cycleWeeks: number; items: BuilderItem[] };
+export type PlanInput = { id: string | null; name: string; note: string; cycleWeeks: number; items: BuilderItem[]; dayTargets?: DayTargetsPayload | Record<string, never> };
 export type SavePlanOutcome = { ok: true; planId: string; versionId: string | null } | ActionFailure;
 
 /** Saves a plan: new items make a new version (clients already on the plan keep theirs until it is assigned again). */
@@ -42,9 +43,10 @@ export async function saveMealPlan(input: PlanInput): Promise<SavePlanOutcome> {
   if (word) return fail('meal_plan_word_not_allowed', where);
   const checked = validateMealPlan({ name: input.name, note: input.note, cycleWeeks: input.cycleWeeks, items: toPlanItems(input.items.filter((i) => i.week <= input.cycleWeeks)) });
   if (checked.errors.length > 0) return fail('meal_plan_invalid', where);
+  if (!dayTargetsValid(input.dayTargets)) return fail('meal_plan_invalid', where);
 
   const supabase = await createServerSupabase();
-  const p_plan = toSavePlan(workspaceId, { id: input.id, name: input.name, note: input.note, cycleWeeks: input.cycleWeeks }, input.items);
+  const p_plan = toSavePlan(workspaceId, { id: input.id, name: input.name, note: input.note, cycleWeeks: input.cycleWeeks, ...(input.dayTargets !== undefined ? { dayTargets: input.dayTargets } : {}) }, input.items);
   const { data, error } = await supabase.rpc('save_meal_plan', { p_plan: p_plan as never });
   if (error) return planCode(error, 'meal_plan_save_failed', where);
   const out = data as { plan_id: string; version_id: string | null } | null;
