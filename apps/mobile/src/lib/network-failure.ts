@@ -19,6 +19,33 @@ export function isNetworkFailure(e: unknown): boolean {
   return NETWORK.test(`${String(x.name)}: ${String(x.message)}`) || x.status === 0;
 }
 
+// Only wording that says the connection itself failed (no timeout wording: a timeout does not say the request never arrived).
+const NO_SIGNAL =
+  /network request failed|failed to fetch|fetch failed|network ?error|load failed|internet connection|network connection was lost|could not connect to the server/i;
+
+/**
+ * For wording only: true when the request truly did not reach the server (device offline, connection refused or lost).
+ * The 20 s timeout, a read the app held or dropped (code ABORT_ERR; postgrest-js adds the "aborted" hint), AbortError,
+ * TimeoutError and a plain-text gateway page are NOT sure, so the screen says "Couldn't load / save" instead of
+ * "No signal". What is retried or queued still uses isNetworkFailure.
+ */
+export function isNoSignal(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  const x = e as { name?: unknown; message?: unknown; hint?: unknown; cause?: unknown; context?: unknown };
+  for (const inner of [x.cause, x.context]) {
+    if (typeof inner === 'object' && inner !== null && (inner as { code?: unknown }).code === 'ABORT_ERR') return false;
+  }
+  if (typeof x.hint === 'string' && /aborted/i.test(x.hint)) return false;
+  const name = String(x.name);
+  const message = String(x.message);
+  if (name === 'AbortError' || name === 'TimeoutError' || /timed? ?out|time-out/i.test(message)) return false;
+  if (isNetworkFailure(e)) {
+    // A fetch error reads "TypeError: …" or is an Error object; a bare text body from a gateway is an answer.
+    return NO_SIGNAL.test(message) && (e instanceof Error || /^\w*Error: /.test(message));
+  }
+  return isNoSignal(x.cause);
+}
+
 /**
  * Like isNetworkFailure, also looking one level into `cause`: the read helpers (workouts-api `failed`) replace the
  * server's error with plain words for the screen and keep the original there. Used to tell "no signal" (show the saved

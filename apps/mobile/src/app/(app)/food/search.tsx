@@ -154,7 +154,7 @@ export default function SearchFoodScreen() {
       undoTimer.current = setTimeout(() => setAdded(null), UNDO_MS);
       void food?.loadDay(addDay);
     } catch (e) {
-      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
     } finally {
       quickBusy.current = false;
       setAddingId(null);

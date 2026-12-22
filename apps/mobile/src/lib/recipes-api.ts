@@ -16,14 +16,14 @@ import {
 import { compressRecipePhoto, PhotoError, type CompressedRecipePhoto } from './compress-photo';
 import { FoodCallError } from './food-items-api';
 import { VERSIONS_BY_ID_SELECT } from './food-queries';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 import { RECIPE_COLUMNS, RECIPE_VERSION_COLUMNS, recipeFromRows, type RecipeItem } from './recipes-logic';
 import { supabase } from './supabase';
 
 const SIGNED_URL_SECONDS = 3600;
 
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
-  return new FoodCallError(e?.code ?? null, isNetworkFailure(e));
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
 
 /** Every recipe I can see, with its current version and (for coach recipes) when it was shared with me. */
