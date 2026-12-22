@@ -44,6 +44,10 @@ describe('searchEveryday', () => {
     expect(group('cold brew', 'everyday')).toBeUndefined();
   });
 
+  it('black coffee is an exact match for Coffee, black', () => {
+    expect(names(group('black coffee', 'everyday'))).toContain('Coffee, black');
+  });
+
   it('Everyday only holds entries where every typed word is a word of the name', () => {
     for (const q of ['egg white', 'mozzarella', 'coffee', 'milk', 'tomatoes', 'rice']) {
       const g = group(q, 'everyday');
