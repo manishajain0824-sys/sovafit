@@ -35,9 +35,9 @@ import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
-import { getPickedFood } from '@/lib/food-pick';
+import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
 import { setPendingIngredient } from '@/lib/recipe-draft';
-import { getFoodTarget } from '@/lib/food-target';
+import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -60,6 +60,7 @@ export default function FoodDetailScreen() {
   const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
   const day = dayParam && dayParam <= today ? dayParam : today;
 
+  const [scannedSaved] = useState(takeScannedNote);
   const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -190,8 +191,12 @@ export default function FoodDetailScreen() {
       await food?.loadDay(day);
       // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
       // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
-      router.dismissAll();
-      router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
+      // Added from Edit meal's "+ Add food": back to that screen (its typing is kept), not a second copy of it.
+      if (editMealFor(type, day) === mealId) router.dismissTo({ pathname: '/food/meal', params: { id: mealId, day: day } });
+      else {
+        router.dismissAll();
+        router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
+      }
     } catch (e) {
       setCardOpen(false);
       setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
@@ -252,6 +257,11 @@ export default function FoodDetailScreen() {
         />
       }
     >
+      {scannedSaved && item ? (
+        <Text style={[font(700, 13), { color: palette.copperText }]} testID="food-scanned-saved">
+          {'✓ Saved to Saved > Foods'}
+        </Text>
+      ) : null}
       {loadError ? (
         <View style={styles.center}>
           <ErrorText testID="food-detail-error" code="food_open_failed">

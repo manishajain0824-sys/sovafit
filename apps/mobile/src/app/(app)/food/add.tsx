@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -36,10 +36,10 @@ import {
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
+import { BarcodeIcon, CameraIcon, HeartIcon, SearchIcon } from '@/components/food/icons';
 import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
-import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
@@ -52,7 +52,7 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, readScannedQuietly, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
@@ -61,8 +61,10 @@ import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
+import { tidyBrand } from '@/lib/food-brand';
+import { favoriteMeta, myFoodQuickAdd, recentQuickAdd } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, searchTyped, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -143,6 +145,15 @@ export default function AddMealScreen() {
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
+  // Favorites (food_favourites, newest first): the Favorites list, and which foods get a filled heart. null = not read yet.
+  const [favs, setFavs] = useState<ListedFood[] | null>(null);
+  // Saved > Foods: scanned foods (scanned_foods) and the foods I created, with the tag filter.
+  const [scanned, setScanned] = useState<ListedFood[]>([]);
+  const [created, setCreated] = useState<LoggableFood[]>([]);
+  // Under ~390pt wide the four pills are tightened (padding, gaps) so they stay on one line; text size is untouched.
+  const narrow = useWindowDimensions().width < 390;
+  const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
+  const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
   const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery), logged), [items, savedQuery, logged]);
@@ -176,8 +187,12 @@ export default function AddMealScreen() {
       if (!me || !workspaceId) return;
       let alive = true;
       // Each list fails on its own: this is only a shortcut, the food search below still works.
-      void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
+      void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => []), readScannedQuietly(me)]).then(([fav, rec, mine, scan]) => {
         if (!alive) return;
+        setScanned(scan);
+        setCreated(mine.filter((f) => f.ownerId === me));
+        setFavs(fav);
+        setFavOverride({});
         const seen = new Set<string>();
         // One row per food (favourites win), whichever saved version a list holds.
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
@@ -446,12 +461,33 @@ export default function AddMealScreen() {
   );
 
   // A food from Recent & frequent: its usual amount, kcal and P/C/F; + adds it at that amount, the row opens the amount step.
+  const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId);
+  const clearOverride = (foodId: string) =>
+    setFavOverride((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== foodId)));
+  // The heart: saves (or removes) the favorite at once, then reads the list again so the Favorites pill matches.
+  async function toggleHeart(foodId: string, versionId: string, amount: { servingLabel: string; quantity: number }) {
+    if (!me) return;
+    const on = !isFav(foodId);
+    setFavOverride((o) => ({ ...o, [foodId]: on }));
+    setError(null);
+    try {
+      if (on) await saveFavourite(me, versionId, amount.servingLabel, amount.quantity);
+      else await removeFavourite(me, versionId);
+      setFavs(await fetchFavouriteFoods(me));
+      clearOverride(foodId);
+    } catch (e) {
+      clearOverride(foodId);
+      setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+    }
+  }
+
   function renderRecentFood(f: RecentFood) {
     const k = `food:${f.foodId}`;
     const amount = amountLabel(f.usual);
     const meta = [amount, compactMacroLine({ calories: f.macros.kcal, protein: f.macros.protein, carbs: f.macros.carbs, fat: f.macros.fat })].filter(Boolean).join(' · ');
     return (
       <View key={k} style={styles.row}>
+        <FoodHeartButton on={isFav(f.foodId)} onPress={() => void toggleHeart(f.foodId, f.versionId, f.usual)} name={f.name} testID={`recent-food-heart-${f.name}`} />
         <Pressable
           onPress={() => openRecentFood(f)}
           accessibilityRole="button"
@@ -461,15 +497,137 @@ export default function AddMealScreen() {
           style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
         >
           <View style={styles.flex}>
-            <Text style={font(700, 16)} numberOfLines={2}>{f.name}</Text>
-            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{meta}</Text>
+            <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.name}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{meta}</Text>
           </View>
         </Pressable>
         {isAdded(k) ? (
           addedTag(`recent-food-added-${f.name}`)
         ) : (
-          <FoodPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
+          <FoodSmallPlusButton onPress={() => addRecentFood(f)} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.name}, ${amount}, to ${target.meal}`} testID={`recent-food-add-${f.name}`} ph="log_recent_food_add" />
         )}
+      </View>
+    );
+  }
+
+  // Saved > Foods (board 6): scanned foods, then the ones I created; a heart, the amount, a tag, and "+" to add one.
+  async function dropScanned(foodId: string) {
+    if (!me) return;
+    setError(null);
+    try {
+      await removeScanned(me, foodId);
+      setScanned((l) => l.filter((x) => x.dbFoodId !== foodId));
+    } catch (e) {
+      setError({ code: 'form_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+    }
+  }
+  function renderSavedFoods() {
+    const rows = savedFoodRows(
+      scanned.map((f) => ({ id: f.dbFoodId, food: f })),
+      created.map((f) => ({ id: f.foodId ?? f.versionId, food: f })),
+      savedQuery,
+      foodTag,
+    );
+    return (
+      <>
+        <View style={styles.chips}>
+          {FOOD_TAG_CHIPS.map((c) => (
+            <FoodChip key={c.key} compact label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
+          ))}
+        </View>
+        {rows.length === 0 ? (
+          <View style={styles.emptyBox} testID="add-saved-foods-empty">
+            <Text style={font(800, 16)}>{savedQuery.trim() ? 'No foods match' : foodTag === 'Created' ? 'No created foods yet' : 'No scanned foods yet'}</Text>
+            <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Foods you scan are kept here automatically.'}</Text>
+          </View>
+        ) : (
+          <FoodGroup insetRight testID="add-saved-foods-list">
+            {rows.map((r) => {
+              const f = r.food;
+              const k = `sfood:${r.id}`;
+              const add = myFoodQuickAdd(f, favs ?? [], k);
+              const amount = add ? favoriteMeta({ ...f, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
+              const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ');
+              return (
+                <View key={k} style={styles.row}>
+                  <FoodHeartButton on={isFav(r.id)} onPress={() => void (add && toggleHeart(r.id, f.versionId, add))} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
+                  <Pressable
+                    onPress={() => openFood(f)}
+                    accessibilityRole="button"
+                    accessibilityLabel={[f.snapshot.name, meta, r.tag].filter(Boolean).join(', ')}
+                    accessibilityHint="Opens it to choose the amount"
+                    testID={`saved-food-${f.snapshot.name}`}
+                    style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+                  >
+                    <View style={styles.flex}>
+                      <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{titleCaseIfShouting(f.snapshot.name)}</Text>
+                      {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} maxFontSizeMultiplier={1.3}>{meta}</Text> : null}
+                      <View style={[styles.tagPill, { borderColor: r.tag === 'Scanned' ? palette.copperText : palette.borderStrong }]}>
+                        <Text style={[font(700, 11), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} maxFontSizeMultiplier={1.3} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                  {r.tag === 'Scanned' ? (
+                    <Pressable
+                      onPress={() => void dropScanned(r.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${f.snapshot.name} from scanned foods`}
+                      testID={`saved-food-remove-${f.snapshot.name}`}
+                      hitSlop={8}
+                      style={({ pressed }) => [styles.removeBtn, pressed && { opacity: pressedOpacity }]}
+                    >
+                      <Text style={[font(700, 12), foodText.muted]} maxFontSizeMultiplier={1.2} numberOfLines={1}>Remove</Text>
+                    </Pressable>
+                  ) : null}
+                  {add ? (
+                    isAdded(k) ? (
+                      addedTag(`saved-food-added-${f.snapshot.name}`)
+                    ) : (
+                      <FoodSmallPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to the meal`} testID={`saved-food-add-${f.snapshot.name}`} />
+                    )
+                  ) : null}
+                </View>
+              );
+            })}
+          </FoodGroup>
+        )}
+        {rows.length > 0 && !savedQuery.trim() ? (
+          <Text style={[font(500, 12), foodText.muted, styles.helper]} testID="add-saved-foods-helper" maxFontSizeMultiplier={1.3}>
+            {foodTag === 'all' ? 'Every food you scan is kept here automatically, newest first. Tap a row to pick the amount; "+" adds it.' : 'The search box filters by name or brand inside this tag.'}
+          </Text>
+        ) : null}
+      </>
+    );
+  }
+
+  // A favorite at the serving and amount it was saved with: heart (left) removes it, the row opens the amount step, + adds it.
+  function renderFavorite(f: ListedFood) {
+    const k = `fav:${f.dbFoodId}`;
+    const add = recentQuickAdd(f, '');
+    const amount = favoriteMeta(f);
+    return (
+      <View key={k} style={styles.row}>
+        <FoodHeartButton on={isFav(f.dbFoodId)} onPress={() => void toggleHeart(f.dbFoodId, f.versionId, f.last ?? { servingLabel: add?.servingLabel ?? '', quantity: add?.quantity ?? 1 })} name={f.snapshot.name} testID={`favorite-heart-${f.snapshot.name}`} />
+        <Pressable
+          onPress={() => openFood(f)}
+          accessibilityRole="button"
+          accessibilityLabel={[f.snapshot.name, amount].filter(Boolean).join(', ')}
+          accessibilityHint="Opens it to choose the amount"
+          testID={`favorite-${f.snapshot.name}`}
+          style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+        >
+          <View style={styles.flex}>
+            <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.snapshot.name}</Text>
+            {amount ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{amount}</Text> : null}
+          </View>
+        </Pressable>
+        {add ? (
+          isAdded(k) ? (
+            addedTag(`favorite-added-${f.snapshot.name}`)
+          ) : (
+            <FoodSmallPlusButton onPress={() => void quickAdd(k, [{ versionId: add.versionId, servingLabel: add.servingLabel, quantity: add.quantity }])} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to ${target.meal}`} testID={`favorite-add-${f.snapshot.name}`} ph="log_favorite_add" />
+          )
+        ) : null}
       </View>
     );
   }
@@ -507,7 +665,7 @@ export default function AddMealScreen() {
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
     <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 150 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 220 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
             <LogWhenTitle when={when} today={today} onChange={setPicked} testID="add-meal-when" />
@@ -531,13 +689,16 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              <View style={[styles.chipsOne, narrow && { gap: 4 }]} accessibilityRole="radiogroup" accessibilityLabel="Show">
                 {LOG_CHIPS.map((c) => (
                   <FoodChip
                     key={c.key}
                     label={c.key === 'assigned' && assigned.length > 0 ? `${c.label} ${assigned.length}` : c.label}
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
+                    compact
+                    tight={narrow}
+                    icon={c.key === 'favorites' ? 'heart' : c.key === 'saved' ? 'bookmark' : undefined}
                     testID={`add-tab-${c.key}`}
                     onPress={() => {
                       const next = chipTapped(c.key);
@@ -560,6 +721,25 @@ export default function AddMealScreen() {
         </View>
 
         {tab !== 'search' ? <View style={styles.column}>
+          {tab === 'favorites' ? (
+            <>
+              <FoodSectionLabel style={styles.heading}>Your favorites</FoodSectionLabel>
+              {favs !== null && favs.length === 0 ? (
+                <FoodGroup insetRight testID="add-favorites-empty">
+                  <View style={styles.emptyCard}>
+                    <HeartIcon size={26} />
+                    <Text style={font(800, 16)}>No favorites yet</Text>
+                    <Text style={[font(500, 14), foodText.muted, styles.centerText]}>Tap the heart on any food to keep it here for one-tap logging.</Text>
+                    <Pill title="Go to Recent" testID="add-favorites-recent" onPress={() => setTab('search')} />
+                  </View>
+                </FoodGroup>
+              ) : (
+                <FoodGroup insetRight testID="add-favorites-list">{(favs ?? []).filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
+              )}
+              {favs !== null && favs.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap a filled heart to remove it from favorites (it stays in Recent). Foods only.</Text> : null}
+            </>
+          ) : null}
+
           {tab === 'assigned' ? (
             <>
               <FoodSectionLabel style={styles.heading}>Assigned by your coach</FoodSectionLabel>
@@ -573,7 +753,7 @@ export default function AddMealScreen() {
                   </View>
                 </View>
               ) : (
-                <FoodGroup testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
+                <FoodGroup insetRight testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
               )}
               {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap + to log it as eaten</Text> : null}
             </>
@@ -641,7 +821,7 @@ export default function AddMealScreen() {
           {tab === 'saved' ? (
             <>
               <View style={styles.savedSwitch}>
-                <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
+                <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit fit />
               </View>
               {savedKind === 'meals' ? (
                 savedMeals.length === 0 ? (
@@ -650,15 +830,17 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
+                  <FoodGroup insetRight testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
                 )
+              ) : savedKind === 'foods' ? (
+                renderSavedFoods()
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
                   <Text style={font(800, 16)}>{savedQuery.trim() ? 'No recipes match' : 'No recipes yet'}</Text>
                   <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Recipes your coach shares with you appear here.'}</Text>
                 </View>
               ) : (
-                <FoodGroup testID="add-saved-recipes-list">
+                <FoodGroup insetRight testID="add-saved-recipes-list">
                 {savedRecipeRows.map((r) => (
                     <Pressable
                       key={r.id}
@@ -681,7 +863,7 @@ export default function AddMealScreen() {
 
         {tab === 'search' ? (
         <View style={styles.column}>
-          <FoodGroup testID="add-meal-list">
+          <FoodGroup insetRight testID="add-meal-list">
           {!searching && copies.length > 0 ? (
             <Pressable
               onPress={copy}
@@ -777,7 +959,7 @@ export default function AddMealScreen() {
           {showNew && pastMeals.length > 0 ? (
             <>
               <FoodSectionLabel style={styles.sectionHeading}>Meals you logged</FoodSectionLabel>
-              <FoodGroup testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
+              <FoodGroup insetRight testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
             </>
           ) : null}
         </View>
@@ -832,7 +1014,7 @@ function BarButton({ title, label, icon, onPress, testID, ph, disabled = false }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
-  scroll: { paddingTop: 8, paddingBottom: 150 },
+  scroll: { paddingTop: 8, paddingBottom: 220 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -851,8 +1033,13 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  // The four pills share a line when they fit; otherwise whole pills wrap to the next line.
+  removeBtn: { minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  helper: { marginTop: 8, textAlign: 'center' },
+  tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+  chipsOne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: 8 },
+  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
   barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
@@ -874,6 +1061,8 @@ const styles = StyleSheet.create({
   numbers: { fontVariant: ['lining-nums', 'tabular-nums'] },
   savedSearch: { marginTop: 10, marginBottom: 12 },
   // Empty states sit straight under their label, on the same left edge (no card, no indent).
+  emptyCard: { alignItems: 'center', gap: 8, paddingVertical: 22, paddingHorizontal: 16 },
+  centerText: { textAlign: 'center' },
   emptyBox: { gap: groupSpace.insideRows, alignItems: 'flex-start' },
   manual: { gap: 12, paddingTop: 16 },
   field: { gap: 6 },
