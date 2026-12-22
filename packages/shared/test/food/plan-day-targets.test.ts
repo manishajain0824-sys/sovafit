@@ -64,6 +64,10 @@ describe('weekTotalLine', () => {
     expect(line({ pattern: 'zigzag', highDays: [7], extra: extra390 })).toBe('Week 13,300 kcal \u00b7 1 higher day');
     expect(line({ pattern: 'linear' })).toBe('Week 13,300 kcal');
   });
+  it('a Zigzag turned into Linear (goal 1,100) has no higher-day count', () => {
+    const plan: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390 };
+    expect(weekTotalLine(planDayTargets({ base: goal(1100), plan }).days!, plan)).toBe('Week 7,700 kcal');
+  });
   it('Training / rest adds up its own days (frame 17c: 3 x 2,100 + 4 x 1,750)', () => {
     const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: 0, fat: 0 } };
     expect(weekTotalLine([2100, 1750, 2100, 1750, 2100, 1750, 1750].map((kcal) => ({ kcal })), tr)).toBe('Week 13,300 kcal');
@@ -176,6 +180,9 @@ describe('planIssueWords', () => {
     );
     expect(planIssueWords(goal(1100), plan, {}).belowMinimum).toBeNull();
     expect(planIssueWords(goal(1100), { pattern: 'linear' }, {}).zigzagOff).toBeNull();
+    // Save stays on: the plan is saved as Linear (frame 17b, Luis answer 3)
+    expect(planIssueWords(goal(1100), plan, { clientName: 'Priya' }).blocksSave).toBe(false);
+    expect(planIssueWords({ calories: 1100 }, plan, {}).blocksSave).toBe(false);
   });
 });
 
@@ -210,10 +217,6 @@ describe('sameWeekPlan and the Differs box', () => {
     const sched: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390, highDaysFrom: 'scheduled' };
     expect(differsBox(fri67, sched, 'Priya')?.body).not.toContain('Workout');
     expect(differsBox(fri67, { pattern: 'training_rest', train: extra390, rest: extra390 }, 'Priya')).toBeNull();
-  });
-
-  it('is hidden while the below-minimum box is open', () => {
-    expect(differsBox(fri67, sat7, 'Priya', { belowMinimumOpen: true })).toBeNull();
   });
 
   it('is hidden while the below-minimum box is open', () => {

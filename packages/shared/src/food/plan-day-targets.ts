@@ -79,11 +79,11 @@ export function planDayTargets(o: {
 }
 
 /** "Week 13,300 kcal · 2 higher days": the sum of the day targets (7 x the goal for Linear and Zigzag; Training / rest as drawn in 17c). */
-export function weekTotalLine(days: readonly Pick<PlanDayRow, 'kcal'>[], plan: WeekPlan): string {
+export function weekTotalLine(days: readonly (Pick<PlanDayRow, 'kcal'> & { higher?: boolean })[], plan: WeekPlan): string {
   const total = `Week ${group(days.reduce((s, d) => s + d.kcal, 0))} kcal`;
-  if (plan.pattern !== 'zigzag') return total;
-  const n = normalizeHighDays(plan.highDays).length;
-  return `${total} \u00b7 ${n} higher day${n === 1 ? '' : 's'}`;
+  // A Zigzag turned into Linear (goal under the minimum) has no higher days, so no count.
+  const n = plan.pattern === 'zigzag' ? days.filter((d) => d.higher).length : 0;
+  return n === 0 ? total : `${total} \u00b7 ${n} higher day${n === 1 ? '' : 's'}`;
 }
 
 /** The Day total mark: "Fits", "Under 30%" or "Over 15%"; null for a free day, no target, or while the minimum box is open. */
@@ -160,7 +160,8 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
     }
     else if (e.code === 'bad_number') out.errors.push('0 to 300 g'); // anything but a whole number 0-300 in an extra field
   }
-  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total');
+  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear.
+  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff));
   for (const w of v.warnings) {
     if (w.code === 'higher_day_large') {
       out.warnings.push(`The higher day is ${group(w.kcal)} kcal, more than ${Math.round(HIGHER_DAY_WARN_SHARE * 100)}% above the goal. You can still save.`);
