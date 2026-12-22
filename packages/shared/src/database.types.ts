@@ -9840,18 +9840,6 @@ export type Database = {
         }
         Returns: string
       }
-      save_nutrition_week_plan_days: {
-        Args: {
-          p_client_id: string
-          p_days: Json
-          p_effective_from: string
-          p_hints_on?: boolean
-          p_note?: string
-          p_positive_on?: boolean
-          p_workspace_id: string
-        }
-        Returns: string
-      }
       save_nutrition_week_plan: {
         Args: {
           p_client_id: string
@@ -9861,6 +9849,18 @@ export type Database = {
           p_manual_high_dates?: string[]
           p_note?: string
           p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      save_nutrition_week_plan_days: {
+        Args: {
+          p_client_id: string
+          p_days: Json
+          p_effective_from: string
+          p_hints_on?: boolean
+          p_note?: string
           p_positive_on?: boolean
           p_workspace_id: string
         }
