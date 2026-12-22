@@ -234,14 +234,26 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
   const imagePaths = (id: string) =>
     ownPaths.get(id)?.filter((p) => !ownFailed.has(p)) ??
     (pictures.get(id) ?? []).filter((i) => !failed.has(i.path)).map((i) => exerciseImageObjectPath(i.path));
-  const rows = list.map((e) => ({ ...mapFreeExercise(e, overrides), image_paths: imagePaths(e.id) }));
+  // Exercises whose source has no steps: keep our written steps on a re-import (migration
+  // 20261222400000 filled them; the link is not part of this upsert so it is left alone).
+  const fixes = JSON.parse(await readFile(path.join(here, 'exercise-description-fixes.json'), 'utf8')) as Record<
+    string,
+    { instructions: string[] }
+  >;
+  const stepsFor = (id: string, fromSource: string[]): string[] =>
+    fromSource.length === 0 ? (fixes[id]?.instructions ?? fromSource) : fromSource;
+  const rows = list.map((e) => ({ ...mapFreeExercise(e, overrides), instructions: stepsFor(e.id, e.instructions), image_paths: imagePaths(e.id) }));
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const batch = rows.slice(i, i + BATCH_SIZE);
     const { error } = await admin.from('exercises').upsert(batch, { onConflict: 'external_id' });
     if (error) throw new Error(`Upsert failed: ${error.message}`);
     log(`Upserted exercises ${Math.min(i + BATCH_SIZE, rows.length)}/${rows.length}`);
   }
-  const extraRows = extras.map((e) => ({ ...mapFreeExercise(e, { [e.id]: e.trackingType }), image_paths: imagePaths(e.id) }));
+  const extraRows = extras.map((e) => ({
+    ...mapFreeExercise(e, { [e.id]: e.trackingType }),
+    instructions: stepsFor(e.id, e.instructions),
+    image_paths: imagePaths(e.id),
+  }));
   if (extraRows.length > 0) {
     const { error } = await admin.from('exercises').upsert(extraRows, { onConflict: 'external_id' });
     if (error) throw new Error(`Upsert of CalTracker extras failed: ${error.message}`);
