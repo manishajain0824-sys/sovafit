@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -178,5 +178,19 @@ describe('inlineFoodRows (Add a meal: foods inline, no extra tap)', () => {
   it('puts generic USDA above branded USDA', () => {
     const rows = inlineFoodRows('banana', [], [], [branded('Banana chips', '2'), { ...hit('Banana'), fdcId: '1' }]);
     expect(rows.map((r) => (r.kind === 'hit' ? r.hit.fdcId : ''))).toEqual(['1', '2']);
+  });
+});
+
+describe('favoriteMeta', () => {
+  const fav = (last?: { servingLabel: string; quantity: number }): LoggableFood =>
+    ({ versionId: 'v', source: 'usda', attribution: null, foodId: 'f', snapshot: { name: 'Banana', brand: null, source: 'usda', per100g: { kcal: 100, protein: 1, carbs: 20, fat: 0.5, micros: {} } as never, servings: [{ label: '1 medium', grams: 100 }] }, ...(last ? { last } : {}) });
+  it('amount, then the numbers at that amount', () => {
+    const m = favoriteMeta(fav({ servingLabel: '1 medium', quantity: 2 }));
+    expect(m).toContain('2');
+    expect(m).toContain('200 kcal');
+  });
+  it('no saved amount: nothing to show', () => {
+    expect(favoriteMeta(fav())).toBeNull();
+    expect(favoriteMeta(fav({ servingLabel: 'gone', quantity: 1 }))).toBeNull();
   });
 });

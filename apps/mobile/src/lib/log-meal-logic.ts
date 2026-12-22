@@ -2,13 +2,14 @@ import { addDays, contentsLine, searchMeals, mealTypeForTime, type DefaultMeal, 
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
-export type LogTab = 'assigned' | 'search' | 'manual' | 'saved';
+export type LogTab = 'assigned' | 'favorites' | 'search' | 'manual' | 'saved';
 /**
- * The three chips under the search box: Recent (the search list), Assigned and Saved. Manual (type the calories) is
+ * The chips under the search box: Recent (the search list), Favorites, Assigned and Saved. Manual (type the calories) is
  * no chip any more: the Create menu opens it, and no chip is on while it is shown.
  */
 export const LOG_CHIPS: readonly { key: Exclude<LogTab, 'manual'>; label: string }[] = [
   { key: 'search', label: 'Recent' },
+  { key: 'favorites', label: 'Favorites' },
   { key: 'assigned', label: 'Assigned' },
   { key: 'saved', label: 'Saved' },
 ];
@@ -88,7 +89,7 @@ export const recipeRowMeta = (r: RecipeItem): string => `${Math.round(r.perServi
  */
 export function searchTyped(tab: LogTab, text: string): { tab: LogTab; query?: string; savedQuery?: string } {
   if (tab === 'saved') return { tab, savedQuery: text };
-  return { tab: tab === 'assigned' && text.trim() !== '' ? 'search' : tab, query: text };
+  return { tab: (tab === 'assigned' || tab === 'favorites') && text.trim() !== '' ? 'search' : tab, query: text };
 }
 
 /** Tapping a chip: Assigned is an unfiltered list, so it clears the search text (Recent and Saved keep theirs). */
