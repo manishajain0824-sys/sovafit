@@ -110,12 +110,12 @@ env:
 - tapOn:
     id: meal-save
 - extendedWaitUntil:
-    visible: 'Maestro toast, .*'
+    visible: 'Breakfast, Maestro toast.*'
     timeout: 10000
-# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+# Meals stay closed until tapped: open Breakfast (where these adds land) only while its entry is still closed (its label is then 'Breakfast, Maestro toast ...'), so the tap cannot close an open meal.
 - runFlow:
     when:
-      notVisible: 'Maestro toast, .*'
+      visible: 'Breakfast, Maestro toast.*'
     commands:
       - tapOn:
           id: food-toggle-breakfast
@@ -193,10 +193,10 @@ env:
     notVisible: 'Saving…'
     timeout: 20000
 
-# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+# Meals stay closed until tapped: open Breakfast (where these adds land) only while its entry is still closed (its label is then 'Breakfast, Maestro toast ...'), so the tap cannot close an open meal.
 - runFlow:
     when:
-      notVisible: 'Maestro toast, .*'
+      visible: 'Breakfast, Maestro toast.*'
     commands:
       - tapOn:
           id: food-toggle-breakfast
@@ -272,10 +272,10 @@ env:
 # The strip always shows the seven days ending today (the arrows beside it move a whole week), so today's pill is still there: tap it.
 - tapOn:
     id: food-day-today
-# Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
+# Meals stay closed until tapped: open Breakfast (where these adds land) only while its entry is still closed (its label is then 'Breakfast, Maestro toast ...'), so the tap cannot close an open meal.
 - runFlow:
     when:
-      notVisible: 'Maestro toast, .*'
+      visible: 'Breakfast, Maestro toast.*'
     commands:
       - tapOn:
           id: food-toggle-breakfast
@@ -287,7 +287,7 @@ env:
     commands:
       - runFlow:
           when:
-            notVisible: 'Maestro toast, .*'
+            visible: 'Breakfast, Maestro toast.*'
           commands:
             - tapOn:
                 id: food-toggle-breakfast

@@ -25,6 +25,8 @@ import {
   regionServingHint,
   titleCaseIfShouting,
   searchMeals,
+  EVERYDAY_FOODS,
+  searchEveryday,
   type LoggableFood,
   type ServingOption,
   type MacroKey,
@@ -57,6 +59,9 @@ import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, readScannedQuietly, 
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
+import { everydayRecentIds, everydaySections, everydayWanted } from '@/lib/everyday-rows';
+import { useEverydayLookup } from '@/lib/use-everyday-lookup';
+import { useUnits } from '@/lib/use-units';
 import { useFoodRegions } from '@/lib/use-food-regions';
 import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
@@ -242,6 +247,12 @@ export default function AddMealScreen() {
     () => (term ? inlineFoodRows(term, matchingRecentFoods(ownFoods, term, 8), foodSearch.refHits ?? [], foodSearch.hits ?? []) : []),
     [term, ownFoods, foodSearch.refHits, foodSearch.hits],
   );
+  // Everyday list first (MJ's food search): groups from the shared hand list, numbers from each source row. Nothing matching = the full database list below.
+  const units = useUnits();
+  const everyday = useMemo(() => (term ? searchEveryday(term, EVERYDAY_FOODS, everydayRecentIds(ownFoods.map((f) => f.snapshot.name), EVERYDAY_FOODS)) : null), [term, ownFoods]);
+  const everydayFound = useEverydayLookup(useMemo(() => (everyday ? everydayWanted(everyday) : []), [everyday]));
+  const everydayShown = useMemo(() => (everyday && !everyday.fallbackToFullDatabase ? everydaySections(everyday, everydayFound, units === 'kg' ? 'metric' : 'us') : []), [everyday, everydayFound, units]);
+  const everydayOn = everydayShown.length > 0;
   const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
   // Under 2 characters there is no lookup to wait for.
   const foodState = foodSearch.searching ? foodPhase : 'none';
@@ -331,6 +342,12 @@ export default function AddMealScreen() {
     setFoodTarget(targetForWhen(when));
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: { day: when.day } });
+  }
+
+  // Typed search: the full database list (Search foods), starting on what was typed.
+  function openFullDatabase() {
+    setFoodTarget(targetForWhen(when));
+    router.push({ pathname: '/food/search', params: { day: when.day, q: term } });
   }
 
   function openHit(fdcId: string) {
@@ -488,7 +505,7 @@ export default function AddMealScreen() {
   );
 
   // A food from Recent & frequent: its usual amount, kcal and P/C/F; + adds it at that amount, the row opens the amount step.
-  const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId);
+  const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId || x.versionId === foodId);
   const clearOverride = (foodId: string) =>
     setFavOverride((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== foodId)));
   // The heart: saves (or removes) the favorite at once, then reads the list again so the Favorites pill matches.
@@ -939,9 +956,9 @@ export default function AddMealScreen() {
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
               Search above or scan a barcode
             </Text>
-          ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
+          ) : list.length === 0 && !everydayOn && foodRows.length === 0 && foodState !== 'searching' ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
-              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Try Search all foods below, or Create.'}
+              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'Nothing found. Not in the everyday list or the full database.'}
             </Text>
           ) : (
             list.map((m) => {
@@ -968,7 +985,41 @@ export default function AddMealScreen() {
               );
             })
           )}
-          {foodRows.map((r) => {
+          {everydayShown.map((sec) => (
+            <View key={sec.kind} testID={`everyday-${sec.kind}`}>
+              <FoodSectionLabel style={styles.sectionHeading}>{sec.title}</FoodSectionLabel>
+              {sec.rows.map((r) => (
+                <View key={`${sec.kind}-${r.id}`} style={styles.row}>
+                  <FoodHeartButton on={isFav(r.food.versionId)} onPress={() => void toggleHeart(r.food.versionId, r.food.versionId, { servingLabel: r.servingLabel, quantity: 1 })} name={r.name} testID={`everyday-heart-${r.name}`} />
+                  <Pressable
+                    onPress={() => openFood(r.food)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${r.name}, ${r.line}`}
+                    accessibilityHint="Opens it to choose the amount"
+                    testID={`everyday-${r.name}`}
+                    style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+                  >
+                    <View style={styles.flex}>
+                      <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{r.name}</Text>
+                      <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{r.line}</Text>
+                    </View>
+                  </Pressable>
+                  {/* "+" opens the food page, the same as the row (MJ): nothing is added in one tap here. */}
+                  <FoodSmallPlusButton onPress={() => openFood(r.food)} label={`Open ${r.name} to add it`} testID={`everyday-add-${r.name}`} />
+                </View>
+              ))}
+            </View>
+          ))}
+          {everydayOn ? (
+            <>
+              <FoodSectionLabel style={styles.sectionHeading}>More</FoodSectionLabel>
+              <Pressable onPress={openFullDatabase} accessibilityRole="button" accessibilityLabel="Search the full database" testID="everyday-full-database" style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+                <Text style={font(700, 16)}>Search the full database</Text>
+                <Text style={[font(500, 13), foodText.muted]}>Brands, regional foods and more</Text>
+              </Pressable>
+            </>
+          ) : null}
+          {(everydayOn ? [] : foodRows).map((r) => {
             const per = (kcal: number, p: number, c: number, f: number) => `${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} per 100 g`;
             const row =
               r.kind === 'used'
@@ -983,7 +1034,7 @@ export default function AddMealScreen() {
                 </Pressable>
             );
           })}
-          {foodSearch.searching && foodState === 'searching' ? (
+          {!everydayOn && foodSearch.searching && foodState === 'searching' ? (
             <View style={styles.more} testID="meal-food-loading" accessibilityRole="progressbar" accessibilityLabel="Searching foods">
               <View style={styles.flex}>
                 <FoodSkeleton rows={1} />
@@ -991,7 +1042,7 @@ export default function AddMealScreen() {
               <Text style={[font(500, 15), foodText.muted]} accessibilityLiveRegion="polite">{foodSearch.slow ? 'Still searching…' : 'Searching foods…'}</Text>
             </View>
           ) : null}
-          {foodState === 'error' && foodRows.length > 0 ? (
+          {!everydayOn && foodState === 'error' && foodRows.length > 0 ? (
             <View style={styles.more} testID="meal-food-error">
               <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load more foods.</Text>
               <Pressable onPress={foodSearch.retry} accessibilityRole="button" accessibilityLabel="Retry" testID="meal-food-retry" style={styles.retryBtn}>
@@ -1007,10 +1058,10 @@ export default function AddMealScreen() {
               </Pressable>
             </View>
           ) : null}
-          <Pressable onPress={() => openFoodSearch()} accessibilityRole="button" accessibilityLabel="Search all foods" testID="add-meal-food" ph-label="log_add_food" style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+          {everydayOn ? null : <Pressable onPress={() => openFoodSearch()} accessibilityRole="button" accessibilityLabel="Search all foods" testID="add-meal-food" ph-label="log_add_food" style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
             <Text style={font(700, 16)}>Search all foods</Text>
             <Text style={[font(500, 13), foodText.muted]}>Brands, regional foods and more</Text>
-          </Pressable>
+          </Pressable>}
           </FoodGroup>
           {showNew && pastMeals.length > 0 ? (
             <>
