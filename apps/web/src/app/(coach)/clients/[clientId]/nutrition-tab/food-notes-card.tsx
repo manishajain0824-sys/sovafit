@@ -26,7 +26,7 @@ export function FoodNotesCard({ clientId, firstName, notes, readOnly }: { client
         <h2 className={styles.heading}>Food notes</h2>
       </div>
       {!notes ? (
-        <p className={styles.muted}>{name} hasn’t sent any food notes yet.</p>
+        <p className={styles.muted}>{name} has not sent food notes yet. They can from the app: Food › Food notes.</p>
       ) : (
         <>
           <p className={styles.muted}>Updated {short(notes.updatedAt)} · opened by you now</p>
