@@ -38,7 +38,7 @@ export function KcalCard({
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the number. */
   eaten?: number;
   kcalTarget?: number | null;
-  /** The add row (Search, Scan, Quick add, Recipes), drawn at the bottom of the card. */
+  /** The add row (Search, Scan, Manual, Recipes), drawn at the bottom of the card. */
   children?: ReactNode;
 }) {
   const { restyled, lift, scheme } = useTheme();
@@ -76,7 +76,8 @@ export function KcalCard({
           const color = lt ? lt.macro[b.key] : macroColor[b.key];
           return (
             <View key={b.key} style={styles.macro}>
-              <Text style={[font(500, 12), muted]} testID={`food-bar-${b.key}`}>
+              {/* One line at every text size: at the largest Dynamic Type the number shrinks to fit its column instead of wrapping mid-number. */}
+              <Text style={[font(500, 12), muted]} testID={`food-bar-${b.key}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
                 <Text style={[font(800, 13), on]}>{b.eaten}</Text>
                 {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>

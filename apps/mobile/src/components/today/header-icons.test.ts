@@ -30,7 +30,7 @@ describe('shared header icons (Today, Food, You)', () => {
     for (const f of ['(food)/food', 'progress']) {
       const src = read(`../../app/(app)/(tabs)/${f}.tsx`);
       expect(src).toMatch(/titleRow: \{[^}]*flexWrap: 'wrap'/);
-      expect(src).toMatch(/title(Box|Flex): \{ flexGrow: 1, flexShrink: 0 \}/);
+      expect(src).toMatch(/title(Box|Flex): \{ flexGrow: 1, flexShrink: 0[^}]*\}/);
     }
   });
 });

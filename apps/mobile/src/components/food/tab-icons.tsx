@@ -7,7 +7,7 @@ import { palette } from '@/theme/theme';
 
 const base = { viewBox: '0 0 24 24', fill: 'none', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
-/** A keypad: Quick add (type calories and macros). */
+/** A keypad: Manual (type calories and macros). */
 export function KeysIcon({ size = 20, color = palette.text }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} {...base} stroke={color}>
