@@ -143,9 +143,9 @@ export function exerciseRowsFromTallies(
     const curTally = now.get(e.exerciseId);
     // A bodyweight move done with added weight reads "Best 12 reps · +50 lb" (best reps, then the heaviest load), whatever the
     // last time was, so the added load is never left out of the row (MJ, 22 Dec 2026).
-    const addedLoad = curTally && curTally.style === 'added' && curTally.heaviestKg !== null && curTally.bestReps > 0;
-    const detail = addedLoad
-      ? `Best ${bestRepsText(curTally.bestReps)} · ${loadText(curTally.heaviestKg, weightUnitOf(units), 'added')}`
+    const addedKg = curTally && curTally.style === 'added' && curTally.bestReps > 0 ? curTally.heaviestKg : null;
+    const detail = curTally && addedKg !== null
+      ? `Best ${bestRepsText(curTally.bestReps)} · ${loadText(addedKg, weightUnitOf(units), 'added')}`
       : known && e.status !== 'first' && prevTally ? `Last ${bestText(prevTally, units)}` : curTally ? `Best ${bestText(curTally, units)}` : '';
     const max = Math.max(e.current, e.previous ?? 0);
     return {
