@@ -101,8 +101,17 @@ describe('Create a food: values per [n] g or ml', () => {
     expect(fields({ per: '250', perUnit: 'ml', sodium: '200000' }).sodium).toBe('That is more than 40000 mg per 100 ml. Check it and the amount above.');
   });
 
-  it('keeps errors about the whole food apart from the fields', () => {
+  it('protein, carbs and fat over the amount: the whole-food message, and the three fields are marked so it is seen where it was typed', () => {
     const r = customFoodPayload(base({ per: '40', protein: '20', carbs: '20', fat: '10' }), 'ws');
-    expect(r).toEqual({ errors: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'], fields: {} });
+    const here = 'Together with the other two, this is more than the amount (40 g).';
+    expect(r).toEqual({
+      errors: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'],
+      fields: { protein: here, carbs: here, fat: here },
+    });
+  });
+
+  it('a field already refused for its own reason keeps that message', () => {
+    const r = customFoodPayload(base({ per: '40', protein: '20', carbs: 'abc', fat: '30' }), 'ws');
+    expect('fields' in r && r.fields.carbs).toBe('Type a number, like 12.5.');
   });
 });
