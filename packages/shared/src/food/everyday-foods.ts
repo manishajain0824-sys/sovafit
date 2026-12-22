@@ -20,10 +20,13 @@ export type EverydayFood = {
 type Seed = Omit<EverydayFood, 'id'>;
 
 export function everydayId(displayName: string): string {
-  return displayName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const dashed = displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  // Trim dashes with indexes (a regex like /^-+|-+$/ is flagged as polynomial on long input).
+  let start = 0;
+  let end = dashed.length;
+  while (start < end && dashed[start] === '-') start++;
+  while (end > start && dashed[end - 1] === '-') end--;
+  return dashed.slice(start, end);
 }
 
 const SEEDS: readonly Seed[] = [
