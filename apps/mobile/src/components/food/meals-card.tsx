@@ -137,7 +137,6 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
               accessibilityLabel={`${e.label}${e.calories === null ? '' : `, ${groupNumber(e.calories)} kilocalories`}${e.status === 'failed' ? ", didn't save" : e.status === 'sending' ? ', saving' : ''}`}
               accessibilityHint="Open this meal"
               testID={`meal-${e.id}`}
-              hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
             >
               <View style={styles.text}>
@@ -166,7 +165,7 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 3 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 28, paddingVertical: 2, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 2, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
   tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
