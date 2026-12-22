@@ -10,13 +10,13 @@ import { PlusMark } from './meal-type-icon';
 import { BookmarkIcon, HeartIcon } from './icons';
 
 /** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
-export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false, icon }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean; icon?: 'heart' | 'bookmark' }) {
+export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false, tight = false, icon }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean; tight?: boolean; icon?: 'heart' | 'bookmark' }) {
   const { scheme } = useTheme();
   const s = foodChipStyle(selected, scheme);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 10 }, pressed && { opacity: pressedOpacity }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: tight ? 6 : 10 }, pressed && { opacity: pressedOpacity }]}>
       {icon ? (
-        <View style={styles.chipInner}>
+        <View style={[styles.chipInner, tight && { gap: 3 }]}>
           {icon === 'bookmark' ? <BookmarkIcon size={13} color={s.text.color} /> : <HeartIcon size={13} color={s.text.color} />}
           <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {label}
