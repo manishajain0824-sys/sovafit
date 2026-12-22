@@ -7,7 +7,7 @@ import {
   countedItems,
   dayPickFit,
   filterRecipes,
-  mealTypeForTime,
+  mealTypeOf,
   normalizeRecipeCategories,
   pickFit,
   planDay,
@@ -140,7 +140,7 @@ export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath
   }
   return out;
 }
-export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; eatenOn: IsoDate; planItemId: string | null };
+export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; mealType?: string | null; eatenOn: IsoDate; planItemId: string | null };
 
 /** The shared PlanDay for a date (the cycle's items with the coach's day changes), items typed for the phone. */
 export function dayOf(data: PlanData, date: IsoDate): PlanDay {
@@ -207,7 +207,7 @@ export function dayView(data: PlanData, day: IsoDate, today: IsoDate, meals: rea
   const reason = logBlockReason(day, today);
   const slots = plan.slots.map((s, i): SlotView => {
     const items = s.items as MobilePlanItem[];
-    const inSlot = meals.filter((m) => mealTypeForTime(m.eatenAt, timeZone) === s.slot);
+    const inSlot = meals.filter((m) => mealTypeOf(m, timeZone) === s.slot);
     const cmp = comparison.slots[i];
     const choice = data.choices.find((c) => c.day === day && c.slot === s.slot) ?? null;
     const swapItem = choice?.kind === 'swap' ? choice.item : null;

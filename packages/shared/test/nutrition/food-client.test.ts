@@ -131,6 +131,13 @@ describe('serving and empty-meal rules', () => {
     expect(pickTargetMeal('Lunch', [{ id: 'e', eatenAt: 'x', hasItems: false, empty: true }], type)?.id).toBe('e');
     expect(pickTargetMeal('Lunch', [{ id: 'p', eatenAt: 'x', hasItems: false, empty: false }], type)).toBeNull();
   });
+
+  it('goes by the meal\'s own type when it has one (a Lunch eaten at 10:40 is still Lunch)', () => {
+    const byTime = () => 'Breakfast';
+    const meals = [{ id: 'l', eatenAt: 'x', hasItems: true, mealType: 'lunch' }];
+    expect(pickTargetMeal('Lunch', meals, byTime)?.id).toBe('l');
+    expect(pickTargetMeal('Breakfast', meals, byTime)).toBeNull();
+  });
 });
 
 describe('Create a food: strict numbers and parts of a whole', () => {
