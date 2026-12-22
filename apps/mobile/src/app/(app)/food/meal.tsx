@@ -11,7 +11,7 @@ import {
   MEAL_NAME_MAX,
   MEAL_NOTE_MAX,
   localToday,
-  mealTypeForTime,
+  mealTypeOf,
   macroSumHint,
   mealProblems,
   parseMacroInput,
@@ -142,7 +142,7 @@ export default function MealScreen() {
   );
   function addFood() {
     if (!before) return;
-    const target = { meal: mealTypeForTime(before.eatenAt), day: before.eatenOn };
+    const target = { meal: mealTypeOf(before), day: before.eatenOn };
     setEditMeal({ ...target, mealId: before.id });
     setFoodTarget(target);
     router.push({ pathname: '/food/add', params: { day: target.day, meal: target.meal } });
