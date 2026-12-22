@@ -1055,6 +1055,7 @@ export {
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
+export { PORTION_PILLS, adjustedRows, portionLabel, stepPortion } from './food/adjust-meal';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {

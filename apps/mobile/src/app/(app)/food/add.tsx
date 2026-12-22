@@ -54,6 +54,7 @@ import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
 import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
+import { setAdjustMeal } from '@/lib/adjust-meal-pick';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -347,6 +348,18 @@ export default function AddMealScreen() {
     router.push('/food/logged-meal');
   }
 
+  // A saved meal with foods opens Adjust before logging; one without (typed calories) opens the meal form as before.
+  function openSavedMeal(m: MealSearchItem) {
+    const items = (logged ?? []).filter((f) => m.lastMealId && f.mealId === m.lastMealId).sort((a, b) => a.position - b.position);
+    if (!m.lastMealId || items.length === 0) {
+      router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } });
+      return;
+    }
+    setFoodTarget(target);
+    setAdjustMeal({ mealId: m.lastMealId, name: m.name, items });
+    router.push('/food/adjust-meal');
+  }
+
   function logManual() {
     if (!food || logging.current) return;
     const macros = { calories: null, protein: null, carbs: null, fat: null } as MealMacros;
@@ -413,15 +426,15 @@ export default function AddMealScreen() {
   }
 
   // One meal row of Assigned / Saved: the meal word (if any), the name and its kcal (never a date), + logs it, the row opens it to check first.
-  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name) {
+  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name, adjustable = false) {
     const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
     return (
       <View key={m.key} style={styles.row}>
           <Pressable
-            onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
+            onPress={() => (adjustable ? openSavedMeal(m) : router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } }))}
             accessibilityRole="button"
             accessibilityLabel={`${title}, ${meta}`}
-            accessibilityHint="Opens it to check or change before saving"
+            accessibilityHint={adjustable ? 'Opens it to adjust before logging' : 'Opens it to check or change before saving'}
             testID={`meal-use-${m.name}`}
             style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
           >
@@ -650,7 +663,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title))}</FoodGroup>
+                  <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, true))}</FoodGroup>
                 )
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
