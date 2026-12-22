@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -150,6 +150,8 @@ export default function AddMealScreen() {
   // Saved > Foods: scanned foods (scanned_foods) and the foods I created, with the tag filter.
   const [scanned, setScanned] = useState<ListedFood[]>([]);
   const [created, setCreated] = useState<LoggableFood[]>([]);
+  // Under ~390pt wide the four pills are tightened (padding, gaps) so they stay on one line; text size is untouched.
+  const narrow = useWindowDimensions().width < 390;
   const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
   const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
@@ -687,7 +689,7 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <View style={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              <View style={[styles.chipsOne, narrow && { gap: 4 }]} accessibilityRole="radiogroup" accessibilityLabel="Show">
                 {LOG_CHIPS.map((c) => (
                   <FoodChip
                     key={c.key}
@@ -695,6 +697,7 @@ export default function AddMealScreen() {
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
                     compact
+                    tight={narrow}
                     icon={c.key === 'favorites' ? 'heart' : c.key === 'saved' ? 'bookmark' : undefined}
                     testID={`add-tab-${c.key}`}
                     onPress={() => {
