@@ -14,7 +14,7 @@ export function FoodChip({ label, selected, onPress, testID, accessibilityLabel,
   const { scheme } = useTheme();
   const s = foodChipStyle(selected, scheme);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 12 }, pressed && { opacity: pressedOpacity }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 10 }, pressed && { opacity: pressedOpacity }]}>
       <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4}>
         {label}
       </Text>
@@ -117,7 +117,7 @@ export function FoodSmallPlusButton({ onPress, label, testID, disabled = false, 
       ph-label={ph}
       style={({ pressed }) => [styles.heart, { borderColor: palette.copperText }, (pressed || disabled || busy) && { opacity: pressedOpacity }]}
     >
-      <Text style={[font(800, 18), { color: palette.copperText, lineHeight: 22 }]}>+</Text>
+      <PlusMark size={14} color={palette.copperText} />
     </Pressable>
   );
 }

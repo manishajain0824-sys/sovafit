@@ -931,7 +931,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
-  chipsOne: { flexDirection: 'row', gap: 8, paddingTop: 10 },
+  chipsOne: { flexDirection: 'row', gap: 6, paddingTop: 10, paddingRight: 16 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
