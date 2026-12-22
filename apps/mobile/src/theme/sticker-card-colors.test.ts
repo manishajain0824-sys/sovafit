@@ -15,6 +15,7 @@ describe('sticker card contrast (WCAG)', () => {
     expect(contrastRatio(C.ink, C.gold)).toBeGreaterThanOrEqual(4.5);
   });
   it('the pill, the rule and the rim stand out from the card', () => {
+    // 1.3 : 1 on purpose: the pill and the card are MJ's picture colours, and the pill is decoration (its text is checked above), not text.
     expect(contrastRatio(C.pill, C.card)).toBeGreaterThanOrEqual(1.3);
     expect(contrastRatio(C.line, C.card)).toBeGreaterThanOrEqual(2);
     expect(contrastRatio(C.rim, C.card)).toBeGreaterThanOrEqual(4.5);
