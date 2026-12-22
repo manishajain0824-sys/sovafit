@@ -33,3 +33,10 @@ export function formNotes(s: { fields: FieldErrors; problems: readonly string[];
 export function customFormDirty(start: CustomFoodForm, now: CustomFoodForm): boolean {
   return (Object.keys(now) as (keyof CustomFoodForm)[]).some((k) => (now[k] ?? '') !== (start[k] ?? ''));
 }
+
+/** Where Save food goes: a newly created food opens its food detail page (replacing this form, so Back returns to the
+ *  add-food sheet); an edit, or a food that could not be reloaded, just goes back. */
+export function afterSaveTarget(isEdit: boolean, created: boolean, day: string | undefined): { to: 'back' } | { to: 'detail'; params: { day?: string } } {
+  if (isEdit || !created) return { to: 'back' };
+  return { to: 'detail', params: day ? { day } : {} };
+}

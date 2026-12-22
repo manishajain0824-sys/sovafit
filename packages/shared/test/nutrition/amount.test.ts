@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moreExceedsCap, amountStepFor, defaultAmountFor, foodErrorMessage, parseFoodAmount, stepAmountFor } from '../../src';
+import { moreExceedsCap, itemTooLarge, amountStepFor, defaultAmountFor, foodErrorMessage, parseFoodAmount, stepAmountFor } from '../../src';
 
 describe('amount by serving', () => {
   it('steps by 10 for g and ml, 0.5 for oz, 0.25 otherwise', () => {
@@ -66,5 +66,12 @@ describe('gramsPerServingOf (the 5,000 g limit on a saved meal’s amount box)',
     expect(parseFoodAmount('5,001', gramsPerServingOf('g'))).toBeNull();
     expect(parseFoodAmount('5000', gramsPerServingOf('g'))).toBe(5000);
     expect(parseFoodAmount('300', gramsPerServingOf('1 cup'))).toBe(300);
+  });
+});
+
+describe('itemTooLarge', () => {
+  it('is false up to 10,000 kcal and true above', () => {
+    expect(itemTooLarge(10000)).toBe(false);
+    expect(itemTooLarge(10001)).toBe(true);
   });
 });

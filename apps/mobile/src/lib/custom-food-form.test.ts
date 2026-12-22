@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customFoodPayload, emptyCustomFoodForm } from '@caltracker/shared';
-import { customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
+import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
 
 describe('Create a food screen wiring', () => {
   it('Save puts field messages under the fields and the rest beside Save', () => {
@@ -45,5 +45,16 @@ describe('customFormDirty (Create a food asks before Close only after typing)', 
     const loaded = { ...emptyCustomFoodForm(), name: 'Oats', kcal: '380' };
     expect(customFormDirty(loaded, { ...loaded })).toBe(false);
     expect(customFormDirty(loaded, { ...loaded, kcal: '390' })).toBe(true);
+  });
+});
+
+describe('after Save food', () => {
+  it('a new food opens its detail page, keeping the day', () => {
+    expect(afterSaveTarget(false, true, '2026-12-22')).toEqual({ to: 'detail', params: { day: '2026-12-22' } });
+    expect(afterSaveTarget(false, true, undefined)).toEqual({ to: 'detail', params: {} });
+  });
+  it('an edit, or a food that could not be reloaded, goes back as before', () => {
+    expect(afterSaveTarget(true, true, '2026-12-22')).toEqual({ to: 'back' });
+    expect(afterSaveTarget(false, false, '2026-12-22')).toEqual({ to: 'back' });
   });
 });
