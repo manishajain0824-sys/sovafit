@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advanceAfterTick, exerciseStop, jumpStop, loggerStops, nextStop, openingStop, prevStop, stopRounds, stopSetIds, stopCurrentSetIds, tickedSetStop } from '../../src/logs/logger-v2';
-import { stopDropBase } from '../../src/logs/logger-v2';
+import { addLoggerDrop, loggerDropButton, stopDropBase } from '../../src/logs/logger-v2';
 import { completeSet } from '../../src/logs/ops';
 import { addDropSet } from '../../src/logs/drops';
 import { addLogSet } from '../../src/logs/ops';
@@ -147,3 +147,50 @@ describe('Drop set on the one screen (3, 4)', () => {
 });
 const shapedTicked = (l: WorkoutLogDoc, n: number) => sets_(l).slice(0, n).reduce((acc, s) => completeSet(acc, s.id, T0), l);
 const sets_ = (l: WorkoutLogDoc) => l.blocks[1]!.exercises[1]!.sets;
+
+/** Tick the set, tap Drop set, tick that drop, tap Drop set again: the two drops sit under the ticked set, before the next open one. */
+describe('Drop set twice in a row (the ticked drop is the one to drop from)', () => {
+  const kinds = (ex: { sets: Array<{ setType: string }> }) => ex.sets.map((x) => x.setType[0]).join('');
+  it.each([
+    ['set 3 of the 3/4 screen', 2],
+    ['set 4 of the 3/4 screen', 3],
+  ])('merged superset screen: %s', (_n, k) => {
+    let l = shaped([3, 4]);
+    const exId = l.blocks[1]!.exercises[1]!.id;
+    const stop = loggerStops(l, ORDER).filter((s) => s.blockIndex === 1 && s.exerciseIndex === 1).pop()!;
+    const ids = () => l.blocks[1]!.exercises[1]!.sets.map((x) => x.id);
+    const exOf = () => l.blocks[1]!.exercises[1]!;
+    // everything before the chosen set is ticked, as on the phone
+    for (let i = 0; i <= k; i += 1) l = completeSet(l, ids()[i]!, T0);
+    const base = ids()[k]!;
+    let ticked: string | null = base;
+    for (let n = 0; n < 2; n += 1) {
+      const btn = loggerDropButton(exOf(), 'lb', [], stopDropBase(l, stop, ticked), ticked);
+      expect(btn).toEqual({ show: true, afterSetId: n === 0 ? base : ticked });
+      const newId = uuid();
+      l = addLoggerDrop(l, exId, (btn as { afterSetId: string }).afterSetId, newId, 'lb', [], T0);
+      l = completeSet(l, newId, T0);
+      ticked = newId;
+    }
+    const sets = exOf().sets;
+    const at = sets.findIndex((x) => x.id === base);
+    expect(sets.slice(at + 1, at + 3).map((x) => x.setType)).toEqual(['drop', 'drop']);
+    expect(kinds(exOf()).length).toBe(4 + 2);
+  });
+  it('a single exercise: the second drop goes under the first', () => {
+    let l = fresh();
+    const exId = l.blocks[0]!.exercises[0]!.id;
+    const exOf = () => l.blocks[0]!.exercises[0]!;
+    const base = exOf().sets[1]!.id; // the first working set (set 0 is a warm-up)
+    l = completeSet(l, base, T0);
+    for (let n = 0; n < 2; n += 1) {
+      const btn = loggerDropButton(exOf(), 'lb', []);
+      expect(btn.show).toBe(true);
+      const newId = uuid();
+      l = addLoggerDrop(l, exId, (btn as { afterSetId: string }).afterSetId, newId, 'lb', [], T0);
+      l = completeSet(l, newId, T0);
+    }
+    const at = exOf().sets.findIndex((x) => x.id === base);
+    expect(exOf().sets.slice(at + 1, at + 3).map((x) => x.setType)).toEqual(['drop', 'drop']);
+  });
+});

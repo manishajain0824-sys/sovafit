@@ -407,7 +407,7 @@ export function stopDropBase(log: WorkoutLogDoc, at: Stop, tickedId: string | nu
   const own = current.find((id) => ex.sets.find((x) => x.id === id)?.setType === 'normal') ?? null;
   const screen = stopSetIds(log, at);
   const t = tickedId !== null && screen.includes(tickedId) && !current.includes(tickedId) ? ex.sets.find((x) => x.id === tickedId) : undefined;
-  return t && t.setType === 'normal' && t.completedAt !== null ? t.id : own;
+  return t && t.setType !== 'warmup' && t.completedAt !== null ? t.id : own;
 }
 
 /** The rows a screen outlines: its round's sets; on a merged screen, the first round not fully ticked (the last once all are). */
