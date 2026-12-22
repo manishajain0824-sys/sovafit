@@ -43,6 +43,19 @@ export const glow = {
   dark: { color: '#E27D3D', opacity: 0 },
 } as const;
 
+/**
+ * Control glow (ui-rules 8): Dark only, soft copper, one strength 0.20 (Save = 1.25 x = 0.25), blur 13 px (Save 22 px).
+ * Light = none. Only the New meal plan controls drawn in Version 24 use it; the glow sits outside, so contrast is unchanged.
+ */
+export const controlGlow = {
+  strength: 0.2,
+  saveStrength: 0.25,
+  blur: 13,
+  saveBlur: 22,
+  light: { control: 'none', save: 'none' },
+  dark: { control: '0 0 13px rgba(184, 115, 79, 0.2)', save: '0 0 22px rgba(184, 115, 79, 0.25)' },
+} as const;
+
 /** The 40 px rounded-square badge that leads icon cards (icon 22, line 1.75), and the 20 px inline icon. */
 export const iconBadge = { size: 40, radius: 12, icon: 22, stroke: 1.75, inline: 20, tint: 'rgba(226, 125, 61, 0.14)' } as const;
 /** The badge tint per theme: copper on Dark, Slate on Light. */

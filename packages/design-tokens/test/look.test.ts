@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, contrastRatio, copper, coverage, edge, elevation, glow, iconBadge, iconBadgeTint, radius, status, surface, toCssVariables } from '../src/index';
+import { colors, contrastRatio, copper, coverage, edge, elevation, controlGlow, glow, iconBadge, iconBadgeTint, radius, status, surface, toCssVariables } from '../src/index';
 
 describe('shared look tokens', () => {
   it('copper is the brand mark colour and the badge tint is a copper tint', () => {
@@ -73,5 +73,20 @@ describe('shared look tokens', () => {
     expect(css).toContain('--ct-icon-badge-size:40px;');
     expect(toCssVariables('dark')).toContain('--ct-surface-page:#17191B;');
     expect(css).not.toContain('undefined');
+  });
+  it('control glow: Dark copper 0.20 (Save 0.25, 22 px), Light none', () => {
+    expect(controlGlow.strength).toBe(0.2);
+    expect(controlGlow.saveStrength).toBeCloseTo(controlGlow.strength * 1.25, 10);
+    expect(controlGlow.blur).toBeGreaterThanOrEqual(12);
+    expect(controlGlow.blur).toBeLessThanOrEqual(14);
+    expect(controlGlow.saveBlur).toBe(22);
+    expect(controlGlow.light.control).toBe('none');
+    expect(controlGlow.light.save).toBe('none');
+    expect(controlGlow.dark.control).toBe('0 0 13px rgba(184, 115, 79, 0.2)');
+    expect(controlGlow.dark.save).toBe('0 0 22px rgba(184, 115, 79, 0.25)');
+    const light = toCssVariables('light');
+    expect(light).toContain('--ct-glow-control:none;');
+    expect(light).toContain('--ct-glow-save:none;');
+    expect(toCssVariables('dark')).toContain('--ct-glow-save:0 0 22px rgba(184, 115, 79, 0.25);');
   });
 });
