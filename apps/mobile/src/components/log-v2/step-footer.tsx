@@ -104,10 +104,10 @@ export function StepFooter({
               onPress={onSkip}
               accessibilityRole="button"
               accessibilityLabel={skipLabel ?? 'Skip superset'}
-              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: compact ? space[2] : space[3] }, pressed && { opacity: pressedOpacity }]}
             >
-              {/* Narrow phones (iPhone SE) with the Finish workout pill: shrink the words a little to fit, never cut them ("Skip supe…"). */}
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[text('caption'), styles.skipText]}>
+              {/* Never cut the words ("Skip supe…"): narrow phones get less side padding first, large text gets 2 lines, shrinking is the last resort. */}
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={largeText ? 2 : 1} adjustsFontSizeToFit={!largeText} minimumFontScale={0.8} style={[text('caption'), styles.skipText, largeText && styles.centre]}>
                 Skip superset
               </Text>
             </Pressable>
