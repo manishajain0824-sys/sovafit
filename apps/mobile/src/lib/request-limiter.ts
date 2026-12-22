@@ -168,8 +168,6 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
   const main = createLimiter(max, { maxQueue });
   const auth = createLimiter(authMax);
   const breaker = createBreaker(opts.breaker);
-  // food-search (USDA behind an edge function) gets its own small brake: its failures say nothing about our database.
-  const foodBreaker = createBreaker(opts.breaker);
 
   const fetchFn = ((input: RequestInfo | URL, rawInit?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -177,18 +175,16 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
     if (!shouldLimit(url)) return base(input, init);
     const callerSignal = init?.signal ?? undefined;
     const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : undefined);
-    const food = isFoodSearchUrl(url);
-    const counts = !isAuthUrl(url);
+    const counts = !isAuthUrl(url); // lane choice: everything but auth shares the main lane
+    // food-search (USDA) neither counts toward nor is held by the brake: it says nothing about our database.
+    const braked = counts && !isFoodSearchUrl(url);
     const kind = requestKind(method, url);
-    // Whichever brake this request answers to; food-search is held whatever its method.
-    const brake = food ? foodBreaker : breaker;
-    const held = counts && (kind === 'read' || food);
     return (counts ? main : auth).run(
       async () => {
         // Held reads fail at once, as if offline: the screen shows its saved copy and the Offline pill.
         let probe = false;
-        if (held) {
-          const d = brake.check();
+        if (braked && kind === 'read') {
+          const d = breaker.check();
           if (d === 'hold') throw networkError();
           probe = d === 'probe';
         }
@@ -202,22 +198,22 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
         const merged = mergeSignals([callerSignal, timeout.signal]);
         try {
           const res = await base(input, { ...init, signal: merged.signal });
-          if (counts) {
+          if (braked) {
             // Every 5xx means the server is struggling; anything below 500 shows it answers.
-            if (isServerBusyStatus(res.status) || res.status >= 500) brake.failure();
-            else brake.success();
+            if (isServerBusyStatus(res.status) || res.status >= 500) breaker.failure();
+            else breaker.success();
           }
           return res;
         } catch (e) {
           if (timedOut) {
-            if (counts) brake.failure();
+            if (braked) breaker.failure();
             // Whatever name this JS engine gives an abort, the library must not retry it: ABORT_ERR says so.
             throw networkError(e);
           }
           if (probe) {
             // A probe the caller cancelled says nothing about the server; any other failure re-opens the breaker.
-            if (callerSignal?.aborted) brake.releaseProbe();
-            else brake.failure();
+            if (callerSignal?.aborted) breaker.releaseProbe();
+            else breaker.failure();
           }
           throw e;
         } finally {
@@ -234,7 +230,6 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
     reset: () => {
       main.dropQueuedReads();
       breaker.success();
-      foodBreaker.success();
     },
   };
 }
