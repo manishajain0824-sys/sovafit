@@ -185,7 +185,6 @@ export const ERROR_CODES = {
   calc_value_invalid: 'Check this value.',
   calc_client_required: 'Pick a client to save to.',
   calc_clients_load_failed: "Couldn't load your clients. Reload the page to save a result.",
-  food_notes_load_failed: "Couldn't load the food notes. Reload the page to try again.",
   metric_save_denied: "You can't log metrics for this client.",
   metric_edit_denied: "You can't change that entry.",
   metric_save_failed: "Couldn't save the metric. Please try again.",
