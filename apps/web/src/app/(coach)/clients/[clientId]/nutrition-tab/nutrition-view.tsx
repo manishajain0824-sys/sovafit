@@ -7,10 +7,12 @@ import { reviewGoalChange } from '@/app/(coach)/calculators/macro-actions';
 import { failureCode } from '@/lib/action-errors';
 import type { GoalHistoryRow, NutritionTabData } from '@/lib/nutrition';
 import { useAfterAction } from '@/lib/page-refresh';
+import { foodNotesReminder } from '@/lib/food-notes-view';
 import { planSummary } from '@/lib/week-plan-editor';
 import styles from './nutrition.module.css';
 import weekStyles from './week-plan.module.css';
 import { EnergyCard } from './energy-card';
+import { FoodNotesCard } from './food-notes-card';
 import { MealPlanSection } from './meal-plan-section';
 import { WeekPlanEditor } from './week-plan-editor';
 import { WordingEditor } from './wording-editor';
@@ -71,8 +73,10 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   }
 
   const name = firstName || 'The client';
+  const reminder = data.foodNotes ? foodNotesReminder(data.foodNotes.row) : null;
   return (
     <div className={styles.tab}>
+      <FoodNotesCard clientId={clientId} firstName={firstName} notes={data.foodNotes} readOnly={readOnly} loadFailed={data.foodNotesError} />
       <Card className={styles.card}>
         <div className={styles.head}>
           <h2 className={styles.heading}>Goals</h2>
@@ -135,6 +139,11 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           </div>
         ) : null}
       </Card>
+      {reminder && data.foodNotes ? (
+        <p className={styles.muted}>
+          {reminder} · from Food notes, updated {day(data.foodNotes.updatedAt).replace(/ \d{4}$/, '')}
+        </p>
+      ) : null}
 
       {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} /> : null}
       <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
