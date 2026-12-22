@@ -53,6 +53,6 @@ describe('EVERYDAY_FOODS', () => {
     expect(by('Decaf coffee')).toBeDefined();
     expect(EVERYDAY_FOODS.some((f) => /low fat/i.test(f.displayName) && /mozzarella/i.test(f.displayName))).toBe(false);
     expect(by('Grape tomatoes, raw')?.aliases).toContain('cherry tomatoes');
-    expect(by('Coffee, black')?.aliases).toContain('cold brew');
+    expect(by('Coffee, brewed')?.aliases).toContain('cold brew');
   });
 });

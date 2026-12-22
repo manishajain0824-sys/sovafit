@@ -59,4 +59,20 @@ describe('volumeOfServing', () => {
     expect(volumeOfServing('1 cup, shredded')).toBeNull();
     expect(volumeOfServing('100 g')).toBeNull();
   });
+
+  it('handles "2 cup" and "2 cups", and never prints NaN', () => {
+    const base = { kcal: 61, p: 3, c: 5, f: 3, unitSystem: 'us' as const, isLiquid: true };
+    expect(foodResultLine({ ...base, serving: { label: '2 cups', grams: 488 } }).startsWith('2 cups · ')).toBe(true);
+    expect(foodResultLine({ ...base, serving: { label: '2 cup', grams: 488 }, unitSystem: 'metric' }).startsWith('480 ml · ')).toBe(true);
+    const missing = foodResultLine({ serving: { label: '1 cup', grams: 240 }, kcal: Number.NaN, p: Number.NaN, c: 1, f: 0, unitSystem: 'us' });
+    expect(missing).not.toMatch(/NaN/);
+    expect(missing).toBe('1 cup · C 2 · F 0');
+  });
+
+  it('a very long or odd fl oz label does not hang or match', () => {
+    const t = Date.now();
+    expect(volumeOfServing(`${'9'.repeat(5000)} fl oz`)).toBeNull();
+    expect(volumeOfServing(`${' '.repeat(5000)}x fl oz`)).toBeNull();
+    expect(Date.now() - t).toBeLessThan(500);
+  });
 });

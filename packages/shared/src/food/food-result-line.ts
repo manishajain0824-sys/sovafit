@@ -22,9 +22,9 @@ export type ResultLineInput = {
   isLiquid?: boolean;
 };
 
-const NUM = '(\\d+(?:\\.\\d+)?)';
-const PLAIN_CUP = new RegExp(`^${NUM} cup(?: \\([^)]*\\))?$`, 'i');
-const FL_OZ = new RegExp(`${NUM} fl oz`, 'i');
+const NUM = '(\\d{1,4}(?:\\.\\d{1,2})?)';
+const PLAIN_CUP = new RegExp(`^${NUM} cups?(?: \\([^)]{0,40}\\))?$`, 'i');
+const FL_OZ = new RegExp(`(?:^|[\\s(])${NUM} fl oz`, 'i');
 
 /** Volume of a serving label ("1 cup", "1 cup (8 fl oz)", "6 fl oz"), or null if the label is not a plain volume. */
 export function volumeOfServing(label: string): { ml: number; us: string } | null {
@@ -32,7 +32,7 @@ export function volumeOfServing(label: string): { ml: number; us: string } | nul
   const cup = PLAIN_CUP.exec(l);
   if (cup) {
     const n = Number(cup[1]);
-    return { ml: n * ML_PER_CUP, us: `${cup[1]} cup` };
+    return { ml: n * ML_PER_CUP, us: n > 1 ? `${cup[1]} cups` : `${cup[1]} cup` };
   }
   const oz = FL_OZ.exec(l);
   if (oz && !/\b(bottle|can|pot|small|medium|large)\b/i.test(l)) {
@@ -42,11 +42,22 @@ export function volumeOfServing(label: string): { ml: number; us: string } | nul
   return null;
 }
 
-const per = (v: number, grams: number) => Math.round((v * grams) / 100);
+const per = (v: number, grams: number): number | null => {
+  const x = (v * grams) / 100;
+  return Number.isFinite(x) ? Math.round(x) : null;
+};
 
 export function foodResultLine(i: ResultLineInput): string {
   const { grams, label } = i.serving;
   const vol = i.isLiquid ? volumeOfServing(label) : null;
   const shown = vol ? (i.unitSystem === 'metric' ? `${vol.ml} ml` : vol.us) : label;
-  return `${shown} · ${per(i.kcal, grams)} kcal · P ${per(i.p, grams)} · C ${per(i.c, grams)} · F ${per(i.f, grams)}`;
+  // A missing value is left out of the line, never printed as "NaN".
+  const parts = [shown];
+  const kcal = per(i.kcal, grams);
+  if (kcal !== null) parts.push(`${kcal} kcal`);
+  const macros = ([['P', i.p], ['C', i.c], ['F', i.f]] as const).flatMap(([k, v]) => {
+    const n = per(v, grams);
+    return n === null ? [] : [`${k} ${n}`];
+  });
+  return [...parts, ...macros].join(' · ');
 }

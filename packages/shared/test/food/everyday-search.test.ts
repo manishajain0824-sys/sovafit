@@ -40,7 +40,7 @@ describe('searchEveryday', () => {
   });
 
   it('cold brew maps to coffee, black as the closest match', () => {
-    expect(names(group('cold brew', 'closest'))).toEqual(['Coffee, black']);
+    expect(names(group('cold brew', 'closest'))).toEqual(['Coffee, brewed']);
     expect(group('cold brew', 'everyday')).toBeUndefined();
   });
 
@@ -77,5 +77,23 @@ describe('searchEveryday', () => {
 
   it('an unrelated recent food is not shown for a query it does not match', () => {
     expect(searchEveryday('zzqxv', EVERYDAY_FOODS, ['egg']).fallbackToFullDatabase).toBe(true);
+  });
+
+  it('oatmeal and yogurt are not mapped onto a different food (dry oats, nonfat Greek)', () => {
+    const oat = searchEveryday('oatmeal', EVERYDAY_FOODS);
+    expect(oat.groups.flatMap((g) => g.entries.map((e) => e.displayName)).join(' ')).not.toMatch(/Oats, dry/);
+    const yog = searchEveryday('yogurt', EVERYDAY_FOODS);
+    expect(yog.groups.find((g) => g.kind === 'everyday')).toBeUndefined();
+  });
+
+  it('cold brew is only ever a closest match, never listed as an exact everyday match', () => {
+    const r = searchEveryday('cold brew', EVERYDAY_FOODS);
+    expect(r.groups.map((g) => g.kind)).toEqual(['closest']);
+    expect(r.groups[0]?.entries.map((e) => e.displayName)).toEqual(['Coffee, brewed']);
+  });
+
+  it('the orange juice row keeps what its source row says', () => {
+    const oj = EVERYDAY_FOODS.find((f) => f.sourceName.startsWith('Orange juice, chilled'));
+    expect(oj?.displayName).toBe(oj?.sourceName);
   });
 });
