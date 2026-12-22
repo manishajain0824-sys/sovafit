@@ -13,6 +13,6 @@ export async function markFoodNotesSeen(clientId: string, updatedAt?: string | n
   if (typeof clientId !== 'string' || !UUID.test(clientId)) return { ok: false };
   const supabase = await createServerSupabase();
   // p_updated_at = the notes version the coach actually saw: an edit the client saves later stays unseen.
-  const { error } = await supabase.rpc('mark_food_notes_seen', { p_workspace_id: workspaceId, p_client_id: clientId, p_updated_at: updatedAt ?? null });
+  const { error } = await supabase.rpc('mark_food_notes_seen', { p_workspace_id: workspaceId, p_client_id: clientId, p_updated_at: updatedAt ?? undefined });
   return { ok: !error };
 }
