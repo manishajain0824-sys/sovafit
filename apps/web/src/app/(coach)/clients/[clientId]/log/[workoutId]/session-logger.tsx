@@ -8,14 +8,11 @@ import {
   addDropSet,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
-  addLogExercise,
-  addLogSet,
   addedLabel,
   blockRoundCount,
   canAddLogExercise,
   canRemoveLogSet,
   canStartSessionOn,
-  chooseSubstitute,
   completeAllOpenSets,
   completeAllSets,
   completeSetWith,
@@ -79,8 +76,8 @@ import {
   type UnitsLike,
   weightUnitOf,
   type ClientFlag,
-  replayIds,
 } from '@caltracker/shared';
+import { addExerciseTap, addSetTap, switchTap } from '@/lib/log-taps';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
@@ -287,11 +284,7 @@ function ExerciseTable({
         canDrop={drop.kind === 'ready'}
         onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
         addLabel={rowWords(exercise.trackingType).add}
-        onAdd={() => {
-          // One id per tap, made here: a save retried after a lost reply re-runs the edit and must not add another set.
-          const id = uuid();
-          edit((l) => addLogSet(l, exercise.id, () => id, nowIso()));
-        }}
+        onAdd={() => edit(addSetTap(exercise, uuid, nowIso()))}
         noDrop={cardio}
       />
       <label className={styles.noteLabel}>
@@ -536,10 +529,7 @@ function BlockPage({
           exercise={swapping}
           workspaceId={workspaceId}
           units={units}
-          onSubstitute={(substituteId) => {
-            const ids = replayIds(uuid);
-            edit((l) => chooseSubstitute(l, swapping.id, substituteId, ids(), nowIso()));
-          }}
+          onSubstitute={(substituteId) => edit(switchTap(swapping.id, substituteId, uuid, nowIso()))}
           onSwap={(pick) => edit((l) => swapLogExercise(l, swapping.id, pick, nowIso()))}
           onClose={() => setSwapFor(null)}
         />
@@ -1166,9 +1156,7 @@ export function SessionLogger({
   const addExerciseAfter = (pick: ExercisePick) => {
     const before = logRef.current;
     const after = block?.id ?? null;
-    // The ids are made once for this tap, so a save retried after a lost reply adds the exercise only once.
-    const ids = replayIds(uuid);
-    edit((l) => addLogExercise(l, pick, ids(), nowIso(), after));
+    edit(addExerciseTap(pick, after, uuid, nowIso()));
     if (logRef.current === before) return;
     focusHeading.current = true;
     turnPage(page + 1);

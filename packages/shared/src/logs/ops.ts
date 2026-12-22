@@ -167,11 +167,14 @@ export function addLogSet(
   logExerciseId: string,
   makeId: () => string,
   nowIso: string,
+  /** The exercise's `substituteId` when the tap was made: if it has been switched since, the set is not added (a retry after a lost reply). */
+  expectSubstituteId?: string | null,
 ): WorkoutLogDoc {
   return mapExercise(
     log,
     logExerciseId,
     (ex) => {
+      if (expectSubstituteId !== undefined && ex.substituteId !== expectSubstituteId) return ex;
       if (ex.sets.length >= MAX_SETS) return ex;
       const id = makeId();
       // The same edit applied again (a save retried after a lost reply) adds nothing.
