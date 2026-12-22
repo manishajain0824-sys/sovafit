@@ -5,8 +5,9 @@
 // Beside the active log, under the same key plus a suffix:
 //   * .pending: finished logs still waiting to upload, moved out of the active slot by park() so a new workout
 //     can start with no signal. The sync sends them before the active log. Never edited again.
-//   * .rejected: the phone's copy of the latest log the server refused for good (a coach correction, a finish
-//     on another device, the client removed), kept so support can recover its sets. Latest only.
+//   * .rejected: the phone's copy of the logs the server refused for good (a coach correction, a finish
+//     on another device, the client removed, an exercise that is gone), kept so support can recover their sets.
+//     A list of the latest 5, newest last.
 //   * .corrupt: a stored value this version of the app could not read, kept instead of deleted.
 //   * .setAside: the latest workout set aside with numbers typed (audit R1), so Today keeps offering "Reopen"
 //     after a restart until it is reopened, discarded or 24 h old (SetAsideOffer).
@@ -37,13 +38,28 @@ export type LogStore = {
    * Returns what the active slot holds afterwards.
    */
   park(): Promise<StoredLog | null>;
-  /** Keeps the phone's copy of a log the server refused for good (latest only). */
+  /** Keeps the phone's copy of a log the server refused for good (the latest 5 are kept). */
   keepRejected(log: WorkoutLogDoc): Promise<void>;
   /** The set-aside workout Today offers to reopen, or null. */
   loadSetAside(): Promise<SetAsideOffer | null>;
   /** Remembers (or with null, forgets) that offer. */
   saveSetAside(offer: SetAsideOffer | null): Promise<void>;
 };
+
+/** How many refused copies are kept. */
+export const REJECTED_KEPT = 5;
+
+/** The stored rejected copies: a list, or (older app versions) the single `{ log, keptAt }` object. Unreadable = none. */
+export function parseRejected(raw: string | null): { log: unknown; keptAt: string }[] {
+  if (raw === null) return [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    const list = Array.isArray(v) ? v : [v];
+    return list.filter((e): e is { log: unknown; keptAt: string } => typeof e === 'object' && e !== null && 'log' in e && typeof (e as { keptAt?: unknown }).keptAt === 'string');
+  } catch {
+    return [];
+  }
+}
 
 function parseSetAside(raw: string | null): SetAsideOffer | null {
   if (raw === null) return null;
@@ -167,7 +183,12 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
         return null;
       }),
     keepRejected: (log) =>
-      serial(() => storage.setItem(`${key}.rejected`, JSON.stringify({ log, keptAt: new Date().toISOString() }))),
+      serial(async () => {
+        // A list, newest last: a second refusal must not overwrite the first one's only copy of its ticked sets.
+        const kept = parseRejected(await storage.getItem(`${key}.rejected`));
+        const next = [...kept, { log, keptAt: new Date().toISOString() }].slice(-REJECTED_KEPT);
+        await storage.setItem(`${key}.rejected`, JSON.stringify(next));
+      }),
     loadSetAside: () => serial(async () => parseSetAside(await storage.getItem(`${key}.setAside`))),
     saveSetAside: (offer) =>
       serial(() =>
