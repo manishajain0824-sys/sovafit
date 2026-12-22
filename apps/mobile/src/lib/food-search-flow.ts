@@ -1,6 +1,6 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
 
 /** Pause before the one silent retry of the USDA search. */
@@ -93,6 +93,16 @@ export function initialQuery(q: string | string[] | undefined): string {
 export function quickAddDay(param: string | undefined, targetDay: IsoDate | undefined, today: IsoDate, isDay: (s: string) => boolean): IsoDate {
   const d = (param && isDay(param) ? param : targetDay);
   return d && d <= today ? d : today;
+}
+
+/**
+ * The food with the person's saved packet serving added to its serving list (a Recent / Favourite saved at "Packet (34 g)"
+ * then keeps its amount, its "+" and its numbers). The same food unchanged when there is no packet or it is there already.
+ */
+export function withPacketServing<F extends LoggableFood>(food: F, foodId: string, packets: Readonly<Record<string, ServingOption>>): F {
+  const p = packets[foodId];
+  if (!p || food.snapshot.servings.some((s) => s.label.toLowerCase() === p.label.toLowerCase())) return food;
+  return { ...food, snapshot: { ...food.snapshot, servings: [...food.snapshot.servings, p] } };
 }
 
 /** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */

@@ -18,3 +18,14 @@ export const takeScannedNote = (): boolean => {
   scannedNote = false;
   return on;
 };
+
+// Set by Create a food after a new food is saved; Add food shows where it went, once.
+let createdNote: string | null = null;
+export const setCreatedNote = (name: string | null): void => {
+  createdNote = name;
+};
+export const takeCreatedNote = (): string | null => {
+  const n = createdNote;
+  createdNote = null;
+  return n;
+};
