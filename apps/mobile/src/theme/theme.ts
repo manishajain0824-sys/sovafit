@@ -247,11 +247,19 @@ export const onPhoto = {
 /** The shade's stops: [% of the card width, shade alpha]. */
 export const PHOTO_SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.8], [50, 0.68], [80, 0.25], [100, 0.08]];
 
-/** The CSS gradient for PHOTO_SHADE. */
-export function photoShade(): string {
+/**
+ * The Light theme's photos are brighter than the Dark set's, so their shade is a little stronger (about 6% more at the
+ * left): measured in sovafit-ops/checks/756/contrast.py, every Light photo then has at least 4.5:1 for both text colours at
+ * the 99th-percentile pixel, cards 110-380 pt tall (the Dark shade left light-2 and light-3 at 3.9 and 4.0 for the small text).
+ */
+export const PHOTO_SHADE_LIGHT: ReadonlyArray<readonly [number, number]> = [[0, 0.86], [50, 0.76], [80, 0.3], [100, 0.1]];
+
+/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos). */
+export function photoShade(scheme?: 'light' | 'dark'): string {
   const n = parseInt(onPhoto.shade.slice(1), 16);
   const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-  return `linear-gradient(90deg, ${PHOTO_SHADE.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
+  const stops = scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
+  return `linear-gradient(90deg, ${stops.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
 }
 
 /** The soft shadow under every word on a photo card. */

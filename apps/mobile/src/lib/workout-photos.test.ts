@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epochDay, extraPhotoIndex, hashId, PHOTO_TARGET, photoFrame, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
+import { epochDay, extraPhoto, extraPhotoIndex, hashId, LIGHT_WORKOUT_PHOTOS, PHOTO_TARGET, photoFrame, photosFor, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
 
 function addDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -114,5 +114,58 @@ describe('workout photos', () => {
     const p = WORKOUT_PHOTOS[0];
     const f = photoFrame(p, 363, 296);
     expect(f.left + p.focus.x * f.width).toBeCloseTo(PHOTO_TARGET.x * 363, 5);
+  });
+
+  describe('Light and Dark sets', () => {
+    it('Light has its own seven photos, none shared with Dark', () => {
+      expect(LIGHT_WORKOUT_PHOTOS).toHaveLength(7);
+      expect(new Set(LIGHT_WORKOUT_PHOTOS.map((p) => p.source)).size).toBe(7);
+      for (const p of LIGHT_WORKOUT_PHOTOS) expect(WORKOUT_PHOTOS.some((d) => d.source === p.source)).toBe(false);
+    });
+
+    it('photosFor picks the set by theme: Dark (and no theme) keep the current photos', () => {
+      expect(photosFor('light')).toBe(LIGHT_WORKOUT_PHOTOS);
+      expect(photosFor('dark')).toBe(WORKOUT_PHOTOS);
+      expect(photosFor(undefined)).toBe(WORKOUT_PHOTOS);
+    });
+
+    it('Light uses its own rotation: Today and Workouts agree, and the photo is stable per workout', () => {
+      for (const day of DAYS) {
+        const light = workoutPhoto('w1', day, ['w1', 'w2'], 'light');
+        expect(LIGHT_WORKOUT_PHOTOS).toContain(light);
+        expect(workoutPhoto('w1', day, ['w1', 'w2'], 'light')).toBe(light);
+        expect(extraPhoto('x1', day, ['w1'], undefined, 'light')).toBe(LIGHT_WORKOUT_PHOTOS[extraPhotoIndex('x1', day, ['w1'], undefined, LIGHT_WORKOUT_PHOTOS.length)]);
+      }
+    });
+
+    it('with seven photos a run of days walks through all of them and a day\'s first two workouts never meet the next day\'s', () => {
+      const run = Array.from({ length: 14 }, (_, i) => addDays('2026-12-04', i));
+      const first = run.map((d) => workoutPhotoIndex('a', d, ['a', 'b'], 7));
+      const second = run.map((d) => workoutPhotoIndex('b', d, ['a', 'b'], 7));
+      expect(new Set(first.slice(0, 7)).size).toBe(7);
+      for (let i = 0; i + 1 < run.length; i++) {
+        expect(first[i]).not.toBe(first[i + 1]);
+        expect(second[i]).not.toBe(first[i + 1]);
+        expect(first[i]).not.toBe(second[i + 1]);
+      }
+    });
+
+    it('every Light photo has a usable subject spot and size', () => {
+      for (const p of LIGHT_WORKOUT_PHOTOS) {
+        expect(p.width).toBeGreaterThan(0);
+        expect(p.height).toBeGreaterThan(0);
+        expect(p.focus.x).toBeGreaterThan(0);
+        expect(p.focus.x).toBeLessThan(1);
+        expect(p.focus.y).toBeGreaterThan(0);
+        expect(p.focus.y).toBeLessThan(1);
+        expect(p.focus.zoom).toBeGreaterThanOrEqual(1);
+      }
+    });
+
+    it('a set of any size still gives every workout a photo (adding the seventh Light photo needs no other change)', () => {
+      for (const n of [5, 6, 7]) {
+        for (const day of DAYS) expect(workoutPhotoIndex('w1', day, ['w1', 'w2', 'w3'], n)).toBeLessThan(n);
+      }
+    });
   });
 });
