@@ -161,7 +161,7 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
 }
 
 const styles = StyleSheet.create({
-  card: { paddingVertical: 0, paddingHorizontal: space[2], backgroundColor: tileFill },
+  card: { paddingVertical: space[2], paddingHorizontal: space[3], backgroundColor: tileFill },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
   row: { paddingVertical: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
