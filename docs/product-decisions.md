@@ -60,7 +60,7 @@ Related: the product spec `docs/superpowers/specs/2026-11-03-coaching-app-design
   - delete merged worktrees and their Xcode DerivedData folders.
 - Never commit real emails, client names or secrets. Never upload test traces or screenshots from runs that use real logins.
 - CI runs on GitHub-hosted runners. Don't add a self-hosted runner.
-- **Repo visibility:** the repo is **private** as of 2026-11-26. Private repos get limited free GitHub Actions minutes; one full CI run is ~56 billed minutes. Watch usage, batch pushes, or add a paid budget.
+- **Repo visibility:** the repo is **public** today and is planned to go **private** (owner, Dec 2026). Private repos get limited free GitHub Actions minutes (2,000 a month); one full CI run is ~56 billed minutes. Watch usage, batch pushes, or add a paid budget.
 
 ## 6. Launch decisions
 - **Name:** Sovafit (domain `sovafit.app`). The code and stores still say "CalTracker", so a rebrand is needed:
