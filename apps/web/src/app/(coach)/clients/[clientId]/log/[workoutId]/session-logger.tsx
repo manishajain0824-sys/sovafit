@@ -286,7 +286,11 @@ function ExerciseTable({
         canDrop={drop.kind === 'ready'}
         onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
         addLabel={rowWords(exercise.trackingType).add}
-        onAdd={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}
+        onAdd={() => {
+          // One id per tap, made here: a save retried after a lost reply re-runs the edit and must not add another set.
+          const id = uuid();
+          edit((l) => addLogSet(l, exercise.id, () => id, nowIso()));
+        }}
         noDrop={cardio}
       />
       <label className={styles.noteLabel}>

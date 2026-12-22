@@ -173,9 +173,12 @@ export function addLogSet(
     logExerciseId,
     (ex) => {
       if (ex.sets.length >= MAX_SETS) return ex;
+      const id = makeId();
+      // The same edit applied again (a save retried after a lost reply) adds nothing.
+      if (ex.sets.some((s) => s.id === id)) return ex;
       const last = [...ex.sets].reverse().find((s) => s.setType !== 'drop');
       const fresh: LogSetDoc = {
-        id: makeId(),
+        id,
         setType: 'normal',
         target: last ? { ...last.target } : emptyTarget(null),
         actualReps: null,
@@ -203,10 +206,12 @@ export function addLogDrop(
     (ex) => {
       const parentIdx = ex.sets.findIndex((s) => s.id === parentSetId);
       if (parentIdx < 0 || ex.sets[parentIdx]!.setType === 'drop' || ex.sets.length >= MAX_SETS) return ex;
+      const id = makeId();
+      if (ex.sets.some((s) => s.id === id)) return ex;
       let at = parentIdx + 1;
       while (at < ex.sets.length && ex.sets[at]!.setType === 'drop') at += 1;
       const drop: LogSetDoc = {
-        id: makeId(),
+        id,
         setType: 'drop',
         target: emptyTarget(0),
         actualReps: null,
