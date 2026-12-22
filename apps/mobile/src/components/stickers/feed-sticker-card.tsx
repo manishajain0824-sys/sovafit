@@ -91,12 +91,12 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo, ba
           <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.ink, styles.caps, styles.title]}>
             {data.title}
           </Text>
-          <Text testID={`${testID}-info`} maxFontSizeMultiplier={1.3} style={[styles.ink, styles.body]}>
+          <Text testID={`${testID}-info`} maxFontSizeMultiplier={1.3} style={[styles.soft, styles.body]}>
             {data.info.map((p, i) =>
               p.bold ? (
                 // Short bold phrases ("almost 10 times") stay on one line; a long one ("personal bests on 3
                 // exercises") must wrap inline with the sentence, not jump to its own line.
-                <Text key={i} style={{ fontFamily: SANS_800 }}>
+                <Text key={i} style={{ fontFamily: SANS_800, color: C.accent }}>
                   {p.text.length <= 18 ? p.text.replace(/ /g, '\u00A0') : p.text}
                 </Text>
               ) : (
@@ -116,7 +116,8 @@ const styles = StyleSheet.create({
   bare: { backgroundColor: 'transparent', borderWidth: 0 },
   artRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   artBox: { width: ART_SHARE, maxWidth: ART_MAX, aspectRatio: 1 },
-  ink: { color: C.ink },
+  ink: { color: C.text },
+  soft: { color: C.textSoft },
   centreText: { textAlign: 'center' },
   caps: { textTransform: 'uppercase' },
   number: { fontVariant: ['tabular-nums'] },

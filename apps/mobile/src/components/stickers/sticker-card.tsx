@@ -86,7 +86,7 @@ export function Sparks({ shiny, k, flip }: { shiny: boolean; k: number; flip?: b
           <Path d="M23 34 L24 37 L27 38 L24 39 L23 42 L22 39 L19 38 L22 37 Z" />
         </G>
       ) : (
-        <G stroke={C.ink} strokeWidth={2.6} strokeLinecap="round" fill="none">
+        <G stroke={C.text} strokeWidth={2.6} strokeLinecap="round" fill="none">
           <Path d="M26 8 L14 1" />
           <Path d="M27 25 L9 25" />
           <Path d="M26 42 L14 49" />
@@ -113,7 +113,7 @@ export function Badge({ lines, gold, k }: { lines: readonly string[]; gold: bool
           />
           <Path d="M100 58 L92 63 C96 56 99 52 105 50 Z" fill={C.bubbleFold} stroke={C.ink} strokeWidth={1.6} strokeLinejoin="round" />
         </G>
-        <G stroke={C.ink} strokeWidth={2} strokeLinecap="round">
+        <G stroke={C.accent} strokeWidth={2} strokeLinecap="round">
           <Path d="M104 4 L108 -2" />
           <Path d="M108 10 L114 8" />
         </G>
@@ -127,7 +127,7 @@ export function Badge({ lines, gold, k }: { lines: readonly string[]; gold: bool
             // Android draws this font wider and adds font padding, so a long word ("LANDMARK!") was cut at the bubble's
             // right edge (Android device check, 8 Dec 2026): one line, shrunk to fit if it must, no font padding.
             {...(Platform.OS === 'android' ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : null)}
-            style={[styles.ink, styles.centreText, { fontFamily: SANS_800, fontSize: size, lineHeight: size * 1.12 }, Platform.OS === 'android' && [styles.badgeLineAndroid, { paddingHorizontal: 2 * k, maxWidth: 86 * k }]]}
+            style={[styles.bubbleInk, styles.centreText, { fontFamily: SANS_800, fontSize: size, lineHeight: size * 1.12 }, Platform.OS === 'android' && [styles.badgeLineAndroid, { paddingHorizontal: 2 * k, maxWidth: 86 * k }]]}
           >
             {l}
           </Text>
@@ -179,9 +179,9 @@ function CardSheen({ width, height }: { width: number; height: number }) {
 export function InfoIcon({ k }: { k: number }) {
   return (
     <Svg width={26 * k} height={26 * k} viewBox="0 0 26 26">
-      <Circle cx={13} cy={13} r={11.5} fill="none" stroke={C.ink} strokeWidth={2.2} />
-      <Circle cx={13.6} cy={7.6} r={1.7} fill={C.ink} />
-      <Path d="M11 11.2 h3.2 l-1.6 7.4 h2" fill="none" stroke={C.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={13} cy={13} r={11.5} fill="none" stroke={C.text} strokeWidth={2.2} />
+      <Circle cx={13.6} cy={7.6} r={1.7} fill={C.text} />
+      <Path d="M11 11.2 h3.2 l-1.6 7.4 h2" fill="none" stroke={C.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -233,7 +233,7 @@ export const StickerCard = forwardRef<
       ]}
     >
       <View style={[styles.logo, { top: 18 * k, left: 20 * k }]}>
-        <Logo height={21 * k} color={C.ink} full />
+        <Logo height={21 * k} color={C.text} full />
       </View>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={k} /> : null}
 
@@ -287,11 +287,11 @@ export const StickerCard = forwardRef<
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.ink, styles.caps, t(13, 16, SANS_800), { letterSpacing: 0.8 * k }]}>
             {data.title}
           </Text>
-          <Text testID={`${testID}-info`} allowFontScaling={false} numberOfLines={3} style={[styles.ink, t(13, 17), { marginTop: 2 * k }]}>
+          <Text testID={`${testID}-info`} allowFontScaling={false} numberOfLines={3} style={[styles.soft, t(13, 17), { marginTop: 2 * k }]}>
             {data.info.map((p, i) =>
               p.bold ? (
                 // Bold words stay on one line ("almost 10 times"), as in the mockup.
-                <Text key={i} style={{ fontFamily: SANS_800 }}>
+                <Text key={i} style={{ fontFamily: SANS_800, color: C.accent }}>
                   {p.text.replace(/ /g, '\u00A0')}
                 </Text>
               ) : (
@@ -339,7 +339,9 @@ const styles = StyleSheet.create({
   centre: { alignItems: 'center', justifyContent: 'center' },
   centreText: { textAlign: 'center' },
   badgeLineAndroid: { includeFontPadding: false, textAlignVertical: 'center' },
-  ink: { color: C.ink },
+  ink: { color: C.text },
+  soft: { color: C.textSoft },
+  bubbleInk: { color: C.ink },
   caps: { textTransform: 'uppercase' },
   number: { fontVariant: ['tabular-nums'] },
   pillWrap: { minWidth: '62%', maxWidth: '100%' },

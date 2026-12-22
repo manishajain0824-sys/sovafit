@@ -28,3 +28,10 @@ export function formNotes(s: { fields: FieldErrors; problems: readonly string[];
   const summary = fieldSummary(Object.values(s.fields).filter(Boolean).length);
   return { summary, calorieNote: s.checked && s.calories && s.problems.length === 0 && !summary ? s.calories : null };
 }
+
+/** Where Save food goes: a newly created food opens its food detail page (replacing this form, so Back returns to the
+ *  add-food sheet); an edit, or a food that could not be reloaded, just goes back. */
+export function afterSaveTarget(isEdit: boolean, created: boolean, day: string | undefined): { to: 'back' } | { to: 'detail'; params: { day?: string } } {
+  if (isEdit || !created) return { to: 'back' };
+  return { to: 'detail', params: day ? { day } : {} };
+}
