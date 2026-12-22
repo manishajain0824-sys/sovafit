@@ -17,11 +17,11 @@ select ok(not has_function_privilege('authenticated', 'private.meals_type_sent()
   and not has_function_privilege('authenticated', 'private.meals_type_rederive()', 'execute'), 'clients cannot call them');
 
 -- A Lunch meal at 10:40 (a plan Lunch eaten early), and one ordinary lunch.
-select tests.act_as(:'c1');
 insert into public.meals (id, workspace_id, client_id, eaten_at, eaten_on, name, calories, meal_type)
 values ('00000000-0000-4000-8000-0000000000a1', :'ws', :'c1', '2026-12-20 10:40+00', '2026-12-20', null, 0, 'lunch'),
        ('00000000-0000-4000-8000-0000000000a2', :'ws', :'c1', '2026-12-20 12:30+00', '2026-12-20', null, 0, 'lunch'),
        ('00000000-0000-4000-8000-0000000000a3', :'ws', :'c1', '2026-12-20 12:30+00', '2026-12-20', null, 0, null);
+select tests.act_as(:'c1');
 
 -- (a) old app: moves the time, sends no meal_type -> re-derived from the new time
 update public.meals set eaten_at = '2026-12-20 08:00+00' where id = '00000000-0000-4000-8000-0000000000a2';
@@ -45,7 +45,8 @@ select is((select meal_type from public.meals where id = '00000000-0000-4000-800
 update public.meals set eaten_at = '2026-12-20 08:00+00' where id = '00000000-0000-4000-8000-0000000000a3';
 select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a3'), null, 'a meal with no stored type stays null');
 
--- (e) upsert: without the column in the payload -> re-derived; with it -> kept
+-- (e) upsert (as the table owner: the trigger goes by the SET list whoever writes): without the column in the payload -> re-derived; with it -> kept
+reset role;
 insert into public.meals (id, workspace_id, client_id, eaten_at, eaten_on, name, calories)
 values ('00000000-0000-4000-8000-0000000000a1', :'ws', :'c1', '2026-12-20 20:00+00', '2026-12-20', null, 0)
 on conflict (id) do update set eaten_at = excluded.eaten_at;
