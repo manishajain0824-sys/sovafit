@@ -21,6 +21,7 @@ import {
   foodSourceLine,
   creditParts,
   canEditCustomFood,
+  itemTooLarge,
   customFoodLabel,
 } from '@caltracker/shared';
 import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
@@ -239,7 +240,9 @@ export default function FoodDetailScreen() {
   }
 
   const title = item?.snapshot.name ?? 'Food';
-  const canAdd = !!item && !!serving && quantity !== null && !busy;
+  // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
+  const tooLarge = !!shown && itemTooLarge(shown.kcal);
+  const canAdd = !!item && !!serving && quantity !== null && !busy && !tooLarge;
   // Picking an ingredient for my own recipe: the button adds this food, serving and amount to the recipe and goes back to it
   // (Add food and this screen are the two sheets above the recipe).
   const picking = params.pick === 'recipe';
@@ -281,12 +284,27 @@ export default function FoodDetailScreen() {
         </View>
       }
       footer={
-        <Button
-          title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
-          onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
-          disabled={!canAdd}
-          testID="food-add-to"
-        />
+        <View style={styles.footer}>
+          {tooLarge ? (
+            <ErrorText testID="food-amount-too-large" code="food_add_failed">
+              That's more than one item can hold (over 10,000 kcal). Try a smaller amount.
+            </ErrorText>
+          ) : null}
+          {error ? (
+            <View style={styles.errorRow}>
+              <ErrorText testID="food-add-error" code="food_add_failed">
+                {error}
+              </ErrorText>
+              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
+            </View>
+          ) : null}
+          <Button
+            title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
+            onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
+            disabled={!canAdd}
+            testID="food-add-to"
+          />
+        </View>
       }
     >
       {scannedSaved && item ? (
@@ -310,14 +328,6 @@ export default function FoodDetailScreen() {
         </View>
       ) : (
         <>
-          {error ? (
-            <View style={styles.errorRow}>
-              <ErrorText testID="food-add-error" code="food_add_failed">
-                {error}
-              </ErrorText>
-              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
-            </View>
-          ) : null}
           {favError ? (
             <ErrorText testID="food-fav-error" code="form_save_failed">
               Couldn't update favourites. Please try again.
@@ -388,6 +398,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
+  footer: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   card: { gap: 12 },
   // The key number in the serif (rule 27).

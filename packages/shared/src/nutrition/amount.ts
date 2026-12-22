@@ -50,3 +50,11 @@ export function moreExceedsCap(quantity: number, grams: number, label: string): 
   if (!(quantity > 0)) return false;
   return (grams / quantity) * stepAmountFor(quantity, 1, label) > AMOUNT_MAX_GRAMS;
 }
+
+/** The most calories one logged item may hold (the database refuses more); ~1,100 g of oil reaches it though the screen allows 5,000 g. */
+export const ITEM_KCAL_MAX = 10000;
+
+/** True when an amount's calories are more than one item can hold. */
+export function itemTooLarge(kcal: number): boolean {
+  return kcal > ITEM_KCAL_MAX;
+}
