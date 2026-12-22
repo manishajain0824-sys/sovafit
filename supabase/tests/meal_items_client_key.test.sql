@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(17);
 
 -- Add-food idempotency key (20261213600000_meal_items_client_key.sql). One client, one custom food.
 select tests.create_user('ck-coach@t.local', 'Coach CK') as coach \gset
@@ -26,6 +26,53 @@ select lives_ok(format($$select public.add_meal_items(%L, json_build_array(json_
   :'m1', current_setting('app.ver')), 'items without a key still add every time');
 select throws_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', 'nope'))::jsonb)$$,
   :'m1', current_setting('app.ver')), '22023', null, 'a key that is not a uuid is refused');
+
+-- Retry cap (20261222700000): a retry whose keys all exist is not counted against the 30-item cap.
+select gen_random_uuid() as m3, gen_random_uuid() as ka, gen_random_uuid() as kb, gen_random_uuid() as kc,
+  gen_random_uuid() as kd, gen_random_uuid() as ke \gset
+select public.add_food_to_new_meal(:'m3', :'ws', now(), current_date,
+  json_build_array(json_build_object('food_version_id', current_setting('app.ver'), 'serving_label', 'slice', 'quantity', 1))::jsonb);
+select public.add_meal_items(:'m3', (select jsonb_agg(json_build_object('food_version_id', current_setting('app.ver'),
+  'serving_label', 'slice', 'quantity', 1)) from generate_series(1, 24)));
+select set_config('app.batch', json_build_array(
+  json_build_object('food_version_id', current_setting('app.ver'), 'serving_label', 'slice', 'quantity', 1, 'client_key', :'ka'),
+  json_build_object('food_version_id', current_setting('app.ver'), 'serving_label', 'slice', 'quantity', 1, 'client_key', :'kb'),
+  json_build_object('food_version_id', current_setting('app.ver'), 'serving_label', 'slice', 'quantity', 1, 'client_key', :'kc'))::text, true);
+select set_config('app.ids', public.add_meal_items(:'m3', current_setting('app.batch')::jsonb)::text, true);
+select is((select count(*)::int from public.meal_items where meal_id = :'m3'), 28, 'meal at 28 items');
+select is(public.add_meal_items(:'m3', current_setting('app.batch')::jsonb)::text, current_setting('app.ids'),
+  'retry of 3 existing keys at 28 returns the same ids');
+select is((select count(*)::int from public.meal_items where meal_id = :'m3'), 28, 'and inserts nothing');
+select throws_ok(format($$select public.add_meal_items(%L, json_build_array(
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1))::jsonb)$$,
+  :'m3', current_setting('app.ver'), :'ka', current_setting('app.ver'), :'kb', current_setting('app.ver'), :'kd',
+  current_setting('app.ver'), :'ke', current_setting('app.ver')), '54000', null, '2 existing + 3 new at 28 is refused');
+select is((select count(*)::int from public.meal_items where meal_id = :'m3'), 28, 'refusal inserts nothing');
+
+-- Mixed call that fits: 2 existing + 2 new at 28 makes exactly 30.
+select lives_ok(format($$select public.add_meal_items(%L, json_build_array(
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L),
+  json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L))::jsonb)$$,
+  :'m3', current_setting('app.ver'), :'ka', current_setting('app.ver'), :'kb', current_setting('app.ver'), :'kd',
+  current_setting('app.ver'), :'ke'), '2 existing + 2 new at 28 fits (30)');
+select is((select count(*)::int from public.meal_items where meal_id = :'m3'), 30, 'and adds exactly the 2 new ones');
+
+-- Rate limit: a retry of keys that all exist costs no turn, so it passes at the limit; a new key is refused (PT429).
+reset role;
+insert into private.rate_counters (key, window_start, hits)
+values ('meal_items:' || :'a1', to_timestamp(floor(extract(epoch from now()) / 60) * 60), 120)
+on conflict (key, window_start) do update set hits = 120;
+select tests.act_as(:'a1');
+select lives_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L))::jsonb)$$,
+  :'m1', current_setting('app.ver'), :'k2'), 'a retry of an existing key passes while rate-limited');
+select throws_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', gen_random_uuid()))::jsonb)$$,
+  :'m1', current_setting('app.ver')), 'PT429', null, 'a new key is refused while rate-limited');
 
 select * from finish();
 rollback;

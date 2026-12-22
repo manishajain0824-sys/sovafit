@@ -19,6 +19,9 @@ export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, cr
 /** food_favourites -> its food -> that food's current version (both embeds name their key, like the lists above). */
 export const FAVOURITE_FOODS_SELECT = `serving_label, quantity, created_at, foods!food_favourites_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS}))`;
 
+/** The foods a person scanned (scanned_foods), newest first: the food and its current version. */
+export const SCANNED_FOODS_SELECT = `created_at, foods!scanned_foods_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS}))`;
+
 /** food_versions by id -> the food's kind (for an ingredient list): the numbers and servings of the version a recipe line points at. */
 export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id)`;
 

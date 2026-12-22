@@ -5588,6 +5588,7 @@ export type Database = {
       }
       meals: {
         Row: {
+          added_sugar_g: number | null
           calories: number | null
           carbs_g: number | null
           client_id: string
@@ -5615,6 +5616,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           calories?: number | null
           carbs_g?: number | null
           client_id?: string
@@ -5642,6 +5644,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           calories?: number | null
           carbs_g?: number | null
           client_id?: string
@@ -6092,11 +6095,59 @@ export type Database = {
           },
         ]
       }
+      nutrition_week_plan_history: {
+        Row: {
+          client_id: string
+          created_at: string
+          effective_from: string
+          goal_calories: number | null
+          id: string
+          reason: string
+          restored_at: string | null
+          restored_by: string | null
+          snapshot: Json
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          effective_from: string
+          goal_calories?: number | null
+          id?: string
+          reason?: string
+          restored_at?: string | null
+          restored_by?: string | null
+          snapshot: Json
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          effective_from?: string
+          goal_calories?: number | null
+          id?: string
+          reason?: string
+          restored_at?: string | null
+          restored_by?: string | null
+          snapshot?: Json
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_week_plan_history_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nutrition_week_plans: {
         Row: {
           client_id: string
           created_at: string
           created_by: string | null
+          day_overrides: Json | null
           effective_from: string
           extra_carbs_g: number | null
           extra_fat_g: number | null
@@ -6131,6 +6182,7 @@ export type Database = {
           client_id: string
           created_at?: string
           created_by?: string | null
+          day_overrides?: Json | null
           effective_from: string
           extra_carbs_g?: number | null
           extra_fat_g?: number | null
@@ -6165,6 +6217,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           created_by?: string | null
+          day_overrides?: Json | null
           effective_from?: string
           extra_carbs_g?: number | null
           extra_fat_g?: number | null
@@ -7482,6 +7535,32 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: true
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scanned_foods: {
+        Row: {
+          created_at: string
+          food_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          food_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          food_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scanned_foods_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
             referencedColumns: ["id"]
           },
         ]
@@ -9341,7 +9420,11 @@ export type Database = {
         Returns: undefined
       }
       mark_food_notes_seen: {
-        Args: { p_client_id: string; p_workspace_id: string }
+        Args: {
+          p_client_id: string
+          p_updated_at?: string
+          p_workspace_id: string
+        }
         Returns: undefined
       }
       mark_group_read: { Args: { p_group_id: string }; Returns: undefined }
@@ -9649,6 +9732,10 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: undefined
       }
+      restore_week_plan_from_history: {
+        Args: { p_history_id: string }
+        Returns: string
+      }
       review_nutrition_goal_change: {
         Args: { p_action: string; p_change_id: string }
         Returns: undefined
@@ -9820,6 +9907,18 @@ export type Database = {
           p_manual_high_dates?: string[]
           p_note?: string
           p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      save_nutrition_week_plan_days: {
+        Args: {
+          p_client_id: string
+          p_days: Json
+          p_effective_from: string
+          p_hints_on?: boolean
+          p_note?: string
           p_positive_on?: boolean
           p_workspace_id: string
         }

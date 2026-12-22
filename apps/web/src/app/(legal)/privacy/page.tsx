@@ -87,7 +87,7 @@ export default function PrivacyPage() {
       <LegalSection title="Deleting your data">
         <p>
           Settings → Delete account erases your account and everything in it from Sovafit right away. Copies in our
-          backups and usage statistics take longer to clear: they’re gone within 30 days. Coaches can close their account by
+          usage statistics are gone within 30 days, and backups when they expire, within 12 months. Coaches can close their account by
           emailing <SupportEmail />.
         </p>
       </LegalSection>

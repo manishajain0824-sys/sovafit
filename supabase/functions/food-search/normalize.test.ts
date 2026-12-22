@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { fdcSearchTerm, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -80,4 +80,41 @@ Deno.test('normalizeQuery: trims, lowercases and collapses whitespace', () => {
   assertEquals(normalizeQuery('  Diet   COKE \t'), 'diet coke');
   assertEquals(normalizeQuery('Dal\n Makhani'), 'dal makhani');
   assertEquals(normalizeQuery('rice'), 'rice');
+});
+
+Deno.test('fdcSearchTerm: USDA search operators become spaces, so no term can be a syntax error at USDA', () => {
+  // Unmatched brackets or quotes (typed mid-word, e.g. "Kadhi (no"), a lone slash or backslash: USDA answers 400.
+  assertEquals(fdcSearchTerm('Kadhi (no'), 'kadhi no');
+  assertEquals(fdcSearchTerm('Kadhi (no pakora)'), 'kadhi no pakora');
+  assertEquals(fdcSearchTerm('"paneer tikka'), 'paneer tikka');
+  assertEquals(fdcSearchTerm('1/2 cup rice'), '1 2 cup rice');
+  assertEquals(fdcSearchTerm('roti\\'), 'roti');
+  assertEquals(fdcSearchTerm('dal [tadka] {x} a:b c^2 d~ e* f? !g h&&i j||k <l> m=n'), 'dal tadka x a b c 2 d e f g h i j k l m n');
+  assertEquals(fdcSearchTerm('sugar-free +cola'), 'sugar free cola');
+  // Plain characters stay: apostrophes, accents, digits, commas, dots, percent, other scripts.
+  assertEquals(fdcSearchTerm("Haldiram's 2% milk, café 1.5"), "haldiram's 2% milk, café 1.5");
+  assertEquals(fdcSearchTerm('दाल  मखनी'), 'दाल मखनी');
+  // Only operators: nothing left to search.
+  assertEquals(fdcSearchTerm('(( ))'), '');
+});
+
+Deno.test('added sugars: USDA 1235 and OFF added-sugars_100g land in micros.addedSugar (grams, no scaling)', () => {
+  const u = usdaSnapshot({
+    description: 'Biscuit',
+    foodNutrients: [{ nutrientId: 1008, value: 480, unitName: 'KCAL' }, { nutrientId: 2000, value: 25, unitName: 'G' }, { nutrientId: 1235, value: 18.5, unitName: 'G' }],
+  })!;
+  assertEquals(u.per100g.micros, { addedSugar: 18.5 });
+  const o = offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480, sugars_100g: 25, 'added-sugars_100g': 18.5 } })!;
+  assertEquals(o.per100g.micros, { addedSugar: 18.5 });
+  const none = offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480 } })!;
+  assertEquals('addedSugar' in none.per100g.micros, false);
+});
+
+Deno.test('added sugars above the total sugars (or the carbs when sugars are missing) are dropped, not cached', () => {
+  const off = (n: Record<string, number>) => offSnapshot({ product_name: 'Biscuit', nutriments: { 'energy-kcal_100g': 480, ...n } })!.per100g.micros;
+  assertEquals(off({ carbs_100g: 70, carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 250 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 30 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 25 }), { addedSugar: 25 });
+  assertEquals(off({ carbohydrates_100g: 20, 'added-sugars_100g': 30 }), {});
+  assertEquals(off({ carbohydrates_100g: 70, 'added-sugars_100g': 30 }), { addedSugar: 30 });
 });

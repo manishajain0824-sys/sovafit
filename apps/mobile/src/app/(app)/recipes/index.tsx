@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -29,6 +30,8 @@ const EMPTY: Record<RecipeTab, string> = {
  */
 export default function RecipesScreen() {
   const push = usePushOnce();
+  // The day the person was viewing on the Food tab; a recipe logged from here saves to it (the detail screen checks it).
+  const { day } = useLocalSearchParams<{ day?: string }>();
   const { lift } = useTheme();
   const { session } = useSession();
   const me = session?.user.id ?? null;
@@ -118,7 +121,7 @@ export default function RecipesScreen() {
               photoUrl={r.photo ? urls[r.photo.thumbPath] : undefined}
               seenAt={seenAt}
               starred={favourites.has(r.id)}
-              onOpen={() => push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+              onOpen={() => push({ pathname: '/recipes/[id]', params: day ? { id: r.id, day } : { id: r.id } })}
               onStar={() => toggleStar(r.id)}
             />
           ))}

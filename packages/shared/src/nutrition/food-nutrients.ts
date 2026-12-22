@@ -48,6 +48,7 @@ export const MAX_RECIPE_INGREDIENTS = 60;
 export const MICRONUTRIENTS = [
   { key: 'fiber', label: 'Fiber', unit: 'g' },
   { key: 'sugar', label: 'Sugar', unit: 'g' },
+  { key: 'addedSugar', label: 'Added sugar', unit: 'g' },
   { key: 'satFat', label: 'Saturated fat', unit: 'g' },
   { key: 'sodium', label: 'Sodium', unit: 'mg' },
   { key: 'potassium', label: 'Potassium', unit: 'mg' },
@@ -86,6 +87,14 @@ export function microRows(
   return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key), known: COLUMN_MICROS.includes(m.key) ? !n.unknown?.includes(m.key as ColumnMicro) : m.key in n.micros })).filter(
     (r) => all || r.value > 0,
   );
+}
+
+/** A micronutrient for display: mg of 10 or more whole, everything else 1 decimal (no trailing zero); a tiny value shows "<0.1", not "0". */
+export function microText(value: number, unit: string): string {
+  const v = finite(value);
+  const r = unit === 'mg' && v >= 10 ? Math.round(v) : round(v, 1);
+  if (v > 0 && r === 0) return `<0.1 ${unit}`;
+  return `${r} ${unit}`;
 }
 
 /** Nutrients for `grams` of a food that lists them per 100 g. kcal whole, other values to 1 decimal (micros 2). */
@@ -149,6 +158,25 @@ export function servingChoices(servings: readonly ServingOption[]): ServingOptio
   add({ label: 'g', grams: 1 });
   add({ label: 'oz', grams: round(GRAMS_PER_OZ, 2) });
   return out;
+}
+
+const LABEL_UNIT_GRAMS: Record<string, number> = { g: 1, gram: 1, grams: 1, ml: 1, kg: 1000, oz: GRAMS_PER_OZ, lb: GRAMS_PER_LB };
+
+/**
+ * Grams for `quantity` of a serving known only by its label (a plan item or swap that kept no grams): the units
+ * servingChoices offers ("g", "100 g", "oz") and a food's own serving with its weight in brackets ("1 serving (40 g)",
+ * "Packet (34 g)", "1 cup (240 ml)"; 1 ml counted as 1 g). Null when the label carries no weight ("medium", "serving").
+ */
+export function servingLabelGrams(label: string | null | undefined, quantity: number | null | undefined): number | null {
+  if (quantity == null || !(quantity > 0)) return null;
+  // Trim and cap first, so the patterns have no long run to backtrack over.
+  const t = (label ?? '').trim().toLowerCase().slice(0, 60);
+  const plain = /^(\d+(?:[.,]\d+)?)? ?(g|grams?|ml|kg|oz|lb)$/.exec(t);
+  const bracket = plain ? null : /\((\d+(?:[.,]\d+)?) ?(g|ml|kg|oz|lb)\)$/.exec(t);
+  const m = plain ?? bracket;
+  if (!m) return null;
+  const amount = m[1] ? Number(m[1].replace(',', '.')) : 1;
+  return round(quantity * amount * LABEL_UNIT_GRAMS[m[2]!]!, 1);
 }
 
 /** True when the food came with a serving of its own (a scan or a database hit without one starts on 100 g). */

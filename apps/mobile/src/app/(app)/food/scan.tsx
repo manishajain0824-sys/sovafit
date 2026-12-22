@@ -13,8 +13,8 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
-import { FoodCallError, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
-import { setPickedFood } from '@/lib/food-pick';
+import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
+import { setPickedFood, setScannedNote } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
 
@@ -39,6 +39,14 @@ export default function ScanFoodScreen() {
   const [torch, setTorch] = useState(false);
   // The camera reports the same code many times a second: only the first one is looked up.
   const busy = useRef(false);
+  // False once the screen is closed: a lookup that finishes later must not open a screen over where the person went.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain && permission.status === PermissionStatus.UNDETERMINED) void requestPermission();
@@ -53,13 +61,19 @@ export default function ScanFoodScreen() {
       try {
         const lookup = barcodeLookupChain<LoggableFood>((code) => (workspaceId ? lookupWorkspaceBarcode(workspaceId, me, code) : Promise.resolve(null)), lookupBarcode);
         const r: ScanResult<LoggableFood> = await resolveScan(data, lookup);
+        if (!alive.current) return;
         if (r.kind === 'found') {
           setPickedFood(r.food);
+          // Kept in Saved > Foods (best effort: a scan still works offline or before the table exists).
+          // Waits at most ~1 s so a slow connection never delays opening the food; errors are swallowed.
+          if (me && (await keepScannedQuietly(me, r.food.versionId))) setScannedNote(true);
+          if (!alive.current) return;
           router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
           return;
         }
         setPhase(r.kind === 'not_found' ? { kind: 'not_found', code: r.code } : { kind: 'invalid' });
       } catch (e) {
+        if (!alive.current) return;
         setPhase({ kind: 'error', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
       }
     },
@@ -80,7 +94,7 @@ export default function ScanFoodScreen() {
       <CloseButton testID="scan-close" onPress={() => router.back()} />
     </View>
   );
-  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => router.back()} />;
+  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => router.replace({ pathname: '/food/search', params: params.day ? { day: params.day } : {} })} />;
 
   let body;
   if (!permission) {

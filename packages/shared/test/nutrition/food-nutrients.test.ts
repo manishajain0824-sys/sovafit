@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MICRONUTRIENTS,
+  microText,
   coreOf,
   suggestedMealForDate,
   suggestedMealForMinutes,
@@ -17,6 +18,7 @@ import {
   recipeTotals,
   scaleNutrients,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
   type FoodSnapshot,
@@ -110,11 +112,18 @@ describe('recipeTotals', () => {
 
 describe('micronutrient order', () => {
   it('follows owner feedback', () => {
-    expect(MICRONUTRIENTS.map((m) => m.key)).toEqual(['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'vitaminC', 'vitaminD', 'cholesterol']);
+    expect(MICRONUTRIENTS.map((m) => m.key)).toEqual(['fiber', 'sugar', 'addedSugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'vitaminC', 'vitaminD', 'cholesterol']);
+  });
+  it('added sugar sits under Sugar: shown with its grams, a dash when the source gave none', () => {
+    const withAdded = { ...oats, micros: { ...oats.micros, addedSugar: 12.5 } };
+    const rows = microRows(withAdded, true);
+    expect(rows.slice(1, 3).map((r) => [r.key, r.label, r.value, r.known])).toEqual([['sugar', 'Sugar', oats.sugar, true], ['addedSugar', 'Added sugar', 12.5, true]]);
+    expect(microRows(oats, true).find((r) => r.key === 'addedSugar')).toMatchObject({ value: 0, known: false });
+    expect(microRows(oats).some((r) => r.key === 'addedSugar')).toBe(false);
   });
   it('microRows hides empty rows unless all', () => {
     expect(microRows(oats).map((r) => r.key)).toEqual(['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'iron']);
-    expect(microRows(oats, true)).toHaveLength(10);
+    expect(microRows(oats, true)).toHaveLength(11);
   });
   it('microRows marks missing micros as unknown (no 0 mg)', () => {
     const rows = microRows(oats, true);
@@ -187,5 +196,36 @@ describe('packet serving', () => {
     const food = snap('Milk Bikis', { ...oats, kcal: 500 });
     const p = packetServing(34)!;
     expect(nutrientsForServings(food, p, 1).kcal).toBe(170);
+  });
+});
+
+describe('servingLabelGrams', () => {
+  it('reads the weight in a serving label, the same units servingChoices offers', () => {
+    expect(servingLabelGrams('g', 150)).toBe(150);
+    expect(servingLabelGrams('100 g', 1.5)).toBe(150);
+    expect(servingLabelGrams('ml', 200)).toBe(200);
+    expect(servingLabelGrams('oz', 2)).toBe(56.7);
+    expect(servingLabelGrams('1 serving (40 g)', 2)).toBe(80);
+    expect(servingLabelGrams('Packet (34.5 g)', 1)).toBe(34.5);
+    expect(servingLabelGrams('1 cup (240 ml)', 0.5)).toBe(120);
+    expect(servingLabelGrams('kg', 0.5)).toBe(500);
+  });
+  it('is null for a serving without a weight, or no quantity', () => {
+    expect(servingLabelGrams('medium', 2)).toBeNull();
+    expect(servingLabelGrams('serving', 1)).toBeNull();
+    expect(servingLabelGrams(null, 1)).toBeNull();
+    expect(servingLabelGrams('g', null)).toBeNull();
+    expect(servingLabelGrams('g', 0)).toBeNull();
+  });
+});
+
+describe('microText', () => {
+  it('rounds by unit for display', () => {
+    expect(microText(409.99, 'mg')).toBe('410 mg');
+    expect(microText(0.02, 'mg')).toBe('<0.1 mg');
+    expect(microText(2.46, 'mg')).toBe('2.5 mg');
+    expect(microText(5, 'mcg')).toBe('5 mcg');
+    expect(microText(1.26, 'g')).toBe('1.3 g');
+    expect(microText(0, 'mg')).toBe('0 mg');
   });
 });

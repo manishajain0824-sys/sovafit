@@ -4,6 +4,7 @@
 import { mealTypeForTime, pickTargetMeal, type DefaultMeal, type IsoDate, type MealRef } from '@caltracker/shared';
 import type { NewItem } from './food-items-api';
 import { mealInstant, whenFor } from './food-logic';
+import { editMealFor } from './food-target';
 
 export type AddFoodDeps = {
   workspaceId: string;
@@ -16,6 +17,8 @@ export type AddFoodDeps = {
 
 /** Adds the item (or several, in one call) to `type` on `day`; returns the id of the meal it went to. */
 export async function addFoodToDay(deps: AddFoodDeps, type: DefaultMeal, day: IsoDate, item: NewItem | readonly NewItem[], now: Date = new Date()): Promise<string> {
+  const edited = editMealFor(type, day);
+  if (edited) return deps.add({ mealId: edited }, item);
   const refs = await deps.mealRefs(day);
   const existing = pickTargetMeal(type, refs, (at) => mealTypeForTime(at));
   if (existing) return deps.add({ mealId: existing.id }, item);

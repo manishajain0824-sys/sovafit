@@ -195,16 +195,29 @@ describe('the public site on the root domain (sovafit.app)', () => {
     expect(seen).toBeNull();
   });
 
-  it('public: pages render without noindex; privacy and terms stay the complete pages', async () => {
+  it('public: pages render without noindex; privacy and terms are the site’s own final pages', async () => {
     vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
     const res = await proxy(new NextRequest('https://sovafit.app/'));
     expect(res.headers.get('x-middleware-rewrite')).toBe('https://sovafit.app/marketing');
     expect(res.headers.get('x-robots-tag')).toBeNull();
     const privacy = await proxy(new NextRequest('https://sovafit.app/privacy'));
-    expect(privacy.headers.get('x-middleware-rewrite')).toBeNull();
-    expect(privacy.headers.get('location')).toBeNull();
+    expect(privacy.headers.get('x-middleware-rewrite')).toBe('https://sovafit.app/marketing/privacy');
+    expect(privacy.headers.get('x-robots-tag')).toBeNull();
+    const terms = await proxy(new NextRequest('https://sovafit.app/terms'));
+    expect(terms.headers.get('x-middleware-rewrite')).toBe('https://sovafit.app/marketing/terms');
     const signIn = await proxy(new NextRequest('https://sovafit.app/sign-in'));
     expect(signIn.headers.get('location')).toBe(`https://${COACH_HOST}/sign-in`);
+  });
+
+  it('public: the coach host sends /privacy and /terms to sovafit.app (one version only)', async () => {
+    vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
+    for (const path of ['/privacy', '/terms']) {
+      const res = await proxy(new NextRequest(`https://${COACH_HOST}${path}`));
+      expect(res.status, path).toBe(307);
+      expect(res.headers.get('location'), path).toBe(`https://sovafit.app${path}`);
+    }
+    const q = await proxy(new NextRequest(`https://${LEGACY_SITE_HOST}/privacy?utm=app`));
+    expect(q.headers.get('location')).toBe('https://sovafit.app/privacy?utm=app');
   });
 
   it('answers /robots.txt itself (disallow while hidden) and still redirects every other path', async () => {

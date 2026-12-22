@@ -1,5 +1,5 @@
 begin;
-select plan(175);
+select plan(191);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -269,6 +269,8 @@ select throws_ok(format('update public.meals set plan_item_id = gen_random_uuid(
   'a client cannot set a plan link');
 select tests.act_as(:'a2');
 select is((select count(*)::int from public.client_meal_plans where client_id = :'a1'), 0, 'A2 cannot read A1''s assignments');
+select is((select count(*)::int from public.meal_plan_versions where id = :'pbv') + (select count(*)::int from public.meal_plan_items where version_id = :'pbv'),
+  0, 'A2 reads no version or item of workspace B''s plan (cross-workspace)');
 select tests.act_as(:'b1');
 select is((select count(*)::int from public.client_meal_plans) + (select count(*)::int from public.meal_plans)
   + (select count(*)::int from public.meal_plan_items), 0, 'B1 reads nothing');
@@ -325,9 +327,21 @@ select is((select plan_item_id::text || ':' || plan_assignment_id::text from pub
 select is((select recipe_version_id from public.meal_items where meal_id = :'m1'), :'r1v'::uuid, 'with the planned recipe');
 select is(public.log_planned_item(:'m1', :'asg_a1', current_date, :'lunch_item'), :'m1'::uuid, 'a repeat returns the same meal');
 select is((select count(*)::int from public.meal_items where meal_id = :'m1'), 1, 'and adds nothing (idempotent)');
+select is((select meal_type from public.meals where id = :'m1'), 'lunch', 'a food / recipe logged from a Lunch plan row is stored as lunch (whatever the time)');
+-- A Lunch plan row eaten at 10:40 (UTC clock): stays Lunch.
+select public.log_planned_item(gen_random_uuid(), :'asg_a1', current_date, :'lunch_item', current_date + time '10:40', 'Lunch') as m_early \gset
+select is((select meal_type from public.meals where id = :'m_early'), 'lunch', 'a Lunch plan row logged at 10:40 is stored as lunch, not breakfast');
+-- The one-off reset: a wrong stored type on a plan-linked meal goes back to its slot; one with no plan link goes null.
+reset role;
+update public.meals set meal_type = 'snack' where id = :'m1';
+select private.meal_type_reset_backfill();
+select is((select meal_type from public.meals where id = :'m1'), null, 'the reset sets a plan-linked meal to null too');
+select is((select count(*)::int from public.meals where meal_type is not null and plan_item_id is null), 0, 'and no meal without a plan link keeps a type');
+select tests.act_as(:'a1');
 select public.log_planned_item(:'m2', :'asg_a1', current_date, :'dinner_item') as m2_ret \gset
 select is((select calories || ':' || name from public.meals where id = :'m2_ret'),
   '650:Rice and greens', 'a quick line logs a named meal with its numbers');
+select is((select meal_type from public.meals where id = :'m2_ret'), 'dinner', 'a quick line logged from a Dinner plan row is stored as dinner');
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date, %L)', :'m3', :'asg_a1', :'other_day_lunch'), '42501', null,
   'an item of another day is refused');
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date, %L)', :'m3', :'asg_a1', :'pb_item'), '42501', null,
@@ -383,6 +397,7 @@ select is(public.log_planned_item(:'m4', :'asg_a1', current_date, :'dinner_item'
   '"Log this" on a swapped slot logs the chosen meal');
 select is((select plan_item_id::text || ':' || name || ':' || to_char(eaten_at at time zone 'UTC', 'HH24:MI') from public.meals where id = :'m4'),
   :'dinner_item' || ':Rice and greens:08:00', 'linked to the chosen item, at the slot''s usual time');
+select is((select meal_type from public.meals where id = :'m4'), 'breakfast', 'the slot given when logging decides the stored type');
 select is(public.log_planned_item(:'m4', :'asg_a1', current_date, :'dinner_item', null, 'Breakfast'), :'m4'::uuid, 'a repeat returns the same meal');
 select public.swap_planned_item(:'asg_a1', current_date, 'Lunch', :'other_day_lunch') as c_lunch \gset
 select is(public.swap_planned_item(:'asg_a1', current_date, 'Lunch', :'lunch_item'), null::uuid, 'choosing the planned meal again undoes the swap');
@@ -470,6 +485,7 @@ select ok(public.pick_from_recipe_book(:'asg_a1', current_date + 5, :'snack_item
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date + 5, %L)', :'m6', :'asg_a1', :'snack_item5'), '22023', null,
   'a picked future day cannot be logged');
 select is(public.log_planned_item(:'m5', :'asg_a1', current_date, :'snack_item'), :'m5'::uuid, '"Log this" logs today''s picks');
+select is((select meal_type from public.meals where id = :'m5'), 'snack', 'picks logged from a Snack plan row are stored as snack');
 select is((select quantity::text || ':' || recipe_version_id::text from public.meal_items where meal_id = :'m5'), '1.50:' || :'r3v',
   '1.5 servings of the current version');
 select is((select plan_item_id from public.meals where id = :'m5'), :'snack_item'::uuid, 'linked to the pick slot (as planned)');
@@ -582,6 +598,37 @@ select is((select string_agg(private.meal_plan_cycle_week('2026-12-16', d::date,
   'meal_plan_cycle_week matches cycleWeekOf (Monday-first weeks)');
 select is((select string_agg(coalesce(private.meal_plan_banned_word(t), '-'), ' ' order by n) from unnest(array['Detox week',
   'Breakfast', 'Steadfast', 'No skipping']) with ordinality u(t, n)), 'detox - - skipping', 'meal_plan_banned_word matches findBannedWord');
+
+-- A start date is not before today on the client's own clock
+reset role;
+select public.client_today(:'a1', :'ws_a') as ct \gset
+select tests.act_as(:'coach_a');
+select throws_ok(format('select public.assign_meal_plan(%L, array[%L]::uuid[], %L::date - 1, 1)', :'p1', :'a1', :'ct'), '22023', null,
+  'yesterday (client clock) is refused');
+select lives_ok(format('select public.assign_meal_plan(%L, array[%L]::uuid[], %L::date, 1)', :'p1', :'a1', :'ct'),
+  'today (client clock) is fine');
+
+-- assign_meal_plan cuts only a running plan that really overlaps the new one
+reset role;
+select tests.act_as(:'coach_a');
+select ends_on as ended_before from public.client_meal_plans where id = :'asg_a1' \gset
+select (:'asg2'::jsonb -> 'assignments' -> 0 ->> 'assignment_id') as asg2_id \gset
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date, 1) as asg3 \gset
+select is((select ends_on - current_date from public.client_meal_plans where id = :'asg_a1'), -1, 'an ended assignment whose last day is ahead is cut like any overlapping plan (never ran)');
+select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'active:13',
+  'a plan that only starts after the new plan''s last day is left alone');
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date + 10, 1) as asg4 \gset
+select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'ended:9',
+  'a running plan that overlaps the new one still ends the day before it');
+
+-- An ended plan whose last day is still ahead is cut by a new one too (no two plans on the same days)
+select (:'asg3'::jsonb -> 'assignments' -> 0 ->> 'assignment_id') as asg3_id \gset
+select lives_ok(format('select public.end_meal_plan(%L, %L::date + 4)', :'asg3_id', :'ct'), 'the coach ends a plan early (last day still ahead)');
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], :'ct'::date + 2, 1) as asg5 \gset
+select is((select status || ':' || (ends_on - :'ct'::date)::text from public.client_meal_plans where id = :'asg3_id'), 'ended:1',
+  'the ended plan is cut the day before the new one');
+select is((select count(*)::int from public.client_meal_plans where client_id = :'a1' and status = 'active' and starts_on <= :'ct'::date + 2 and ends_on >= :'ct'::date + 2),
+  1, 'one plan covers that day');
 
 select * from finish();
 rollback;

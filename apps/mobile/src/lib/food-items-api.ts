@@ -18,7 +18,7 @@ import {
   type RefFood,
   isEmptyMeal,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -136,6 +136,13 @@ export async function fetchCustomFood(foodId: string): Promise<LoggableFood | nu
   if (error) throw toError(error);
   const v = data?.food_versions as unknown as FoodVersionRow | null | undefined;
   return data && v ? { ...foodFromVersionRow(v, 'custom'), ownerId: data.owner_id, barcode: data.barcode } : null;
+}
+
+/** save_custom_food returns the new VERSION id, not the food id: look the food up through its version. */
+export async function fetchCustomFoodByVersion(versionId: string): Promise<LoggableFood | null> {
+  const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? fetchCustomFood(data.food_id) : null;
 }
 
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
@@ -288,6 +295,47 @@ export async function fetchFavouriteFoods(userId: string): Promise<ListedFood[]>
   return out;
 }
 
+type ScannedRow = { foods: FavouriteRow['foods'] };
+
+/** Foods this person scanned, newest first (Saved > Foods). Deleted foods are left out. Only I can read these rows. */
+export async function fetchScannedFoods(userId: string): Promise<ListedFood[]> {
+  const { data, error } = await supabase.from('scanned_foods').select(SCANNED_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
+  if (error) throw toError(error);
+  const out: ListedFood[] = [];
+  for (const row of data as unknown as ScannedRow[]) {
+    const f = row.foods;
+    const v = f?.food_versions;
+    if (!f || !v || f.deleted_at) continue;
+    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id });
+  }
+  return out;
+}
+
+/** Keeps a scanned food in Saved > Foods (scanning it again moves it to the top). */
+export async function keepScanned(userId: string, versionId: string): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { error } = await supabase.from('scanned_foods').upsert({ user_id: userId, food_id: foodId, created_at: new Date().toISOString() });
+  if (error) throw toError(error);
+}
+
+/**
+ * Keeps a scan without ever blocking or failing it: waits at most `waitMs` and swallows every error (offline, a missing
+ * table, anything). True only when the food was kept in time.
+ */
+export async function keepScannedQuietly(userId: string, versionId: string, waitMs = 1000): Promise<boolean> {
+  const kept = keepScanned(userId, versionId).then(() => true, () => false);
+  return Promise.race([kept, new Promise<boolean>((done) => setTimeout(() => done(false), waitMs))]);
+}
+
+/** The scanned list for Saved > Foods; any failure (offline, a missing table) reads as an empty list, never an error. */
+export const readScannedQuietly = (userId: string): Promise<ListedFood[]> => fetchScannedFoods(userId).catch(() => []);
+
+/** Takes a food off the scanned list only; meals already logged with it are untouched. */
+export async function removeScanned(userId: string, foodId: string): Promise<void> {
+  const { error } = await supabase.from('scanned_foods').delete().eq('user_id', userId).eq('food_id', foodId);
+  if (error) throw toError(error);
+}
+
 async function foodIdOfVersion(versionId: string): Promise<string> {
   const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).single();
   if (error) throw toError(error);
@@ -315,6 +363,13 @@ export async function readSavedServing(versionId: string): Promise<number | null
   const { data, error } = await supabase.from('user_food_servings').select('grams').eq('food_id', foodId).maybeSingle();
   if (error) throw toError(error);
   return data ? Number(data.grams) : null;
+}
+
+/** All the packet servings this person saved, by food id (one read, owner-only), for the quick "+" on Recent / Favourites / Saved. */
+export async function fetchSavedPackets(): Promise<Record<string, { label: string; grams: number }>> {
+  const { data, error } = await supabase.from('user_food_servings').select('food_id,label,grams').limit(500);
+  if (error) throw toError(error);
+  return Object.fromEntries((data ?? []).map((r) => [r.food_id, { label: r.label, grams: Number(r.grams) }]));
 }
 
 /** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
@@ -381,7 +436,10 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
     .select('id, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
-    .eq('eaten_on', day);
+    .eq('eaten_on', day)
+    // A fixed order, so a retry after a lost reply picks the same meal as the first try.
+    .order('eaten_at')
+    .order('id');
   if (error) throw toError(error);
   const items = await fetchMealItems(data.map((m) => m.id));
   return data.map((m) => {

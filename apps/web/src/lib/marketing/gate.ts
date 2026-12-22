@@ -7,11 +7,13 @@
 // except for someone holding the preview link: sovafit.app/?preview=<MARKETING_PREVIEW_TOKEN> sets an httpOnly cookie
 // and from then on that browser sees the site. Hidden or previewed, every site page says noindex (header and meta).
 
+import { LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
+
 /** The root domain. */
 export const SITE_HOST = 'sovafit.app';
 
 /** The pages of the public site, by their address on the root domain. */
-export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/terms', '/privacy', '/refund'] as const;
+export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/about', '/terms', '/privacy', '/refund', '/delete-account'] as const;
 export type SitePath = (typeof SITE_PATHS)[number];
 
 /** Where those pages live in the app (app/marketing/…). Only reachable through the proxy's rewrite on the root domain. */
@@ -25,11 +27,20 @@ export const SITE_PREFIX = '/marketing';
 export const LEGACY_LEGAL_PATHS: readonly string[] = ['/privacy', '/terms'];
 
 /**
- * The site's Terms and Privacy pages are drafts. While false, making the site public still leaves sovafit.app/privacy
- * and /terms on the existing, complete legal pages (the App Store's privacy link must never show a draft). Set it to
- * true in the same change that puts the final text into app/marketing/privacy and /terms.
+ * The site's Terms and Privacy pages are final (20-21 Dec 2026 review). While false, making the site public would
+ * leave sovafit.app/privacy and /terms on the older legal pages in app/(legal); true makes the site's own pages replace
+ * them (the App Store and Play links keep the same addresses). It has no effect while legal-identity.ts still holds
+ * placeholders (LEGAL_IDENTITY_IS_PLACEHOLDER), and a test fails in that state.
  */
-export const SITE_LEGAL_FINAL = false;
+export const SITE_LEGAL_FINAL = true;
+
+/**
+ * Whether the site's legal pages replace the existing ones. Never while legal-identity.ts is still a draft,
+ * whatever SITE_LEGAL_FINAL says.
+ */
+export function legalTextLive(final: boolean = SITE_LEGAL_FINAL, placeholder: boolean = LEGAL_IDENTITY_IS_PLACEHOLDER): boolean {
+  return final && !placeholder;
+}
 
 /** The preview cookie: holds the preview token, httpOnly, two weeks. */
 export const PREVIEW_COOKIE = 'sovafit_site_preview';
@@ -120,8 +131,8 @@ export function decideSite(req: SiteRequest, env: SiteEnv): SiteDecision {
   const previewing = Boolean(env.previewToken && req.previewCookie && sameSecret(req.previewCookie, env.previewToken));
   const legacyLegal = LEGACY_LEGAL_PATHS.includes(path);
   if (!env.isPublic && !previewing) return legacyLegal ? { kind: 'legacy-legal' } : { kind: 'coach' };
-  // Public: the App Store's privacy and terms links keep the complete pages until the site's legal text is final.
-  if (legacyLegal && !SITE_LEGAL_FINAL && !previewing) return { kind: 'legacy-legal' };
+  // Public: the App Store's privacy and terms links keep the older complete pages until the site's legal text is final.
+  if (legacyLegal && !legalTextLive() && !previewing) return { kind: 'legacy-legal' };
   return { kind: 'render', rewrite: path === '/' ? SITE_PREFIX : `${SITE_PREFIX}${path}`, noindex: !env.isPublic };
 }
 

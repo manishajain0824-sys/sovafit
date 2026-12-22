@@ -9,7 +9,7 @@ Goal: you hear about a problem before a coach does. Everything here is on a free
 | Server errors (server actions, page renders, route handlers, Edge Functions) | PostHog, Error tracking | Same |
 | iPhone app JavaScript errors and crash screens (`app:global`, `app:fatal`, `app:rejection`, `app:boundary`): error class, stack, and since 6 Dec 2026 the same `error_kind` and code/status as area reports, and a `fingerprint` hashed from the error class and top in-app frame (file + function), never from the message (no message text, no `extra`) | PostHog, Error tracking | Same |
 | iPhone app failures on critical paths (push, Apple Health, sync, photos, auth, lock card, OTA): `reportError(area, error)` in `apps/mobile/src/lib/error-reporting.ts`, `where` = `app:<area>`, never any message text: error class, code/status, a fixed `error_kind` and, since 6 Dec 2026, the same `fingerprint` as crashes (error class + top in-app frame; with no in-app frame, error class + area + `error_code`), never hashed from the message; plus the `push_status` event (permission, registered, build) once per session | PostHog, Error tracking / Activity | Same; capped at once per failure per session and 20 a day per install |
-| Site or database down | GitHub issue labelled `outage` (GitHub emails you) + UptimeRobot email | Free |
+| Site or database down | UptimeRobot email (the 5-minute GitHub check was removed 22 Dec: private repos have 2,000 free Actions minutes a month) | Free |
 | Native iPhone crashes (outside JavaScript) | Not yet: see "Next native build" below | Free tier when added |
 
 ## What is never sent
@@ -91,32 +91,6 @@ them as source code later, upload source maps with PostHog's free CLI (website: 
 
 ## 3. Outage alerts
 
-### GitHub check (in the repo)
-
-`.github/workflows/uptime.yml` runs every 5 minutes and checks:
-- https://coach.sovafit.app/sign-in, https://admin.sovafit.app/sign-in, https://sovafit.app (any 2xx or 3xx is fine)
-- production Supabase: `/auth/v1/health` and a zero-row read of `app_config` through the data API (must be 200)
-
-A check must fail twice, 90 seconds apart, before it counts. Then one issue labelled `outage` opens and GitHub emails
-you. While it stays down only the issue's text is updated (no email per run). When everything answers again the
-workflow comments and closes the issue (one more email).
-
-Needs, once: the repository variable `PROD_SUPABASE_PUBLISHABLE_KEY` set to the production publishable key
-(`sb_publishable_…`, public by design: it ships in the website and the app). GitHub → Settings → Secrets and
-variables → Actions → Variables → New repository variable. Without it the database checks are skipped with a warning.
-Also make sure GitHub → your profile → Settings → Notifications → "Issues" emails are on for this repo (Watching).
-
-The repo is public, so the issue says only which check failed, its status code and the time (no addresses or error
-text).
-
-Limits to know: GitHub can start scheduled runs late (5-15 minutes at busy times) or skip some, and the check runs on
-GitHub, so it cannot tell you when GitHub itself is down. That is why the external monitor below matters.
-
-**Monthly keep-alive:** GitHub switches off scheduled workflows in a public repo after 60 days with no commits (it
-emails a warning first). Any merged pull request resets the clock. Once a month (first Monday is easy to remember):
-GitHub → Actions → Uptime, check that the latest run is minutes old; if it says "This scheduled workflow is disabled",
-press **Enable workflow**. UptimeRobot keeps watching meanwhile.
-
 ### UptimeRobot (outside GitHub): owner setup, 5 minutes, free
 
 1. Go to https://uptimerobot.com → Sign up (free plan: 50 monitors, 5-minute checks, email alerts). Use the main
@@ -133,14 +107,14 @@ press **Enable workflow**. UptimeRobot keeps watching meanwhile.
 Better Stack (https://betterstack.com/uptime) free plan works the same way (10 monitors, 3-minute checks, email) if you
 prefer it; set up the same four URLs.
 
-### When an outage issue opens
+### When UptimeRobot says something is down
 
-1. Open the URL in the issue yourself. If it loads, it was a short blip; the issue will close on the next run.
+1. Open the URL yourself. If it loads, it was a short blip.
 2. Website or admin down: Cloudflare dashboard → the Worker → Logs (errors) and Deployments. If it started right after
    a deploy, roll back: Deployments → previous version → Rollback (or see `docs/runbooks/environments.md`).
 3. Database down: https://status.supabase.com, then the Supabase dashboard (is the project paused? free projects pause
    after a week without activity; the keep-alive should prevent that).
-4. Write down what happened and when in the issue before it closes.
+4. Write down what happened and when.
 
 ## 4. Next native iPhone build: Sentry (plan, not added yet)
 
@@ -191,7 +165,7 @@ exists, all free:
 | See API 5xx rate | Supabase dashboard → Reports → API Gateway (status-code chart) and Logs → API Edge Logs, filter `status >= 500` | No, look by hand |
 | See memory and CPU | Supabase dashboard → Reports → Database (memory, CPU, connections) | No, look by hand |
 | Slow or stuck jobs | Daily health check (`health-check`, 06:40 UTC): flags a cron job that stopped succeeding or fell behind its schedule; read it in the admin app | Yes, once a day |
-| Site or database down | UptimeRobot + the existing `outage` GitHub issue (table above) | Yes |
+| Site or database down | UptimeRobot (email) | Yes |
 
 Routine: after any release, and whenever a coach reports slowness, open Reports → API Gateway and Reports → Database
 for the last 24 hours (about 2 minutes). Supabase's own emails for project resource problems go to the project owner's

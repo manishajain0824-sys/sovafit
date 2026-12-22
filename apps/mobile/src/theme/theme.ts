@@ -22,6 +22,11 @@ export const palette = Object.fromEntries(
 
 /** Key cards (today's workout card, day tiles, the done card) and inputs: the card colour; white in the refresh. */
 export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated, XD.elevated);
+/** Food tab, Today's plan: the Next up row's tint (Light: the mist-blue track colour; Dark: the copper selected tint, mockup v19). */
+/** Look-check v21: the soft 1 pt edge of a no-photo meal tile, and of the Today's plan card in Dark. */
+export const tileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
+export const planCardEdge = dynamicColor(colors.light.line, '#353637');
+export const nextRowFill = dynamicColor(colors.light.track, colors.dark.selectedTint, undefined, REFRESH_DARK.selectedTint);
 /** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
 export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.elevated);
 /**
@@ -67,6 +72,12 @@ export const macroColor = {
 };
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
+/** Your week: the kcal / P / C / F switch track, the same as the Day | Week track on the Food tab (mockup v21 screen 5). */
+export const weekSwitchTrack = dynamicColor(colors.light.track, colors.dark.track, colors.light.track, colors.dark.track);
+/** Your week: the top card's 1 pt outline: the brand slate in Light (as Next up on the Food tab), copper in Dark. */
+export const weekHeroEdge = dynamicColor(colors.light.brand, colors.dark.brand, colors.light.brand, XD.selectedEdge);
+/** The soft 1 pt edge of a no-photo meal tile (mockup v21: Light #E5E6E4, Dark #3E3E3F). */
+export const softTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
@@ -236,11 +247,19 @@ export const onPhoto = {
 /** The shade's stops: [% of the card width, shade alpha]. */
 export const PHOTO_SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.8], [50, 0.68], [80, 0.25], [100, 0.08]];
 
-/** The CSS gradient for PHOTO_SHADE. */
-export function photoShade(): string {
+/**
+ * The Light theme's photos are brighter than the Dark set's, so their shade is a little stronger (about 6% more at the
+ * left): measured in sovafit-ops/checks/756/contrast.py, every Light photo then has at least 4.5:1 for both text colours at
+ * the 99th-percentile pixel, cards 110-380 pt tall (the Dark shade left light-2 and light-3 at 3.9 and 4.0 for the small text).
+ */
+export const PHOTO_SHADE_LIGHT: ReadonlyArray<readonly [number, number]> = [[0, 0.86], [50, 0.76], [80, 0.3], [100, 0.1]];
+
+/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos). */
+export function photoShade(scheme?: 'light' | 'dark'): string {
   const n = parseInt(onPhoto.shade.slice(1), 16);
   const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-  return `linear-gradient(90deg, ${PHOTO_SHADE.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
+  const stops = scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
+  return `linear-gradient(90deg, ${stops.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
 }
 
 /** The soft shadow under every word on a photo card. */
@@ -334,22 +353,29 @@ export const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
 /**
  * The sticker card is a picture people save and share, so its colours are fixed in every theme (plain strings, not
  * theme colours: the old card took its copper from the theme and would have saved bright orange in the Light refresh).
- * All text is the one ink: 5.3 : 1 on the copper, 14.5 : 1 on the pill, 9.1 : 1 on the gold badge
- * (sticker-card-colors.test.ts).
+ * Light words on the slate; the cream bubble keeps its dark ink (contrast pairs in sticker-card-colors.test.ts).
  */
 export const stickerCardColors = {
-  card: '#C47A50',
+  /** Neutral dark slate (MJ, 22 Dec 2026), the same in Light and Dark. */
+  card: '#343A40',
+  /** Words on the card: the headline, the number in the pill and the logo. */
+  text: '#F5F3EF',
+  /** The info row's sentence. */
+  textSoft: '#E0E0DC',
+  /** Orange marks ("9.8 times", the bubble's sparks): the Dark primary (#E27D3D) is only 3.96 : 1 on the slate, so a step lighter (4.62 : 1). */
+  accent: '#F08A47',
+  /** Dark ink for the speech bubble's words and outline (the bubble stays cream) and the shiny stars' outline. */
   ink: '#171717',
-  pill: '#F7E4CF',
+  pill: '#59616A',
   /** The white rim round the art, and the speech bubble. */
   rim: '#FFF6EC',
   gold: '#E0B25A',
   bubbleFold: '#E9CFB4',
   star: '#FFE7A8',
-  line: 'rgba(23, 23, 23, 0.38)',
-  edge: 'rgba(23, 23, 23, 0.10)',
-  pillShadow: 'rgba(23, 23, 23, 0.18)',
-  artShadow: '#3C1806',
+  line: '#777E83',
+  edge: 'rgba(255, 255, 255, 0.10)',
+  pillShadow: 'rgba(0, 0, 0, 0.28)',
+  artShadow: '#0B0D0F',
   /** The shiny card's soft moving sheen (a warm light, drawn at 35 % at its brightest). */
   sheen: '#FFF0C8',
 } as const;
@@ -439,6 +465,13 @@ export function recapColors(scheme: 'light' | 'dark'): RecapColors {
 /** The barcode scanner's viewfinder: dark in both themes because it shows the camera, with a white frame and label. */
 export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)' } as const;
 
-/** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
-export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
-export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
+/** The meal icon tile (Food tab meal cards, the Add-to card): the kit's slate tint in Light, the dark fill in Dark (the icon on it is the accent: slate in Light, orange in Dark). One token for every meal icon. */
+export const mealIconTile = dynamicColor(colors.light.track, colors.dark.fill);
+
+/** Your week's By meal bar (mockup v20): four strengths of the one accent (Light slate, Dark copper), darkest first; the share text on each (white where the fill is dark, ink where it is light). */
+export const mealShareFill = [dynamicColor('#4A6075', '#E07B39'), dynamicColor('#8795A4', '#A85E2A'), dynamicColor('#AEB8C2', '#8A5028'), dynamicColor('#D5DAE0', '#5E3B22')] as const;
+export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF'), dynamicColor('#14110F', '#FFFFFF')] as const;
+/** Look-check v21 (My meal plan): the soft edge of a no-photo tile, the card edge (8% ink) and the soft card shadow. */
+export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
+export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
+export const mealCardShadow = '0px 1px 3px rgba(0, 0, 0, 0.08)';

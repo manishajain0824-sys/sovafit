@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/dates/dates';
 import {
   MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD,
+  MANUAL_HIGH_DAYS_LAST_OFFSET,
   manualHighDatesIssue,
   manualHighWeekdays,
   resolveWeekPlan,
@@ -62,6 +63,9 @@ describe('resolveWeekPlan: manual', () => {
 });
 
 describe('manualHighDatesIssue (Q5b)', () => {
+  it('the last allowed date is 62 days after this week\'s Monday (the database uses the same bound)', () => {
+    expect(MANUAL_HIGH_DAYS_LAST_OFFSET).toBe(62);
+  });
   const today = d(2);
   it('accepts up to 3 dates per week, from this week to 8 weeks ahead', () => {
     expect(manualHighDatesIssue([d(0), d(1), d(2)], today)).toBeNull();

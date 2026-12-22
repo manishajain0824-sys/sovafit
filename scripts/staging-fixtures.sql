@@ -13,9 +13,9 @@
 --   c. an unstarted fixture workout on Dana's today and one on her tomorrow ("today" = public.client_today, the same
 --      day the app and the push triggers use: Dana's time zone, else her coach's)
 --   d. each fixture workout holds a cardio exercise: Walking (treadmill), tracked as cardio_incline
---   f. a meal plan on every day from Dana's today to the Sunday of next week (her current and next Mon-Sun week), so
+--   h. a meal plan on every day from Dana's today to the Sunday of next week (her current and next Mon-Sun week), so
 --      the Shopping list always has a week to show
---   g. that plan is "Fixture · Shopping week" (one week, repeating), so the Shopping list shows recipe lines and ml
+--   i. that plan is "Fixture · Shopping week" (one week, repeating), so the Shopping list shows recipe lines and ml
 --      lines and the My meal plan screen shows every kind of slot. Mon-Sat:
 --        Breakfast  Milk + Orange juice                     (a meal with two items; liquids)
 --        Lunch      "Fixture · Olive oil rice bowl" OR "Fixture · Salmon tray bake"   (an "or" slot)
@@ -26,9 +26,12 @@
 --      It is assigned (4 weeks) from the first day not covered by any of Dana's plans, never earlier than yesterday
 --      (assign_meal_plan's limit). If another plan of Dana's runs on or after that day, nothing is assigned (assigning
 --      would end that plan) and the verify step fails, saying so.
---   h. a swapped meal: on the first Mon-Sat from Dana's today in that plan whose Dinner she has not chosen anything
+--   j. a swapped meal: on the first Mon-Sat from Dana's today in that plan whose Dinner she has not chosen anything
 --      for, Dana swaps Dinner for the rice bowl (swap_planned_item, as the phone does; the coach gets a bell line, no
 --      push). Added only while no swap of hers exists from today to the Sunday of next week.
+--   f. one recipe of Dana's own, "Fixture · Egg and rice bowl", with 3 ingredients from the food database (so its
+--      nutrition is worked out), for checking Recipes on the phone
+--   g. two scanned foods for Dana (Saved > Foods, tag "Scanned", Remove button), taken from the food database
 --
 -- Marking: every row this file adds is recognisable. Named rows start with "Fixture · "; workouts also carry a note.
 -- Metric values have no name or note column, so the ones added here are logged on the Fixture · Push-ups metric
@@ -83,6 +86,8 @@ declare
   c_recipe2_name constant text := 'Fixture · Salmon tray bake';
   c_metric_name constant text := 'Fixture · Push-ups';
   c_workout_name constant text := 'Fixture · Squat + treadmill';
+  c_client_recipe_name constant text := 'Fixture · Egg and rice bowl';
+  v_vers jsonb;
   c_note constant text := 'Staging test fixture (scripts/staging-fixtures.sql). Use it up freely: it is topped up daily.';
 begin
   -- Who and where -----------------------------------------------------------------------------------------------------
@@ -204,7 +209,7 @@ begin
     end if;
   end loop;
 
-  -- f + g. A meal plan with liquids from Dana's today to the Sunday of next week ---------------------------------------
+  -- h + i. A meal plan with liquids from Dana's today to the Sunday of next week ---------------------------------------
   v_monday := v_today - (extract(isodow from v_today)::integer - 1);
   -- assign_meal_plan accepts a start from yesterday (server date) on, so earlier days of this week are left as they are.
   v_from := greatest(v_monday, current_date - 1);
@@ -327,6 +332,49 @@ begin
         v_created := v_created || ('swap NOT added: ' || sqlerrm);
       end;
     end if;
+  end if;
+
+  -- f. A recipe of the client's own, with ingredients from the food database ------------------------------------------
+  if not exists (
+    select 1 from public.recipes r
+    where r.workspace_id = v_ws and r.owner_id = v_client and r.owner_role = 'client' and r.name = c_client_recipe_name
+      and r.deleted_at is null
+  ) then
+    select jsonb_agg(jsonb_build_object('food_version_id', x.current_version_id, 'serving_label', '100 g', 'quantity', x.q)) into v_vers
+    from (
+      select f.current_version_id, (array[1.5, 1, 0.5])[row_number() over (order by f.name)] as q
+      from public.foods f
+      join public.food_versions fv on fv.id = f.current_version_id
+      where f.kind in ('usda', 'off') and f.deleted_at is null and fv.kcal > 0 and fv.protein_g >= 0
+      order by f.name
+      limit 3
+    ) x;
+    if v_vers is not null and jsonb_array_length(v_vers) >= 2 then
+      perform set_config('request.jwt.claims', json_build_object('sub', v_client, 'role', 'authenticated')::text, true);
+      perform set_config('role', 'authenticated', true);
+      perform public.save_recipe(
+        jsonb_build_object('workspace_id', v_ws, 'name', c_client_recipe_name, 'yield_servings', 2,
+          'how_to', 'Staging test fixture (scripts/staging-fixtures.sql). Mix and serve.'),
+        v_vers);
+      perform set_config('role', 'none', true);
+      perform set_config('request.jwt.claims', '', true);
+      v_created := v_created || ('recipe "' || c_client_recipe_name || '"');
+    end if;
+  end if;
+
+  -- g. Scanned foods for the client (Saved > Foods), from foods already in the database (packaged ones first; staging may hold none) ----------------------
+  -- Top up to two: a re-run restores the rows a Remove check took away (staging only).
+  insert into public.scanned_foods (user_id, food_id)
+  select v_client, f.id
+  from public.foods f
+  join public.food_versions fv on fv.id = f.current_version_id
+  where f.kind in ('off', 'usda') and f.deleted_at is null and fv.kcal > 0
+    and not exists (select 1 from public.scanned_foods sf where sf.user_id = v_client and sf.food_id = f.id)
+  order by (f.kind = 'off') desc, f.name
+  limit greatest(0, 2 - (select count(*) from public.scanned_foods sf2 where sf2.user_id = v_client))
+  on conflict do nothing;
+  if found then
+    v_created := v_created || array['scanned foods'];
   end if;
 
   perform set_config('fixtures.created', array_to_string(v_created, '; '), true);

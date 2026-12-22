@@ -1,7 +1,21 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
+
+/** Pause before the one silent retry of the USDA search. */
+export const SEARCH_RETRY_PAUSE_MS = 600;
+
+/**
+ * Worth one more silent try: a lost signal, or the function's 502 (upstream_unavailable | cache_failed) / a gateway 504.
+ * Never busy (429), not configured (503), sign-in (401) or a bad request (400): trying again would not change them.
+ */
+export function isRetryableSearchError(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  const { code, offline } = e as { code?: unknown; offline?: unknown };
+  if (offline === true) return true;
+  return code === 'upstream_unavailable' || code === 'cache_failed' || code === '502' || code === '504';
+}
 
 export type SearchCallbacks = {
   /** Regional matches (possibly none). Called once, as soon as the local search answers. */
@@ -21,6 +35,7 @@ export function runLocalFirstSearch(
   term: string,
   searches: { ref: (q: string) => Promise<RefFood[]>; usda: (q: string) => Promise<FoodHit[]> },
   cb: SearchCallbacks,
+  retryPauseMs: number = SEARCH_RETRY_PAUSE_MS,
 ): Promise<void> {
   const local = searches.ref(term).then(
     (foods) => {
@@ -31,7 +46,15 @@ export function runLocalFirstSearch(
       if (cb.alive()) cb.onLocal([]);
     },
   );
-  const usda = searches.usda(term).then(
+  // USDA is sometimes slow on a first search: one silent second try for a lost signal or a 502/504, then the error shows.
+  const usdaOnce = (): Promise<FoodHit[]> =>
+    searches.usda(term).catch(async (e: unknown) => {
+      if (!isRetryableSearchError(e) || !cb.alive()) throw e;
+      await new Promise((r) => setTimeout(r, retryPauseMs));
+      if (!cb.alive()) throw e;
+      return searches.usda(term);
+    });
+  const usda = usdaOnce().then(
     (hits) => {
       if (cb.alive()) cb.onUsda(hits);
     },
@@ -72,6 +95,16 @@ export function quickAddDay(param: string | undefined, targetDay: IsoDate | unde
   return d && d <= today ? d : today;
 }
 
+/**
+ * The food with the person's saved packet serving added to its serving list (a Recent / Favourite saved at "Packet (34 g)"
+ * then keeps its amount, its "+" and its numbers). The same food unchanged when there is no packet or it is there already.
+ */
+export function withPacketServing<F extends LoggableFood>(food: F, foodId: string, packets: Readonly<Record<string, ServingOption>>): F {
+  const p = packets[foodId];
+  if (!p || food.snapshot.servings.some((s) => s.label.toLowerCase() === p.label.toLowerCase())) return food;
+  return { ...food, snapshot: { ...food.snapshot, servings: [...food.snapshot.servings, p] } };
+}
+
 /** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */
 export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null {
   const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
@@ -103,6 +136,24 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   return true;
 }
 
+/**
+ * undoQuickAdd that never leaves the person guessing: ok, or plain words saying the food is still in the meal (not found,
+ * or the call failed). The caller reloads the day either way so the screen shows what is really there.
+ */
+export async function undoQuickAddSafely(
+  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  mealId: string,
+  key: string,
+  mealName: string,
+): Promise<{ ok: true } | { ok: false; text: string }> {
+  try {
+    if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
+  } catch {
+    return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
+  }
+}
+
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
 
 /**
@@ -126,4 +177,13 @@ export function inlineFoodRows(term: string, used: readonly LoggableFood[], refH
   for (const m of merged) if (m.ref) rows.push({ kind: 'ref', ref: m.ref });
   for (const m of merged) if (m.hit) rows.push({ kind: 'hit', hit: m.hit });
   return rows;
+}
+
+/** A favorite's line under its name: the saved amount, then the numbers at that amount ("2 × 1 medium · 210 kcal · 2.6 P ..."). Null when its amount is not known or its serving is gone. */
+export function favoriteMeta(food: LoggableFood): string | null {
+  if (!food.last) return null;
+  const choice = servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase());
+  if (!choice) return null;
+  const n = nutrientsForServings(food.snapshot, choice, food.last.quantity);
+  return [amountLabel(food.last), compactMacroLine({ calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat })].filter(Boolean).join(' · ');
 }

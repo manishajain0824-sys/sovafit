@@ -6,7 +6,7 @@ Two separate setups. **Production** is what Luis and his clients use. **Staging*
 only: every merge lands there first, and the owner promotes the same commit to production. Both are on the Supabase
 **free** plan (owner decision, 29 Nov 2026): production stays the current project, staging is a new free project in
 its own free organization. Backups: the private `sovafit-backup` repo (nightly encrypted dump + Storage); both
-production is kept awake by its keep-alive workflow (and by Uptime here); staging by `.github/workflows/staging-keepalive.yml`
+production is kept awake by its keep-alive workflow; staging by `.github/workflows/staging-keepalive.yml`
 (one read a day).
 
 | | Production | Staging |
@@ -462,7 +462,8 @@ For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smo
   assigned for 4 weeks from the first day none of Dana's plans covers. If another plan of hers runs on or after that
   day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again;
 - a swapped meal: while Dana has no swap from today to the Sunday of next week, she swaps Dinner for the rice bowl on
-  the first Mon-Sat of the fixture plan whose Dinner nobody has changed (the coach gets a bell line, no push).
+  the first Mon-Sat of the fixture plan whose Dinner nobody has changed (the coach gets a bell line, no push);
+- a recipe of Dana's own, `Fixture · Egg and rice bowl`, with 3 ingredients from the food database (nutrition worked out by `save_recipe`, written as Dana).
 
 Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
 carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write

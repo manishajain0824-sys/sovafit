@@ -164,8 +164,10 @@ export function dayTargets(
 ): DayTarget {
   if (!weekPlanInputsOk(base, plan, floorKcal)) throw new RangeError('dayTargets: inputs must be finite and not negative');
   const { goal, kind } = rawTarget(base, plan, date, isTraining);
-  if (plan.pattern === 'linear' || goal.calories >= floorKcal) return { ...goal, kind, floorApplied: false };
-  return { ...goal, calories: floorKcal, kind, floorApplied: true };
+  // A goal lowered under a saved plan can push a macro under zero: never show or log a negative target.
+  const g: NutritionGoal = { calories: goal.calories, protein: Math.max(0, goal.protein), carbs: Math.max(0, goal.carbs), fat: Math.max(0, goal.fat) };
+  if (plan.pattern === 'linear' || g.calories >= floorKcal) return { ...g, kind, floorApplied: false };
+  return { ...g, calories: floorKcal, kind, floorApplied: true };
 }
 
 /** The set of dates with a scheduled workout (program or one-off). */
@@ -188,13 +190,15 @@ export function manualHighWeekdays(manualOn: Iterable<IsoDate>, date: IsoDate, c
 
 /** Coach-chosen high dates may start this week and reach this many weeks ahead (Q5b). */
 export const MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD = 8;
+/** Last allowed manual high date, in days after this week's Monday (8 whole weeks after the current one). The database uses the same 62. */
+export const MANUAL_HIGH_DAYS_LAST_OFFSET = 7 * (MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD + 1) - 1;
 export type ManualHighDatesIssue = 'duplicate' | 'out_of_range' | 'too_many_in_week';
 
 /** Why a set of manual high dates cannot be saved, or null: no duplicates, this week .. 8 weeks ahead, max 3 per week. */
 export function manualHighDatesIssue(dates: readonly IsoDate[], today: IsoDate): ManualHighDatesIssue | null {
   if (new Set(dates).size !== dates.length) return 'duplicate';
   const first = startOfWeek(today);
-  const last = addDays(first, 7 * (MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD + 1) - 1);
+  const last = addDays(first, MANUAL_HIGH_DAYS_LAST_OFFSET);
   if (dates.some((x) => x < first || x > last)) return 'out_of_range';
   const perWeek = new Map<IsoDate, number>();
   for (const x of dates) perWeek.set(startOfWeek(x), (perWeek.get(startOfWeek(x)) ?? 0) + 1);

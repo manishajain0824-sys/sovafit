@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
   activeSwap,
-  chooseSubstitute,
   distanceUnitFor,
   formatClock,
   fromMeters,
@@ -33,6 +32,7 @@ import {
   type UnitsLike,
   weightUnitOf,
 } from '@caltracker/shared';
+import { switchTap } from '@/lib/log-taps';
 import { Button, Chip } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import styles from './session.module.css';
@@ -272,7 +272,7 @@ export function SubstituteCard({
                   variant="secondary"
                   className={styles.subSwitch}
                   aria-label={`Switch to ${o.exerciseName}`}
-                  onClick={() => edit((l) => chooseSubstitute(l, exercise.id, o.substituteId, uuid, nowIso()))}
+                  onClick={() => edit(switchTap(exercise.id, o.substituteId, uuid, nowIso()))}
                 >
                   Switch
                 </Button>

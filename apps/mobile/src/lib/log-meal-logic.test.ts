@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedMealRows, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
+import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
 import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -79,7 +79,7 @@ describe('log meal tabs data', () => {
 describe('log meal title and sheet', () => {
   const today = '2026-12-19'; // a Saturday
   it('has the three chips and the three Create entries, Manual only through Create', () => {
-    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Assigned', 'Saved']);
+    expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Favorites', 'Assigned', 'Saved']);
     expect(LOG_CHIPS.map((c) => c.key)).not.toContain('manual');
     expect(CREATE_ENTRIES.map((c) => c.label)).toEqual(['Custom food', 'New meal', 'Type calories']);
   });
@@ -116,6 +116,7 @@ describe('one search box for the chips', () => {
   });
   it('typing on Assigned moves to Recent, where the search runs; clearing stays put', () => {
     expect(searchTyped('assigned', 'dal')).toEqual({ tab: 'search', query: 'dal' });
+    expect(searchTyped('favorites', 'dal')).toEqual({ tab: 'search', query: 'dal' });
     expect(searchTyped('assigned', '  ')).toEqual({ tab: 'assigned', query: '  ' });
     expect(searchTyped('search', 'dal')).toEqual({ tab: 'search', query: 'dal' });
   });
@@ -162,5 +163,22 @@ describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)',
     expect(rows.map((r) => r.title)).toEqual(['Black coffee', 'Water']);
     // Foods not loaded: nothing is hidden for having none.
     expect(savedMealRows([empty], null)).toHaveLength(1);
+  });
+});
+
+describe('savedFoodRows', () => {
+  const f = (name: string, brand?: string) => ({ snapshot: { name, brand } });
+  const scanned = [{ id: 'a', food: f('Protein bar', 'Barebells') }, { id: 'b', food: f('Yoghurt', 'Fage') }];
+  const created = [{ id: 'b', food: f('Yoghurt', 'Fage') }, { id: 'c', food: f('Paneer tikka') }];
+  it('lists scanned first, then created, one row per food', () => {
+    expect(savedFoodRows(scanned, created, '', 'all').map((r) => [r.id, r.tag])).toEqual([['a', 'Scanned'], ['b', 'Scanned'], ['c', 'Created']]);
+  });
+  it('filters by tag and by name or brand', () => {
+    expect(savedFoodRows(scanned, created, '', 'Created').map((r) => r.id)).toEqual(['c']);
+    expect(savedFoodRows(scanned, created, 'fage', 'all').map((r) => r.id)).toEqual(['b']);
+    expect(savedFoodRows(scanned, created, 'zzz', 'all')).toEqual([]);
+  });
+  it('has a Foods segment in Saved', () => {
+    expect(SAVED_KINDS.map((k) => k.key)).toEqual(['meals', 'recipes', 'foods']);
   });
 });

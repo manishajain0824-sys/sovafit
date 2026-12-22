@@ -104,6 +104,7 @@ select is(
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_week_plan_history(client_id)>auth.users:c', 'nutrition_week_plan_history(restored_by)>auth.users:n',
     'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
     'nutrition_week_plans(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
@@ -123,7 +124,7 @@ select is(
     -- own recipe is then hidden and emptied by recipes_owner_gone).
     'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
     'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
-    'scan_field_settings(updated_by)>auth.users:n',
+    'scan_field_settings(updated_by)>auth.users:n', 'scanned_foods(user_id)>auth.users:c',
     -- Shopping lists: the client's own; erased with the account (items go with their list).
     'shopping_lists(client_id)>auth.users:c',
     'sticker_awards(client_id)>auth.users:c',
@@ -336,6 +337,8 @@ values (:'vic_assessment', :'ws', 'upper_traps', 'over', (select exercise_id fro
 insert into public.meals (workspace_id, client_id, eaten_on, name, calories, coach_meal_id)
 values (:'ws', :'vic', current_date, 'DR Oats', 400, :'coach_meal');
 insert into public.nutrition_targets (workspace_id, client_id, calories, updated_by) values (:'ws', :'vic', 2000, :'coach');
+insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, restored_by, restored_at)
+values (:'ws', :'vic', current_date, '{}'::jsonb, :'coach', now());
 
 -- Push: a device, preferences and a sent notification.
 insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic');
@@ -347,6 +350,7 @@ insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
 -- A favourite food, Vic's own.
 insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
+insert into public.scanned_foods (user_id, food_id) values (:'vic', :'dr_fav_food');
 insert into public.user_food_servings (user_id, food_id, label, grams) values (:'vic', :'dr_fav_food', 'Packet (34 g)', 34);
 -- A shopping list with an item, Vic's own.
 insert into public.shopping_lists (workspace_id, client_id, kind, name) values (:'ws', :'vic', 'own', 'DR list') returning id as dr_sl \gset

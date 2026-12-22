@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { customFoodPayload, emptyCustomFoodForm } from '@caltracker/shared';
-import { errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
+import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
 
 describe('Create a food screen wiring', () => {
   it('Save puts field messages under the fields and the rest beside Save', () => {
     const r = customFoodPayload({ ...emptyCustomFoodForm(), name: 'Bar', protein: '1', carbs: '1', fat: '1' }, 'ws');
     expect(errorsFromSave(r)).toEqual({ problems: [], fields: { kcal: 'Needed (0 is fine).' } });
     const whole = customFoodPayload({ ...emptyCustomFoodForm(), name: 'Bar', kcal: '400', protein: '50', carbs: '50', fat: '50' }, 'ws');
-    expect(errorsFromSave(whole)).toEqual({ problems: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'], fields: {} });
+    const here = 'Together with the other two, this is more than the amount above (100 g). If these numbers are for one serving, set "Values per" to its weight.';
+    expect(errorsFromSave(whole)).toEqual({ problems: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'], fields: { protein: here, carbs: here, fat: here } });
     expect(errorsFromSave({ food: {} })).toEqual({ problems: [], fields: {} });
   });
 
@@ -32,5 +33,29 @@ describe('Create a food screen wiring', () => {
     expect(formNotes({ fields: {}, problems: ['z'], calories: note, checked: true })).toEqual({ summary: null, calorieNote: null });
     expect(formNotes({ fields: {}, problems: [], calories: note, checked: false })).toEqual({ summary: null, calorieNote: null });
     expect(formNotes({ fields: {}, problems: [], calories: note, checked: true })).toEqual({ summary: null, calorieNote: note });
+  });
+});
+
+describe('customFormDirty (Create a food asks before Close only after typing)', () => {
+  it('is false for an untouched form and true after any field changes', () => {
+    const a = emptyCustomFoodForm();
+    expect(customFormDirty(a, { ...a })).toBe(false);
+    expect(customFormDirty(a, { ...a, name: 'Kiwi' })).toBe(true);
+  });
+  it('an edit that was loaded and not changed is clean; changing a number makes it dirty', () => {
+    const loaded = { ...emptyCustomFoodForm(), name: 'Oats', kcal: '380' };
+    expect(customFormDirty(loaded, { ...loaded })).toBe(false);
+    expect(customFormDirty(loaded, { ...loaded, kcal: '390' })).toBe(true);
+  });
+});
+
+describe('after Save food', () => {
+  it('a new food opens its detail page, keeping the day', () => {
+    expect(afterSaveTarget(false, true, '2026-12-22')).toEqual({ to: 'detail', params: { day: '2026-12-22' } });
+    expect(afterSaveTarget(false, true, undefined)).toEqual({ to: 'detail', params: {} });
+  });
+  it('an edit, or a food that could not be reloaded, goes back as before', () => {
+    expect(afterSaveTarget(true, true, '2026-12-22')).toEqual({ to: 'back' });
+    expect(afterSaveTarget(false, false, '2026-12-22')).toEqual({ to: 'back' });
   });
 });
