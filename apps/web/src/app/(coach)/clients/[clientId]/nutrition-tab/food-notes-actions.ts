@@ -8,10 +8,11 @@ import { createServerSupabase } from '@/lib/supabase/server';
 // about the notes is logged.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function markFoodNotesSeen(clientId: string): Promise<{ ok: boolean }> {
+export async function markFoodNotesSeen(clientId: string, updatedAt?: string | null): Promise<{ ok: boolean }> {
   const { workspaceId } = await requireCoach();
   if (typeof clientId !== 'string' || !UUID.test(clientId)) return { ok: false };
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc('mark_food_notes_seen', { p_workspace_id: workspaceId, p_client_id: clientId });
+  // p_updated_at = the notes version the coach actually saw: an edit the client saves later stays unseen.
+  const { error } = await supabase.rpc('mark_food_notes_seen', { p_workspace_id: workspaceId, p_client_id: clientId, p_updated_at: updatedAt ?? null });
   return { ok: !error };
 }

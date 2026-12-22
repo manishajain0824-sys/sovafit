@@ -16,8 +16,8 @@ const short = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 
 export function FoodNotesCard({ clientId, firstName, notes, readOnly, loadFailed = false }: { clientId: string; firstName: string; notes: FoodNotesData | null; readOnly: boolean; loadFailed?: boolean }) {
   const unseen = notes !== null && !notes.seen;
   useEffect(() => {
-    if (unseen && !readOnly) void markFoodNotesSeen(clientId).catch(() => undefined);
-  }, [unseen, readOnly, clientId]);
+    if (unseen && !readOnly) void markFoodNotesSeen(clientId, notes?.updatedAt).catch(() => undefined);
+  }, [unseen, readOnly, clientId, notes?.updatedAt]);
   const name = firstName || 'The client';
 
   return (
