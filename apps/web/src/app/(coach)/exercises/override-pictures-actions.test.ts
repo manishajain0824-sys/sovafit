@@ -28,6 +28,8 @@ function table(name: string) {
         const [kind, col] = f.split(' ');
         if (kind === 'not') return r[col!] != null;
         if (kind === 'is') return r[col!] == null;
+        // or "a.not.is.null,b.not.is.null": true when any listed column is set
+        if (kind === 'or') return col!.split(',').some((c) => r[c.split('.')[0]!] != null);
         return true;
       });
     const touched = rec.op === 'insert' || (row !== null && matches(row));
@@ -42,6 +44,7 @@ function table(name: string) {
     eq: (col: string) => (rec.filters.push(`eq ${col}`), b),
     not: (col: string) => (rec.filters.push(`not ${col} null`), b),
     is: (col: string) => (rec.filters.push(`is ${col} null`), b),
+    or: (expr: string) => (rec.filters.push(`or ${expr}`), b),
     update: (value: unknown) => ((rec.op = 'update'), (rec.value = value), ops.push(rec), b),
     insert: (value: unknown) => ((rec.op = 'insert'), (rec.value = value), ops.push(rec), b),
     delete: () => ((rec.op = 'delete'), ops.push(rec), b),
@@ -138,6 +141,42 @@ describe('restoreDefaultPictures', () => {
     expect(await restoreDefaultPictures(EX)).toEqual({ ok: true });
     expect(ops).toEqual([]);
     expect(removed).toEqual([]);
+  });
+});
+
+const MUSCLES = { primary_muscles: 'chest', secondary_muscles: 'triceps' };
+
+describe('the coach\'s own muscles survive picture and video changes (audit coach-web #1)', () => {
+  it('"Use default pictures" keeps a row that holds muscles: only the pictures are cleared', async () => {
+    row = { youtube_url: null, coach_notes: null, ...MUSCLES, ...cols(A, B) };
+    expect(await restoreDefaultPictures(EX)).toEqual({ ok: true });
+    expect(ops.map((o) => o.op)).toEqual(['delete', 'update']);
+    expect(row).toMatchObject({ ...MUSCLES, start_photo_path: null, end_photo_path: null });
+    expect(removed).toEqual([[A.path, A.thumbPath, B.path, B.thumbPath]]);
+  });
+
+  it('"Use default pictures" still deletes a row that holds nothing else (no muscles either)', async () => {
+    row = { youtube_url: null, coach_notes: null, primary_muscles: null, secondary_muscles: null, ...cols(A, B) };
+    expect(await restoreDefaultPictures(EX)).toEqual({ ok: true });
+    expect(row).toBeNull();
+  });
+
+  it('clearing the video and notes keeps a row that holds muscles but no pictures', async () => {
+    row = { youtube_url: 'https://youtu.be/x', coach_notes: 'n', ...MUSCLES, ...cols(null) };
+    expect(await saveOverride(EX, { youtubeUrl: null, coachNotes: null })).toEqual({ ok: true });
+    expect(row).toMatchObject({ youtube_url: null, coach_notes: null, ...MUSCLES });
+  });
+
+  it('clearing the video and notes keeps muscles and pictures together', async () => {
+    row = { youtube_url: 'https://youtu.be/x', coach_notes: 'n', ...MUSCLES, ...cols(A) };
+    expect(await saveOverride(EX, { youtubeUrl: null, coachNotes: null })).toEqual({ ok: true });
+    expect(row).toMatchObject({ youtube_url: null, coach_notes: null, ...MUSCLES, start_photo_path: A.path });
+  });
+
+  it('clearing the video and notes still deletes a row with no pictures and no muscles', async () => {
+    row = { youtube_url: 'https://youtu.be/x', coach_notes: 'n', primary_muscles: null, secondary_muscles: null, ...cols(null) };
+    expect(await saveOverride(EX, { youtubeUrl: null, coachNotes: null })).toEqual({ ok: true });
+    expect(row).toBeNull();
   });
 });
 

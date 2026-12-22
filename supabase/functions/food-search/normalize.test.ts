@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { fdcSearchTerm, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -80,6 +80,22 @@ Deno.test('normalizeQuery: trims, lowercases and collapses whitespace', () => {
   assertEquals(normalizeQuery('  Diet   COKE \t'), 'diet coke');
   assertEquals(normalizeQuery('Dal\n Makhani'), 'dal makhani');
   assertEquals(normalizeQuery('rice'), 'rice');
+});
+
+Deno.test('fdcSearchTerm: USDA search operators become spaces, so no term can be a syntax error at USDA', () => {
+  // Unmatched brackets or quotes (typed mid-word, e.g. "Kadhi (no"), a lone slash or backslash: USDA answers 400.
+  assertEquals(fdcSearchTerm('Kadhi (no'), 'kadhi no');
+  assertEquals(fdcSearchTerm('Kadhi (no pakora)'), 'kadhi no pakora');
+  assertEquals(fdcSearchTerm('"paneer tikka'), 'paneer tikka');
+  assertEquals(fdcSearchTerm('1/2 cup rice'), '1 2 cup rice');
+  assertEquals(fdcSearchTerm('roti\\'), 'roti');
+  assertEquals(fdcSearchTerm('dal [tadka] {x} a:b c^2 d~ e* f? !g h&&i j||k <l> m=n'), 'dal tadka x a b c 2 d e f g h i j k l m n');
+  assertEquals(fdcSearchTerm('sugar-free +cola'), 'sugar free cola');
+  // Plain characters stay: apostrophes, accents, digits, commas, dots, percent, other scripts.
+  assertEquals(fdcSearchTerm("Haldiram's 2% milk, café 1.5"), "haldiram's 2% milk, café 1.5");
+  assertEquals(fdcSearchTerm('दाल  मखनी'), 'दाल मखनी');
+  // Only operators: nothing left to search.
+  assertEquals(fdcSearchTerm('(( ))'), '');
 });
 
 Deno.test('added sugars: USDA 1235 and OFF added-sugars_100g land in micros.addedSugar (grams, no scaling)', () => {

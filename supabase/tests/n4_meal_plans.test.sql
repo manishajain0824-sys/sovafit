@@ -1,5 +1,5 @@
 begin;
-select plan(184);
+select plan(191);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -327,9 +327,21 @@ select is((select plan_item_id::text || ':' || plan_assignment_id::text from pub
 select is((select recipe_version_id from public.meal_items where meal_id = :'m1'), :'r1v'::uuid, 'with the planned recipe');
 select is(public.log_planned_item(:'m1', :'asg_a1', current_date, :'lunch_item'), :'m1'::uuid, 'a repeat returns the same meal');
 select is((select count(*)::int from public.meal_items where meal_id = :'m1'), 1, 'and adds nothing (idempotent)');
+select is((select meal_type from public.meals where id = :'m1'), 'lunch', 'a food / recipe logged from a Lunch plan row is stored as lunch (whatever the time)');
+-- A Lunch plan row eaten at 10:40 (UTC clock): stays Lunch.
+select public.log_planned_item(gen_random_uuid(), :'asg_a1', current_date, :'lunch_item', current_date + time '10:40', 'Lunch') as m_early \gset
+select is((select meal_type from public.meals where id = :'m_early'), 'lunch', 'a Lunch plan row logged at 10:40 is stored as lunch, not breakfast');
+-- The one-off reset: a wrong stored type on a plan-linked meal goes back to its slot; one with no plan link goes null.
+reset role;
+update public.meals set meal_type = 'snack' where id = :'m1';
+select private.meal_type_reset_backfill();
+select is((select meal_type from public.meals where id = :'m1'), null, 'the reset sets a plan-linked meal to null too');
+select is((select count(*)::int from public.meals where meal_type is not null and plan_item_id is null), 0, 'and no meal without a plan link keeps a type');
+select tests.act_as(:'a1');
 select public.log_planned_item(:'m2', :'asg_a1', current_date, :'dinner_item') as m2_ret \gset
 select is((select calories || ':' || name from public.meals where id = :'m2_ret'),
   '650:Rice and greens', 'a quick line logs a named meal with its numbers');
+select is((select meal_type from public.meals where id = :'m2_ret'), 'dinner', 'a quick line logged from a Dinner plan row is stored as dinner');
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date, %L)', :'m3', :'asg_a1', :'other_day_lunch'), '42501', null,
   'an item of another day is refused');
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date, %L)', :'m3', :'asg_a1', :'pb_item'), '42501', null,
@@ -385,6 +397,7 @@ select is(public.log_planned_item(:'m4', :'asg_a1', current_date, :'dinner_item'
   '"Log this" on a swapped slot logs the chosen meal');
 select is((select plan_item_id::text || ':' || name || ':' || to_char(eaten_at at time zone 'UTC', 'HH24:MI') from public.meals where id = :'m4'),
   :'dinner_item' || ':Rice and greens:08:00', 'linked to the chosen item, at the slot''s usual time');
+select is((select meal_type from public.meals where id = :'m4'), 'breakfast', 'the slot given when logging decides the stored type');
 select is(public.log_planned_item(:'m4', :'asg_a1', current_date, :'dinner_item', null, 'Breakfast'), :'m4'::uuid, 'a repeat returns the same meal');
 select public.swap_planned_item(:'asg_a1', current_date, 'Lunch', :'other_day_lunch') as c_lunch \gset
 select is(public.swap_planned_item(:'asg_a1', current_date, 'Lunch', :'lunch_item'), null::uuid, 'choosing the planned meal again undoes the swap');
@@ -472,6 +485,7 @@ select ok(public.pick_from_recipe_book(:'asg_a1', current_date + 5, :'snack_item
 select throws_ok(format('select public.log_planned_item(%L, %L, current_date + 5, %L)', :'m6', :'asg_a1', :'snack_item5'), '22023', null,
   'a picked future day cannot be logged');
 select is(public.log_planned_item(:'m5', :'asg_a1', current_date, :'snack_item'), :'m5'::uuid, '"Log this" logs today''s picks');
+select is((select meal_type from public.meals where id = :'m5'), 'snack', 'picks logged from a Snack plan row are stored as snack');
 select is((select quantity::text || ':' || recipe_version_id::text from public.meal_items where meal_id = :'m5'), '1.50:' || :'r3v',
   '1.5 servings of the current version');
 select is((select plan_item_id from public.meals where id = :'m5'), :'snack_item'::uuid, 'linked to the pick slot (as planned)');

@@ -510,6 +510,7 @@ export {
   updateActual,
 } from './logs/ops';
 export type { ActualPatch } from './logs/ops';
+export { replayIds } from './logs/replay-ids';
 export { FEELINGS, LOG_NOTES_MAX, composeFinishNotes, readFinishNotes } from './logs/finish-note';
 export type { Feeling } from './logs/finish-note';
 export {
@@ -1910,3 +1911,9 @@ export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, p
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
 export type { WeekDay, WeekDaysCheck } from './food/week-plan-days';
+export { EVERYDAY_FOODS, everydayId } from './food/everyday-foods';
+export type { EverydayFood } from './food/everyday-foods';
+export { searchEveryday, searchWords } from './food/everyday-search';
+export type { EverydayGroup, EverydayGroupKind, EverydaySearchResult } from './food/everyday-search';
+export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './food/food-result-line';
+export type { ResultLineInput, UnitSystem } from './food/food-result-line';

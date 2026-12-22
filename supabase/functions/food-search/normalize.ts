@@ -228,3 +228,15 @@ export function cachePayload(kind: 'usda' | 'off', sourceId: string, s: FoodSnap
 export function normalizeQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, ' ');
 }
+
+/**
+ * Characters USDA's search reads as query syntax (it is Lucene-style: grouping, phrase, field, wildcard, regex, range,
+ * boost, fuzzy, escape, boolean). USDA documents that an unmatched bracket is an error, and the search answers 400, so a
+ * term typed mid-word ("Kadhi (no") failed. People type food names, not operators, so each becomes a space.
+ */
+const FDC_SYNTAX = /[+\-=&|<>!(){}[\]^"~*?:\\/]/g;
+
+/** The term sent to USDA and used as the search cache key: plain words only, normalized. May be empty. */
+export function fdcSearchTerm(q: string): string {
+  return normalizeQuery(q.replace(FDC_SYNTAX, ' '));
+}
