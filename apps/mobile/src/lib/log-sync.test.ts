@@ -994,6 +994,54 @@ describe('createLogSync: a deleted exercise the workout was only planned from', 
     expect(save).toHaveBeenCalledTimes(3);
   });
 
+  it('a log with eight dead planned-from exercises is still saved (no fixed retry cap)', async () => {
+    const base = swappedLog(null);
+    const ex0 = base.blocks[0].exercises[0];
+    const deads = Array.from({ length: 8 }, (_, i) => `00000000-0000-4000-8000-00000000d0${i}0`);
+    const many: WorkoutLogDoc = { ...base, blocks: base.blocks.map((b, bi) => (bi === 0 ? { ...b, exercises: deads.map((d, i) => ({ ...ex0, id: `00000000-0000-4000-8000-00000000e0${i}0`, swappedFromExerciseId: d, sets: ex0.sets.map((st, k) => ({ ...st, id: `00000000-0000-4000-8000-00000000f0${i}${k}` })) })) } : b)) };
+    const store = createLogStore(memoryStorage(), 'user-1');
+    await store.save({ log: many, lastSyncedRevision: 2 });
+    const save = vi.fn((doc: WorkoutLogDoc) => {
+      const dead = doc.blocks.flatMap((b) => b.exercises).map((e) => e.swappedFromExerciseId).find((id) => id !== null && deads.includes(id));
+      return dead ? Promise.reject(deadFor(dead)) : Promise.resolve(applied(doc));
+    });
+    const onUnavailable = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onUnavailable });
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(save).toHaveBeenCalledTimes(9);
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('a sign-out during the retry stops it: nothing is uploaded after stop()', async () => {
+    const store = await storeWith(swappedLog(DEAD), 2);
+    let sync!: ReturnType<typeof createLogSync>;
+    const save = vi.fn((doc: WorkoutLogDoc) => {
+      sync.stop(); // signed out while the first refusal was coming back
+      return Promise.reject(deadFor(DEAD));
+    });
+    sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    await sync.flushNow();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('after the server accepts the cleaned log, the phone copy loses the dead link too, and an edit made meanwhile is kept', async () => {
+    const store = await storeWith(swappedLog(DEAD), 2);
+    let edited = false;
+    const save = vi.fn(async (doc: WorkoutLogDoc) => {
+      if (doc.blocks.some((b) => b.exercises.some((e) => e.swappedFromExerciseId === DEAD))) throw deadFor(DEAD);
+      if (!edited) {
+        edited = true;
+        await store.update((s) => (s ? { ...s, log: { ...s.log, revision: s.log.revision + 1 } } : s));
+      }
+      return applied(doc);
+    });
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    await sync.flushNow();
+    const stored = (await store.load())!;
+    expect(stored.log.blocks[0].exercises[0].swappedFromExerciseId).toBeNull();
+    expect(stored.log.revision).toBe(5);
+  });
+
   it('a really logged exercise that is gone is still final, and the copy is kept with its sets', async () => {
     const storage = memoryStorage();
     const store = createLogStore(storage, 'user-1');

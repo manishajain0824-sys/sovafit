@@ -178,6 +178,16 @@ export function withoutDeadSwap(doc: WorkoutLogDoc, deadId: string | null): Work
   return found ? { ...doc, blocks } : null;
 }
 
+/**
+ * `doc` with the swap link cleared for every id in `deadIds` (same object when nothing matches). Applied to the
+ * phone's LATEST copy after the server accepted the cleaned log, so edits made meanwhile are kept.
+ */
+export function withoutDeadSwaps(doc: WorkoutLogDoc, deadIds: string[]): WorkoutLogDoc {
+  let out = doc;
+  for (const id of deadIds) out = withoutDeadSwap(out, id) ?? out;
+  return out;
+}
+
 /** A refusal that no retry can change: the log leaves the phone (a copy is kept) and the screen is told why. */
 type Final = 'gone' | 'unavailable';
 
@@ -299,25 +309,31 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     return stored;
   }
 
+  /** Dead exercise ids whose swap link the last send() cleared (read by the caller to clean the stored copy). */
+  let clearedLinks: string[] = [];
+
   /** save(), with the final refusals (not a client, an unavailable exercise) as values instead of errors. */
   async function send(doc: WorkoutLogDoc): Promise<SaveLogResult | Final> {
-    // Never upload after stop(): a save now would go out under whoever is signed in next.
-    if (stopped) throw new Error('log sync stopped');
+    clearedLinks = [];
     let current = doc;
     // A planned-from exercise that was deleted must not cost the client the whole workout: drop that link and send
-    // again (a few times: each refusal names one exercise). Only a really logged exercise that is gone is final.
-    for (let tries = 0; tries < 6; tries++) {
+    // again. Each refusal names one exercise and clears at least one link, so this ends after at most one round per
+    // exercise; a log with many dead swaps is still saved. Only a really logged exercise that is gone is final.
+    for (;;) {
+      // Checked before EVERY attempt: a sign-out during a retry must not upload under the next signed-in user.
+      if (stopped) throw new Error('log sync stopped');
       try {
         return await save(current);
       } catch (e) {
         if (isNotAClient(e)) return 'gone';
         if (!isExerciseUnavailable(e)) throw e;
-        const cleaned = withoutDeadSwap(current, unavailableExerciseId(e));
-        if (!cleaned) return 'unavailable';
+        const dead = unavailableExerciseId(e);
+        const cleaned = withoutDeadSwap(current, dead);
+        if (!cleaned || !dead) return 'unavailable';
+        clearedLinks.push(dead);
         current = cleaned;
       }
     }
-    return 'unavailable';
   }
 
   function notifyFinal(kind: Final, local: WorkoutLogDoc) {
@@ -457,6 +473,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         const sent = stored.log;
         lastSent = sent;
         const result = await send(sent);
+        const cleared = clearedLinks;
         networkFailures = 0; // the server answered, so the phone is online
         // Answered: an error after this point (reading its copy, the store) is not this log being refused.
         lastSent = null;
@@ -479,7 +496,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         if (result.applied) {
           failures = 0;
           await store.update((s) =>
-            s && s.log.id === sent.id ? { ...s, lastSyncedRevision: Math.max(s.lastSyncedRevision, sent.revision) } : s,
+            s && s.log.id === sent.id
+              ? { ...s, lastSyncedRevision: Math.max(s.lastSyncedRevision, sent.revision), log: withoutDeadSwaps(s.log, cleared) }
+              : s,
           );
           // Not the final save after a take over: sends again if the log changed during the save; clears it if
           // finished.
