@@ -138,6 +138,13 @@ export async function fetchCustomFood(foodId: string): Promise<LoggableFood | nu
   return data && v ? { ...foodFromVersionRow(v, 'custom'), ownerId: data.owner_id, barcode: data.barcode } : null;
 }
 
+/** save_custom_food returns the new VERSION id, not the food id: look the food up through its version. */
+export async function fetchCustomFoodByVersion(versionId: string): Promise<LoggableFood | null> {
+  const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? fetchCustomFood(data.food_id) : null;
+}
+
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
