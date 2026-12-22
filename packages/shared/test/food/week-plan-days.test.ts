@@ -13,6 +13,11 @@ describe('giveBackEvenly', () => {
     expect(out.reduce((a, b) => a + b, 0)).toBe(14000);
     expect(Math.max(...out.slice(1)) - Math.min(...out.slice(1))).toBeLessThanOrEqual(1);
   });
+  it('each other day gives back an equal share and keeps its own shape (the pictured week)', () => {
+    const out = giveBackEvenly([1812, 1812, 1813, 1813, 2390, 2390, 2390], 4, 2555);
+    expect(out).toEqual([1784, 1784, 1785, 1786, 2555, 2363, 2363]);
+    expect(out.reduce((a, b) => a + b, 0)).toBe(14420);
+  });
   it('lowering a day raises the others', () => {
     const out = giveBackEvenly([2000, 2000, 2000, 2000, 2000, 2000, 2000], 6, 1700);
     expect(out.slice(0, 6)).toEqual([2050, 2050, 2050, 2050, 2050, 2050]);
