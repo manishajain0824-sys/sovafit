@@ -1428,6 +1428,7 @@ export {
   stopRounds,
   stopSetIds,
   stopCurrentSetIds,
+  stopDropBase,
   stopSetIndexes,
   tickedSetStop,
   topSetTrend,

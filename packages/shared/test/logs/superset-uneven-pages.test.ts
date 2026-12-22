@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advanceAfterTick, exerciseStop, jumpStop, loggerStops, nextStop, openingStop, prevStop, stopRounds, stopSetIds, stopCurrentSetIds, tickedSetStop } from '../../src/logs/logger-v2';
+import { stopDropBase } from '../../src/logs/logger-v2';
 import { completeSet } from '../../src/logs/ops';
 import { addDropSet } from '../../src/logs/drops';
 import { addLogSet } from '../../src/logs/ops';
@@ -112,7 +113,7 @@ describe('the one screen (3, 4): its sets, outline and "Round X of Y"', () => {
     expect(stopRounds(grown, screen()).rounds).toBe(5);
     expect(stopSetIds(grown, screen())).toHaveLength(3);
   });
-  it('saved sets, volume and personal bests do not change: the steps never touch the sets', () => {
+  it('the steps never change a set: ticks stay as they were (no volume, PR or badge code is touched)', () => {
     const t = tickSets(l0, 3);
     loggerStops(t, ORDER);
     expect(t.blocks[1]!.exercises[1]!.sets.map((x) => x.completedAt)).toEqual([T0, T0, T0, null]);
@@ -133,3 +134,21 @@ describe('Add set after a set to failure (22 Dec: "Set 4")', () => {
     expect(sets[before.length - 1]!.target.toFailure).toBe(true);
   });
 });
+
+describe('Drop set on the one screen (3, 4)', () => {
+  const l0 = shaped([3, 4]);
+  const screen = () => loggerStops(l0, ORDER).filter((s) => s.blockIndex === 1 && s.exerciseIndex === 1).pop()!;
+  const sets = (l: WorkoutLogDoc) => l.blocks[1]!.exercises[1]!.sets;
+  it('set 3 ticked, set 4 open: the drop goes under the ticked set 3, as before the merge', () => {
+    const t = completeSet(shapedTicked(l0, 2), sets(l0)[2]!.id, T0);
+    expect(stopDropBase(t, screen(), sets(t)[2]!.id)).toBe(sets(t)[2]!.id);
+  });
+  it('nothing ticked on the screen: under the first working set of the outlined round', () => {
+    expect(stopDropBase(l0, screen(), null)).toBe(sets(l0)[2]!.id);
+  });
+  it('a set ticked on another screen is ignored', () => {
+    expect(stopDropBase(l0, screen(), l0.blocks[1]!.exercises[0]!.sets[0]!.id)).toBe(sets(l0)[2]!.id);
+  });
+});
+const shapedTicked = (l: WorkoutLogDoc, n: number) => sets_(l).slice(0, n).reduce((acc, s) => completeSet(acc, s.id, T0), l);
+const sets_ = (l: WorkoutLogDoc) => l.blocks[1]!.exercises[1]!.sets;

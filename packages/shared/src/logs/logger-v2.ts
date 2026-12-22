@@ -395,6 +395,21 @@ export function stopSetIndexes(log: WorkoutLogDoc, at: Stop): number[] {
   return runRounds(log, at).flatMap((r) => g[r - 1] ?? []);
 }
 
+/**
+ * The set a superset screen's Drop set goes under. Normally the outlined round's first working set; on a merged screen
+ * (several rounds of one exercise) a set ticked there earlier than the outlined one still gets the drop: set 3 ticked,
+ * set 4 open, the drop goes under set 3 as it did before the merge. null: no working set (the button hides).
+ */
+export function stopDropBase(log: WorkoutLogDoc, at: Stop, tickedId: string | null): string | null {
+  const ex = log.blocks[at.blockIndex]?.exercises[at.exerciseIndex];
+  if (!ex) return null;
+  const current = stopCurrentSetIds(log, at);
+  const own = current.find((id) => ex.sets.find((x) => x.id === id)?.setType === 'normal') ?? null;
+  const screen = stopSetIds(log, at);
+  const t = tickedId !== null && screen.includes(tickedId) && !current.includes(tickedId) ? ex.sets.find((x) => x.id === tickedId) : undefined;
+  return t && t.setType === 'normal' && t.completedAt !== null ? t.id : own;
+}
+
 /** The rows a screen outlines: its round's sets; on a merged screen, the first round not fully ticked (the last once all are). */
 export function stopCurrentSetIds(log: WorkoutLogDoc, at: Stop): string[] {
   const block = log.blocks[at.blockIndex];

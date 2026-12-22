@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REPEAT_MS, ignoreTick, repeatTap } from './done-guard';
 
@@ -29,5 +30,12 @@ describe('repeatTap (Add set, Add round and Drop set)', () => {
     repeatTap(ref, 'add:ex1', 1000);
     repeatTap(ref, 'add:ex1', 1400);
     expect(repeatTap(ref, 'add:ex1', 1000 + REPEAT_MS)).toBe(false);
+  });
+});
+
+describe('the logging screen uses the repeat-tap guard on its four add buttons', () => {
+  it('Add set, Add round, Drop set and the multi-drop each check repeatTap first', () => {
+    const src = readFileSync(new URL('../app/(app)/log/[id]/index.tsx', import.meta.url), 'utf8');
+    for (const key of ['`drop:', '`drops:', '`add:', '`round:']) expect(src).toContain(`repeatTap(lastAdd, ${key}`);
   });
 });
