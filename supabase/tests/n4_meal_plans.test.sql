@@ -1,5 +1,5 @@
 begin;
-select plan(181);
+select plan(184);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -600,12 +600,21 @@ select tests.act_as(:'coach_a');
 select ends_on as ended_before from public.client_meal_plans where id = :'asg_a1' \gset
 select (:'asg2'::jsonb -> 'assignments' -> 0 ->> 'assignment_id') as asg2_id \gset
 select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date, 1) as asg3 \gset
-select is((select ends_on from public.client_meal_plans where id = :'asg_a1'), :'ended_before'::date, 'an assignment that already ended is not cut again');
+select is((select ends_on - current_date from public.client_meal_plans where id = :'asg_a1'), -1, 'an ended assignment whose last day is ahead is cut like any overlapping plan (never ran)');
 select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'active:13',
   'a plan that only starts after the new plan''s last day is left alone');
 select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], current_date + 10, 1) as asg4 \gset
 select is((select status || ':' || (ends_on - current_date)::text from public.client_meal_plans where id = :'asg2_id'), 'ended:9',
   'a running plan that overlaps the new one still ends the day before it');
+
+-- An ended plan whose last day is still ahead is cut by a new one too (no two plans on the same days)
+select (:'asg3'::jsonb -> 'assignments' -> 0 ->> 'assignment_id') as asg3_id \gset
+select lives_ok(format('select public.end_meal_plan(%L, %L::date + 4)', :'asg3_id', :'ct'), 'the coach ends a plan early (last day still ahead)');
+select public.assign_meal_plan(:'p1', array[:'a1']::uuid[], :'ct'::date + 2, 1) as asg5 \gset
+select is((select status || ':' || (ends_on - :'ct'::date)::text from public.client_meal_plans where id = :'asg3_id'), 'ended:1',
+  'the ended plan is cut the day before the new one');
+select is((select count(*)::int from public.client_meal_plans where client_id = :'a1' and status = 'active' and starts_on <= :'ct'::date + 2 and ends_on >= :'ct'::date + 2),
+  1, 'one plan covers that day');
 
 select * from finish();
 rollback;

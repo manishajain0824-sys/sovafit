@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(50);
 
 -- Food review pass 2b (migration 20261222800000_food_review_pass2b.sql):
 --   1  a goal change resets a saved weekly plan that no longer fits (client edit, coach floor, restore), and the saves still refuse
@@ -50,7 +50,7 @@ insert into public.nutrition_week_plans (workspace_id, client_id, effective_from
   (:'ws_a', :'a1', current_date + 14, 'zigzag', '{1,3,5}', 20, 30, 0),
   (:'ws_b', :'b1', current_date, 'zigzag', '{1,3,5}', 20, 30, 0);
 insert into public.nutrition_week_plans (workspace_id, client_id, effective_from, pattern, train_protein_g, train_carbs_g, train_fat_g,
-  rest_protein_g, rest_carbs_g, rest_fat_g) values (:'ws_a', :'a2', current_date, 'training_rest', 0, 25, 0, 0, -100, 0);
+  rest_protein_g, rest_carbs_g, rest_fat_g) values (:'ws_a', :'a2', current_date - 3, 'training_rest', 0, 25, 0, 0, -100, 0);
 
 select ok(not has_function_privilege('authenticated', 'private.week_plan_revalidate_after_goal()', 'execute')
   and not has_function_privilege('anon', 'private.week_plan_revalidate_after_goal()', 'execute'),
@@ -79,6 +79,7 @@ select is((select num_nonnulls(high_days, extra_protein_g, extra_carbs_g, extra_
 select is((select pattern from public.nutrition_week_plans where client_id = :'b1' and effective_from = current_date), 'zigzag',
   'another workspace''s client plan is not touched (cross-workspace)');
 select is((select pattern from public.nutrition_week_plans where client_id = :'a2'), 'training_rest', 'another client''s plan is not touched (cross-client)');
+select is((select count(*)::int from public.nutrition_week_plans where client_id = :'a2'), 1, 'and has no new row');
 
 select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1' and reason = 'goal changed'
   and snapshot ->> 'pattern' = 'zigzag'), 2, 'each reset plan (current and future) is kept as a history row with the reason "goal changed"');
@@ -88,7 +89,10 @@ select is((select count(*)::int from public.nutrition_week_plan_history where cl
 select tests.act_as(:'coach_a');
 select lives_ok(format($$update public.nutrition_targets set min_calories = 1700 where client_id = %L$$, :'a2'), 'the coach raises A2''s floor to 1,700');
 reset role;
-select is((select pattern from public.nutrition_week_plans where client_id = :'a2'), 'linear', 'the training / rest plan with a rest day under the floor is reset');
+select is((select array_agg(effective_from - current_date || ':' || pattern order by effective_from) from public.nutrition_week_plans where client_id = :'a2'),
+  array['-3:training_rest', '0:linear'], 'the past training / rest plan stays; a linear plan takes over from today');
+select is((select reason || ':' || (snapshot ->> 'pattern') || ':' || (snapshot ->> 'rest_carbs_g') from public.nutrition_week_plan_history where client_id = :'a2'),
+  'goal changed:training_rest:-100.0', 'and the whole training / rest plan is kept in history');
 
 -- Refuse: the save functions still say no to what a goal change made impossible -------------------------------------------------
 select tests.act_as(:'coach_a');
@@ -166,6 +170,17 @@ select is((select day_overrides -> '1' ->> 'calories' from public.nutrition_week
   'the old per-day plan is back');
 select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '55000:already_restored', 'it can be restored once');
 reset role;
+
+-- Restore brings back the whole training / rest plan (from today; the past row is not rewritten)
+select id as hist_a2 from public.nutrition_week_plan_history where client_id = :'a2' \gset
+update public.nutrition_targets set min_calories = 1500 where client_id = :'a2';
+select tests.act_as(:'coach_a');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist_a2')), 'ok', 'the coach restores the training / rest plan once the floor fits');
+reset role;
+select is((select array_agg(effective_from - current_date || ':' || pattern order by effective_from) from public.nutrition_week_plans where client_id = :'a2'),
+  array['-3:training_rest', '0:training_rest'], 'it is back as the plan in force from today');
+select is((select array[train_carbs_g, rest_carbs_g] from public.nutrition_week_plans where client_id = :'a2' and effective_from = current_date),
+  array[25, -100]::numeric[], 'with all its numbers');
 
 -- 8. grams vs kcal ---------------------------------------------------------------------------------------------------------------
 select tests.act_as(:'coach_a');

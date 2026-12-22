@@ -457,13 +457,20 @@ begin
       -- Never overwrite silently: the old plan is kept so the coach can see why and restore it.
       insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, reason, goal_calories)
       values (v_p.workspace_id, v_p.client_id, v_p.effective_from, to_jsonb(v_p), 'goal changed', new.calories);
-      update public.nutrition_week_plans set pattern = 'linear', high_days = null, extra_protein_g = null, extra_carbs_g = null,
-        extra_fat_g = null, train_protein_g = null, train_carbs_g = null, train_fat_g = null, rest_protein_g = null,
-        rest_carbs_g = null, rest_fat_g = null, training_calories = null, training_protein_g = null, training_carbs_g = null,
-        training_fat_g = null, rest_calories = null, rest_override_protein_g = null, rest_override_carbs_g = null,
-        rest_override_fat_g = null, high_days_from = 'weekdays', manual_high_dates = '{}', day_overrides = null,
-        updated_at = now()
-      where id = v_p.id;
+      if v_p.effective_from < v_today then
+        -- The plan in force started in the past: it stays as it was (history keeps the days already lived under it) and a
+        -- new plain linear plan takes over from today.
+        insert into public.nutrition_week_plans (workspace_id, client_id, effective_from, pattern, hints_on, positive_on, note)
+        values (v_p.workspace_id, v_p.client_id, v_today, 'linear', v_p.hints_on, v_p.positive_on, v_p.note);
+      else
+        update public.nutrition_week_plans set pattern = 'linear', high_days = null, extra_protein_g = null, extra_carbs_g = null,
+          extra_fat_g = null, train_protein_g = null, train_carbs_g = null, train_fat_g = null, rest_protein_g = null,
+          rest_carbs_g = null, rest_fat_g = null, training_calories = null, training_protein_g = null, training_carbs_g = null,
+          training_fat_g = null, rest_calories = null, rest_override_protein_g = null, rest_override_carbs_g = null,
+          rest_override_fat_g = null, high_days_from = 'weekdays', manual_high_dates = '{}', day_overrides = null,
+          updated_at = now()
+        where id = v_p.id;
+      end if;
     end if;
   end loop;
   return null;
@@ -483,6 +490,7 @@ declare
   v_old public.nutrition_week_plans;
   v_t public.nutrition_targets;
   v_id uuid;
+  v_from date;
 begin
   select * into v_h from public.nutrition_week_plan_history where id = p_history_id;
   if v_uid is null or not found or not public.is_coach_of(v_h.workspace_id)
@@ -504,11 +512,14 @@ begin
      or not private.week_plan_fits_goal(v_old, v_t.calories, v_t.protein_g, v_t.carbs_g, v_t.fat_g, greatest(1200, coalesce(v_t.min_calories, 0))) then
     raise exception 'That plan does not fit the current goal.' using errcode = '23514', hint = 'does_not_fit_goal';
   end if;
+  -- The whole old plan comes back from today (or its own later date): a plan dated in the past is not rewritten.
+  v_from := greatest(v_h.effective_from, coalesce(public.client_today(v_h.client_id, v_h.workspace_id), current_date));
   perform set_config('app.keep_day_overrides', '1', true);
   delete from public.nutrition_week_plans where workspace_id = v_h.workspace_id and client_id = v_h.client_id
-    and effective_from = v_h.effective_from;
+    and effective_from = v_from;
   insert into public.nutrition_week_plans select (jsonb_populate_record(null::public.nutrition_week_plans,
-    v_h.snapshot || jsonb_build_object('updated_at', now(), 'updated_by', v_uid))).* returning id into v_id;
+    v_h.snapshot || jsonb_build_object('id', gen_random_uuid(), 'effective_from', v_from, 'updated_at', now(),
+      'updated_by', v_uid))).* returning id into v_id;
   perform set_config('app.keep_day_overrides', '', true);
   update public.nutrition_week_plan_history set restored_at = now(), restored_by = v_uid where id = v_h.id;
   return v_id;
@@ -619,11 +630,11 @@ begin
 
   foreach v_c in array p_client_ids loop
     perform pg_advisory_xact_lock(hashtextextended('meal_plan:' || v_plan.workspace_id::text || ':' || v_c::text, 0));
-    -- Only a plan that is still running and really overlaps the new one is cut: not one that already ended, and not one
-    -- that only starts after the new plan's last day.
+    -- Only a plan that really overlaps the new one is cut (an ended plan whose last day is still ahead too), not one that
+    -- only starts after the new plan's last day.
     update public.client_meal_plans set status = 'ended', ended_at = coalesce(ended_at, now()),
       ends_on = greatest(starts_on, p_starts_on) - 1
-    where workspace_id = v_plan.workspace_id and client_id = v_c and status = 'active'
+    where workspace_id = v_plan.workspace_id and client_id = v_c
       and ends_on >= p_starts_on and ends_on >= starts_on and starts_on <= p_starts_on + p_weeks * 7 - 1;
     insert into public.client_meal_plans (workspace_id, client_id, plan_id, version_id, starts_on, ends_on, assigned_by)
     values (v_plan.workspace_id, v_c, v_plan.id, v_ver.id, p_starts_on, p_starts_on + p_weeks * 7 - 1, v_uid)
