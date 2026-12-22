@@ -1,7 +1,7 @@
 import { colors, type ThemeName } from './colors';
 import { borderWidth, buttonBase, buttonCompactHeight, buttonMinHeight, focusRing, pressDepth, radius, shadow, shadowEdge, space, tapTarget } from './scale';
 import { accentLarge, accentSmall, cardLevels, pill, tileWash } from './painter';
-import { copper, coverage, edge, elevation, glow, iconBadge, iconBadgeTint, status, surface } from './look';
+import { copper, coverage, edge, controlGlow, elevation, glow, iconBadge, iconBadgeTint, status, surface } from './look';
 import { typeScale } from './typography';
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
@@ -41,6 +41,7 @@ export function lookVars(t: ThemeName): string {
   vars.push(`--ct-shadow-card:${elevation[t].card};`, `--ct-shadow-feature:${elevation[t].feature};`);
   vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
   vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
+  vars.push(`--ct-glow-control:${controlGlow[t].control};`, `--ct-glow-day:${controlGlow[t].day};`, `--ct-glow-save:${controlGlow[t].save};`);
   for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
   vars.push(`--ct-icon-badge-tint:${iconBadgeTint[t]};`);
   vars.push(`--ct-shadow-sm:${shadow.sm[t]};`, `--ct-shadow-md:${shadow.md[t]};`, `--ct-shadow-lg:${shadow.lg[t]};`, `--ct-shadow-edge:${shadowEdge[t]};`);
