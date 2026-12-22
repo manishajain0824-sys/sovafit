@@ -14,6 +14,6 @@ describe('markFoodNotesSeen', () => {
   });
   it('sends no version (the SQL default null) when none is given', async () => {
     await markFoodNotesSeen(CLIENT);
-    expect(rpc).toHaveBeenLastCalledWith('mark_food_notes_seen', { p_workspace_id: 'w1', p_client_id: CLIENT, p_updated_at: undefined });
+    expect(rpc).toHaveBeenLastCalledWith('mark_food_notes_seen', { p_workspace_id: 'w1', p_client_id: CLIENT });
   });
 });
