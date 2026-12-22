@@ -178,6 +178,7 @@ export default function GoalsScreen() {
 
           <View style={styles.modeRow}>
             <Text style={[font(700, 15), styles.flex]}>Macros</Text>
+            <View style={styles.editAs}>
             <Text style={[font(700, 14), foodText.muted]}>Edit as</Text>
             <View style={[segmentTrackStyle(scheme), styles.segment]} accessibilityRole="radiogroup" accessibilityLabel="Edit macros as">
             {(['percent', 'grams'] as const).map((m) => (
@@ -187,11 +188,12 @@ export default function GoalsScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: mode === m }}
                 testID={`goals-mode-${m}`}
-                style={[styles.mode, segmentStyle(mode === m, scheme).box]}
+                style={[segmentStyle(mode === m, scheme).box, styles.mode]}
               >
                 <Text style={[font(700, 14), segmentStyle(mode === m, scheme).text]}>{m === 'percent' ? '%' : 'grams'}</Text>
               </Pressable>
             ))}
+            </View>
             </View>
           </View>
 
@@ -242,8 +244,10 @@ const styles = StyleSheet.create({
   unitBox: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   number: { minHeight: 46 },
   note: { minHeight: 80, paddingVertical: 12, textAlignVertical: 'top' },
-  modeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  segment: { gap: 2 },
+  // Wraps under Macros when the text is large or the screen narrow, so the toggle never runs past the edge.
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  editAs: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  segment: { gap: 2, flexShrink: 1 },
   mode: { flex: 0, minHeight: 38, minWidth: 48, paddingHorizontal: 14 },
   invalid: { borderColor: palette.error },
   macroRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 12 },

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -52,6 +52,58 @@ describe('runLocalFirstSearch', () => {
     h.kill();
     await runLocalFirstSearch('x', { ref: () => Promise.resolve([ref('R')]), usda: () => Promise.resolve([hit('A')]) }, h.cb);
     expect(h.log).toEqual([]);
+  });
+});
+
+const failure = (code: string | null, offline = false) => Object.assign(new Error(code ?? 'x'), { code, offline });
+
+describe('isRetryableSearchError', () => {
+  it('retries a lost signal and a 502/504 only', () => {
+    expect(isRetryableSearchError(failure(null, true))).toBe(true);
+    expect(isRetryableSearchError(failure('upstream_unavailable'))).toBe(true);
+    expect(isRetryableSearchError(failure('cache_failed'))).toBe(true);
+    expect(isRetryableSearchError(failure('502'))).toBe(true);
+    expect(isRetryableSearchError(failure('504'))).toBe(true);
+  });
+  it('never retries busy, not configured, sign-in, bad request or unknown errors', () => {
+    for (const c of ['food_search_busy', '429', 'not_configured', '503', '401', 'unauthorized', '400', 'invalid_request', null]) expect(isRetryableSearchError(failure(c))).toBe(false);
+    expect(isRetryableSearchError(new Error('boom'))).toBe(false);
+    expect(isRetryableSearchError('x')).toBe(false);
+  });
+});
+
+describe('runLocalFirstSearch silent retry', () => {
+  it('tries USDA once more after a 502 and shows the rows, no error', async () => {
+    const h = harness();
+    const usda = vi.fn().mockRejectedValueOnce(failure('upstream_unavailable')).mockResolvedValueOnce([hit('Isopure')]);
+    await runLocalFirstSearch('isopure', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(2);
+    expect(h.log).toEqual(['local:', 'usda:1']);
+  });
+  it('shows the error after the one retry also fails (two calls, never more)', async () => {
+    const h = harness();
+    const usda = vi.fn().mockRejectedValue(failure(null, true));
+    await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(2);
+    expect(h.log).toEqual(['local:', 'usda-error']);
+  });
+  it('does not retry a busy or not-configured answer', async () => {
+    for (const c of ['food_search_busy', 'not_configured', '401']) {
+      const h = harness();
+      const usda = vi.fn().mockRejectedValue(failure(c));
+      await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+      expect(usda).toHaveBeenCalledTimes(1);
+      expect(h.log).toEqual(['local:', 'usda-error']);
+    }
+  });
+  it('does not retry once the search was replaced', async () => {
+    const h = harness();
+    const usda = vi.fn().mockImplementation(() => {
+      h.kill();
+      return Promise.reject(failure('502'));
+    });
+    await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(1);
   });
 });
 

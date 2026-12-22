@@ -3,7 +3,7 @@ import { contrastRatio } from '@caltracker/design-tokens';
 
 vi.mock('react-native', () => ({ PlatformColor: vi.fn(), DynamicColorIOS: vi.fn(), Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios } }));
 
-const { onPhoto, PHOTO_SHADE, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoShade, photoTextShadow } = await import('./theme');
+const { onPhoto, PHOTO_SHADE, PHOTO_SHADE_LIGHT, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoShade, photoTextShadow } = await import('./theme');
 
 describe('workout card photos (v2)', () => {
   it('shades the photo subtly: strongest on the left, nearly clear on the right, never solid', () => {
@@ -28,5 +28,16 @@ describe('workout card photos (v2)', () => {
   it('reads on the plain shade alone (the photo still loading)', () => {
     for (const fg of [onPhoto.text, onPhoto.text2, onPhoto.done, onPhoto.copper]) expect(contrastRatio(fg, onPhoto.shade)).toBeGreaterThanOrEqual(7);
     expect(photoTextShadow.textShadowRadius).toBeGreaterThan(0);
+  });
+
+  it('Light photos get a slightly stronger shade; Dark and no theme keep the current one', () => {
+    expect(photoShade('dark')).toBe(photoShade());
+    expect(photoShade('light')).not.toBe(photoShade());
+    expect(photoShade('light')).toContain('rgba(23, 21, 19, 0.86) 0%');
+    expect(PHOTO_SHADE_LIGHT.map(([at]) => at)).toEqual(PHOTO_SHADE.map(([at]) => at));
+    PHOTO_SHADE_LIGHT.forEach(([, a], i) => {
+      expect(a).toBeGreaterThan(PHOTO_SHADE[i][1]);
+      expect(a).toBeLessThan(1);
+    });
   });
 });

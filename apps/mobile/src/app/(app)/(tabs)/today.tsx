@@ -67,7 +67,7 @@ export default function Today() {
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const coach = useCoachProfile();
-  const { text, device } = useTheme();
+  const { text, device, scheme } = useTheme();
   const router = useRouter();
   // Android: an Appearance change restarted the app from Settings (theme/use-appearance.ts): open it again, over Today.
   useEffect(() => {
@@ -655,7 +655,7 @@ export default function Today() {
             <SectionLabel>Today</SectionLabel>
             {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
             {extras.map((x) => (
-              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} />
+              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds, scheme)} />
             ))}
             <RestCard
               next={null}
@@ -691,7 +691,7 @@ export default function Today() {
               }
               if (card.kind === 'extra-done' || card.kind === 'extra-in-progress') {
                 const x = extras.find((e) => e.id === card.id);
-                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} /> : null;
+                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds, scheme)} /> : null;
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;
@@ -734,7 +734,7 @@ export default function Today() {
                       chosen={views[w.id] ?? null}
                       swappedFrom={{ name: w.name, onUndo: () => void swapState.clear(w.id) }}
                       onPreview={() => previewChosen(w.id)}
-                      photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
+                      photo={workoutPhoto(w.id, w.scheduledOn, todayIds, scheme)}
                     />
                   </View>
                 );
@@ -747,7 +747,7 @@ export default function Today() {
                   status={statuses[w.id] ?? null}
                   progress={inProgress?.workoutId === w.id ? progress : null}
                   starting={starting === w.id}
-                  photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
+                  photo={workoutPhoto(w.id, w.scheduledOn, todayIds, scheme)}
                   onStart={() => void startWorkout(w)}
                   onView={openSummary}
                   upNext={i === data.workouts.length - 1 ? upNext : null}
