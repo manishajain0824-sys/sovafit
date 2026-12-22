@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
-import { MEAL_PLAN_LIMITS, MEAL_PLAN_SLOTS, validateMealPlan } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ErrorText, PageHeader, PainterCard, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, dayTotalMark, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase } from '@caltracker/shared';
+import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,
@@ -12,7 +11,6 @@ import {
   cellItems,
   copyDay,
   copyWeek,
-  dayChip,
   dayName,
   dayTotals,
   removeItem,
@@ -23,23 +21,23 @@ import {
   type Cell,
   type NewItem,
 } from '@/lib/meal-plan-builder';
-import type { PlanDetail } from '@/lib/meal-plans';
+import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
+import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
-import { AssignDialog } from './assign-dialog';
-import { FitChipButton } from './fit-chip';
+import { PlanSettingsCard } from './plan-settings-card';
+import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
 import styles from './plans.module.css';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-const WEEK_CHOICES = [1, 2, 3, 4] as const;
 const slotWord = (s: MealPlanSlot) => s.toLowerCase();
 const fullDay = (d: number) => FULL_DAYS[d - 1] ?? '';
 const signed = (n: number) => (n > 0 ? `+${groupNumber(n)}` : n < 0 ? `−${groupNumber(-n)}` : '0');
-const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[]) =>
-  JSON.stringify([name, note, cycle, items.map((i) => [i.week, i.day, i.slot, i.position, i.altGroup, i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal, i.protein, i.carbs, i.fat])]);
+const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[], extra = '') =>
+  JSON.stringify([extra, name, note, cycle, items.map((i) => [i.week, i.day, i.slot, i.position, i.altGroup, i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal, i.protein, i.carbs, i.fat])]);
 
 /**
  * The meal plan builder, laid out as mockup 3 (owner, 19 Dec): the week tabs and the day target on one line, the week grid
@@ -51,7 +49,7 @@ const signature = (name: string, note: string, cycle: number, items: readonly Bu
  * Phone width (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control, the meals stacked, the
  * panel under the day and the actions at the end of the page. Between the two the panel sits under the full week grid.
  */
-export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: PlanDetail | null; workspaceId: string; openAssignFor: string | null }) {
+export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; clients: readonly AssignClient[] }) {
   const router = useRouter();
   const [planId, setPlanId] = useState<string | null>(detail?.id ?? null);
   const [name, setName] = useState(detail?.name ?? '');
@@ -60,24 +58,46 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
   const [items, setItems] = useState<BuilderItem[]>(detail?.items ?? []);
   // The meal the panel adds to. Its day is also the day on screen at phone width (one day per screen).
   const [picked, setPicked] = useState<Cell>({ week: 1, day: 1, slot: 'Breakfast' });
-  const [target, setTarget] = useState('');
-  const [targetFocus, setTargetFocus] = useState(false);
+  const [inputs, setInputs] = useState<WeekInputs>(DEFAULT_WEEK_INPUTS);
+  // On an existing plan the saved inputs are not loaded yet: day_targets is only sent once the coach touches the Weekly plan.
+  const [touched, setTouched] = useState(false);
+  const [dailyText, setDailyText] = useState('2,000');
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [startsOn, setStartsOn] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  const [runWeeks, setRunWeeks] = useState(4);
+  // Steps already done by a Save that failed half way: Save retries only the step that failed (answer 5).
+  const done = useRef<{ sig: string; planId: string } | null>(null);
   // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
-  const [assigning, setAssigning] = useState(openAssignFor !== null && detail !== null);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? []));
+  const [copying, setCopying] = useState<{ toWeek: number } | null>(null);
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], '', 4])));
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<FieldError | null>(null);
+  const [error, setErrorRaw] = useState<FieldError | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
   const [removing, setRemoving] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
 
-  const dirty = signature(name, note, cycle, items) !== baseline;
+  const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks]);
+  const dirty = signature(name, note, cycle, items, formSig) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
-  const targetKcal = Number(target.replace(',', '.')) > 0 ? Number(target.replace(',', '.')) : null;
-  // Reads "1,800" as in the mockup; plain digits while typing.
-  const targetShown = !targetFocus && targetKcal !== null && /^\d+$/.test(target.trim()) ? groupNumber(targetKcal) : target;
+  const picked_clients = pickedIds.map((id) => clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
+  const first = picked_clients[0] ?? null;
+  const dailyKcal = parseDailyKcal(dailyText);
+  const oneWithGoal = picked_clients.length === 1 && first?.calories != null;
+  const base: PlanBase | null =
+    picked_clients.length === 0
+      ? dailyKcal === null ? null : { calories: dailyKcal }
+      : oneWithGoal ? { calories: first!.calories!, protein: first!.protein ?? 0, carbs: first!.carbs ?? 0, fat: first!.fat ?? 0 } : null;
+  // Two clients, or one with no goal: read only. Her own weekly plan is not loaded yet, so no day targets are shown (a dash).
+  const readOnly = picked_clients.length >= 2 || (picked_clients.length === 1 && !oneWithGoal);
+  const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
+  const plan = toWeekPlan(inputs);
+  const days = base && !readOnly ? planDayTargets({ base, plan }).days : null;
+  const issues = base && !readOnly ? planIssueWords(base, plan, first ? { clientName: first.firstName } : {}) : null;
+  const weekLine = days ? weekTotalLine(days, zigzagIsOff ? { pattern: 'linear' } : plan) : null;
+  const zigzagActive = inputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly;
   const shownWeek = Math.min(picked.week, cycle);
   const selected: Cell = { ...picked, week: shownWeek };
   const phoneDay = picked.day;
@@ -110,33 +130,44 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
     return null;
   }
 
-  async function save(): Promise<string | null> {
+  async function saveAndLeave() {
     setPending(true);
     setError(null);
-    const out = await saveMealPlan({ id: planId, name, note, cycleWeeks: cycle, items });
-    setPending(false);
-    if (!out.ok) {
-      setError({ code: out.code });
-      return null;
+    const sig = signature(name, note, cycle, items, formSig);
+    let planIdNow = done.current?.sig === sig ? done.current.planId : null;
+    if (planIdNow === null) {
+      const dayTargets = detail && !touched && picked_clients.length === 0 ? undefined : dayTargetsForSave({
+        clientCount: picked_clients.length,
+        inputs,
+        dailyKcal,
+        clientHasGoal: oneWithGoal,
+        matchesHers: false,
+        belowMinimumOpen: issues?.belowMinimum != null,
+        hadSavedInputs: detail !== null,
+        zigzagOff: zigzagIsOff,
+      });
+      const out = await saveMealPlan({ id: planId, name, note, cycleWeeks: cycle, items, ...(dayTargets !== undefined ? { dayTargets } : {}) });
+      if (!out.ok) {
+        setPending(false);
+        setError({ code: out.code });
+        return;
+      }
+      planIdNow = out.planId;
+      done.current = { sig, planId: out.planId };
+      setPlanId(out.planId);
     }
-    setPlanId(out.planId);
-    setBaseline(signature(name, note, cycle, items));
-    return out.planId;
-  }
-
-  async function saveAndLeave() {
-    const id = await save();
-    if (!id) return;
+    if (picked_clients.length > 0) {
+      const out = await assignMealPlan(planIdNow, pickedIds, startsOn, runWeeks);
+      if (!out.ok) {
+        setPending(false);
+        setStepError(`Plan saved. Couldn’t assign it to ${picked_clients.length === 1 ? first!.firstName : `${picked_clients.length} clients`}. Try again.`);
+        return;
+      }
+    }
+    setPending(false);
+    setBaseline(sig);
     await guard.release();
     router.push('/nutrition/plans');
-    router.refresh();
-  }
-
-  async function saveThenAssign() {
-    const id = await save();
-    if (!id) return;
-    await guard.release();
-    router.replace(`/nutrition/plans/${id}?assign=1`);
     router.refresh();
   }
 
@@ -155,10 +186,9 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
     router.refresh();
   }
 
-  const status = pending ? 'Saving…' : planId === null ? null : dirty ? 'Unsaved changes' : 'All changes saved';
   const problems = [...checked.errors];
-  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0;
-  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0];
+  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false);
+  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0];
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
   // On a phone the panel sits under the day: bring it into view when there is nothing else to do with the meal.
   const showPanel = () => requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -174,44 +204,56 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
     <div className={styles.page}>
       <div className={nutriStyles.inner}>
         <div className={nutriStyles.form} role="group" aria-labelledby="plan-title">
-          <PageHeader titleId="plan-title" title={name.trim() || (planId === null ? 'New meal plan' : 'Meal plan')} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals. It never changes a client's targets." />
+          <PageHeader titleId="plan-title" title={detail ? 'Edit meal plan' : 'New meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals." />
 
-          {/* Not in mockup 3 (it shows a named plan): the plan still needs its name, note and cycle length. */}
-          <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
-            <label className={styles.field}>
-              <span className={styles.label}>Name</span>
-              <input className={styles.input} value={name} maxLength={MEAL_PLAN_LIMITS.nameMax + 10} onChange={(e) => setName(e.target.value)} data-testid="plan-name" autoComplete="off" />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.label}>Repeats every</span>
-              <select className={styles.select} value={cycle} onChange={(e) => { setCycle(Number(e.target.value)); pick({ ...picked, week: 1 }, false); }} data-testid="plan-cycle">
-                {WEEK_CHOICES.map((n) => <option key={n} value={n}>{n === 1 ? '1 week' : `${n} weeks`}</option>)}
-              </select>
-            </label>
-            <label className={cx(styles.field, styles.noteField)}>
-              <span className={styles.label}>Note <span className={styles.optional}>(optional)</span></span>
-              <textarea className={styles.textarea} rows={1} value={note} maxLength={MEAL_PLAN_LIMITS.noteMax + 10} onChange={(e) => setNote(e.target.value)} />
-            </label>
-          </PainterCard>
-
-          <div className={styles.weekRow}>
-            <Segment className={cx(styles.weeks)} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => pick({ ...picked, week: Number(v) }, false)} aria-label="Week of the cycle" />
-            <span className={styles.meta}>{cycle > 1 ? `Repeats every ${cycle} weeks` : 'Repeats every week'}</span>
-            <label className={styles.targetField} data-testid="plan-target-field">
-              <span>Check fit against</span>
-              <b>Day target</b>
-              <input className={cx(styles.targetInput, styles.num)} inputMode="numeric" placeholder="optional" aria-label="Day target in kcal" value={targetShown} onChange={(e) => setTarget(e.target.value.replace(/,(?=\d{3})/g, ''))} onFocus={() => setTargetFocus(true)} onBlur={() => setTargetFocus(false)} data-testid="plan-target" style={{ width: `${(targetShown || 'optional').length + 1}ch` }} />
-              <b>kcal</b>
-            </label>
-          </div>
+          <PlanSettingsCard
+            name={name}
+            onName={setName}
+            cycle={cycle}
+            onCycle={(n) => { setCycle(n); pick({ ...picked, week: 1 }, false); }}
+            note={note}
+            onNote={setNote}
+            clients={clients}
+            pickedIds={pickedIds}
+            onPick={(id) => setPickedIds((cur) => (cur.includes(id) ? cur : [...cur, id]))}
+            onUnpick={(id) => setPickedIds((cur) => cur.filter((x) => x !== id))}
+            startsOn={startsOn}
+            onStarts={setStartsOn}
+            runWeeks={runWeeks}
+            onRunWeeks={setRunWeeks}
+          />
 
           <div className={styles.cols}>
-            <PainterCard variant="hero" className={styles.gridCard}>
+            <WeeklyPlanCard
+              template={picked_clients.length === 0}
+              dailyText={dailyText}
+              onDaily={(v) => { setTouched(true); setDailyText(v); }}
+              inputs={inputs}
+              onPattern={(pattern) => { setTouched(true); setInputs((i) => ({ ...i, pattern })); }}
+              zigzagOff={issues?.zigzagOff ?? null}
+              readOnly={readOnly}
+              readOnlyNote={picked_clients.length === 1 && !oneWithGoal ? `${first!.firstName} has no goal yet. Set a goal to see day targets.` : null}
+              weekLine={weekLine}
+              extraKcal={gramsKcal({ protein: Number(inputs.extra.protein) || 0, carbs: Number(inputs.extra.carbs) || 0, fat: Number(inputs.extra.fat) || 0 })}
+              onExtra={(k, v) => { setTouched(true); setInputs((i) => ({ ...i, extra: { ...i.extra, [k]: digitsOnly(v) } })); }}
+              errors={issues?.errors ?? []}
+              warnings={issues?.warnings ?? []}
+              belowMinimum={issues?.belowMinimum ?? null}
+              cycle={cycle}
+              week={shownWeek}
+              onWeek={(w) => pick({ ...picked, week: w }, false)}
+            >
               <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => pick({ ...picked, day: Number(v) }, false)} aria-label="Day of the week" />
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
                   {DAYS.map((d) => <div key={d} role="columnheader" className={styles.dayHead}>{dayName(d)}</div>)}
+                </div>
+                <div role="row" className={styles.gridRow}>
+                  <div role="rowheader" className={styles.totalsLabel}>Day target</div>
+                  {DAYS.map((day) => (
+                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} onToggle={() => { setTouched(true); setInputs((i) => ({ ...i, highDays: toggleHighDay(i.highDays, day) })); }} />
+                  ))}
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (
                   <div key={slot} role="row" className={styles.gridRow}>
@@ -296,13 +338,13 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
                         {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : null}
-                        <FitChipButton chip={dayChip(t ? t.kcal : null, targetKcal)} />
+                        {(() => { const m = dayTotalMark(t ? t.kcal : null, days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );
                   })}
                 </div>
               </div>
-            </PainterCard>
+            </WeeklyPlanCard>
 
             <AddPanel
               key={`${selected.week}-${selected.day}-${selected.slot}-${swapping?.key ?? ''}`}
@@ -316,30 +358,28 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
             />
           </div>
 
+          {cycle > 1 ? (
+            <label className={styles.copyWeek}>
+              <span className={styles.label}>Copy week {shownWeek} to</span>
+              <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
+                <option value="" />
+                {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
+              </select>
+            </label>
+          ) : null}
+
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {/* Mockup 3: one row of actions at the end of the page, on every width. */}
+          {stepError ? <p className={cx(styles.msg, styles.msgError)} role="alert" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
-            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave || (!dirty && planId !== null)} disabledReason={saveReason ?? 'No changes to save'} phSafe data-testid="plan-save">
-              {pending ? 'Saving…' : 'Save plan'}
+            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="plan-save">
+              {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}
             </Button>
-            {planId !== null ? (
-              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setAssigning(true)} disabled={dirty || !detail || detail.items.length === 0} disabledReason={dirty ? 'Save your changes first' : 'Save the plan first'} phSafe data-testid="assign-open">
-                Assign to clients
-              </Button>
-            ) : (
-              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void saveThenAssign()} disabled={!canSave || pending} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="save-assign">
-                Save and assign
-              </Button>
-            )}
-            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} disabled={items.length === 0} disabledReason="Add a meal first" phSafe data-testid="copy-open">
-              Copy day
+            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
+              Cancel
             </Button>
-            <Button variant="quiet" size="compact" className={styles.discard} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
-              {dirty ? 'Discard changes' : 'Close'}
-            </Button>
+            <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span>
           </div>
-          {status ? <p className={styles.hint} role="status" aria-live="polite" data-testid="plan-status">{status}</p> : null}
           {planId !== null ? (
             <div className={styles.footerRow} style={{ justifyContent: 'flex-start' }}>
               <Button variant="quiet" onClick={() => setRemoving(true)} phSafe>Archive plan</Button>
@@ -357,8 +397,7 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
           ) : null}
         </div>
         {guard.prompt}
-        {copying ? <CopyDialog cycle={cycle} week={shownWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(false)} /> : null}
-        {assigning && detail ? <AssignDialog plan={detail} workspaceId={workspaceId} preselect={openAssignFor} onClose={() => { setAssigning(false); if (openAssignFor) router.replace(`/nutrition/plans/${detail.id}`); }} /> : null}
+        {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
       </div>
     </div>
   );
@@ -373,12 +412,12 @@ function Line({ item }: { item: BuilderItem }) {
   );
 }
 
-function CopyDialog({ cycle, week, onCopy, onClose }: { cycle: number; week: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
+function CopyDialog({ cycle, week, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
-  const [kind, setKind] = useState<'day' | 'week'>('day');
+  const [kind, setKind] = useState<'day' | 'week'>('week');
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(2);
-  const [toWeek, setToWeek] = useState(week === 1 && cycle > 1 ? 2 : 1);
+  const [toWeek, setToWeek] = useState(initialWeek);
   const [err, setErr] = useState<ErrorCode | null>(null);
   const bad = kind === 'day' ? from === to : toWeek === week;
   return (
