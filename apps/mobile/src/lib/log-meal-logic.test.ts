@@ -135,7 +135,7 @@ describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)',
     const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
     const rows = savedMealRows([lunch], [food('m1', 'Venchi Chocolate', 2), food('m1', 'Paneer paratha', 0), food('m1', 'Mala kulfi', 1)]);
     expect(rows[0]?.foods).toBe(3);
-    expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal' }]);
+    expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal', foods: 3 }]);
   });
 
   it('an unnamed meal with no foods (typed calories) keeps its meal word as the title', () => {
