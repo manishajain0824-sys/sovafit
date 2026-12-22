@@ -47,13 +47,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const admin = await requireAdmin();
   const sp = await searchParams;
   const showTest = showTestAccounts(sp.test);
+  const isOwner = roleAtLeast(admin.role, 'owner');
   const supabase = await createServerSupabase();
   const [overview, coachRows, people, billing, payments, healthRun] = await Promise.all([
     supabase.rpc('admin_owner_overview', { p_show_test: showTest }),
     supabase.rpc('admin_coaches'),
     loadPeople(),
-    loadBillingByWorkspace(supabase),
-    supabase.rpc('admin_billing_payments', { p_limit: 1000 }),
+    loadBillingByWorkspace(supabase, admin.role),
+    isOwner ? supabase.rpc('admin_billing_payments', { p_limit: 1000 }) : Promise.resolve({ data: [], error: null }),
     supabase.rpc('admin_health_latest'),
   ]);
   if (overview.error) throw new Error(`Could not load the overview: ${overview.error.message}`);
@@ -104,7 +105,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
       <HealthCard run={run} stale={healthIsStale(run, now)} canRun={roleAtLeast(admin.role, 'support')} />
 
-      <Panel title="Billing">
+      {isOwner ? <Panel title="Billing">
         <p className={styles.panelNote}>Coach workspaces by plan. Billing is not switched on yet, so nobody is charged.</p>
         <div className={styles.planCounts}>
           {counts.byPlan.map((p) => <Stat key={p.label} label={p.label} value={p.count} note={p.count === 1 ? 'coach' : 'coaches'} />)}
@@ -118,9 +119,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <Stat label="Paused clients" value={counts.pausedClients} note="in total" />
         </div>
         <Link href={showTest ? '/coaches?flag=near_limit&test=1' : '/coaches?flag=near_limit'} className={styles.rowLink}>See coaches near their limit</Link>
-      </Panel>
+      </Panel> : null}
 
-      <Panel title="Revenue · after payments go live">
+      {isOwner ? <Panel title="Revenue · after payments go live">
         {payments.data.length === 0 ? (
           <p className={styles.empty}>No payments yet. Monthly revenue, payments and failed payments show here once payments go live.</p>
         ) : (
@@ -137,7 +138,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <Stat label="Failed payments" value={money.failed} note="last 30 days" />
           </div>
         )}
-      </Panel>
+      </Panel> : null}
 
       <div className={styles.gridGrowth}>
         <Panel title="Growth · this week">
