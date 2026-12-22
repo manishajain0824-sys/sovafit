@@ -6097,6 +6097,7 @@ export type Database = {
           client_id: string
           created_at: string
           created_by: string | null
+          day_overrides: Json | null
           effective_from: string
           extra_carbs_g: number | null
           extra_fat_g: number | null
@@ -6131,6 +6132,7 @@ export type Database = {
           client_id: string
           created_at?: string
           created_by?: string | null
+          day_overrides?: Json | null
           effective_from: string
           extra_carbs_g?: number | null
           extra_fat_g?: number | null
@@ -6165,6 +6167,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           created_by?: string | null
+          day_overrides?: Json | null
           effective_from?: string
           extra_carbs_g?: number | null
           extra_fat_g?: number | null
@@ -9846,6 +9849,18 @@ export type Database = {
           p_manual_high_dates?: string[]
           p_note?: string
           p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      save_nutrition_week_plan_days: {
+        Args: {
+          p_client_id: string
+          p_days: Json
+          p_effective_from: string
+          p_hints_on?: boolean
+          p_note?: string
           p_positive_on?: boolean
           p_workspace_id: string
         }
