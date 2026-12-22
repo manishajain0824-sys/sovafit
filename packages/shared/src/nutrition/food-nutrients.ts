@@ -89,6 +89,14 @@ export function microRows(
   );
 }
 
+/** A micronutrient for display: mg of 10 or more whole, everything else 1 decimal (no trailing zero); a tiny value shows "<0.1", not "0". */
+export function microText(value: number, unit: string): string {
+  const v = finite(value);
+  const r = unit === 'mg' && v >= 10 ? Math.round(v) : round(v, 1);
+  if (v > 0 && r === 0) return `<0.1 ${unit}`;
+  return `${r} ${unit}`;
+}
+
 /** Nutrients for `grams` of a food that lists them per 100 g. kcal whole, other values to 1 decimal (micros 2). */
 export function scaleNutrients(per100g: Nutrients, grams: number): Nutrients {
   const f = finite(grams) / 100;

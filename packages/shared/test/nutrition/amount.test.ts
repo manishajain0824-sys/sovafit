@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moreExceedsCap, amountStepFor, defaultAmountFor, foodErrorMessage, parseFoodAmount, stepAmountFor } from '../../src';
+import { moreExceedsCap, itemTooLarge, amountStepFor, defaultAmountFor, foodErrorMessage, parseFoodAmount, stepAmountFor } from '../../src';
 
 describe('amount by serving', () => {
   it('steps by 10 for g and ml, 0.5 for oz, 0.25 otherwise', () => {
@@ -50,5 +50,12 @@ describe('moreExceedsCap', () => {
     expect(moreExceedsCap(5000, 5000, 'g')).toBe(true);
     expect(moreExceedsCap(10, 4990, 'serving')).toBe(true);
     expect(moreExceedsCap(1, 100, 'serving')).toBe(false);
+  });
+});
+
+describe('itemTooLarge', () => {
+  it('is false up to 10,000 kcal and true above', () => {
+    expect(itemTooLarge(10000)).toBe(false);
+    expect(itemTooLarge(10001)).toBe(true);
   });
 });

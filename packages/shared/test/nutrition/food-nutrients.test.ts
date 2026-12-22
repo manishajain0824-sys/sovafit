@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MICRONUTRIENTS,
+  microText,
   coreOf,
   suggestedMealForDate,
   suggestedMealForMinutes,
@@ -215,5 +216,16 @@ describe('servingLabelGrams', () => {
     expect(servingLabelGrams(null, 1)).toBeNull();
     expect(servingLabelGrams('g', null)).toBeNull();
     expect(servingLabelGrams('g', 0)).toBeNull();
+  });
+});
+
+describe('microText', () => {
+  it('rounds by unit for display', () => {
+    expect(microText(409.99, 'mg')).toBe('410 mg');
+    expect(microText(0.02, 'mg')).toBe('<0.1 mg');
+    expect(microText(2.46, 'mg')).toBe('2.5 mg');
+    expect(microText(5, 'mcg')).toBe('5 mcg');
+    expect(microText(1.26, 'g')).toBe('1.3 g');
+    expect(microText(0, 'mg')).toBe('0 mg');
   });
 });

@@ -11,8 +11,8 @@ import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
 import { afterSaveTarget, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
-import { setPickedFood } from '@/lib/food-pick';
-import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
+import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
+import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -112,15 +112,19 @@ export default function CustomFoodScreen() {
     setProblems([]);
     setFieldErrors({});
     try {
-      const id = await saveCustomFood(r.food);
+      const versionId = await saveCustomFood(r.food);
       // A new food opens its detail page (this form is replaced, so Back lands on the add-food sheet); an edit goes back.
       let created: LoggableFood | null = null;
-      if (!editId) created = await fetchCustomFood(id).catch(() => null);
+      if (!editId) created = await fetchCustomFoodByVersion(versionId).catch(() => null);
       const next = afterSaveTarget(!!editId, !!created, params.day);
       if (next.to === 'detail' && created) {
         setPickedFood(created);
         router.replace({ pathname: '/food/detail', params: next.params });
-      } else router.back();
+      } else {
+        // Went back instead (an edit, or the new food could not be read): a new food gets the "saved in Saved > Foods > Created" note.
+        if (!editId) setCreatedNote(form.name.trim());
+        router.back();
+      }
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
     } finally {
