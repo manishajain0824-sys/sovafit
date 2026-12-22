@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/require-await -- test doubles return promises without awaiting */
 import { describe, expect, it } from 'vitest';
-import { createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
+import { createGuardedFetch, createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
 
 const deferred = <T = void>() => {
   let resolve!: (v: T) => void;
@@ -178,5 +178,65 @@ describe('createLimitedFetch', () => {
     const init = { method: 'POST' };
     await f('https://x/storage/v1/object/a/b.jpg', init);
     expect(seen).toBe(init);
+  });
+});
+
+describe('food-search failures and the app-wide brake', () => {
+  const API = 'https://x.supabase.co';
+  const fs = `${API}/functions/v1/food-search`;
+  const post = { method: 'POST' };
+  const sentTo = (sent: string[], part: string) => sent.some((u) => u.includes(part));
+
+  // After the damage: the add's read and write, opening a USDA food and a barcode lookup must all still be sent.
+  const expectEverythingSent = async (g: ReturnType<typeof createGuardedFetch>, sent: string[]) => {
+    const before = sent.length;
+    await g.fetch(`${API}/rest/v1/meals?select=*`);
+    await g.fetch(`${API}/rest/v1/meal_items?select=*`);
+    await g.fetch(`${API}/rest/v1/rpc/add_meal_items`, post);
+    await g.fetch(fs, post); // open a USDA food
+    await g.fetch(fs, post); // barcode lookup
+    expect(sent.length - before).toBe(5);
+    expect(sentTo(sent.slice(before), 'add_meal_items')).toBe(true);
+    expect(g.breakerOpen()).toBe(false);
+  };
+
+  it('three food-search 502s do not stop the add, opening a food or the barcode lookup', async () => {
+    const sent: string[] = [];
+    const base = async (u: unknown) => {
+      const url = u as string;
+      sent.push(url);
+      return new Response('{}', { status: url.includes('food-search') ? 502 : 200 });
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await g.fetch(fs, post);
+    await expectEverythingSent(g, sent);
+  });
+
+  it('food-search timeouts do not stop the add, opening a food or the barcode lookup', async () => {
+    const sent: string[] = [];
+    let hang = true;
+    const base = (u: unknown, init?: RequestInit) => {
+      const url = u as string;
+      sent.push(url);
+      if (!(hang && url.includes('food-search'))) return Promise.resolve(new Response('{}'));
+      return new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))));
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 20 });
+    for (let i = 0; i < 4; i++) await expect(g.fetch(fs, post)).rejects.toThrow();
+    hang = false;
+    await expectEverythingSent(g, sent);
+  });
+
+  it('real /rest/v1 failures still trip the app-wide brake', async () => {
+    let sent = 0;
+    const base = async () => {
+      sent++;
+      return new Response('{}', { status: 502 });
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await g.fetch(`${API}/rest/v1/meals`);
+    expect(g.breakerOpen()).toBe(true);
+    await expect(g.fetch(`${API}/rest/v1/meals`)).rejects.toThrow('Network request failed');
+    expect(sent).toBe(3);
   });
 });

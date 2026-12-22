@@ -7,7 +7,8 @@ describe('Create a food screen wiring', () => {
     const r = customFoodPayload({ ...emptyCustomFoodForm(), name: 'Bar', protein: '1', carbs: '1', fat: '1' }, 'ws');
     expect(errorsFromSave(r)).toEqual({ problems: [], fields: { kcal: 'Needed (0 is fine).' } });
     const whole = customFoodPayload({ ...emptyCustomFoodForm(), name: 'Bar', kcal: '400', protein: '50', carbs: '50', fat: '50' }, 'ws');
-    expect(errorsFromSave(whole)).toEqual({ problems: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'], fields: {} });
+    const here = 'Together with the other two, this is more than the amount above (100 g). If these numbers are for one serving, set "Values per" to its weight.';
+    expect(errorsFromSave(whole)).toEqual({ problems: ['Protein, carbs and fat together cannot weigh more than the amount they are for.'], fields: { protein: here, carbs: here, fat: here } });
     expect(errorsFromSave({ food: {} })).toEqual({ problems: [], fields: {} });
   });
 

@@ -136,6 +136,24 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   return true;
 }
 
+/**
+ * undoQuickAdd that never leaves the person guessing: ok, or plain words saying the food is still in the meal (not found,
+ * or the call failed). The caller reloads the day either way so the screen shows what is really there.
+ */
+export async function undoQuickAddSafely(
+  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  mealId: string,
+  key: string,
+  mealName: string,
+): Promise<{ ok: true } | { ok: false; text: string }> {
+  try {
+    if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
+  } catch {
+    return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
+  }
+}
+
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
 
 /**

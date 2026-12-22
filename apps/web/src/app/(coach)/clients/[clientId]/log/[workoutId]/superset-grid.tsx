@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
   addDropSet,
-  addLogRound,
   completeSetWith,
   formatLastResult,
   formatSideWeight,
@@ -37,6 +36,7 @@ import {
   type UnitsLike,
   weightUnitOf,
 } from '@caltracker/shared';
+import { addRoundTap } from '@/lib/log-taps';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -282,7 +282,7 @@ export function SupersetGrid({
           canDrop={drop.kind === 'ready'}
           onDrop={() => drop.kind === 'ready' && setPicker({ round: drop.round, button: true })}
           addLabel="+ Add round"
-          onAdd={() => edit((l) => addLogRound(l, block.id, uuid, nowIso()))}
+          onAdd={() => edit(addRoundTap(block, uuid, nowIso()))}
         />
       </section>
       {picker !== null ? (
