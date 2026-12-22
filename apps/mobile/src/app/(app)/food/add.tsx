@@ -1030,7 +1030,7 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
+  // The four pills share a line when they fit; otherwise whole pills wrap to the next line.
   removeBtn: { minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   helper: { marginTop: 8, textAlign: 'center' },
   tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
