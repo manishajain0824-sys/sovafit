@@ -62,6 +62,7 @@ import { inlineFoodRows } from '@/lib/food-search-flow';
 import { everydayRecentIds, everydaySections, everydayWanted } from '@/lib/everyday-rows';
 import { useEverydayLookup } from '@/lib/use-everyday-lookup';
 import { useUnits } from '@/lib/use-units';
+import { NothingFound } from '@/components/food/nothing-found';
 import { useFoodRegions } from '@/lib/use-food-regions';
 import { useFoodSearch } from '@/lib/use-food-search';
 import { setPickedFood } from '@/lib/food-pick';
@@ -957,9 +958,7 @@ export default function AddMealScreen() {
               Search above or scan a barcode
             </Text>
           ) : list.length === 0 && !everydayOn && foodRows.length === 0 && foodState !== 'searching' ? (
-            <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
-              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'Nothing found. Not in the everyday list or the full database.'}
-            </Text>
+            <NothingFound onCreate={() => pickCreate('custom_food')} onScan={openScan} />
           ) : (
             list.map((m) => {
               const meta = m.source === 'coach' ? [compactMacroLine(m.macros), coachTag].filter(Boolean).join(' · ') : mealSearchMeta(m, today);

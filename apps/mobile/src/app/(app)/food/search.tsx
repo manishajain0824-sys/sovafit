@@ -22,6 +22,9 @@ import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
 import { useSession } from '@/lib/session';
+import { fullDatabaseLine, unitSystemOf } from '@/lib/full-database-line';
+import { useUnits } from '@/lib/use-units';
+import { NothingFound } from '@/components/food/nothing-found';
 import { useTheme } from '@/theme/use-theme';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
@@ -29,7 +32,6 @@ const SEARCH_DELAY_MS = 450;
 // Regional foods are searched in our own database, so they start sooner than the USDA call.
 const LOCAL_DELAY_MS = 150;
 
-const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} per 100 g`;
 
 /**
  * Add food: a big search box. Typing shows the client's own matches and regional foods at once, then USDA by name is added
@@ -45,6 +47,9 @@ export default function SearchFoodScreen() {
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; q?: string; pick?: string }>();
   const food = useFood();
+  const unitSystem = unitSystemOf(useUnits());
+  // Each row shows its own stored serving (per 100 g only when it has none).
+  const rowLine = (f: LoggableFood['snapshot']) => fullDatabaseLine(f.per100g, f.servings, unitSystem);
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
@@ -260,9 +265,9 @@ export default function SearchFoodScreen() {
               ))}
             </View>
           ) : null}
-          {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && myFoodQuickAdd(f, logged, '') ? () => void quickAdd(f, mineItem) : undefined} addLabel={`Add ${f.snapshot.name}`} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={rowLine(f.snapshot)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={rowLine(f.snapshot)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={rowLine(f.snapshot)} onPress={() => open(f)} onAdd={!picking && myFoodQuickAdd(f, logged, '') ? () => void quickAdd(f, mineItem) : undefined} addLabel={`Add ${f.snapshot.name}`} adding={addingId === f.versionId} />)}</Section> : null}
 
           {searching ? (
             <View style={styles.section}>
@@ -274,7 +279,7 @@ export default function SearchFoodScreen() {
                     testID={`food-ref-${m.ref.snapshot.name}`}
                     name={m.ref.snapshot.name}
                     meta={regionServingHint(m.ref.snapshot.servings, m.ref.regions)}
-                    line={macroLine(m.ref.snapshot.per100g.kcal, m.ref.snapshot.per100g.protein, m.ref.snapshot.per100g.carbs, m.ref.snapshot.per100g.fat)}
+                    line={rowLine(m.ref.snapshot)}
                     onPress={() => open(m.ref!)}
                   />
                 ) : (
@@ -283,7 +288,7 @@ export default function SearchFoodScreen() {
                     testID={`food-hit-${m.hit!.fdcId}`}
                     name={titleCaseIfShouting(m.hit!.name)}
                     meta={m.hit!.brand ? titleCaseIfShouting(m.hit!.brand) : null}
-                    line={macroLine(m.hit!.kcal, m.hit!.protein, m.hit!.carbs, m.hit!.fat)}
+                    line={fullDatabaseLine({ kcal: m.hit!.kcal, protein: m.hit!.protein, carbs: m.hit!.carbs, fat: m.hit!.fat }, [], unitSystem)}
                     onPress={() => router.push({ pathname: '/food/detail', params: { fdcId: m.hit!.fdcId, ...openParams } })}
                   />
                 ),
@@ -308,9 +313,9 @@ export default function SearchFoodScreen() {
                   </Text>
                 </View>
               ) : state === 'empty' ? (
-                <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">
-                  No foods match. Try another word, or create the food.
-                </Text>
+                <View testID="food-search-empty">
+                  <NothingFound onCreate={() => router.push({ pathname: '/food/custom', params: day })} onScan={() => router.push({ pathname: '/food/scan', params: day })} />
+                </View>
               ) : null}
             </View>
           ) : loaded && foodListEmpty(list, { favs: matchFavs.length, recent: matchRecent.length, mine: matchMine.length }) && !listError ? (
