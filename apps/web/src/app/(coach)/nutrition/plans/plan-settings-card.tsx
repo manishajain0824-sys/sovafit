@@ -24,6 +24,8 @@ export type PlanSettingsProps = {
   pickedIds: readonly string[];
   onPick: (id: string) => void;
   onUnpick: (id: string) => void;
+  /** Frame 21: shown right after a client is added to a template. */
+  addedNote: string | null;
   startsOn: IsoDate;
   onStarts: (d: IsoDate) => void;
   runWeeks: number;
@@ -92,6 +94,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             ))}
           </ul>
         ) : null}
+        {p.addedNote ? <p className={cx(styles.msg, styles.msgNote)} data-testid="added-note">{p.addedNote}</p> : null}
         <div className={styles.helpRow}>
           <span className={styles.hint}>Leave empty to save as a template.</span>
           {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, dayTotalMark, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
@@ -22,11 +22,13 @@ import {
   type NewItem,
 } from '@/lib/meal-plan-builder';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
-import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
+import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, assignMealPlan, saveMealPlan } from './actions';
+import { assignMealPlan, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
+import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
+import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
 import styles from './plans.module.css';
@@ -66,38 +68,79 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const [startsOn, setStartsOn] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
   const [runWeeks, setRunWeeks] = useState(4);
   // Steps already done by a Save that failed half way: Save retries only the step that failed (answer 5).
-  const done = useRef<{ sig: string; planId: string } | null>(null);
+  const done = useRef<{ sig: string; planId: string; assigned: boolean } | null>(null);
+  const [showing, setShowing] = useState<string | null>(null);
+  const [makeHers, setMakeHers] = useState(false);
+  // Frame 21: what the coach typed for a template comes back when the client is taken off again.
+  const typedInputs = useRef<WeekInputs | null>(null);
+  const [addedNote, setAddedNote] = useState(false);
+  const [today] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
   // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [copying, setCopying] = useState<{ toWeek: number } | null>(null);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], '', 4])));
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], '', 4, false])));
   const [pending, setPending] = useState(false);
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
-  const [removing, setRemoving] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
 
-  const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks]);
+  const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
   const dirty = signature(name, note, cycle, items, formSig) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
   const picked_clients = pickedIds.map((id) => clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
   const first = picked_clients[0] ?? null;
+  const single = picked_clients.length === 1;
+  // The client whose goal and weekly plan are on screen (the "Showing" switcher picks one when there are 2 or more).
+  const shown = picked_clients.find((c) => c.id === showing) ?? first;
   const dailyKcal = parseDailyKcal(dailyText);
-  const oneWithGoal = picked_clients.length === 1 && first?.calories != null;
-  const base: PlanBase | null =
-    picked_clients.length === 0
-      ? dailyKcal === null ? null : { calories: dailyKcal }
-      : oneWithGoal ? { calories: first.calories!, protein: first.protein ?? 0, carbs: first.carbs ?? 0, fat: first.fat ?? 0 } : null;
-  // Two clients, or one with no goal: read only. Her own weekly plan is not loaded yet, so no day targets are shown (a dash).
-  const readOnly = picked_clients.length >= 2 || (picked_clients.length === 1 && !oneWithGoal);
+  const shownHasGoal = shown?.calories != null;
+  const base: PlanBase | null = !shown
+    ? dailyKcal === null ? null : { calories: dailyKcal }
+    : shownHasGoal ? { calories: shown.calories!, protein: shown.protein ?? 0, carbs: shown.carbs ?? 0, fat: shown.fat ?? 0 } : null;
+  const hersPlan: WeekPlan | null = shown?.hers.plan ?? null;
+  const hersTraining = hersPlan?.pattern === 'training_rest';
+  // Read only: 2 or more clients, one with no goal, or her plan is Training / rest. What shows is her own weekly plan.
+  const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining));
+  const viewInputs = readOnly && hersPlan && !hersTraining ? inputsFromPlan(hersPlan, DEFAULT_WEEK_INPUTS) : inputs;
+  const plan: WeekPlan = readOnly && hersTraining && hersPlan ? hersPlan : toWeekPlan(viewInputs);
   const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
-  const plan = toWeekPlan(inputs);
-  const days = base && !readOnly ? planDayTargets({ base, plan }).days : null;
-  const issues = base && !readOnly ? planIssueWords(base, plan, first ? { clientName: first.firstName } : {}) : null;
-  const weekLine = days ? weekTotalLine(days, zigzagIsOff ? { pattern: 'linear' } : plan) : null;
-  const zigzagActive = inputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly;
+  const effectivePlan: WeekPlan = zigzagIsOff && plan.pattern === 'zigzag' ? { pattern: 'linear' } : plan;
+  const days = base ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
+  const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
+  const weekLine = days ? weekTotalLine(days, effectivePlan) : null;
+  const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly;
+  const belowMinimumOpen = issues?.belowMinimum != null;
+  const differs = single && shownHasGoal && !hersTraining && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const matchesHers = hersTraining || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
+  const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
+  const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : null;
+  const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
+  function pickClient(id: string) {
+    const c = clients.find((x) => x.id === id);
+    if (!c || pickedIds.includes(id)) return;
+    if (pickedIds.length === 0) {
+      typedInputs.current = inputs;
+      setInputs(inputsFromPlan(c.hers.plan, inputs));
+      setAddedNote(true);
+      setMakeHers(false);
+    }
+    setPickedIds((cur) => [...cur, id]);
+  }
+  function unpickClient(id: string) {
+    const rest = pickedIds.filter((x) => x !== id);
+    setPickedIds(rest);
+    setMakeHers(false);
+    if (rest.length === 0) {
+      if (typedInputs.current) setInputs(typedInputs.current);
+      typedInputs.current = null;
+      setAddedNote(false);
+    } else if (rest.length === 1) {
+      const c = clients.find((x) => x.id === rest[0]);
+      if (c) setInputs(inputsFromPlan(c.hers.plan, inputs));
+    }
+  }
   const shownWeek = Math.min(picked.week, cycle);
   const selected: Cell = { ...picked, week: shownWeek };
   const phoneDay = picked.day;
@@ -134,15 +177,15 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
     setPending(true);
     setError(null);
     const sig = signature(name, note, cycle, items, formSig);
-    let planIdNow = done.current?.sig === sig ? done.current.planId : null;
-    if (planIdNow === null) {
+    let step = done.current?.sig === sig ? done.current : null;
+    if (step === null) {
       const dayTargets = detail && !touched && picked_clients.length === 0 ? undefined : dayTargetsForSave({
         clientCount: picked_clients.length,
         inputs,
         dailyKcal,
-        clientHasGoal: oneWithGoal,
-        matchesHers: false,
-        belowMinimumOpen: issues?.belowMinimum != null,
+        clientHasGoal: shownHasGoal,
+        matchesHers,
+        belowMinimumOpen,
         hadSavedInputs: detail !== null,
         zigzagOff: zigzagIsOff,
       });
@@ -152,15 +195,24 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
         setError({ code: out.code });
         return;
       }
-      planIdNow = out.planId;
-      done.current = { sig, planId: out.planId };
+      step = { sig, planId: out.planId, assigned: picked_clients.length === 0 };
+      done.current = step;
       setPlanId(out.planId);
     }
-    if (picked_clients.length > 0) {
-      const out = await assignMealPlan(planIdNow, pickedIds, startsOn, runWeeks);
+    if (!step.assigned) {
+      const out = await assignMealPlan(step.planId, pickedIds, startsOn, runWeeks);
       if (!out.ok) {
         setPending(false);
         setStepError(`Plan saved. Couldn’t assign it to ${picked_clients.length === 1 ? first!.firstName : `${picked_clients.length} clients`}. Try again.`);
+        return;
+      }
+      step.assigned = true;
+    }
+    if (willChangeHers && first && first.hers) {
+      const out = await saveWeekPlan({ clientId: first.id, effectiveFrom: today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note });
+      if (!out.ok) {
+        setPending(false);
+        setStepError(`Plan saved and assigned. ${first.firstName}’s weekly plan was not changed. Try again.`);
         return;
       }
     }
@@ -175,15 +227,6 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
     if (!(await guard.confirm())) return;
     await guard.release();
     router.push('/nutrition/plans');
-  }
-
-  async function archive() {
-    if (!planId) return;
-    const out = await archiveMealPlan(planId, name);
-    if (!out.ok) return setError({ code: out.code });
-    await guard.release();
-    router.replace('/nutrition/plans');
-    router.refresh();
   }
 
   const problems = [...checked.errors];
@@ -215,27 +258,35 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             onNote={setNote}
             clients={clients}
             pickedIds={pickedIds}
-            onPick={(id) => setPickedIds((cur) => (cur.includes(id) ? cur : [...cur, id]))}
-            onUnpick={(id) => setPickedIds((cur) => cur.filter((x) => x !== id))}
+            onPick={pickClient}
+            onUnpick={unpickClient}
+            addedNote={addedNote && single && first ? `Now showing ${first.firstName}’s goal and weekly plan.` : null}
             startsOn={startsOn}
             onStarts={setStartsOn}
             runWeeks={runWeeks}
             onRunWeeks={setRunWeeks}
           />
 
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shown.calories ?? null} /> : null}
+
           <div className={styles.cols}>
             <WeeklyPlanCard
               template={picked_clients.length === 0}
               dailyText={dailyText}
               onDaily={(v) => { setTouched(true); setDailyText(v); }}
-              inputs={inputs}
-              onPattern={(pattern) => { setTouched(true); setInputs((i) => ({ ...i, pattern })); }}
+              inputs={viewInputs}
+              onPattern={(pattern) => edit((i) => ({ ...i, pattern }))}
               zigzagOff={issues?.zigzagOff ?? null}
               readOnly={readOnly}
-              readOnlyNote={picked_clients.length === 1 && !oneWithGoal ? `${first!.firstName} has no goal yet. Set a goal to see day targets.` : null}
+              readOnlyNote={readOnlyNote}
               weekLine={weekLine}
+              trainingRest={readOnly && hersTraining}
+              differs={differs}
+              madeHers={willChangeHers}
+              onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setMakeHers(false); }}
+              onMakeHers={() => setMakeHers(true)}
               extraKcal={gramsKcal({ protein: Number(inputs.extra.protein) || 0, carbs: Number(inputs.extra.carbs) || 0, fat: Number(inputs.extra.fat) || 0 })}
-              onExtra={(k, v) => { setTouched(true); setInputs((i) => ({ ...i, extra: { ...i.extra, [k]: digitsOnly(v) } })); }}
+              onExtra={(k, v) => edit((i) => ({ ...i, extra: { ...i.extra, [k]: digitsOnly(v) } }))}
               errors={issues?.errors ?? []}
               warnings={issues?.warnings ?? []}
               belowMinimum={issues?.belowMinimum ?? null}
@@ -252,7 +303,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
                 <div role="row" className={styles.gridRow}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
-                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} onToggle={() => { setTouched(true); setInputs((i) => ({ ...i, highDays: toggleHighDay(i.highDays, day) })); }} />
+                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} onToggle={() => { edit((i) => ({ ...i, highDays: toggleHighDay(i.highDays, day) })); }} />
                   ))}
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (
@@ -371,6 +422,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
+          {willChangeHers && first ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, today)}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
             <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="plan-save">
               {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}
@@ -380,21 +432,6 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             </Button>
             <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span>
           </div>
-          {planId !== null ? (
-            <div className={styles.footerRow} style={{ justifyContent: 'flex-start' }}>
-              <Button variant="quiet" onClick={() => setRemoving(true)} phSafe>Archive plan</Button>
-            </div>
-          ) : null}
-          {removing ? (
-            <div className={styles.note} role="group" aria-label="Archive this plan">
-              <strong>Archive this plan?</strong>
-              <span className={styles.hint}>It leaves your library. Clients already on it keep it until it ends.</span>
-              <div className={styles.footerRow}>
-                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} phSafe>Cancel</Button>
-                <Button variant="danger" size="compact" onClick={() => void archive()} phSafe data-testid="archive-confirm">Archive</Button>
-              </div>
-            </div>
-          ) : null}
         </div>
         {guard.prompt}
         {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
