@@ -16,7 +16,7 @@ export function giveBackEvenly(days: readonly number[], index: number, kcal: num
   const others = days.map((_, i) => i).filter((i) => i !== index);
   const free = others.filter((i) => !typed[i]);
   const targets = new Set(free.length > 0 ? free : others);
-  const share = days[index] - kcal; // goes to the targets
+  const share = (days[index] ?? 0) - kcal; // goes to the targets
   const n = targets.size;
   const base = Math.floor(share / n);
   let extra = share - base * n;
