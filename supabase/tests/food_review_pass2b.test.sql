@@ -1,5 +1,5 @@
 begin;
-select plan(50);
+select plan(58);
 
 -- Food review pass 2b (migration 20261222800000_food_review_pass2b.sql):
 --   1  a goal change resets a saved weekly plan that no longer fits (client edit, coach floor, restore), and the saves still refuse
@@ -153,6 +153,21 @@ select id as hist from public.nutrition_week_plan_history where client_id = :'a1
   and snapshot -> 'day_overrides' is not null and snapshot ->> 'pattern' = 'linear' order by created_at desc limit 1 \gset
 select is((select reason || ':' || (snapshot -> 'day_overrides' -> '1' ->> 'calories') from public.nutrition_week_plan_history where id = :'hist'),
   'goal changed:1600', 'the history row keeps the old per-day plan and the reason');
+-- Who can read or write the history table
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1'), 0, 'another client reads none of A1''s history (cross-client)');
+select tests.act_as(:'a1');
+select ok((select count(*) from public.nutrition_week_plan_history where client_id = :'a1') > 0, 'A1 reads their own history');
+select throws_ok(format($$insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot) values (%L, %L, current_date, '{}')$$, :'ws_a', :'a1'),
+  '42501', null, 'a signed-in user cannot insert history');
+select throws_ok(format($$update public.nutrition_week_plan_history set reason = 'goal changed' where id = %L$$, :'hist'), '42501', null, 'cannot update history');
+select throws_ok(format($$delete from public.nutrition_week_plan_history where id = %L$$, :'hist'), '42501', null, 'cannot delete history');
+select tests.act_as(:'coach_a');
+select throws_ok(format($$update public.nutrition_week_plan_history set restored_at = null where id = %L$$, :'hist'), '42501', null, 'even the coach cannot write it directly');
+select throws_ok(format($$delete from public.nutrition_week_plan_history where id = %L$$, :'hist'), '42501', null, 'or delete it');
+select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1'), 0, 'another workspace''s coach reads none of it');
+reset role;
 select tests.act_as(:'coach_a');
 select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1'), 5, 'the coach reads the history');
 select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '23514:does_not_fit_goal',

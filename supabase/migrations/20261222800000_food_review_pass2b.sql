@@ -3,13 +3,14 @@
 --   1  A goal change (any writer: client edit, coach send, restore "Restore Parv's" / "Keep mine", direct update) now
 --      revalidates the client's saved weekly plans (the one in force today and the future ones). A plan that no longer
 --      fits the new goal (a day under the coach floor, a negative macro, per-day overrides whose week is no longer 7 x the
---      goal) is reset to a plain linear plan; plans that still fit are left alone. The save functions keep refusing
+--      goal) is kept in nutrition_week_plan_history (reason 'goal changed') and replaced by a plain linear plan (a new row
+--      from today when it started in the past); restore_week_plan_from_history brings it back. Plans that still fit are left alone. The save functions keep refusing
 --      the same cases (below_floor / week_total_changed / ...), so a stale plan can neither stay nor be saved.
 --   6  save_nutrition_week_plan: manual high dates run to this week's Monday + 62 days (the same bound as the shared
 --      MANUAL_HIGH_DAYS_LAST_OFFSET the editor uses), not today + 56.
 --   8  save_nutrition_week_plan_days: a day's grams must be worth 50% to 200% of its kcal (hint macros_off_kcal).
---   9  assign_meal_plan: cuts only an active plan that overlaps the new one (not an ended one, not one that starts after
---      the new plan's last day).
+--   9  assign_meal_plan: cuts only a plan that overlaps the new one (an ended plan whose last day is ahead too), not one
+--      that starts after the new plan's last day; a start before today on the client's own clock is refused.
 --  10  log_planned_item: two taps with the same meal id at once serialise; the second returns the first's meal (no 23505).
 --  12  mark_food_notes_seen: takes the updated_at the coach saw; a newer edit stays unseen.
 -- Security-definer functions keep search_path = '' and their grants (create or replace keeps both).
@@ -374,7 +375,7 @@ begin
     v_lo := case when p.high_days_from = 'weekdays' then cardinality(p.high_days) else 1 end;
     v_hi := case when p.high_days_from = 'weekdays' then cardinality(p.high_days) else 3 end;
     for v_n in v_lo..v_hi loop
-      v_extra := round(coalesce(p.extra_protein_g, 0) * 4 + coalesce(p.extra_carbs_g, 0) * 4 + coalesce(p.extra_fat_g, 0) * 9);
+      v_extra := private.week_plan_kcal(coalesce(p.extra_protein_g, 0), coalesce(p.extra_carbs_g, 0), coalesce(p.extra_fat_g, 0));
       if p_kcal - ceil(v_extra * v_n / (7 - v_n)) < p_floor then return false; end if;
       if coalesce(p_protein, 0) - ceil(coalesce(p.extra_protein_g, 0) * 10 * v_n / (7 - v_n)) / 10 < 0
          or coalesce(p_carbs, 0) - ceil(coalesce(p.extra_carbs_g, 0) * 10 * v_n / (7 - v_n)) / 10 < 0
@@ -388,7 +389,7 @@ begin
   if p.training_calories is not null then
     if p.training_calories < p_floor then return false; end if;
   else
-    v_k := p_kcal + round(coalesce(p.train_protein_g, 0) * 4 + coalesce(p.train_carbs_g, 0) * 4 + coalesce(p.train_fat_g, 0) * 9);
+    v_k := p_kcal + private.week_plan_kcal(coalesce(p.train_protein_g, 0), coalesce(p.train_carbs_g, 0), coalesce(p.train_fat_g, 0));
     if v_k < p_floor or coalesce(p_protein, 0) + coalesce(p.train_protein_g, 0) < 0 or coalesce(p_carbs, 0) + coalesce(p.train_carbs_g, 0) < 0
        or coalesce(p_fat, 0) + coalesce(p.train_fat_g, 0) < 0 then
       return false;
@@ -397,7 +398,7 @@ begin
   if p.rest_calories is not null then
     if p.rest_calories < p_floor then return false; end if;
   else
-    v_k := p_kcal + round(coalesce(p.rest_protein_g, 0) * 4 + coalesce(p.rest_carbs_g, 0) * 4 + coalesce(p.rest_fat_g, 0) * 9);
+    v_k := p_kcal + private.week_plan_kcal(coalesce(p.rest_protein_g, 0), coalesce(p.rest_carbs_g, 0), coalesce(p.rest_fat_g, 0));
     if v_k < p_floor or coalesce(p_protein, 0) + coalesce(p.rest_protein_g, 0) < 0 or coalesce(p_carbs, 0) + coalesce(p.rest_carbs_g, 0) < 0
        or coalesce(p_fat, 0) + coalesce(p.rest_fat_g, 0) < 0 then
       return false;
@@ -481,7 +482,7 @@ create trigger nutrition_targets_revalidate_week_plans after insert or update of
   on public.nutrition_targets for each row execute function private.week_plan_revalidate_after_goal();
 
 -- Restore a plan the goal change reset: only if it fits the goal as it is now (else 23514 hint does_not_fit_goal).
--- Same access, pause and two-step checks as the plan saves. 55000 already restored or gone.
+-- Same access, pause and two-step checks as the plan saves. 42501 not allowed or no such row; 55000 already restored.
 create function public.restore_week_plan_from_history(p_history_id uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -503,10 +504,15 @@ begin
       detail = 'This client is paused. Unpause them (or upgrade) to edit their plan.';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('nutrition_goal:' || v_h.client_id::text, 0));
+  -- Read again under the lock (and lock the row): a second restore that waited here sees the first one's restored_at.
+  select * into v_h from public.nutrition_week_plan_history where id = p_history_id for update;
+  if not found then
+    raise exception 'You cannot restore this plan.' using errcode = '42501';
+  end if;
   if v_h.restored_at is not null then
     raise exception 'This plan was already restored.' using errcode = '55000', hint = 'already_restored';
   end if;
-  select * into v_t from public.nutrition_targets where workspace_id = v_h.workspace_id and client_id = v_h.client_id;
+  select * into v_t from public.nutrition_targets where workspace_id = v_h.workspace_id and client_id = v_h.client_id for share;
   v_old := jsonb_populate_record(null::public.nutrition_week_plans, v_h.snapshot);
   if not found or v_t.calories is null
      or not private.week_plan_fits_goal(v_old, v_t.calories, v_t.protein_g, v_t.carbs_g, v_t.fat_g, greatest(1200, coalesce(v_t.min_calories, 0))) then
@@ -518,7 +524,7 @@ begin
   delete from public.nutrition_week_plans where workspace_id = v_h.workspace_id and client_id = v_h.client_id
     and effective_from = v_from;
   insert into public.nutrition_week_plans select (jsonb_populate_record(null::public.nutrition_week_plans,
-    v_h.snapshot || jsonb_build_object('id', gen_random_uuid(), 'effective_from', v_from, 'updated_at', now(),
+    v_h.snapshot || jsonb_build_object('id', gen_random_uuid(), 'workspace_id', v_h.workspace_id, 'client_id', v_h.client_id, 'effective_from', v_from, 'updated_at', now(),
       'updated_by', v_uid))).* returning id into v_id;
   perform set_config('app.keep_day_overrides', '', true);
   update public.nutrition_week_plan_history set restored_at = now(), restored_by = v_uid where id = v_h.id;
