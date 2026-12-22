@@ -10,3 +10,13 @@ export type LastDone = { setId: string; at: number } | null;
 export function ignoreTick(last: LastDone, setId: string, now: number): boolean {
   return last !== null && last.setId === setId && now - last.at < REPEAT_MS;
 }
+
+/**
+ * Add set, Add round and Drop set: true when this is the repeat of a tap on the same button (a fast double tap would
+ * add two sets). Records the tap otherwise. Another button, or the same one after the moment, goes through.
+ */
+export function repeatTap(ref: { current: LastDone }, key: string, now: number): boolean {
+  if (ignoreTick(ref.current, key, now)) return true;
+  ref.current = { setId: key, at: now };
+  return false;
+}
