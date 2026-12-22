@@ -4,7 +4,7 @@
 // the 1,200 kcal rule is the "minimum", never the "floor".
 
 import type { IsoDate } from '../dates/dates';
-import type { MacroGrams, NutritionGoal } from '../nutrition/macro-calculator';
+import type { NutritionGoal } from '../nutrition/macro-calculator';
 import { group } from './food';
 import { fitCheck } from './meal-plan';
 import {
@@ -17,7 +17,6 @@ import {
   weekTargets,
   zigzagSplit,
   type FixOption,
-  type PlanIssue,
   type WeekPlan,
   type ZigzagPlan,
 } from './week-plan';
@@ -53,8 +52,9 @@ export function planDayTargets(o: {
   trainingDays?: ReadonlySet<IsoDate>;
 }): { days: PlanDayRow[] | null } {
   if (o.base === null) return { days: null };
-  const grams = hasGrams(o.base);
-  const full: NutritionGoal = grams ? o.base : { calories: o.base.calories, protein: 0, carbs: 0, fat: 0 };
+  const b = o.base;
+  const grams = hasGrams(b);
+  const full: NutritionGoal = hasGrams(b) ? b : { calories: b.calories, protein: 0, carbs: 0, fat: 0 };
   const row = (day: number, g: NutritionGoal, higher: boolean): PlanDayRow => ({
     day,
     kcal: g.calories,
