@@ -2,13 +2,14 @@ import { addDays, contentsLine, searchMeals, mealTypeForTime, type DefaultMeal, 
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
-export type LogTab = 'assigned' | 'search' | 'manual' | 'saved';
+export type LogTab = 'assigned' | 'favorites' | 'search' | 'manual' | 'saved';
 /**
- * The three chips under the search box: Recent (the search list), Assigned and Saved. Manual (type the calories) is
+ * The chips under the search box: Recent (the search list), Favorites, Assigned and Saved. Manual (type the calories) is
  * no chip any more: the Create menu opens it, and no chip is on while it is shown.
  */
 export const LOG_CHIPS: readonly { key: Exclude<LogTab, 'manual'>; label: string }[] = [
   { key: 'search', label: 'Recent' },
+  { key: 'favorites', label: 'Favorites' },
   { key: 'assigned', label: 'Assigned' },
   { key: 'saved', label: 'Saved' },
 ];
@@ -47,10 +48,11 @@ export function sheetDays(today: IsoDate, chosen: IsoDate = today): SheetDay[] {
 }
 
 /** Saved holds what the client logged by hand ("Logged meals") and their recipes. */
-export type SavedKind = 'meals' | 'recipes';
+export type SavedKind = 'meals' | 'recipes' | 'foods';
 export const SAVED_KINDS: readonly { key: SavedKind; label: string }[] = [
   { key: 'meals', label: 'Logged meals' },
   { key: 'recipes', label: 'Recipes' },
+  { key: 'foods', label: 'Foods' },
 ];
 
 const SAVED_LIMIT = 50;
@@ -88,7 +90,7 @@ export const recipeRowMeta = (r: RecipeItem): string => `${Math.round(r.perServi
  */
 export function searchTyped(tab: LogTab, text: string): { tab: LogTab; query?: string; savedQuery?: string } {
   if (tab === 'saved') return { tab, savedQuery: text };
-  return { tab: tab === 'assigned' && text.trim() !== '' ? 'search' : tab, query: text };
+  return { tab: (tab === 'assigned' || tab === 'favorites') && text.trim() !== '' ? 'search' : tab, query: text };
 }
 
 /** Tapping a chip: Assigned is an unfiltered list, so it clears the search text (Recent and Saved keep theirs). */
@@ -125,4 +127,37 @@ export function savedMealRows(items: readonly MealSearchItem[], logged: readonly
         ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · ') }
         : { item: m, title: m.name, overline: null, meta: kcal ?? '' };
     });
+}
+
+export type FoodTag = 'Scanned' | 'Created';
+/** A food row of Saved > Foods: the food, its database id and why it is listed. */
+export type SavedFoodRow<F> = { id: string; food: F; tag: FoodTag };
+/** The tag chips above the list (board 6): All, Scanned, Created. */
+export const FOOD_TAG_CHIPS: readonly { key: 'all' | FoodTag; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'Scanned', label: 'Scanned' },
+  { key: 'Created', label: 'Created' },
+];
+
+/**
+ * Saved > Foods: scanned foods (newest first) then the foods the person created, one row per food (Scanned wins when
+ * both apply), narrowed by a tag and a typed name or brand.
+ */
+export function savedFoodRows<F extends { snapshot: { name: string; brand?: string | null } }>(
+  scanned: readonly { id: string; food: F }[],
+  created: readonly { id: string; food: F }[],
+  query: string,
+  tag: 'all' | FoodTag,
+): SavedFoodRow<F>[] {
+  const seen = new Set<string>();
+  const rows: SavedFoodRow<F>[] = [];
+  for (const [list, t] of [[scanned, 'Scanned'], [created, 'Created']] as const) {
+    for (const r of list) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      rows.push({ id: r.id, food: r.food, tag: t });
+    }
+  }
+  const q = query.trim().toLowerCase();
+  return rows.filter((r) => (tag === 'all' || r.tag === tag) && (q === '' || `${r.food.snapshot.name} ${r.food.snapshot.brand ?? ''}`.toLowerCase().includes(q)));
 }

@@ -18,7 +18,7 @@ import {
   type RefFood,
   isEmptyMeal,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -286,6 +286,47 @@ export async function fetchFavouriteFoods(userId: string): Promise<ListedFood[]>
     out.push({ ...foodFromVersionRow(v, f.kind, { servingLabel: row.serving_label, quantity: Number(row.quantity) }, f.source_id), dbFoodId: v.food_id });
   }
   return out;
+}
+
+type ScannedRow = { foods: FavouriteRow['foods'] };
+
+/** Foods this person scanned, newest first (Saved > Foods). Deleted foods are left out. Only I can read these rows. */
+export async function fetchScannedFoods(userId: string): Promise<ListedFood[]> {
+  const { data, error } = await supabase.from('scanned_foods').select(SCANNED_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
+  if (error) throw toError(error);
+  const out: ListedFood[] = [];
+  for (const row of data as unknown as ScannedRow[]) {
+    const f = row.foods;
+    const v = f?.food_versions;
+    if (!f || !v || f.deleted_at) continue;
+    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id });
+  }
+  return out;
+}
+
+/** Keeps a scanned food in Saved > Foods (scanning it again moves it to the top). */
+export async function keepScanned(userId: string, versionId: string): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { error } = await supabase.from('scanned_foods').upsert({ user_id: userId, food_id: foodId, created_at: new Date().toISOString() });
+  if (error) throw toError(error);
+}
+
+/**
+ * Keeps a scan without ever blocking or failing it: waits at most `waitMs` and swallows every error (offline, a missing
+ * table, anything). True only when the food was kept in time.
+ */
+export async function keepScannedQuietly(userId: string, versionId: string, waitMs = 1000): Promise<boolean> {
+  const kept = keepScanned(userId, versionId).then(() => true, () => false);
+  return Promise.race([kept, new Promise<boolean>((done) => setTimeout(() => done(false), waitMs))]);
+}
+
+/** The scanned list for Saved > Foods; any failure (offline, a missing table) reads as an empty list, never an error. */
+export const readScannedQuietly = (userId: string): Promise<ListedFood[]> => fetchScannedFoods(userId).catch(() => []);
+
+/** Takes a food off the scanned list only; meals already logged with it are untouched. */
+export async function removeScanned(userId: string, foodId: string): Promise<void> {
+  const { error } = await supabase.from('scanned_foods').delete().eq('user_id', userId).eq('food_id', foodId);
+  if (error) throw toError(error);
 }
 
 async function foodIdOfVersion(versionId: string): Promise<string> {
