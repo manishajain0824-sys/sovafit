@@ -198,7 +198,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
       <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 
       {data.plans.length > 0 ? (
-        <Card className={styles.card}>
+        <Card className={styles.card} id="plan-history">
           <h2 className={styles.heading}>Plan history</h2>
           <ul className={weekStyles.hist}>
             {data.plans.map((p) => (

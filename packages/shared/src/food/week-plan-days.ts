@@ -80,3 +80,33 @@ export function setDayTarget(days: readonly DayMacros[], index: number, change: 
   });
   return { ok: true, days: out };
 }
+
+/**
+ * `plan` is the week the pattern gives now (after a Higher / Lower flip); `typed` holds the days the coach typed (index to day).
+ * Typed days stay as typed; the untyped days take the difference to `weekTotal` evenly and keep their macro ratio.
+ * Fails (`days` = ISO weekdays) when an untyped day would fall under `floor`.
+ */
+export function reshareUntyped(
+  plan: readonly DayMacros[],
+  typed: ReadonlyMap<number, DayMacros>,
+  weekTotal: number,
+  floor: number,
+): { ok: true; days: DayMacros[] } | { ok: false; days: number[]; floor: number } {
+  const free = plan.flatMap((_, i) => (typed.has(i) ? [] : [i]));
+  const typedSum = [...typed.values()].reduce((a, d) => a + d.calories, 0);
+  const freeSum = free.reduce((a, i) => a + plan[i]!.calories, 0);
+  const diff = Math.round(weekTotal - typedSum - freeSum);
+  const n = free.length;
+  const share = n > 0 ? Math.trunc(diff / n) : 0;
+  let rem = n > 0 ? Math.abs(diff - share * n) : 0;
+  const step = diff < 0 ? -1 : 1;
+  const days = plan.map((d, i) => {
+    const t = typed.get(i);
+    if (t) return t;
+    const extra = rem > 0 ? step : 0;
+    if (rem > 0) rem -= 1;
+    return macrosForKcal(d, Math.round(d.calories) + share + extra);
+  });
+  const under = days.flatMap((d, i) => (d.calories < floor ? [i + 1] : []));
+  return under.length > 0 ? { ok: false, days: under, floor } : { ok: true, days };
+}

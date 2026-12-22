@@ -9,6 +9,7 @@ import {
   groupNumber,
   kcalOfMacros,
   normalizeHighDays,
+  reshareUntyped,
   setDayTarget,
   validateWeekPlan,
   type DayKind,
@@ -17,8 +18,9 @@ import {
   type NutritionGoal,
   type WeekPattern,
 } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ButtonLink, Card, ErrorText, TextAreaField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, Card, ErrorText, PageHeader, TextAreaField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { MoreMenu } from '@/components/more-menu';
 import formStyles from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import { useAfterAction } from '@/lib/page-refresh';
@@ -106,6 +108,9 @@ export function WeekPlanEditor({
   const [fields, setFields] = useState<Fields>({ kcal: '', protein: '', carbs: '', fat: '' });
   const [blocked, setBlocked] = useState<string | null>(null);
   const [flipNote, setFlipNote] = useState<string | null>(null);
+  /** The days (0 = Monday) the coach typed; the Higher / Lower flip and Reset keep them. null = work it out from the saved plan. */
+  const [confirmFlip, setConfirmFlip] = useState<{ index: number; higher: boolean } | null>(null);
+  const [typed, setTyped] = useState<number[] | null>(null);
   /** While an edit is blocked the tiles still show what it would do (days under the floor in red); the draft is untouched. */
   const [tentative, setTentative] = useState<number[] | null>(null);
   const handle = useRef<AdaptiveDialogHandle>(null);
@@ -175,6 +180,28 @@ export function WeekPlanEditor({
     setFixed({ prev: draft, changes: out.changes, line: lowest === null ? 'Fixed' : `Fixed: lowest day now ${kcalText(lowest)} (floor ${groupNumber(floor)})` });
   }
 
+  function discard() {
+    setDraft(initial);
+    setTyped(null);
+    setSheet(null);
+    setFixed(null);
+    setError(null);
+    setSaved(false);
+  }
+  /** The days the coach typed: tracked while editing; for a saved per-day plan, the days that differ from what the pattern gives. */
+  function typedNow(): number[] {
+    if (typed) return typed;
+    if (!draft.days || !planDays) return [];
+    return draft.days.flatMap((d, i) => (Math.abs(d.calories - (planDays[i]?.calories ?? 0)) > 0.5 ? [i] : []));
+  }
+  /** After the pattern changed (a flip, a reset): the typed days stay, the others share the difference to the week total. */
+  function reshare(pattern: DayMacros[], keep: number[]): DayMacros[] | null {
+    if (keep.length === 0) return null;
+    const cur = draft.days ?? pattern;
+    const r = reshareUntyped(pattern, new Map(keep.map((i) => [i, cur[i]!])), base.calories * 7, floor);
+    return r.ok ? r.days : null;
+  }
+
   // ---- the day sheet ----
   function openSheet(index: number) {
     if (!shownDays || !planDays) return;
@@ -182,6 +209,7 @@ export function WeekPlanEditor({
     if (!day) return;
     setSheet({ index, base: shownDays });
     setFlipNote(null);
+    setConfirmFlip(null);
     setFields(fieldsOf(day));
     setBlocked(null);
     setTentative(null);
@@ -202,6 +230,7 @@ export function WeekPlanEditor({
     }
     setBlocked(null);
     setTentative(null);
+    setTyped([...new Set([...typedNow(), s.index])]);
     edit({ ...draft, days: r.days });
     const day = r.days[s.index]!;
     setFields((f) => (typed === 'kcal' ? { ...f, protein: g1(day.protein), carbs: g1(day.carbs), fat: g1(day.fat) } : { ...f, kcal: String(Math.round(day.calories)) }));
@@ -224,32 +253,45 @@ export function WeekPlanEditor({
   }
   function resetDay() {
     if (!sheet || !planDays) return;
-    edit({ ...draft, days: null });
-    const day = planDays[sheet.index];
-    setSheet({ index: sheet.index, base: planDays });
-    if (day) setFields(fieldsOf(day));
+    const keep = typedNow().filter((i) => i !== sheet.index);
+    const days = reshare(planDays, keep);
+    setTyped(keep);
+    edit({ ...draft, days });
+    const shown = days ?? planDays;
+    setSheet({ index: sheet.index, base: shown });
+    if (shown[sheet.index]) setFields(fieldsOf(shown[sheet.index]!));
     setBlocked(null);
     setTentative(null);
   }
-  /** Higher / Lower moves the day between the higher days; typed numbers go back to what the pattern gives. */
-  function setHigher(index: number, higher: boolean) {
+  /** Higher / Lower moves the day between the higher days. Days the coach typed stay; only the others are re-shared. */
+  function setHigher(index: number, higher: boolean, confirmed = false) {
     const nowHigh = kinds.flatMap((k, i) => (k === 'higher' ? [i + 1] : []));
     const set = new Set(nowHigh);
     if (higher) set.add(index + 1);
     else set.delete(index + 1);
     if (set.size > ZIGZAG_MAX_HIGH_DAYS) {
-      setFlipNote(`At most ${ZIGZAG_MAX_HIGH_DAYS} higher days. Make another day Lower first.`);
+      setFlipNote(`Up to ${ZIGZAG_MAX_HIGH_DAYS} higher days.`);
       return;
     }
     setFlipNote(null);
+    setConfirmFlip(null);
+    const keep = typedNow().filter((i) => i !== index);
     const next = { ...draft, highDaysFrom: 'weekdays' as const, manualHighDates: [], highDays: normalizeHighDays([...set]), days: null };
-    edit(next);
     const nextParsed = draftToPlan(next, base);
     const p = nextParsed.ok ? previewOf(base, nextParsed.plan, week.monday, trainingDates, floor) : null;
-    const days = p?.days.map((d) => ({ calories: Math.round(d.calories), protein: d.protein, carbs: d.carbs, fat: d.fat }));
-    if (days && days[index]) {
-      setSheet({ index, base: days });
-      setFields(fieldsOf(days[index]));
+    const pattern = p?.days.map((d) => ({ calories: Math.round(d.calories), protein: d.protein, carbs: d.carbs, fat: d.fat }));
+    const days = pattern ? reshare(pattern, keep) : null;
+    // The typed days leave no room for the others: only with a yes do they go back to the pattern.
+    if (!days && keep.length > 0 && !confirmed) {
+      setConfirmFlip({ index, higher });
+      return;
+    }
+    setTyped(days ? keep : []);
+    edit({ ...next, days });
+    const shown = days ?? pattern;
+    if (shown && shown[index]) {
+      setSheet({ index, base: shown });
+      setFields(fieldsOf(shown[index]));
     }
     setBlocked(null);
     setTentative(null);
@@ -294,6 +336,21 @@ export function WeekPlanEditor({
 
   return (
     <div className={styles.plan} id="week-plan" data-week-plan>
+      <PageHeader
+        titleAs="p"
+        title="Weekly Plan"
+        subtitle="Configure the weekly nutrition distribution and client messages."
+        back={{ href: `/clients/${clientId}/nutrition`, label: 'Nutrition' }}
+        more={
+          <MoreMenu
+            label="More for the weekly plan"
+            items={[
+              { label: 'Discard changes', onSelect: discard },
+              ...(plans.length > 0 ? [{ label: 'Plan history', onSelect: () => document.getElementById('plan-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }] : []),
+            ]}
+          />
+        }
+      />
       {/* Card 1: Weekly Nutrition Distribution */}
       <Card className={styles.card}>
         <div className={styles.cardHead}>
@@ -309,7 +366,10 @@ export function WeekPlanEditor({
               type="button"
               role="radio"
               aria-checked={draft.pattern === m.key}
-              onClick={() => edit({ ...draft, pattern: m.key, days: null })}
+              onClick={() => {
+                setTyped([]);
+                edit({ ...draft, pattern: m.key, days: null });
+              }}
             >
               <Icon name={m.icon} />
               {WEEK_PATTERN_LABELS[m.key]}
@@ -524,7 +584,7 @@ export function WeekPlanEditor({
               <TextAreaField label="Personal note (optional)" rows={1} maxLength={280} placeholder="Add an optional message to your client..." value={draft.note} onChange={(e) => edit({ ...draft, note: e.target.value })} hint={`${draft.note.length} / 280`} />
             </div>
           </div>
-          <ReminderSwitches clientId={clientId} firstName={firstName} initial={reminder} variant="row" />
+          {zig ? <ReminderSwitches clientId={clientId} firstName={firstName} initial={reminder} variant="row" /> : null}
         </div>
       </Card>
 
@@ -625,6 +685,19 @@ export function WeekPlanEditor({
               </div>
             ) : null}
             {flipNote ? <ErrorText code="week_plan_invalid">{flipNote}</ErrorText> : null}
+            {confirmFlip ? (
+              <div className={styles.note} data-confirm-flip>
+                <p>This clears the calories you typed for other days. Continue?</p>
+                <div className={styles.noticeBtns}>
+                  <Button variant="secondary" size="compact" onClick={() => setConfirmFlip(null)} phSafe>
+                    Keep them
+                  </Button>
+                  <Button variant="primary" size="compact" onClick={() => setHigher(confirmFlip.index, confirmFlip.higher, true)} phSafe>
+                    Continue
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <label>
               <span className={styles.rowTitle}>Calories</span>
               <input

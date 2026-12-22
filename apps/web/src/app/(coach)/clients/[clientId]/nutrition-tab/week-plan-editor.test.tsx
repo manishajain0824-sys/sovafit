@@ -117,15 +117,64 @@ describe('Weekly Plan page', () => {
     expect(tileKcal()[0]).not.toBe('1,812');
   });
 
-  it('Higher / Lower in the sheet moves the day between the higher days', () => {
+  const radio = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent?.includes(name))!;
+  const done = () => act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Done')!.click());
+
+  it('Higher / Lower in the sheet moves the day between the higher days; a 4th higher day is refused', () => {
     act(() => tiles()[4]!.click());
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent?.includes('Lower'))!.click());
+    act(() => radio('Lower').click());
     expect(tiles()[4]!.getAttribute('data-day-kind')).toBe('lower');
     expect(host.textContent).toContain('2 higher · 5 lower');
-    // a fourth higher day is refused with a plain line
+    done();
     act(() => tiles()[0]!.click());
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent?.includes('Higher'))!.click());
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent?.includes('Higher'))!.click());
-    expect(tiles()[0]!.getAttribute('data-day-kind')).toBe('higher');
+    act(() => radio('Higher').click());
+    expect(host.textContent).toContain('3 higher · 4 lower');
+    done();
+    act(() => tiles()[1]!.click());
+    act(() => radio('Higher').click());
+    expect(document.body.textContent).toContain('Up to 3 higher days.');
+    expect(tiles()[1]!.getAttribute('data-day-kind')).toBe('lower');
+  });
+
+  it('the Higher / Lower flip keeps the days the coach typed and re-shares only the others', () => {
+    act(() => tiles()[6]!.click());
+    type(sheetInput('Calories (kcal)'), '2500');
+    done();
+    act(() => tiles()[4]!.click());
+    act(() => radio('Lower').click());
+    const kcal = (s: string | null | undefined) => Number((s ?? '').replace(',', ''));
+    const after = tileKcal().map(kcal);
+    expect(after[6]).toBe(2500);
+    expect(after.reduce((a, b) => a + b, 0)).toBe(14420);
+    expect(tiles()[4]!.getAttribute('data-day-kind')).toBe('lower');
+  });
+
+  it('has a back link to the client Nutrition page and a menu with Discard changes and Plan history (no Cancel)', () => {
+    const back = host.querySelector<HTMLAnchorElement>(`a[href="/clients/${CLIENT}/nutrition"]`);
+    expect(back).not.toBeNull();
+    expect(host.textContent).toContain('Weekly Plan');
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Cancel')).toBe(false);
+    act(() => host.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!.click());
+    const items = [...host.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent);
+    expect(items).toEqual(['Discard changes', 'Plan history']);
+  });
+
+  it('Discard changes puts back the saved plan', () => {
+    act(() => tiles()[4]!.click());
+    type(sheetInput('Calories (kcal)'), '2555');
+    done();
+    expect(tileKcal()[4]).toBe('2,555');
+    act(() => host.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!.click());
+    act(() => [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent === 'Discard changes')!.click());
+    expect(tileKcal()[4]).toBe('2,390');
+  });
+
+  it('shows the Next-morning reminder only on Zigzag, where it sends', () => {
+    expect(host.textContent).toContain('Next-morning reminder');
+    const tab = (name: string) => [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent?.includes(name))!;
+    act(() => tab('Linear').click());
+    expect(host.textContent).not.toContain('Next-morning reminder');
+    act(() => tab('Training').click());
+    expect(host.textContent).not.toContain('Next-morning reminder');
   });
 });

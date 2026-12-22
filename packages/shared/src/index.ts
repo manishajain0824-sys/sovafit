@@ -1906,5 +1906,5 @@ export {
 export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
 export type { CardItem, MealCardText } from './food/my-meal-plan';
-export { WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly, kcalOfMacros, macrosForKcal, setDayTarget } from './food/week-plan-days';
+export { WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly, kcalOfMacros, macrosForKcal, reshareUntyped, setDayTarget } from './food/week-plan-days';
 export type { DayMacros, SetDayResult, WeekDaysCheck } from './food/week-plan-days';
