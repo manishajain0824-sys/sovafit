@@ -49,6 +49,9 @@ export default function CustomFoodScreen() {
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
+  const removeFormTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The delayed stack clean-up after Save food must not run once this screen is gone.
+  useEffect(() => () => { if (removeFormTimer.current) clearTimeout(removeFormTimer.current); }, []);
   const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
 
   useEffect(() => {
@@ -124,7 +127,7 @@ export default function CustomFoodScreen() {
         // So push the detail page over this form (this form still covers the add sheet), then, once it has risen, take this form
         // out of the stack underneath it: Back from the detail still lands on the add sheet, as with a replace.
         router.push({ pathname: '/food/detail', params: next.params });
-        setTimeout(() => {
+        removeFormTimer.current = setTimeout(() => {
           // If the person already came back to this form, there is nothing under it to remove; leave it.
           if (navigation.isFocused()) return;
           const state = navigation.getState();
