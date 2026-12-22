@@ -353,22 +353,29 @@ export const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
 /**
  * The sticker card is a picture people save and share, so its colours are fixed in every theme (plain strings, not
  * theme colours: the old card took its copper from the theme and would have saved bright orange in the Light refresh).
- * All text is the one ink: 5.3 : 1 on the copper, 14.5 : 1 on the pill, 9.1 : 1 on the gold badge
- * (sticker-card-colors.test.ts).
+ * Light words on the slate; the cream bubble keeps its dark ink (contrast pairs in sticker-card-colors.test.ts).
  */
 export const stickerCardColors = {
-  card: '#C47A50',
+  /** Neutral dark slate (MJ, 22 Dec 2026), the same in Light and Dark. */
+  card: '#343A40',
+  /** Words on the card: the headline, the number in the pill and the logo. */
+  text: '#F5F3EF',
+  /** The info row's sentence. */
+  textSoft: '#E0E0DC',
+  /** Orange marks ("9.8 times", the bubble's sparks): the Dark primary (#E27D3D) is only 3.96 : 1 on the slate, so a step lighter (4.62 : 1). */
+  accent: '#F08A47',
+  /** Dark ink for the speech bubble's words and outline (the bubble stays cream) and the shiny stars' outline. */
   ink: '#171717',
-  pill: '#F7E4CF',
+  pill: '#59616A',
   /** The white rim round the art, and the speech bubble. */
   rim: '#FFF6EC',
   gold: '#E0B25A',
   bubbleFold: '#E9CFB4',
   star: '#FFE7A8',
-  line: 'rgba(23, 23, 23, 0.38)',
-  edge: 'rgba(23, 23, 23, 0.10)',
-  pillShadow: 'rgba(23, 23, 23, 0.18)',
-  artShadow: '#3C1806',
+  line: '#777E83',
+  edge: 'rgba(255, 255, 255, 0.10)',
+  pillShadow: 'rgba(0, 0, 0, 0.28)',
+  artShadow: '#0B0D0F',
   /** The shiny card's soft moving sheen (a warm light, drawn at 35 % at its brightest). */
   sheen: '#FFF0C8',
 } as const;
