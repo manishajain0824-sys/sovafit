@@ -114,6 +114,10 @@ test('copy makes only claims that are true today', async ({ page }) => {
   await page.goto(`${SITE}/pricing?region=in`);
   await expect(page.getByText(/Paid plans open soon\./).first()).toBeVisible();
   await expect(page.getByText('Nothing is deleted if you change plans')).toBeVisible();
+  await page.goto(`${SITE}/refund`);
+  // The sentence sits in the intro paragraph; id="delivery" is on the section heading only.
+  await expect(page.getByText(/Nothing is shipped/).first()).toBeVisible();
+  await expect(page.locator('#delivery')).toBeVisible();
   await page.goto(`${SITE}/`);
   await expect(page.getByText('Log without signal')).toBeVisible();
   await page.goto(`${SITE}/features`);

@@ -53,6 +53,22 @@ describe('moreExceedsCap', () => {
   });
 });
 
+describe('gramsPerServingOf (the 5,000 g limit on a saved meal’s amount box)', () => {
+  it('is 1 for g and ml, 28.35 for oz and 0 (unknown) for cups and pieces', async () => {
+    const { gramsPerServingOf } = await import('../../src/nutrition/amount');
+    expect(gramsPerServingOf('g')).toBe(1);
+    expect(gramsPerServingOf('ml')).toBe(1);
+    expect(gramsPerServingOf('oz')).toBeCloseTo(28.3495, 3);
+    expect(gramsPerServingOf('1 cup')).toBe(0);
+  });
+  it('so 5,001 g is refused and 5,000 g allowed, while a cup count is left to the database', async () => {
+    const { gramsPerServingOf, parseFoodAmount } = await import('../../src/nutrition/amount');
+    expect(parseFoodAmount('5,001', gramsPerServingOf('g'))).toBeNull();
+    expect(parseFoodAmount('5000', gramsPerServingOf('g'))).toBe(5000);
+    expect(parseFoodAmount('300', gramsPerServingOf('1 cup'))).toBe(300);
+  });
+});
+
 describe('itemTooLarge', () => {
   it('is false up to 10,000 kcal and true above', () => {
     expect(itemTooLarge(10000)).toBe(false);

@@ -127,6 +127,7 @@ export async function SiteShell({
               <a href={href('/terms')}>Terms</a>
               <a href={href('/privacy')}>Privacy</a>
               <a href={href('/refund')}>Refund</a>
+              <a href={href('/refund#delivery')}>Shipping and delivery</a>
             </nav>
             <ThemeSwitch className={s.seg} id="theme-foot" />
           </div>
@@ -159,6 +160,7 @@ export async function SiteShell({
                 <a href={href('/terms')}>Terms</a>
                 <a href={href('/privacy')}>Privacy</a>
                 <a href={href('/refund')}>Refund</a>
+              <a href={href('/refund#delivery')}>Shipping and delivery</a>
               </nav>
             </div>
             <div className={s.footBar}>

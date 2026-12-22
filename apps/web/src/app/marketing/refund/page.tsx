@@ -141,6 +141,16 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
+    id: 'delivery',
+    title: 'Shipping and delivery',
+    body: (
+      <p>
+        Sovafit is an online service. Nothing is shipped. Your plan is active as soon as Razorpay confirms your payment, and
+        we email you a receipt. If your plan is not active within 24 hours, email <Mail />.
+      </p>
+    ),
+  },
+  {
     id: 'seller-details',
     title: '9. Who you are paying',
     body: (

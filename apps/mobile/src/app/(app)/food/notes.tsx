@@ -22,7 +22,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FOOD_NOTES_CLEAR_FAILED, FoodNotesError, clearMyFoodNotes, fetchMyFoodNotes, saveMyFoodNotes } from '@/lib/food-notes-api';
-import { foodNotesButton, foodNotesCopy, ownItemProblem, startingFoodNotes } from '@/lib/food-notes-screen';
+import { commitPendingOwn, foodNotesButton, foodNotesCopy, hasPendingOwn, ownItemProblem, startingFoodNotes, type PendingOwn } from '@/lib/food-notes-screen';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { useFood } from '@/lib/use-food';
 import { useSession } from '@/lib/session';
@@ -51,10 +51,11 @@ export default function FoodNotesScreen() {
   const [problem, setProblem] = useState<{ text: string; offline: boolean; clear?: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const edited = useRef(false);
+  const [pending, setPending] = useState<PendingOwn>({});
 
   const saved = load.state === 'ready' ? load.saved : null;
   const baseline = useMemo(() => startingFoodNotes(saved), [saved]);
-  const dirty = load.state === 'ready' && foodNotesDirty(baseline, notes);
+  const dirty = load.state === 'ready' && (foodNotesDirty(baseline, notes) || hasPendingOwn(pending));
   useDiscardGuard(dirty && !busy);
 
   const reload = useCallback(() => {
@@ -114,12 +115,18 @@ export default function FoodNotesScreen() {
 
   function send() {
     if (!workspaceId || !button.enabled) return;
-    const clean = normaliseFoodNotes(notes);
+    const added = commitPendingOwn(notes, pending);
+    if (added.error) {
+      setProblem({ text: added.error.text, offline: false });
+      return;
+    }
+    const clean = normaliseFoodNotes(added.notes);
     setBusy(true);
     setProblem(null);
     saveMyFoodNotes(workspaceId, clean).then(
       () => {
         edited.current = false;
+        setPending({});
         setNotes(clean);
         setLoad({ state: 'ready', saved: clean });
         setBusy(false);
@@ -158,6 +165,7 @@ export default function FoodNotesScreen() {
         label={addLabel}
         a11yRow={a11y}
         testID={`food-notes-${row}-add`}
+        onTyped={(t) => setPending((p) => ({ ...p, [row]: t }))}
         onAdd={(typed) => {
           const r = addFoodNoteOwn(notes, row, typed);
           if (r.error) return ownItemProblem(r.error);
