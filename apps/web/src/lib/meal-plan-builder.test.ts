@@ -8,6 +8,7 @@ import {
   dayChip,
   dayTotals,
   endPlanLastDay,
+  passedStartProblems,
   itemsFromRows,
   newQuickItem,
   removeItem,
@@ -205,5 +206,40 @@ describe('endPlanLastDay', () => {
     expect(endPlanLastDay('2026-12-01', '2027-01-01', '2026-12-17')).toBe('2026-12-16');
     expect(endPlanLastDay('2026-12-20', '2027-01-01', '2026-12-17')).toBe('2026-12-19');
     expect(endPlanLastDay('2026-11-01', '2026-12-10', '2026-12-17')).toBe('2026-12-10');
+  });
+});
+
+describe('passedStartProblems (a start date before the client\'s own today)', () => {
+  // 12:00 UTC on 23 Dec: 23 Dec in London and Los Angeles (4 am), already 24 Dec in Auckland.
+  const now = new Date('2026-12-23T12:00:00Z');
+  const c = (id: string, firstName: string, timeZone: string) => ({ id, firstName, timeZone });
+
+  it('is empty when every client\'s today is on or before the start date', () => {
+    expect(passedStartProblems('2026-12-23', [c('a', 'Ana', 'Europe/London'), c('b', 'Bo', 'America/Los_Angeles')], now)).toEqual({ minDate: '2026-12-23', problems: [] });
+  });
+
+  it('names the client whose today is later, in the plain words', () => {
+    const r = passedStartProblems('2026-12-23', [c('a', 'Ana', 'Pacific/Auckland'), c('b', 'Bo', 'Europe/London')], now);
+    expect(r.problems).toEqual([{ clientId: 'a', message: 'That date has already passed for Ana (their today is Thu 24 Dec). Pick today or later.' }]);
+    expect(r.minDate).toBe('2026-12-24');
+  });
+
+  it('one client alone reads "this client"', () => {
+    const r = passedStartProblems('2026-12-20', [c('a', 'Ana', 'Europe/London')], now, true);
+    expect(r.problems[0]!.message).toBe('That date has already passed for this client (their today is Wed 23 Dec). Pick today or later.');
+  });
+
+  it('the picker minimum is the latest today among the picked clients', () => {
+    const r = passedStartProblems('2026-12-30', [c('a', 'Ana', 'America/Los_Angeles'), c('b', 'Bo', 'Pacific/Auckland')], now);
+    expect(r.minDate).toBe('2026-12-24');
+    expect(r.problems).toEqual([]);
+  });
+
+  it('a bad or missing time zone counts as UTC, never a crash', () => {
+    expect(passedStartProblems('2026-12-23', [c('a', 'Ana', 'Not/AZone'), c('b', 'Bo', '')], now).minDate).toBe('2026-12-23');
+  });
+
+  it('no clients picked: the minimum is the viewer\'s own today', () => {
+    expect(passedStartProblems('2026-12-01', [], now, false, 'Europe/London')).toEqual({ minDate: '2026-12-23', problems: [] });
   });
 });

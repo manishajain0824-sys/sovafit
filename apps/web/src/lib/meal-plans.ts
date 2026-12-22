@@ -20,7 +20,7 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
   return plans.data.map((p) => ({ id: p.id, name: p.name, note: p.note, cycleWeeks: p.cycle_weeks, clients: clients.get(p.id)?.size ?? 0, updatedAt: p.updated_at }));
 }
 
-export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; minCalories: number | null; onPlan: string | null };
+export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; minCalories: number | null; onPlan: string | null; timeZone: string };
 export type PlanDetail = {
   id: string;
   name: string;
@@ -55,7 +55,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   if (version.error) throw new Error(`Could not load the meal plan: ${version.error.message}`);
   if (items.error) throw new Error(`Could not load the meal plan items: ${items.error.message}`);
   const ids = (members.data ?? []).map((m) => m.user_id);
-  const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name').in('id', ids) : { data: [], error: null };
+  const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name, time_zone').in('id', ids) : { data: [], error: null };
   const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
   const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
   const clients: AssignClient[] = (profiles.data ?? [])
@@ -66,6 +66,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
       calories: target.get(p.id)?.calories == null ? null : Number(target.get(p.id)!.calories),
       minCalories: target.get(p.id)?.min_calories == null ? null : Number(target.get(p.id)!.min_calories),
       onPlan: onPlan.get(p.id) ?? null,
+      timeZone: p.time_zone || 'UTC',
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const built = itemsFromRows(items.data);

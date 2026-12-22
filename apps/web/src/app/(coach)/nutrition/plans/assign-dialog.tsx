@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { localToday, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { assignSummary } from '@/lib/meal-plan-builder';
+import { assignSummary, passedStartProblems } from '@/lib/meal-plan-builder';
 import type { PlanDetail } from '@/lib/meal-plans';
 import { assignMealPlan } from './actions';
 import styles from './plans.module.css';
@@ -27,6 +27,10 @@ export function AssignDialog({ plan, preselect, onClose }: { plan: PlanDetail; w
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [done, setDone] = useState<{ assigned: number; shared: number } | null>(null);
+
+  const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const start = passedStartProblems(startsOn, plan.clients.filter((c) => picked.has(c.id)), new Date(), undefined, viewerZone);
+  const passed = new Map(start.problems.map((p) => [p.clientId, p.message]));
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -57,7 +61,7 @@ export function AssignDialog({ plan, preselect, onClose }: { plan: PlanDetail; w
         ) : (
           <>
             <Button variant="secondary" onClick={() => ref.current?.requestClose()} disabled={pending} phSafe>Cancel</Button>
-            <Button onClick={() => void assign()} pending={pending} disabled={picked.size === 0} disabledReason="Pick at least one client" data-testid="assign-confirm" phSafe>
+            <Button onClick={() => void assign()} pending={pending} disabled={picked.size === 0 || passed.size > 0} disabledReason={picked.size === 0 ? 'Pick at least one client' : 'Pick a start date that has not passed for every client'} data-testid="assign-confirm" phSafe>
               {picked.size > 1 ? `Assign to ${picked.size} clients` : 'Assign'}
             </Button>
           </>
@@ -74,7 +78,7 @@ export function AssignDialog({ plan, preselect, onClose }: { plan: PlanDetail; w
           <div className={styles.row2}>
             <label className={styles.field}>
               <span className={styles.label}>Starts</span>
-              <input className={styles.input} type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} aria-label="Start date" />
+              <input className={styles.input} type="date" value={startsOn} min={start.minDate} onChange={(e) => setStartsOn(e.target.value)} aria-label="Start date" />
             </label>
             <label className={styles.field}>
               <span className={styles.label}>For</span>
@@ -97,6 +101,7 @@ export function AssignDialog({ plan, preselect, onClose }: { plan: PlanDetail; w
                       {s && s.state !== 'none' ? <span className={cx(styles.fitChip, s.state === 'fits' ? styles.fitOk : s.state === 'check' ? styles.fitCheck : styles.fitBelow)}>{FIT_LABEL[s.state]}</span> : null}
                     </div>
                     {c.onPlan ? <span className={styles.hint}>On {c.onPlan} now. Assigning ends it.</span> : null}
+                    {passed.has(c.id) ? <ErrorText code="meal_plan_invalid" safe={false}>{passed.get(c.id)}</ErrorText> : null}
                     {s ? s.lines.map((l) => <span key={l} className={styles.hint} data-testid="assign-line">{l}</span>) : null}
                   </li>
                 );

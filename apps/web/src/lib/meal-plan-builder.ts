@@ -7,7 +7,9 @@ import {
   countedItems,
   fitCheck,
   fitChip,
+  formatPlainDay,
   groupNumber,
+  localDateOf,
   sumMacros,
   type FitChip,
   type IsoDate,
@@ -295,4 +297,35 @@ export function endPlanLastDay(startsOn: IsoDate, endsOn: IsoDate, today: IsoDat
   const yesterday = addDays(today, -1);
   const last = yesterday < endsOn ? yesterday : endsOn;
   return last < addDays(startsOn, -1) ? addDays(startsOn, -1) : last;
+}
+
+/**
+ * A start date that has already passed for a client (their own today, in their time zone). The database allows
+ * yesterday in UTC, so a client far ahead of UTC can be refused late; this says it up front instead. `minDate` is
+ * the latest today among the picked clients (or the viewer's own with none picked), for the date picker's minimum.
+ */
+export function passedStartProblems(
+  startsOn: IsoDate,
+  clients: { id: string; firstName: string; timeZone: string }[],
+  now: Date,
+  single = clients.length === 1,
+  viewerTimeZone?: string,
+): { minDate: IsoDate; problems: { clientId: string; message: string }[] } {
+  const todayIn = (tz: string): IsoDate => {
+    try {
+      return localDateOf(now, tz || 'UTC');
+    } catch {
+      return localDateOf(now, 'UTC');
+    }
+  };
+  if (clients.length === 0) return { minDate: todayIn(viewerTimeZone ?? 'UTC'), problems: [] };
+  const rows = clients.map((c) => ({ c, today: todayIn(c.timeZone) }));
+  const minDate = rows.reduce((m, r) => (r.today > m ? r.today : m), rows[0]!.today);
+  const problems = rows
+    .filter((r) => startsOn < r.today)
+    .map((r) => ({
+      clientId: r.c.id,
+      message: `That date has already passed for ${single ? 'this client' : r.c.firstName || 'this client'} (their today is ${formatPlainDay(r.today)}). Pick today or later.`,
+    }));
+  return { minDate, problems };
 }
