@@ -82,6 +82,12 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
  * Recent & frequent (once foods were logged): single foods at their usual amount (+ adds, the row opens the amount step) and
  * Meals you logged by what is in them ("Add all N", the row opens the logged-meal picker).
  */
+/** USDA brands arrive in capitals ("BETTER'N PEANUT BUTTER"); show them as written on a shelf, leave mixed-case brands alone. */
+function tidyBrand(brand: string | null | undefined): string | null {
+  if (!brand) return null;
+  return brand === brand.toUpperCase() ? brand.toLowerCase().replace(/(^|[\s'&-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()) : brand;
+}
+
 export default function AddMealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -544,7 +550,7 @@ export default function AddMealScreen() {
               const k = `sfood:${r.id}`;
               const add = myFoodQuickAdd(f, favs ?? [], k);
               const amount = add ? favoriteMeta({ ...f, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
-              const meta = [f.snapshot.brand, amount].filter(Boolean).join(' · ');
+              const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ');
               return (
                 <View key={k} style={styles.row}>
                   <FoodHeartButton on={isFav(r.id)} onPress={() => void (add && toggleHeart(r.id, f.versionId, add))} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
@@ -558,7 +564,7 @@ export default function AddMealScreen() {
                   >
                     <View style={styles.flex}>
                       <Text style={font(700, 16)} numberOfLines={2} maxFontSizeMultiplier={1.3}>{f.snapshot.name}</Text>
-                      {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={2}>{meta}</Text> : null}
+                      {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} maxFontSizeMultiplier={1.3}>{meta}</Text> : null}
                       <View style={[styles.tagPill, { borderColor: r.tag === 'Scanned' ? palette.copperText : palette.borderStrong }]}>
                         <Text style={[font(700, 11), { color: r.tag === 'Scanned' ? palette.copperText : palette.text2 }]} maxFontSizeMultiplier={1.3} testID={`saved-food-tag-${f.snapshot.name}`}>{r.tag}</Text>
                       </View>
@@ -571,9 +577,9 @@ export default function AddMealScreen() {
                       accessibilityLabel={`Remove ${f.snapshot.name} from scanned foods`}
                       testID={`saved-food-remove-${f.snapshot.name}`}
                       hitSlop={8}
-                      style={({ pressed }) => pressed && { opacity: pressedOpacity }}
+                      style={({ pressed }) => [styles.removeBtn, pressed && { opacity: pressedOpacity }]}
                     >
-                      <Text style={[font(700, 12), foodText.muted]}>Remove</Text>
+                      <Text style={[font(700, 12), foodText.muted]} maxFontSizeMultiplier={1.2} numberOfLines={1}>Remove</Text>
                     </Pressable>
                   ) : null}
                   {add ? (
@@ -588,6 +594,11 @@ export default function AddMealScreen() {
             })}
           </FoodGroup>
         )}
+        {rows.length > 0 && !savedQuery.trim() ? (
+          <Text style={[font(500, 12), foodText.muted, styles.helper]} testID="add-saved-foods-helper" maxFontSizeMultiplier={1.3}>
+            {foodTag === 'All' ? 'Every food you scan is kept here automatically, newest first. Tap a row to pick the amount; "+" adds it.' : 'The search box filters by name or brand inside this tag.'}
+          </Text>
+        ) : null}
       </>
     );
   }
@@ -1024,6 +1035,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   // The four pills stay on one line; on the narrowest phones the row scrolls sideways instead of wrapping.
+  removeBtn: { minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  helper: { marginTop: 8, textAlign: 'center' },
   tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
   chipsOne: { flexDirection: 'row', gap: 6, paddingTop: 10, paddingRight: 16 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },

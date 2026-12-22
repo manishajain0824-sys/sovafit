@@ -96,7 +96,7 @@ export function Segmented<K extends string>({
             onPress={() => onChange(o.key)}
             style={({ pressed }) => [styles.segment, { borderRadius: radius.input - 2 }, on && [styles.segmentOn, lift('segment')], pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('sectionHeading'), on && styles.segmentOnText]}>{o.label}</Text>
+            <Text style={[text('sectionHeading'), on && styles.segmentOnText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>{o.label}</Text>
           </Pressable>
         );
       })}
