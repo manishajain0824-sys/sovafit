@@ -98,3 +98,6 @@ export function buildId({
   if (updateId) return `caltracker-ota/${updateId}`;
   return `caltracker-app/${appVersion ?? 'unknown'}${buildNumber ? `+${buildNumber}` : ''}`;
 }
+
+/** The USDA food search edge function: it has its own brake and never trips the app-wide one. */
+export const isFoodSearchUrl = (url: string): boolean => /\/functions\/v1\/food-search(\?|\/|$)/.test(url);

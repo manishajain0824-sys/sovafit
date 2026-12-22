@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/require-await -- test doubles return promises without awaiting */
 import { describe, expect, it } from 'vitest';
-import { createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
+import { createGuardedFetch, createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
 
 const deferred = <T = void>() => {
   let resolve!: (v: T) => void;
@@ -178,5 +178,51 @@ describe('createLimitedFetch', () => {
     const init = { method: 'POST' };
     await f('https://x/storage/v1/object/a/b.jpg', init);
     expect(seen).toBe(init);
+  });
+});
+
+describe('food-search failures and the app-wide brake', () => {
+  const API = 'https://x.supabase.co';
+  const fs = `${API}/functions/v1/food-search`;
+
+  it('three 502s from food-search do not stop a database add', async () => {
+    const sent: string[] = [];
+    const base = async (u: unknown) => {
+      const url = u as string;
+      sent.push(url);
+      return new Response('{}', { status: url.includes('food-search') ? 502 : 200 });
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await g.fetch(fs, { method: 'POST' });
+    const res = await g.fetch(`${API}/rest/v1/meals?select=*`);
+    expect(res.status).toBe(200);
+    expect(sent.at(-1)).toContain('/rest/v1/meals');
+    expect(g.breakerOpen()).toBe(false);
+  });
+
+  it('food-search has its own brake: after repeated failures it stops sending for a while', async () => {
+    let sent = 0;
+    const base = async () => {
+      sent++;
+      return new Response('{}', { status: 502 });
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await g.fetch(fs, { method: 'POST' });
+    await expect(g.fetch(fs, { method: 'POST' })).rejects.toThrow();
+    expect(sent).toBe(3);
+    expect(g.breakerOpen()).toBe(false);
+  });
+
+  it('real /rest/v1 failures still trip the app-wide brake', async () => {
+    let sent = 0;
+    const base = async () => {
+      sent++;
+      return new Response('{}', { status: 502 });
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await g.fetch(`${API}/rest/v1/meals`);
+    expect(g.breakerOpen()).toBe(true);
+    await expect(g.fetch(`${API}/rest/v1/meals`)).rejects.toThrow('Network request failed');
+    expect(sent).toBe(3);
   });
 });
