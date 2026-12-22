@@ -571,7 +571,7 @@ export default function AddMealScreen() {
     );
     return (
       <>
-        <View style={styles.chips}>
+        <View style={[styles.chips, styles.chipsAboveCard]}>
           {FOOD_TAG_CHIPS.map((c) => (
             <FoodChip key={c.key} compact label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
           ))}
@@ -591,7 +591,7 @@ export default function AddMealScreen() {
               const withPacket = withPacketServing(f, f.foodId ?? '', packets);
               const add = myFoodQuickAdd(withPacket, favs ?? [], k);
               const amount = add ? favoriteMeta({ ...withPacket, last: { servingLabel: add.servingLabel, quantity: add.quantity } }) : null;
-              const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ');
+              const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ').replace(/(\d) (kcal|g|P|C|F)\b/g, '$1\u00A0$2');
               return (
                 <View key={k} style={styles.row}>
                   <FoodHeartButton on={isFav(r.id)} onPress={() => void (add && toggleHeart(r.id, f.versionId, add))} disabled={!add} name={f.snapshot.name} testID={`saved-food-heart-${f.snapshot.name}`} />
@@ -1093,7 +1093,8 @@ const styles = StyleSheet.create({
   nutritionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   retryBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   removeBtn: { minHeight: 44, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  helper: { marginTop: 8, textAlign: 'center' },
+  helper: { marginTop: 12, textAlign: 'center' },
+  chipsAboveCard: { marginBottom: 12 },
   tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
   chipsOne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
@@ -1109,7 +1110,7 @@ const styles = StyleSheet.create({
   // Saved: Logged meals | Recipes under the chips, and the list a group gap under it.
   savedSwitch: { marginTop: groupSpace.headerToLabel, marginBottom: groupSpace.headerToLabel },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16 },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 12 },
   empty: { padding: 16 },
   foodRow: { minHeight: 60, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
