@@ -89,7 +89,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const base: PlanBase | null =
     picked_clients.length === 0
       ? dailyKcal === null ? null : { calories: dailyKcal }
-      : oneWithGoal ? { calories: first!.calories!, protein: first!.protein ?? 0, carbs: first!.carbs ?? 0, fat: first!.fat ?? 0 } : null;
+      : oneWithGoal ? { calories: first.calories!, protein: first.protein ?? 0, carbs: first.carbs ?? 0, fat: first.fat ?? 0 } : null;
   // Two clients, or one with no goal: read only. Her own weekly plan is not loaded yet, so no day targets are shown (a dash).
   const readOnly = picked_clients.length >= 2 || (picked_clients.length === 1 && !oneWithGoal);
   const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
@@ -370,7 +370,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {stepError ? <p className={cx(styles.msg, styles.msgError)} role="alert" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
+          {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
             <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="plan-save">
               {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}

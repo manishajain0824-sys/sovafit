@@ -134,13 +134,13 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       ) : null}
 
       {p.errors.map((e) => (
-        <p key={e} className={cx(styles.msg, styles.msgError)} role="alert">{WARN}<span>{e}</span></p>
+        <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span>{e}</span></p>
       ))}
       {p.warnings.map((w) => (
         <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span>{w}</span></p>
       ))}
       {p.belowMinimum ? (
-        <div className={styles.minBox} role="alert" data-testid="below-minimum">
+        <div className={styles.minBox} aria-live="polite" data-testid="below-minimum">
           <p className={styles.minHead}>{WARN}<span>{p.belowMinimum.headline}</span></p>
           <p className={styles.minBody}>{p.belowMinimum.reason}</p>
           <ul className={styles.minList}>{p.belowMinimum.fixes.map((f) => <li key={f}>{f}</li>)}</ul>
