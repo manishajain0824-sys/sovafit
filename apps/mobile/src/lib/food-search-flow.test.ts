@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -244,5 +244,21 @@ describe('favoriteMeta', () => {
   it('no saved amount: nothing to show', () => {
     expect(favoriteMeta(fav())).toBeNull();
     expect(favoriteMeta(fav({ servingLabel: 'gone', quantity: 1 }))).toBeNull();
+  });
+});
+
+describe('withPacketServing', () => {
+  const food = (): LoggableFood =>
+    ({ versionId: 'v1', source: 'usda', attribution: null, foodId: 'f', snapshot: { name: 'Bar', brand: null, source: 'usda', per100g: {} as never, servings: [] }, last: { servingLabel: 'Packet (34 g)', quantity: 2 } });
+  it('a Recent saved at the packet gets its "+" once the packet is known', () => {
+    expect(recentQuickAdd(food(), 'k')).toBeNull();
+    const withIt = withPacketServing(food(), 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
+    expect(recentQuickAdd(withIt, 'k')).toEqual({ versionId: 'v1', servingLabel: 'Packet (34 g)', quantity: 2, key: 'k' });
+  });
+  it('leaves the food alone with no packet or when it is already listed', () => {
+    const f = food();
+    expect(withPacketServing(f, 'f', {})).toBe(f);
+    const listed = withPacketServing(f, 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
+    expect(withPacketServing(listed, 'f', { f: { label: 'packet (34 g)', grams: 34 } })).toBe(listed);
   });
 });

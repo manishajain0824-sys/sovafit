@@ -12,6 +12,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
 import { errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
+import { setCreatedNote } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -112,6 +113,7 @@ export default function CustomFoodScreen() {
     setFieldErrors({});
     try {
       await saveCustomFood(r.food);
+      if (!editId) setCreatedNote(form.name.trim());
       router.back();
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
