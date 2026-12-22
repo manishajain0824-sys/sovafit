@@ -1910,3 +1910,6 @@ export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, p
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
 export type { WeekDay, WeekDaysCheck } from './food/week-plan-days';
+
+export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
+export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
