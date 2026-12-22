@@ -106,7 +106,8 @@ export function StepFooter({
               accessibilityLabel={skipLabel ?? 'Skip superset'}
               style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.skipText]}>
+              {/* Narrow phones (iPhone SE) with the Finish workout pill: shrink the words a little to fit, never cut them ("Skip supe…"). */}
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[text('caption'), styles.skipText]}>
                 Skip superset
               </Text>
             </Pressable>
