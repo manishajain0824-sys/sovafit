@@ -4,9 +4,9 @@ Food search for the phone and the coach web: USDA FoodData Central (search, open
 cached in our database. Plan: `~/sovafit-ops/plans/nutrition/n2-plan.md`. Cost: $0 (both providers are free).
 
 ## Actions (POST JSON, signed-in user's JWT, `verify_jwt = true`)
-- `{action:'search', q (2-60 chars), page?}` → USDA search, trimmed to ~100 bytes a hit, not stored.
+- `{action:'search', q (2-60 chars), page?}` → USDA search, trimmed to ~100 bytes a hit. Page 1 is stored for everyone by normalised term (no user id) (`put_food_search_cache`): 90 days, or 7 days when the list is empty. A USDA 400 (refused term), 429, timeout or broken body is never stored.
 - `{action:'open', fdcId}` → one USDA food, cached through `cache_external_food`, returns `version_id`.
-- `{action:'barcode', code (8-14 digits)}` → cache, then Open Food Facts, then USDA Branded by GTIN. Open Food Facts results
+- `{action:'barcode', code (8-14 digits)}` → cache, then Open Food Facts, then USDA Branded by GTIN. A barcode that Open Food Facts answered "not here" (404, status 0, unusable product) is remembered: the USDA food it found (until that food is stale) or "not found" for 6 h. If Open Food Facts merely failed (timeout, 5xx, 429, bad body, `{}`), the USDA answer is shown but nothing is remembered. Open Food Facts results
   carry `attribution: "Data from Open Food Facts"` (ODbL: show it on barcode results and in About).
 - Errors: 400 `invalid_request`, 401, 404 `not_found`, 413, 429 `food_search_busy`, 502 `upstream_unavailable` / `cache_failed`,
   503 `not_configured` / `quota_unavailable`.

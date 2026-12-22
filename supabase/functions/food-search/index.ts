@@ -6,6 +6,8 @@ import { publishableKey, secretKey } from '../_shared/keys.ts';
 import {
   OFF_FIELDS,
   cachePayload,
+  canonicalBarcode,
+  isUsdaSearchBody,
   offSnapshot,
   usdaBarcodeMatch,
   usdaId,
@@ -45,6 +47,15 @@ const FRESH_DAYS = { usda: 365, off: 90 } as const;
 /** A cached search is fresh this long (USDA data changes a few times a year); an older one only answers when USDA is down. */
 export const SEARCH_FRESH_DAYS = 90;
 const SEARCH_FRESH_MS = SEARCH_FRESH_DAYS * 86_400_000;
+/** An empty text search ("no foods found") is trusted for a week only: USDA adds foods, and a wrong empty answer should not last. */
+export const SEARCH_EMPTY_FRESH_DAYS = 7;
+const SEARCH_EMPTY_FRESH_MS = SEARCH_EMPTY_FRESH_DAYS * 86_400_000;
+/** A barcode neither Open Food Facts nor USDA knew is not asked again for this long (each ask costs upstream quota). */
+export const BARCODE_MISS_HOURS = 6;
+const BARCODE_MISS_MS = BARCODE_MISS_HOURS * 3_600_000;
+/** USDA-fallback barcodes remember their food in the search cache under this term (no new table). */
+const barcodeKey = (key: string) => `barcode:${key}`;
+const isBusy = (e: unknown) => e instanceof Error && e.message === 'busy';
 export const OFF_ATTRIBUTION = 'Data from Open Food Facts';
 const NO_HITS: SearchResult = { hits: [], total: 0 };
 
@@ -263,8 +274,9 @@ export function createHandler(deps: HandlerDeps) {
     // Nothing searchable left (only brackets, quotes ...): no USDA call, no quota, no cache.
     if (q.length < 2) return json(NO_HITS);
     // The cache is an optimisation: if it cannot be read or written, the search still works.
-    const cached = await store.getSearch(q, page).catch(() => null);
-    if (cached && clock() - Date.parse(cached.fetchedAt) < SEARCH_FRESH_MS) return json(cached.result);
+    // Only the first page is kept: deeper pages are rare and would let one account fill the table with 20 pages a term.
+    const cached = page === 1 ? await store.getSearch(q, page).catch(() => null) : null;
+    if (cached && clock() - Date.parse(cached.fetchedAt) < (cached.result.hits.length === 0 ? SEARCH_EMPTY_FRESH_MS : SEARCH_FRESH_MS)) return json(cached.result);
     try {
       const body = await fdcSearch(userId, {
         query: q,
@@ -272,11 +284,14 @@ export function createHandler(deps: HandlerDeps) {
         pageNumber: page,
         dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'],
       }, budgetFor(!cached));
+      // An answer without its foods list is a broken answer, not "no results": never cached for everyone.
+      if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
       const result = usdaSearchHits(body);
-      await store.putSearch(q, page, result).catch(() => {});
+      if (page === 1) await store.putSearch(q, page, result).catch(() => {});
       return json(result);
     } catch (e) {
-      if (cached && e instanceof UpstreamError) return json(cached.result);
+      // The USDA call failed or the quota is busy: an old saved answer is better than an error.
+      if (cached && (e instanceof UpstreamError || isBusy(e))) return json(cached.result);
       // USDA refused this term (a JSON 400): answer "no USDA results" so the phone still shows its own foods, not an error.
       // Not cached, so a USDA-side fix is picked up at once. A 400 HTML page is a passing failure and stays a 502.
       if (e instanceof UpstreamError && e.refused) return json(NO_HITS);
@@ -303,34 +318,63 @@ export function createHandler(deps: HandlerDeps) {
       if (!snap || usdaId(body) !== id) throw new UpstreamError('shape');
       return await cacheAndReply('usda', id, snap);
     } catch (e) {
-      if (cached && e instanceof UpstreamError) return json(food('usda', id, cached.versionId, cached.snapshot));
+      if (cached && (e instanceof UpstreamError || isBusy(e))) return json(food('usda', id, cached.versionId, cached.snapshot));
       throw e;
     }
   }
 
-  async function barcode(userId: string, code: string) {
-    const cached = await store.findCached('off', code);
+  async function barcode(userId: string, rawCode: string) {
+    // UPC-A and EAN-13 are one product: one key, whichever form was scanned. Foods cached before this used the scanned form.
+    const code = canonicalBarcode(rawCode);
+    const cached = (await store.findCached('off', code)) ?? (rawCode !== code ? await store.findCached('off', rawCode) : null);
     if (cached && isFresh(cached, 'off')) return json({ ...food('off', code, cached.versionId, cached.snapshot) });
+    // A USDA-fallback barcode: the food it found last time (the search cache remembers it), or a recent "nobody knows it".
+    const known = await store.getSearch(barcodeKey(code), 1).catch(() => null);
+    if (known) {
+      const hit = known.result.hits[0];
+      if (hit) {
+        const usda = await store.findCached('usda', hit.fdc_id).catch(() => null);
+        if (usda && isFresh(usda, 'usda')) return json(food('usda', hit.fdc_id, usda.versionId, usda.snapshot));
+      } else if (clock() - Date.parse(known.fetchedAt) < BARCODE_MISS_MS) {
+        return json({ error: 'not_found' }, 404);
+      }
+    }
     const budget = budgetFor(!cached);
+    // True only when Open Food Facts really answered that it has no usable product (404, status 0, or a product we cannot use).
+    // A timeout, 5xx, 429, broken body or {} says nothing about the product, so the USDA fallback's result is not stored then.
+    let offAnswered = false;
     try {
       try {
         if (!(await store.takeQuota(userId, 'off'))) throw new Error('busy');
-        const body = await fetchJson(`${OFF_BASE}/${code}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, budget);
+        const body = await fetchJson(`${OFF_BASE}/${rawCode}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, budget);
         const product = typeof body === 'object' && body !== null ? (body as { status?: unknown; product?: unknown }) : {};
         const snap = product.status === 1 ? offSnapshot(product.product) : null;
         if (snap) return await cacheAndReply('off', code, snap);
+        offAnswered = product.status === 0 || product.status === 1;
       } catch (e) {
+        if (e instanceof NotFound) offAnswered = true;
         // Not in Open Food Facts, or it is down: try USDA Branded below. A busy answer still stops here.
         if (!(e instanceof NotFound) && !(e instanceof UpstreamError)) throw e;
         if (e instanceof UpstreamError && cached) return json(food('off', code, cached.versionId, cached.snapshot));
       }
       if (!deps.fdcApiKey) return json({ error: 'not_found' }, 404);
-      const body = await fdcSearch(userId, { query: code, dataType: ['Branded'], pageSize: 5 }, budget);
-      const match = usdaBarcodeMatch(body, code);
-      if (!match) return json({ error: 'not_found' }, 404);
-      return await cacheAndReply('usda', match.id, match.snapshot);
+      const body = await fdcSearch(userId, { query: rawCode, dataType: ['Branded'], pageSize: 5 }, budget);
+      if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
+      const match = usdaBarcodeMatch(body, rawCode);
+      if (!match) {
+        // A real "USDA does not know it" (a valid answer with no match): remembered for a while. A 400, 429, timeout or broken body threw above and is never stored.
+        if (offAnswered) await store.putSearch(barcodeKey(code), 1, { hits: [], total: 0 }).catch(() => {});
+        return json({ error: 'not_found' }, 404);
+      }
+      const reply = await cacheAndReply('usda', match.id, match.snapshot);
+      if (reply.status === 200 && offAnswered) {
+        const p = match.snapshot.per100g;
+        const hit = { fdc_id: match.id, name: match.snapshot.name, brand: match.snapshot.brand, kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat };
+        await store.putSearch(barcodeKey(code), 1, { hits: [hit], total: 1 }).catch(() => {});
+      }
+      return reply;
     } catch (e) {
-      if (cached && e instanceof UpstreamError) return json(food('off', code, cached.versionId, cached.snapshot));
+      if (cached && (e instanceof UpstreamError || isBusy(e))) return json(food('off', code, cached.versionId, cached.snapshot));
       throw e;
     }
   }
