@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -206,6 +206,24 @@ describe('undoQuickAdd', () => {
     const remove = vi.fn(() => Promise.resolve());
     expect(await undoQuickAdd({ findItemId: () => Promise.resolve(null), remove }, 'm', 'k')).toBe(false);
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('undoQuickAddSafely (Undo always says what happened)', () => {
+  it('is ok when the item was removed', async () => {
+    const deps = { findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
+    expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: true });
+  });
+  it('says so when the item is not found (the food stays in the meal)', async () => {
+    const deps = { findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
+    expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Breakfast instead." });
+    expect(deps.remove).not.toHaveBeenCalled();
+  });
+  it('says so when the lookup or the delete fails, instead of throwing', async () => {
+    const find = { findItemId: () => Promise.reject(new Error('offline')), remove: () => Promise.resolve() };
+    expect(await undoQuickAddSafely(find, 'm', 'k', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
+    const del = { findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
+    expect((await undoQuickAddSafely(del, 'm', 'k', 'Lunch')).ok).toBe(false);
   });
 });
 

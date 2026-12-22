@@ -16,7 +16,7 @@ import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoo
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
-import { initialQuery, mergeSearchResults, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, UNDO_MS } from '@/lib/food-search-flow';
+import { initialQuery, mergeSearchResults, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAddSafely, UNDO_MS } from '@/lib/food-search-flow';
 import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
@@ -123,7 +123,7 @@ export default function SearchFoodScreen() {
   // A food already under Recent matches, or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
   const merged = useMemo(() => mergeSearchResults(term, refHits ?? [], hits ?? [], matchRecent), [refHits, hits, term, matchRecent]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
-  const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate } | null>(null);
+  const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate; meal: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
   const [addError, setAddError] = useState<string | null>(null);
@@ -149,7 +149,7 @@ export default function SearchFoodScreen() {
     try {
       const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
       quickKeys.current.delete(f.versionId);
-      setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay });
+      setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay, meal });
       clearTimeout(undoTimer.current);
       undoTimer.current = setTimeout(() => setAdded(null), UNDO_MS);
       void food?.loadDay(addDay);
@@ -165,12 +165,10 @@ export default function SearchFoodScreen() {
     if (!a) return;
     clearTimeout(undoTimer.current);
     setAdded(null);
-    try {
-      await undoQuickAdd({ findItemId: findItemIdByKey, remove: deleteMealItem }, a.mealId, a.key);
-      void food?.loadDay(a.day);
-    } catch (e) {
-      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
-    }
+    const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem }, a.mealId, a.key, a.meal);
+    // Reload either way, so the day shows what is really there.
+    void food?.loadDay(a.day);
+    if (!r.ok) setAddError(r.text);
   }
   // Recent and Favourite rows give a My foods row the amount it was last logged with.
   const logged = useMemo(() => [...(recent ?? []), ...(favs ?? [])], [recent, favs]);
