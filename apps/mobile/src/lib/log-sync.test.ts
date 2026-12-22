@@ -948,9 +948,9 @@ describe('unavailableExerciseId and withoutDeadSwap', () => {
   it('clears only the dead planned-from link, keeping every set', () => {
     const log = swappedLog(DEAD);
     const cleaned = withoutDeadSwap(log, DEAD)!;
-    expect(cleaned.blocks[0]!.exercises[0]!.swappedFromExerciseId).toBeNull();
+    expect(cleaned.blocks[0].exercises[0].swappedFromExerciseId).toBeNull();
     expect({ ...cleaned, blocks: [] }).toEqual({ ...log, blocks: [] });
-    expect(cleaned.blocks[0]!.exercises[0]!.sets).toEqual(log.blocks[0]!.exercises[0]!.sets);
+    expect(cleaned.blocks[0].exercises[0].sets).toEqual(log.blocks[0].exercises[0].sets);
   });
 
   it('is null when nothing was planned from that exercise (it was really logged) or the id is unknown', () => {
@@ -982,7 +982,7 @@ describe('createLogSync: a deleted exercise the workout was only planned from', 
     const store = await storeWith(swappedLog(DEAD), 2);
     const other = '00000000-0000-4000-8000-0000000000e3';
     const base = (await store.load())!.log;
-    const two: WorkoutLogDoc = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: [...b.exercises, { ...b.exercises[0]!, id: '00000000-0000-4000-8000-0000000000f1', swappedFromExerciseId: other, sets: b.exercises[0]!.sets.map((st) => ({ ...st, id: '00000000-0000-4000-8000-0000000000f2' })) }] })) };
+    const two: WorkoutLogDoc = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: [...b.exercises, { ...b.exercises[0], id: '00000000-0000-4000-8000-0000000000f1', swappedFromExerciseId: other, sets: b.exercises[0].sets.map((st) => ({ ...st, id: '00000000-0000-4000-8000-0000000000f2' })) }] })) };
     await store.save({ log: two, lastSyncedRevision: 2 });
     const save = vi.fn((doc: WorkoutLogDoc) => {
       const dead = doc.blocks.flatMap((b) => b.exercises).map((e) => e.swappedFromExerciseId).find((id) => id === DEAD || id === other);
@@ -999,7 +999,7 @@ describe('createLogSync: a deleted exercise the workout was only planned from', 
     const store = createLogStore(storage, 'user-1');
     const log = swappedLog(null);
     await store.save({ log, lastSyncedRevision: 2 });
-    const logged = log.blocks[0]!.exercises[0]!.exerciseId;
+    const logged = log.blocks[0].exercises[0].exerciseId;
     const save = vi.fn(() => Promise.reject(deadFor(logged)));
     const onUnavailable = vi.fn();
     const sync = createLogSync({ save, fetchLog: vi.fn(), store, onUnavailable });
