@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -34,7 +34,7 @@ import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
 import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
@@ -69,6 +69,32 @@ export default function FoodDetailScreen() {
     openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)));
   }, [params.fdcId]);
   useEffect(load, [load]);
+
+  // After Edit food: when this screen is shown again, read the food anew (new name and numbers, new version for Add); a deleted
+  // food closes this screen too. Only after a trip to Edit food, so the first focus costs nothing.
+  const editing = useRef(false);
+  const foodIdRef = useRef<string | null>(null);
+  foodIdRef.current = item?.foodId ?? null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!editing.current) return;
+      editing.current = false;
+      const id = foodIdRef.current;
+      if (!id) return;
+      let alive = true;
+      fetchCustomFood(id).then(
+        (f) => {
+          if (!alive) return;
+          if (!f) router.back();
+          else setItem((old) => (old ? { ...f, last: old.last } : f));
+        },
+        () => undefined,
+      );
+      return () => {
+        alive = false;
+      };
+    }, [router]),
+  );
 
   // A food with no serving of its own starts on 100 g: the packet weight typed in once becomes its first serving (saved to the account).
   const [packetGrams, setPacketGrams] = useState<number | null>(null);
@@ -335,7 +361,10 @@ export default function FoodDetailScreen() {
           {canEditCustomFood(item, me) && item.foodId ? (
             <View style={styles.ownRow} testID="food-detail-own">
               <Text style={[font(500, 14), foodText.muted, styles.flex]}>{customFoodLabel(item, me)}</Text>
-              <TextButton title="Edit food" testID="food-detail-edit" onPress={() => router.push({ pathname: '/food/custom', params: { edit: item.foodId ?? '' } })} />
+              <TextButton title="Edit food" testID="food-detail-edit" onPress={() => {
+                  editing.current = true;
+                  router.push({ pathname: '/food/custom', params: { edit: item.foodId ?? '' } });
+                }} />
             </View>
           ) : null}
         </>
