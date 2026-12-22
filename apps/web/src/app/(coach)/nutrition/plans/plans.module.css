@@ -277,4 +277,14 @@ button.popRow { cursor: pointer; }
 .tgUp { background: var(--ct-selected-tint); border-color: var(--ct-primary); }
 .arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mark { font-size: 12px; font-weight: 800; color: var(--ct-text2); }
+.differs { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.differsTitle { margin: 0; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
+.differsBody { margin: 0; color: var(--ct-text); }
+.differsActs { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.differsActs .pillSegBtn { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card); }
+.differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-primary); color: var(--ct-on-primary); }
+.calCard { gap: var(--ct-space-3); }
+.showing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
+.goalRow { display: flex; align-items: baseline; gap: var(--ct-space-2); }
+.goalBig { font-size: 28px; font-weight: 800; color: var(--ct-text); }
 .copyWeek { display: flex; flex-direction: column; gap: var(--ct-space-2); max-width: 240px; }

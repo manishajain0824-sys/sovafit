@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { planDayTargets, weekTotalLine } from '@caltracker/shared';
 import { DEFAULT_WEEK_INPUTS, toWeekPlan } from '@/lib/meal-plan-week';
+import { differsBox } from '@caltracker/shared';
+import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard, type WeeklyPlanCardProps } from './weekly-plan-card';
 
@@ -11,7 +13,7 @@ const goal = { calories: 1900, protein: 140, carbs: 190, fat: 60 };
 const plan = toWeekPlan({ ...DEFAULT_WEEK_INPUTS, highDays: [6, 7] });
 const days = planDayTargets({ base: goal, plan }).days!;
 const props = (over: Partial<WeeklyPlanCardProps> = {}): WeeklyPlanCardProps => ({
-  template: false, dailyText: '', onDaily: () => {}, inputs: DEFAULT_WEEK_INPUTS, onPattern: () => {}, zigzagOff: null, readOnly: false, readOnlyNote: null,
+  template: false, dailyText: '', onDaily: () => {}, inputs: DEFAULT_WEEK_INPUTS, onPattern: () => {}, zigzagOff: null, readOnly: false, readOnlyNote: null, trainingRest: false, differs: null, madeHers: false, onGoBack: () => {}, onMakeHers: () => {},
   weekLine: weekTotalLine(days, plan), extraKcal: 390, onExtra: () => {}, errors: [], warnings: [], belowMinimum: null, cycle: 1, week: 1, onWeek: () => {}, children: null, ...over,
 });
 
@@ -64,7 +66,7 @@ describe('Day target cell', () => {
 });
 
 describe('Plan settings card', () => {
-  const p = { name: '', onName: () => {}, cycle: 1, onCycle: () => {}, note: '', onNote: () => {}, clients: [], pickedIds: [], onPick: () => {}, onUnpick: () => {}, startsOn: '2026-12-22' as const, onStarts: () => {}, runWeeks: 4, onRunWeeks: () => {} };
+  const p = { name: '', onName: () => {}, cycle: 1, onCycle: () => {}, note: '', onNote: () => {}, clients: [], pickedIds: [], onPick: () => {}, onUnpick: () => {}, addedNote: null, startsOn: '2026-12-22' as const, onStarts: () => {}, runWeeks: 4, onRunWeeks: () => {} };
   it('no client: Name, Repeats every, For; no Starts or Runs for', () => {
     const h = renderToStaticMarkup(<PlanSettingsCard {...p} />);
     for (const w of ['Name', 'Repeats every', 'For', 'Search clients', 'Leave empty to save as a template.']) expect(h).toContain(w);
@@ -72,11 +74,43 @@ describe('Plan settings card', () => {
     expect(h).not.toContain('Runs for');
   });
   it('a client in For adds Starts and Runs for with the end date', () => {
-    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: null };
+    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: null, hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21' as const } };
     const h = renderToStaticMarkup(<PlanSettingsCard {...p} clients={[c]} pickedIds={['c1']} />);
     expect(h).toContain('Starts');
     expect(h).toContain('Runs for');
     expect(h).toContain('to Mon 18 Jan');
     expect(h).toContain('Priya');
+  });
+});
+
+describe('Differs box and read only states', () => {
+  const hers = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 } };
+  const mine = { pattern: 'zigzag' as const, highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } };
+  it('prints the drawn words and the note until the tap', () => {
+    const box = differsBox(mine, hers, 'Priya')!;
+    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ differs: box })} />);
+    expect(h).toContain('Different from Priya’s weekly plan');
+    expect(h).toContain('Hers: Sat + Sun higher. This plan: Fri + Sat + Sun higher (+390 kcal on each higher day).');
+    expect(h).toContain('Go back to Priya’s weekly plan');
+    expect(h).toContain('Make this Priya’s weekly plan');
+    expect(h).toContain('Neither changes anything until you Save.');
+    const after = renderToStaticMarkup(<WeeklyPlanCard {...props({ differs: box, madeHers: true })} />);
+    expect(after).not.toContain('Neither changes anything');
+    expect(after).toContain('aria-pressed="true"');
+  });
+  it('Training / rest: third segment on, no Edit link, no tappable targets', () => {
+    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ trainingRest: true, readOnly: true, readOnlyNote: 'Read only · Priya uses Training / rest. Change it on the Nutrition tab' })} />);
+    expect(h).toContain('Training / rest');
+    expect(h).toContain('Read only · Priya uses Training / rest. Change it on the Nutrition tab');
+    expect(h).not.toContain('extra-toggle');
+  });
+  it('Showing switcher only with 2 or more clients; a no-goal client gets the drawn line', () => {
+    const names = [{ id: 'a', firstName: 'Priya' }, { id: 'b', firstName: 'Aanya' }];
+    const two = renderToStaticMarkup(<ClientCaloriesCard names={names} showing="a" onShow={() => {}} goal={1900} />);
+    expect(two).toContain('Showing');
+    expect(two).toContain('Priya’s calories');
+    expect(two).toContain('1,900');
+    expect(renderToStaticMarkup(<ClientCaloriesCard names={names.slice(0, 1)} showing="a" onShow={() => {}} goal={1900} />)).not.toContain('Showing');
+    expect(renderToStaticMarkup(<ClientCaloriesCard names={names} showing="b" onShow={() => {}} goal={null} />)).toContain('Aanya has no goal yet. Set a goal to see day targets.');
   });
 });

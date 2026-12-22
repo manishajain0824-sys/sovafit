@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type PlanDayRow } from '@caltracker/shared';
+import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type DiffersBox, type PlanDayRow } from '@caltracker/shared';
 import { PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { dayName } from '@/lib/meal-plan-builder';
@@ -44,6 +44,13 @@ export type WeeklyPlanCardProps = {
   /** Fixed line shown for the read-only states. */
   readOnlyNote: string | null;
   weekLine: string | null;
+  /** Her plan is Training / rest: the third segment is on (read only). */
+  trainingRest: boolean;
+  /** The Differs box (one client, this plan is not hers) and the state after "Make this ... weekly plan". */
+  differs: DiffersBox | null;
+  madeHers: boolean;
+  onGoBack: () => void;
+  onMakeHers: () => void;
   extraKcal: number;
   onExtra: (key: 'protein' | 'carbs' | 'fat', value: string) => void;
   errors: readonly string[];
@@ -61,7 +68,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [extraOpen, setExtraOpen] = useState(false);
   const [info, setInfo] = useState(false);
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null;
-  const segOn = zig ? 'zigzag' : 'linear';
+  const segOn = p.trainingRest ? 'training_rest' : zig ? 'zigzag' : 'linear';
   return (
     <PainterCard variant="hero" className={cx(styles.gridCard, styles.weekly)}>
       <div className={styles.chead}>
@@ -76,11 +83,11 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
           </label>
         ) : null}
         <div className={cx(styles.pillSeg, p.readOnly && styles.segDim)} role="group" aria-label="Weekly plan pattern">
-          {(['linear', 'zigzag'] as const).map((k) => {
+          {(p.trainingRest ? (['linear', 'zigzag', 'training_rest'] as const) : (['linear', 'zigzag'] as const)).map((k) => {
             const off = k === 'zigzag' && p.zigzagOff !== null;
             return (
-              <button key={k} type="button" className={styles.pillSegBtn} aria-pressed={segOn === k} aria-disabled={off || p.readOnly || undefined} aria-describedby={off ? 'zigzag-off' : undefined} onClick={() => { if (!off && !p.readOnly) p.onPattern(k); }} data-testid={`pattern-${k}`}>
-                {k === 'linear' ? 'Linear' : 'Zigzag'}
+              <button key={k} type="button" className={styles.pillSegBtn} aria-pressed={segOn === k} aria-disabled={off || p.readOnly || undefined} aria-describedby={off ? 'zigzag-off' : undefined} onClick={() => { if (!off && !p.readOnly && k !== "training_rest") p.onPattern(k); }} data-testid={`pattern-${k}`}>
+                {k === 'linear' ? 'Linear' : k === 'zigzag' ? 'Zigzag' : 'Training / rest'}
               </button>
             );
           })}
@@ -115,9 +122,11 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             {extraOpen ? null : (
               <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
             )}
-            <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
-              {extraOpen ? 'Done' : 'Edit'}
-            </button>
+            {p.readOnly ? null : (
+              <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
+                {extraOpen ? 'Done' : 'Edit'}
+              </button>
+            )}
           </div>
           {extraOpen ? (
             <div className={styles.macros}>
@@ -144,6 +153,18 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
           <p className={styles.minHead}>{WARN}<span>{p.belowMinimum.headline}</span></p>
           <p className={styles.minBody}>{p.belowMinimum.reason}</p>
           <ul className={styles.minList}>{p.belowMinimum.fixes.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      ) : null}
+
+      {p.differs ? (
+        <div className={styles.differs} data-testid="differs-box">
+          <h3 className={styles.differsTitle}>{p.differs.title}</h3>
+          <p className={styles.differsBody}>{p.differs.body}</p>
+          <div className={styles.differsActs}>
+            <button type="button" className={styles.pillSegBtn} onClick={p.onGoBack} data-testid="go-back-hers">{p.differs.goBack}</button>
+            <button type="button" className={styles.pillSegBtn} aria-pressed={p.madeHers} onClick={p.onMakeHers} data-testid="make-hers">{p.differs.makeHers}</button>
+          </div>
+          {p.madeHers ? null : <p className={styles.hint}>{p.differs.note}</p>}
         </div>
       ) : null}
 
