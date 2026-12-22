@@ -213,7 +213,7 @@ begin
     limit 2
     on conflict do nothing;
     if found then
-      v_created := v_created || 'scanned foods';
+      v_created := v_created || array['scanned foods'];
     end if;
   end if;
 
