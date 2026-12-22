@@ -2,14 +2,15 @@ import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { groupNumber, type MealGroup } from '@caltracker/shared';
 import type { ShownMeal } from '@/lib/food-logic';
-import { mealKcalPill, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
+import { mealIconTile, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
+import { FoodSmallPlusButton } from './food-ui';
 import { font, foodText } from './food-type';
-import { MealTypeIcon, PlusMark } from './meal-type-icon';
+import { MealTypeIcon } from './meal-type-icon';
 
 /** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
-export type MealEntry = { id: string; label: string; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
+export type MealEntry = { id: string; label: string; lines: string[]; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
 
 /** "Banana, raw ×2, Oats + 1 more": a meal's foods on one line (the same food twice shows once with ×2). */
 export function foodNamesLine(all: readonly string[]): string {
@@ -17,6 +18,13 @@ export function foodNamesLine(all: readonly string[]): string {
   for (const n of all) if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
   const names = [...counts].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} + ${names.length - 3} more` : names.join(', ');
+}
+
+/** An open meal's lines: its own name, else one line per food (same food twice = "Name ×2"), never a comma-joined paragraph. */
+export function foodLines(all: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const n of all) if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return [...counts].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
 }
 
 /** The closed row's second line (board C1): the meal's own name, or the first name and "+ N more". */
@@ -31,6 +39,7 @@ export function mealEntries(meals: readonly ShownMeal[]): MealEntry[] {
     id: m.id,
     // The meal's own name, else the foods in it; only a meal with neither says "Meal" (the type is already above).
     label: m.name?.trim() || foodNamesLine(m.foodNames ?? []) || 'Meal',
+    lines: m.name?.trim() ? [m.name.trim()] : foodLines(m.foodNames ?? []).length ? foodLines(m.foodNames ?? []) : ['Meal'],
     calories: m.macros.calories,
     status: m.pending === 'failed' ? 'failed' : m.pending === 'sending' ? 'sending' : null,
     meal: m,
@@ -116,17 +125,7 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
             {hasEntries ? (open ? '⌄' : '›') : ''}
           </Text>
         </Pressable>
-        <Pressable
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel={`Add food to ${type}`}
-          testID={`food-add-${key}`}
-          ph-label="log_add_meal"
-          hitSlop={8}
-          style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-        >
-          <PlusMark size={14} color={palette.copperText} />
-        </Pressable>
+        <FoodSmallPlusButton onPress={onAdd} label={`Add food to ${type}`} testID={`food-add-${key}`} ph="log_add_meal" />
       </View>
       {open
         ? entries.map((e) => (
@@ -140,9 +139,11 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
               style={({ pressed }) => [styles.entry, pressed && { opacity: pressedOpacity }]}
             >
               <View style={styles.text}>
-                <Text style={[font(500, 13), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
-                  {e.label}
-                </Text>
+                {e.lines.map((line, i) => (
+                  <Text key={`${i}-${line}`} style={[font(500, 13), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
+                    {line}
+                  </Text>
+                ))}
                 {e.status ? (
                   <Text style={[font(700, 12), e.status === 'failed' ? styles.failed : foodText.muted]} testID={`meal-status-${e.id}`} maxFontSizeMultiplier={1.3}>
                     {e.status === 'failed' ? "Didn't save" : 'Saving…'}
@@ -160,13 +161,13 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
 }
 
 const styles = StyleSheet.create({
-  card: { paddingVertical: 2, paddingHorizontal: space[2], backgroundColor: tileFill },
+  card: { paddingVertical: 0, paddingHorizontal: space[2], backgroundColor: tileFill },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
-  row: { paddingVertical: 3 },
+  row: { paddingVertical: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 2, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
-  tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealKcalPill },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 0, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
+  tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealIconTile },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   titleText: { flexShrink: 1 },
@@ -174,5 +175,4 @@ const styles = StyleSheet.create({
   kcal: { textAlign: 'right' },
   chevron: { width: 14, textAlign: 'center' },
   failed: { color: palette.error },
-  plus: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: palette.copperText, alignItems: 'center', justifyContent: 'center' },
 });
