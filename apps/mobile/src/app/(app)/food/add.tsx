@@ -596,7 +596,7 @@ export default function AddMealScreen() {
         )}
         {rows.length > 0 && !savedQuery.trim() ? (
           <Text style={[font(500, 12), foodText.muted, styles.helper]} testID="add-saved-foods-helper" maxFontSizeMultiplier={1.3}>
-            {foodTag === 'All' ? 'Every food you scan is kept here automatically, newest first. Tap a row to pick the amount; "+" adds it.' : 'The search box filters by name or brand inside this tag.'}
+            {foodTag === 'all' ? 'Every food you scan is kept here automatically, newest first. Tap a row to pick the amount; "+" adds it.' : 'The search box filters by name or brand inside this tag.'}
           </Text>
         ) : null}
       </>
