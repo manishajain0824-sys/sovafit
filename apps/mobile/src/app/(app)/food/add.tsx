@@ -426,7 +426,7 @@ export default function AddMealScreen() {
   }
 
   // One meal row of Assigned / Saved: the meal word (if any), the name and its kcal (never a date), + logs it, the row opens it to check first.
-  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name, adjustable = false) {
+  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name, adjustable = false, foods = 0) {
     const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
     return (
       <View key={m.key} style={styles.row}>
@@ -442,7 +442,7 @@ export default function AddMealScreen() {
             <View style={styles.flex}>
               {slot ? <Text style={[foodText.overline]}>{slot}</Text> : null}
               <Text style={font(700, 16)} numberOfLines={2}>{title}</Text>
-              {meta || adjustable ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} maxFontSizeMultiplier={1.3}>{adjustable ? [meta, 'tap to adjust'].filter(Boolean).join(' · ') : meta}</Text> : null}
+              {meta || adjustable ? <Text style={[font(500, 13), foodText.muted, styles.numbers]} maxFontSizeMultiplier={1.3}>{adjustable ? [foods > 0 ? `${foods} ${foods === 1 ? 'food' : 'foods'}` : null, meta, 'tap to adjust'].filter(Boolean).join(' · ') : meta}</Text> : null}
             </View>
           </Pressable>
           <FoodPlusButton onPress={() => logOne(m)} disabled={isLogging} label={logNowLabel(m.name, when, today)} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />
@@ -664,7 +664,7 @@ export default function AddMealScreen() {
                   </View>
                 ) : (
                   <>
-                    <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, true))}</FoodGroup>
+                    <FoodGroup testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, true, r.foods))}</FoodGroup>
                     <Text style={[font(500, 12), foodText.muted, { marginTop: 8, textAlign: 'center' }]} maxFontSizeMultiplier={1.3} testID="add-saved-meals-helper">Tap the row to adjust; tap "+" to log it exactly as saved.</Text>
                   </>
                 )

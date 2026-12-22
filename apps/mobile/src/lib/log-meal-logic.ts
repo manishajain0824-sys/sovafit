@@ -95,7 +95,7 @@ export function searchTyped(tab: LogTab, text: string): { tab: LogTab; query?: s
 export const chipTapped = (key: LogTab): { tab: LogTab; clearQuery: boolean } => ({ tab: key, clearQuery: key === 'assigned' });
 
 /** One row of Saved › Logged meals: what it is called, the small meal word above it (named meals) and the line under it. */
-export type SavedMealRow = { item: MealSearchItem; title: string; overline: string | null; meta: string };
+export type SavedMealRow = { item: MealSearchItem; title: string; overline: string | null; meta: string; /** How many foods the meal holds (0 when unknown), for "3 foods" on the row. */ foods: number };
 
 /** Every number blank or 0. */
 const noMacros = (m: MealSearchItem): boolean => Object.values(m.macros).every((v) => v === null || v === 0);
@@ -119,10 +119,11 @@ export function savedMealRows(items: readonly MealSearchItem[], logged: readonly
     .filter((m) => !(noMacros(m) && logged !== null && foodsOf(m).length === 0))
     .map((m): SavedMealRow => {
       const kcal = kcalLabel(m);
-      if (!m.unnamed) return { item: m, title: m.name, overline: mealSlot(m), meta: kcal ?? '' };
+      const foods = foodsOf(m).length;
+      if (!m.unnamed) return { item: m, title: m.name, overline: mealSlot(m), meta: kcal ?? '', foods };
       const names = [...foodsOf(m)].sort((a, b) => a.position - b.position).map((f) => f.name.trim());
       return names.length > 0
-        ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · ') }
-        : { item: m, title: m.name, overline: null, meta: kcal ?? '' };
+        ? { item: m, title: contentsLine(names), overline: null, meta: [m.name, kcal].filter(Boolean).join(' · '), foods }
+        : { item: m, title: m.name, overline: null, meta: kcal ?? '', foods };
     });
 }

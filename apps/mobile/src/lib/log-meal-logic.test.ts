@@ -134,12 +134,13 @@ describe('Saved › Logged meals rows (MJ, 19 Dec: food names, no empty meals)',
   it('an unnamed meal shows its foods, with the meal word and kcal underneath (not the word twice)', () => {
     const lunch = item({ name: 'Lunch', unnamed: true, lastEatenAt: at, lastMealId: 'm1', macros: { calories: 626, protein: 20, carbs: 70, fat: 30 } });
     const rows = savedMealRows([lunch], [food('m1', 'Venchi Chocolate', 2), food('m1', 'Paneer paratha', 0), food('m1', 'Mala kulfi', 1)]);
+    expect(rows[0]?.foods).toBe(3);
     expect(rows).toEqual([{ item: lunch, title: 'Paneer paratha, Mala kulfi, Venchi Chocolate', overline: null, meta: 'Lunch · 626 kcal' }]);
   });
 
   it('an unnamed meal with no foods (typed calories) keeps its meal word as the title', () => {
     const snack = item({ name: 'Snack', unnamed: true, lastEatenAt: at, macros: { calories: 200, protein: null, carbs: null, fat: null } });
-    expect(savedMealRows([snack], [])[0]).toMatchObject({ title: 'Snack', overline: null, meta: '200 kcal' });
+    expect(savedMealRows([snack], [])[0]).toMatchObject({ title: 'Snack', overline: null, meta: '200 kcal', foods: 0 });
     expect(savedMealRows([snack], null)[0]).toMatchObject({ title: 'Snack', meta: '200 kcal' });
   });
 
