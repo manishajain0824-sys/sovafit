@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IsoDate } from '@caltracker/shared';
 
 const calls: string[] = [];
 const chain: Record<string, unknown> = {};
