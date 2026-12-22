@@ -4,14 +4,18 @@ import { useEffect, useState } from 'react';
 import type { RefFood } from '@caltracker/shared';
 import { searchRefFoods } from './food-items-api';
 
+/** The search call accepts 1 to 100 characters; a longer name is searched by its first 100 and still matched by the full name. */
+export const lookupQuery = (name: string): string => name.slice(0, 100);
+export const pickExact = (rows: readonly RefFood[], name: string): RefFood | null => rows.find((r) => r.snapshot.name === name) ?? null;
+
 const found = new Map<string, RefFood | null>();
 const pending = new Map<string, Promise<void>>();
 
 function load(name: string): Promise<void> {
   const open = pending.get(name);
   if (open) return open;
-  const p = searchRefFoods(name, null)
-    .then((rows) => void found.set(name, rows.find((r) => r.snapshot.name === name) ?? null))
+  const p = searchRefFoods(lookupQuery(name), null)
+    .then((rows) => void found.set(name, pickExact(rows, name)))
     .catch(() => undefined) // not remembered: tried again on the next search
     .finally(() => pending.delete(name));
   pending.set(name, p);
