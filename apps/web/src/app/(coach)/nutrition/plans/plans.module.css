@@ -288,3 +288,6 @@ button.popRow { cursor: pointer; }
 .goalRow { display: flex; align-items: baseline; gap: var(--ct-space-2); }
 .goalBig { font-size: 28px; font-weight: 800; color: var(--ct-text); }
 .copyWeek { display: flex; flex-direction: column; gap: var(--ct-space-2); max-width: 240px; }
+
+.copyRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ct-space-3); }
+.archiveRow { display: flex; justify-content: flex-start; }

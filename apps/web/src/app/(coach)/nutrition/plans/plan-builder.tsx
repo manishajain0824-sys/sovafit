@@ -25,7 +25,7 @@ import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { assignMealPlan, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
 import { ClientCaloriesCard } from './client-calories-card';
@@ -78,8 +78,9 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
-  const [copying, setCopying] = useState<{ toWeek: number } | null>(null);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], '', 4, false])));
+  const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], localToday(Intl.DateTimeFormat().resolvedOptions().timeZone), 4, false])));
   const [pending, setPending] = useState(false);
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -220,6 +221,15 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
     setBaseline(sig);
     await guard.release();
     router.push('/nutrition/plans');
+    router.refresh();
+  }
+
+  async function archive() {
+    if (!planId) return;
+    const out = await archiveMealPlan(planId, name);
+    if (!out.ok) return setError({ code: out.code });
+    await guard.release();
+    router.replace('/nutrition/plans');
     router.refresh();
   }
 
@@ -409,15 +419,18 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             />
           </div>
 
-          {cycle > 1 ? (
-            <label className={styles.copyWeek}>
-              <span className={styles.label}>Copy week {shownWeek} to</span>
-              <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
-                <option value="" />
-                {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
-              </select>
-            </label>
-          ) : null}
+          <div className={styles.copyRow}>
+            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying({ kind: 'day', toWeek: 2 })} phSafe data-testid="copy-day">Copy day</Button>
+            {cycle > 1 ? (
+              <label className={styles.copyWeek}>
+                <span className={styles.label}>Copy week {shownWeek} to</span>
+                <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ kind: 'week', toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
+                  <option value="" />
+                  {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
+                </select>
+              </label>
+            ) : null}
+          </div>
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
@@ -430,11 +443,27 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
               Cancel
             </Button>
+            {planId !== null ? <span className={styles.hint} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span>
           </div>
+          {planId !== null ? (
+            <div className={styles.archiveRow}>
+              <Button variant="quiet" onClick={() => setRemoving(true)} phSafe data-testid="archive-open">Archive plan</Button>
+            </div>
+          ) : null}
+          {planId !== null && removing ? (
+            <div className={styles.note} role="group" aria-label="Archive this plan" data-testid="archive-note">
+              <strong>Archive this plan?</strong>
+              <span className={styles.hint}>It leaves your library. Clients already on it keep it until it ends.</span>
+              <div className={styles.acts}>
+                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} phSafe>Cancel</Button>
+                <Button variant="danger" size="compact" onClick={() => void archive()} phSafe data-testid="archive-confirm">Archive</Button>
+              </div>
+            </div>
+          ) : null}
         </div>
         {guard.prompt}
-        {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
+        {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialKind={copying.kind} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
       </div>
     </div>
   );
@@ -449,9 +478,9 @@ function Line({ item }: { item: BuilderItem }) {
   );
 }
 
-function CopyDialog({ cycle, week, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
+function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialKind: 'day' | 'week'; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
-  const [kind, setKind] = useState<'day' | 'week'>('week');
+  const [kind, setKind] = useState<'day' | 'week'>(initialKind);
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(2);
   const [toWeek, setToWeek] = useState(initialWeek);
