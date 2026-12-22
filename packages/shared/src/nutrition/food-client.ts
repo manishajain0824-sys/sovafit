@@ -410,7 +410,12 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   if (macros > 100.05) {
     errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
     // Also mark the three fields (the form shows field messages where they were typed; the message above sits below them).
-    const here = `Together with the other two, this is more than the amount (${amountText(per ?? 100)} ${unit}).`;
+    // At the untouched 100 the numbers may be per serving: say what to change, instead of only naming a number never typed.
+    const amount = `${amountText(per ?? 100)} ${unit}`;
+    const here =
+      per === 100 && form.per.trim() === '100'
+        ? `Together with the other two, this is more than the amount above (${amount}). If these numbers are for one serving, set "Values per" to its weight.`
+        : `Together with the other two, this is more than the amount (${amount}).`;
     for (const k of ['protein', 'carbs', 'fat'] as const) fields[k] ??= here;
   }
   // Parts cannot outweigh the whole (hard errors, checked here only).

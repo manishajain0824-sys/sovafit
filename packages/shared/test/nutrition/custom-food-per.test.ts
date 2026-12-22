@@ -110,6 +110,14 @@ describe('Create a food: values per [n] g or ml', () => {
     });
   });
 
+  it('at the untouched 100 g the message says what to change, since the client never typed 100', () => {
+    const r = customFoodPayload(base({ protein: '60', carbs: '40', fat: '20' }), 'ws');
+    const msg = 'fields' in r ? r.fields.protein : '';
+    expect(msg).toContain('If these numbers are for one serving, set "Values per" to its weight.');
+    const typed = customFoodPayload(base({ per: '40', protein: '20', carbs: '20', fat: '10' }), 'ws');
+    expect('fields' in typed && typed.fields.protein).not.toContain('one serving');
+  });
+
   it('a field already refused for its own reason keeps that message', () => {
     const r = customFoodPayload(base({ per: '40', protein: '20', carbs: 'abc', fat: '30' }), 'ws');
     expect('fields' in r && r.fields.carbs).toBe('Type a number, like 12.5.');

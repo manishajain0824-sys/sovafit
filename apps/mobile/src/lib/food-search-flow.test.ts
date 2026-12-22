@@ -214,9 +214,9 @@ describe('undoQuickAddSafely (Undo always says what happened)', () => {
     const deps = { findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
     expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: true });
   });
-  it('says so when the item is not found (the food stays in the meal)', async () => {
+  it('says "Already removed." when the item is not found (it is not in the meal)', async () => {
     const deps = { findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
-    expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Breakfast instead." });
+    expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: false, text: 'Already removed.' });
     expect(deps.remove).not.toHaveBeenCalled();
   });
   it('says so when the lookup or the delete fails, instead of throwing', async () => {

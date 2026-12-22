@@ -148,10 +148,10 @@ export async function undoQuickAddSafely(
 ): Promise<{ ok: true } | { ok: false; text: string }> {
   try {
     if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
   } catch {
-    // falls through to the same message
+    return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
   }
-  return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
 }
 
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
