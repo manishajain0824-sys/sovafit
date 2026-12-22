@@ -7,17 +7,26 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { PlusMark } from './meal-type-icon';
-import { HeartIcon } from './icons';
+import { BookmarkIcon, HeartIcon } from './icons';
 
 /** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
-export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean }) {
+export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false, icon }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean; icon?: 'heart' | 'bookmark' }) {
   const { scheme } = useTheme();
   const s = foodChipStyle(selected, scheme);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 10 }, pressed && { opacity: pressedOpacity }]}>
-      <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {label}
-      </Text>
+      {icon ? (
+        <View style={styles.chipInner}>
+          {icon === 'bookmark' ? <BookmarkIcon size={13} color={s.text.color} /> : <HeartIcon size={13} color={s.text.color} />}
+          <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {label}
+          </Text>
+        </View>
+      ) : (
+        <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -96,7 +105,7 @@ export function FoodPill({ title, onPress, testID, ph, disabled = false, add = f
       style={({ pressed }) => [s.box, add && styles.addMin, (pressed || disabled) && { opacity: pressedOpacity }]}
     >
       {add ? <PlusMark /> : icon}
-      <Text style={s.text} maxFontSizeMultiplier={1.4}>
+      <Text style={s.text} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {title}
       </Text>
     </Pressable>
@@ -159,6 +168,7 @@ export function FoodHeartButton({ on, onPress, name, testID, disabled = false }:
 }
 
 const styles = StyleSheet.create({
+  chipInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heart: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
   plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },

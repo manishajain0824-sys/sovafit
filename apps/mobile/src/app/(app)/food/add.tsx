@@ -687,7 +687,7 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
+              <View style={styles.chipsOne} accessibilityRole="radiogroup" accessibilityLabel="Show">
                 {LOG_CHIPS.map((c) => (
                   <FoodChip
                     key={c.key}
@@ -695,6 +695,7 @@ export default function AddMealScreen() {
                     accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
                     selected={tab === c.key}
                     compact
+                    icon={c.key === 'favorites' ? 'heart' : c.key === 'saved' ? 'bookmark' : undefined}
                     testID={`add-tab-${c.key}`}
                     onPress={() => {
                       const next = chipTapped(c.key);
@@ -703,7 +704,7 @@ export default function AddMealScreen() {
                     }}
                   />
                 ))}
-              </ScrollView>
+              </View>
             </>
           ) : (
             <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
@@ -1033,7 +1034,7 @@ const styles = StyleSheet.create({
   removeBtn: { minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   helper: { marginTop: 8, textAlign: 'center' },
   tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
-  chipsOne: { flexDirection: 'row', gap: 6, paddingTop: 10, paddingRight: 16 },
+  chipsOne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },

@@ -134,6 +134,15 @@ export function HeartIcon({ size = 22, filled = false, color = palette.ink }: { 
 }
 
 /** Recipe star: outline when off, filled (ink) when on. */
+/** Bookmark: the Saved pill on the add-food sheet (the app had no Saved icon). */
+export function BookmarkIcon({ size = 14, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Path d="M6 3h12v18l-6-4.5L6 21z" />
+    </Svg>
+  );
+}
+
 export function StarIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} fill={filled ? palette.ink : 'none'} {...hidden}>
