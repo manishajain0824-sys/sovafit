@@ -54,7 +54,7 @@ afterEach(() => {
 const tiles = () => [...host.querySelectorAll<HTMLElement>('[data-week-preview] > *')];
 const tileKcal = () => tiles().map((t) => t.querySelector('b:last-of-type')?.textContent);
 const type = (el: HTMLInputElement, v: string) => {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set as (this: HTMLInputElement, v: string) => void;
   act(() => {
     set.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -90,7 +90,7 @@ describe('Weekly Plan page', () => {
     expect(document.body.textContent).toContain('The extra 165 kcal comes evenly off the other six days');
     // protein / carbs / fat follow the calories
     expect(Number(sheetInput('Carbs (g)').value)).toBeGreaterThan(195);
-    await act(async () => {
+    act(() => {
       [...document.querySelectorAll('button')].find((b) => b.textContent === 'Done')!.click();
     });
     const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save Plan')!;
