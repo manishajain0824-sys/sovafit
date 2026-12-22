@@ -129,6 +129,8 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
   const out: PlanIssueWords = { errors: [], warnings: [], belowMinimum: null, zigzagOff: null, blocksSave: false };
   const grams = hasGrams(base);
   const full: NutritionGoal = grams ? base : { calories: base.calories, protein: 0, carbs: 0, fat: 0 };
+  // Training / rest is read only here: a day under 1,200 prints as its number only (that check lives on the Nutrition tab).
+  if (plan.pattern === 'training_rest') return out;
   const v = validateWeekPlan(full, plan);
   const zig = plan.pattern === 'zigzag' ? (plan) : null;
   const extraKcal = zig ? gramsKcal(zig.extra) : 0;
@@ -156,8 +158,7 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
         fixes: e.options.map((f) => fixWords(f, { ...o, extraKcal })).filter((x): x is string => x !== null),
       };
     }
-    // floor_day outside the 17b case (Training / rest, read only here) and bad_number have no words in Version 24 or
-    // the Luis answers: they block Save without a line rather than showing a wrong one.
+    else if (e.code === 'bad_number') out.errors.push('0 to 300 g'); // anything but a whole number 0-300 in an extra field
   }
   out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total');
   for (const w of v.warnings) {
@@ -190,7 +191,7 @@ export function sameWeekPlan(plan: WeekPlan, hers: WeekPlan): boolean {
 const describePlan = (plan: WeekPlan, withKcal: boolean): string => {
   if (plan.pattern === 'linear') return 'Linear, every day is the goal';
   if (plan.pattern === 'training_rest') return 'Training / rest';
-  const days = plan.highDaysFrom === 'scheduled' || plan.highDaysFrom === 'manual' ? 'Workout days' : higherDaysOf(plan).map((d) => DAY_NAMES[d - 1]).join(' + ');
+  const days = higherDaysOf(plan).map((d) => DAY_NAMES[d - 1]).join(' + ');
   return `${days} higher${withKcal ? ` (+${group(gramsKcal(plan.extra))} kcal on each higher day)` : ''}`;
 };
 

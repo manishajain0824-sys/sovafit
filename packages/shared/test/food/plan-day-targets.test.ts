@@ -125,19 +125,14 @@ describe('planIssueWords', () => {
     ]);
   });
 
-  it('errors with no drawn words still block Save, without a wrong line', () => {
+  it('Training / rest is silent: a day under 1,200 prints as its number only', () => {
     const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: -300, fat: 0 }, overrides: { rest: goal(1000) } };
-    const r = w(tr);
-    expect(r.errors).toEqual([]);
-    expect(r.blocksSave).toBe(true);
-    expect(w(z([1, 2, 3]), {}).blocksSave).toBe(false);
-    expect(w(z([6, 7], extra1940), {}).blocksSave).toBe(false);
+    expect(w(tr)).toEqual({ errors: [], warnings: [], belowMinimum: null, zigzagOff: null, blocksSave: false });
   });
 
-  it('errors with no drawn words still block Save, without a wrong line', () => {
-    const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: -300, fat: 0 }, overrides: { rest: goal(1000) } };
-    const r = w(tr);
-    expect(r.errors).toEqual([]);
+  it('a bad number in an extra shows the same "0 to 300 g" line and blocks Save', () => {
+    const r = w({ pattern: 'zigzag', highDays: [6], extra: { protein: Number.NaN, carbs: 0, fat: 0 } });
+    expect(r.errors).toEqual(['0 to 300 g']);
     expect(r.blocksSave).toBe(true);
     expect(w(z([1, 2, 3])).blocksSave).toBe(false);
     expect(w(z([6, 7], extra1940)).blocksSave).toBe(false);
@@ -209,6 +204,12 @@ describe('sameWeekPlan and the Differs box', () => {
     expect(differsBox(fri67, { pattern: 'linear' }, 'Priya')?.body).toBe(
       'Hers: Linear, every day is the goal. This plan: Fri + Sat + Sun higher (+390 kcal on each higher day).',
     );
+  });
+
+  it('never mentions workout days (Training / rest has no Differs box)', () => {
+    const sched: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390, highDaysFrom: 'scheduled' };
+    expect(differsBox(fri67, sched, 'Priya')?.body).not.toContain('Workout');
+    expect(differsBox(fri67, { pattern: 'training_rest', train: extra390, rest: extra390 }, 'Priya')).toBeNull();
   });
 
   it('is hidden while the below-minimum box is open', () => {
