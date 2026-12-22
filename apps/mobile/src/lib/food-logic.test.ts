@@ -296,6 +296,24 @@ describe('meal type and time-zone safe edits (food step 2 app step)', () => {
     expect('mealType' in saved(op)).toBe(false);
     expect('meal_type' in mealFields(op)).toBe(false);
   });
+  it('a chip picked on purpose wins when its usual time equals the time shown (Lunch 15:30 in New York, Snack picked)', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 15, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 15 * 60 + 30, mealType: 'Snack' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenAt: before.eatenAt, mealType: 'snack' });
+    expect(mealFields(op).meal_type).toBe('snack');
+  });
+  it('a day-only edit of a mismatched meal keeps its type and sends 12:30 on the new day', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 7, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-06', minutes: 12 * 60 + 30, mealType: 'Lunch' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenOn: '2026-11-06', mealType: 'lunch' });
+    expect(minutesOf(saved(op).eatenAt)).toBe(12 * 60 + 30);
+    expect(mealFields(op)).toMatchObject({ meal_type: 'lunch', eaten_on: '2026-11-06' });
+  });
+  it('an untouched mismatched meal saved as shown stays as stored, time and all', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 7, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 7 * 60 + 30, mealType: 'Lunch' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenAt: before.eatenAt, mealType: 'lunch' });
+  });
   it('a time-unchanged edit of a meal read with a null type is saved without the field', () => {
     const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 8, 0).toISOString(), mealType: null });
     const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 8 * 60 }, { kind: 'keep' }, ids);

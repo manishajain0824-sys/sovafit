@@ -13,6 +13,7 @@ import {
   localDateOf,
   mealPhotoPaths,
   mealTypeForMinutes,
+  mealTypeOf,
   storedMealType,
   type CoachMeal,
   type HistoryMeal,
@@ -55,13 +56,15 @@ export const storedMealTypeOf = (minutes: number): StoredMealType => mealTypeFor
  * The meal_type of a save. A new meal, or an edit that moved the time, gets the type of its (new) clock time; an
  * edit that did not move it keeps what is stored (left out when null or unknown, so a type set elsewhere later is never cleared).
  */
-function mealTypeField(before: MealRecord | null, movedToMinutes: number | null): { mealType?: StoredMealType | null } {
+function mealTypeField(before: MealRecord | null, movedToMinutes: number | null, picked: StoredMealType | null): { mealType?: StoredMealType | null } {
+  if (picked !== null) return { mealType: picked };
   if (movedToMinutes !== null || before === null) return { mealType: storedMealTypeOf(movedToMinutes ?? 0) };
   return before.mealType != null ? { mealType: before.mealType } : {};
 }
 
 /** `coachMealId` left out keeps the edited meal's link (none for a new meal); null clears it. */
-export type MealDraft = { day: IsoDate; minutes: number; name: string; note: string; macros: MealMacros; coachMealId?: string | null };
+/** `mealType` is the meal the form showed when saving; an edit whose shown meal differs from the stored one saves the shown one, even when the time did not move. */
+export type MealDraft = { day: IsoDate; minutes: number; mealType?: MealType; name: string; note: string; macros: MealMacros; coachMealId?: string | null };
 export type PhotoChoice = { kind: 'keep' } | { kind: 'none' } | { kind: 'new'; local: LocalMealPhoto; width: number; height: number };
 export type OpIds = { opId: string; mealId: string; userId: string; workspaceId: string; now: string };
 
@@ -87,6 +90,8 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   // day and minutes would use the phone's time zone NOW: after travel it moves the meal by a day or by hours.
   const timeUnchanged = before !== null && draft.day === before.eatenOn && draft.minutes === minutesOf(before.eatenAt);
   const eatenAt = timeUnchanged ? before.eatenAt : mealInstant(draft.day, draft.minutes);
+  // A meal picked on purpose that differs from the stored one (a Snack chip whose usual time is the time already shown).
+  const picked = before !== null && draft.mealType !== undefined && draft.mealType !== mealTypeOf(before) ? (draft.mealType.toLowerCase() as StoredMealType) : null;
   return {
     opId: ids.opId,
     createdAt: ids.now,
@@ -97,7 +102,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       workspaceId,
       eatenAt,
       eatenOn: draft.day,
-      ...mealTypeField(before, timeUnchanged ? null : draft.minutes),
+      ...mealTypeField(before, timeUnchanged ? null : draft.minutes, picked),
       name: name === '' ? null : name,
       note: draft.note.trim(),
       macros: draft.macros,
