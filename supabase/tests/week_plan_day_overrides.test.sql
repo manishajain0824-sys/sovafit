@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(26);
 
 create function tests.wpd_err(p_sql text) returns text language plpgsql as $$
 declare v_state text; v_hint text;
@@ -57,6 +57,15 @@ select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(2000, 2000, 2000, 2000, 2000,
 select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1450, 1450, 1450, 1450, 3000, 2600, 2600)), '23514:below_floor',
   'a day under the 1,500 floor is refused even if the total is right');
 select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1500, 1500, 1500, 1500, 2667, 2667, 2666)), 'ok', 'days exactly at the floor save');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1925, 1925, 1925, 1925, 2100, 2100, 2100)), 'ok', '3 days above the daily goal save');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(1800, 1800, 1800, 2150, 2150, 2150, 2150)), '23514:too_many_higher_days',
+  'a 4th day above the daily goal is refused');
+-- A side update (a co-coach account deleted: created_by / updated_by set null) keeps the overrides
+reset role;
+update public.nutrition_week_plans set updated_by = null, created_by = null where client_id = :'a1';
+select isnt((select day_overrides from public.nutrition_week_plans where client_id = :'a1' and effective_from = current_date), null,
+  'changing updated_by / created_by keeps the day overrides');
+select tests.act_as(:'coach_a');
 select is(tests.wpd(:'ws_a', :'a1', '{"1":{"calories":2000,"protein":150,"carbs":200,"fat":60}}'), '22023:bad_days', 'fewer than seven days is refused');
 select is(tests.wpd(:'ws_a', :'a1', replace(tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000), '"protein": 150', '"protein": -1')),
   '22023:bad_number', 'a negative macro is refused');
@@ -83,6 +92,16 @@ select tests.act_as(:'coach_b');
 select is((select count(*)::int from public.nutrition_week_plans where client_id = :'a1'), 0, 'coach B cannot read workspace A plans');
 select tests.act_as(:'a1');
 select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000)), '42501:', 'a client cannot save a plan');
+
+-- Two-step and paused client
+select tests.act_as_session(:'coach_a', gen_random_uuid());
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000)), '42501:',
+  'a coach session without two-step cannot save days');
+reset role;
+insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a1');
+select tests.act_as(:'coach_a');
+select is(tests.wpd(:'ws_a', :'a1', tests.wpd_week(2000, 2000, 2000, 2000, 2000, 2000, 2000)), 'PT429:client_paused',
+  'no day plan changes for a paused client');
 
 select * from finish();
 rollback;

@@ -16,6 +16,8 @@ alter table public.nutrition_week_plans
 
 -- Any write that does not come from save_nutrition_week_plan_days (it sets the flag below for its own transaction) drops the
 -- overrides, so the old function saving a zigzag, training/rest or plain linear plan over a row cannot leave stale days behind.
+-- Only a write that sets pattern or updated_at counts (both old and new functions always do): a side update such as a coach
+-- account deletion (created_by / updated_by on delete set null) must NOT erase a client's per-day overrides.
 create function private.week_plan_clear_day_overrides() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -26,16 +28,16 @@ begin
 end;
 $$;
 revoke execute on function private.week_plan_clear_day_overrides() from public, anon, authenticated, service_role;
-create trigger nutrition_week_plans_clear_day_overrides before insert or update on public.nutrition_week_plans
+create trigger nutrition_week_plans_clear_day_overrides before insert or update of pattern, updated_at on public.nutrition_week_plans
   for each row execute function private.week_plan_clear_day_overrides();
 
 -- p_days: { "1": { "calories": 2300, "protein": 150, "carbs": 260, "fat": 70 }, ... "7": { ... } }  (all seven weekdays).
 -- Rules (the same as week-plan-days.ts in packages/shared): every day is at or over the floor (max(1,200, the coach's
 -- minimum)); no macro under 0; the seven days add up to seven times the daily goal, give or take 7 kcal of rounding (the
--- weekly total is fixed). Same access, pause and date checks as save_nutrition_week_plan.
+-- weekly total is fixed); at most 3 days are higher than the daily goal. Same access, pause and date checks as save_nutrition_week_plan.
 -- Refuses: 42501 not this coach's current client / two-step; PT429 client paused; 55000 no base goal (hint no_base_goal);
 -- 22023 bad input (hint bad_days / bad_number / bad_date / bad_note); 23514 hint below_floor (the day is named in the
--- message), hint macro_below_zero or hint week_total_changed.
+-- message), hint too_many_higher_days or hint week_total_changed.
 create function public.save_nutrition_week_plan_days(
   p_workspace_id uuid, p_client_id uuid, p_effective_from date, p_days jsonb,
   p_hints_on boolean default false, p_positive_on boolean default true, p_note text default ''
@@ -50,6 +52,7 @@ declare
   v_kcal numeric;
   v_p numeric; v_c numeric; v_f numeric;
   v_total numeric := 0;
+  v_higher integer := 0;
   v_clean jsonb := '{}'::jsonb;
   v_id uuid;
 begin
@@ -96,9 +99,13 @@ begin
         using errcode = '23514', hint = 'below_floor';
     end if;
     v_total := v_total + v_kcal;
+    if v_kcal > v_base.calories then v_higher := v_higher + 1; end if;
     v_clean := v_clean || jsonb_build_object(v_d::text,
       jsonb_build_object('calories', v_kcal, 'protein', v_p, 'carbs', v_c, 'fat', v_f));
   end loop;
+  if v_higher > 3 then
+    raise exception 'At most 3 days can be higher than the daily goal.' using errcode = '23514', hint = 'too_many_higher_days';
+  end if;
   if abs(v_total - v_base.calories * 7) > 7 then
     raise exception 'The week adds up to % kcal; it must stay at % kcal.', v_total, v_base.calories * 7
       using errcode = '23514', hint = 'week_total_changed';
