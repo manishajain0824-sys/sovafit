@@ -1,8 +1,9 @@
 import { cardLinesShown } from '@/lib/community-share';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, type ColorValue, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
-import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
+import { cardText, shareSummaryView, splitLinks, summaryOnly, type CommunityCard, type Units } from '@caltracker/shared';
+import { CompareCard, ExerciseList, StatsStrip, SummaryHeroCard } from '@/components/log/summary-cards';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
 import { Button } from '@/components/ui';
 import { Sticker } from '@/components/stickers/sticker';
@@ -81,7 +82,31 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
  */
 export function CardView({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean }) {
   const sticker = feedStickerCard(card, units, authorName);
-  return sticker ? <StickerWithInfo data={sticker} bare={bare} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
+  const top = sticker ? <StickerWithInfo data={sticker} bare={bare} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
+  // A workout card whose award carried the Workout Summary: the post looks like the summary the author saw (below the
+  // sticker or the older card, which keep the workout's name and date). Cards posted before have none.
+  if (card.kind !== 'workout' || !card.summary) return top;
+  // Summary ticked without the sticker: the summary alone.
+  if (summaryOnly(card)) return <SharedSummary card={card} units={units} />;
+  return (
+    <View style={{ gap: 12 }}>
+      {top}
+      <SharedSummary card={card} units={units} />
+    </View>
+  );
+}
+
+function SharedSummary({ card, units }: { card: Extract<CommunityCard, { kind: 'workout' }>; units: Units }) {
+  const view = useMemo(() => (card.summary ? shareSummaryView(card.summary, card.summaryExercises ?? null, units) : null), [card, units]);
+  if (!view) return null;
+  return (
+    <View style={{ gap: 12 }} testID="community-card-summary">
+      {view.hero ? <SummaryHeroCard hero={view.hero} /> : null}
+      {view.stats ? <StatsStrip stats={view.stats} /> : null}
+      {view.compare ? <CompareCard card={view.compare} /> : null}
+      {view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
+    </View>
+  );
 }
 
 /** The colour a card is drawn on, so a gallery page can be filled with it edge to edge. */

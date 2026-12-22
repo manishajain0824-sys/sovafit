@@ -1,5 +1,5 @@
 begin;
-select plan(99);
+select plan(103);
 
 -- Shopping lists (20261221000000_shopping_lists.sql): client-only. The client reads and writes their own lists and
 -- items; a coach, another client, another workspace and anon get nothing. Plan cases 1-12 from
@@ -139,6 +139,16 @@ select throws_ok(format($$update public.shopping_lists set client_id = %L where 
   'A1 cannot give a list to A2');
 select throws_ok(format($$update public.shopping_lists set workspace_id = %L where id = %L$$, :'ws_b', :'ol'), '42501', null,
   'A1 cannot move a list to workspace B');
+
+-- A2 cannot write into A1's list (insert, update or delete of its items)
+select tests.act_as(:'a2');
+select throws_ok(format($$insert into public.shopping_list_items (list_id, source, name) values (%L, 'own', 'Sneaky')$$, :'ol'), '42501', null,
+  'A2 cannot add an item to A1''s list');
+select is((select count(*)::int from public.shopping_list_items where list_id = :'ol'), 0, 'A2 reads none of A1''s items');
+select lives_ok(format($$update public.shopping_list_items set checked = false where id = %L$$, :'i_ban'), 'A2 updates none of A1''s items (no rows)');
+select tests.act_as(:'a1');
+select is((select checked from public.shopping_list_items where id = :'i_ban'), true, 'A1''s ticked item is unchanged');
+select tests.act_as(:'a1');
 
 -- ---------- 6. A1 cannot move an item into A2's list ----------
 select throws_ok(format($$update public.shopping_list_items set list_id = %L where id = %L$$, :'a2l', :'i_ban'), '42501', null,

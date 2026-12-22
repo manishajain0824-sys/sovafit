@@ -39,6 +39,8 @@ export type MealRecord = {
    * by an older app: left out of the save then, so a stored value is never cleared.
    */
   mealType?: StoredMealType | null;
+  /** Each food's kcal, same order as foodNames (null = unknown); missing on an older cached copy. */
+  foodKcals?: (number | null)[];
 };
 
 export type StoredMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';

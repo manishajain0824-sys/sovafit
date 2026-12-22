@@ -1,38 +1,54 @@
-import { useRef } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import type { IsoDate, StripDay } from '@caltracker/shared';
+import { compactStripTitle, dayInitial, formatPlainDay, type IsoDate, type StripDay } from '@caltracker/shared';
 import { palette, pressedOpacity } from '@/theme/theme';
-import { painterCardStyle, tileBottomLine } from '@/components/ui/painter-style';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
 import { font } from './food-type';
-import { ChevronIcon } from '@/components/ui/icons';
+import { ThinChevron } from './tab-icons';
 
-/** Day pills stop growing here, so four still fit across a phone at the largest text sizes. */
-const DAY_MAX_SCALE = 1.4;
-/** A sideways swipe at least this far (points) moves a day. */
+/** Day tiles stop growing here, so seven still fit across a phone at the largest text sizes. */
+const DAY_MAX_SCALE = 1.3;
+/** Phones narrower than this (points) get "7 days" (always, with or without the pill), so the row stays one line. */
+const NARROW = 400;
+/** The one-row header (arrows, title, switch, pill) stops growing with text here, so it fits an iPhone SE. */
+const ROW_MAX_SCALE = 1.15;
+/** A sideways swipe at least this far (points) pages a week. */
 const SWIPE = 40;
 
 /**
- * Four days, the last ending on the selected one (a small dot on today). The selected day is a filled primary pill.
- * A ● under a day with meals. The 44pt arrows and a sideways swipe move one day; the right arrow is off on today.
+ * Food tab screen 1 (nutrition mockup v17): "‹ Last 7 days ›" with the Day | Week switch on the same row, then seven
+ * days in one white card (weekday initial, date, a green dot on a day with meals). The picked day is a solid ink tile.
+ * The arrows and a sideways swipe page a week; the forward arrow is off on the week ending today.
  */
 export function DayStrip({
+  title,
   days,
   selected,
   onPick,
   onEarlier,
   onLater,
+  goals,
+  right,
 }: {
+  /** "Last 7 days" or the week's dates. */
+  title: string;
   days: StripDay[];
   selected: IsoDate;
   onPick: (day: IsoDate) => void;
-  /** One day back (null = at the oldest day). */
+  /** One week back (null = at the oldest week). */
   onEarlier: (() => void) | null;
-  /** One day forward (null = on today). */
+  /** One week forward (null = on the week ending today). */
   onLater: (() => void) | null;
+  /** The Goals pill, between the title and the Day | Week switch (MJ 21 Dec, board 5). */
+  goals?: ReactNode;
+  /** The Day | Week switch, in the row's right corner, when the coach's weekly plan applies. */
+  right?: ReactNode;
 }) {
-  // The handlers change with the day, so the responder reads them through a ref.
+  const { scheme } = useTheme();
+  const narrow = useWindowDimensions().width < NARROW;
+  // The handlers change with the page, so the responder reads them through a ref.
   const steps = useRef({ onEarlier, onLater });
   steps.current = { onEarlier, onLater };
   const swipe = useRef(
@@ -45,14 +61,23 @@ export function DayStrip({
     }),
   ).current;
   return (
-    <View style={styles.row} testID="food-day-strip" {...swipe.panHandlers}>
-      <Arrow direction="left" label="Earlier day" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
-      <View style={[styles.row, styles.pills]}>
+    <View style={styles.wrap}>
+      <View style={styles.pagerRow}>
+        <View style={styles.pager}>
+          <Arrow direction="left" label="Earlier week" testID="food-older-day" disabled={onEarlier === null} onPress={() => onEarlier?.()} />
+          <Text maxFontSizeMultiplier={ROW_MAX_SCALE} style={[font(800, 15), styles.title]} numberOfLines={1} accessibilityLabel={title} adjustsFontSizeToFit minimumFontScale={0.8} testID="food-strip-title" accessibilityRole="header">
+            {compactStripTitle(title, narrow)}
+          </Text>
+          <Arrow direction="right" label="Later week" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
+        </View>
+        {goals ? <View style={styles.right}>{goals}</View> : null}
+        {right ? <View style={styles.right}>{right}</View> : null}
+      </View>
+      <View style={[painterCardStyle('tile', scheme), styles.strip]} testID="food-day-strip" {...swipe.panHandlers}>
         {days.map((d) => (
           <DayButton key={d.day} day={d} selected={d.day === selected} onPress={() => onPick(d.day)} />
         ))}
       </View>
-      <Arrow direction="right" label="Later day" testID="food-newer-day" disabled={onLater === null} onPress={() => onLater?.()} />
     </View>
   );
 }
@@ -66,19 +91,18 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       testID={testID}
+      hitSlop={{ left: 4, right: 4 }}
       style={({ pressed }) => [styles.arrow, disabled && styles.disabled, pressed && { opacity: pressedOpacity }]}
     >
-      <ChevronIcon direction={direction} size={22} />
+      <ThinChevron direction={direction} size={20} />
     </Pressable>
   );
 }
 
 function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolean; onPress: () => void }) {
-  const { scheme, colors } = useTheme();
-  const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
-  const ink = selected ? { color: colors.bg } : !day.hasMeals && !day.isToday ? styles.quiet : null;
-  const tile = painterCardStyle('tile', scheme);
-  const bottom = tileBottomLine(scheme);
+  const { colors } = useTheme();
+  const label = `${formatPlainDay(day.day)}${day.isToday ? ', today' : ''}${day.hasMeals ? ', meals logged' : ''}`;
+  const ink = selected ? { color: colors.bg } : null;
   return (
     <Pressable
       onPress={onPress}
@@ -86,33 +110,32 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       testID={day.isToday ? 'food-day-today' : `food-day-${day.day}`}
-      style={({ pressed }) => [
-        styles.day,
-        tile,
-        { padding: 0, gap: 1, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
-        selected && { backgroundColor: colors.text, borderColor: colors.text },
-        pressed && { opacity: pressedOpacity },
-      ]}
+      style={({ pressed }) => [styles.day, selected && { backgroundColor: colors.text }, pressed && { opacity: pressedOpacity }]}
     >
-      <View testID={day.isToday ? 'food-today-dot' : undefined} style={[styles.todayDot, day.isToday && !selected && styles.todayDotOn]} />
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 12), ink]}>{day.dow}</Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 18), ink]}>{day.num}</Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 10), styles.mark, selected ? { color: colors.bg } : styles.pip]}>{day.hasMeals ? '●' : ''}</Text>
-      {selected ? null : <View style={bottom.strip} pointerEvents="none" />}
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(500, 12), styles.dow, ink]}>
+        {dayInitial(day)}
+      </Text>
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 16), ink]}>
+        {day.num}
+      </Text>
+      <View testID={day.hasMeals ? `food-day-dot-${day.day}` : undefined} style={[styles.dot, day.hasMeals && (selected ? { backgroundColor: colors.bg } : styles.dotOn)]} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center' },
-  pills: { flex: 1, gap: 6 },
-  arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.3 },
-  day: { flex: 1, minHeight: 60 },
-  onSelected: { color: palette.onPrimary },
-  pip: { color: palette.brand },
-  todayDot: { width: 6, height: 6, borderRadius: 3 },
-  todayDotOn: { backgroundColor: palette.primary },
-  quiet: { color: palette.text2 },
-  mark: { height: 12, lineHeight: 12 },
+  wrap: { gap: 10 },
+  // One line, never wraps: the row's parts have fixed widths and the title gives way (shrinks, then ellipsizes).
+  pagerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 4 },
+  pager: { flexDirection: 'row', alignItems: 'center', flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: tapTarget.min },
+  title: { flexShrink: 1, minWidth: 0 },
+  right: { flexShrink: 0 },
+  arrow: { minWidth: 36, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.35 },
+  // Filled slate pill (palette.primary / onPrimary), 7/12 padding (13 pt text), 44pt hit area via hitSlop; the slot keeps its width when hidden.
+  strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
+  day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  dow: { color: palette.text2 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  dotOn: { backgroundColor: palette.success },
 });

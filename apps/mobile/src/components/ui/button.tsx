@@ -69,7 +69,11 @@ type ButtonProps = {
   /** 'logging': the workout logging pages' bigger label. */
   size?: 'regular' | 'logging';
   /** A small decorative icon after the label (e.g. open-in-new); the label carries the meaning. */
-  icon?: ReactNode;
+  icon?: ReactNode | ((color: ColorValue) => ReactNode);
+  /** Draw the icon before the label (the swap sheet's "⇄ Swap meal"). */
+  iconFirst?: boolean;
+  /** Puts `icon` before the label instead (e.g. Share list's share icon). */
+  iconBefore?: boolean;
   /**
    * Over a workout photo (card-photo.tsx): a secondary button gets the see-through dark fill and a light label in both
    * themes, so it reads over the photo; primary buttons are solid and stay as they are.
@@ -93,7 +97,7 @@ type ButtonProps = {
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
@@ -112,6 +116,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
   // The pressed fill is deep, so its label is white (Obsidian on Deep Copper is only 2.8 : 1).
   const shownLabel = (pressed: boolean) => (pressed && !off && variant !== 'secondary' ? colors.onPressed : labelColor);
+  // An icon given as a function is drawn in the label's colour in every state (enabled, pressed, disabled).
+  const shownIcon = (pressed: boolean) => (typeof icon === 'function' ? icon(shownLabel(pressed)) : icon);
 
   return (
     <Pressable
@@ -154,9 +160,10 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
           >
             {icon || state.spinner ? (
               <View style={styles.withIcon}>
+                {(iconFirst || iconBefore) && !state.spinner ? shownIcon(pressed) : null}
                 {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
                 <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
-                {state.spinner ? null : icon}
+                {state.spinner || (iconFirst || iconBefore) ? null : shownIcon(pressed)}
               </View>
             ) : (
               <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>

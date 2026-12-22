@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_PATHS, decideSite, isSiteHost, isSiteInternalPath, sameSecret, siteEnv, type SiteEnv } from './gate';
+import { LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
+import { SITE_LEGAL_FINAL, SITE_PATHS, decideSite, legalTextLive, isSiteHost, isSiteInternalPath, sameSecret, siteEnv, type SiteEnv } from './gate';
 
 const TOKEN = 'preview-token-0123456789abcdef';
 const hidden: SiteEnv = { isPublic: false, previewToken: TOKEN, devHost: null };
@@ -78,9 +79,13 @@ describe('decideSite: public', () => {
     expect(ask(live, '/')).toEqual({ kind: 'render', rewrite: '/marketing', noindex: false });
     expect(ask(live, '/refund')).toEqual({ kind: 'render', rewrite: '/marketing/refund', noindex: false });
   });
-  it('keeps the complete privacy policy and terms at their App Store addresses until the site’s legal text is final', () => {
-    expect(ask(live, '/privacy')).toEqual({ kind: 'legacy-legal' });
-    expect(ask(live, '/terms')).toEqual({ kind: 'legacy-legal' });
+  it('serves the public delete-account page (Google Play needs a web link)', () => {
+    expect(ask(live, '/delete-account')).toEqual({ kind: 'render', rewrite: '/marketing/delete-account', noindex: false });
+  });
+  it('serves the site’s own privacy policy and terms at the App Store addresses once the legal text is final', () => {
+    expect(legalTextLive()).toBe(true);
+    expect(ask(live, '/privacy')).toEqual({ kind: 'render', rewrite: '/marketing/privacy', noindex: false });
+    expect(ask(live, '/terms')).toEqual({ kind: 'render', rewrite: '/marketing/terms', noindex: false });
   });
 });
 
@@ -118,5 +123,17 @@ describe('sameSecret', () => {
     expect(sameSecret('abc', 'abc')).toBe(true);
     expect(sameSecret('abc', 'abd')).toBe(false);
     expect(sameSecret('abc', 'abcd')).toBe(false);
+  });
+});
+
+describe('legal text go-live guard', () => {
+  it('never puts the site legal text live while the business identity is a placeholder', () => {
+    expect(legalTextLive(true, true)).toBe(false);
+    expect(legalTextLive(false, true)).toBe(false);
+    expect(legalTextLive(false, false)).toBe(false);
+    expect(legalTextLive(true, false)).toBe(true);
+  });
+  it('SITE_LEGAL_FINAL is not switched on while legal-identity.ts still holds made-up values', () => {
+    expect(SITE_LEGAL_FINAL && LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
   });
 });

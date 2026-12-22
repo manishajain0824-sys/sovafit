@@ -256,7 +256,7 @@ describe('swapCompareChip', () => {
     expect(swapCompareChip(610, 550)).toBe('About the same kcal');
     expect(swapCompareChip(500, 560)).toBe('+60 kcal');
     expect(swapCompareChip(500, 563)).toBe('+60 kcal');
-    expect(swapCompareChip(600, 470)).toBe('-130 kcal');
+    expect(swapCompareChip(600, 470)).toBe('\u2212130 kcal');
   });
   it('never says "+0 kcal" for a small meal', () => {
     expect(swapCompareChip(30, 34)).toBe('About the same kcal');

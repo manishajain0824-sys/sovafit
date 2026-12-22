@@ -83,7 +83,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </div>
             <div className={s.ctaPair}>
               <a className={s.btn} href={href('/signup')}>
-                Start free trial
+                {site.cta}
               </a>
               <a className={s.link} href={href('/pricing')}>
                 See coach plans

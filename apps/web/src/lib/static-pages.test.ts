@@ -26,6 +26,14 @@ const TOKEN = 'x'.repeat(32);
 const get = (url: string, headers: Record<string, string> = {}, method = 'GET') => new Request(url, { method, headers });
 
 describe('staticPageAsset: which requests skip Next.js', () => {
+  it('once the site is public with final legal text, no other host gets the prebuilt older pages (the proxy redirects)', () => {
+    const on = { MARKETING_SITE_PUBLIC: 'true' };
+    expect(staticPageAsset(get('https://coach.sovafit.app/privacy'), on)).toBeNull();
+    expect(staticPageAsset(get('https://test.sovafit.app/terms'), on)).toBeNull();
+    expect(staticPageAsset(get('https://staging.sovafit.app/privacy'), on)).toBeNull();
+    expect(staticPageAsset(get('https://coach.sovafit.app/privacy'), { MARKETING_SITE_PUBLIC: 'false' })).not.toBeNull();
+  });
+
   it('a plain page load of /privacy or /terms on the coach, test and old hosts', () => {
     expect(staticPageAsset(get('https://coach.sovafit.app/privacy'), {})).toBe('cdn-cgi/_sovafit_static/privacy.json');
     expect(staticPageAsset(get('https://test.sovafit.app/terms'), {})).toBe('cdn-cgi/_sovafit_static/terms.json');

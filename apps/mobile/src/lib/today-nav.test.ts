@@ -13,7 +13,7 @@ describe('client navigation (build 12, TH2)', () => {
   it('has five tabs, Community in the middle and no Coach tab', () => {
     expect(CLIENT_TABS).toEqual(['today', 'workouts', 'community', 'food', 'progress']);
     const layout = readFileSync(join(__dirname, '../app/(app)/(tabs)/_layout.tsx'), 'utf8');
-    const names = [...layout.matchAll(/<Tabs\.Screen\s+name="([a-z]+)"/g)].map((m) => m[1]);
+    const names = [...layout.matchAll(/<Tabs\.Screen\s+name="\(?([a-z]+)\)?"/g)].map((m) => m[1]);
     expect(names).toEqual([...CLIENT_TABS]);
   });
 });

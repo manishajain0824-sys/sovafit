@@ -46,7 +46,7 @@ echo "Topping up fixtures on staging ($REF)..."
 result=$(run_sql < "$dir/staging-fixtures.sql") || fail "the fixtures SQL failed (nothing was changed: it runs in one transaction)."
 echo "Created: $(jq -r '.[0].created' <<<"$result")"
 
-# Read-only check of everything the SQL guarantees (a-e in staging-fixtures.sql).
+# Read-only check of everything the SQL guarantees (a-g in staging-fixtures.sql).
 verify=$(run_sql <<'SQL'
 with who as (
   select c.workspace_id as ws, c.user_id as client, k.user_id as coach
@@ -80,6 +80,10 @@ select
   exists (select 1 from public.custom_metrics m, d
     where m.workspace_id = d.ws and m.created_by_role = 'coach' and m.archived_at is null
       and (m.client_id is null or m.client_id = d.client)) as e_coach_custom_metric,
+  exists (select 1 from public.recipes r, d
+    where r.workspace_id = d.ws and r.owner_id = d.client and r.owner_role = 'client'
+      and r.name = 'Fixture · Egg and rice bowl' and r.deleted_at is null) as f_client_recipe,
+  exists (select 1 from public.scanned_foods sf, d where sf.user_id = d.client) as g_scanned_foods,
   (select count(*) from planned) as unstarted_fixture_workouts,
   exists (select 1 from public.coach_secure_sessions s, d where s.user_id = d.coach and s.expires_at > now())
     as coach_session_live
@@ -87,7 +91,7 @@ SQL
 ) || fail "the verify query failed."
 
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
-missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-e]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
+missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-g]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
 if [ -n "$missing" ]; then
   echo "staging-fixtures: missing after the top-up: $missing" >&2
   if [ "$(jq -r '.[0].coach_session_live' <<<"$verify")" != true ]; then

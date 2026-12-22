@@ -269,7 +269,12 @@ export {
 } from './workouts/cardio';
 export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
-export { compareWithLastSession } from './workouts/session-compare';
+export { BAR_MAX_HEIGHT, buildSummaryView, compareCard, exerciseRows, exerciseRowsFromTallies, summaryHero, summarySentence, summaryStats, summaryTone } from './workouts/summary-view';
+export type { CompareBar, CompareCardView, ExerciseRowView, StatsView, SummaryHeroView, SummaryTone, SummaryView } from './workouts/summary-view';
+export { shareAvailable, shareCanPost, shareRequestFor, summaryOnly } from './community/share-choice';
+export type { ShareTicks } from './community/share-choice';
+export { SHARE_EXERCISES_MAX, ShareExercise, ShareExercises, ShareSummary, shareSummary, shareSummaryView } from './community/share-summary';
+export { compareTallies, compareWithLastSession, totalCompareFrom } from './workouts/session-compare';
 export type { CompareOptions, CompareStatus, ExerciseCompare, LastSessionCompare, SessionTotalCompare, TotalSide } from './workouts/session-compare';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
@@ -986,6 +991,8 @@ export {
   weekDays,
 } from './food/food';
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
+export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
+export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
 export {
@@ -1062,6 +1069,7 @@ export {
   DAY_FLOOR_KCAL,
   DAY_KIND_LABELS,
   HIGHER_DAY_WARN_SHARE,
+  MANUAL_HIGH_DAYS_LAST_OFFSET,
   MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD,
   WEEK_PATTERNS,
   WEEK_PATTERN_LABELS,
@@ -1122,6 +1130,8 @@ export {
   selectFeedback,
 } from './food/day-feedback';
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
+export { WEEK_METRICS, mealShares, topFoods, weekRecap } from './food/your-week';
+export type { MealShare, RecapMeal, TopFood, WeekMetric, WeekRecap } from './food/your-week';
 export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
@@ -1197,6 +1207,7 @@ export {
 } from './progress/facts';
 export type { FinishedLite, HubRow, ProgressFacts, ProgressFactsInput, StickerLite, StoredStreak } from './progress/facts';
 export * from './nutrition/recipe-categories';
+export * from './nutrition/food-notes';
 export * from './analytics/index';
 export * from './push/index';
 export * from './admin/index';
@@ -1549,6 +1560,7 @@ export {
   fromGrams,
   gramsForServing,
   microRows,
+  microText,
   microValue,
   nutrientsForServings,
   recipeServingGrams,
@@ -1559,6 +1571,7 @@ export {
   packetServing,
   parsePacketGrams,
   servingChoices,
+  servingLabelGrams,
   sortByRecency,
   toGrams,
 } from './nutrition/food-nutrients';
@@ -1630,7 +1643,7 @@ export {
   toPer100,
   toPer100Saved,
 } from './nutrition/food-client';
-export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
+export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, gramsPerServingOf, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
@@ -1875,3 +1888,25 @@ export type {
   ReferredPayment,
   ReferredQualification,
 } from './billing/referrals';
+export {
+  COMMON_SHOPPING_ITEMS,
+  SHOPPING_LIMITS,
+  addItemsSuggestions,
+  formatShoppingAmount,
+  listNameProblem,
+  mergeShoppingLines,
+  newOwnItems,
+  planShoppingLines,
+  shoppingFromText,
+  shoppingIsLiquid,
+  shoppingLineKey,
+  shoppingListText,
+  shoppingSummary,
+  shoppingWeek,
+  shoppingWeekLabel,
+} from './food/shopping-list';
+export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
+export type { CardItem, MealCardText } from './food/my-meal-plan';
+export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
+export type { WeekDay, WeekDaysCheck } from './food/week-plan-days';

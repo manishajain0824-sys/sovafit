@@ -15,9 +15,7 @@ select has_column('public', 'meals', 'sugar_g', 'meals keep sugar');
 select has_column('public', 'meal_items', 'sodium_mg', 'items keep sodium');
 select ok(has_column_privilege('authenticated', 'public.meals', 'meal_type', 'insert')
   and has_column_privilege('authenticated', 'public.meals', 'meal_type', 'update'), 'a client can set meal_type');
-select ok(not has_column_privilege('authenticated', 'public.meals', 'sugar_g', 'update')
-  and not has_column_privilege('authenticated', 'public.meals', 'sodium_mg', 'insert')
-  and not has_column_privilege('authenticated', 'public.meal_items', 'sugar_g', 'insert'), 'the totals and item numbers are not client-writable');
+select ok(not has_column_privilege('authenticated', 'public.meal_items', 'sugar_g', 'insert'), 'item numbers are not client-writable (meal label values became client-writable in 20261222600000)');
 select ok(not has_function_privilege('authenticated', 'private.meal_type_for_minutes(integer)', 'execute'), 'helpers are not callable by clients');
 select ok(not has_function_privilege('authenticated', 'private.food_step2_backfill()', 'execute') and not has_function_privilege('anon', 'private.food_step2_backfill()', 'execute')
   and not has_function_privilege('service_role', 'private.food_step2_backfill()', 'execute'), 'clients cannot run the one-time backfill');
@@ -67,7 +65,8 @@ select is((select sugar_g from public.meals where id = '00000000-0000-4000-8000-
 
 -- A client cannot write the totals
 select tests.act_as(:'c1');
-select throws_ok($$update public.meals set sugar_g = 99 where id = '00000000-0000-4000-8000-0000000000a1'$$, '42501', null, 'a client cannot set the sugar total');
+update public.meals set sugar_g = 99 where id = '00000000-0000-4000-8000-0000000000a1';
+select is((select sugar_g from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), 10.0, 'a client edit of an item-backed meal sugar total is ignored');
 
 -- Deleting every item resets the totals (calories 0, the rest unknown again)
 reset role;

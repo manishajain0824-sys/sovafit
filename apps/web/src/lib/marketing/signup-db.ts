@@ -17,7 +17,7 @@ export async function billingEnabled(): Promise<boolean> {
   const db = siteServiceClient();
   if (!db) return false;
   try {
-    const { data, error } = await db.from('app_config').select('billing_enabled').limit(1).maybeSingle();
+    const { data, error } = await db.from('app_config').select('billing_enabled').limit(1).abortSignal(AbortSignal.timeout(1500)).maybeSingle();
     if (error) {
       logFailure('read billing switch', error);
       return false;

@@ -78,12 +78,15 @@ export type CompareOptions = {
   timeZone?: string;
 };
 
-function totalCompare(log: WorkoutLogDoc, previous: WorkoutLogDoc | null, units: UnitsLike): SessionTotalCompare | null {
-  const metric: 'load' | 'reps' | null = totalOf(log, 'load') > 0 ? 'load' : totalOf(log, 'reps') > 0 ? 'reps' : null;
+/** The total's two sides in one measure (kg of load or a count of reps); previous 0 or null: no last value. */
+export function totalCompareFrom(
+  metric: 'load' | 'reps' | null,
+  current: number,
+  prevRaw: number | null,
+  units: UnitsLike,
+): SessionTotalCompare | null {
   if (!metric) return null;
-  const current = totalOf(log, metric);
-  const prevRaw = previous ? totalOf(previous, metric) : 0;
-  const prev = prevRaw > 0 ? prevRaw : null;
+  const prev = prevRaw !== null && prevRaw > 0 ? prevRaw : null;
   const change = prev !== null ? overallChange(current, prev, SUMMARY_RULES.percentDecimals) : null;
   return {
     metric,
@@ -97,6 +100,11 @@ function totalCompare(log: WorkoutLogDoc, previous: WorkoutLogDoc | null, units:
   };
 }
 
+function totalCompare(log: WorkoutLogDoc, previous: WorkoutLogDoc | null, units: UnitsLike): SessionTotalCompare | null {
+  const metric: 'load' | 'reps' | null = totalOf(log, 'load') > 0 ? 'load' : totalOf(log, 'reps') > 0 ? 'reps' : null;
+  return totalCompareFrom(metric, metric ? totalOf(log, metric) : 0, previous && metric ? totalOf(previous, metric) : 0, units);
+}
+
 /**
  * This session against the previous session of the same workout (`previous` null: the first time). `previous` equal
  * to `log` itself is ignored.
@@ -108,11 +116,32 @@ export function compareWithLastSession(
   options: CompareOptions = {},
 ): LastSessionCompare {
   const last = previous && previous.id !== log.id ? previous : null;
-  const before = last ? exerciseTallies(last) : new Map<string, ExerciseTally>();
   const records =
     options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone) : new Set<string>();
+  return compareTallies(
+    [...exerciseTallies(log).values()],
+    last ? exerciseTallies(last) : null,
+    totalCompare(log, last, units),
+    units,
+    records,
+  );
+}
+
+/**
+ * The comparison from what it is made of: this time's tallies, last time's (null: the first time), the total's two
+ * sides and the heaviest-yet exercise ids. compareWithLastSession works those out from the logs; a shared workout card
+ * stores them (community/share-summary.ts) and builds the same comparison for any reader's units.
+ */
+export function compareTallies(
+  now: readonly ExerciseTally[],
+  beforeTallies: ReadonlyMap<string, ExerciseTally> | null,
+  total: SessionTotalCompare | null,
+  units: UnitsLike,
+  records: ReadonlySet<string> = new Set(),
+): LastSessionCompare {
+  const before = beforeTallies ?? new Map<string, ExerciseTally>();
   const exercises: ExerciseCompare[] = [];
-  for (const cur of exerciseTallies(log).values()) {
+  for (const cur of now) {
     const metric = metricOf(cur, SUMMARY_RULES);
     if (!metric) continue;
     const prev = before.get(cur.exerciseId) ?? null;
@@ -131,8 +160,8 @@ export function compareWithLastSession(
   const count = exercises.filter((e) => e.status === 'up').length;
   return {
     improved: { count, total: exercises.length, text: `${count}/${exercises.length}` },
-    total: totalCompare(log, last, units),
+    total,
     exercises,
-    hasPrevious: last !== null,
+    hasPrevious: beforeTallies !== null,
   };
 }

@@ -14,6 +14,15 @@ function unitOf(servingLabel: string): Unit {
   return 'other';
 }
 
+/**
+ * Grams in one of this serving when the label itself says: 1 for g and ml, 28.35 for oz, 0 (unknown) for a cup, a piece or
+ * a katori. A meal's saved items keep no grams per serving, so this is what the 5,000 g limit can check on that screen.
+ */
+export function gramsPerServingOf(servingLabel: string): number {
+  const u = unitOf(servingLabel);
+  return u === 'weight' ? 1 : u === 'ounce' ? 28.3495 : 0;
+}
+
 /** One tap of + or -: 10 for grams and ml, 0.5 for ounces, 0.25 for a cup, a katori, a piece or any other serving. */
 export function amountStepFor(servingLabel: string): number {
   const u = unitOf(servingLabel);
@@ -49,4 +58,12 @@ export function parseFoodAmount(text: string, gramsPerServing: number): number |
 export function moreExceedsCap(quantity: number, grams: number, label: string): boolean {
   if (!(quantity > 0)) return false;
   return (grams / quantity) * stepAmountFor(quantity, 1, label) > AMOUNT_MAX_GRAMS;
+}
+
+/** The most calories one logged item may hold (the database refuses more); ~1,100 g of oil reaches it though the screen allows 5,000 g. */
+export const ITEM_KCAL_MAX = 10000;
+
+/** True when an amount's calories are more than one item can hold. */
+export function itemTooLarge(kcal: number): boolean {
+  return kcal > ITEM_KCAL_MAX;
 }

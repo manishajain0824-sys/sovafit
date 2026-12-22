@@ -9,7 +9,7 @@
 
 import { CLIENT_SHELL_PATH, clientShellRoute } from '@/lib/client-shell-paths';
 import { LOG_SHELL_PATH, logShellRoute } from '@/lib/log-shell-paths';
-import { decideSite, siteEnv } from '@/lib/marketing/gate';
+import { SITE_HOST, decideSite, legalTextLive, siteEnv } from '@/lib/marketing/gate';
 import { DARK_LOOK_ATTRIBUTE, DARK_LOOK_COOKIE, DARK_LOOK_ON, darkLookOnFromCookie } from '@/lib/dark-refresh';
 import { LOOK_ATTRIBUTE, LOOK_COOKIE, LOOK_ON, lookOnFromCookie } from '@/lib/light-refresh';
 import { THEME_COOKIE, WEB_DEFAULT_APPEARANCE, appearanceFromCookie, themeChrome } from '@/lib/theme';
@@ -78,10 +78,14 @@ export function staticPageAsset(request: Request, env: Record<string, unknown>):
   if (h.has('rsc') || h.has('next-router-prefetch') || h.has('next-action') || h.has('x-deployment-id')) return null;
   if (url.searchParams.has('_rsc') || url.searchParams.has('dpl')) return null;
   const hostname = (h.get('host')?.replace(/:\d+$/, '') || url.hostname).replace(/\.$/, '').toLowerCase();
+  const sEnv = siteEnv(stringVars(env));
   const site = decideSite(
     { hostname, pathname: url.pathname, search: url.searchParams, previewCookie: cookieValue(h.get('cookie'), 'sovafit_site_preview') },
-    siteEnv(stringVars(env)),
+    sEnv,
   );
+  // Once the site is public with its final legal text, every other host sends these two pages to sovafit.app (proxy.ts),
+  // so the prebuilt older copy must not answer first.
+  if (legal && legalTextLive() && sEnv.isPublic && hostname !== SITE_HOST) return null;
   if (legal) return site.kind === 'not-site' || site.kind === 'legacy-legal' ? `${STATIC_PAGES_DIR}${url.pathname}.json` : null;
   // Snapshots: only the plain signed-out page on the coach site (or staging's), exactly what the build rendered.
   if (site.kind !== 'not-site' || hostname === LEGACY_HOST || url.search !== '' || hasSupabaseSession(h.get('cookie'))) return null;

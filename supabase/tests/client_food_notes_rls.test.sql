@@ -1,5 +1,5 @@
 begin;
-select plan(116);
+select plan(120);
 
 -- Food notes (plan: docs/superpowers/plans/2026-12-20-food-notes.md). The client writes only through
 -- save_my_food_notes / clear_my_food_notes, the coach only reads (and marks seen); nobody writes the table directly.
@@ -31,8 +31,12 @@ $$;
 create function tests.fn_seen(p_ws uuid, p_client uuid) returns text language sql as $$
   select tests.fn_err(format('select public.mark_food_notes_seen(%L, %L)', p_ws, p_client));
 $$;
+-- The same with the updated_at the coach saw.
+create function tests.fn_seen_at(p_ws uuid, p_client uuid, p_at timestamptz) returns text language sql as $$
+  select tests.fn_err(format('select public.mark_food_notes_seen(%L, %L, %L)', p_ws, p_client, p_at));
+$$;
 grant execute on function tests.fn_err(text), tests.fn_save(uuid, text, text, text, text, text, text, text, text, int),
-  tests.fn_clear(uuid), tests.fn_seen(uuid, uuid) to anon, authenticated;
+  tests.fn_clear(uuid), tests.fn_seen(uuid, uuid), tests.fn_seen_at(uuid, uuid, timestamptz) to anon, authenticated;
 
 -- Fixtures (as postgres) -------------------------------------------------------------------------------------------------
 select tests.create_user('fn-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -69,19 +73,19 @@ select ok(not has_table_privilege('service_role', 'public.client_food_notes', 's
   'the service role has no access (no server code reads or writes food notes)');
 select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""']) from pg_proc p
   where p.oid in ('public.save_my_food_notes(uuid, text[], text[], text[], text[], text[], text[], text[], text[], integer)'::regprocedure,
-    'public.clear_my_food_notes(uuid)'::regprocedure, 'public.mark_food_notes_seen(uuid, uuid)'::regprocedure,
+    'public.clear_my_food_notes(uuid)'::regprocedure, 'public.mark_food_notes_seen(uuid, uuid, timestamptz)'::regprocedure,
     'private.client_food_notes_member_left()'::regprocedure)),
   'the three functions and the leave trigger are security definer with search_path ''''');
 select ok(not has_function_privilege('anon', 'public.save_my_food_notes(uuid, text[], text[], text[], text[], text[], text[], text[], text[], integer)', 'execute')
   and not has_function_privilege('anon', 'public.clear_my_food_notes(uuid)', 'execute')
-  and not has_function_privilege('anon', 'public.mark_food_notes_seen(uuid, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.mark_food_notes_seen(uuid, uuid, timestamptz)', 'execute')
   and has_function_privilege('authenticated', 'public.save_my_food_notes(uuid, text[], text[], text[], text[], text[], text[], text[], text[], integer)', 'execute')
   and has_function_privilege('authenticated', 'public.clear_my_food_notes(uuid)', 'execute')
-  and has_function_privilege('authenticated', 'public.mark_food_notes_seen(uuid, uuid)', 'execute'),
+  and has_function_privilege('authenticated', 'public.mark_food_notes_seen(uuid, uuid, timestamptz)', 'execute'),
   'anon cannot call the three functions; signed-in users can');
 select is((select count(*)::int from pg_proc p, unnest(p.proacl) a
   where p.oid in ('public.save_my_food_notes(uuid, text[], text[], text[], text[], text[], text[], text[], text[], integer)'::regprocedure,
-    'public.clear_my_food_notes(uuid)'::regprocedure, 'public.mark_food_notes_seen(uuid, uuid)'::regprocedure,
+    'public.clear_my_food_notes(uuid)'::regprocedure, 'public.mark_food_notes_seen(uuid, uuid, timestamptz)'::regprocedure,
     'private.client_food_notes_member_left()'::regprocedure)
     and (a::text like '=%' or a::text like 'anon=%')), 0, 'no execute for public or anon on any of them');
 select ok(not has_function_privilege('authenticated', 'private.client_food_notes_member_left()', 'execute'),
@@ -187,6 +191,14 @@ select is((select coach_seen_at is null from public.client_food_notes where clie
 select tests.act_as(:'a2c');
 select is(tests.fn_seen(:'ws_a', :'a1'), 'ok', 'staff coach A2c can mark them seen too');
 select is(tests.fn_seen(:'ws_a', :'b1'), '42501:', 'but not a client of another workspace');
+-- Seen carries the updated_at the coach looked at: a newer edit stays unseen.
+select tests.act_as(:'a1');
+select is(tests.fn_save(:'ws_a', '{vegan}', '{}', '{shellfish,sesame}', '{}', '{}', '{}', '{}', '{}', 30), 'ok', 'A1 edits again');
+select tests.act_as(:'a2c');
+select is(tests.fn_seen_at(:'ws_a', :'a1', (select updated_at - interval '1 second' from public.client_food_notes where client_id = :'a1')), 'ok',
+  'the coach marks seen with an older updated_at');
+select is((select coach_seen_at is null from public.client_food_notes where client_id = :'a1'), true, 'the newer edit stays unseen');
+select is(tests.fn_seen_at(:'ws_a', :'a1', (select updated_at from public.client_food_notes where client_id = :'a1')), 'ok', 'with the current updated_at it is marked');
 
 -- 7. Validation -----------------------------------------------------------------------------------------------------------
 select tests.act_as(:'a2');

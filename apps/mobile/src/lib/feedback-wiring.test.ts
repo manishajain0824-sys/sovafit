@@ -24,10 +24,10 @@ describe('D1 toast floats', () => {
   });
   it.each([
     ['(tabs)/today.tsx', 'today-form-sent'],
-    ['(tabs)/food.tsx', 'food-goals-saved'],
+    ['(tabs)/(food)/food.tsx', 'food-goals-saved'],
     ['log/[id]/summary.tsx', 'summary-save-toast'],
-    ['meal-plan/review.tsx', 'review-toast'],
-    ['meal-plan/index.tsx', 'meal-plan-hint'],
+    ['(tabs)/(food)/meal-plan/review.tsx', 'review-toast'],
+    ['(tabs)/(food)/meal-plan/index.tsx', 'meal-plan-hint'],
   ])('%s passes its toast to Screen, not into the scrolling content', (file, testID) => {
     const s = app(file);
     const at = s.indexOf(`testID="${testID}"`);
@@ -44,9 +44,9 @@ describe('D1 toast floats', () => {
 
 describe('D2 errors are inline, never a ✓ toast', () => {
   it.each([
-    ['(tabs)/food.tsx', 'plan-error', 'plan.error'],
-    ['meal-plan/swap.tsx', 'swap-error', 'plan.error'],
-    ['meal-plan/review.tsx', 'review-error', 'error'],
+    ['(tabs)/(food)/food.tsx', 'plan-error', 'plan.error'],
+    ['(tabs)/(food)/meal-plan/swap.tsx', 'swap-error', 'plan.error'],
+    ['(tabs)/(food)/meal-plan/review.tsx', 'review-error', 'error'],
   ])('%s shows %s as ErrorText', (file, testID, value) => {
     const s = app(file);
     expect(s).toContain(`<ErrorText code="meal_plan_save_failed" testID="${testID}">{${value}}</ErrorText>`);
@@ -56,7 +56,7 @@ describe('D2 errors are inline, never a ✓ toast', () => {
 
 describe('D4 pull to refresh', () => {
   it('Food reloads the meal plan too, so a stale plan error clears (PR 714 review)', () => {
-    expect(app('(tabs)/food.tsx')).toContain('void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));');
+    expect(app('(tabs)/(food)/food.tsx')).toContain('void Promise.all([food.loadDay(day), plan.reload()]).finally(() => setRefreshing(false));');
   });
   it('Messages uses the real refreshing state and a visible tint', () => {
     const s = app('messages/index.tsx');
@@ -73,7 +73,7 @@ describe('D5 pressed states', () => {
   it.each([
     ['app/(app)/coach/chat.tsx', 1],
     ['app/(app)/messages/group/[groupId].tsx', 2],
-    ['app/(app)/meal-plan/pick.tsx', 2],
+    ['app/(app)/(tabs)/(food)/meal-plan/pick.tsx', 2],
     ['components/food/recipe-filters.tsx', 1],
     ['components/log-v2/sets-card.tsx', 1],
     ['components/messages/bubble.tsx', 2],

@@ -6,6 +6,15 @@ import { palette } from '@/theme/theme';
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
+/** Fork and knife: the glyph of a meal with no photo on the swap sheet (mockup v21 screen 3). */
+export function ForkKnifeIcon({ size = 20, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.8} {...hidden}>
+      <Path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10" />
+    </Svg>
+  );
+}
+
 export function CameraIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
@@ -76,12 +85,12 @@ export function CloseIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-export function MoreIcon({ size = 20 }: { size?: number }) {
+export function MoreIcon({ size = 20, dot = 2 }: { size?: number; dot?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={palette.ink} {...hidden}>
-      <Circle cx={5} cy={12} r={2} />
-      <Circle cx={12} cy={12} r={2} />
-      <Circle cx={19} cy={12} r={2} />
+      <Circle cx={5} cy={12} r={dot} />
+      <Circle cx={12} cy={12} r={dot} />
+      <Circle cx={19} cy={12} r={dot} />
     </Svg>
   );
 }
@@ -116,15 +125,24 @@ export function PlateIcon({ size = 40, color = palette.text2 }: { size?: number;
 }
 
 /** Favourite heart: outline when off, filled (ink) when on. */
-export function HeartIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
+export function HeartIcon({ size = 22, filled = false, color = palette.ink }: { size?: number; filled?: boolean; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.2} fill={filled ? palette.ink : 'none'} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} fill={filled ? color : 'none'} {...hidden}>
       <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
     </Svg>
   );
 }
 
 /** Recipe star: outline when off, filled (ink) when on. */
+/** Bookmark: the Saved pill on the add-food sheet (the app had no Saved icon). */
+export function BookmarkIcon({ size = 14, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Path d="M6 3h12v18l-6-4.5L6 21z" />
+    </Svg>
+  );
+}
+
 export function StarIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} fill={filled ? palette.ink : 'none'} {...hidden}>
@@ -138,6 +156,49 @@ export function ChefHatIcon({ size = 24, color = palette.text2 }: { size?: numbe
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.7} {...hidden}>
       <Path d="M7 20h10v-5H7zM7 15C4.5 15 3 13.2 3 11.2 3 9.3 4.4 8 6.2 8c.3-2.3 2.8-4 5.8-4s5.5 1.7 5.8 4c1.8 0 3.2 1.3 3.2 3.2 0 2-1.5 3.8-4 3.8" />
+    </Svg>
+  );
+}
+
+/** Shopping list (screen 6): the tick in a chip or ticked box, the "+" of New list / Add an item, and Share list. */
+export function TickMark({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.8} {...hidden}>
+      <Path d="M5 12.5l4.5 4.5L19 7" />
+    </Svg>
+  );
+}
+
+export function AddMark({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+/** A list: three lines with a dot each (the Shopping list button on My meal plan). */
+export function ListIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    </Svg>
+  );
+}
+
+/** A list with ticks: the Shopping list button (look-check v21). */
+export function ListTicksIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M3.5 6l1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5M3.5 18l1.5 1.5L8 16.5M12 6h9M12 12h9M12 18h9" />
+    </Svg>
+  );
+}
+
+export function ShareIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8" />
     </Svg>
   );
 }

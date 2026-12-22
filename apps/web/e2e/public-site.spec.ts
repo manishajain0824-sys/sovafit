@@ -13,12 +13,14 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/pricing', /Pay for the clients you coach/],
   ['/features', /What you and your clients get/],
   ['/gyms', /Gym plans are coming soon/],
-  // Start free trial while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
-  ['/signup', /Start your free trial/],
+  // Request access while billing is off, the trial page while it is on (coach-signup.spec.ts switches it on briefly, and may run alongside).
+  ['/signup', /Start your free trial|Request access/],
   ['/contact', /Talk to us/],
-  ['/terms', /^Terms$/],
+  ['/about', /About Sovafit/],
+  ['/terms', /^Terms of Service$/],
   ['/privacy', /Privacy/],
   ['/refund', /Refund/],
+  ['/delete-account', /Delete your Sovafit account/],
 ];
 
 async function preview(page: Page) {
@@ -38,6 +40,15 @@ test('hidden by default: the root domain still sends visitors to the coach site'
   expect(res.headers().location).toBe('https://coach.sovafit.app/pricing');
   const wrong = await request.get(`${SITE}/?preview=wrong-token-0123456789abcdef`, { maxRedirects: 0 });
   expect(wrong.status()).toBe(307);
+});
+
+test('the legal pages show their "short version" box on a desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await preview(page);
+  for (const path of ['/terms', '/privacy', '/refund']) {
+    await page.goto(`${SITE}${path}`);
+    await expect(page.getByRole('heading', { name: 'The short version' }), path).toBeVisible();
+  }
 });
 
 test('with the preview link every page renders, says noindex, and fits a phone', async ({ page }) => {
@@ -92,7 +103,7 @@ test('copy makes only claims that are true today', async ({ page }) => {
     /nothing is ever deleted/i,
     /never your notes/,
   ];
-  for (const path of ['/', '/pricing', '/features', '/gyms', '/signup']) {
+  for (const path of ['/', '/pricing', '/features', '/gyms', '/signup', '/about']) {
     for (const region of ['us', 'in']) {
       await page.goto(`${SITE}${path}?region=${region}`);
       // Includes closed FAQ answers.
@@ -101,8 +112,12 @@ test('copy makes only claims that are true today', async ({ page }) => {
     }
   }
   await page.goto(`${SITE}/pricing?region=in`);
-  await expect(page.getByText('Paid plans open soon. Start free today.')).toBeVisible();
+  await expect(page.getByText(/Paid plans open soon\./).first()).toBeVisible();
   await expect(page.getByText('Nothing is deleted if you change plans')).toBeVisible();
+  await page.goto(`${SITE}/refund`);
+  // The sentence sits in the intro paragraph; id="delivery" is on the section heading only.
+  await expect(page.getByText(/Nothing is shipped/).first()).toBeVisible();
+  await expect(page.locator('#delivery')).toBeVisible();
   await page.goto(`${SITE}/`);
   await expect(page.getByText('Log without signal')).toBeVisible();
   await page.goto(`${SITE}/features`);
@@ -112,11 +127,16 @@ test('copy makes only claims that are true today', async ({ page }) => {
 test('forms: request access, contact and gym plans have labelled fields; Log in goes to the coach site', async ({ page }) => {
   await preview(page);
   await page.goto(`${SITE}/signup`);
-  // Start free trial while billing is off; coach-signup.spec.ts switches billing on briefly and may run alongside (it
-  // checks the Start free trial form exactly while billing is off). Both forms have these labelled fields.
-  const form = page.getByRole('form', { name: /Start your free trial/ });
+  // Request access while billing is off, the trial form while it is on (coach-signup.spec.ts switches it on briefly and
+  // may run alongside). Both forms have these labelled fields.
+  const form = page.getByRole('form', { name: /Start your free trial|Request access/ });
   for (const label of ['Your name', 'Business name', 'Email']) await expect(form.getByLabel(label, { exact: true })).toBeVisible();
-  await expect(form.getByRole('button', { name: /Start free trial/ })).toBeVisible();
+  await expect(form.getByRole('button', { name: /Start free trial|Request access/ })).toBeVisible();
+  // While billing is off the page is "Request access" and must not promise a trial or say no card is needed.
+  if (await page.getByRole('form', { name: 'Request access' }).count()) {
+    await expect(page.getByText(/After 30 days/)).toHaveCount(0);
+    await expect(page.getByText(/No card needed/i)).toHaveCount(0);
+  }
   await page.goto(`${SITE}/contact`);
   await expect(page.getByRole('form', { name: 'Send us a message' }).getByLabel('Message')).toBeVisible();
   await page.goto(`${SITE}/gyms`);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -52,6 +52,58 @@ describe('runLocalFirstSearch', () => {
     h.kill();
     await runLocalFirstSearch('x', { ref: () => Promise.resolve([ref('R')]), usda: () => Promise.resolve([hit('A')]) }, h.cb);
     expect(h.log).toEqual([]);
+  });
+});
+
+const failure = (code: string | null, offline = false) => Object.assign(new Error(code ?? 'x'), { code, offline });
+
+describe('isRetryableSearchError', () => {
+  it('retries a lost signal and a 502/504 only', () => {
+    expect(isRetryableSearchError(failure(null, true))).toBe(true);
+    expect(isRetryableSearchError(failure('upstream_unavailable'))).toBe(true);
+    expect(isRetryableSearchError(failure('cache_failed'))).toBe(true);
+    expect(isRetryableSearchError(failure('502'))).toBe(true);
+    expect(isRetryableSearchError(failure('504'))).toBe(true);
+  });
+  it('never retries busy, not configured, sign-in, bad request or unknown errors', () => {
+    for (const c of ['food_search_busy', '429', 'not_configured', '503', '401', 'unauthorized', '400', 'invalid_request', null]) expect(isRetryableSearchError(failure(c))).toBe(false);
+    expect(isRetryableSearchError(new Error('boom'))).toBe(false);
+    expect(isRetryableSearchError('x')).toBe(false);
+  });
+});
+
+describe('runLocalFirstSearch silent retry', () => {
+  it('tries USDA once more after a 502 and shows the rows, no error', async () => {
+    const h = harness();
+    const usda = vi.fn().mockRejectedValueOnce(failure('upstream_unavailable')).mockResolvedValueOnce([hit('Isopure')]);
+    await runLocalFirstSearch('isopure', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(2);
+    expect(h.log).toEqual(['local:', 'usda:1']);
+  });
+  it('shows the error after the one retry also fails (two calls, never more)', async () => {
+    const h = harness();
+    const usda = vi.fn().mockRejectedValue(failure(null, true));
+    await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(2);
+    expect(h.log).toEqual(['local:', 'usda-error']);
+  });
+  it('does not retry a busy or not-configured answer', async () => {
+    for (const c of ['food_search_busy', 'not_configured', '401']) {
+      const h = harness();
+      const usda = vi.fn().mockRejectedValue(failure(c));
+      await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+      expect(usda).toHaveBeenCalledTimes(1);
+      expect(h.log).toEqual(['local:', 'usda-error']);
+    }
+  });
+  it('does not retry once the search was replaced', async () => {
+    const h = harness();
+    const usda = vi.fn().mockImplementation(() => {
+      h.kill();
+      return Promise.reject(failure('502'));
+    });
+    await runLocalFirstSearch('x', { ref: () => Promise.resolve([]), usda }, h.cb, 0);
+    expect(usda).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -178,5 +230,40 @@ describe('inlineFoodRows (Add a meal: foods inline, no extra tap)', () => {
   it('puts generic USDA above branded USDA', () => {
     const rows = inlineFoodRows('banana', [], [], [branded('Banana chips', '2'), { ...hit('Banana'), fdcId: '1' }]);
     expect(rows.map((r) => (r.kind === 'hit' ? r.hit.fdcId : ''))).toEqual(['1', '2']);
+  });
+});
+
+describe('favoriteMeta', () => {
+  const fav = (last?: { servingLabel: string; quantity: number }): LoggableFood =>
+    ({ versionId: 'v', source: 'usda', attribution: null, foodId: 'f', snapshot: { name: 'Banana', brand: null, source: 'usda', per100g: { kcal: 100, protein: 1, carbs: 20, fat: 0.5, micros: {} } as never, servings: [{ label: '1 medium', grams: 100 }] }, ...(last ? { last } : {}) });
+  it('amount, then the numbers at that amount', () => {
+    const m = favoriteMeta(fav({ servingLabel: '1 medium', quantity: 2 }));
+    expect(m).toContain('2');
+    expect(m).toContain('200 kcal');
+  });
+  it('no saved amount: nothing to show', () => {
+    expect(favoriteMeta(fav())).toBeNull();
+    expect(favoriteMeta(fav({ servingLabel: 'gone', quantity: 1 }))).toBeNull();
+  });
+});
+
+describe('withPacketServing', () => {
+  const food = (): LoggableFood =>
+    ({ versionId: 'v1', source: 'usda', attribution: null, foodId: 'f', snapshot: { name: 'Bar', brand: null, source: 'usda', per100g: {} as never, servings: [] }, last: { servingLabel: 'Packet (34 g)', quantity: 2 } });
+  it('a Recent saved at the packet gets its "+" once the packet is known', () => {
+    expect(recentQuickAdd(food(), 'k')).toBeNull();
+    const withIt = withPacketServing(food(), 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
+    expect(recentQuickAdd(withIt, 'k')).toEqual({ versionId: 'v1', servingLabel: 'Packet (34 g)', quantity: 2, key: 'k' });
+  });
+  it('a scanned food (no foodId of its own) gets its packet through its database food id', () => {
+    const scanned = { ...food(), foodId: null } as LoggableFood;
+    expect(recentQuickAdd(withPacketServing(scanned, 'db-food', { 'db-food': { label: 'Packet (34 g)', grams: 34 } }), 'k')).not.toBeNull();
+    expect(withPacketServing(scanned, '', { 'db-food': { label: 'Packet (34 g)', grams: 34 } })).toBe(scanned);
+  });
+  it('leaves the food alone with no packet or when it is already listed', () => {
+    const f = food();
+    expect(withPacketServing(f, 'f', {})).toBe(f);
+    const listed = withPacketServing(f, 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
+    expect(withPacketServing(listed, 'f', { f: { label: 'packet (34 g)', grams: 34 } })).toBe(listed);
   });
 });

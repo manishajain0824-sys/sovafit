@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStrip } from '@caltracker/shared';
-import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { mealFields } from './food-send';
 
@@ -307,5 +307,27 @@ describe('meal type and time-zone safe edits (food step 2 app step)', () => {
     expect(mealFields(op).meal_type).toBe('lunch');
     expect(asStoredMealType('brunch')).toBeNull();
     expect(asStoredMealType('dinner')).toBe('dinner');
+  });
+});
+
+describe('mealsOutsidePlan', () => {
+  const m = (id: string, calories: number) => ({ id, macros: { calories } });
+  const groups = [
+    { type: 'Breakfast' as const, meals: [], calories: 0 },
+    { type: 'Lunch' as const, meals: [m('a', 300), m('b', 200)], calories: 500 },
+  ];
+  const planned = new Set(['Lunch']);
+  it('hides only the meal a closed plan row shows and keeps a second meal in that slot', () => {
+    const out = mealsOutsidePlan(groups, [{ open: false, meals: [{ id: 'a' }, { id: 'b' }] }], planned);
+    expect(out.map((g) => [g.type, g.meals.map((x) => x.id), g.calories])).toEqual([['Breakfast', [], 0], ['Lunch', ['b'], 200]]);
+  });
+  it('keeps a meal logged offline in a planned slot that still shows as open', () => {
+    const out = mealsOutsidePlan(groups, [{ open: true, meals: [{ id: 'a' }] }], planned);
+    expect(out[1]?.meals.map((x) => x.id)).toEqual(['a', 'b']);
+    expect(out[1]?.calories).toBe(500);
+  });
+  it('drops a planned group once its only meal is shown and keeps empty unplanned groups', () => {
+    const one = [{ type: 'Breakfast' as const, meals: [], calories: 0 }, { type: 'Lunch' as const, meals: [m('a', 300)], calories: 300 }];
+    expect(mealsOutsidePlan(one, [{ open: false, meals: [{ id: 'a' }] }], planned).map((g) => g.type)).toEqual(['Breakfast']);
   });
 });
