@@ -411,6 +411,32 @@ revoke execute on function private.week_plan_fits_goal(public.nutrition_week_pla
 
 -- After any change of the goal numbers or the floor: the plan in force today and the future plans that no longer fit are
 -- reset to a plain linear plan (the client's daily goal). Past plans are history and stay as they were.
+create table public.nutrition_week_plan_history (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces on delete cascade,
+  client_id uuid not null references auth.users on delete cascade,
+  effective_from date not null,
+  -- The plan row exactly as it was (to_jsonb of nutrition_week_plans), day_overrides included.
+  snapshot jsonb not null check (jsonb_typeof(snapshot) = 'object' and pg_column_size(snapshot) <= 8192),
+  reason text not null default 'goal changed' check (reason in ('goal changed')),
+  goal_calories numeric,
+  created_at timestamptz not null default now(),
+  restored_at timestamptz,
+  restored_by uuid references auth.users on delete set null
+);
+create index nutrition_week_plan_history_client_idx on public.nutrition_week_plan_history (client_id, workspace_id, created_at desc);
+create index nutrition_week_plan_history_restored_by_idx on public.nutrition_week_plan_history (restored_by);
+alter table public.nutrition_week_plan_history enable row level security;
+revoke all on table public.nutrition_week_plan_history from public, anon, authenticated;
+grant select on public.nutrition_week_plan_history to authenticated;
+grant select, insert, update, delete on public.nutrition_week_plan_history to service_role;
+create policy nutrition_week_plan_history_select on public.nutrition_week_plan_history for select to authenticated
+  using (workspace_id = any ((select public.my_coach_workspaces())::uuid[])
+    or (client_id = (select auth.uid()) and workspace_id = any ((select public.my_client_workspaces())::uuid[])));
+create policy coach_two_step on public.nutrition_week_plan_history as restrictive for all to authenticated
+  using (workspace_id <> all ((select public.coach_locked_workspaces())::uuid[]))
+  with check (workspace_id <> all ((select public.coach_locked_workspaces())::uuid[]));
+
 create function private.week_plan_revalidate_after_goal() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -428,6 +454,9 @@ begin
     for update
   loop
     if new.calories is null or not private.week_plan_fits_goal(v_p, new.calories, new.protein_g, new.carbs_g, new.fat_g, v_floor) then
+      -- Never overwrite silently: the old plan is kept so the coach can see why and restore it.
+      insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, reason, goal_calories)
+      values (v_p.workspace_id, v_p.client_id, v_p.effective_from, to_jsonb(v_p), 'goal changed', new.calories);
       update public.nutrition_week_plans set pattern = 'linear', high_days = null, extra_protein_g = null, extra_carbs_g = null,
         extra_fat_g = null, train_protein_g = null, train_carbs_g = null, train_fat_g = null, rest_protein_g = null,
         rest_carbs_g = null, rest_fat_g = null, training_calories = null, training_protein_g = null, training_carbs_g = null,
@@ -443,6 +472,50 @@ $$;
 revoke execute on function private.week_plan_revalidate_after_goal() from public, anon, authenticated, service_role;
 create trigger nutrition_targets_revalidate_week_plans after insert or update of calories, protein_g, carbs_g, fat_g, min_calories
   on public.nutrition_targets for each row execute function private.week_plan_revalidate_after_goal();
+
+-- Restore a plan the goal change reset: only if it fits the goal as it is now (else 23514 hint does_not_fit_goal).
+-- Same access, pause and two-step checks as the plan saves. 55000 already restored or gone.
+create function public.restore_week_plan_from_history(p_history_id uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_h public.nutrition_week_plan_history;
+  v_old public.nutrition_week_plans;
+  v_t public.nutrition_targets;
+  v_id uuid;
+begin
+  select * into v_h from public.nutrition_week_plan_history where id = p_history_id;
+  if v_uid is null or not found or not public.is_coach_of(v_h.workspace_id)
+     or v_h.workspace_id = any ((select public.coach_locked_workspaces())::uuid[])
+     or not public.is_client_in(v_h.workspace_id, v_h.client_id) then
+    raise exception 'You cannot restore this plan.' using errcode = '42501';
+  end if;
+  if private.is_paused(v_h.workspace_id, v_h.client_id) then
+    raise exception 'client_paused' using errcode = 'PT429', hint = 'client_paused',
+      detail = 'This client is paused. Unpause them (or upgrade) to edit their plan.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('nutrition_goal:' || v_h.client_id::text, 0));
+  if v_h.restored_at is not null then
+    raise exception 'This plan was already restored.' using errcode = '55000', hint = 'already_restored';
+  end if;
+  select * into v_t from public.nutrition_targets where workspace_id = v_h.workspace_id and client_id = v_h.client_id;
+  v_old := jsonb_populate_record(null::public.nutrition_week_plans, v_h.snapshot);
+  if not found or v_t.calories is null
+     or not private.week_plan_fits_goal(v_old, v_t.calories, v_t.protein_g, v_t.carbs_g, v_t.fat_g, greatest(1200, coalesce(v_t.min_calories, 0))) then
+    raise exception 'That plan does not fit the current goal.' using errcode = '23514', hint = 'does_not_fit_goal';
+  end if;
+  perform set_config('app.keep_day_overrides', '1', true);
+  delete from public.nutrition_week_plans where workspace_id = v_h.workspace_id and client_id = v_h.client_id
+    and effective_from = v_h.effective_from;
+  insert into public.nutrition_week_plans select (jsonb_populate_record(null::public.nutrition_week_plans,
+    v_h.snapshot || jsonb_build_object('updated_at', now(), 'updated_by', v_uid))).* returning id into v_id;
+  perform set_config('app.keep_day_overrides', '', true);
+  update public.nutrition_week_plan_history set restored_at = now(), restored_by = v_uid where id = v_h.id;
+  return v_id;
+end;
+$$;
+revoke execute on function public.restore_week_plan_from_history(uuid) from public, anon;
+grant execute on function public.restore_week_plan_from_history(uuid) to authenticated;
 
 -- 10 ---------------------------------------------------------------------------------------------------------------------
 create or replace function public.log_planned_item(p_meal_id uuid, p_assignment_id uuid, p_day date, p_plan_item_id uuid,
@@ -532,6 +605,11 @@ begin
     if private.is_paused(v_plan.workspace_id, v_c) then
       raise exception 'client_paused' using errcode = 'PT429', hint = 'client_paused',
         detail = 'This client is paused. Unpause them (or upgrade) to give them a meal plan.';
+    end if;
+    -- Not before today on the client's own clock (the database's yesterday can still be a client's today). A client
+    -- whose clock is unknown keeps the database-date bound above.
+    if public.client_zone(v_c, v_plan.workspace_id) is not null and p_starts_on < public.client_today(v_c, v_plan.workspace_id) then
+      raise exception 'Pick a start date from today.' using errcode = '22023';
     end if;
   end loop;
   if not private.rate_take('meal_plan_assign:' || v_uid::text, interval '1 minute', 30) then

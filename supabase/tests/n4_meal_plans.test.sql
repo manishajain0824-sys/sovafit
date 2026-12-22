@@ -1,5 +1,5 @@
 begin;
-select plan(179);
+select plan(181);
 
 -- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
@@ -584,6 +584,15 @@ select is((select string_agg(private.meal_plan_cycle_week('2026-12-16', d::date,
   'meal_plan_cycle_week matches cycleWeekOf (Monday-first weeks)');
 select is((select string_agg(coalesce(private.meal_plan_banned_word(t), '-'), ' ' order by n) from unnest(array['Detox week',
   'Breakfast', 'Steadfast', 'No skipping']) with ordinality u(t, n)), 'detox - - skipping', 'meal_plan_banned_word matches findBannedWord');
+
+-- A start date is not before today on the client's own clock
+reset role;
+select public.client_today(:'a1', :'ws_a') as ct \gset
+select tests.act_as(:'coach_a');
+select throws_ok(format('select public.assign_meal_plan(%L, array[%L]::uuid[], %L::date - 1, 1)', :'p1', :'a1', :'ct'), '22023', null,
+  'yesterday (client clock) is refused');
+select lives_ok(format('select public.assign_meal_plan(%L, array[%L]::uuid[], %L::date, 1)', :'p1', :'a1', :'ct'),
+  'today (client clock) is fine');
 
 -- assign_meal_plan cuts only a running plan that really overlaps the new one
 reset role;

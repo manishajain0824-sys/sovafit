@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(45);
 
 -- Food review pass 2b (migration 20261222800000_food_review_pass2b.sql):
 --   1  a goal change resets a saved weekly plan that no longer fits (client edit, coach floor, restore), and the saves still refuse
@@ -80,6 +80,10 @@ select is((select pattern from public.nutrition_week_plans where client_id = :'b
   'another workspace''s client plan is not touched (cross-workspace)');
 select is((select pattern from public.nutrition_week_plans where client_id = :'a2'), 'training_rest', 'another client''s plan is not touched (cross-client)');
 
+select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1' and reason = 'goal changed'
+  and snapshot ->> 'pattern' = 'zigzag'), 2, 'each reset plan (current and future) is kept as a history row with the reason "goal changed"');
+select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'b1'), 0, 'nothing is kept for a plan that was not reset');
+
 -- A coach raising the floor does the same for another client: training/rest rest day 2,000 - 400 = 1,600 < 1,700.
 select tests.act_as(:'coach_a');
 select lives_ok(format($$update public.nutrition_targets set min_calories = 1700 where client_id = %L$$, :'a2'), 'the coach raises A2''s floor to 1,700');
@@ -139,6 +143,29 @@ select lives_ok(format($$select public.review_nutrition_goal_change(%L, 'restore
 reset role;
 select is((select pattern || ':' || (day_overrides is null)::text from public.nutrition_week_plans where client_id = :'a1' and effective_from = current_date),
   'linear:true', 'the restored goal no longer matches the saved week: reset');
+
+-- The reset is kept, shown and restorable ---------------------------------------------------------------------------------------------
+select id as hist from public.nutrition_week_plan_history where client_id = :'a1' and effective_from = current_date
+  and snapshot -> 'day_overrides' is not null and snapshot ->> 'pattern' = 'linear' order by created_at desc limit 1 \gset
+select is((select reason || ':' || (snapshot -> 'day_overrides' -> '1' ->> 'calories') from public.nutrition_week_plan_history where id = :'hist'),
+  'goal changed:1600', 'the history row keeps the old per-day plan and the reason');
+select tests.act_as(:'coach_a');
+select is((select count(*)::int from public.nutrition_week_plan_history where client_id = :'a1'), 5, 'the coach reads the history');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '23514:does_not_fit_goal',
+  'restoring a plan that does not fit the goal as it is now is refused');
+reset role;
+update public.nutrition_targets set calories = 1600, min_calories = 1500 where client_id = :'a1';
+select tests.act_as(:'coach_b');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '42501:', 'another workspace''s coach cannot restore it (cross-workspace)');
+select is((select count(*)::int from public.nutrition_week_plan_history), 0, 'and cannot read the history');
+select tests.act_as(:'a2');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '42501:', 'another client cannot restore it (cross-client)');
+select tests.act_as(:'coach_a');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), 'ok', 'once the goal fits again the coach restores the plan');
+select is((select day_overrides -> '1' ->> 'calories' from public.nutrition_week_plans where client_id = :'a1' and effective_from = current_date), '1600',
+  'the old per-day plan is back');
+select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '55000:already_restored', 'it can be restored once');
+reset role;
 
 -- 8. grams vs kcal ---------------------------------------------------------------------------------------------------------------
 select tests.act_as(:'coach_a');
