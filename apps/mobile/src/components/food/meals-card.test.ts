@@ -10,7 +10,7 @@ vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'Pl
 vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'FoodSmallPlusButton' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 
-const { mealEntries, foodNamesLine, mealSummary } = await import('./meals-card');
+const { mealEntries, foodNamesLine, foodLines, mealSummary } = await import('./meals-card');
 
 const meal = (id: string, name: string | null, calories: number, pending: 'sending' | 'failed' | null = null) =>
   ({ id, name, macros: { calories }, pending }) as never;
@@ -43,5 +43,10 @@ describe('mealSummary', () => {
     expect(mealSummary([])).toBe('Nothing logged yet');
     expect(mealSummary([{ label: 'Breakfast sandwich' }])).toBe('Breakfast sandwich');
     expect(mealSummary([{ label: 'Rice Krispy treat' }, { label: 'Banana' }])).toBe('Rice Krispy treat + 1 more');
+  });
+
+  it('an open meal lists one food per line, never a joined paragraph', () => {
+    expect(foodLines(['Banana', 'Oats', 'Banana', 'Milk'])).toEqual(['Banana ×2', 'Oats', 'Milk']);
+    expect(foodLines([])).toEqual([]);
   });
 });
