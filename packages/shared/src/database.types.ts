@@ -5494,6 +5494,35 @@ export type Database = {
           },
         ]
       }
+      meal_plan_version_day_targets: {
+        Row: {
+          created_at: string
+          targets: Json
+          version_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          targets: Json
+          version_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          targets?: Json
+          version_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meal_plan_version_day_targets_workspace_id_version_id_fkey"
+            columns: ["workspace_id", "version_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plan_versions"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       meal_plan_versions: {
         Row: {
           created_at: string
