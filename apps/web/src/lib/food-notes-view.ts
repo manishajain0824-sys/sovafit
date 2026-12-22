@@ -1,4 +1,7 @@
-import { FOOD_NOTE_LABELS, WEEKNIGHT_MINUTES_LABELS, foodNotesFromRow, type FoodNotes } from '@caltracker/shared';
+import { FOOD_NOTE_LABELS, foodNotesFromRow, type FoodNotes } from '@caltracker/shared';
+
+/** The coach card spells the cooking time out (board section 3); the app's chips keep the short WEEKNIGHT_MINUTES_LABELS. */
+const COOKING_TIME: Record<number, string> = { 15: '15 minutes', 30: '30 minutes', 45: '45 minutes or more' };
 
 /** The columns the coach's Food notes card reads (only what it shows). */
 export const FOOD_NOTES_COLUMNS =
@@ -20,7 +23,7 @@ export function foodNotesCard(row: FoodNotesRow): FoodNotesLine[] {
     { label: 'Would leave out', items: labelled('leaveOut', n.leaveOut), own: n.leaveOutOwn },
     { label: 'Proteins they enjoy', items: labelled('likeProteins', n.likeProteins), own: [] },
     { label: 'Meals they enjoy', items: labelled('likeMeals', n.likeMeals), own: [] },
-    { label: 'Weeknight cooking time', items: n.weeknightMinutes === null ? [] : [WEEKNIGHT_MINUTES_LABELS[n.weeknightMinutes]], own: [] },
+    { label: 'Weeknight cooking time', items: n.weeknightMinutes === null ? [] : [COOKING_TIME[n.weeknightMinutes] ?? `${n.weeknightMinutes} minutes`], own: [] },
   ];
 }
 

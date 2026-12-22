@@ -22,7 +22,7 @@ describe('foodNotesCard', () => {
     expect(c[1]!.own).toEqual(['no lamb at all']);
     expect(c[2]!.items).toEqual(['Mushrooms', 'Olives']);
     expect(c[4]!.items).toEqual(['Rice dishes', 'Soups and stews', 'Stir-fries']);
-    expect(c[5]!.items).toEqual(['30 min']);
+    expect(c[5]!.items).toEqual(['30 minutes']);
   });
   it('leaves an unanswered row empty', () => {
     const c = foodNotesCard({ ...row, diet: [], weeknight_minutes: null });
