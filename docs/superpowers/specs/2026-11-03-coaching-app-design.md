@@ -61,7 +61,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
   - **Billing through Stripe Billing and its customer portal.** No billing UI of our own. The app stores each coach's plan and paid status.
 - Assistant coaches / staff accounts (data model allows them)
 - Video uploads of any kind (chat, community, exercise demos)
-- Voice notes, group chats, broadcast messages
+- Voice notes (group chats and broadcast messages moved into Version 1, approved by the product owner; recorded 2026-12-21)
 - AMRAP, EMOM, interval-timer blocks *(pending coach confirmation — see Open Questions)*
 - %-of-max / RPE-based prescriptions *(automatic progression was approved by the product owner for Wave 2: see `2026-11-07-auto-progression-design.md`)*
 - Multiple community groups per coach (data model allows them)
@@ -69,7 +69,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 - Automatic InBody sync and InBody file import
 - Importing Everfit history
 - Auto-generated meal plans, client-built meal plans, food databases and calorie estimates (food logging and daily targets moved into Version 1 on 2026-11-07; coach shared meals, a recipe list with no schedule, on 2026-11-09; meal plans on 2026-12-17, item 18; shopping lists on 2026-12-19, per MJ)
-- Habits, tasks
+- Habits (coach-assigned tasks are in Version 1; see `docs/product-decisions.md`)
 - Automation extras: visual automation builder, birthday/educational content, automatic program assignment or phase release, predictive models, per-exercise RPE, readiness questionnaire (scheduled check-ins and ready-made automations are in Version 1, item 17)
 - Coach-themed badge packs
 - Session booking / appointment scheduling (planned for a later version)
@@ -283,7 +283,7 @@ Three tiers of animal stickers, plus shiny variants. Full list and rules: `docs/
   - generate a ~30 KB thumbnail
 - Feeds and chats show the full image, whole and uncropped (community posts: full card width, capped at about 80% of the screen height on web and 70% on the phone; chat bubbles: up to about 320 px wide). The thumbnail is the blurred placeholder while it loads, and is used for small previews. Tap still opens the photo on its own.
 - Images are cached on device after first load.
-- Limits: 4 images per post/message; PDFs ≤ 5 MB (InBody attachments only).
+- Limits: 4 images per post/message; PDFs ≤ 5 MB (InBody attachments and client documents; client documents moved into Version 1, approved by the product owner; recorded 2026-12-21).
 - Storage in Supabase Storage, in workspace-scoped buckets/paths protected by storage policies matching RLS.
 - **Estimate for the launch coach:** 50 clients × ~5 images/week × ~300 KB ≈ 4 GB/year. Confirm against current Supabase plan limits and pricing before launch.
 

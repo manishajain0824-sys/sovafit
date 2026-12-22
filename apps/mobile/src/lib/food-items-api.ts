@@ -138,6 +138,13 @@ export async function fetchCustomFood(foodId: string): Promise<LoggableFood | nu
   return data && v ? { ...foodFromVersionRow(v, 'custom'), ownerId: data.owner_id, barcode: data.barcode } : null;
 }
 
+/** save_custom_food returns the new VERSION id, not the food id: look the food up through its version. */
+export async function fetchCustomFoodByVersion(versionId: string): Promise<LoggableFood | null> {
+  const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? fetchCustomFood(data.food_id) : null;
+}
+
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
@@ -358,6 +365,13 @@ export async function readSavedServing(versionId: string): Promise<number | null
   return data ? Number(data.grams) : null;
 }
 
+/** All the packet servings this person saved, by food id (one read, owner-only), for the quick "+" on Recent / Favourites / Saved. */
+export async function fetchSavedPackets(): Promise<Record<string, { label: string; grams: number }>> {
+  const { data, error } = await supabase.from('user_food_servings').select('food_id,label,grams').limit(500);
+  if (error) throw toError(error);
+  return Object.fromEntries((data ?? []).map((r) => [r.food_id, { label: r.label, grams: Number(r.grams) }]));
+}
+
 /** Saves (or replaces) the person's own serving for the food; logging then accepts its label. */
 export async function saveServing(versionId: string, label: string, grams: number): Promise<void> {
   const foodId = await foodIdOfVersion(versionId);
@@ -422,7 +436,10 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
     .select('id, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
-    .eq('eaten_on', day);
+    .eq('eaten_on', day)
+    // A fixed order, so a retry after a lost reply picks the same meal as the first try.
+    .order('eaten_at')
+    .order('id');
   if (error) throw toError(error);
   const items = await fetchMealItems(data.map((m) => m.id));
   return data.map((m) => {
