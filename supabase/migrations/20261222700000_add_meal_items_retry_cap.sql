@@ -28,9 +28,6 @@ begin
   if not found or v_meal.client_id <> v_uid or not public.is_client_in(v_meal.workspace_id, v_uid) then
     raise exception 'You cannot add to this meal.' using errcode = '42501';
   end if;
-  if not private.rate_take('meal_items:' || v_uid::text, interval '1 minute', 120) then
-    raise exception 'rate_limited' using errcode = 'PT429', hint = 'Too many food changes. Try again in a minute.';
-  end if;
   select count(*), coalesce(max(position) + 1, 0) into v_count, v_pos from public.meal_items where meal_id = p_meal_id;
   -- Only items that would really be inserted count: a retry whose keys all exist adds nothing (items without a key are new).
   select count(*) into v_new from jsonb_array_elements(p_items) e(value)
@@ -39,6 +36,10 @@ begin
     and exists (select 1 from public.meal_items mi where mi.meal_id = p_meal_id and mi.client_key = (e.value ->> 'client_key')::uuid));
   if v_count + v_new > 30 then
     raise exception 'A meal holds at most 30 items.' using errcode = '54000';
+  end if;
+  -- A retry that adds nothing new (every key already saved) costs no rate-limit turn.
+  if v_new > 0 and not private.rate_take('meal_items:' || v_uid::text, interval '1 minute', 120) then
+    raise exception 'rate_limited' using errcode = 'PT429', hint = 'Too many food changes. Try again in a minute.';
   end if;
   for it in select value from jsonb_array_elements(p_items) loop
     if jsonb_typeof(it) <> 'object' or jsonb_typeof(it -> 'serving_label') is distinct from 'string'
