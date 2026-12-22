@@ -15,6 +15,7 @@ import { borderWidth, groupSpace } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { FitStickerCard } from '@/components/stickers/sticker-card';
 import { useStickerSet2 } from '@/lib/use-new-stickers';
+import { useLargeText } from '@/lib/use-large-text';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
 import { fetchAward } from '@/lib/awards';
 import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib/community-share';
@@ -64,6 +65,7 @@ type Earlier = { forId: string; history: RecapHistory | null };
  * signal; opened later (Today's done row, History) it reads the log from the server.
  */
 export default function SummaryScreen() {
+  const large = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { text, space, radius, device } = useTheme();
@@ -286,9 +288,9 @@ export default function SummaryScreen() {
   };
 
   const footer = (
-    <View style={[styles.row, { gap: space[2.5] }]}>
+    <View style={[large ? styles.stack : styles.row, { gap: space[2.5] }]}>
       <Button variant="secondary" title="Share" testID="summary-share" onPress={share} />
-      <View style={styles.flex}>
+      <View style={large ? undefined : styles.flex}>
         <Button title="Done" testID="summary-done" onPress={done} copper />
       </View>
     </View>
@@ -467,6 +469,7 @@ function ChangesBox({ heading, changes }: { heading: string; changes: PlanChange
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
+  stack: { flexDirection: 'column', alignItems: 'stretch' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },
   centre: { alignItems: 'center' },

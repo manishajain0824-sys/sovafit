@@ -6,6 +6,8 @@ import { Card } from '@/components/ui';
 import { Pill, SectionLabel } from '@/components/ui/kit-parts';
 import { ladderText } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useTheme } from '@/theme/use-theme';
 import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
 
@@ -46,13 +48,14 @@ export function ClipboardIcon({ color, size = 24 }: { color: string; size?: numb
 /** Header: back, clipboard, "Workout summary", the workout's name and the exercise count pill, then the detail lines (children). */
 export function SummaryHeader({ back, name, countText, children }: { back: ReactNode; name: string; countText: string; children?: ReactNode }) {
   const { c, ladder } = useKit();
+  const large = useLargeText();
   return (
     <View style={{ gap: groupSpace.insideRows }}>
-      <View style={styles.row}>
+      <View style={[styles.row, large && { flexWrap: 'wrap', rowGap: 8 }]}>
         {back}
         <ClipboardIcon color={c.primary} />
-        <View style={styles.flex}>
-          <Text accessibilityRole="header" style={ladder('pageTitle')}>
+        <View style={large ? styles.fullRow : styles.flex}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE} style={ladder('pageTitle')}>
             Workout summary
           </Text>
           <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
@@ -251,6 +254,7 @@ export function ExerciseList({ rows }: { rows: ExerciseRowView[] }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
+  fullRow: { width: '100%' },
   center: { textAlign: 'center' },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
