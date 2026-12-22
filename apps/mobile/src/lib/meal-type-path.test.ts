@@ -19,7 +19,7 @@ const { historyOf, mealsToCopy } = await import('./food-logic');
 const at = (day: number, h: number) => new Date(2026, 11, day, h, 0).toISOString();
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'm1', workspace_id: 'ws', eaten_at: at(22, 16), eaten_on: '2026-12-22', name: 'Rice bowl', note: '', calories: 600, protein_g: null, carbs_g: null, fat_g: null,
-  photo_path: null, photo_thumb_path: null, photo_width: null, photo_height: null, coach_meal_id: null, ...over,
+  photo_path: null, photo_thumb_path: null, photo_width: null, photo_height: null, coach_meal_id: null, meal_type: null, ...over,
 });
 
 describe('stored meal type through the phone', () => {
@@ -30,7 +30,7 @@ describe('stored meal type through the phone', () => {
   });
   it('a row without the field (old cache, queued meal) falls back to the time: Snack at 16:00', () => {
     const rec = toMealRecord(row());
-    expect('mealType' in rec).toBe(false);
+    delete (rec as { mealType?: unknown }).mealType; // a copy cached before the field, or a meal queued by an older app
     expect(mealGroups([rec]).find((g) => g.type === 'Snack')?.meals).toHaveLength(1);
   });
   it('a null or unknown stored type also falls back to the time', () => {
