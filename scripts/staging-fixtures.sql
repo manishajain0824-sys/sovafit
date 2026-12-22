@@ -208,7 +208,7 @@ begin
     select v_client, f.id
     from public.foods f
     join public.food_versions fv on fv.id = f.current_version_id
-    where f.kind in ('off', 'usda', 'ref') and f.deleted_at is null and fv.kcal > 0
+    where f.kind in ('off', 'usda') and f.deleted_at is null and fv.kcal > 0
     order by (f.kind = 'off') desc, f.name
     limit 2
     on conflict do nothing;
