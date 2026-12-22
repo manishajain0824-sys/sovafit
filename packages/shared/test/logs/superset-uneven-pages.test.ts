@@ -16,12 +16,6 @@ const fresh = () => startLogFromWorkout(fixtureWorkout(), uuid, T0);
 const ORDER = [0, 1];
 const label = (l: WorkoutLogDoc) => loggerStops(l, [1]).map((s) => `B${s.exerciseIndex + 1}r${s.round}`);
 const add = (l: WorkoutLogDoc, exerciseIndex: number) => addLogSet(l, l.blocks[1]!.exercises[exerciseIndex]!.id, uuid, T0);
-const adds = (l: WorkoutLogDoc, exerciseIndex: number, n: number) => Array.from({ length: n }).reduce<WorkoutLogDoc>((acc) => add(acc, exerciseIndex), l);
-const threeWay = (l: WorkoutLogDoc): WorkoutLogDoc => {
-  const ss = l.blocks[1]!;
-  const third = { ...ss.exercises[1]!, id: uuid(), exerciseName: 'Third', sets: ss.exercises[1]!.sets.map((s) => ({ ...s, id: uuid() })) };
-  return { ...l, blocks: [l.blocks[0]!, { ...ss, exercises: [...ss.exercises, third] }] };
-};
 /** The same exercise on two steps in a row = the repeated list the client saw. */
 const repeats = (l: WorkoutLogDoc) => loggerStops(l, ORDER).filter((s, i, all) => i > 0 && s.blockIndex === all[i - 1]!.blockIndex && s.exerciseIndex === all[i - 1]!.exerciseIndex).map((s) => `B${s.exerciseIndex + 1}r${s.round}`);
 
@@ -50,6 +44,7 @@ describe('the spec table: one screen when the same exercise comes up twice or mo
     ['3, 5, 3', [3, 5, 3], ['E1r1', 'E2r1', 'E3r1', 'E1r2', 'E2r2', 'E3r2', 'E1r3', 'E2r3', 'E3r3', 'E2r4']],
   ])('%s', (_n, counts, expected) => {
     expect(names(shaped(counts))).toEqual(expected);
+    expect(repeats(shaped(counts))).toEqual([]);
   });
   it('even sets are unchanged', () => {
     expect(label(fresh())).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3']);
@@ -75,7 +70,7 @@ describe('the one screen (3, 4): its sets, outline and "Round X of Y"', () => {
   const l0 = shaped([3, 4]);
   const screen = () => loggerStops(l0, ORDER).filter((s) => s.blockIndex === 1 && s.exerciseIndex === 1).pop()!;
   const ex2 = (l: WorkoutLogDoc) => l.blocks[1]!.exercises[1]!;
-  const tickSets = (l: WorkoutLogDoc, upTo: number) => ex2(l).sets.slice(0, upTo).reduce((acc, s, i) => completeSet(acc, s.id, T0), l);
+  const tickSets = (l: WorkoutLogDoc, upTo: number) => ex2(l).sets.slice(0, upTo).reduce((acc, s) => completeSet(acc, s.id, T0), l);
   it('Y is the largest number of sets; X and the outline follow the first open set', () => {
     expect(stopRounds(l0, screen())).toEqual({ round: 3, rounds: 4 });
     expect(stopCurrentSetIds(l0, screen())).toEqual([ex2(l0).sets[2]!.id]);
