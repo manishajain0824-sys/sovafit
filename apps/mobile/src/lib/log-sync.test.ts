@@ -1014,13 +1014,13 @@ describe('createLogSync: a deleted exercise the workout was only planned from', 
 
   it('a sign-out during the retry stops it: nothing is uploaded after stop()', async () => {
     const store = await storeWith(swappedLog(DEAD), 2);
-    let sync!: ReturnType<typeof createLogSync>;
-    const save = vi.fn((doc: WorkoutLogDoc) => {
-      sync.stop(); // signed out while the first refusal was coming back
+    const ref: { sync?: ReturnType<typeof createLogSync> } = {};
+    const save = vi.fn(() => {
+      ref.sync?.stop(); // signed out while the first refusal was coming back
       return Promise.reject(deadFor(DEAD));
     });
-    sync = createLogSync({ save, fetchLog: vi.fn(), store });
-    await sync.flushNow();
+    ref.sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    await ref.sync.flushNow();
     expect(save).toHaveBeenCalledTimes(1);
   });
 
