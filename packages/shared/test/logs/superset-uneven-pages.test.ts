@@ -38,6 +38,16 @@ describe('superset steps with uneven sets (CURRENT behaviour)', () => {
     expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B1r4']);
     expect(repeats(l)).toEqual([]);
   });
+  it('B1 3 sets, B2 5 sets: a gap of two repeats B2 on rounds 4 and 5', () => {
+    const l = adds(fresh(), 1, 2);
+    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B2r4', 'B2r5']);
+    expect(repeats(l)).toEqual(['B2r4', 'B2r5']);
+  });
+  it('B1 5 sets, B2 3 sets: a gap of two repeats B1 on rounds 4 and 5', () => {
+    const l = adds(fresh(), 0, 2);
+    expect(label(l)).toEqual(['B1r1', 'B2r1', 'B1r2', 'B2r2', 'B1r3', 'B2r3', 'B1r4', 'B1r5']);
+    expect(repeats(l)).toEqual(['B1r5']);
+  });
   it('three exercises with 3, 4 and 2 sets: the later rounds hold whoever is left', () => {
     const l = threeWay(add(fresh(), 1));
     const two = { ...l, blocks: [l.blocks[0]!, { ...l.blocks[1]!, exercises: [l.blocks[1]!.exercises[0]!, l.blocks[1]!.exercises[1]!, { ...l.blocks[1]!.exercises[2]!, sets: l.blocks[1]!.exercises[2]!.sets.slice(0, 2) }] }] };
