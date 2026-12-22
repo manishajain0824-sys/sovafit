@@ -10,9 +10,10 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
-import { errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
+import { customFormDirty, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
+import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -36,6 +37,8 @@ export default function CustomFoodScreen() {
   const { session, workspace } = useSession();
   const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
+  // What the form held when it opened (an edit: as loaded), so Close asks only after something was typed.
+  const [start, setStart] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -48,6 +51,7 @@ export default function CustomFoodScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
   const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
+  const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
 
   useEffect(() => {
     if (!editId) return;
@@ -58,6 +62,7 @@ export default function CustomFoodScreen() {
         if (!f || !canEditCustomFood(f, me)) setLoadError("You can only edit foods you created.");
         else {
           setForm(customFoodFormFrom(f));
+          setStart(customFoodFormFrom(f));
           setSavedBarcode(f.barcode ?? null);
         }
         setLoading(false);
@@ -80,7 +85,7 @@ export default function CustomFoodScreen() {
     setProblems([]);
     try {
       await saveCustomFood({ workspace_id: workspace.workspaceId, id: editId, delete: true });
-      router.back();
+      guard.leave(() => router.back());
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
     } finally {
@@ -112,7 +117,7 @@ export default function CustomFoodScreen() {
     setFieldErrors({});
     try {
       await saveCustomFood(r.food);
-      router.back();
+      guard.leave(() => router.back());
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
     } finally {

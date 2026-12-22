@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customFoodPayload, emptyCustomFoodForm } from '@caltracker/shared';
-import { errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
+import { customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
 
 describe('Create a food screen wiring', () => {
   it('Save puts field messages under the fields and the rest beside Save', () => {
@@ -32,5 +32,18 @@ describe('Create a food screen wiring', () => {
     expect(formNotes({ fields: {}, problems: ['z'], calories: note, checked: true })).toEqual({ summary: null, calorieNote: null });
     expect(formNotes({ fields: {}, problems: [], calories: note, checked: false })).toEqual({ summary: null, calorieNote: null });
     expect(formNotes({ fields: {}, problems: [], calories: note, checked: true })).toEqual({ summary: null, calorieNote: note });
+  });
+});
+
+describe('customFormDirty (Create a food asks before Close only after typing)', () => {
+  it('is false for an untouched form and true after any field changes', () => {
+    const a = emptyCustomFoodForm();
+    expect(customFormDirty(a, { ...a })).toBe(false);
+    expect(customFormDirty(a, { ...a, name: 'Kiwi' })).toBe(true);
+  });
+  it('an edit that was loaded and not changed is clean; changing a number makes it dirty', () => {
+    const loaded = { ...emptyCustomFoodForm(), name: 'Oats', kcal: '380' };
+    expect(customFormDirty(loaded, { ...loaded })).toBe(false);
+    expect(customFormDirty(loaded, { ...loaded, kcal: '390' })).toBe(true);
   });
 });
