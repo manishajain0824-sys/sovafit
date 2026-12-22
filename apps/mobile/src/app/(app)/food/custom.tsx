@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
@@ -10,7 +10,8 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
-import { errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
+import { afterSaveTarget, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
+import { setPickedFood } from '@/lib/food-pick';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { inputFill, palette } from '@/theme/theme';
@@ -30,7 +31,7 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; edit?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
   const { session, workspace } = useSession();
@@ -111,8 +112,15 @@ export default function CustomFoodScreen() {
     setProblems([]);
     setFieldErrors({});
     try {
-      await saveCustomFood(r.food);
-      router.back();
+      const id = await saveCustomFood(r.food);
+      // A new food opens its detail page (this form is replaced, so Back lands on the add-food sheet); an edit goes back.
+      let created: LoggableFood | null = null;
+      if (!editId) created = await fetchCustomFood(id).catch(() => null);
+      const next = afterSaveTarget(!!editId, !!created, params.day);
+      if (next.to === 'detail' && created) {
+        setPickedFood(created);
+        router.replace({ pathname: '/food/detail', params: next.params });
+      } else router.back();
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
     } finally {
