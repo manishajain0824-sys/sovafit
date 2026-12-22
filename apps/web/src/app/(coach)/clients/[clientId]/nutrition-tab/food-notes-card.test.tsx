@@ -12,7 +12,7 @@ describe('FoodNotesCard', () => {
   it('shows a small inline error when the notes could not be loaded', () => {
     const h = html({ loadFailed: true });
     expect(text(h)).toContain('Food notes');
-    expect(text(h)).toContain('Could not load the food notes');
+    expect(text(h)).toContain("Couldn't load the food notes");
     expect(text(h)).not.toContain('has not sent food notes yet');
   });
 

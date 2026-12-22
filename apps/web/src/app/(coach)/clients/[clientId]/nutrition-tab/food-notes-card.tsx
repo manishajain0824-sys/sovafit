@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Card } from '@/components/ui';
+import { Card, ErrorText } from '@/components/ui';
 import { foodNotesCard } from '@/lib/food-notes-view';
 import type { FoodNotesData } from '@/lib/nutrition';
 import { markFoodNotesSeen } from './food-notes-actions';
@@ -26,7 +26,7 @@ export function FoodNotesCard({ clientId, firstName, notes, readOnly, loadFailed
         <h2 className={styles.heading}>Food notes</h2>
       </div>
       {loadFailed ? (
-        <p role="alert" className={styles.loadError}>Could not load the food notes. Reload to try again.</p>
+        <ErrorText code="food_notes_load_failed" />
       ) : !notes ? (
         <p className={styles.muted}>{name} has not sent food notes yet. They can from the app: Food › Food notes.</p>
       ) : (

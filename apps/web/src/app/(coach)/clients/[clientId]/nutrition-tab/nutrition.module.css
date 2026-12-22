@@ -4,7 +4,6 @@
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .spacer { flex: 1; }
 .heading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
-.loadError { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-error); }
 .muted { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 
 .compare { display: flex; flex-direction: column; font-size: var(--ct-size-body); font-variant-numeric: tabular-nums; }
