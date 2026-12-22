@@ -1,5 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setEditMeal, setFoodTarget } from '@/lib/food-target';
 import { saveOnce } from '@/lib/save-once';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -10,6 +11,7 @@ import {
   MEAL_NAME_MAX,
   MEAL_NOTE_MAX,
   localToday,
+  mealTypeForTime,
   macroSumHint,
   mealProblems,
   parseMacroInput,
@@ -128,6 +130,23 @@ export default function MealScreen() {
   // ×, swipe-down and Back ask "Discard changes?" while something was changed.
   const guard = useDiscardGuard(dirty);
   const [menuOpen, setMenuOpen] = useState(false);
+  // "+ Add food": the add screens put what is picked into this very meal; the pick shows when this screen comes back.
+  useEffect(() => () => setEditMeal(null), []);
+  const [reloadKey, setReloadKey] = useState(0);
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) setReloadKey((n) => n + 1);
+      focusedBefore.current = true;
+    }, []),
+  );
+  function addFood() {
+    if (!before) return;
+    const target = { meal: mealTypeForTime(before.eatenAt), day: before.eatenOn };
+    setEditMeal({ ...target, mealId: before.id });
+    setFoodTarget(target);
+    router.push({ pathname: '/food/add', params: { day: target.day, meal: target.meal } });
+  }
   // Foods added by search: the database sums them into the meal's numbers, so the four boxes give way to the list.
   // null = not known yet (an existing meal's foods are still loading, or could not be read): Save waits, so a meal built from
   // foods never looks like a plain one and silently reverts (audit R4).
@@ -355,7 +374,7 @@ export default function MealScreen() {
       </View>
       </View>
 
-      {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} /> : null}
+      {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} onAdd={addFood} reloadKey={reloadKey} /> : null}
       {queueError ? (
         <ErrorText testID="meal-queue-error" code="meal_item_failed">
           {queueError}
