@@ -97,7 +97,7 @@ test('copy makes only claims that are true today', async ({ page }) => {
   const banned = [
     /Most coaches/,
     /GST/,
-    /Pay by card|UPI AutoPay|processed securely|Cancel any time from Settings|Change plans from Settings|Upgrades start right away/,
+    /Pay by card|Card or UPI AutoPay|processed securely|Cancel any time from Settings|Change plans from Settings|Upgrades start right away/,
     /Works offline/,
     /every feature in every plan|Everything is in every plan|no locked features/i,
     /nothing is ever deleted/i,
@@ -112,8 +112,10 @@ test('copy makes only claims that are true today', async ({ page }) => {
     }
   }
   await page.goto(`${SITE}/pricing?region=in`);
-  await expect(page.getByText(/Paid plans open soon\./).first()).toBeVisible();
+  await expect(page.getByText('Paid plans open soon. Payment by card or UPI AutoPay through Razorpay.').first()).toBeVisible();
   await expect(page.getByText('Nothing is deleted if you change plans')).toBeVisible();
+  await page.goto(`${SITE}/refund`);
+  await expect(page.locator('#delivery')).toContainText('Nothing is shipped');
   await page.goto(`${SITE}/`);
   await expect(page.getByText('Log without signal')).toBeVisible();
   await page.goto(`${SITE}/features`);
