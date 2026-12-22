@@ -73,4 +73,17 @@ describe('checkWeekDays', () => {
       ok: false, code: 'too_many_higher_days', days: [4, 5, 6, 7], max: 3,
     });
   });
+
+  it('refuses NaN / Infinity instead of passing them', () => {
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, NaN]), 2000, 1500)).toEqual({ ok: false, code: 'bad_number' });
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, Infinity]), 2000, 1500)).toEqual({ ok: false, code: 'bad_number' });
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, 2000]), NaN, 1500)).toEqual({ ok: false, code: 'bad_number' });
+    expect(checkWeekDays(week([2000, 2000, 2000, 2000, 2000, 2000, 2000]), 2000, NaN)).toEqual({ ok: false, code: 'bad_number' });
+  });
+  it('refuses a day whose grams are nowhere near its kcal (1,800 kcal with 0 g)', () => {
+    const days = week([2000, 2000, 2000, 2000, 2000, 2000, 2000]).map((d) => ({ ...d, protein: 150, carbs: 200, fat: 60 }));
+    expect(checkWeekDays(days, 2000, 1500).ok).toBe(true);
+    days[3] = { ...days[3]!, protein: 0, carbs: 0, fat: 0 };
+    expect(checkWeekDays(days, 2000, 1500)).toEqual({ ok: false, code: 'macros_off_kcal', days: [4] });
+  });
 });

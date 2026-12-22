@@ -104,6 +104,7 @@ select is(
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_week_plan_history(client_id)>auth.users:c', 'nutrition_week_plan_history(restored_by)>auth.users:n',
     'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
     'nutrition_week_plans(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
@@ -336,6 +337,8 @@ values (:'vic_assessment', :'ws', 'upper_traps', 'over', (select exercise_id fro
 insert into public.meals (workspace_id, client_id, eaten_on, name, calories, coach_meal_id)
 values (:'ws', :'vic', current_date, 'DR Oats', 400, :'coach_meal');
 insert into public.nutrition_targets (workspace_id, client_id, calories, updated_by) values (:'ws', :'vic', 2000, :'coach');
+insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, restored_by, restored_at)
+values (:'ws', :'vic', current_date, '{}'::jsonb, :'coach', now());
 
 -- Push: a device, preferences and a sent notification.
 insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic');

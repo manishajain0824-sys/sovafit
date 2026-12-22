@@ -102,6 +102,7 @@ describe('localToday', () => {
 describe('IsoDateSchema', () => {
   it('accepts real dates and rejects impossible ones', () => {
     expect(IsoDateSchema.safeParse('2026-02-28').success).toBe(true);
+    expect(IsoDateSchema.safeParse('2026-02-31').success).toBe(false);
     expect(IsoDateSchema.safeParse('2026-02-30').success).toBe(false);
     expect(IsoDateSchema.safeParse('2026-2-3').success).toBe(false);
   });
