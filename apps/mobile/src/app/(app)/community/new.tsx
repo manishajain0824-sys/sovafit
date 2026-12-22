@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View }
 import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, shareAvailable, shareCanPost, shareRequestFor, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
+import { StickerIcon, SummaryIcon, TickIcon } from '@/components/ui/icons';
 import { nestedBoxStyle } from '@/components/ui/painter-community';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useRevealOnFocus } from '@/components/ui/screen';
@@ -13,6 +14,8 @@ import { createPost, previewCard } from '@/lib/community-api';
 import { markWorkoutShared } from '@/lib/shared-workouts';
 import { PhotoError, pickPhotos, preparePhoto, type PreparedPhoto } from '@/lib/community-photo';
 import { TITLE_MAX_SCALE } from '@/lib/large-text';
+import { sharePills } from '@/lib/share-pills';
+import { useLargeText } from '@/lib/use-large-text';
 import { useCommunity } from '@/lib/use-community';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -44,34 +47,56 @@ function CaptionInput(props: ComponentProps<typeof TextInput>) {
   );
 }
 
-/** One item of the Share sheet's tick list: a pill with a tick box, side by side with its neighbour (wraps only when too narrow). */
-function TickPill({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
+/**
+ * One item of the Share sheet's tick list: a pill with a square check box, an icon of what it is and its word, side by
+ * side with its neighbour (wraps only when too narrow). `disabled` = not available for this workout: greyed, dashed
+ * box, cannot be ticked.
+ */
+function TickPill({ label, icon, on, disabled = false, stacked = false, onPress, testID }: { label: string; icon: 'sticker' | 'summary'; on: boolean; disabled?: boolean; stacked?: boolean; onPress: () => void; testID: string }) {
   const { text, space, radius, colors } = useTheme();
+  const ink = colors.text;
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={disabled ? `${label}, not available for this workout` : label}
       style={({ pressed }) => [
         {
-          flexGrow: 1,
-          flexBasis: 120,
+          // Side by side; at large text one pill per row (full width), so no word is squeezed into a half-width box.
+          ...(stacked ? { alignSelf: 'stretch' as const } : { flexGrow: 1, flexBasis: 120 }),
           flexDirection: 'row',
           alignItems: 'center',
           gap: space[2],
           minHeight: 44,
           paddingHorizontal: space[3],
           borderRadius: radius.input,
-          borderWidth: 1,
-          borderColor: on ? colors.text : colors.text2,
+          borderWidth: on ? 2 : 1,
+          borderColor: on ? ink : colors.text2,
+          opacity: disabled ? 0.45 : 1,
         },
-        pressed && { opacity: pressedOpacity },
+        pressed && !disabled && { opacity: pressedOpacity },
       ]}
     >
-      <Text style={[text('body'), { width: 20, textAlign: 'center' }]}>{on ? '✓' : ''}</Text>
-      <Text style={text('button')}>{label}</Text>
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: 6,
+          borderWidth: 2,
+          borderStyle: disabled ? 'dashed' : 'solid',
+          borderColor: ink,
+          backgroundColor: on ? ink : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {on ? <TickIcon size={14} color={colors.bg} /> : null}
+      </View>
+      {icon === 'sticker' ? <StickerIcon color={ink} /> : <SummaryIcon color={ink} />}
+      <Text style={[text('button'), { flexShrink: 1 }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -86,6 +111,7 @@ export default function NewPostScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ card?: string; photos?: string }>();
   const { text, space, radius, caret, scheme } = useTheme();
+  const large = useLargeText();
   const { community } = useCommunity();
   const baseCard = useMemo(() => {
     try {
@@ -104,6 +130,7 @@ export default function NewPostScreen() {
     () => (baseCard ? shareRequestFor(baseCard, { ...ticks, exercises: showExercises }) : null),
     [baseCard, ticks, showExercises],
   );
+  const pills = sharePills(available ?? { sticker: false, summary: false }, ticks);
   const canPost = !baseCard || baseCard.kind !== 'workout' || !available || shareCanPost(available, ticks);
   const units = useUnits();
   // The card exactly as it will post (the database builds it), shown as soon as it arrives; until then, or without
@@ -202,7 +229,7 @@ export default function NewPostScreen() {
       // Post stays pinned above the keyboard, so it is always reachable while typing.
       footer={
         <View style={{ gap: space[2] }}>
-          <Text style={[text('caption'), styles.centre]} testID="new-post-audience">
+          <Text style={[text('caption'), styles.centre]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="new-post-audience">
             Only your coach’s group sees this
           </Text>
           <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} ariaDisabled={!canPost} ariaHint="Tick Sticker or Summary to share" onPress={() => void submit()} />
@@ -213,9 +240,9 @@ export default function NewPostScreen() {
       {baseCard?.kind === 'workout' && available && (available.sticker || available.summary) ? (
         <View style={{ gap: space[2] }} testID="share-ticks">
           <Text style={text('caption')}>What to share</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-            {available.sticker ? <TickPill label="Sticker" on={ticks.sticker} testID="share-tick-sticker" onPress={() => setTicks((t) => ({ ...t, sticker: !t.sticker }))} /> : null}
-            {available.summary ? <TickPill label="Summary" on={ticks.summary} testID="share-tick-summary" onPress={() => setTicks((t) => ({ ...t, summary: !t.summary }))} /> : null}
+          <View style={{ flexDirection: large ? 'column' : 'row', flexWrap: 'wrap', gap: space[2] }}>
+            <TickPill stacked={large} label="Sticker" icon="sticker" on={pills.sticker.on} disabled={pills.sticker.disabled} testID="share-tick-sticker" onPress={() => setTicks((t) => ({ ...t, sticker: !t.sticker }))} />
+            {pills.summary.shown ? <TickPill stacked={large} label="Summary" icon="summary" on={pills.summary.on} testID="share-tick-summary" onPress={() => setTicks((t) => ({ ...t, summary: !t.summary }))} /> : null}
           </View>
         </View>
       ) : null}
