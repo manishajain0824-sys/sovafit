@@ -16,7 +16,7 @@ const field = (form: FormData, name: string) => {
  */
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return new Response('Forbidden', { status: 403 });
-  await requireAdmin();
+  await requireAdmin('owner');
   const form = await request.formData();
   const ws = field(form, 'ws');
   const type = field(form, 'type');

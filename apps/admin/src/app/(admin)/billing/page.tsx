@@ -18,7 +18,7 @@ const one = (v: string | string[] | undefined) => (typeof v === 'string' && v !=
 
 /** Billing events (webhooks as received), newest first, by coach workspace and type, with a CSV download. */
 export default async function BillingLogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin();
+  await requireAdmin('owner');
   const sp = await searchParams;
   const wsParam = one(sp.ws);
   const ws = wsParam && UUID.test(wsParam) ? wsParam : null;

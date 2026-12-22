@@ -30,9 +30,9 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
   // Adding and deleting coaches is for owners only (the database and the admin-coach function refuse anyone else).
   const isOwner = admin.role === 'owner';
   const supabase = await createServerSupabase();
-  const flag = parseFlag(sp.flag);
+  const flag = isOwner ? parseFlag(sp.flag) : null; // billing flags are owner-only
   const now = new Date();
-  const [coaches, people, billing] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople(), loadBillingByWorkspace(supabase)]);
+  const [coaches, people, billing] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople(), loadBillingByWorkspace(supabase, admin.role)]);
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
   // Test workspaces stay hidden unless "Show test accounts" is on; ?flag= keeps only coaches with that flag.
   const rows = coaches.data
@@ -58,7 +58,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <AddCoachForm />
         </Panel>
       ) : null}
-      <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} />
+      {isOwner ? <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} /> : null}
       <div className={styles.panel}>
         {rows.length === 0 ? (
           <p className={styles.empty}>{flag ? 'No coaches with this flag. Clear the filter to see everyone.' : 'No coaches yet. Add the first one above.'}</p>
