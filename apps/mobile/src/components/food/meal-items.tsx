@@ -21,7 +21,7 @@ export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 
 /** + is off when the next step would take the food past the 5,000 g a meal food can hold. */
 const moreWouldExceedCap = (i: MealItem): boolean => moreExceedsCap(i.quantity, i.grams, i.servingLabel);
 
-export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void }) {
+export function MealItems({ mealId, onItems, onChanged, onAdd, reloadKey }: { mealId: string; onItems?: (n: number | null) => void; onChanged?: () => void; onAdd?: () => void; reloadKey?: number }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -44,6 +44,10 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
   useEffect(() => {
     void load();
   }, [load]);
+  // The screen bumps reloadKey when it comes back from "+ Add food", so the food added there shows.
+  useEffect(() => {
+    if (reloadKey) void load();
+  }, [reloadKey, load]);
   // A list that could not be read (offline) is tried again every few seconds, so Save wakes up when the signal returns.
   const [loadFailed, setLoadFailed] = useState(false);
   const failed = loadFailed;
@@ -137,6 +141,18 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
           <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
         </View>
       ))}
+      {onAdd ? (
+        <Pressable
+          testID="meal-add-food"
+          onPress={onAdd}
+          disabled={busyId !== null}
+          accessibilityRole="button"
+          accessibilityLabel="Add food to this meal"
+          style={({ pressed }) => [styles.addRow, pressed && { opacity: pressedOpacity }]}
+        >
+          <Text style={[font(700, 16), { color: palette.copperText }]}>+ Add food</Text>
+        </Pressable>
+      ) : null}
       </FoodGroup>
       {error ? (
         <ErrorText testID="meal-items-error" code="meal_item_failed">
@@ -162,5 +178,6 @@ const styles = StyleSheet.create({
   // The whole name block is the tap target, as tall as the row.
   name: { alignSelf: 'stretch', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64, paddingHorizontal: 16 },
+  addRow: { minHeight: 52, paddingHorizontal: 16, justifyContent: 'center' },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
 });
