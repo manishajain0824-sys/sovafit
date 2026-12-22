@@ -135,7 +135,7 @@ export function addLogRound(
   /**
    * For a tap that may be applied again (a save retried after a lost reply): `idFor(exerciseId, k)` gives the id of the
    * k-th new set of that exercise, the same on every run; `substitutes` is each exercise's `substituteId` at the tap.
-   * The whole round is skipped when any of those ids is already in the log, or an exercise was switched since.
+   * The whole round is skipped when any of those ids is already in the log; an exercise switched since the tap is skipped alone.
    */
   retry?: { idFor: (exerciseId: string, k: number) => string; substitutes: Readonly<Record<string, string | null>> },
 ): WorkoutLogDoc {
@@ -144,14 +144,18 @@ export function addLogRound(
   const live = liveExercises(block);
   const counts = live.map(({ exercise }) => workingGroups(exercise.sets).length);
   const longest = Math.max(0, ...counts);
+  // An exercise switched since the tap sits this round out (its sets were replaced); the others still get theirs.
+  const switched = (id: string, substituteId: string | null) => retry !== undefined && id in retry.substitutes && retry.substitutes[id] !== substituteId;
   if (retry) {
     const have = new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.map((s) => s.id))));
-    const planned = live.flatMap(({ exercise }, i) => Array.from({ length: Math.max(0, longest + 1 - counts[i]!) }, (_, k) => retry.idFor(exercise.id, k)));
+    const planned = live.flatMap(({ exercise }, i) =>
+      switched(exercise.id, exercise.substituteId) ? [] : Array.from({ length: Math.max(0, longest + 1 - counts[i]!) }, (_, k) => retry.idFor(exercise.id, k)),
+    );
     if (planned.some((id) => have.has(id))) return log;
-    if (live.some(({ exercise }) => exercise.id in retry.substitutes && retry.substitutes[exercise.id] !== exercise.substituteId)) return log;
   }
   let next = log;
   live.forEach(({ exercise }, i) => {
+    if (switched(exercise.id, exercise.substituteId)) return;
     for (let k = counts[i]!; k < longest + 1; k += 1) {
       const id = retry ? retry.idFor(exercise.id, k - counts[i]!) : undefined;
       next = addLogSet(next, exercise.id, id ? () => id : makeId, nowIso);

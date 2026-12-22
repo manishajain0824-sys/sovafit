@@ -135,3 +135,73 @@ describe('the buttons use the taps (fails if the web changes are undone)', () =>
     }
   });
 });
+
+describe('Add round tap with a Switch (review 9ca6ea6e)', () => {
+  /** A superset of A (with a substitute) and B, 3 rounds. */
+  function withSub(): WorkoutLogDoc {
+    let d = emptyWorkout(uuid, 'Day');
+    d = addSuperset(d, [pick('A'), pick('B')], uuid, 3);
+    const b = d.blocks[0]!;
+    d = addSubstitute(d, b.id, b.exercises[0]!.id, pick('A2'), uuid);
+    return startLogFromWorkout(d, uuid, T);
+  }
+  const subOf = (l: WorkoutLogDoc) => l.blocks[0]!.exercises[0]!.substituteOptions[1]!.substituteId;
+
+  it('A was switched since the tap: only A is skipped; B still gets its new set and keeps what was ticked on it', () => {
+    const l = withSub();
+    const edit = addRoundTap(l.blocks[0]!, uuid, T);
+    const a = l.blocks[0]!.exercises[0]!;
+    const b = l.blocks[0]!.exercises[1]!;
+    // The server's copy: A switched (another tab / the take over), and a tick on B's first set.
+    const switched = switchTap(a.id, subOf(l), uuid, T)(l);
+    const server = { ...switched, blocks: [{ ...switched.blocks[0]!, exercises: switched.blocks[0]!.exercises.map((e) => (e.id === b.id ? { ...e, sets: e.sets.map((s, i) => (i === 0 ? { ...s, completedAt: T, actualReps: 8 } : s)) } : e)) }] };
+    const out = retry(edit, server);
+    expect(out.blocks[0]!.exercises[0]!.sets).toHaveLength(switched.blocks[0]!.exercises[0]!.sets.length);
+    expect(out.blocks[0]!.exercises[1]!.sets).toHaveLength(b.sets.length + 1);
+    expect(out.blocks[0]!.exercises[1]!.sets[0]!.completedAt).toBe(T);
+    expect(noDuplicateIds(out)).toBe(true);
+  });
+  it('Add round then Switch both landed, reply lost: the retry adds nothing', () => {
+    const l = withSub();
+    const edit = addRoundTap(l.blocks[0]!, uuid, T);
+    const server = switchTap(l.blocks[0]!.exercises[0]!.id, subOf(l), uuid, T)(edit(l));
+    expect(ids(retry(edit, server))).toEqual(ids(server));
+  });
+});
+
+describe('Add round tap, other shapes (review 9ca6ea6e)', () => {
+  const superset = (rounds: number[]) => {
+    let d = emptyWorkout(uuid, 'Day');
+    d = addSuperset(d, rounds.map((_, i) => pick(`E${i}`)), uuid, 2);
+    let l = startLogFromWorkout(d, uuid, T);
+    rounds.forEach((r, i) => {
+      for (let k = l.blocks[0]!.exercises[i]!.sets.length; k < r; k += 1) l = addLogSet(l, l.blocks[0]!.exercises[i]!.id, uuid, T);
+    });
+    return l;
+  };
+  const counts = (l: WorkoutLogDoc) => l.blocks[0]!.exercises.map((e) => e.sets.length);
+  it('A longer (A 4, B 3): everyone ends on 5, a retry changes nothing', () => {
+    const l = superset([4, 3]);
+    const edit = addRoundTap(l.blocks[0]!, uuid, T);
+    const landed = edit(l);
+    expect(counts(landed)).toEqual([5, 5]);
+    expect(ids(retry(edit, landed))).toEqual(ids(landed));
+    expect(noDuplicateIds(landed)).toBe(true);
+  });
+  it('three uneven exercises (2, 3, 4): everyone ends on 5, a retry changes nothing', () => {
+    const l = superset([2, 3, 4]);
+    const edit = addRoundTap(l.blocks[0]!, uuid, T);
+    const landed = edit(l);
+    expect(counts(landed)).toEqual([5, 5, 5]);
+    expect(ids(retry(edit, landed))).toEqual(ids(landed));
+    expect(noDuplicateIds(landed)).toBe(true);
+  });
+  it('one new set was deleted before the retry: it stays deleted, nothing is added back', () => {
+    const l = superset([3, 3]);
+    const edit = addRoundTap(l.blocks[0]!, uuid, T);
+    const landed = edit(l);
+    const ex = landed.blocks[0]!.exercises[1]!;
+    const server = { ...landed, blocks: [{ ...landed.blocks[0]!, exercises: landed.blocks[0]!.exercises.map((e) => (e.id === ex.id ? { ...e, sets: e.sets.slice(0, -1) } : e)) }] };
+    expect(counts(retry(edit, server))).toEqual(counts(server));
+  });
+});
