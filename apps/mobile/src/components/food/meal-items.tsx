@@ -8,7 +8,7 @@ import { font, foodText } from './food-type';
 import { MealItemAmountSheet } from './meal-item-amount-sheet';
 import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 
-const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
+const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
 
 /** "1.5 × 1 cup · 120 g" */
 export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${servingDisplay(i.servingLabel)} · ${Math.round(i.grams)} g`;

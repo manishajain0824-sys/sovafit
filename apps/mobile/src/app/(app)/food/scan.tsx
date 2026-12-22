@@ -74,7 +74,7 @@ export default function ScanFoodScreen() {
         setPhase(r.kind === 'not_found' ? { kind: 'not_found', code: r.code } : { kind: 'invalid' });
       } catch (e) {
         if (!alive.current) return;
-        setPhase({ kind: 'error', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+        setPhase({ kind: 'error', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
       }
     },
     [router, params.day, workspaceId, me],

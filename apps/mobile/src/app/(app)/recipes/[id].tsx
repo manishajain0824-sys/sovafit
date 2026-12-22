@@ -164,7 +164,7 @@ export default function RecipeDetailScreen() {
       setError(
         foodErrorMessage(
           e instanceof FoodCallError ? e.code : null,
-          e instanceof FoodCallError && e.offline,
+          e instanceof FoodCallError && e.noSignal,
         ),
       );
     } finally {

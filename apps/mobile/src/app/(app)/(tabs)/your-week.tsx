@@ -52,7 +52,7 @@ export default function YourWeekScreen() {
       setEaten(rows);
       setStatus('ready');
     } catch (e) {
-      setStatus(e instanceof FoodCallError && e.offline ? 'offline' : 'failed');
+      setStatus(e instanceof FoodCallError && e.noSignal ? 'offline' : 'failed');
     }
   }, [userId, workspaceId, today, dates]);
   useFocusEffect(useCallback(() => void load(), [load]));

@@ -70,7 +70,7 @@ export default function CustomFoodScreen() {
       },
       (e: unknown) => {
         if (!live) return;
-        setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+        setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
         setLoading(false);
       },
     );
@@ -88,7 +88,7 @@ export default function CustomFoodScreen() {
       await saveCustomFood({ workspace_id: workspace.workspaceId, id: editId, delete: true });
       guard.leave(() => router.back());
     } catch (e) {
-      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
+      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)]);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -131,7 +131,7 @@ export default function CustomFoodScreen() {
         guard.leave(() => router.back());
       }
     } catch (e) {
-      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
+      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)]);
     } finally {
       saving.current = false;
       setBusy(false);
