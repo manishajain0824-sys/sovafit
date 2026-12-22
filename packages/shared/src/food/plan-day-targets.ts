@@ -64,7 +64,8 @@ export function planDayTargets(o: {
     higher,
   });
   const plan = o.plan;
-  if (plan.pattern === 'zigzag') {
+  // Frame 17b: a goal under the 1,200 minimum turns Zigzag off, so the week is Linear (the goal every day).
+  if (plan.pattern === 'zigzag' && full.calories >= DAY_FLOOR_KCAL) {
     const high = normalizeHighDays(plan.highDays);
     const valid = high.length > 0 && high.length < 7;
     const split = zigzagSplit(full, plan.highDays, plan.extra);
@@ -77,12 +78,12 @@ export function planDayTargets(o: {
   return { days: [1, 2, 3, 4, 5, 6, 7].map((d) => row(d, full, false)) };
 }
 
-/** "Week 13,300 kcal · 2 higher days": 7 x the goal. Linear has no count. */
-export function weekTotalLine(goalKcal: number, plan: WeekPlan): string {
-  const total = `Week ${group(goalKcal * 7)} kcal`;
+/** "Week 13,300 kcal · 2 higher days": the sum of the day targets (7 x the goal for Linear and Zigzag; Training / rest as drawn in 17c). */
+export function weekTotalLine(days: readonly Pick<PlanDayRow, 'kcal'>[], plan: WeekPlan): string {
+  const total = `Week ${group(days.reduce((s, d) => s + d.kcal, 0))} kcal`;
   if (plan.pattern !== 'zigzag') return total;
   const n = normalizeHighDays(plan.highDays).length;
-  return `${total} · ${n} higher day${n === 1 ? '' : 's'}`;
+  return `${total} \u00b7 ${n} higher day${n === 1 ? '' : 's'}`;
 }
 
 /** The Day total mark: "Fits", "Under 30%" or "Over 15%"; null for a free day, no target, or while the minimum box is open. */
@@ -105,6 +106,8 @@ export type PlanIssueWords = {
   belowMinimum: BelowMinimumWords | null;
   /** Goal / Daily calories under the minimum: Zigzag is off (Linear still works). */
   zigzagOff: string | null;
+  /** True when any error blocks Save, even one with no own words (see the note in planIssueWords). */
+  blocksSave: boolean;
 };
 
 const fixWords = (f: FixOption, o: { clientName?: string; phone?: boolean; extraKcal: number }): string | null => {
@@ -123,7 +126,7 @@ const fixWords = (f: FixOption, o: { clientName?: string; phone?: boolean; extra
  * check. Phone changes the wording of "3 higher days is the most" and of the raise-goal fix.
  */
 export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?: string; phone?: boolean } = {}): PlanIssueWords {
-  const out: PlanIssueWords = { errors: [], warnings: [], belowMinimum: null, zigzagOff: null };
+  const out: PlanIssueWords = { errors: [], warnings: [], belowMinimum: null, zigzagOff: null, blocksSave: false };
   const grams = hasGrams(base);
   const full: NutritionGoal = grams ? base : { calories: base.calories, protein: 0, carbs: 0, fat: 0 };
   const v = validateWeekPlan(full, plan);
@@ -152,10 +155,11 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
         reason: `Lower days would be ${group(e.lowestKcal ?? 0)} kcal, below the ${MIN} kcal minimum.${keeps}`,
         fixes: e.options.map((f) => fixWords(f, { ...o, extraKcal })).filter((x): x is string => x !== null),
       };
-    } else {
-      out.errors.push('0 to 300 g'); // bad_number: no own wording drawn; same short grams line
     }
+    // floor_day outside the 17b case (Training / rest, read only here) and bad_number have no words in Version 24 or
+    // the Luis answers: they block Save without a line rather than showing a wrong one.
   }
+  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total');
   for (const w of v.warnings) {
     if (w.code === 'higher_day_large') {
       out.warnings.push(`The higher day is ${group(w.kcal)} kcal, more than ${Math.round(HIGHER_DAY_WARN_SHARE * 100)}% above the goal. You can still save.`);
@@ -193,8 +197,8 @@ const describePlan = (plan: WeekPlan, withKcal: boolean): string => {
 export type DiffersBox = { title: string; body: string; goBack: string; makeHers: string; note: string };
 
 /** The "Different from Priya's weekly plan" box, or null when the plans are the same (or hers is read only Training / rest). */
-export function differsBox(plan: WeekPlan, hers: WeekPlan, clientName: string): DiffersBox | null {
-  if (plan.pattern === 'training_rest' || hers.pattern === 'training_rest' || sameWeekPlan(plan, hers)) return null;
+export function differsBox(plan: WeekPlan, hers: WeekPlan, clientName: string, o: { belowMinimumOpen?: boolean } = {}): DiffersBox | null {
+  if (o.belowMinimumOpen || plan.pattern === 'training_rest' || hers.pattern === 'training_rest' || sameWeekPlan(plan, hers)) return null;
   const her = `${clientName}${APOS}s`;
   return {
     title: `Different from ${her} weekly plan`,

@@ -58,10 +58,38 @@ describe('planDayTargets', () => {
 });
 
 describe('weekTotalLine', () => {
+  const line = (plan: WeekPlan) => weekTotalLine(planDayTargets({ base: goal(1900), plan }).days!, plan);
   it('is 7 x the goal and the higher-day count', () => {
-    expect(weekTotalLine(1900, { pattern: 'zigzag', highDays: [5, 6], extra: extra390 })).toBe('Week 13,300 kcal · 2 higher days');
-    expect(weekTotalLine(1900, { pattern: 'zigzag', highDays: [7], extra: extra390 })).toBe('Week 13,300 kcal · 1 higher day');
-    expect(weekTotalLine(1900, { pattern: 'linear' })).toBe('Week 13,300 kcal');
+    expect(line({ pattern: 'zigzag', highDays: [5, 6], extra: extra390 })).toBe('Week 13,300 kcal \u00b7 2 higher days');
+    expect(line({ pattern: 'zigzag', highDays: [7], extra: extra390 })).toBe('Week 13,300 kcal \u00b7 1 higher day');
+    expect(line({ pattern: 'linear' })).toBe('Week 13,300 kcal');
+  });
+  it('Training / rest adds up its own days (frame 17c: 3 x 2,100 + 4 x 1,750)', () => {
+    const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: 0, fat: 0 } };
+    expect(weekTotalLine([2100, 1750, 2100, 1750, 2100, 1750, 1750].map((kcal) => ({ kcal })), tr)).toBe('Week 13,300 kcal');
+    expect(weekTotalLine([2000, 2000, 2000, 2000, 2000, 2000, 1900].map((kcal) => ({ kcal })), tr)).toBe('Week 13,900 kcal');
+  });
+});
+
+describe('week sums and Zigzag under the minimum', () => {
+  const sum = (r: ReturnType<typeof planDayTargets>, k: 'kcal' | 'protein' | 'carbs' | 'fat') => r.days!.reduce((s, d) => s + (d[k] ?? 0), 0);
+  it.each([[1], [2], [3]])('%i higher day(s): kcal and grams add up to 7 x the goal', (n) => {
+    for (const calories of [1900, 1901]) {
+      const base = { calories, protein: 150, carbs: 200, fat: 60 };
+      const r = planDayTargets({ base, plan: { pattern: 'zigzag', highDays: [7, 6, 5].slice(0, n), extra: extra390 } });
+      expect(sum(r, 'kcal')).toBe(calories * 7);
+      for (const k of ['protein', 'carbs', 'fat'] as const) expect(Math.round(sum(r, k) * 10) / 10).toBe(base[k] * 7);
+    }
+  });
+  it('a template adds up to 7 x Daily calories', () => {
+    const r = planDayTargets({ base: { calories: 2001 }, plan: { pattern: 'zigzag', highDays: [6, 7], extra: extra390 } });
+    expect(sum(r, 'kcal')).toBe(2001 * 7);
+  });
+  it('frame 17b: Zigzag with a goal of 1,100 is Linear, 1,100 x 7', () => {
+    const plan: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390 };
+    expect(kcals(planDayTargets({ base: goal(1100), plan }))).toEqual([1100, 1100, 1100, 1100, 1100, 1100, 1100]);
+    expect(kcals(planDayTargets({ base: { calories: 1100 }, plan }))).toEqual([1100, 1100, 1100, 1100, 1100, 1100, 1100]);
+    expect(planDayTargets({ base: goal(1100), plan }).days?.some((d) => d.higher)).toBe(false);
   });
 });
 
@@ -95,6 +123,24 @@ describe('planIssueWords', () => {
     expect(w(z([7], extra1940)).warnings).toEqual([
       'The higher day is 3,840 kcal, more than 50% above the goal. You can still save.',
     ]);
+  });
+
+  it('errors with no drawn words still block Save, without a wrong line', () => {
+    const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: -300, fat: 0 }, overrides: { rest: goal(1000) } };
+    const r = w(tr);
+    expect(r.errors).toEqual([]);
+    expect(r.blocksSave).toBe(true);
+    expect(w(z([1, 2, 3]), {}).blocksSave).toBe(false);
+    expect(w(z([6, 7], extra1940), {}).blocksSave).toBe(false);
+  });
+
+  it('errors with no drawn words still block Save, without a wrong line', () => {
+    const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: -300, fat: 0 }, overrides: { rest: goal(1000) } };
+    const r = w(tr);
+    expect(r.errors).toEqual([]);
+    expect(r.blocksSave).toBe(true);
+    expect(w(z([1, 2, 3])).blocksSave).toBe(false);
+    expect(w(z([6, 7], extra1940)).blocksSave).toBe(false);
   });
 
   it('a template skips the below 0 g check', () => {
@@ -163,6 +209,14 @@ describe('sameWeekPlan and the Differs box', () => {
     expect(differsBox(fri67, { pattern: 'linear' }, 'Priya')?.body).toBe(
       'Hers: Linear, every day is the goal. This plan: Fri + Sat + Sun higher (+390 kcal on each higher day).',
     );
+  });
+
+  it('is hidden while the below-minimum box is open', () => {
+    expect(differsBox(fri67, sat7, 'Priya', { belowMinimumOpen: true })).toBeNull();
+  });
+
+  it('is hidden while the below-minimum box is open', () => {
+    expect(differsBox(fri67, sat7, 'Priya', { belowMinimumOpen: true })).toBeNull();
   });
 
   it('is null when nothing differs', () => {
