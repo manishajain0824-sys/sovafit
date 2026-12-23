@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLogSet, addStraightBlock, completeSet, emptyWorkout, startLogFromWorkout, updateActual, type LogTreeRow, type WorkoutLogDoc } from '@caltracker/shared';
+import { addLogExercise, addLogSet, removeLogSet, swapLogExercise, undoSwapLogExercise, addStraightBlock, completeSet, emptyWorkout, startLogFromWorkout, updateActual, type LogTreeRow, type WorkoutLogDoc } from '@caltracker/shared';
 import { logRowToDoc } from '@caltracker/shared';
 import { DRAFT_MAX_AGE_MS, decodeDraft, draftKey, encodeDraft, mergeDrafts, ownSaveLanded, staleDraftKeys, usableDrafts, type Draft } from './session-draft';
 
@@ -164,6 +164,7 @@ function asServer(d: WorkoutLogDoc, over: { lastActivityAt?: string } = {}): Wor
         each_side: e.eachSide ?? false,
         weight_per_side: e.weightPerSide ?? false,
         tempo: e.tempo ?? null,
+        swapped_from: e.swappedFrom ?? null,
         exercises: { name: 'Library squat', tracking_type: 'weight_reps', per_side: 'no' },
         log_sets: e.sets.map((x, si) => ({
           id: x.id,
@@ -228,5 +229,33 @@ describe('ownSaveLanded', () => {
     expect(ownSaveLanded({ ...asServer(sent), revision: sent.revision + 1 }, sent)).toBe(false);
     expect(ownSaveLanded({ ...asServer(sent), notes: 'client note' }, sent)).toBe(false);
     expect(ownSaveLanded({ ...asServer(sent), status: 'completed' }, sent)).toBe(false);
+  });
+
+  it('an exercise added with "+ Exercise" (no tempo key) and an undone swap (swappedFrom null) are our own save', () => {
+    const pick = { id: '00000000-0000-4000-8000-0000000000aa', name: 'Pushups', trackingType: 'weight_reps' as const };
+    const added = addLogExercise(started(5), pick, makeId, '2026-11-10T10:02:00.000Z');
+    expect(ownSaveLanded(asServer(added), added)).toBe(true);
+    const base = started(5);
+    const exId = base.blocks[0]!.exercises[0]!.id;
+    const swapped = swapLogExercise(base, exId, pick, '2026-11-10T10:02:00.000Z');
+    expect(swapped.blocks[0]!.exercises[0]!.swappedFrom).toBeTruthy();
+    expect(ownSaveLanded(asServer(swapped), swapped)).toBe(true);
+    const undone = undoSwapLogExercise(swapped, exId, '2026-11-10T10:03:00.000Z');
+    expect(undone.blocks[0]!.exercises[0]!.swappedFrom).toBeNull();
+    expect(ownSaveLanded(asServer(undone), undone)).toBe(true);
+  });
+
+  it('null is not 0, and a removed set, a changed order or a swap still make it a different copy', () => {
+    const base = addLogSet(started(5), started(5).blocks[0]!.exercises[0]!.id, makeId, T);
+    const exId = base.blocks[0]!.exercises[0]!.id;
+    const server = asServer(base);
+    const zeroed = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map((x, i) => (i === 0 ? { ...x, actualWeightKg: 0 } : x)) })) })) };
+    expect(ownSaveLanded(server, zeroed)).toBe(false);
+    expect(ownSaveLanded(server, removeLogSet(base, exId, sets(base)[0]!.id, T))).toBe(false);
+    const reordered = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, sets: [...e.sets].reverse() })) })) };
+    expect(ownSaveLanded(server, reordered)).toBe(false);
+    const pick = { id: '00000000-0000-4000-8000-0000000000bb', name: 'Pushups', trackingType: 'weight_reps' as const };
+    const swapped = swapLogExercise(base, exId, pick, T);
+    expect(ownSaveLanded(server, { ...swapped, revision: base.revision })).toBe(false);
   });
 });

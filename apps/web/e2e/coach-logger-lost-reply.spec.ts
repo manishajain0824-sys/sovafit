@@ -23,16 +23,19 @@ test.afterAll(async () => {
 });
 
 /** The first server action to run after `armed()` reaches the server, then its reply is dropped; later ones pass. */
-async function loseNextReply(page: Page, armed: () => boolean): Promise<{ lost: () => number }> {
+async function loseNextReply(page: Page, armed: () => boolean): Promise<{ lost: () => number; sent: () => number }> {
   let lost = 0;
+  let sent = 0;
   await page.route('**/log/**', async (route) => {
     const req = route.request();
-    if (!armed() || lost > 0 || req.method() !== 'POST' || !req.headers()['next-action']) return route.continue();
+    if (!armed() || req.method() !== 'POST' || !req.headers()['next-action']) return route.continue();
+    sent += 1; // every server action after arming: the lost save, then the page's own retry
+    if (lost > 0) return route.continue();
     lost += 1;
     await route.fetch(); // the server gets it and saves
     return route.abort('connectionreset'); // the page never hears back
   });
-  return { lost: () => lost };
+  return { lost: () => lost, sent: () => sent };
 }
 
 test('a save whose reply is lost is retried without the "changed somewhere else" notice, and the next edit saves', async ({ page }) => {
@@ -64,8 +67,13 @@ test('a save whose reply is lost is retried without the "changed somewhere else"
   await expect(page.getByRole('status').filter({ hasText: /Saved/i }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/changed somewhere else/i)).toHaveCount(0);
 
+  // A second save was really sent (the retry the server refused as stale), before the next edit.
+  await expect.poll(() => drop.sent()).toBeGreaterThanOrEqual(2);
+  const sentBefore = drop.sent();
+
   // A later edit is saved too (the page is not stuck on the old revision).
   await ticks.nth(1).click();
+  await expect.poll(() => drop.sent()).toBeGreaterThan(sentBefore);
   const done = async () => {
     const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
     if (!l.data) return 0;

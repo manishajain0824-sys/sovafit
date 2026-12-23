@@ -202,6 +202,12 @@ function canonical(v: unknown): unknown {
   if ('repsMin' in o) for (const k of ['inclinePct', 'level']) o[k] ??= null;
   if ('actualReps' in o) for (const k of ['actualInclinePct', 'actualLevel']) o[k] ??= null;
   for (const k of FALSE_WHEN_ABSENT) if (o[k] === undefined && 'trackingType' in o) o[k] = false;
+  // An exercise: tempo ("+ Exercise" leaves it out, the server sends null) and swappedFrom (Undo of a swap sends null, the
+  // server copy has no key).
+  if ('trackingType' in o && 'sets' in o) {
+    o.tempo ??= null;
+    o.swappedFrom ??= null;
+  }
   return Object.fromEntries(
     Object.entries(o)
       .filter(([k, x]) => !IGNORED.has(k) && x !== undefined)
