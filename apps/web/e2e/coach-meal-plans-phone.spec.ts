@@ -75,7 +75,8 @@ const DAY_NAMES =['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** Picks the meal, then adds a quick line from the panel on the page (optionally as a choice). */
 async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false) {
   await page.getByTestId(`cell-${day}-${slot}`).click();
-  const add = page.getByRole('region', { name: `Add to ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
+  // A filled single-meal cell opens in Swap (drawn g4), where Offer a choice adds the next option.
+  const add = page.getByRole('region', { name: `${asChoice ? 'Swap' : 'Add to'} ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   if (asChoice) await add.getByTestId('offer-choice').check();
   await add.getByTestId('line-name').fill(name);
