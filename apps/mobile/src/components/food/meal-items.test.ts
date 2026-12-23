@@ -14,7 +14,19 @@ const { itemAmountLabel } = await import('./meal-items');
 describe('itemAmountLabel', () => {
   it('says how much, in which serving, and the grams', () => {
     expect(itemAmountLabel({ quantity: 1.5, servingLabel: '1 cup', grams: 120.4 })).toBe('1.5 × 1 cup · 120 g');
-    expect(itemAmountLabel({ quantity: 100, servingLabel: 'g', grams: 100 })).toBe('100 × g · 100 g');
     expect(itemAmountLabel({ quantity: 1, servingLabel: '74 GRM (74 g)', grams: 74 })).toBe('1 × 74 g · 74 g');
+  });
+
+  it('says a food measured in grams once', () => {
+    expect(itemAmountLabel({ quantity: 200, servingLabel: 'g', grams: 200 })).toBe('200 g');
+    expect(itemAmountLabel({ quantity: 62.5, servingLabel: 'g', grams: 62.5 })).toBe('62.5 g');
+    expect(itemAmountLabel({ quantity: 200, servingLabel: ' G ', grams: 200 })).toBe('200 g');
+    expect(itemAmountLabel({ quantity: 200, servingLabel: 'grams', grams: 200 })).toBe('200 g');
+  });
+
+  it('keeps every other serving as it was, also one that only contains grams', () => {
+    expect(itemAmountLabel({ quantity: 2, servingLabel: '100 g', grams: 200 })).toBe('2 × 100 g · 200 g');
+    expect(itemAmountLabel({ quantity: 1, servingLabel: '1 cup (120 g)', grams: 120 })).toBe('1 × 1 cup (120 g) · 120 g');
+    expect(itemAmountLabel({ quantity: 200, servingLabel: 'ml', grams: 200 })).toBe('200 × ml · 200 g');
   });
 });

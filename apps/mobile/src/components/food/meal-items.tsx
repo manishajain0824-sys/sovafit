@@ -10,8 +10,12 @@ import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
 
-/** "1.5 × 1 cup · 120 g" */
-export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${servingDisplay(i.servingLabel)} · ${Math.round(i.grams)} g`;
+/** "1.5 × 1 cup · 120 g"; a food measured in grams says it once: "200 g" (MJ, 23 Dec). */
+export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => {
+  const serving = servingDisplay(i.servingLabel);
+  if (/^(g|grams?)$/i.test(serving)) return `${amountText(i.quantity)} g`;
+  return `${amountText(i.quantity)} × ${serving} · ${Math.round(i.grams)} g`;
+};
 
 /**
  * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (0.25 steps) and a delete. Each change goes to the server at once
