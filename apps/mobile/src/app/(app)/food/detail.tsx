@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   IsoDateSchema,
   foodErrorMessage,
+  foodLoadErrorMessage,
   localToday,
   microRows,
   microText,
@@ -68,7 +69,7 @@ export default function FoodDetailScreen() {
   const load = useCallback(() => {
     if (!params.fdcId) return;
     setLoadError(null);
-    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)));
+    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)));
   }, [params.fdcId]);
   useEffect(load, [load]);
 
