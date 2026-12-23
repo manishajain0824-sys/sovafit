@@ -24,7 +24,7 @@ describe('Weekly plan card (Version 24)', () => {
     expect(h).toContain('Week 13,300 kcal · 2 higher days');
     expect(h).toContain('Extra on higher days');
     expect(h).toContain('+390 kcal');
-    expect(h).toContain('25 P · 50 C · 10 F');
+    expect(h.replace(/<[^>]+>/g, '')).toContain('25 P · 50 C · 10 F');
     expect(h).not.toContain('Daily calories');
   });
   it('a template shows Daily calories in the header', () => {

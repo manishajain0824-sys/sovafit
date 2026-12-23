@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type DiffersBox, type PlanDayRow } from '@caltracker/shared';
 import { ErrorText, PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -169,7 +169,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             <span className={styles.elab}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.eIcon}><path d="M13 3L5 14h6l-1 7 8-11h-6z" /></svg>Extra on higher days</span>
             <span className={cx(styles.eval, styles.num)}>{gramsBad ? '–' : `+${groupNumber(p.extraKcal)} kcal`}</span>
             {extraOpen ? null : (
-              <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
+              <span className={cx(styles.emac, styles.num)}>{MACROS.map((m, i) => <Fragment key={m.key}>{i > 0 ? <i className={styles.dot} aria-hidden="true">{' · '}</i> : null}{`${p.inputs.extra[m.key] || '0'} ${m.short}`}</Fragment>)}</span>
             )}
             {p.readOnly || p.idle ? null : (
               <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
@@ -193,7 +193,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       ) : null}
 
       {p.readOnlyNote ? (
-        <p className={cx(styles.msg, styles.msgNote)}>
+        <p className={cx(styles.msg, styles.msgNote, styles.roNote)}>
           <span>{(() => {
             const RO = 'Read only';
             const note = p.readOnlyNote;

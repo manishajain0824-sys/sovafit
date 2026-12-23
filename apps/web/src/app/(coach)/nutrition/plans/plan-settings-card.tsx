@@ -66,7 +66,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
   const [noteOpen, setNoteOpen] = useState(p.note !== '');
   const has = p.pickedIds.length > 0;
   const q = typed.trim().toLowerCase();
-  const matches = q === '' ? [] : p.clients.filter((c) => c.name.toLowerCase().includes(q));
+  const matches = q === '' ? [] : p.clients.filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => Number(p.pickedIds.includes(b.id)) - Number(p.pickedIds.includes(a.id)));
   const chosen = p.pickedIds.map((id) => p.clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
   return (
     <PainterCard variant="l1" className={cx(styles.block, styles.details)}>

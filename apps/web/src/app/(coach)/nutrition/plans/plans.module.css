@@ -46,7 +46,7 @@
   font-size: var(--ct-size-body); font-weight: 600; color: var(--ct-text); cursor: text;
 }
 .targetField b { font-weight: 800; }
-.targetInput { box-sizing: content-box; width: 9ch; min-height: 44px; margin: 0 calc(var(--ct-space-1) * -1); padding: 0 var(--ct-space-1); border: 0; border-bottom: 1.5px solid var(--ct-border-strong); border-radius: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 800; text-align: right; }
+.targetInput { box-sizing: content-box; width: 9ch; min-height: 44px; margin: 0 calc(var(--ct-space-1) * -1); padding: 0 var(--ct-space-1); border: 0; border-bottom: 1.5px solid var(--ct-border-strong); border-radius: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 500; text-align: left; }
 .targetInput::placeholder { color: var(--ct-text2); font-weight: 500; }
 .targetInput:not(:placeholder-shown) { border-bottom-color: transparent; }
 .targetField:focus-within { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
@@ -235,9 +235,9 @@
 .chead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
 .ctitle { margin: 0; margin-right: auto; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
 .daily { display: flex; align-items: center; gap: var(--ct-space-2); }
-.dailyBox { display: inline-flex; align-items: center; gap: var(--ct-space-1); min-height: 44px; padding: 0 var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd); }
-.dailyInput { width: 6ch; align-self: stretch; min-height: 44px; border: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 800; text-align: right; }
-.tail { color: var(--ct-text2); }
+.dailyBox { display: inline-flex; align-items: center; gap: var(--ct-space-1); box-sizing: border-box; width: 140px; justify-content: space-between; min-height: 44px; padding: 0 var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd); }
+.dailyInput { flex: 1; min-width: 0; width: 0; align-self: stretch; min-height: 44px; border: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 800; text-align: right; }
+.tail { color: var(--ct-text3, var(--ct-text2)); font-size: 13px; font-weight: 400; margin-left: auto; }
 .pillSeg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
 .pillSegBtn { min-width: 44px; min-height: 44px; padding: 0 var(--ct-space-3-5); border: 0; border-radius: 9px; background: transparent; color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .pillSegBtn[aria-pressed='true'], .pillSegBtn[data-on='true'] { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
@@ -402,7 +402,7 @@
 .infoBtn::before { content: ''; position: absolute; }
 .wline .infoBtn { position: relative; }
 .wline .infoBtn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid var(--ct-text2); border-radius: 50%; pointer-events: none; }
-.eIcon { flex: none; width: 18px; height: 18px; margin-right: var(--ct-space-2); vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eIcon { flex: none; width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .eval { color: var(--ct-text); }
 .pill.pill, .page .pill { color: var(--ct-primary); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; font-weight: 800; }
 .editShort { display: none; }
@@ -425,7 +425,7 @@
 .dateWrap { position: relative; display: block; }
 .dateInput { width: 100%; color: transparent; }
 .dateInput::-webkit-datetime-edit { color: transparent; }
-.dateText { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
+.dateText { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
 .field { position: relative; }
 .runsToIpad { position: absolute; right: 40px; bottom: 15px; pointer-events: none; }
 .goalDrawer input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; min-height: 48px; }
@@ -596,9 +596,10 @@
 /* Look 2, week line, helper line and Extra row (picture .wline, .extra, .erow) */
 .wline { font-size: 14px; font-weight: 500; color: var(--ct-text2); }
 .weekly .msgNote { font-size: 14px; }
+.page .weekly .roNote { font-size: 13px; color: var(--ct-text3, var(--ct-text2)); }
 .extra { padding: 0 16px; gap: 0; border: 0; border-radius: 14px; }
 .erow { min-height: 50px; gap: 12px; font-size: 14.5px; }
-.elab { font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
+.elab { font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
 .elab .eIcon { width: 18px; height: 18px; }
 .eval { font-weight: 700; }
 .emac { margin-right: 0; font-size: 14px; }
@@ -687,7 +688,7 @@
 .page :global(.card-l1) { padding: 22px 24px 24px; gap: 18px; }
 .field { gap: 7px; }
 .field > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
-.field .input, .field .select { height: 48px; min-height: 48px; padding-block: 0; }
+.field .input, .field .select { height: 48px; min-height: 48px; padding-block: 0; font-weight: 500; }
 .forField, .forBox { gap: 8px; }
 .forBox { padding-right: 14px; }
 .forChip { background: var(--ct-fill); gap: 8px; }
@@ -943,7 +944,7 @@
 /* Look 3 (NB, 11c, NM): on iPad an empty meal cell is white with a dark "+", like the filled cells. */
 /* Look fix 17c: Training / rest pills are normal (not greyed), "Read only" bold, Nutrition tab link in the link colour. */
 .segNormal .pillSegBtn[aria-disabled='true'] { opacity: 1; cursor: default; }
-.page .roLead { font-weight: 700; color: var(--ct-text); }
+.page .roLead { font-weight: inherit; color: inherit; }
 .page .noteLink { color: var(--ct-primary); }
 .goalDrawer .recalcBox, .recalcBox { padding: 12px 14px; border-radius: 12px; background: var(--ct-info-bg); color: var(--ct-text); font-size: 14px; line-height: 1.45; }
 
@@ -1029,16 +1030,17 @@
 .page .archiveRow button:hover, .page .archiveRow button:active, .page .archiveRow button:focus { background: transparent; }
 
 /* Look 2 (5 / 10f): the goal-saved line is a green banner above Save and assign. */
-.savedGreen { margin: 0; padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-success-bg); color: var(--ct-success-text); font-size: var(--ct-size-body); }
+.savedGreen { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--ct-success-bg); color: var(--ct-text); font-size: 14px; line-height: 1.45; }
+.savedGreen b { color: var(--ct-success-text); font-weight: 700; }
 
 /* Look 2 (17a / 13): read-only or no-goal pattern pills are both muted. */
 .segMuted .pillSegBtn, .segMuted .pillSegBtn[aria-pressed='true'], .segMuted .pillSegBtn:last-child:not([aria-pressed='true']) { opacity: 0.6; }
 
 /* Look 2 (1 / 10b): Daily calories is a small grey label; on a phone it sits left with the box on the right of its own row. */
-.daily .label { font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.daily .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
 @media (max-width: 599.98px) {
   .chead > .daily { justify-content: space-between; }
-  .chead > .daily .dailyBox { flex: 1 1 auto; max-width: 220px; margin-left: auto; }
+  .chead > .daily .dailyBox { flex: none; margin-left: auto; }
 }
 
 /* Look 2 (e2, phone): Copy day, then the left-aligned "Copy week N to" label, then a full-width select. */
@@ -1095,7 +1097,7 @@
 .page .linkChev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 /* Pill tracks: unselected label in the secondary text colour, 18 px side padding, ring and soft shadow on the track. */
 .page .weekly .pillSegBtn { padding-inline: 18px; }
-.page .weekly .pillSegBtn:not([aria-pressed='true']):not([data-on='true']) { color: var(--ct-text2); }
+.page .weekly .pillSegBtn:not([aria-pressed='true']):not([data-on='true']):not(.differsActs .pillSegBtn) { color: var(--ct-text2); }
 .page .weekly .pillSeg { box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
 /* Day target cells: 12 px corners. Edit calories pill: no letter spacing. */
 .page .tg { border-radius: 12px; }
@@ -1122,7 +1124,7 @@
 
 /* Look 5, round 2 by number (frames 1/10b to 17c, NB, IA/IP, 16/11f). */
 .page [data-testid='plan-runs-to'], .page [data-testid='plan-runs-to-phone'] { font-size: 13px; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
-.page [data-testid='plan-for']:placeholder-shown { font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+.page [data-testid='plan-for']:placeholder-shown { font-weight: 400; color: var(--ct-text2); }
 .page .eIcon { color: var(--ct-primary); }
 .page .weekly .dayHead { padding: 8px 0; }
 .page .cellEmpty { border-radius: 10px; color: var(--ct-text3, var(--ct-text2)); }
@@ -1145,7 +1147,7 @@
 .page .addDrawer .check { min-height: 44px; margin-block: -8px; }
 .page .addDrawer .check::before { content: none; }
 /* 14/14b/14c box buttons: plain text, grey outline, no tint; the chosen one has a text-colour outline */
-.page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+.page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); font-weight: 700; min-height: 44px; border: 2px solid transparent; border-inline-width: 0; background-clip: padding-box; margin-block: -2px; }
 .page .differsActs .pillSegBtn[aria-pressed='true'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-text); }
 /* b / e2 Copy week select: 13px grey label, 260px wide on iPad */
 .page .copyWeek .label { font-size: 13px; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
@@ -1177,8 +1179,8 @@
 /* phone M14: chips evenly padded in the For field (picture 6px top and bottom) */
 @container (max-width: 599.98px) { .page .forBox { padding-block: 6px; } }
 /* M14 (iPad 5x) / M15 (phone): space under "0 to 300 g each" and the "0 to 300 g" message */
-.page .macros > .hint { margin-bottom: 28px; }
-.page .macros .gramsMsg { margin-bottom: 20px; }
+.page .macros > .hint { margin-bottom: 16px; }
+@container (max-width: 599.98px) { .page .macros .gramsMsg { margin-bottom: 7px; } }
 /* phone M17: only the name fades on a paused client, the reason stays readable */
 .page .forList .forRow:disabled { opacity: 1; }
 /* phone M22: error under the refused Higher day row: icon, 14px semibold, normal row padding (picture .msg.e) */
@@ -1211,3 +1213,17 @@
 /* Addendum 6: the drawer recipe rows (picture .arow, already 14px cards) get the same line and wash */
 .page .addDrawer .irow { position: relative; background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%); }
 .page .addDrawer .irow::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
+
+/* ---- Fix after judge (23 Dec) ---- */
+.page .emac .dot { display: inline-block; font-size: 0; line-height: 0; width: 3px; height: 3px; margin: 0 9px; border-radius: 50%; background: var(--ct-text3, var(--ct-text2)); vertical-align: middle; }
+.page .erow .elab { font-weight: 500; }
+.goalDrawer [data-testid='at-this-intake'] .weeks { font-size: 14px; font-weight: 400; color: var(--ct-text); }
+.page .noteList .noteRow:nth-child(2) .ownWords { margin-left: 14px; }
+.page .forList { margin-top: 20px; }
+.page .showing .pillSegBtn:not([aria-pressed='true']) { color: var(--ct-text2); }
+@container (max-width: 599.98px) {
+  .page .runsToPhone { margin-top: -8px; }
+  .page .emac .dot { margin: 0 6px; }
+  .page .ownWords, .notesDialog .ownWords { display: inline; white-space: normal; }
+}
+@media (max-width: 599.98px) { .weekly > .zOff { order: -3; } }

@@ -85,7 +85,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
             </div>
           ) : null}
           {words ? (
-            <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>{words.weekly}</b>{words.fourWeeks ? ` ${words.fourWeeks}` : ''}</p>
+            <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>{words.weekly}</b>{words.fourWeeks ? <span className={styles.weeks}>{` ${words.fourWeeks}`}</span> : null}</p>
           ) : kcal === null ? (
             // 17a: an empty goal field leaves the projection lines as a dash.
             <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>–</b></p>
@@ -101,7 +101,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           <p className={styles.hint}>Your meal plan stays open here.</p>
         </div>
       )}
-      <TextField label="Goal (kcal)" inputMode="numeric" value={text} onChange={(e) => { setError(null); setText(e.target.value); }} data-testid="goal-input" autoComplete="off" />
+      <TextField label="Goal (kcal)" inputMode="numeric" value={text} onChange={(e) => { setError(null); setText(e.target.value); }} onBlur={() => setText((v) => (/^\d+$/.test(v) ? groupNumber(Number(v)) : v))} data-testid="goal-input" autoComplete="off" />
       <div className={styles.field}>
         <span className={styles.label}>Weekly plan</span>
         <div className={cx(styles.pillSeg, styles.segText)} role="img" aria-label={`Weekly plan: ${weekly.pattern}`} data-testid="weekly-readonly" data-pattern={weekly.pattern}>
