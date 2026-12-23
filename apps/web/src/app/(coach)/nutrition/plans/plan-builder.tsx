@@ -421,7 +421,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)} savedNote={goalSaved && goalSaved.id === shown.id ? goalSaved.note : null}>{picked_clients.map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={picked_clients.length > 1} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)} savedNote={goalSaved && goalSaved.id === shown.id ? goalSaved.note : null}>{picked_clients.filter((c) => c.id === shown.id).map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={false} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard
