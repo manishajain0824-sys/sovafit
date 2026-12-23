@@ -1,8 +1,9 @@
 'use client';
 
 import { formMinutes, formOutline, type FormDoc, type FormQuestion } from '@caltracker/shared';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
+import { HelpLine } from './help-line';
 import { followUpLabel } from './question-tags';
 import styles from './preview.module.css';
 
@@ -15,7 +16,7 @@ function PreviewQuestion({ doc, q }: { doc: FormDoc; q: FormQuestion }) {
         {q.title}
         {q.required ? null : <span className={styles.optional}> (optional)</span>}
       </p>
-      {q.help ? <p className={styles.help}>{q.help}</p> : null}
+      <HelpLine kind="question" text={q.help} />
       {follow ? <p className={styles.followNote}>{`Shown ${follow.toLowerCase()}`}</p> : null}
       {q.type === 'single' || q.type === 'multi' ? (
         <div className={styles.chips}>
@@ -66,6 +67,7 @@ function PreviewQuestion({ doc, q }: { doc: FormDoc; q: FormQuestion }) {
 /** Preview (boards QN1–QN2): the whole form, section by section, the way the client will see it. */
 export function FormPreview({ name, doc, onClose, onFillIn }: { name: string; doc: FormDoc; onClose: () => void; onFillIn?: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
+  const helpId = useId();
   return (
     <AdaptiveDialog
       ref={ref}
@@ -86,9 +88,10 @@ export function FormPreview({ name, doc, onClose, onFillIn }: { name: string; do
     >
       <div className={styles.body}>
         {doc.sections.map((s, i) => (
-          <section key={s.id} className={styles.section} aria-label={s.title}>
+          <section key={s.id} className={styles.section} aria-label={s.title} aria-describedby={s.help ? `${helpId}-${s.id}` : undefined}>
             <p className={styles.step}>{`Section ${i + 1} of ${doc.sections.length}`}</p>
             <h3 className={styles.sectionTitle}>{s.title}</h3>
+            <HelpLine kind="section" text={s.help} id={`${helpId}-${s.id}`} />
             {s.questions.length === 0 ? <p className={styles.followNote}>No questions yet</p> : null}
             {s.questions.map((q) => (
               <PreviewQuestion key={q.id} doc={doc} q={q} />

@@ -36,6 +36,9 @@
 .optional { margin-left: 6px; color: var(--ct-text2); font-size: 13px; font-weight: 600; white-space: nowrap; }
 /* Under the bar, above the pills (drawing v9 `.help`): the coach's help line, then "You can choose multiple." */
 .help { margin: 0; padding: 0 4px; color: var(--ct-text2); font-size: 14px; line-height: 20px; font-style: italic; }
+/* A section's help line under its title (drawing `.banner .shelp`; phone `.ph .banner .shelp`). */
+.sectionHelp { margin: 6px 0 0; color: var(--ct-text); font-size: 15px; line-height: 22px; }
+@media (max-width: 599.98px) { .sectionHelp { font-size: 14px; line-height: 20px; } }
 .missing { margin: 0; padding: 0 4px; color: var(--ct-error); font-size: 13px; font-weight: 700; }
 
 /* Answer pills: 40 tall, 12 apart, clear outline, no grey fill, soft shadow. */

@@ -18,6 +18,7 @@ import {
 } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { SectionInputs } from '@/components/forms/answer-inputs';
+import { HelpLine } from '@/components/forms/help-line';
 import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, DotsIcon } from '@/components/forms/form-icons';
 import { failureCode } from '@/lib/action-errors';
 import { discardLater, undoDiscard } from '@/lib/pending-discard';
@@ -265,10 +266,11 @@ export function FillView({
         </p>
       </div>
 
-      <section className={styles.sectionCard} aria-labelledby="fill-section-title">
+      <section className={styles.sectionCard} aria-labelledby="fill-section-title" aria-describedby={section.help ? 'fill-section-help' : undefined}>
         <h2 id="fill-section-title" ref={sectionTitle} tabIndex={-1} className={styles.sectionTitle}>
           {section.title}
         </h2>
+        <HelpLine kind="section" text={section.help} id="fill-section-help" />
       </section>
       <SectionInputs doc={doc} section={section} answers={shown} missingIds={missingIds} onAnswer={save} />
 
