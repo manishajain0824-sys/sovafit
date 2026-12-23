@@ -694,16 +694,18 @@ describe('New meal plan page flows', () => {
   });
 
   it('M1: Go back to her plan clears the error', async () => {
-    const zig = { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never;
+    const zig = { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never;
     const a = { ...her('c1', 'Priya', zig), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     await mount(base({ id: '', runs: [] }), [a], 'c1');
     await flush();
-    await click(q('pattern-linear')!);
-    await click(q('pattern-zigzag')!);
-    await click(q('higher-day-switch')!);
+    await click(q('higher-day-switch')!); // Mon: 3 higher days, now different from hers
+    await click(q('strip-2')!);
+    await click(q('higher-day-switch')!); // Tue: a 4th, refused
     expect(host.textContent).toContain('3 higher days is the most');
     const back = q('go-back-hers');
-    if (back) { await click(back); expect(host.textContent).not.toContain('3 higher days is the most'); }
+    expect(back).not.toBeNull();
+    await click(back!);
+    expect(host.textContent).not.toContain('3 higher days is the most');
   });
 
   it('MUST2: arrow keys on the closed Copy week select only move the choice; Enter copies; week 3 is reachable', async () => {
