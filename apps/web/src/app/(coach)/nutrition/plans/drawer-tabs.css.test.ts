@@ -9,7 +9,7 @@ const css = readFileSync(join(__dirname, 'plans.module.css'), 'utf8');
 
 describe('add drawer tabs (iPad)', () => {
   const base = css.indexOf('.addDrawer .sources > button { flex: 1 1 0;');
-  const m = /@media \(min-width: 600px\) and \(min-height: 500px\) \{ \.addDrawer \.sources \{([^}]*)\} \.addDrawer \.sources > button \{([^}]*)\}/.exec(css);
+  const m = /\n\.addDrawer \.sources \{ (gap: 0;[^}]*)\} \.addDrawer \.sources > button \{([^}]*)\}/.exec(css);
 
   it('has the equal-width base rule (so the override matters)', () => {
     expect(base).toBeGreaterThan(-1);
@@ -26,5 +26,21 @@ describe('add drawer tabs (iPad)', () => {
   });
   it('the override comes after the equal-width rule so it wins', () => {
     expect(m && css.indexOf(m[0])).toBeGreaterThan(base);
+  });
+});
+
+// Look 7 pT14: the phone drawer uses the same rule (the drawing's .atabs has no phone override),
+// so "Coach meals" and "Quick line" no longer almost touch. At 320 px the 10 px padding would
+// clip, so below 360 px the side padding drops to 6 px (the words still fit, nowrap, no clipping).
+describe('add drawer tabs (phone)', () => {
+  const tabs = /\n\.addDrawer \.sources \{ gap: 0; justify-content: space-between; \} \.addDrawer \.sources > button \{ flex: none; padding-inline: 10px; \}/.exec(css);
+  it('the content-width rule applies at every width, not only inside the iPad media query', () => {
+    expect(tabs).not.toBeNull();
+  });
+  it('very narrow phones (under 360 px) trim the side padding to 6px so nothing clips', () => {
+    expect(css).toMatch(/@media \(max-width: 359\.98px\) \{ \.addDrawer \.sources > button \{ padding-inline: 6px; \} \}/);
+  });
+  it('the narrow rule comes after the general one', () => {
+    expect(css.indexOf('(max-width: 359.98px) { .addDrawer .sources')).toBeGreaterThan(tabs ? css.indexOf(tabs[0]) : Infinity);
   });
 });
