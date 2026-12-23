@@ -288,6 +288,47 @@ test('from 1000 px wide, Messages opens the latest conversation when nothing is 
   await expect(page).toHaveURL(/\/messages$/);
 });
 
+test('a message sent while another conversation is still opening goes to the client on the screen', async ({ page }) => {
+  const a = await makeClient('Nextup');
+  const b = await makeClient('Onscreen');
+  const [toA, toB] = [await conversationOf(a.id), await conversationOf(b.id)];
+  await signInAsCoach(page);
+  // Hold everything the server says about A's page, so the switch stays half done for as long as the test needs.
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  let asked = 0;
+  await page.route(`**/messages/${a.id}*`, async (route) => {
+    if (route.request().method() === 'GET') {
+      asked += 1;
+      await held;
+    }
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(`/messages/${b.id}`);
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('Meant for Onscreen');
+  await inboxRow(page, a.name).click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  // Still B's chat: the name and the text are B's.
+  await expect(page.getByRole('heading', { name: b.name })).toBeVisible();
+  await expect(box).toHaveValue('Meant for Onscreen');
+  await box.press('Enter');
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('heading', { name: b.name })).toBeVisible();
+  letGo();
+  await expect(page).toHaveURL(new RegExp(`/messages/${a.id}$`));
+  await expect(page.getByRole('heading', { name: a.name })).toBeVisible();
+
+  const sent = async (conversationId: string) => {
+    const { data, error } = await admin.from('messages').select('body').eq('conversation_id', conversationId);
+    if (error) throw error;
+    return data.map((m) => m.body);
+  };
+  await expect.poll(() => sent(toB)).toEqual(['Meant for Onscreen']);
+  expect(await sent(toA)).toEqual([]);
+  await expect(page.getByRole('log').getByText('Meant for Onscreen')).toHaveCount(0);
+});
+
 test('an unsent message is kept per conversation and across a reload, sending clears it, and signing out removes it', async ({ page }) => {
   // Two full sign-ins through the form (Cloudflare check, two-step) and a sign-out: more than the default 30 s on CI.
   test.setTimeout(60_000);
