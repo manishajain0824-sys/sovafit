@@ -6,7 +6,8 @@
 -- Same grants; same checks. Independent of save_meal_plan / meal_plan_version_day_targets (#811): those live on meal plans,
 -- this on the weekly kcal plan (nutrition_week_plans). Deploy order: database first (nothing in the apps changes).
 
-set local lock_timeout = '5s';
+-- A plain SET (not SET LOCAL): the migration runner does not always wrap a file in a transaction.
+set lock_timeout = '5s';
 alter table public.nutrition_week_plan_history drop constraint nutrition_week_plan_history_reason_check;
 alter table public.nutrition_week_plan_history add constraint nutrition_week_plan_history_reason_check
   check (reason in ('goal changed', 'replaced by restore'));
@@ -66,3 +67,4 @@ end;
 $$;
 revoke execute on function public.restore_week_plan_from_history(uuid) from public, anon;
 grant execute on function public.restore_week_plan_from_history(uuid) to authenticated;
+reset lock_timeout;
