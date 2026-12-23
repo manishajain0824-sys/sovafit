@@ -83,6 +83,11 @@
 .slider input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--ct-primary) var(--pct), var(--ct-track) var(--pct)); }
 .slider input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; border: 3px solid var(--ct-bg); border-radius: 50%; background: var(--ct-primary); appearance: none; -webkit-appearance: none; }
 .slider input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid var(--ct-bg); border-radius: 50%; background: var(--ct-primary); }
+/* Not answered yet: an outlined grey line and a hollow circle, so it does not look like a picked value. */
+.unanswered input[type='range']::-webkit-slider-runnable-track { box-sizing: border-box; border: 1px solid var(--ct-line); background: var(--ct-track); }
+.unanswered input[type='range']::-moz-range-track { box-sizing: border-box; border: 1px solid var(--ct-line); background: var(--ct-track); }
+.unanswered input[type='range']::-webkit-slider-thumb { box-sizing: border-box; margin-top: -10px; border: 2px solid var(--ct-line); background: var(--ct-bg); }
+.unanswered input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 2px solid var(--ct-line); background: var(--ct-bg); }
 .slider input[type='range']:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-focus-ring); outline-offset: var(--ct-focus-ring-offset); }
 .value { min-width: 56px; text-align: right; font-weight: 800; }
 

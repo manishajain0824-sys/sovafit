@@ -204,14 +204,24 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   );
 }
 
-/** Slider: the track fills up to the thumb; the value sits at the right ("7.5 h"). */
+/** Half of the 44 px touch area around the slider's circle. */
+const THUMB_REACH = 22;
+/** The slider circle's width (answer.module.css). */
+const THUMB = 24;
+
+/**
+ * Slider: the track fills up to the thumb; the value sits at the right ("7.5 h"). Until it is answered the line and the
+ * circle are only outlined, with "–" at the right (drawing 1798050007-5225).
+ */
 function SliderInput({ q, answer, titleId, onChange }: { q: FormQuestion; answer: FormAnswer | undefined; titleId: string; onChange: (a: FormAnswer) => void }) {
   const min = q.min ?? 0;
   const max = q.max ?? 10;
   const value = answer?.n ?? (min + max) / 2;
   const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  const answered = typeof answer?.n === 'number';
+  const shown = answered ? `${fmt(value)}${q.unit ? ` ${q.unit}` : ''}` : '–';
   return (
-    <div className={styles.slider}>
+    <div className={answered ? styles.slider : `${styles.slider} ${styles.unanswered}`}>
       <input
         type="range"
         aria-labelledby={titleId}
@@ -220,10 +230,25 @@ function SliderInput({ q, answer, titleId, onChange }: { q: FormQuestion; answer
         step={q.step ?? 1}
         value={value}
         style={{ '--pct': `${pct}%` } as React.CSSProperties}
+        aria-valuetext={answered ? shown : 'Not answered'}
         onChange={(e) => onChange({ n: Number(e.target.value) })}
+        // The circle already sits on the middle value, so picking that value changes nothing and sends no change event.
+        onPointerUp={(e) => {
+          if (answered) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          // The browser's own value: it rounds the middle to a step. The circle's center runs from 12 px in to 12 px before the end.
+          const n = Number(e.currentTarget.value);
+          const center = box.left + THUMB / 2 + (max > min ? (n - min) / (max - min) : 0) * (box.width - THUMB);
+          if (Math.abs(e.clientX - center) <= THUMB_REACH) onChange({ n });
+        }}
+        onKeyDown={(e) => {
+          if (answered || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onChange({ n: Number(e.currentTarget.value) });
+        }}
       />
       <span className={styles.value} aria-live="polite">
-        {typeof answer?.n === 'number' ? `${fmt(answer.n)}${q.unit ? ` ${q.unit}` : ''}` : '–'}
+        {shown}
       </span>
     </div>
   );
