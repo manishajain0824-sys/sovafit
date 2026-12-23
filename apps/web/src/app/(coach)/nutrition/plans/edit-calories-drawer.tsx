@@ -58,6 +58,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       title="Edit calories"
       subtitle={`${firstName}${APOS}s calories`}
       subtitleFirst
+      className={cx(styles.goalDrawer)}
       onClose={onClose}
       dirty={dirty}
       discardText="Your goal edit has not been saved."

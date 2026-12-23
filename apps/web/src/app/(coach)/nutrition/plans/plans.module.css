@@ -400,3 +400,41 @@ button.popRow { cursor: pointer; }
   .fields > :first-child { grid-column: 1 / -1; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- Look pass step 4: title icons, circled info, Extra row, Edit pill, notes under For, search icon, date text, phone title row ---------- */
+.titleIcon { flex: none; width: 22px; height: 22px; margin-right: var(--ct-space-2); vertical-align: -4px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ctitle { font-size: 20px; font-weight: 800; display: inline-flex; align-items: center; }
+.infoBtn { min-width: 44px; min-height: 44px; background: transparent; color: var(--ct-text2); font-size: 13px; font-weight: 700; }
+.infoBtn::before { content: ''; position: absolute; }
+.wline .infoBtn { position: relative; }
+.wline .infoBtn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid var(--ct-text2); border-radius: 50%; pointer-events: none; }
+.eIcon { flex: none; width: 18px; height: 18px; margin-right: var(--ct-space-1-5, 6px); vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eval { color: var(--ct-text); }
+.pill.pill, .page .pill { color: var(--ct-primary); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; font-weight: 800; }
+.editShort { display: none; }
+.noteTight { margin-top: calc(-1 * var(--ct-space-1)); }
+.noteOk { color: var(--ct-success-text, var(--ct-text2)); }
+.forBox { position: relative; padding-left: 38px; }
+.forSearch { position: absolute; left: 12px; top: 14px; width: 20px; height: 20px; fill: none; stroke: var(--ct-text2); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.tgUp { background: var(--ct-selected-tint); color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; }
+:global(:root[data-theme='light']) .tgUp { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: none; }
+@media (prefers-color-scheme: light) {
+  :global(:root[data-theme='system']) .tgUp { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: none; }
+}
+.segDim .pillSegBtn:last-child:not([aria-pressed='true']) { box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+@container (max-width: 599.98px) {
+  .editFull { display: none; }
+  .editShort { display: inline; }
+  .chead > .daily { order: 3; flex-basis: 100%; }
+  .chead > .pillSeg { margin-left: auto; }
+}
+.dateWrap { position: relative; display: block; }
+.dateInput { width: 100%; color: transparent; }
+.dateInput::-webkit-datetime-edit { color: transparent; }
+.dateText { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
+.field { position: relative; }
+.runsToIpad { position: absolute; right: 40px; bottom: 15px; pointer-events: none; }
+.goalDrawer input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; min-height: 48px; }
+@container (max-width: 599.98px) {
+  .dateDow { display: none; }
+}

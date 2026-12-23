@@ -93,16 +93,16 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [info, setInfo] = useState(false);
   // N1: her higher days come from her workouts or hand picks. Zigzag is shown selected, read only, with no Extra row and no info.
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
-  const segOn = p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
+  const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
   return (
     <PainterCard className={cx(styles.gridCard, styles.weekly)}>
       <div className={styles.chead}>
-        <h2 className={styles.ctitle}>Weekly plan</h2>
+        <h2 className={styles.ctitle}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.titleIcon}><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4" /></svg>Weekly plan</h2>
         {p.template ? (
           <label className={styles.daily}>
             <span className={styles.label}>Daily calories</span>
             <span className={styles.dailyBox}>
-              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={p.dailyText} onChange={(e) => p.onDaily(e.target.value.replace(/[^\d,]/g, ''))} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
+              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={/^\d+$/.test(p.dailyText) ? groupNumber(Number(p.dailyText)) : p.dailyText} onChange={(e) => p.onDaily(e.target.value.replace(/[^\d,]/g, ''))} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
               <span className={styles.tail}>kcal</span>
             </span>
           </label>
@@ -149,14 +149,14 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       {zig ? (
         <div className={cx(styles.extra, extraOpen && styles.extraOpen)}>
           <div className={styles.erow}>
-            <span className={styles.elab}>Extra on higher days</span>
+            <span className={styles.elab}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.eIcon}><path d="M13 3L5 14h6l-1 7 8-11h-6z" /></svg>Extra on higher days</span>
             <span className={cx(styles.eval, styles.num)}>+{groupNumber(p.extraKcal)} kcal</span>
             {extraOpen ? null : (
               <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
             )}
             {p.readOnly || p.idle ? null : (
               <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
-                {extraOpen ? 'Done' : 'Edit'}
+                {extraOpen ? 'Done' : 'Edit ⌄'}
               </button>
             )}
           </div>

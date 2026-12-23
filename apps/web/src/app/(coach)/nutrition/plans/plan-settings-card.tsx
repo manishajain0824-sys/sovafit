@@ -52,6 +52,15 @@ export type PlanSettingsProps = {
 };
 
 /** The plan settings card (Version 24): Name, Repeats every, then Starts and Runs for once a client is in For, and For. */
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Tue" (dow) or "22 Dec" for the Starts field, read from the yyyy-mm-dd text so no time zone shifts the day. */
+function startsText(iso: string, dow: boolean): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return dow ? (DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '') : `${d} ${MON[m - 1] ?? ''}`;
+}
+
 export function PlanSettingsCard(p: PlanSettingsProps) {
   const [typed, setTyped] = useState('');
   const [noteOpen, setNoteOpen] = useState(p.note !== '');
@@ -76,7 +85,10 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
           <>
             <label className={styles.field}>
               <span className={cx(styles.label, styles.labRow)}><LabIcon k="starts" phoneHides />Starts</span>
-              <input className={styles.input} type="date" value={p.startsOn} onChange={(e) => p.onStarts(e.target.value)} data-testid="plan-starts" />
+              <span className={styles.dateWrap}>
+                <input className={cx(styles.input, styles.dateInput)} type="date" value={p.startsOn} onChange={(e) => p.onStarts(e.target.value)} data-testid="plan-starts" />
+                <span className={styles.dateText} aria-hidden="true"><span className={styles.dateDow}>{startsText(p.startsOn, true)} </span>{startsText(p.startsOn, false)}</span>
+              </span>
             </label>
             <label className={styles.field}>
               <span className={cx(styles.label, styles.labRow)}><LabIcon k="runs" phoneHides />Runs for</span>
@@ -105,7 +117,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
               <button type="button" className={styles.forX} aria-label={`Remove ${c.name}`} onClick={() => p.onUnpick(c.id)}>×</button>
             </span>
           ))}
-          <input id="plan-for" className={styles.forInput} value={typed} placeholder="Search clients" onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="plan-for" />
+          <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.forSearch}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg><input id="plan-for" className={styles.forInput} value={typed} placeholder="Search clients" onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="plan-for" />
         </div>
         {q !== '' ? (
           <ul className={styles.forList} aria-label="Clients">
@@ -120,12 +132,12 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             ))}
           </ul>
         ) : null}
-        {p.addedNote ? <p className={cx(styles.msg, styles.msgNote)} data-testid="added-note">{p.addedNote}</p> : null}
         <div className={styles.helpRow}>
           <span className={styles.hint}>Leave empty to save as a template.</span>
           {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
         </div>
-        {p.otherPlansLine ? <p className={cx(styles.msg, styles.msgNote)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
+        {p.addedNote ? <p className={cx(styles.hint, styles.noteTight, styles.noteOk)} data-testid="added-note"><span aria-hidden="true">✓ </span>{p.addedNote}</p> : null}
+        {p.otherPlansLine ? <p className={cx(styles.hint, styles.noteTight)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
       </div>
 
       {noteOpen ? (
