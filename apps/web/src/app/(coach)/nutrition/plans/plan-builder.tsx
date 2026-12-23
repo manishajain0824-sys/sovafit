@@ -35,7 +35,7 @@ import { EditCaloriesDrawer } from './edit-calories-drawer';
 import { goalSavedNote, higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
-import { DayTargetCell, WARN, WeeklyPlanCard } from './weekly-plan-card';
+import { DayTargetCell, WARN, WeeklyPlanCard, extraErrorPlan } from './weekly-plan-card';
 import styles from './plans.module.css';
 
 /** JSON with sorted keys, to compare the saved day targets with what Save would send. */
@@ -198,6 +198,11 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const blockSig = `${shownId0}|${viewInputs.pattern}|${shownHigher.join(',')}`;
   const blockedDay = blockedRaw && blockedRaw.sig === blockSig && zigzagActive ? blockedRaw.day : null;
   const belowMinimumOpen = issues?.belowMinimum != null;
+  const underRow = (() => {
+    if (!issues) return { errors: [] as string[], warnings: [] as string[] };
+    const inside = extraErrorPlan(issues.errors, viewInputs.extra).inside;
+    return { errors: issues.errors.filter((_, i) => !inside.includes(i)), warnings: issues.belowMinimum ? [] : issues.warnings };
+  })();
   const differs = single && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
@@ -516,6 +521,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <DayTargetCell key={day} day={day} dashed={negativeDay} row={(negativeDay ? daysRaw : days)?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
                   ))}
                 </div>
+                {/* Look 7 M10 (iPad): the card's own error and warning lines sit right under the Day target row, as drawn; the card hides its copy from 600px up. */}
+                {underRow.errors.length + underRow.warnings.length > 0 ? (
+                  <div role="row" className={styles.ipadErr} data-testid="under-row-lines">
+                    {underRow.errors.map((e) => <div key={e} role="gridcell" className={styles.higherErrIpad}>{WARN}<span>{e}</span></div>)}
+                    {underRow.warnings.map((w) => <div key={w} role="gridcell" className={cx(styles.higherErrIpad, styles.warnIpad)}>{WARN}<span>{w}</span></div>)}
+                  </div>
+                ) : null}
                 {blockedDay !== null ? (
                   <div role="row" className={styles.ipadErr}>
                     {/* eslint-disable-next-line no-restricted-syntax -- same drawn sentence as the phone row error (frame 18) */}

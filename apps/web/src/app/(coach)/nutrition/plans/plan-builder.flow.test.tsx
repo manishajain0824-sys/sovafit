@@ -1011,4 +1011,18 @@ describe('New meal plan page flows', () => {
     await mount(null, []);
     expect(q('cell-1-Breakfast')?.className).not.toContain('cellQuiet');
   });
+  it('look 7 M10: with no higher day the error line is also rendered as a row right under the Day target row (iPad), and the card copy is tagged to hide there', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await flush();
+    for (const n of ['Sat', 'Sun']) {
+      const b = [...host.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((e) => new RegExp(`^${n}[a-z]* target`).test(e.getAttribute('aria-label') ?? ''));
+      await click(b!);
+    }
+    await flush();
+    const row = q('under-row-lines');
+    expect(row?.textContent).toContain('Pick at least 1 higher day');
+    expect(row?.previousElementSibling?.className).toContain('tgRowIpad');
+    expect([...host.querySelectorAll('p')].some((e) => e.className.includes('movedIpad') && e.textContent?.includes('Pick at least 1 higher day'))).toBe(true);
+  });
 });

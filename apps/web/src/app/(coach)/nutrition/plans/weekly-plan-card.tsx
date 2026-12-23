@@ -241,10 +241,10 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       ) : null}
 
       {p.errors.map((e, i) => (extraOpen && zig && plan.inside.includes(i) ? null : (
-        <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
+        <p key={e} className={cx(styles.msg, styles.msgError, !plan.inside.includes(i) && styles.movedIpad)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
       )))}
       {(p.belowMinimum ? [] : p.warnings).map((w, i) => (
-        <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span><Pair a={w} b={p.warningsPhone?.[i]} /></span></p>
+        <p key={w} className={cx(styles.msg, styles.msgWarn, styles.movedIpad)}>{WARN}<span><Pair a={w} b={p.warningsPhone?.[i]} /></span></p>
       ))}
       {p.belowMinimum ? (
         <div className={styles.minBox} aria-live="polite" data-testid="below-minimum">
