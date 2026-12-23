@@ -194,6 +194,25 @@ describe('the week summary', () => {
     expect(summary().querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('1 of 5 workouts done');
   });
 
+  it('does not move for a workout the client added, though its day shows Done', () => {
+    const added = item({ id: 'log-y', name: 'Beach run', logId: 'l9', addedByClient: true });
+    show({ days: { '2026-12-22': [added], [TODAY]: [item({ id: 'thu' })] } });
+    expect(day('2026-12-22').querySelector('[data-mark]')!.getAttribute('data-mark')).toBe('done');
+    expect(summary().textContent).toBe('Week summary0 of 1 workout done0%1 planned');
+  });
+
+  it('counts a swap not done yet as planned, also on a past day', () => {
+    show({ days: { '2026-12-22': [item({ id: 'tue', swappedFor: 'Yoga' })], [TODAY]: [item({ id: 'thu', swappedFor: 'Yoga' })] } });
+    expect(summary().textContent).toBe('Week summary0 of 2 workouts done0%2 planned');
+  });
+
+  it('counts a swap the client did as done, once', () => {
+    // The planned workout stays on its day; what they did instead is its own finished log beside it.
+    const instead = item({ id: 'log-z', name: 'Yoga', logId: 'l8', addedByClient: true, swapNote: 'Upper was planned' });
+    show({ days: { '2026-12-22': [item({ id: 'tue', swapped: true }), instead], [TODAY]: [item({ id: 'thu' })] } });
+    expect(summary().textContent).toBe('Week summary1 of 2 workouts done50%1 planned');
+  });
+
   it("is the selected day's week in the longer views, and says which", () => {
     show({ view: '2w', selected: '2026-12-29' });
     expect(summary().textContent).toBe('Week summaryWeek of the selected day · 28 Dec – 3 JanNothing planned this week');
