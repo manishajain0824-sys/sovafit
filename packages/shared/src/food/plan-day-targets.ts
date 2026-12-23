@@ -218,6 +218,15 @@ export function planFooterLine(o: { clients: readonly string[] }): string {
   return `Saving does not change any client${APOS}s goal.`;
 }
 
+/** Under the For field: who is on a different running or upcoming plan now (Addendum 3, f1 to f3). null when nobody is. */
+export function onOtherPlanLine(clients: readonly { firstName: string; planName: string }[]): string | null {
+  const [a, b] = clients;
+  if (!a) return null;
+  if (!b) return `${a.firstName} is on ${a.planName} now. Assigning ends it.`;
+  if (clients.length === 2) return `${a.firstName} and ${b.firstName} are on other plans now. Assigning ends them.`;
+  return `${clients.length} clients are on other plans now. Assigning ends them.`;
+}
+
 const dayMonth = (d: IsoDate) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 
 /** Fixed lines of the New meal plan, quoted from the picture. `today` is always today, never the Starts date. */
@@ -230,5 +239,11 @@ export const PLAN_DAY_WORDS = {
   infoPhone: 'Open a day and switch on Higher day.',
   drawerRecalc: (name: string) => `Changing the goal recalculates every day of ${name}${APOS}s week from the new goal. Her higher days stay.`,
   goalSaved: (kcal: number) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated. Higher days stay.`,
+  /** The goal fell below what zigzag needs and her own weekly plan went back to Linear (item 12), confirmed by reading it again. */
+  goalSavedReset: (kcal: number, name: string) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated. ${name}${APOS}s own weekly plan is back to Linear.`,
+  /** The saved goal's line when we could not check what happened to her weekly plan: it claims nothing about it. */
+  goalSavedPlain: (kcal: number) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated.`,
+  followsSchedule: (name: string) => `Read only · ${name}${APOS}s higher days follow her scheduled workouts. Change it on the Nutrition tab`,
+  followsManual: (name: string) => `Read only · ${name}${APOS}s higher days are picked week by week. Change it on the Nutrition tab`,
   savingChangesHers: (name: string, today: IsoDate) => `Saving also changes ${name}${APOS}s weekly plan in her app from today (${dayMonth(today)}).`,
 } as const;
