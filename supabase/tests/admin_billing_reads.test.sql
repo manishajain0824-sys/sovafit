@@ -1,7 +1,7 @@
 -- Admin billing reads (20261130200000_admin_billing_reads.sql): limits and seats from private.client_limit /
 -- private.seats_in_use, paused clients, billing events (and the audited export), payments.
 begin;
-select plan(38);
+select plan(44);
 
 select tests.create_user('ab-owner@t.local', 'Ola Owner') as owner \gset
 select tests.create_user('ab-nobody@t.local', 'No Body') as nobody \gset
@@ -52,14 +52,20 @@ select tests.create_user('ab-ro@t.local', 'Rae Readonly') as ro \gset
 select tests.create_user('ab-sup@t.local', 'Sue Support') as sup \gset
 insert into public.admin_users (user_id, role) values (:'ro', 'readonly'), (:'sup', 'support');
 select tests.act_as_aal(:'ro', 'aal2');
-select throws_ok('select * from public.admin_billing_coaches()', '42501', 'admin: not authorised', 'readonly: coaches refused');
-select throws_ok('select * from public.admin_billing_events()', '42501', 'admin: not authorised', 'readonly: events refused');
-select throws_ok('select * from public.admin_billing_payments()', '42501', 'admin: not authorised', 'readonly: payments refused');
+select throws_ok('select * from public.admin_billing_coaches()', '42501', 'admin: not authorised', 'readonly: admin_billing_coaches() refused');
+select throws_ok('select * from public.admin_billing_events()', '42501', 'admin: not authorised', 'readonly: admin_billing_events() refused');
+select throws_ok('select * from public.admin_billing_payments()', '42501', 'admin: not authorised', 'readonly: admin_billing_payments() refused');
+select throws_ok('select * from public.admin_billing_events_export()', '42501', 'admin: not authorised', 'readonly: admin_billing_events_export() refused');
+select throws_ok('select * from public.admin_billing_event_types()', '42501', 'admin: not authorised', 'readonly: admin_billing_event_types() refused');
+select throws_ok(format('select * from public.admin_billing_paused(%L)', :'ws'), '42501', 'admin: not authorised', 'readonly: admin_billing_paused refused');
 reset role;
 select tests.act_as_aal(:'sup', 'aal2');
-select throws_ok('select * from public.admin_billing_events_export()', '42501', 'admin: not authorised', 'support: export refused');
-select throws_ok(format('select * from public.admin_billing_paused(%L)', :'ws'), '42501', 'admin: not authorised', 'support: paused refused');
-select throws_ok('select * from public.admin_billing_event_types()', '42501', 'admin: not authorised', 'support: event types refused');
+select throws_ok('select * from public.admin_billing_coaches()', '42501', 'admin: not authorised', 'support: admin_billing_coaches() refused');
+select throws_ok('select * from public.admin_billing_events()', '42501', 'admin: not authorised', 'support: admin_billing_events() refused');
+select throws_ok('select * from public.admin_billing_payments()', '42501', 'admin: not authorised', 'support: admin_billing_payments() refused');
+select throws_ok('select * from public.admin_billing_events_export()', '42501', 'admin: not authorised', 'support: admin_billing_events_export() refused');
+select throws_ok('select * from public.admin_billing_event_types()', '42501', 'admin: not authorised', 'support: admin_billing_event_types() refused');
+select throws_ok(format('select * from public.admin_billing_paused(%L)', :'ws'), '42501', 'admin: not authorised', 'support: admin_billing_paused refused');
 reset role;
 
 -- Coaches: seats and limits ------------------------------------------------------------------------------------------

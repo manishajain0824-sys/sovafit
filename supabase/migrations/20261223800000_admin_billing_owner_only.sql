@@ -1,7 +1,10 @@
 -- Admin billing is owner-only (owner decision, MJ, Dec 2026). The admin_billing_* reads (20261130200000) accepted any admin
 -- role, so a readonly or support admin could call them and download the billing log even though the menu hid it.
 -- Same six functions, same bodies and grants; the only change is private.admin_require('owner') instead of 'readonly'.
--- Deploy together with (or before) the admin site change; the site shows no billing to other roles either way.
+-- Deploy order: the release workflow runs the database first, then the coach site, then the admin site. In the gap between
+-- the database and the admin site, the OLD admin site still asks these functions for every role, so a readonly or support
+-- admin gets error pages on Overview, Coaches and the coach page (owners are not affected). Keep the gap short; prod
+-- has owners only today.
 
 create or replace function public.admin_billing_coaches()
 returns table (workspace_id uuid, is_test boolean, has_billing boolean, status public.billing_status,

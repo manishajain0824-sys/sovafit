@@ -66,7 +66,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <div className={styles.tableWrap}>
             <table className={`${styles.table} ${styles.stacked}`}>
               <thead>
-                <tr><th>COACH</th><th>PLAN</th><th>CLIENTS</th><th>FLAGS</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
+                <tr><th>COACH</th>{isOwner ? <th>PLAN</th> : null}<th>CLIENTS</th>{isOwner ? <th>FLAGS</th> : null}<th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
@@ -81,15 +81,17 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                           {c.workspace_name} · since <LocalTime iso={c.created_at} kind="date" />
                         </span>
                       </td>
-                      <td data-label="Plan">
-                        {b ? planLabel(b) : '—'}
-                        {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
-                      </td>
+                      {isOwner ? (
+                        <td data-label="Plan">
+                          {b ? planLabel(b) : '—'}
+                          {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
+                        </td>
+                      ) : null}
                       <td data-label="Clients">
                         {b ? seatsLabel(b) : c.clients}
                         {note ? <span className={styles.cellNote}>{note}</span> : null}
                       </td>
-                      <td data-label="Flags">{b ? <BillingFlags row={b} now={now} /> : null}</td>
+                      {isOwner ? <td data-label="Flags">{b ? <BillingFlags row={b} now={now} /> : null}</td> : null}
                       <td data-label="Last active"><LocalTime iso={c.last_active} kind="ago" /></td>
                       <td data-label="This week">{coachWeekLabel(c)}</td>
                       <td data-label="Health"><Pill tone={health.tone}>{health.label}</Pill></td>

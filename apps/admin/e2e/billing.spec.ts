@@ -20,7 +20,7 @@ test('coaches list shows plan, seats and flags, and filters by flag', async ({ p
   const t = tag();
   const { coach } = await seedNearLimitCoach(t);
   const calm = await seedCoach('Cal', `Calm${t}`, `Calm Gym ${t}`);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
   await page.goto('/coaches');
 
@@ -45,7 +45,7 @@ test('coaches list shows plan, seats and flags, and filters by flag', async ({ p
 test('coach page shows the Billing panel with paused clients', async ({ page }) => {
   const t = tag();
   const { coach, pausedName } = await seedNearLimitCoach(t);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
   await page.goto(`/coaches/${coach.id}`);
 
@@ -64,7 +64,7 @@ test('a comped coach shows unlimited and the reason', async ({ page }) => {
   const t = tag();
   const coach = await seedCoach('Pat', `Partner${t}`, `Partner Gym ${t}`);
   sql(`update public.workspace_billing set status = 'comped', comp_reason = 'Partner' where workspace_id = ${lit(coach.workspaceId)}`);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
   await page.goto(`/coaches/${coach.id}`);
   const billing = page.getByRole('region', { name: `Billing · Partner Gym ${t}` });
@@ -79,10 +79,10 @@ test('billing log lists events newest first, filters by type and downloads an au
   sql(`insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name, received_at, processed_at, error, attempts)
        values ('ev-${t}-1', 'e2e.${t}.activated', '{}', ${lit(coach.workspaceId)}, 'Log Gym ${t}', now() - interval '1 hour', now(), null, 1),
               ('ev-${t}-2', 'e2e.${t}.failed', '{}', ${lit(coach.workspaceId)}, 'Log Gym ${t}', now(), null, '=bad amount', 3)`);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
-  // The money log is in the owner's menu only; the page itself still opens for every admin.
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Billing log' })).toHaveCount(0);
+  // Billing is owner only: the owner sees the Billing log in the menu and the page opens.
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Billing log' })).toHaveCount(1);
   await page.goto('/billing');
   await expect(page).toHaveURL(/\/billing$/);
 
@@ -124,7 +124,7 @@ test('billing log hides test workspaces unless Show test accounts is on', async 
   sql(`update public.workspaces set is_test = true where id = ${lit(coach.workspaceId)}`);
   sql(`insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name)
        values ('ev-${t}-t', 'e2e.${t}.test', '{}', ${lit(coach.workspaceId)}, 'Testy Gym ${t}')`);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
   await page.goto('/billing');
   await expect(page.getByRole('row').filter({ hasText: `e2e.${t}.test` })).toHaveCount(0);
@@ -143,7 +143,7 @@ test('billing log export sends anyone signed out to sign in', async ({ request, 
 test('overview shows plan counts and the revenue placeholder', async ({ page }) => {
   const t = tag();
   await seedNearLimitCoach(t);
-  const admin = await createUser({ role: 'readonly', enrolled: true });
+  const admin = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, admin);
   const billing = page.getByRole('region', { name: 'Billing' });
   for (const label of ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Free access']) await expect(billing.getByText(label, { exact: true })).toBeVisible();
@@ -151,4 +151,44 @@ test('overview shows plan counts and the revenue placeholder', async ({ page }) 
     await expect(billing.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(page.getByRole('region', { name: 'Revenue · after payments go live' })).toBeVisible();
+});
+
+// Billing is owner only (MJ, 21 Dec): readonly and support get no billing page, no CSV and no billing parts elsewhere.
+for (const role of ['readonly', 'support'] as const) {
+  test(`${role}: /billing and the CSV export land on /not-authorised`, async ({ page, baseURL }) => {
+    const admin = await createUser({ role, enrolled: true });
+    await signInAdmin(page, admin);
+    await page.goto('/billing');
+    await expect(page).toHaveURL(/\/not-authorised\?reason=role$/);
+    const res = await page.request.post('/billing/export', { headers: { origin: baseURL! }, maxRedirects: 0 });
+    expect(res.status()).toBe(307);
+    expect(res.headers().location).toContain('/not-authorised');
+  });
+
+  test(`${role}: overview, coaches and the coach page load without billing`, async ({ page }) => {
+    const t = tag();
+    const { coach } = await seedNearLimitCoach(t);
+    const admin = await createUser({ role, enrolled: true });
+    await signInAdmin(page, admin);
+    await page.goto('/overview');
+    await expect(page).toHaveURL(/\/overview$/);
+    await expect(page.getByRole('region', { name: 'Billing' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Revenue · after payments go live' })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: 'PLAN' })).toHaveCount(0);
+    await page.goto('/coaches');
+    await expect(page.getByRole('row', { name: new RegExp(`Nora Near${t}`) })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'PLAN' })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: 'FLAGS' })).toHaveCount(0);
+    await page.goto(`/coaches/${coach.id}`);
+    await expect(page).toHaveURL(new RegExp(`/coaches/${coach.id}$`));
+    await expect(page.getByRole('region', { name: /^Billing/ })).toHaveCount(0);
+  });
+}
+
+test('readonly: the business home loads without billing', async ({ page }) => {
+  const admin = await createUser({ role: 'readonly', enrolled: true });
+  await signInAdmin(page, admin);
+  await page.goto('/home/business');
+  await expect(page).toHaveURL(/\/home\/business$/);
+  await expect(page.getByText('Trials', { exact: true })).toHaveCount(0);
 });

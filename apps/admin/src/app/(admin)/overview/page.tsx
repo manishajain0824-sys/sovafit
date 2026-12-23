@@ -186,7 +186,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <div className={`${styles.tableWrap} ${styles.coachTable}`}>
               <table className={styles.table}>
                 <thead>
-                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS</th><th>PLAN</th><th>HEALTH</th></tr>
+                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS</th>{isOwner ? <th>PLAN</th> : null}<th>HEALTH</th></tr>
                 </thead>
                 <tbody>
                   {coaches.map((c) => {
@@ -200,7 +200,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                         <td><LocalTime iso={c.last_active} kind="ago" /></td>
                         <td>{coachWeekLabel(c)}</td>
                         <td>{clientsCell(c.workspace_id, c.clients)}</td>
-                        <td>{planCell(c.workspace_id)}</td>
+                        {isOwner ? <td>{planCell(c.workspace_id)}</td> : null}
                         <td><Pill tone={h.tone}>{h.label}</Pill></td>
                       </tr>
                     );
