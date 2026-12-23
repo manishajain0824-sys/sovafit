@@ -11,6 +11,10 @@ const notes = { updatedAt: '2026-12-22T10:00:00Z', seen: false, row: { diet: ['v
 describe('Food notes row', () => {
   it('loading shows nothing', () => expect(renderToStaticMarkup(<FoodNotesRow clientId="a" who="Priya" notes={undefined} />)).toBe(''));
   it('none sent', () => expect(renderToStaticMarkup(<FoodNotesRow clientId="a" who="Priya" notes={null} />)).toContain('Priya has not sent food notes yet'));
+  it('2 or more clients: one named row each', () => {
+    expect(renderToStaticMarkup(<FoodNotesRow clientId="a" who="Priya" notes={notes} named />)).toContain('Food notes · Priya');
+    expect(renderToStaticMarkup(<FoodNotesRow clientId="b" who="Aanya" notes={null} named />)).toContain('Food notes · Aanya');
+  });
   it('summary and See all', () => {
     const h = renderToStaticMarkup(<FoodNotesRow clientId="a" who="Priya" notes={notes} />);
     expect(h).toContain('Food notes');

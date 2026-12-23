@@ -32,3 +32,21 @@ export function higherDaysCaption(highDays: readonly number[] | null | undefined
   const names = [...(highDays ?? [])].sort((a, b) => a - b).map((d) => SHORT_DAYS[d - 1]).filter((n): n is string => !!n);
   return names.length > 0 ? `Higher days ${names.join(' + ')}` : null;
 }
+
+/** The drawer's goal field against the saved goal: what Save may do. Digits and commas only; empty or 0 is not a goal. */
+export function goalEdit(text: string, saved: number | null): { kcal: number | null; dirty: boolean; canSave: boolean } {
+  const t = text.replace(/[,\s]/g, '');
+  const kcal = /^\d+$/.test(t) && Number(t) > 0 ? Number(t) : null;
+  const dirty = kcal !== saved;
+  return { kcal, dirty, canSave: kcal !== null && dirty };
+}
+
+/** What Save sends to set_nutrition_targets: the new goal, her grams unchanged (a blank gram is left out). */
+export function targetsInput(kcal: number, grams: { protein: number | null; carbs: number | null; fat: number | null }): Record<'calories' | 'protein' | 'carbs' | 'fat', string> | Record<string, string> {
+  return {
+    calories: String(kcal),
+    ...(grams.protein !== null ? { protein: String(grams.protein) } : {}),
+    ...(grams.carbs !== null ? { carbs: String(grams.carbs) } : {}),
+    ...(grams.fat !== null ? { fat: String(grams.fat) } : {}),
+  };
+}

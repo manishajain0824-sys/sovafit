@@ -92,7 +92,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             {matches.length === 0 ? <li className={styles.hint}>No clients match</li> : null}
             {matches.map((c) => (
               <li key={c.id}>
-                <button type="button" className={styles.forRow} onClick={() => { p.onPick(c.id); setTyped(''); }}>
+                <button type="button" className={styles.forRow} data-testid="plan-for-match" onClick={() => { p.onPick(c.id); setTyped(''); }}>
                   <span>{c.name}</span>
                   <span className={styles.hint}>{c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
                 </button>
