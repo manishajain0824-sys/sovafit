@@ -14,8 +14,15 @@ import { ThinChevron } from './tab-icons';
 export function rowText(s: SlotView): { title: string; line: string | null } {
   if (!s.open) {
     const eaten = s.meals[0];
-    const title = s.state === 'as_planned' || !eaten?.name ? (s.shown[0]?.name ?? s.slot) : eaten.name;
-    return { title, line: null };
+    const planned = s.shown[0]?.name ?? s.slot;
+    if (s.state === 'as_planned') {
+      // An "or" meal shows the choice that was logged (the item the meal is linked to), else the first.
+      const chosen = eaten?.planItemId ? [...s.items, ...s.shown].find((i) => i.id === eaten.planItemId) : undefined;
+      return { title: chosen?.name ?? planned, line: null };
+    }
+    // Something else: what was actually eaten, by its name or else its foods (name only, no new words).
+    const foods = eaten?.itemNames?.filter((n) => n.trim()).join(' and ');
+    return { title: eaten?.name?.trim() || foods || planned, line: null };
   }
   if (s.pick) return { title: s.choice ? 'Your picks' : 'Pick from your recipes', line: null };
   const or = s.shown.some((i) => i.altGroup != null);

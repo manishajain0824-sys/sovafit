@@ -97,7 +97,7 @@ export async function fetchPlanData(userId: string, workspaceId: string, day: Is
 export async function fetchEatenRows(userId: string, workspaceId: string, from: IsoDate, to: IsoDate = from): Promise<EatenRow[]> {
   const { data, error } = await supabase
     .from('meals')
-    .select('id, name, eaten_at, eaten_on, meal_type, calories, protein_g, carbs_g, fat_g, plan_item_id')
+    .select('id, name, eaten_at, eaten_on, meal_type, calories, protein_g, carbs_g, fat_g, plan_item_id, meal_items(name, position)')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
     .gte('eaten_on', from)
@@ -105,7 +105,7 @@ export async function fetchEatenRows(userId: string, workspaceId: string, from: 
     .order('eaten_at')
     .order('id');
   if (error) throw toError(error);
-  return data.map((m) => ({ id: m.id, name: m.name, eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, planItemId: m.plan_item_id, kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
+  return data.map((m) => ({ id: m.id, name: m.name, eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, planItemId: m.plan_item_id, itemNames: [...m.meal_items].sort((a, b) => a.position - b.position).map((i) => i.name), kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
 }
 
 /**

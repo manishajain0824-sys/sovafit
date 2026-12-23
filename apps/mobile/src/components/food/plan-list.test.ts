@@ -31,4 +31,22 @@ describe('rowText', () => {
     expect(rowText(slot({ open: false, state: 'logged', meals: [{ name: 'Pizza' }], shown: [item('Rice', 1, 1)] })).title).toBe('Pizza');
     expect(rowText(slot({ open: false, state: 'as_planned', meals: [{ name: 'Pizza' }], shown: [item('Rice', 1, 1)] })).title).toBe('Rice');
   });
+  it('a closed "something else" row names what was eaten: the meal name, else its foods', () => {
+    const planned = [item('Oats with berries', 380, 16)];
+    const row = (meals: unknown[], state = 'other') => rowText(slot({ open: false, state, meals, shown: planned })).title;
+    expect(row([{ name: 'Pizza', itemNames: ['Dough'] }])).toBe('Pizza');
+    expect(row([{ name: null, itemNames: ['Pear nectar'] }])).toBe('Pear nectar');
+    expect(row([{ name: ' ', itemNames: ['Cheerios Cereal', 'L792 Eggs'] }])).toBe('Cheerios Cereal and L792 Eggs');
+    // Nothing to name it by: the planned meal, as before.
+    expect(row([{ name: null, itemNames: [] }])).toBe('Oats with berries');
+    expect(row([{ name: null }])).toBe('Oats with berries');
+  });
+  it('an "or" meal eaten as planned shows the choice that was logged', () => {
+    const a = { ...item('Oats', 300, 10, 1), id: 'a' };
+    const b = { ...item('Eggs', 200, 20, 1), id: 'b' };
+    const r = rowText(slot({ open: false, state: 'as_planned', shown: [a, b], items: [a, b], meals: [{ name: 'Eggs', planItemId: 'b' }] }));
+    expect(r.title).toBe('Eggs');
+    // Not linked to any choice: the first one, as before.
+    expect(rowText(slot({ open: false, state: 'as_planned', shown: [a, b], items: [a, b], meals: [{ name: 'x', planItemId: null }] })).title).toBe('Oats');
+  });
 });

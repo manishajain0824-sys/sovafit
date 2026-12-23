@@ -140,7 +140,7 @@ export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath
   }
   return out;
 }
-export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; mealType?: string | null; eatenOn: IsoDate; planItemId: string | null };
+export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; mealType?: string | null; eatenOn: IsoDate; planItemId: string | null; /** The meal's foods by position, to name a meal that has no name of its own. */ itemNames?: string[] };
 
 /** The shared PlanDay for a date (the cycle's items with the coach's day changes), items typed for the phone. */
 export function dayOf(data: PlanData, date: IsoDate): PlanDay {
