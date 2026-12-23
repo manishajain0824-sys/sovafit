@@ -53,7 +53,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
     );
   }
   if (notes === null) {
-    return <div className={styles.notesRow} data-testid="food-notes"><span className={styles.label}>{label}</span><span className={styles.hint}>{who} has not sent food notes yet</span></div>;
+    return <div className={styles.notesRow} data-testid="food-notes"><span className={cx(styles.label, styles.nlab)}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.statIcon}><path d="M7 3v18M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M17 3c-2 1.5-3 4-3 7.5h3M17 3v18" /></svg>{label}</span><span className={styles.noteVals}><span className={cx(styles.noteVal, styles.noteNone)}>{who} has not sent food notes yet</span></span></div>;
   }
   const [diet, cannot] = foodNotesCard(notes.row);
   const dietText = diet ? join(diet) : '';

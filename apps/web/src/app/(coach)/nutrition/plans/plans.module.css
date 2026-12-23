@@ -721,3 +721,27 @@ button.popRow { cursor: pointer; }
 @container (max-width: 599.98px) {
   .fields:not(.fields4) { grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Look 2 (frame 2 / 10a): footer Cancel is a plain card-filled pill with a strong outline, as drawn. */
+.acts .pill { background: var(--ct-card); box-shadow: inset 0 0 0 1.5px var(--ct-border-strong), var(--ct-shadow-sm); color: var(--ct-text); font-weight: 700; }
+
+/* Look 2 (frame 15 Linear): the Linear note sits closer to the week line; an empty phone Day total dash centres in its row. */
+.page .msgNote { margin-top: -7px; }
+@container (max-width: 599.98px) {
+  .page .totalRow .totals, .page .totalRow .totals > * { align-self: center; margin-block: 0; line-height: 20px; }
+}
+
+/* Look 2 (11c / 11g): the "has not sent food notes yet" line is plain weight. */
+.page .noteNone { font-weight: 500; }
+
+/* Look 2 (frame 12 / 12b): the below-minimum box has no outline, a red heading, indented body and a rule above round bullets. */
+.page .minBox { gap: 0; padding: 16px 18px; border: 0; border-radius: 14px; font-size: 14.5px; line-height: 1.45; }
+.page .minHead { gap: 10px; align-items: flex-start; color: var(--ct-error); font-size: 15px; line-height: 1.35; }
+.page .minBody { margin: 8px 0 0 28px; }
+.page .minList { margin: 10px 0 0 28px; padding: 10px 0 0; list-style: none; gap: 5px; border-top: 1px solid color-mix(in srgb, var(--ct-warning) 28%, transparent); }
+.page .minList li { position: relative; padding-left: 16px; }
+.page .minList li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: var(--ct-warning); }
+@container (max-width: 599.98px) {
+  .page .minBox { padding: 14px; font-size: 14px; }
+  .page .minBody, .page .minList { margin-left: 0; }
+}
