@@ -163,11 +163,14 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const shownFollows = hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
   const outsideLoadedWeek = shownFollows && shown !== null && (startsOn < shown.hers.weekOf || startsOn > addDays(shown.hers.weekOf, 6));
   const daysRaw = base && !outsideLoadedWeek ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
-  const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
+  const negativeDay = (daysRaw ?? []).some((r) => r.kcal < 0);
+  // Picture 18: a lower day that would go below 0 shows one red line (never a negative number) and blocks Save.
+  const NEGATIVE_MSG = 'Lower days would go below 0 kcal. Lower the extra.';
+  const noNegative = (w: ReturnType<typeof planIssueWords> | null) => (w && negativeDay ? { ...w, errors: [...w.errors, NEGATIVE_MSG], belowMinimum: null, blocksSave: true } : w);
+  const issues = noNegative(base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null);
   // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
   const planInvalid = (issues?.errors.length ?? 0) > 0;
   // A template can make a lower day negative (extra too big): never print it, hold the last valid numbers instead.
-  const negativeDay = (daysRaw ?? []).some((r) => r.kcal < 0);
   const holdDays = planInvalid || negativeDay;
   const [lastValid, setLastValid] = useState<{ key: string; days: NonNullable<typeof daysRaw> } | null>(null);
   const daysKey = daysRaw === null ? '' : JSON.stringify(daysRaw);
@@ -175,7 +178,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const days = holdDays && base && daysRaw !== null
     ? (lastValid?.days ?? planDayTargets({ base, plan: { pattern: 'linear' } }).days)
     : daysRaw;
-  const issuesPhone = base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null;
+  const issuesPhone = noNegative(base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null);
   // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
   const weekLine = days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).

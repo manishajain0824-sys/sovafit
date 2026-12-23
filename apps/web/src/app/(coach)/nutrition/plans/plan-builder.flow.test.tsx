@@ -688,7 +688,10 @@ describe('New meal plan page flows', () => {
     await click(q('higher-day-switch')!);
     await flush();
     for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`strip-${d}`)?.textContent ?? '').not.toMatch(/-\d|−/);
-    // The amber sentence still prints the lowest number: wording for a negative is waiting on the Manager (M2).
+    expect(host.textContent).toContain('Lower days would go below 0 kcal. Lower the extra.');
+    expect(host.textContent).not.toContain('Lower days would be');
+    expect(host.textContent).not.toMatch(/−\d|-\d/);
+    expect((q('plan-save') as HTMLButtonElement | null)?.disabled || q('plan-save')?.getAttribute('aria-disabled') === 'true').toBe(true);
     expect(host.querySelector('[role="grid"]')?.textContent ?? '').not.toMatch(/-\d|−/);
   });
 
