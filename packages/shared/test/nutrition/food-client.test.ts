@@ -123,7 +123,7 @@ describe('foodErrorMessage', () => {
 
 describe('foodLoadErrorMessage', () => {
   it('says "Couldn\'t load that food" for anything that is not a known load problem, never "save"', () => {
-    for (const c of [undefined, null, 'x', '42501', '54000', '22023', '23514', '23505']) {
+    for (const c of [undefined, null, 'x', '504', '42501', '54000', '22023', '23514', '23505']) {
       expect(foodLoadErrorMessage(c)).toBe("Couldn't load that food. Try again.");
     }
   });
