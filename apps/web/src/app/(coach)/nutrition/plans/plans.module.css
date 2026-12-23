@@ -859,3 +859,12 @@ button.popRow { cursor: pointer; }
 /* Look 2 (18 / 18b): error and warning lines are plain bold lines with a warning icon, no filled banner. */
 .weekly .msgError, .weekly .msgWarn { background: transparent; padding: 0; font-size: 14px; font-weight: 700; }
 .weekly .msgWarn { color: var(--ct-warning); }
+
+/* Look 2 (d1, phone): status line, then the goal note, then the full-width Save. iPad status is bold too. */
+.statusIpad, .statusPhone { font-size: 14px; font-weight: 700; color: var(--ct-text); }
+@media (max-width: 599.98px) {
+  .acts { flex-direction: column; }
+  .statusPhone { order: 1; margin-bottom: -8px; }
+  .acts > .hint:last-child { order: 2; }
+  .acts [data-testid='plan-save'] { order: 3; }
+}
