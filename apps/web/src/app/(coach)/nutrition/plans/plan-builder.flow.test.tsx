@@ -722,6 +722,39 @@ describe('New meal plan page flows', () => {
     expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
   });
 
+  const keyDown = (key: string) => act(async () => { (q('copy-week') as HTMLSelectElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+
+  it.each(['w', 'Home', 'End', 'PageDown'])('MUST (a): key %s on the closed Copy week select only moves the choice', async (key) => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    await keyDown(key);
+    await pickWeek('3');
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
+  it('MUST (b): a change that comes later than the key (the Mac list opened by the arrow) copies, even if keyup never came', async () => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000);
+    await keyDown('ArrowDown');
+    now.mockReturnValue(1_600); // picked from the open list half a second later
+    await pickWeek('3');
+    now.mockRestore();
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
+  });
+
+  it('MUST: blur after arrow keys drops the pending choice and copies nothing', async () => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    await keyDown('ArrowDown');
+    await pickWeek('2');
+    expect((q('copy-week') as HTMLSelectElement).value).toBe('2');
+    await act(async () => { (q('copy-week') as HTMLSelectElement).dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    expect((q('copy-week') as HTMLSelectElement).value).toBe('');
+    await click(q('week-2')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
   it('M1: the "3 higher days is the most" error clears when the pattern or plan changes', async () => {
     const goal = { ...her('c1', 'Priya', { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     await mount(base({ id: '', runs: [] }), [goal], 'c1');
@@ -745,6 +778,10 @@ describe('New meal plan page flows', () => {
     await click(q('higher-day-switch')!);
     await flush();
     for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`strip-${d}`)?.textContent ?? '').not.toMatch(/-\d|−/);
+    // The phone strip and the week line show a dash like the iPad grid, not the last valid numbers; no Fits mark.
+    for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`strip-${d}`)?.textContent ?? '').toMatch(/\u2013$/);
+    expect(q('week-line')?.textContent).toBe('Week \u2013 kcal');
+    for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`mark-${d}`)).toBeNull();
     expect(host.textContent).toContain('Lower days would go below 0 kcal. Lower the extra.');
     expect(host.textContent).not.toContain('Lower days would be');
     expect(host.textContent).not.toMatch(/−\d|-\d/);

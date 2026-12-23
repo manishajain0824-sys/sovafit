@@ -121,7 +121,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [open, setOpen] = useState<Cell | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [weekPending, setWeekPending] = useState<string | null>(null);
-  const weekKeys = useRef(false);
+  // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
+  const lastKeyAt = useRef(-Infinity);
   const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
@@ -182,7 +183,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     : daysRaw;
   const issuesPhone = noNegative(base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null);
   // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
-  const weekLine = days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
+  const weekLine = negativeDay ? 'Week – kcal' : days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
   const idle = picked_clients.length === 0 && dailyKcal === null;
   const shownId0 = shown?.id ?? null;
@@ -483,7 +484,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   return (
                     <button key={d} type="button" role="tab" aria-selected={d === phoneDay} className={cx(styles.dbtn, row?.higher && viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle && styles.dbtnUp)} onClick={() => pick({ ...picked, day: d }, false)} data-testid={`strip-${d}`}>
                       <span className={styles.dn}>{dayName(d)}</span>
-                      <span className={cx(styles.dv, styles.num)}>{row ? groupNumber(row.kcal) : '–'}</span>
+                      <span className={cx(styles.dv, styles.num)}>{row && !negativeDay ? groupNumber(row.kcal) : '–'}</span>
                     </button>
                   );
                 })}
@@ -615,7 +616,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
                         {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : <span className={styles.totalDash} aria-hidden="true">–</span>}
-                        {(() => { const m = dayTotalMark(t ? t.kcal : null, days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-tone={m.startsWith('Fits') ? 'ok' : 'bad'} data-testid={`mark-${day}`}>{m}</span> : null; })()}
+                        {(() => { const m = dayTotalMark(t ? t.kcal : null, negativeDay ? null : days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-tone={m.startsWith('Fits') ? 'ok' : 'bad'} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );
                   })}
@@ -633,16 +634,15 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                       aria-label={`Copy week ${shownWeek} to Week ${(shownWeek % cycle) + 1}`}
                       data-testid="copy-week"
                       onKeyDown={(e) => {
-                        // Arrow keys on a closed select change its value at once: they only move the choice, Enter copies.
-                        if (e.key.startsWith('Arrow')) weekKeys.current = true;
-                        else if (e.key === 'Enter' && weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); }
+                        // A key that changes the closed select's value (arrows, letters, Home, End, PageDown) only moves the choice; Enter copies.
+                        if (e.key === 'Enter') { if (weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); } }
+                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') lastKeyAt.current = Date.now();
                       }}
-                      onKeyUp={() => { weekKeys.current = false; }}
-                      onBlur={() => { weekKeys.current = false; setWeekPending(null); }}
+                      onBlur={() => { lastKeyAt.current = -Infinity; setWeekPending(null); }}
                       onChange={(e) => {
                         const to = Number(e.target.value);
                         if (!to) return;
-                        if (weekKeys.current) setWeekPending(e.target.value);
+                        if (Date.now() - lastKeyAt.current < 100) setWeekPending(e.target.value);
                         else copyWeekTo(to);
                       }}
                     >
