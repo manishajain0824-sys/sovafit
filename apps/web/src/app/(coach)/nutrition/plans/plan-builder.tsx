@@ -22,7 +22,7 @@ import {
   type NewItem,
 } from '@/lib/meal-plan-builder';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
-import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
+import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, saveMealPlan } from './actions';
@@ -64,10 +64,11 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const [items, setItems] = useState<BuilderItem[]>(detail?.items ?? []);
   // The meal the panel adds to. Its day is also the day on screen at phone width (one day per screen).
   const [picked, setPicked] = useState<Cell>({ week: 1, day: 1, slot: 'Breakfast' });
-  const [inputs, setInputs] = useState<WeekInputs>(DEFAULT_WEEK_INPUTS);
+  const saved = inputsFromSaved(detail?.dayTargets);
+  const [inputs, setInputs] = useState<WeekInputs>(saved?.inputs ?? DEFAULT_WEEK_INPUTS);
   // On an existing plan the saved inputs are not loaded yet: day_targets is only sent once the coach touches the Weekly plan.
   const [touched, setTouched] = useState(false);
-  const [dailyText, setDailyText] = useState('2,000');
+  const [dailyText, setDailyText] = useState(saved?.dailyText ?? '2,000');
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [startsOn, setStartsOn] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
   const [runWeeks, setRunWeeks] = useState(4);
@@ -90,7 +91,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([DEFAULT_WEEK_INPUTS, '2,000', [], localToday(Intl.DateTimeFormat().resolvedOptions().timeZone), 4, false])));
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([saved?.inputs ?? DEFAULT_WEEK_INPUTS, saved?.dailyText ?? '2,000', [], localToday(Intl.DateTimeFormat().resolvedOptions().timeZone), 4, false])));
   const [pending, setPending] = useState(false);
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -211,7 +212,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
         clientHasGoal: shownHasGoal,
         matchesHers,
         belowMinimumOpen,
-        hadSavedInputs: detail !== null,
+        hadSavedInputs: saved !== null,
         zigzagOff: zigzagIsOff,
       });
       const out = await saveMealPlan({ id: planId, name, note, cycleWeeks: cycle, items, ...(dayTargets !== undefined ? { dayTargets } : {}) });

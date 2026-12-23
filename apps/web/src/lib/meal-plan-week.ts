@@ -99,3 +99,15 @@ export function shortDate(iso: IsoDate): string {
 export const runsTo = (startsOn: IsoDate, weeks: number): string => shortDate(addDays(startsOn, weeks * 7 - 1));
 
 export const MINIMUM_KCAL = DAY_FLOOR_KCAL;
+
+/** The saved choices of a plan version (day_targets of the plan's current version) as the page's inputs; null = nothing saved or unreadable. */
+export function inputsFromSaved(dt: unknown): { inputs: WeekInputs; dailyText: string | null } | null {
+  if (typeof dt !== 'object' || dt === null) return null;
+  const t = dt as DayTargetsPayload;
+  if (!dayTargetsValid(t)) return null;
+  if (Object.keys(t).length === 0) return null;
+  return {
+    inputs: { pattern: t.pattern, highDays: [...t.high_days].sort((a, b) => a - b), extra: { protein: String(t.extra.protein), carbs: String(t.extra.carbs), fat: String(t.extra.fat) } },
+    dailyText: t.daily_kcal === null ? null : t.daily_kcal.toLocaleString('en-US'),
+  };
+}

@@ -37,6 +37,8 @@ export type PlanDetail = {
   totals: DayTotalsMap;
   /** Names of the coach recipes in the saved version: they are shared with the clients you assign the plan to. */
   recipes: string[];
+  /** The coach's saved Weekly plan choices for the current version (day_targets); null = none saved. */
+  dayTargets: unknown;
   clients: AssignClient[];
 };
 
@@ -49,11 +51,13 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   if (plan.error) throw new Error(`Could not load the meal plan: ${plan.error.message}`);
   if (!plan.data) return null;
   const versionId = plan.data.current_version_id;
-  const [version, items] = await Promise.all([
+  const [version, items, saved] = await Promise.all([
     versionId ? supabase.from('meal_plan_versions').select('totals').eq('id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     versionId ? supabase.from('meal_plan_items').select(ITEM_COLUMNS).eq('version_id', versionId).limit(400) : Promise.resolve({ data: [], error: null }),
+    versionId ? supabase.from('meal_plan_version_day_targets').select('targets').eq('version_id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   if (version.error) throw new Error(`Could not load the meal plan: ${version.error.message}`);
+  if (saved.error) throw new Error(`Could not load the plan's day targets: ${saved.error.message}`);
   if (items.error) throw new Error(`Could not load the meal plan items: ${items.error.message}`);
   const clients = await listAssignClients(workspaceId);
   const built = itemsFromRows(items.data);
@@ -66,6 +70,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
     items: built,
     totals: (version.data?.totals ?? {}) as DayTotalsMap,
     recipes: [...new Set(built.filter((i) => i.kind === 'recipe').map((i) => i.name))],
+    dayTargets: saved.data?.targets ?? null,
     clients,
   };
 }
