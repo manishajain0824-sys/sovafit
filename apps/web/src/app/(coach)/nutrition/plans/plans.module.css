@@ -1057,3 +1057,6 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 (14c): the check trails the label on the same line. */
 .page .differsActs .pillSegBtn[aria-pressed='true'] { display: inline-flex; align-items: center; white-space: nowrap; }
+
+/* Look 2 (17a): the no-goal line is body size and dark, as drawn. */
+.page [data-testid='no-goal'] { font-size: 14px; color: var(--ct-text); margin-top: 0; }
