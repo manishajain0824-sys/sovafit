@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealPlanSlot } from '@caltracker/shared';
-import { Button, ErrorText, PainterCard, SectionLabel, Segment, notAContact } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, Segment, notAContact } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { newQuickItem, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
@@ -24,7 +24,8 @@ const numOr0 = (s: string) => (Number.isFinite(Number(s.replace(',', '.'))) && s
 const servingsText = (n: number) => `${n} ${n === 1 ? 'serving' : 'servings'}`;
 
 /**
- * "Add to Tuesday lunch" (mockup 3): a card on the page, beside the week grid (under it on narrower screens). Recipes,
+ * "Add to Tuesday lunch" (Addendum 4): the same solid right drawer as Edit calories on iPad, a full-screen sheet on phone,
+ * opened by a tap on a cell. Recipes,
  * foods, coach meals or a quick line; "Offer a choice" makes the next one an "or" option next to the meal's first item
  * (up to 3); "Client picks from recipe book" adds a slot with a budget instead. It stays put so several can be added.
  */
@@ -35,7 +36,10 @@ export function AddPanel({
   swapping,
   onAdd,
   onCancelSwap,
-  panelRef,
+  onClose,
+  current,
+  onSwapItem,
+  onRemoveItem,
 }: {
   title: string;
   slot: MealPlanSlot;
@@ -46,7 +50,12 @@ export function AddPanel({
   /** Returns the refusal (plain words) or null when added. */
   onAdd: (item: NewItem, asChoice: boolean) => string | null;
   onCancelSwap: () => void;
-  panelRef: RefObject<HTMLElement | null>;
+  /** The drawer closed (×, Esc, Back). */
+  onClose: () => void;
+  /** The meal now in the cell, each with Swap and Remove. */
+  current: ReadonlyArray<{ key: string; name: string }>;
+  onSwapItem: (key: string) => void;
+  onRemoveItem: (key: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('recipes');
   const [q, setQ] = useState('');
@@ -147,9 +156,19 @@ export function AddPanel({
   );
 
   return (
-    <section className={styles.panelWrap} ref={panelRef} aria-label={title} data-testid="add-panel">
-    <PainterCard variant="hero" className={styles.panel}>
-      <SectionLabel as="h2" className={styles.panelTitle}>{title}</SectionLabel>
+    <AdaptiveDialog historyId="meal-plan-add" side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
+    <section className={cx(styles.panelWrap, styles.panel)} aria-label={title} data-testid="add-panel">
+      {current.length > 0 ? (
+        <ul className={styles.currentMeal} aria-label="Meal now in this cell">
+          {current.map((c) => (
+            <li key={c.key} className={styles.currentRow}>
+              <span className={styles.rowText}><b>{c.name}</b></span>
+              {swapping === null ? <button type="button" className={styles.quietLink} onClick={() => onSwapItem(c.key)} data-testid="swap-item-in-panel">Swap</button> : null}
+              <button type="button" className={styles.quietLink} onClick={() => onRemoveItem(c.key)} aria-label={`Remove ${c.name}`} data-testid="remove-item-in-panel">Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {swapping !== null ? (
         <div className={styles.swapNote}>
           <span className={styles.meta}>Pick what replaces {swapping}.</span>
@@ -259,7 +278,7 @@ export function AddPanel({
         </>
       ) : null}
       <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
-    </PainterCard>
     </section>
+    </AdaptiveDialog>
   );
 }

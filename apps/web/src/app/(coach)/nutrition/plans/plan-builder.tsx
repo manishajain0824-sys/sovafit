@@ -127,7 +127,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
-  const panelRef = useRef<HTMLElement>(null);
+  // The add / swap drawer (Addendum 4): closed until a cell is tapped.
+  const [panelOpen, setPanelOpen] = useState(false);
 
   const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
   const dirty = signature(name, note, cycle, items, formSig) !== baseline;
@@ -268,6 +269,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     if (swapping) {
       setItems((cur) => swapItem(cur, swapping.key, item));
       setSwapKey(null);
+      setPanelOpen(false);
       return null;
     }
     const first = cellItems(items, selected)[0];
@@ -368,8 +370,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk && !hersBelowMinimum;
   const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0] ?? (targetsOk ? undefined : 'Check the highlighted numbers.');
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
-  // On a phone the panel sits under the day: bring it into view when there is nothing else to do with the meal.
-  const showPanel = () => requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  const showPanel = () => setPanelOpen(true);
 
   function pick(cell: Cell, toPanel: boolean) {
     setPicked(cell);
@@ -487,7 +488,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                             className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
-                            onClick={() => pick(cell, here.length === 0)}
+                            onClick={() => pick(cell, true)}
                             data-testid={`cell-${day}-${slot}`}
                           >
                             {here.length === 0 ? (
@@ -574,16 +575,19 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               </div>
             </WeeklyPlanCard>
 
-            <AddPanel
-              key={`${selected.week}-${selected.day}-${selected.slot}-${swapping?.key ?? ''}`}
-              panelRef={panelRef}
+            {panelOpen ? <AddPanel
+              key={`${selected.week}-${selected.day}-${selected.slot}`}
+              onClose={() => { setPanelOpen(false); setSwapKey(null); }}
+              current={cellItems(items, selected).map((i) => ({ key: i.key, name: i.name }))}
+              onSwapItem={(k) => setSwapKey(k)}
+              onRemoveItem={(k) => { setItems((cur) => removeItem(cur, k)); setSwapKey(null); }}
               title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
               slot={selected.slot}
               canChoose={cellItems(items, selected).length > 0}
               swapping={swapping ? swapping.name : null}
               onAdd={onAdd}
               onCancelSwap={() => setSwapKey(null)}
-            />
+            /> : null}
           </div>
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
