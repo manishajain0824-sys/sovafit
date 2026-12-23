@@ -119,6 +119,10 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
           ))}
           <span className={styles.forSearchGroup}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.forSearch}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg><input id="plan-for" className={styles.forInput} value={typed} placeholder="Search clients" onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="plan-for" /></span>
         </div>
+        <div className={styles.helpRow}>
+          <span className={cx(styles.hint, styles.leaveHint)}>Leave empty to save as a template.</span>
+          {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
+        </div>
         {q !== '' ? (
           <ul className={styles.forList} aria-label="Clients">
             {matches.length === 0 ? <li className={styles.hint}>No clients match</li> : null}
@@ -143,10 +147,6 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             ))}
           </ul>
         ) : null}
-        <div className={styles.helpRow}>
-          <span className={cx(styles.hint, styles.leaveHint)}>Leave empty to save as a template.</span>
-          {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
-        </div>
         {p.addedNote ? <p className={cx(styles.hint, styles.noteTight, styles.noteOk)} data-testid="added-note"><span aria-hidden="true">✓ </span>{p.addedNote}</p> : null}
         {p.otherPlansLine ? <p className={cx(styles.hint, styles.noteTight)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
       </div>

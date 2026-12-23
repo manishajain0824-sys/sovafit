@@ -1150,3 +1150,11 @@ button.popRow { cursor: pointer; }
 @container (max-width: 599.98px) { .page .higherSwitch { min-height: 44px; margin-block: -9px; } .page .higherSwitch::after { content: none; } }
 .page .addDrawer .check { min-height: 44px; margin-block: -8px; }
 .page .addDrawer .check::before { content: none; }
+/* 14/14b/14c box buttons: plain text, grey outline, no tint; the chosen one has a text-colour outline */
+.page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+.page .differsActs .pillSegBtn[aria-pressed='true'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+/* b / e2 Copy week select: 13px grey label, 260px wide on iPad */
+.page .copyWeek .label { font-size: 13px; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+@container (min-width: 600px) { .page .copyWeek .select, .page .copyWeek .copyWeekBtn { width: 260px; } }
+/* iPad Food notes: label, text and See all on ONE line (label was ~5px higher) */
+@container (min-width: 600px) { .page .notesRow { align-items: center; flex-wrap: nowrap; } .page .notesRow .nlab { display: inline-flex; align-items: center; line-height: 1.3; } .page .notesRow .noteVals { min-width: 0; } }
