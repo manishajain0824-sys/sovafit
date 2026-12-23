@@ -15,6 +15,7 @@ import {
   type Angle,
   type ProgressPhoto,
   type ProgressPhotoError,
+  shouldReportPhotoError,
 } from './progress-photos-logic';
 import { supabase } from './supabase';
 
@@ -24,7 +25,7 @@ const CONTENT_TYPE = { webp: 'image/webp', jpg: 'image/jpeg' } as const;
 function fail(e: unknown, step: string): ProgressPhotoError {
   const err = toPhotoError(e);
   if (err.code === 'paused') reportPausedRefusal();
-  else if (err.code === 'failed') reportError('photo', e, { feature: 'progress', step });
+  else if (shouldReportPhotoError(err.code, e)) reportError('photo', e, { feature: 'progress', step });
   return err;
 }
 

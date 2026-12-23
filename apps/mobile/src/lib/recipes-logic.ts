@@ -104,6 +104,21 @@ export function searchRecipes(list: readonly RecipeItem[], query: string): Recip
 }
 
 /** The Recipes button's spoken label with a count badge: "2 new recipes from your coach". */
+const EMPTY_TEXT: Record<RecipeTab, string> = {
+  coach: 'Your coach has not shared a recipe with you yet.',
+  mine: 'You have not made a recipe yet. Tap New recipe to build one.',
+  favourites: 'Tap the star on a recipe to keep it here.',
+};
+
+/**
+ * The line under the filters when nothing is listed, or null when it would not be true: while a load failed or the phone
+ * has no signal the list is unknown, so "nothing shared yet" is hidden and only the error line shows.
+ */
+export function recipesEmptyText(tab: RecipeTab, status: 'loading' | 'ready' | 'offline' | 'failed', searching: boolean): string | null {
+  if (status === 'failed' || status === 'offline') return null;
+  return searching ? 'No recipes match that search.' : EMPTY_TEXT[tab];
+}
+
 export const newRecipesLabel = (n: number): string => `${n} new ${n === 1 ? 'recipe' : 'recipes'} from your coach`;
 export const newSharesLine = (n: number): string => `Your coach shared ${n} new ${n === 1 ? 'recipe' : 'recipes'}.`;
 

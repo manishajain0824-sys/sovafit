@@ -1,6 +1,6 @@
 import { clientResetRedirect, type ErrorCode } from '@caltracker/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 
 // "Forgot password?" from the sign-in screen. The email's link is the universal link https://sovafit.app/app/reset, which
 // opens this app's own set-password screen (app/app/reset.tsx). Without the app it lands on the website's page of the same
@@ -15,7 +15,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Our own code for a failed reset request. Never the raw auth message. */
 export function resetErrorCode(err: unknown): ErrorCode {
-  if (isNetworkFailure(err)) return 'network_offline';
+  if (isNoSignal(err)) return 'network_offline';
+  if (isNetworkFailure(err)) return 'reset_send_failed'; // a timeout does not say the request never arrived
   const e = (err ?? {}) as { status?: unknown; code?: unknown };
   if (e.status === 429) return 'reset_rate_limited';
   if (e.code === 'email_address_invalid' || e.code === 'validation_failed') return 'reset_email_invalid';

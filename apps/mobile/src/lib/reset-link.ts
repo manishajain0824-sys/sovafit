@@ -1,5 +1,6 @@
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordBytes, type ErrorCode } from '@caltracker/shared';
 import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
+import { isNoSignal } from './network-failure';
 
 // A client's "Reset password" email opens https://sovafit.app/app/reset?token_hash=... in the app (universal link).
 // The token is spent only when the client presses Save with a valid new password, so opening the screen alone does
@@ -41,7 +42,7 @@ export async function completeClientReset(
   try {
     const verified = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
     if (verified.error || !verified.data.user) {
-      return { ok: false, code: isNetworkFailure(verified.error) ? 'network_offline' : 'reset_link_expired' };
+      return { ok: false, code: isNoSignal(verified.error) ? 'network_offline' : isNetworkFailure(verified.error) ? 'server_error' : 'reset_link_expired' };
     }
     // The link has signed this phone in. Until the password is saved, any failure ends that session again.
     const dropSession = () => client.auth.signOut({ scope: 'local' }).catch(() => undefined);
@@ -55,12 +56,12 @@ export async function completeClientReset(
       updated = await client.auth.updateUser({ password });
     } catch (e) {
       await dropSession();
-      return { ok: false, code: isNetworkFailure(e) ? 'network_offline' : 'password_save_failed' };
+      return { ok: false, code: isNoSignal(e) ? 'network_offline' : 'password_save_failed' };
     }
     const { error } = updated;
     if (error) {
       await dropSession();
-      if (isNetworkFailure(error)) return { ok: false, code: 'network_offline' };
+      if (isNoSignal(error)) return { ok: false, code: 'network_offline' };
       const errCode = (error as { code?: string }).code;
       if (errCode === 'insufficient_aal') return { ok: false, code: 'reset_needs_second_step' };
       return { ok: false, code: errCode === 'same_password' ? 'password_reused' : 'password_save_failed' };
@@ -69,6 +70,6 @@ export async function completeClientReset(
     await client.auth.signOut({ scope: 'others' }).catch(() => undefined);
     return { ok: true, email: verified.data.user.email ?? null };
   } catch (e) {
-    return { ok: false, code: isNetworkFailure(e) ? 'network_offline' : 'password_save_failed' };
+    return { ok: false, code: isNoSignal(e) ? 'network_offline' : 'password_save_failed' };
   }
 }
