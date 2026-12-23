@@ -27,7 +27,7 @@ export type HeroClient = {
 };
 
 /** A form the Questionnaire side can start (Home passes its list of the workspace's forms). */
-export type HomeCardForm = { id: string; name: string };
+export type HomeCardForm = { id: string; name: string; /** null: saved by a newer version, so it can't be opened (Pinned forms disables it too). */ outline?: string | null };
 
 /** Home's box when its data couldn't be read: a line with Retry (a fresh load of Home) instead of an error page. */
 export function RunHeroError() {
@@ -65,7 +65,9 @@ export function RunHero({
   templates,
   picture = false,
   copper = false,
-  forms,
+  forms: allForms,
+  formsFailed = false,
+  onRetry,
 }: {
   clients: HeroClient[];
   library: LibraryTest[];
@@ -89,6 +91,9 @@ export function RunHero({
    * name in the box. Left out (the Assessments page), the card is unchanged.
    */
   forms?: HomeCardForm[];
+  /** The forms couldn't be read: the Questionnaire side says so and offers Retry instead of "No forms yet". */
+  formsFailed?: boolean;
+  onRetry?: () => void;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -100,11 +105,29 @@ export function RunHero({
   const [picked, setPicked] = useState<Pick | null>(null);
   const [starting, setStarting] = useState<Starting | null>(null);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'dynamic' | 'questionnaire'>('dynamic');
+  const [mode, setModeState] = useState<'dynamic' | 'questionnaire'>('dynamic');
+  const modeRef = useRef<'dynamic' | 'questionnaire'>('dynamic');
+  const lock = useRef(false);
+  const dynamicTab = useRef<HTMLButtonElement>(null);
+  const questionnaireTab = useRef<HTMLButtonElement>(null);
+  // A form saved by a newer version can't be opened (Pinned forms disables it): never offered, never the default.
+  const forms = useMemo(() => allForms?.filter((f) => f.outline !== null), [allForms]);
+  const setMode = (m: 'dynamic' | 'questionnaire') => {
+    modeRef.current = m;
+    setModeState(m);
+    setError(null);
+  };
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const next = e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? (mode === 'dynamic' ? 'questionnaire' : 'dynamic') : e.key === 'Home' ? 'dynamic' : e.key === 'End' ? 'questionnaire' : null;
+    if (!next || busy) return;
+    e.preventDefault();
+    setMode(next);
+    (next === 'dynamic' ? dynamicTab : questionnaireTab).current?.focus();
+  };
   // The first form in the list is chosen when the card opens (a form that disappears falls back to the first again).
   const [formId, setFormId] = useState<string | null>(forms?.[0]?.id ?? null);
   const [error, setError] = useState<ErrorCode | null>(null);
-  const home = forms !== undefined;
+  const home = allForms !== undefined;
   const questionnaire = home && mode === 'questionnaire';
   const form = forms?.find((f) => f.id === formId) ?? forms?.[0] ?? null;
 
@@ -114,6 +137,7 @@ export function RunHero({
   const showList = open && typed.length > 0;
 
   function choose(p: Pick) {
+    setError(null);
     setPicked(p);
     setQuery(p.kind === 'client' ? fullName(p.client) : p.name);
     setOpen(false);
@@ -129,7 +153,7 @@ export function RunHero({
 
   async function start() {
     const t = target();
-    if (busy) return;
+    if (busy || lock.current) return;
     if (questionnaire && !form) return;
     if (!t) {
       // Only the copper card's Start can be pressed with no name: it puts the cursor in the box.
@@ -138,6 +162,7 @@ export function RunHero({
     }
     if (questionnaire && form) {
       // Today's "Fill in myself": the form for a client or a new person, then its fill-in screen.
+      lock.current = true;
       setBusy(true);
       setError(null);
       try {
@@ -145,12 +170,17 @@ export function RunHero({
         if (!r.ok) {
           setError(r.code);
           setBusy(false);
-          return;
+        } else if (modeRef.current === 'questionnaire') {
+          router.push(`/assessments/forms/filled/${r.id}`);
+        } else {
+          // The coach switched to Dynamic while it was starting: stay on Home (the form is saved under Filled).
+          setBusy(false);
         }
-        router.push(`/assessments/forms/filled/${r.id}`);
       } catch (e) {
         setError(failureCode(e, 'form_save_failed'));
         setBusy(false);
+      } finally {
+        lock.current = false;
       }
       return;
     }
@@ -192,26 +222,29 @@ export function RunHero({
 
   const can = typed.length > 0;
   const noForms = questionnaire && !form;
+  const failed = questionnaire && formsFailed;
   const lead = !questionnaire
     ? 'Movement · Imbalances · Exercise recommendations'
-    : !forms?.length
+    : failed
+      ? ''
+      : !forms?.length
       ? null
       : forms.length === 1
         ? 'Fill in this form with a client or someone new.'
         : 'Pick a form, then choose who it’s for.';
   return (
     <section
-      className={cx(styles.hero, picture && styles.heroPicture, copper && styles.heroCopper, home && styles.heroHome)}
+      className={cx(styles.hero, !home && picture && styles.heroPicture, !home && copper && styles.heroCopper, home && styles.heroHome)}
       aria-labelledby={`${listId}-title`}
       data-testid="run-hero"
     >
       {home ? (
         <>
           <div className={styles.homeSeg} role="tablist" aria-label="Assessment type">
-            <button type="button" role="tab" aria-selected={mode === 'dynamic'} onClick={() => setMode('dynamic')}>
+            <button ref={dynamicTab} type="button" role="tab" aria-selected={mode === 'dynamic'} tabIndex={mode === 'dynamic' ? 0 : -1} disabled={busy} onKeyDown={onTabKey} onClick={() => setMode('dynamic')}>
               {ICON.dumbbell}Dynamic
             </button>
-            <button type="button" role="tab" aria-selected={mode === 'questionnaire'} onClick={() => setMode('questionnaire')}>
+            <button ref={questionnaireTab} type="button" role="tab" aria-selected={mode === 'questionnaire'} tabIndex={mode === 'questionnaire' ? 0 : -1} disabled={busy} onKeyDown={onTabKey} onClick={() => setMode('questionnaire')}>
               {ICON.list}Questionnaire
             </button>
           </div>
@@ -224,7 +257,7 @@ export function RunHero({
               <h2 id={`${listId}-title`} className={styles.homeTitle}>
                 Run an Assessment
               </h2>
-              <p className={styles.homeLead} data-testid="home-card-lead">
+              <p className={styles.homeLead} data-testid="home-card-lead" aria-live="polite">
                 {lead ?? (
                   <>
                     No forms yet. Add one in <Link href="/assessments/forms">Forms</Link>.
@@ -233,14 +266,25 @@ export function RunHero({
               </p>
             </div>
           </div>
-          {questionnaire && form ? (
+          {failed ? (
+            <div className={styles.homeFail}>
+              <ErrorText code="forms_load_failed" />
+              <Button variant="secondary" size="compact" onClick={onRetry} phSafe>
+                Retry
+              </Button>
+            </div>
+          ) : null}
+          {questionnaire && form && !failed ? (
             <div className={styles.homeFbox} data-testid="home-form-box">
               <span className={styles.homeLab}>Form</span>
               <span className={styles.homeDv} aria-hidden="true" />
-              {forms.length > 1 ? (
+              {(forms?.length ?? 0) > 1 ? (
                 <>
-                  <select aria-label="Form" value={form.id} onChange={(e) => setFormId(e.target.value)}>
-                    {forms.map((f) => (
+                  <select aria-label="Form" value={form.id} onChange={(e) => {
+                      setFormId(e.target.value);
+                      setError(null);
+                    }}>
+                    {(forms ?? []).map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
                       </option>
@@ -257,7 +301,7 @@ export function RunHero({
           ) : null}
         </>
       ) : null}
-      {picture && !copper ? (
+      {picture && !copper && !home ? (
         <span className={styles.heroArt} aria-hidden="true">
           {/* A static file (public/art/, no Worker CPU), the same for Light and Dark; the card's dark base shows while it
               loads. Decorative, so alt="". The source drawing is docs/design/art/silk-copper.svg. */}
@@ -279,6 +323,7 @@ export function RunHero({
             value={query}
             onChange={(v) => {
               setQuery(v);
+              setError(null);
               setOpen(true);
               setActive(0);
             }}
@@ -330,9 +375,9 @@ export function RunHero({
         </div>
         <Button
           variant="big"
-          className={cx(styles.heroStart, (picture || copper) && styles.heroStartPicture, home && styles.homeStart)}
+          className={cx(styles.heroStart, !home && (picture || copper) && styles.heroStartPicture, home && styles.homeStart)}
           onClick={() => void start()}
-          disabled={home ? noForms : !can && !copper}
+          disabled={home ? noForms || failed : !can && !copper}
           disabledReason={home ? 'Add a form first' : copper ? undefined : 'Pick a client or type a name'}
           pending={busy}
           phSafe

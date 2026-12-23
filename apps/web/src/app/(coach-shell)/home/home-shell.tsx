@@ -85,7 +85,7 @@ export function HomeShell() {
         top={
           <div className={styles.topWrap}>
             <div className={styles.top}>
-              {home.hero ? <RunHero clients={home.hero.clients} library={home.hero.library} templates={home.hero.templates} forms={home.forms} /> : <RunHeroError />}
+              {home.hero ? <RunHero clients={home.hero.clients} library={home.hero.library} templates={home.hero.templates} forms={home.forms} formsFailed={home.formsFailed} onRetry={reload} picture /> : <RunHeroError />}
               <PinnedForms forms={home.forms} pins={home.pins} clients={home.clients} loadFailed={home.formsFailed} onRefresh={reload} />
             </div>
           </div>

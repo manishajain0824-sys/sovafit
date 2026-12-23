@@ -21,8 +21,8 @@ vi.mock('../clients/[clientId]/assessments/start-dialog', () => ({ StartDialog: 
 const { RunHero } = await import('./run-hero');
 
 const FORMS = [
-  { id: 'f1', name: 'Assessment Questionnaire' },
-  { id: 'f2', name: 'Newer form' },
+  { id: 'f1', name: 'Assessment Questionnaire', outline: '4 sections' },
+  { id: 'f2', name: 'Newer form', outline: '1 section' },
 ];
 const CLIENT = { id: 'c1', firstName: 'Ana', lastName: 'Lopez', status: 'Initial due', next: { kind: 'new', slot: 'initial', newCycle: true } as never, currentCycleId: null };
 
@@ -138,18 +138,167 @@ describe("Home's Run an Assessment card", () => {
 });
 
 describe("the Assessments page's card stays unchanged", () => {
-  it('without forms there is no switch, no form box, and the old words and Start icon', () => {
-    const out = renderToStaticMarkup(<RunHero clients={[]} library={[]} templates={[]} />);
-    expect(out).not.toContain('role="tablist"');
-    expect(out).not.toContain('home-form-box');
-    expect(out).toContain('Run an assessment');
-    expect(out).toContain('Start assessment');
+  it('its whole markup is byte for byte what origin/main rendered (baseline file)', () => {
+    const out = renderToStaticMarkup(<RunHero clients={[{ ...CLIENT }]} library={[]} templates={[]} />);
+    // React's generated ids (_R_19_) count up across the renders in a file, so they are compared by shape only.
+    const ids = (h: string) => h.replace(/_R_[0-9a-z]+_/g, '_R_');
+    expect(ids(out)).toBe(ids(readFileSync(join(__dirname, 'run-assessments-card.baseline.html'), 'utf8')));
   });
 
   it('RunAssessment (the Assessments page) does not pass forms', () => {
     const src = readFileSync(join(__dirname, 'run-assessment.tsx'), 'utf8');
-    expect(src).toContain("library={library} templates={templates} />");
+    expect(src).toContain('library={library} templates={templates} />');
     expect(src).not.toContain('forms=');
+  });
+});
+
+describe('Home passes the forms to the card', () => {
+  const read = (p: string) => readFileSync(join(__dirname, p), 'utf8');
+  it('the live Home (HomeV2) and the older shell both pass forms, the failed flag and a retry', () => {
+    const v2 = read('../../(coach-shell)/home/v2/home-v2.tsx');
+    expect(v2).toMatch(/<RunHero [^>]*forms=\{data\.forms\} formsFailed=\{data\.formsFailed\} onRetry=\{onReload\}/);
+    const shell = read('../../(coach-shell)/home/home-shell.tsx');
+    expect(shell).toMatch(/<RunHero [^>]*forms=\{home\.forms\} formsFailed=\{home\.formsFailed\} onRetry=\{reload\}/);
+  });
+});
+
+describe('forms that cannot be opened and forms that failed to load', () => {
+  const BAD = { id: 'fx', name: 'Newer form', outline: null };
+  it('a form with no outline (saved by a newer version) is never offered or the default', () => {
+    render([BAD, { id: 'f1', name: 'Assessment Questionnaire', outline: '4 sections' }, { id: 'f2', name: 'Other', outline: '1 section' }]);
+    act(() => tab('Questionnaire').click());
+    const select = host.querySelector<HTMLSelectElement>('select')!;
+    expect(select.value).toBe('f1');
+    expect([...select.options].map((o) => o.value)).toEqual(['f1', 'f2']);
+  });
+
+  it('only unopenable forms counts as no forms yet', () => {
+    render([BAD]);
+    act(() => tab('Questionnaire').click());
+    expect(lead()).toBe('No forms yet. Add one in Forms.');
+  });
+
+  it('a failed forms load says so with Retry, never "No forms yet", and Start is dimmed', () => {
+    const retry = vi.fn();
+    act(() => root.render(<RunHero clients={[CLIENT]} library={[]} templates={[]} forms={[]} formsFailed onRetry={retry} />));
+    act(() => tab('Questionnaire').click());
+    expect(host.textContent).not.toContain('No forms yet');
+    expect(host.querySelector('[role="alert"]')!.getAttribute('data-error-code')).toBe('forms_load_failed');
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+    act(() => btn.click());
+    expect(retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the switch and Start', () => {
+  const key = (el: Element, k: string) =>
+    act(() => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    });
+  const tap = () =>
+    act(() => {
+      start().click();
+      return Promise.resolve();
+    });
+
+  it('arrow keys move between the sides (focus follows) and only the chosen side is in the tab order', () => {
+    render();
+    expect(tab('Dynamic').tabIndex).toBe(0);
+    expect(tab('Questionnaire').tabIndex).toBe(-1);
+    key(tab('Dynamic'), 'ArrowRight');
+    expect(tab('Questionnaire').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tab('Questionnaire'));
+    expect(tab('Questionnaire').tabIndex).toBe(0);
+    key(tab('Questionnaire'), 'ArrowLeft');
+    expect(tab('Dynamic').getAttribute('aria-selected')).toBe('true');
+    key(tab('Dynamic'), 'End');
+    expect(tab('Questionnaire').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('the changed line is announced (polite live region)', () => {
+    render();
+    expect(host.querySelector('[data-testid="home-card-lead"]')!.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('Start with no name puts the cursor in the box and starts nothing', async () => {
+    render();
+    act(() => tab('Questionnaire').click());
+    await tap();
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="run-hero-input"]'));
+    expect(startFilledForm).not.toHaveBeenCalled();
+  });
+
+  it('a failed start shows the error and stays on Home; changing the name clears it', async () => {
+    startFilledForm.mockResolvedValue({ ok: false, code: 'form_save_failed' });
+    render();
+    act(() => tab('Questionnaire').click());
+    type('Sam Walker');
+    await tap();
+    expect(host.querySelector('[role="alert"]')!.getAttribute('data-error-code')).toBe('form_save_failed');
+    expect(push).not.toHaveBeenCalled();
+    type('Sam Walke');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('switching side clears the error', async () => {
+    startFilledForm.mockResolvedValue({ ok: false, code: 'form_save_failed' });
+    render();
+    act(() => tab('Questionnaire').click());
+    type('Sam Walker');
+    await tap();
+    act(() => tab('Dynamic').click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a second tap while the first is starting does not start the form twice', async () => {
+    let done: (v: unknown) => void = () => {};
+    startFilledForm.mockReturnValue(new Promise((r) => (done = r)));
+    render();
+    act(() => tab('Questionnaire').click());
+    type('Sam Walker');
+    await act(() => {
+      start().click();
+      start().click();
+      return Promise.resolve();
+    });
+    expect(startFilledForm).toHaveBeenCalledTimes(1);
+    await act(() => {
+      done({ ok: true, id: 'filled-2' });
+      return Promise.resolve();
+    });
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sides are locked while the form is starting, so it opens from the side it was started on', async () => {
+    let done: (v: unknown) => void = () => {};
+    startFilledForm.mockReturnValue(new Promise((r) => (done = r)));
+    render();
+    act(() => tab('Questionnaire').click());
+    type('Sam Walker');
+    await tap();
+    expect(tab('Dynamic').disabled).toBe(true);
+    // The tabs are locked while it starts: a click and the arrow keys do nothing, so the form opens on the side it was started from.
+    act(() => tab('Dynamic').click());
+    key(tab('Questionnaire'), 'ArrowLeft');
+    expect(tab('Questionnaire').getAttribute('aria-selected')).toBe('true');
+    await act(() => {
+      done({ ok: true, id: 'filled-3' });
+      return Promise.resolve();
+    });
+    expect(push).toHaveBeenCalledWith('/assessments/forms/filled/filled-3');
+  });
+
+  it('a client picked from the list starts the form for that client', async () => {
+    startFilledForm.mockResolvedValue({ ok: true, id: 'filled-4' });
+    render();
+    act(() => tab('Questionnaire').click());
+    type('Ana');
+    const option = host.querySelector<HTMLElement>('[role="option"]')!;
+    expect(option.textContent).toContain('Ana Lopez');
+    act(() => option.click());
+    await tap();
+    expect(startFilledForm).toHaveBeenCalledWith('f1', { clientId: 'c1' });
   });
 });
 
@@ -167,7 +316,7 @@ describe('sizes match the drawing (card.css)', () => {
     ['.heroHome', 'gap: 12px', 'card gap 12'],
     ['.heroHome', 'background: var(--ct-card)', 'card fill'],
     ['.homeSeg', 'height: 44px', 'switch 44 high'],
-    ['.homeSeg', 'border: 1.5px solid var(--ct-line)', 'switch 1.5px line'],
+    ['.homeSeg::after', 'border: 1.5px solid var(--ct-line)', 'switch 1.5px line (drawn over the 44px tabs)'],
     ['.homeSeg button', 'padding: 0 22px', 'switch parts padded 22'],
     ['.homeSeg button', 'gap: 11px', 'icon to word 11'],
     ['.homeSeg button', 'font-size: 15px', 'switch text 15/800'],

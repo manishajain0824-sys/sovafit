@@ -227,15 +227,16 @@
 }
 .heroHome svg { stroke-width: 2.4; }
 .homeSeg {
+  position: relative;
   display: inline-flex;
   align-self: flex-start;
   height: 44px;
   padding: 0;
-  border: 1.5px solid var(--ct-line);
   border-radius: var(--ct-radius-pill);
   background: var(--ct-card);
   overflow: hidden;
 }
+.homeSeg::after { content: ''; position: absolute; inset: 0; border: 1.5px solid var(--ct-line); border-radius: inherit; pointer-events: none; }
 .homeSeg button {
   display: inline-flex;
   align-items: center;
@@ -322,3 +323,4 @@
   .homeField svg { left: calc(16px + 1.5px); }
   .homeStart { width: 100%; }
 }
+.homeFail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
