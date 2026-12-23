@@ -1125,3 +1125,11 @@ button.popRow { cursor: pointer; }
 .goalDrawer .recalcBox, .recalcBox { padding: 16px 18px; border-radius: 14px; }
 /* Buttons on this page and its dialogs carry no letter spacing (picture: normal). */
 .page button { letter-spacing: normal; }
+
+/* Look 5, round 2 by number (frames 1/10b to 17c, NB, IA/IP, 16/11f). */
+.page [data-testid='plan-runs-to'], .page [data-testid='plan-runs-to-phone'] { font-size: 13px; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+.page [data-testid='plan-for']:placeholder-shown { font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+.page .eIcon { color: var(--ct-primary); }
+.page .weekly .dayHead { padding: 8px 0; }
+.page .cellEmpty { border-radius: 10px; color: var(--ct-text3, var(--ct-text2)); }
+@container (min-width: 600px) { .page .totalsLabel { background: var(--ct-fill); border-radius: 12px; padding-left: 12px; } }
