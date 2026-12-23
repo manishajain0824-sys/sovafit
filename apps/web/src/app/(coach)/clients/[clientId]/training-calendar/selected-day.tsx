@@ -88,7 +88,7 @@ export function SelectedDay({
             </button>
           ) : null}
           {onAdd ? (
-            <Button variant="secondary" size="compact" id={calendarAddDomId(date)} className={cx(styles.button, styles.addButton)} aria-label={`+ Add workout to ${day}`} onClick={onAdd}>
+            <Button variant="secondary" size="compact" id={calendarAddDomId(date)} className={cx(styles.button, styles.addButton)} aria-label={`Add workout to ${day}`} onClick={onAdd}>
               + Add workout
             </Button>
           ) : null}
