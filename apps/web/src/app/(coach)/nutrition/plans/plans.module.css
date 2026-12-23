@@ -1158,3 +1158,9 @@ button.popRow { cursor: pointer; }
 @container (min-width: 600px) { .page .copyWeek .select, .page .copyWeek .copyWeekBtn { width: 260px; } }
 /* iPad Food notes: label, text and See all on ONE line (label was ~5px higher) */
 @container (min-width: 600px) { .page .notesRow { align-items: center; flex-wrap: nowrap; } .page .notesRow .nlab { display: inline-flex; align-items: center; line-height: 1.3; } .page .notesRow .noteVals { min-width: 0; } }
+/* Round 4: phone title icons 22px (picture), week-line info ring in the border colour (picture 126,138,150) */
+@container (max-width: 599.98px) { .page .titleIcon { width: 22px; height: 22px; margin-right: 8px; } }
+.page .wline .infoBtn::after { border-color: var(--ct-border-strong); }
+/* Edit calories drawer (measured vs picture): x is 15px, unselected Weekly plan label is the quieter grey */
+.goalDrawer [aria-label='Close'], .goalDrawer [aria-label='Close'] span { font-size: 15px; }
+.goalDrawer .pillSegBtn:not([aria-pressed='true']) { color: var(--ct-text2); }
