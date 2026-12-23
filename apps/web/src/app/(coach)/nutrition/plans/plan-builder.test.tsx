@@ -39,7 +39,7 @@ describe('plan builder footer (addendum 2)', () => {
     expect(h).toContain('data-testid="plan-status-phone"');
   });
   it('edit mode: clients already on the plan are in For, with Runs to as drawn', () => {
-    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: 'Plan', hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21' as const } };
+    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: 'Plan', hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21', today: '2026-12-22' as const } };
     const h = renderToStaticMarkup(<PlanBuilder detail={{ ...detail(1), runs: [{ clientId: 'c1', startsOn: '2026-12-01', endsOn: '2099-01-18' }] }} clients={[c]} />);
     expect(h).toContain('Priya Nair');
     expect(h).toContain('Save and assign to Priya');

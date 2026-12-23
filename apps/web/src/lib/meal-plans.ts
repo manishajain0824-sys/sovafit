@@ -1,7 +1,8 @@
 // Server reads for N4 meal plans (coach web). Writes go through the definer functions (nutrition/plans/actions.ts).
 // RLS keeps every read to the coach's own workspace; a past client's plan is still readable for history.
 import { createServerSupabase } from '@/lib/supabase/server';
-import { addDays, isoWeekday, type IsoDate, type WeekPlan } from '@caltracker/shared';
+import { addDays, isoWeekday, localToday, type IsoDate, type WeekPlan } from '@caltracker/shared';
+import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { planInEffect, planRowOf } from '@/lib/nutrition';
 import { planFromRow } from '@/lib/week-plan-editor';
 import { itemsFromRows, type BuilderItem, type DayTotalsMap } from '@/lib/meal-plan-builder';
@@ -26,7 +27,7 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
 
 export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; hers: HerWeek };
 /** Her own weekly plan in force today, what her row keeps (hints, positive wording, note), and her scheduled workout days this week (Mon to Sun). */
-export type HerWeek = { plan: WeekPlan; hintsOn: boolean; positiveOn: boolean; note: string; trainingDays: IsoDate[]; weekOf: IsoDate };
+export type HerWeek = { plan: WeekPlan; hintsOn: boolean; positiveOn: boolean; note: string; trainingDays: IsoDate[]; weekOf: IsoDate; /** Her own today (her time zone): where her weekly plan change starts. */ today: IsoDate };
 export type PlanDetail = {
   id: string;
   name: string;
@@ -57,7 +58,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   const [version, items, runs, saved] = await Promise.all([
     versionId ? supabase.from('meal_plan_versions').select('totals').eq('id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     versionId ? supabase.from('meal_plan_items').select(ITEM_COLUMNS).eq('version_id', versionId).limit(400) : Promise.resolve({ data: [], error: null }),
-    supabase.from('client_meal_plans').select('client_id, starts_on, ends_on').eq('workspace_id', workspaceId).eq('plan_id', id).eq('status', 'active').gte('ends_on', new Date().toISOString().slice(0, 10)).limit(200),
+    supabase.from('client_meal_plans').select('client_id, starts_on, ends_on').eq('workspace_id', workspaceId).eq('plan_id', id).eq('status', 'active').gte('ends_on', addDays(new Date().toISOString().slice(0, 10), -1)).limit(200),
     versionId ? supabase.from('meal_plan_version_day_targets').select('targets').eq('version_id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   if (version.error) throw new Error(`Could not load the meal plan: ${version.error.message}`);
@@ -81,27 +82,46 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   };
 }
 
-/** The workspace's clients with their goal (kcal and grams) and the plan each is on now: the choices of "For". */
+/**
+ * The workspace's clients with their goal (kcal and grams) and the plan each is on now: the choices of "For".
+ * Every read must work: a failed one throws (the page shows its error) instead of looking like "No goal set" or Linear.
+ * "Today" and the week are each client's own (her time zone), the same day her app and save_nutrition_week_plan use.
+ */
 export async function listAssignClients(workspaceId: string): Promise<AssignClient[]> {
   const supabase = await createServerSupabase();
-  const today = new Date().toISOString().slice(0, 10);
-  const monday = addDays(today, 1 - isoWeekday(today));
-  const [members, targets, active, weekPlans, workouts] = await Promise.all([
-    supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
-    supabase.from('nutrition_targets').select('client_id, calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId),
-    supabase.from('client_meal_plans').select('client_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', today),
-    supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).order('effective_from', { ascending: false }).limit(2000),
-    supabase.from('workouts').select('client_id, scheduled_on').eq('workspace_id', workspaceId).gte('scheduled_on', monday).lte('scheduled_on', addDays(monday, 6)).limit(2000),
-  ]);
+  const members = await supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client');
+  if (members.error) throw new Error(`Could not load clients: ${members.error.message}`);
   const ids = (members.data ?? []).map((m) => m.user_id);
-  const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name, first_name').in('id', ids) : { data: [], error: null };
+  if (ids.length === 0) return [];
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const [profiles, targets, active] = await Promise.all([
+    supabase.from('profiles').select('id, full_name, first_name, time_zone').in('id', ids),
+    supabase.from('nutrition_targets').select('client_id, calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).in('client_id', ids),
+    supabase.from('client_meal_plans').select('client_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', addDays(utcToday, -1)).in('client_id', ids),
+  ]);
+  for (const r of [profiles, targets, active]) if (r.error) throw new Error(`Could not load clients: ${r.error.message}`);
+  const zones = new Map((profiles.data ?? []).map((p) => [p.id, validTimeZone(p.time_zone) ?? undefined]));
+  const todayOf = (clientId: string): IsoDate => localToday(zones.get(clientId));
+  // One read per client for the plan in force (the newest row starting on or before her today): a single big read would stop at the API's 1,000 rows.
+  const week = await Promise.all(
+    ids.map(async (clientId) => {
+      const today = todayOf(clientId);
+      const monday = addDays(today, 1 - isoWeekday(today));
+      const [plans, workouts] = await Promise.all([
+        supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).eq('client_id', clientId).lte('effective_from', today).order('effective_from', { ascending: false }).limit(1),
+        supabase.from('workouts').select('scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', monday).lte('scheduled_on', addDays(monday, 6)).limit(50),
+      ]);
+      if (plans.error) throw new Error(`Could not load a client's weekly plan: ${plans.error.message}`);
+      if (workouts.error) throw new Error(`Could not load a client's workouts: ${workouts.error.message}`);
+      const row = planInEffect((plans.data ?? []).map((r) => planRowOf(r, '')), today);
+      const days = (workouts.data ?? []).filter((w) => w.scheduled_on).map((w) => w.scheduled_on as IsoDate);
+      const hers: HerWeek = { plan: row ? planFromRow(row) : { pattern: 'linear' }, hintsOn: row?.hintsOn ?? false, positiveOn: row?.positiveOn ?? true, note: row?.note ?? '', trainingDays: days, weekOf: monday, today };
+      return [clientId, hers] as const;
+    }),
+  );
+  const hersById = new Map(week);
   const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
   const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
-  const hersOf = (clientId: string): HerWeek => {
-    const row = planInEffect((weekPlans.data ?? []).filter((r) => r.client_id === clientId).map((r) => planRowOf(r, '')), today);
-    const days = (workouts.data ?? []).filter((w) => w.client_id === clientId && w.scheduled_on).map((w) => w.scheduled_on as IsoDate);
-    return { plan: row ? planFromRow(row) : { pattern: 'linear' }, hintsOn: row?.hintsOn ?? false, positiveOn: row?.positiveOn ?? true, note: row?.note ?? '', trainingDays: days, weekOf: monday };
-  };
   const num = (v: unknown) => (v == null ? null : Number(v));
   return (profiles.data ?? [])
     .map((p) => {
@@ -116,7 +136,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
         fat: num(t?.fat_g),
         minCalories: num(t?.min_calories),
         onPlan: onPlan.get(p.id) ?? null,
-        hers: hersOf(p.id),
+        hers: hersById.get(p.id)!,
       };
     })
     .sort((x, y) => x.name.localeCompare(y.name));
