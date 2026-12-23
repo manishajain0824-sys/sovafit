@@ -9,6 +9,7 @@ vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'PlusMark' }));
 vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'FoodSmallPlusButton' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
+vi.mock('./tab-icons', () => ({ ThinChevron: 'ThinChevron' }));
 
 const { mealEntries, foodNamesLine, foodLines, entryLines, mealSummary } = await import('./meals-card');
 
