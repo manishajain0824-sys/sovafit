@@ -333,3 +333,14 @@ button.popRow { cursor: pointer; }
 .tgUp::after, .dbtn[aria-selected='true']::after { box-shadow: var(--ct-glow-day); }
 .glowSave::after { box-shadow: var(--ct-glow-save); }
 .glowSave:disabled::after, .glowSave[aria-disabled='true']::after { box-shadow: none; }
+
+/* Version 24 look: every higher day glows (Dark), the initials circle in For, the accent icons on the settings labels. */
+.dbtnUp::after { box-shadow: var(--ct-glow-day); }
+.forChip { padding-left: var(--ct-space-1); }
+.forAv { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--ct-selected-tint); color: var(--ct-text); font-size: 12px; font-weight: 800; letter-spacing: 0.02em; }
+.labRow { display: flex; align-items: center; gap: 6px; }
+.labIcon { width: 16px; height: 16px; flex: none; color: var(--ct-primary); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@container (max-width: 599.98px) { .labIconIpad { display: none; } }
+.bmrInfoRow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-2); }
+.bmrNote { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
+.calcLink { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700; color: var(--ct-primary); text-decoration: none; }

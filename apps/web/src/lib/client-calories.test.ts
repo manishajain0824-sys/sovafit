@@ -19,7 +19,7 @@ describe('client calories card figures', () => {
     expect(intakeWords(1900, f)).toBeNull();
   });
   it('At this intake words and the below-minimum warning', () => {
-    const f = { bmr: 1480, maintenance: 2150, weightKg: 68, unit: 'lb' as const };
+    const f = { bmr: 1480, maintenance: 2150, weightKg: 68, unit: 'lb' as const, source: 'mifflin' as const, sourceDate: null, oldScanWeeks: null };
     expect(intakeWords(1900, f)?.weekly).toBe('≈ 0.5 lb lost a week');
     expect(intakeWords(1900, f)?.chip).toBe('−250');
     expect(intakeWords(1100, f)?.warnings.join(' ')).toContain('Below the 1,200 kcal minimum. You can still save it.');

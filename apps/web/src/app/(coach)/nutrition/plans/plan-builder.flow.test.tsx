@@ -46,6 +46,9 @@ const click = (el: HTMLElement) => act(async () => { el.click(); });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // jsdom has no <dialog> methods; the drawer opens with showModal.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
   loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg' } });
   loadFoodNotesFor.mockResolvedValue({ ok: true, notes: null });
   saveMealPlan.mockResolvedValue({ ok: true, planId: 'p1', versionId: 'v2' });
@@ -191,6 +194,38 @@ describe('New meal plan page flows', () => {
     await click(back);
     await click(q('plan-save')!);
     expect(saveMealPlan.mock.calls[0]![0]).toHaveProperty('dayTargets');
+  });
+
+  it('picture: initials circle in For, and every higher day of the phone strip carries the glow class', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, daily_kcal: null }, runs: [run('c1')] }), [goal]);
+    expect(host.textContent).toContain('PX');
+    expect(q('strip-2')?.className).toContain('dbtnUp');
+    expect(q('strip-4')?.className).toContain('dbtnUp');
+  });
+
+  it('picture: the drawer shows the drawn Linear | Zigzag control, the BMR source line and the stale scan line', async () => {
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1480, maintenance: 2150, weightKg: 70, unit: 'lb', source: 'mifflin', sourceDate: '2026-12-18', oldScanWeeks: 14 } });
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    const seg = document.querySelector('[data-testid="weekly-readonly"]');
+    expect(seg?.textContent).toBe('LinearZigzag');
+    await click(document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!);
+    expect(document.querySelector('[data-testid="bmr-source"]')?.textContent).toContain('Source: formula from weight and height · weigh-in 18 Dec');
+    expect(document.querySelector('[data-testid="scan-old"]')?.textContent).toBe('The InBody scan is 14 weeks old, so this uses a formula until there is a new scan.');
+  });
+
+  it('picture: no BMR shows the Calculator link that opens a new tab', async () => {
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: null, maintenance: null, weightKg: null, unit: 'lb', source: 'none', sourceDate: null, oldScanWeeks: null } });
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    const a = document.querySelector('[data-testid="open-calculator"]');
+    expect(a?.getAttribute('target')).toBe('_blank');
+    expect(a?.textContent).toBe('Open the Calculator in a new tab');
   });
 
   it('clearing Starts does not crash the page', async () => {
