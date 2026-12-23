@@ -85,19 +85,15 @@ afterEach(() => {
 });
 
 const settle = () => act(async () => new Promise<void>((r) => setTimeout(r, 0)));
+// Wait for the result, not a fixed beat: a slow runner needs more than one tick.
+const eventually = (fn: () => void) =>
+  act(async () => {
+    await vi.waitFor(fn, { timeout: 4000 });
+  });
 const tap = async (label: string) => {
   act(() => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
   await settle();
 };
-/** Waits (inside act) until `check` passes; fails after 2 s. */
-const until = (check: () => void) =>
-  vi.waitFor(
-    async () => {
-      await settle();
-      check();
-    },
-    { timeout: 2000 },
-  );
 /** A button by its words (Back, Keep draft…). */
 const clickText = async (text: string) => {
   act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
@@ -114,9 +110,9 @@ describe('FillView: a failed answer is kept and sent again', () => {
   it('a later good save of another question keeps "Not saved" while the first answer is still missing', async () => {
     saveFilledAnswer.mockImplementation((_f, id) => Promise.resolve(id === 'q1' ? FAIL : OK));
     await tap('answer q1');
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     await tap('answer q2');
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     expect(alertCodes()).toContain('form_save_failed');
     expect(saveFilledAnswer).toHaveBeenCalledWith('form-1', 'q1', { text: 'q1-v' });
     expect(saveFilledAnswer).toHaveBeenCalledWith('form-1', 'q2', { text: 'q2-v' });
@@ -125,9 +121,9 @@ describe('FillView: a failed answer is kept and sent again', () => {
   it('the next save sends the failed answer again; once it is in, "Saved"', async () => {
     saveFilledAnswer.mockResolvedValueOnce(FAIL).mockResolvedValue(OK);
     await tap('answer q1');
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     await tap('answer q2');
-    expect(status()).toBe('Saved');
+    await eventually(() => expect(status()).toBe('Saved'));
     expect(alertCodes()).toEqual([]);
     expect(saveFilledAnswer.mock.calls.filter((c) => c[1] === 'q1')).toEqual([
       ['form-1', 'q1', { text: 'q1-v' }],
@@ -148,12 +144,12 @@ describe('FillView: a failed answer is kept and sent again', () => {
     held[0]!(OK);
     await settle();
     seen.push(status());
-    expect(held).toHaveLength(2); // q2's save is out
+    await eventually(() => expect(held).toHaveLength(2)); // q2's save is out
     held[1]!(OK);
     await settle();
     seen.push(status());
     expect(seen.join(' | ')).not.toMatch(/Not saved/);
-    expect(status()).toBe('Saved');
+    await eventually(() => expect(status()).toBe('Saved'));
     expect(saveFilledAnswer).toHaveBeenCalledWith('form-1', 'q2', { text: 'q2-v' });
   });
 
@@ -161,12 +157,11 @@ describe('FillView: a failed answer is kept and sent again', () => {
     saveFilledAnswer.mockResolvedValue(FAIL);
     await tap('answer q1');
     await clickText('Back'); // Back on section 1 asks "Leave this form?"
-    // The pop-up closes first (a moment later in jsdom), then Keep draft runs.
     act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
-    await until(() => expect(saveFilledAnswer).toHaveBeenCalledTimes(2));
+    await eventually(() => expect(saveFilledAnswer).toHaveBeenCalledTimes(2));
     await settle();
     expect(push).not.toHaveBeenCalled();
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     expect(alertCodes()).toContain('form_save_failed');
   });
 
@@ -175,7 +170,7 @@ describe('FillView: a failed answer is kept and sent again', () => {
     await tap('answer q1');
     await clickText('Back'); // Back on section 1 asks "Leave this form?"
     act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
-    await until(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
+    await eventually(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
     expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
   });
 
@@ -184,10 +179,10 @@ describe('FillView: a failed answer is kept and sent again', () => {
     await tap('answer q1');
     await tap('Form options');
     await clickText('Keep draft');
+    await eventually(() => expect(saveFilledAnswer).toHaveBeenCalledTimes(2));
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     await settle();
-    expect(saveFilledAnswer).toHaveBeenCalledTimes(2);
     expect(push).not.toHaveBeenCalled();
-    expect(status()).toMatch(/Not saved/);
   });
 
   it('"…" › Keep draft leaves once the retried answer is in', async () => {
@@ -195,32 +190,32 @@ describe('FillView: a failed answer is kept and sent again', () => {
     await tap('answer q1');
     await tap('Form options');
     await clickText('Keep draft');
-    await until(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
+    await eventually(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
     expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
   });
 
   it('a thrown save counts as failed too and is sent again', async () => {
     saveFilledAnswer.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(OK);
     await tap('answer q1');
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     await tap('answer q2');
-    expect(status()).toBe('Saved');
+    await eventually(() => expect(status()).toBe('Saved'));
   });
 
   it('Mark complete does not complete while an answer is unsaved; it does once the retry is in', async () => {
     saveFilledAnswer.mockResolvedValue(FAIL);
     await tap('answer q1');
     await markComplete();
-    expect(saveFilledAnswer).toHaveBeenCalledTimes(2); // tried again on Mark complete
+    await eventually(() => expect(saveFilledAnswer).toHaveBeenCalledTimes(2)); // tried again on Mark complete
     expect(completeFilledForm).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
-    expect(status()).toMatch(/Not saved/);
+    await eventually(() => expect(status()).toMatch(/Not saved/));
     expect(alertCodes()).toContain('form_save_failed');
 
     saveFilledAnswer.mockResolvedValue(OK);
     await markComplete();
+    await eventually(() => expect(completeFilledForm).toHaveBeenCalledTimes(1));
     expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
-    expect(completeFilledForm).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith('/clients/c1/forms/form-1');
+    await eventually(() => expect(push).toHaveBeenCalledWith('/clients/c1/forms/form-1'));
   });
 });

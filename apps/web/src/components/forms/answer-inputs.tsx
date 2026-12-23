@@ -23,6 +23,7 @@ function DebouncedText({
   autoFocus = false,
   placeholder,
   describedBy,
+  unit,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -32,6 +33,8 @@ function DebouncedText({
   numeric?: boolean;
   autoFocus?: boolean;
   placeholder?: string | undefined;
+  /** Shown right after what is typed ("72 kg"). */
+  unit?: string | undefined;
 }) {
   const [text, setText] = useState(value);
   useEffect(() => {
@@ -39,7 +42,7 @@ function DebouncedText({
     const t = setTimeout(() => onChange(text), 600);
     return () => clearTimeout(t);
   }, [text, value, onChange]);
-  return (
+  const input = (
     <input
       className={numeric ? `${styles.text} ${styles.number}` : styles.text}
       aria-label={label}
@@ -55,12 +58,29 @@ function DebouncedText({
       }}
     />
   );
+  if (!unit) return input;
+  return (
+    <div className={styles.withUnit}>
+      {input}
+      {/* The typed text again, unseen, so the unit sits right after it. Left out once the box would have to scroll. */}
+      {text !== '' && text.length + unit.length <= UNIT_FITS ? (
+        <span className={styles.unit} data-unit="" aria-hidden="true">
+          <span className={styles.ghost}>{text}</span> {unit}
+        </span>
+      ) : null}
+    </div>
+  );
 }
+
+/** How many characters of number and unit fit the 160 px number box. */
+const UNIT_FITS = 11;
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
 
 /** The answer pills, in two near-equal rows on iPad when there are 6 or more (7 = 4 + 3); phone and desktop wrap freely. */
-function rowBreak(count: number): number | null {
+function rowBreak(count: number, labels: readonly string[]): number | null {
+  // Short labels (a 1 to 7 pick) all fit on one row, so they are not split.
+  if (labels.every((l) => l.length <= 3)) return null;
   return count >= 6 ? Math.ceil(count / 2) : null;
 }
 
@@ -89,7 +109,9 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   const describedBy = [help ? helpId : null, missing ? errorId : null].filter(Boolean).join(' ') || undefined;
   const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': describedBy } as const;
   const options = [...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])];
-  const brk = rowBreak(options.length);
+  const brk = rowBreak(options.length, options.map((o) => o.label));
+  // A pick made only of numbers ("Days a week", 1 to 7) is drawn as the same circles as 0 to 10 on phone.
+  const numbers = options.length > 0 && options.every((o) => /^\d{1,2}$/.test(o.label));
   return (
     <div className={styles.question} id={`q-${q.id}`} data-follow-up={q.showIf ? '' : undefined} data-missing={missing ? '' : undefined}>
       <div className={styles.bar}>
@@ -106,7 +128,7 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
 
       {q.type === 'single' || q.type === 'multi' ? (
         <>
-          <div className={styles.pills} {...group}>
+          <div className={numbers ? `${styles.pills} ${styles.numbers}` : styles.pills} {...group}>
             {options.map((o, i) => (
               <Fragment key={o.id}>
                 {i === brk ? <i className={styles.br} aria-hidden="true" /> : null}
@@ -142,9 +164,12 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
         <>
           <div className={styles.scale} {...group}>
             {Array.from({ length: 11 }, (_, n) => (
-              <button key={n} type="button" role="radio" aria-checked={answer?.n === n} className={`${styles.pill} ${styles.box}`} onClick={() => onChange({ n })}>
-                {n}
-              </button>
+              <Fragment key={n}>
+                {n === 6 ? <i className={styles.scaleBr} aria-hidden="true" /> : null}
+                <button type="button" role="radio" aria-checked={answer?.n === n} className={`${styles.pill} ${styles.box}`} onClick={() => onChange({ n })}>
+                  {n}
+                </button>
+              </Fragment>
             ))}
           </div>
           {q.minLabel || q.maxLabel ? (
@@ -166,6 +191,7 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
           describedBy={describedBy}
           numeric
           placeholder={q.unit}
+          unit={q.unit}
           onChange={(v) => {
             const n = Number(v.replace(',', '.'));
             onChange(v.trim() === '' || !Number.isFinite(n) ? {} : { n });

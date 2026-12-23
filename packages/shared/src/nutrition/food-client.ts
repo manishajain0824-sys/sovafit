@@ -461,3 +461,26 @@ export function foodErrorMessage(code: string | null | undefined, offline = fals
       return "Couldn't save that. Please try again.";
   }
 }
+
+/**
+ * The same, for a food that failed to LOAD (Edit food, the food page): the save-only answers (a meal that is full, an amount
+ * or serving that is not valid, a barcode already saved, "can't change this any more") make no sense there and read as
+ * "Couldn't load that food. Try again." No signal, too many requests, search unavailable and not found keep their own words.
+ */
+export function foodLoadErrorMessage(code: string | null | undefined, offline = false): string {
+  switch (offline ? 'offline' : code) {
+    case 'offline':
+    case 'PT429':
+    case 'food_search_busy':
+    case '429':
+    case 'not_configured':
+    case 'quota_unavailable':
+    case 'upstream_unavailable':
+    case '502':
+    case '503':
+    case 'not_found':
+      return foodErrorMessage(code, offline);
+    default:
+      return "Couldn't load that food. Try again.";
+  }
+}
