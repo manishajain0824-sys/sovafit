@@ -105,7 +105,8 @@
   .section { gap: 18px; }
   .bar { padding: 10px 14px 10px 18px; }
   .title { font-size: 16px; line-height: 22px; }
-  .pills { gap: 10px; }
+  .pills { gap: 0 10px; margin-bottom: -10px; }
+  .pills > .pill { margin-bottom: 10px; }
   .pill { padding: 6px 16px; }
   .box { padding: 0; }
   .text { font-size: 16px; }
