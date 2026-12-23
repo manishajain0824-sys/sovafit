@@ -805,3 +805,8 @@ button.popRow { cursor: pointer; }
 .copyWeek .select { min-width: 160px; }
 .forRow .forName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .forRow .forMeta { flex: none; }
+
+/* Look 2 (16): notes rows read as small grey labels with the answer beside, a rule under each row. */
+.page .noteList .noteRow { padding: 12px 0; border-bottom: 1px solid var(--ct-divider); align-items: baseline; }
+.page .noteList .noteRow .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.page .noteList .noteRow .noteVal { font-size: 15px; }
