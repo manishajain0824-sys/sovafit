@@ -1,6 +1,8 @@
-// Finding (supabase-js / PostgREST): abort alone is not enough. supabase-js can abort the HTTP request (.abortSignal), but
-// PostgREST/Postgres may keep running the statement (and holding the per-user rate-limit row lock) after the client
-// disconnects, so we do not rely on cancelling and add no AbortController: only one ref search runs at a time instead.
+// Docs finding: supabase-js `abortSignal` is documented as "Set the AbortSignal for the fetch request"
+// (https://supabase.com/docs/reference/javascript/using-modifiers-abortsignal): it cancels the HTTP call only. Neither that
+// page nor PostgREST's docs (https://docs.postgrest.org/en/stable/references/api/preferences.html) say a client abort stops
+// the running Postgres statement (or releases the per-user rate-limit row lock), so we do not rely on it and add no
+// AbortController: only one ref search runs at a time instead.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOneAtATime } from './one-at-a-time';
 
@@ -24,13 +26,13 @@ describe('createOneAtATime', () => {
     const p4 = gate.search('dal makhani', () => true);
     await flush();
     expect(run).toHaveBeenCalledTimes(1);
-    expect(calls[0]!.q).toBe('da');
-    calls[0]!.resolve('r-da');
+    expect(calls[0].q).toBe('da');
+    calls[0].resolve('r-da');
     await expect(p1).resolves.toBe('r-da');
     await flush();
     expect(run).toHaveBeenCalledTimes(2);
-    expect(calls[1]!.q).toBe('dal makhani');
-    calls[1]!.resolve('r-final');
+    expect(calls[1].q).toBe('dal makhani');
+    calls[1].resolve('r-final');
     await expect(p4).resolves.toBe('r-final');
     expect(run).toHaveBeenCalledTimes(2);
   });
@@ -40,10 +42,10 @@ describe('createOneAtATime', () => {
     const p1 = gate.search('ka', () => false);
     const p2 = gate.search('kadhi', () => true);
     await flush();
-    calls[0]!.resolve('old');
+    calls[0].resolve('old');
     await expect(p1).resolves.toBe('old');
     await flush();
-    calls[1]!.resolve('new');
+    calls[1].resolve('new');
     await expect(p2).resolves.toBe('new');
   });
 
@@ -52,11 +54,11 @@ describe('createOneAtATime', () => {
     const p1 = gate.search('ka', () => true).catch((e: unknown) => e);
     const p2 = gate.search('kadhi', () => true);
     await flush();
-    calls[0]!.reject(new Error('timeout'));
+    calls[0].reject(new Error('timeout'));
     expect(await p1).toEqual(new Error('timeout'));
     await flush();
     expect(run).toHaveBeenCalledTimes(2);
-    calls[1]!.resolve('ok');
+    calls[1].resolve('ok');
     await expect(p2).resolves.toBe('ok');
     void gate.search('rice', () => true);
     await flush();
@@ -70,7 +72,7 @@ describe('createOneAtATime', () => {
     const settled = gate.search('kadhi', () => alive).then(() => 'resolved', () => 'dropped');
     await flush();
     alive = false;
-    calls[0]!.resolve('x');
+    calls[0].resolve('x');
     await flush();
     expect(run).toHaveBeenCalledTimes(1);
     expect(await settled).toBe('dropped');
@@ -81,7 +83,7 @@ describe('createOneAtATime', () => {
     void gate.search('dal', () => true);
     const p2 = gate.search('dal', () => true);
     await flush();
-    calls[0]!.resolve('same');
+    calls[0].resolve('same');
     await expect(p2).resolves.toBe('same');
     expect(run).toHaveBeenCalledTimes(1);
   });
