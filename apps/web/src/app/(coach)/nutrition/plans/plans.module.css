@@ -457,3 +457,11 @@ button.popRow { cursor: pointer; }
 /* Look fix after shots: wider Runs for column so the "to Mon 18 Jan" note no longer covers the value */
 .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 .runsToIpad { font-size: 12px; right: 36px; }
+
+/* Phone look fix: the short date and "4 wk" fit their boxes beside the native icon / chevron */
+@container (max-width: 599.98px) {
+  .dateText { left: 8px; font-size: 14px; }
+  .dateInput { padding-inline: 8px 4px; }
+  .dateInput::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 16px; }
+  .runsShort { padding-inline: 8px 22px; font-size: 14px; background-position: right 6px center; }
+}
