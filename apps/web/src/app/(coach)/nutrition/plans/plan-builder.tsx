@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, PageHeader, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,
@@ -117,8 +117,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The goal-saved line belongs to the client whose goal was saved.
   const [goalSaved, setGoalSaved] = useState<{ id: string; note: string } | null>(null);
   const [editingGoal, setEditingGoal] = useState(false);
-  // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
-  const [open, setOpen] = useState<Cell | null>(null);
+  // The item the drawer is replacing (a tap on a one-meal cell opens the drawer in Swap with suggestions).
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [weekPending, setWeekPending] = useState<string | null>(null);
   // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
@@ -286,19 +285,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const swapping = swapKey !== null ? items.find((i) => i.key === swapKey) ?? null : null;
   const checked = validateMealPlan({ name, note, cycleWeeks: cycle, items: toPlanItems(items.filter((i) => i.week <= cycle)) });
 
-  useEffect(() => {
-    if (!open) return () => {};
-    const off = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('[data-cell-wrap]')) setOpen(null);
-    };
-    document.addEventListener('pointerdown', off);
-    document.addEventListener('keydown', off);
-    return () => {
-      document.removeEventListener('pointerdown', off);
-      document.removeEventListener('keydown', off);
-    };
-  }, [open]);
-
   function onAdd(item: NewItem, asChoice: boolean): string | null {
     if (swapping && !asChoice) {
       setItems((cur) => swapItem(cur, swapping.key, item));
@@ -411,7 +397,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     // A tap on a filled single-meal cell opens straight in "Swap ..." (drawn g4); a "choose one" cell keeps the add panel.
     const filled = toPanel ? cellItems(items, cell) : [];
     setSwapKey(filled.length === 1 && filled[0] ? filled[0].key : null);
-    setOpen(null);
     if (toPanel) showPanel();
   }
 
@@ -540,14 +525,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                       const cell: Cell = { week: shownWeek, day, slot };
                       const here = cellItems(items, cell);
                       const on = isPicked(cell);
-                      const isOpen = open?.week === shownWeek && open.day === day && open.slot === slot;
                       const groups = cellGroups(here);
-                      const only = here.length === 1 ? here[0]! : null;
                       return (
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, isOpen && styles.cellSwap, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
                             onClick={() => pick(cell, true)}
@@ -568,42 +551,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                               )
                             )}
                           </button>
-                          {on && here.length > 0 ? (
-                            <button type="button" className={styles.swapBtn} aria-label="Swap this meal" title="Swap this meal" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : cell)} data-testid="swap-open">
-                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h11l-3-3M17 16H6l3 3" /></svg>
-                            </button>
-                          ) : null}
-                          {isOpen ? (
-                            <div className={cx(styles.pop, day > 4 && styles.popEnd)} role="group" aria-label={`Swap ${fullDay(day)} ${slotWord(slot)}`} data-testid="cell-pop">
-                              <SectionLabel as="p" className={styles.panelTitle}>Swap {dayName(day)} {slotWord(slot)}</SectionLabel>
-                              {only
-                                ? swapSuggestions(items, only.key).map((sug) => (
-                                    <button key={`${sug.item.kind}-${sug.item.refId}-${sug.item.name}-${sug.item.kcal}`} type="button" className={styles.popRow} onClick={() => { setItems((cur) => swapItem(cur, only.key, sug.item)); setOpen(null); }} data-testid="swap-suggestion">
-                                      <span className={styles.rowText}>
-                                        <b>{sug.item.name}</b>
-                                        <span className={cx(styles.meta, styles.num)}>{groupNumber(sug.item.kcal)} kcal · {signed(sug.delta)}</span>
-                                      </span>
-                                      <span className={styles.chip}>Swap</span>
-                                    </button>
-                                  ))
-                                : here.map((i) => (
-                                    <div key={i.key} className={styles.popRow}>
-                                      <span className={styles.rowText}>
-                                        <b>{i.name}</b>
-                                        <span className={cx(styles.meta, styles.num)}>{i.kind === 'pick' ? `Up to ${groupNumber(i.kcal)} kcal` : `${groupNumber(i.kcal)} kcal`}</span>
-                                      </span>
-                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => { setSwapKey(i.key); setOpen(null); showPanel(); }} aria-label={`Swap ${i.name}`} data-testid="swap-item">Swap</button>
-                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => setItems((cur) => removeItem(cur, i.key))} aria-label={`Remove ${i.name}`} data-testid="remove-item">×</button>
-                                    </div>
-                                  ))}
-                              {only ? (
-                                <div className={styles.popFoot}>
-                                  <button type="button" className={styles.quietLink} onClick={() => { setSwapKey(only.key); setOpen(null); showPanel(); }} data-testid="swap-item">Search all recipes</button>
-                                  <button type="button" className={styles.quietLink} onClick={() => { setItems((cur) => removeItem(cur, only.key)); setOpen(null); }} aria-label={`Remove ${only.name}`} data-testid="remove-item">Remove</button>
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : null}
                         </div>
                       );
                     })}
@@ -666,6 +613,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               swapping={swapping ? swapping.name : null}
               onAdd={onAdd}
               onCancelSwap={() => setSwapKey(null)}
+              suggestions={swapping && cellItems(items, selected).length === 1 ? swapSuggestions(items, swapping.key).map((sug) => ({ item: sug.item, meta: `${groupNumber(sug.item.kcal)} kcal · ${signed(sug.delta)}` })) : []}
             /> : null}
           </div>
 

@@ -181,7 +181,7 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
 test.describe('wider than a phone', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('the week grid sits beside the Add panel, a meal swaps from its pop-over, and a tablet never scrolls sideways', async ({ page }) => {
+  test('the week grid sits beside the Add panel, a meal swaps from the drawer, and a tablet never scrolls sideways', async ({ page }) => {
     await signInAsCoach(page);
     await page.goto('/nutrition/plans/new');
     await page.getByTestId('plan-name').fill('Lean week');
@@ -211,27 +211,25 @@ test.describe('wider than a phone', () => {
     await auditSizes(page, 'desktop, week with a choice');
     await expect(page.getByTestId('mark-1')).toBeVisible();
 
-    // Swap: the picked meal shows a swap button; its pop-over offers the plan's other lunches with the calorie difference.
+    // Swap: a tap on the filled cell opens the drawer in Swap; it offers the plan's other lunches with the calorie difference.
     await page.getByTestId('cell-1-Lunch').click();
-    await page.getByRole('dialog').getByLabel('Close').click();
-    await page.getByTestId('swap-open').click();
-    const pop = page.getByTestId('cell-pop');
-    await expect(pop).toContainText('Swap Mon lunch');
-    await expect(pop.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
-    await expect(pop.getByRole('button', { name: 'Search all recipes' })).toBeVisible();
-    await auditSizes(page, 'desktop, swap pop-over open');
+    const swapDrawer = page.getByRole('dialog');
+    await expect(swapDrawer).toContainText('Swap Monday lunch');
+    await expect(swapDrawer).toContainText('Suggestions for Chicken rice bowl');
+    await expect(swapDrawer.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
+    await auditSizes(page, 'desktop, swap drawer open');
     if (shots) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await shoot(page, '03-desktop-swap', 1440);
       await page.setViewportSize({ width: 1280, height: 800 });
     }
-    await pop.getByTestId('swap-suggestion').click();
+    await swapDrawer.getByTestId('swap-suggestion').click();
     await expect(page.getByTestId('cell-1-Lunch')).toContainText('Tuna wrap');
-    await expect(pop).toBeHidden();
 
-    // "Search all recipes" turns the panel into the swap for that meal; Cancel turns it back.
-    await page.getByTestId('swap-open').click();
-    await page.getByTestId('swap-item').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // A tap on the cell opens the drawer in Swap for that meal (all recipes by typing); Cancel turns it into Add.
+    await page.getByTestId('cell-1-Lunch').click();
     await expect(page.getByRole('region', { name: 'Swap Monday lunch' })).toContainText('Pick what replaces Tuna wrap.');
     await page.getByTestId('swap-cancel').click();
     await expect(page.getByRole('region', { name: 'Add to Monday lunch' })).toBeVisible();

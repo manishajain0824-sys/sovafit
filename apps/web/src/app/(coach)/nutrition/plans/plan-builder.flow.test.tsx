@@ -309,6 +309,27 @@ describe('New meal plan page flows', () => {
     expect(q('plan-footer-line')).toBeNull();
   });
 
+  it('g6: tapping a one-meal cell opens the drawer in Swap with up to 3 same-slot suggestions; one tap swaps; the round badge and pop-over are gone', async () => {
+    const mk = (key: string, day: number, name: string, kcal: number) => ({ ...item, key, day, name, kcal });
+    await mount(base({ items: [mk('a', 1, 'Soup', 400), mk('b', 2, 'Dal', 350), mk('c', 3, 'Rajma', 500), mk('d', 4, 'Khichdi', 380), mk('e', 5, 'Salad', 200)] }), []);
+    await click(q('cell-1-Lunch')!);
+    expect(q('swap-open')).toBeNull();
+    expect(q('cell-pop')).toBeNull();
+    expect(document.body.textContent).toContain('Suggestions for Soup');
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="swap-suggestion"]')];
+    expect(rows.map((r) => r.textContent)).toEqual(['Dal350 kcal · −50Swap', 'Rajma500 kcal · +100Swap', 'Khichdi380 kcal · −20Swap']);
+    await click(rows[1]!);
+    expect(q('cell-1-Lunch')?.textContent).toContain('Rajma');
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
+  it('g4: a one-meal cell with no other meal in that slot shows no suggestions and no heading', async () => {
+    await mount(base(), []);
+    await click(q('cell-1-Lunch')!);
+    expect(document.body.textContent).not.toContain('Suggestions for');
+    expect(document.body.textContent).toContain('Pick what replaces Soup.');
+  });
+
   it('clearing Starts does not crash the page', async () => {
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-starts')!, '');

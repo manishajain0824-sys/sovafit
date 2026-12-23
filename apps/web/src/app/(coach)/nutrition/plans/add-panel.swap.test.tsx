@@ -31,11 +31,12 @@ afterEach(async () => {
 });
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-async function mount(onAdd: (i: unknown, c: boolean) => string | null) {
+const sug = (name: string, kcal: number, meta: string) => ({ item: { ...recipe, refId: name, name, kcal }, meta });
+async function mount(onAdd: (i: unknown, c: boolean) => string | null, suggestions?: ReadonlyArray<{ item: typeof recipe; meta: string }>) {
   const { AddPanel } = await import('./add-panel');
   await act(async () => {
     root.render(
-      <AddPanel title="Swap Monday breakfast" slot="Breakfast" canChoose swapping="Oats" onAdd={onAdd} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[{ key: 'i1', name: 'Oats', kcal: 420 }]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} />,
+      <AddPanel title="Swap Monday breakfast" slot="Breakfast" canChoose swapping="Oats" onAdd={onAdd} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[{ key: 'i1', name: 'Oats', kcal: 420 }]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} suggestions={suggestions} />,
     );
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
@@ -106,5 +107,54 @@ describe('Offline searches', () => {
     expect(b.getAttribute('aria-label')).toBe('Swap Oats for Masala oats');
     expect(b.textContent).toContain('Swap');
     expect(b.textContent).not.toContain('Swap Oats');
+  });
+});
+
+describe('Swap suggestions in the drawer (Addendum 5 g6)', () => {
+  const three = [sug('Veg poha', 310, '310 kcal · −110'), sug('Veg upma', 380, '380 kcal · −40'), sug('Chia pudding', 460, '460 kcal · +40')];
+  const setSearch = async (v: string) => {
+    const input = q('plan-search') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  };
+
+  it('before typing: a "Suggestions for Oats" line and up to 3 rows (name, kcal, difference, Swap) replace the recipe list; one tap swaps', async () => {
+    const onAdd = vi.fn(() => null);
+    await mount(onAdd, three);
+    expect(q('swap-suggestions-title')?.textContent).toBe('Suggestions for Oats');
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="swap-suggestion"]')];
+    expect(rows.map((r) => r.textContent)).toEqual(['Veg poha310 kcal · −110Swap', 'Veg upma380 kcal · −40Swap', 'Chia pudding460 kcal · +40Swap']);
+    expect(document.querySelector('ul[aria-label="Recipes found"]')).toBeNull();
+    await act(async () => { rows[0]!.click(); });
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'Veg poha' }), false);
+  });
+
+  it('typing in the search field replaces the suggestions with the normal results; clearing it brings them back', async () => {
+    await mount(vi.fn(() => null), three);
+    await setSearch('oats');
+    expect(q('swap-suggestions-title')).toBeNull();
+    expect(document.querySelector('ul[aria-label="Recipes found"]')).not.toBeNull();
+    await setSearch('');
+    expect(q('swap-suggestions-title')).not.toBeNull();
+  });
+
+  it('no suggestions: the normal recipe list and no heading (as g4)', async () => {
+    await mount(vi.fn(() => null), []);
+    expect(q('swap-suggestions-title')).toBeNull();
+    expect(document.querySelector('ul[aria-label="Recipes found"]')).not.toBeNull();
+  });
+
+  it('suggestions show on the Recipes tab only, and not while Offer a choice is on', async () => {
+    await mount(vi.fn(() => null), three);
+    await act(async () => { q('offer-choice')!.click(); });
+    expect(q('swap-suggestions-title')).toBeNull();
+    await act(async () => { q('offer-choice')!.click(); });
+    expect(q('swap-suggestions-title')).not.toBeNull();
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Foods')!;
+    await act(async () => { tab.click(); });
+    expect(q('swap-suggestions-title')).toBeNull();
   });
 });

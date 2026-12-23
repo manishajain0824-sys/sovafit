@@ -41,6 +41,7 @@ export function AddPanel({
   current,
   onSwapItem,
   onRemoveItem,
+  suggestions = [],
 }: {
   title: string;
   slot: MealPlanSlot;
@@ -57,6 +58,8 @@ export function AddPanel({
   current: ReadonlyArray<{ key: string; name: string; kcal: number }>;
   onSwapItem: (key: string) => void;
   onRemoveItem: (key: string) => void;
+  /** Up to 3 other meals the plan already uses for this slot (Addendum 5 g6): shown on the Recipes tab of a swap before anything is typed. `meta` is the line under the name. */
+  suggestions?: ReadonlyArray<{ item: NewItem; meta: string }> | undefined;
 }) {
   const [tab, setTab] = useState<Tab>('recipes');
   const [q, setQ] = useState('');
@@ -152,6 +155,7 @@ export function AddPanel({
     return { kind: 'food', refId: food.food.versionId, servingLabel: option.label, quantity: qty, name: food.food.snapshot.name, kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat };
   }
 
+  const showSuggestions = swapping !== null && !asChoice && tab === 'recipes' && q.trim() === '' && suggestions.length > 0;
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
@@ -205,7 +209,28 @@ export function AddPanel({
             </label>
           ) : null}
           {error ? <ErrorText code={error} /> : null}
-          {tab === 'recipes' || tab === 'meals' ? (
+          {showSuggestions ? <span className={styles.meta} data-testid="swap-suggestions-title">Suggestions for {swapping}</span> : null}
+          {showSuggestions ? (
+            <ul className={styles.results} aria-label="Swap suggestions">
+              {suggestions.map((sug) => {
+                const id = `sug-${sug.item.kind}-${sug.item.refId}-${sug.item.name}-${sug.item.kcal}`;
+                return (
+                  <li key={id}>
+                    <button type="button" className={styles.irow} onClick={() => add(sug.item, id)} data-testid="swap-suggestion" aria-label={`Swap ${swapping} for ${sug.item.name}`}>
+                      <span className={styles.thumb} aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
+                      </span>
+                      <span className={styles.rowText}>
+                        <b>{sug.item.name}</b>
+                        <span className={cx(styles.meta, styles.num)}>{sug.meta}</span>
+                      </span>
+                      <span className={styles.chip}>Swap</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : tab === 'recipes' || tab === 'meals' ? (
             <ul className={styles.results} aria-label={tab === 'recipes' ? 'Recipes found' : 'Coach meals found'} aria-busy={busy}>
               {(tab === 'recipes' ? recipes : meals).map((r) => {
                 const item = tab === 'recipes' ? scaleRecipe(r) : r;
