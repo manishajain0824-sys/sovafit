@@ -833,8 +833,8 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 round 28 (g2 to g5b, Add.4): drawer and sheet measured against the picture: no header rule, bigger title,
    grey result rows with a white thumb and an outlined Add pill, narrow right-hand Servings box, plain Offer-a-choice box. */
-.addDrawer > div:first-child { border-bottom: 0; padding: 22px 20px 6px 24px; }
-.addDrawer h2 { font-size: 22px; font-weight: 700; }
+.addDrawer > div:first-child, .goalDrawer > div:first-child { border-bottom: 0; padding: 22px 20px 6px 24px; }
+.addDrawer h2, .goalDrawer h2 { font-size: 22px; font-weight: 700; }
 .addDrawer .panel { gap: 12px; }
 .addDrawer .meta { font-size: 13.5px; font-weight: 500; }
 .addDrawer .rowText b { font-size: 15px; }
@@ -849,4 +849,9 @@ button.popRow { cursor: pointer; }
 .addDrawer .quietLink { font-size: 14px; }
 .addDrawer .nest { gap: 6px; padding: 14px; border: 0; border-radius: 14px; background: var(--ct-fill); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
 .addDrawer .check { gap: 12px; min-height: 28px; font-size: 15px; }
-@media (max-width: 599.98px) { .addDrawer > div:first-child { padding: 18px 12px 6px 16px; } }
+@media (max-width: 599.98px) { .addDrawer > div:first-child, .goalDrawer > div:first-child { padding: 18px 12px 6px 16px; } }
+.goalDrawer .dchip { margin-left: 0; }
+.goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.goalDrawer [data-testid='goal-save'], .acts [data-testid='plan-save'], .acts [data-testid='plan-discard'] { border-radius: 16px; min-height: 50px; }
+.goalDrawer .segText { opacity: 1; align-self: flex-start; }
+.goalDrawer .segText [data-on='true'] { font-weight: 800; }
