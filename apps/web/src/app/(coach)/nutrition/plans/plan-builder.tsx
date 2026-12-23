@@ -25,11 +25,13 @@ import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, assignMealPlan, loadClientCalories, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
+import { FoodNotesRow } from './food-notes-row';
+import type { FoodNotesData } from '@/lib/nutrition';
 import { EditCaloriesDrawer } from './edit-calories-drawer';
-import type { CalorieFigures } from '@/lib/client-calories';
+import { higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
@@ -79,6 +81,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   // The calories card: BMR and maintenance per client (loaded when a client is shown), goals saved here, the drawer.
   const [figures, setFigures] = useState<Record<string, CalorieFigures | null>>({});
   const [goals, setGoals] = useState<Record<string, number>>({});
+  const [notesById, setNotesById] = useState<Record<string, FoodNotesData | null>>({});
   const [goalSaved, setGoalSaved] = useState<string | null>(null);
   const [editingGoal, setEditingGoal] = useState(false);
   const [today] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
@@ -132,6 +135,12 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
     void loadClientCalories(shownId).then((out) => { if (live) setFigures((f) => ({ ...f, [shownId]: out.ok ? out.figures : null })); });
     return () => { live = false; };
   }, [shownId, figures]);
+  useEffect(() => {
+    if (!shownId || shownId in notesById) return;
+    let live = true;
+    void loadFoodNotesFor(shownId).then((out) => { if (live && out.ok) setNotesById((n) => ({ ...n, [shownId]: out.notes })); });
+    return () => { live = false; };
+  }, [shownId, notesById]);
   const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
   function pickClient(id: string) {
     const c = clients.find((x) => x.id === id);
@@ -293,7 +302,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: figures[shown.id] ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved} /> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: figures[shown.id] ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved}><FoodNotesRow key={shown.id} clientId={shown.id} who={shown.firstName || shown.name} notes={notesById[shown.id]} /></ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard
@@ -488,7 +497,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             carbs={shown.carbs}
             fat={shown.fat}
             figures={figures[shown.id] ?? null}
-            weekly={{ pattern: plan.pattern === 'training_rest' ? 'Training / rest' : plan.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: null }}
+            weekly={{ pattern: plan.pattern === 'training_rest' ? 'Training / rest' : plan.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: hersPlan?.pattern === 'zigzag' ? higherDaysCaption(hersPlan.highDays) : plan.pattern === 'zigzag' ? higherDaysCaption(plan.highDays) : null }}
             onSaved={(kcal, note) => { setGoals((g) => ({ ...g, [shown.id]: kcal })); setGoalSaved(note); router.refresh(); }}
             onClose={() => setEditingGoal(false)}
           />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calorieFigures, goalSavedLine, intakeWords } from './client-calories';
+import { calorieFigures, goalSavedLine, higherDaysCaption, intakeWords } from './client-calories';
 
 const d = (s: string) => s;
 const base = { scans: [], weighIns: [{ date: d('2026-12-20'), weightKg: 70 }], profile: { heightCm: 165, age: 30, sex: 'female' as const, bodyFatPct: null, leanMassKg: null }, baseFactor: 1.2, today: d('2026-12-22'), units: 'lb' as const };
@@ -25,4 +25,9 @@ describe('client calories card figures', () => {
     expect(intakeWords(1100, f)?.warnings.join(' ')).toContain('Below the 1,200 kcal minimum. You can still save it.');
   });
   it('Goal saved line', () => expect(goalSavedLine(2000)).toBe('Goal saved: 2,000 kcal. Every day was recalculated. Higher days stay.'));
+});
+
+describe("higherDaysCaption", () => {
+  it("names the days in order", () => expect(higherDaysCaption([7, 6])).toBe("Higher days Sat + Sun"));
+  it("none gives null", () => expect(higherDaysCaption([])).toBeNull());
 });

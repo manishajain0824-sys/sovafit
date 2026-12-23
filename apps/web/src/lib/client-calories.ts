@@ -1,4 +1,4 @@
-import { bmrForDay, dayExpenditure, formatIntakeProjection, groupNumber, intakeProjection, type IsoDate } from '@caltracker/shared';
+import { PLAN_DAY_WORDS, bmrForDay, dayExpenditure, formatIntakeProjection, intakeProjection, type IsoDate } from '@caltracker/shared';
 import type { EnergyData } from '@/lib/energy';
 
 /** What the plan page's calories card shows besides the goal: resting energy, maintenance and the client's weight. */
@@ -24,4 +24,11 @@ export function intakeWords(goal: number, f: CalorieFigures): IntakeWords | null
   return { weekly: t.weekly, fourWeeks: t.fourWeeks, chip: p.chip, warnings: t.warnings };
 }
 
-export const goalSavedLine = (kcal: number) => `Goal saved: ${groupNumber(kcal)} kcal. Every day was recalculated. Higher days stay.`;
+export const goalSavedLine = (kcal: number) => PLAN_DAY_WORDS.goalSaved(kcal);
+
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** "Higher days Sat + Sun" under the drawer's read-only Weekly plan row; null when the plan has no higher days. */
+export function higherDaysCaption(highDays: readonly number[] | null | undefined): string | null {
+  const names = [...(highDays ?? [])].sort((a, b) => a - b).map((d) => SHORT_DAYS[d - 1]).filter((n): n is string => !!n);
+  return names.length > 0 ? `Higher days ${names.join(' + ')}` : null;
+}
