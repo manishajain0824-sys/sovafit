@@ -74,13 +74,12 @@
   border-radius: 10px; background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd);
   text-align: left; color: var(--ct-text); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.25; cursor: pointer;
 }
-.cell:focus-visible, .swapBtn:focus-visible, .popRow:focus-visible, .irow:focus-visible, .quietLink:focus-visible, .chipTap:focus-visible, .chipBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.cell:focus-visible, .irow:focus-visible, .quietLink:focus-visible, .chipTap:focus-visible, .chipBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .cellEmpty { background: transparent; border-style: dashed; color: var(--ct-text2); align-items: center; justify-content: center; }
 .cellEmpty > span { opacity: 0.55; }
 .cellSelected { border: 1.5px solid var(--ct-primary); background: var(--ct-selected-tint); }
 .cellEmpty.cellSelected { background: transparent; border-style: dashed; }
 .cellEmpty.cellSelected > span { opacity: 1; color: var(--ct-text); }
-.cellHasSwap { padding-top: 28px; } /* the 44 px swap button overhangs the top right corner; the text starts under it, full width */
 .cellSwap { box-shadow: inset 0 0 0 2px var(--ct-primary), 0 4px 12px color-mix(in srgb, var(--ct-primary) 25%, transparent); }
 .item { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .itemName { overflow-wrap: anywhere; font-size: 12.5px; font-weight: 800; color: var(--ct-text); }
@@ -93,9 +92,6 @@
 .book { border: 1.5px dashed color-mix(in srgb, var(--ct-primary) 55%, transparent); background: color-mix(in srgb, var(--ct-primary) 6%, transparent); }
 .book .itemName { color: var(--ct-copper-text); }
 /* The button is 44 px (MJ 19 Dec); the round primary disc is still drawn 24 px as in the mockup */
-.swapBtn { position: absolute; z-index: 2; top: -8px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--ct-on-primary); cursor: pointer; }
-.swapBtn::before { content: ''; position: absolute; top: 14px; left: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--ct-primary); }
-.swapBtn svg { position: relative; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Day total: a nest tile with a primary top line; the number, then the chip */
 .totals {
@@ -135,8 +131,6 @@
 }
 .popEnd { left: auto; right: 0; }
 .pop > .panelTitle { margin-bottom: 6px; }
-.popRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); min-width: 0; min-height: 44px; width: 100%; padding: var(--ct-space-2) 0; border: 0; border-top: 1px solid var(--ct-divider); background: transparent; color: var(--ct-text); font: inherit; font-size: 13px; text-align: left; }
-button.popRow { cursor: pointer; }
 .popFoot { display: flex; justify-content: space-between; align-items: center; gap: var(--ct-space-2); padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); font-size: 12px; }
 .rowText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .rowText b { font-weight: 700; overflow-wrap: anywhere; }
@@ -1094,7 +1088,7 @@ button.popRow { cursor: pointer; }
 .page .forBox { gap: 12px; }
 .page .leaveHint { color: var(--ct-text3, var(--ct-text2)); }
 .page .helpRow { min-height: 19px; }
-.page .helpRow .link { margin-block: -12.5px; font-size: 14px; }
+.page .helpRow .link { margin-block: -9px -16px; font-size: 14px; }
 /* Extra bar: 1 px ring and soft shadow, value 800, "Edit" with a drawn chevron. */
 .page .extra { box-shadow: 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
 .page .eval { font-weight: 800; }
