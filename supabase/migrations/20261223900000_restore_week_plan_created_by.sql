@@ -1,7 +1,14 @@
 -- Restoring a reset plan no longer fails when the coach who first wrote that plan has since been deleted.
 -- The restored row is written by the coach who restores it (created_by = updated_by = the caller); the old snapshot's
--- created_by pointed at a person who may be gone (foreign key 23503). Same function otherwise; same grants.
--- Deploy order: database first (nothing in the apps changes).
+-- created_by pointed at a person who may be gone (foreign key 23503).
+-- Also: restoring deleted the plan row dated the same day (the plan in force). That row is now kept first, as its own
+-- history entry (reason 'replaced by restore'), so a restore removes nothing a coach could still want back.
+-- Same grants; same checks. Independent of save_meal_plan / meal_plan_version_day_targets (#811): those live on meal plans,
+-- this on the weekly kcal plan (nutrition_week_plans). Deploy order: database first (nothing in the apps changes).
+
+alter table public.nutrition_week_plan_history drop constraint nutrition_week_plan_history_reason_check;
+alter table public.nutrition_week_plan_history add constraint nutrition_week_plan_history_reason_check
+  check (reason in ('goal changed', 'replaced by restore'));
 
 create or replace function public.restore_week_plan_from_history(p_history_id uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -41,6 +48,11 @@ begin
   -- The whole old plan comes back from today (or its own later date): a plan dated in the past is not rewritten.
   v_from := greatest(v_h.effective_from, coalesce(public.client_today(v_h.client_id, v_h.workspace_id), current_date));
   perform set_config('app.keep_day_overrides', '1', true);
+  -- Keep the plan being replaced (same date) as its own history entry, then replace it.
+  insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, reason, goal_calories)
+    select p.workspace_id, p.client_id, p.effective_from, to_jsonb(p), 'replaced by restore', v_t.calories
+    from public.nutrition_week_plans p
+    where p.workspace_id = v_h.workspace_id and p.client_id = v_h.client_id and p.effective_from = v_from;
   delete from public.nutrition_week_plans where workspace_id = v_h.workspace_id and client_id = v_h.client_id
     and effective_from = v_from;
   insert into public.nutrition_week_plans select (jsonb_populate_record(null::public.nutrition_week_plans,
