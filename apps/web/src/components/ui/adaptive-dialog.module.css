@@ -26,6 +26,8 @@
   box-shadow: var(--ctx-lift-elevated, 0 18px 48px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
 }
 .wide { width: min(800px, calc(100vw - 2 * var(--ad-margin))); }
+/* A solid drawer from the right edge (iPad and desktop); a phone still gets the bottom sheet or the full screen. */
+.side { inset: 0 0 0 auto; width: min(440px, 100vw); height: 100dvh; max-height: none; margin: 0; border-radius: var(--ct-radius-card) 0 0 var(--ct-radius-card); background: var(--ct-card); }
 
 .header {
   position: relative;

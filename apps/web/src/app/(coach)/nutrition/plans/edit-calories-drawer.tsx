@@ -53,8 +53,11 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
     <AdaptiveDialog
       ref={ref}
       historyId="meal-plan-calories"
+      side
+      fullScreenOnPhone
       title="Edit calories"
       subtitle={`${firstName}${APOS}s calories`}
+      subtitleFirst
       onClose={onClose}
       dirty={dirty}
       discardText="Your goal edit has not been saved."

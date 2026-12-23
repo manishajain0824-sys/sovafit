@@ -15,12 +15,12 @@ const WARN = (
 );
 const UP = (
   <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.arrow}>
-    <path d="M6 14l6-6 6 6" />
+    <path d="M12 19V5M6 11l6-6 6 6" />
   </svg>
 );
 const DOWN = (
   <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.arrow}>
-    <path d="M6 10l6 6 6-6" />
+    <path d="M12 5v14M6 13l6 6 6-6" />
   </svg>
 );
 
@@ -95,7 +95,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
   const segOn = p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
   return (
-    <PainterCard variant="hero" className={cx(styles.gridCard, styles.weekly)}>
+    <PainterCard className={cx(styles.gridCard, styles.weekly)}>
       <div className={styles.chead}>
         <h2 className={styles.ctitle}>Weekly plan</h2>
         {p.template ? (

@@ -58,6 +58,13 @@ const signature = (name: string, note: string, cycle: number, items: readonly Bu
  * Phone width (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control, the meals stacked, the
  * panel under the day and the actions at the end of the page. Between the two the panel sits under the full week grid.
  */
+const SLOT_ICON: Record<string, string> = {
+  Breakfast: 'M3 18h18M7 18a5 5 0 0110 0M12 6v3M5 10l2 2M19 10l-2 2',
+  Lunch: 'M4 11h16a8 8 0 01-16 0zM8 7c0-1 1-1 1-2M12 7c0-1 1-1 1-2',
+  Dinner: 'M3 18h18M5 18a7 7 0 0114 0M12 8V6',
+  Snack: 'M12 8c-3-2-7 0-6 5s4 8 6 6c2 2 5 0 6-6s-3-7-6-5zM12 8c0-2 1-3 2-3',
+};
+
 export function PlanBuilder({ detail, clients, preselect = null }: { detail: PlanDetail | null; clients: readonly AssignClient[]; /** `?assign=<client>`: that client's chip is in For from the start. */ preselect?: string | null }) {
   const router = useRouter();
   const [planId, setPlanId] = useState<string | null>(detail?.id ?? null);
@@ -465,7 +472,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (
                   <div key={slot} role="row" className={styles.gridRow}>
-                    <div role="rowheader" className={styles.slotName}>{slot}</div>
+                    <div role="rowheader" className={styles.slotName}><svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.rowIcon, styles.labIconIpad)}><path d={SLOT_ICON[slot]} /></svg>{slot}</div>
                     {DAYS.map((day) => {
                       const cell: Cell = { week: shownWeek, day, slot };
                       const here = cellItems(items, cell);
@@ -484,7 +491,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                             data-testid={`cell-${day}-${slot}`}
                           >
                             {here.length === 0 ? (
-                              <span>Free</span>
+                              <span aria-hidden="true">+</span>
                             ) : (
                               groups.map((g, gi) =>
                                 g.options.length > 1 ? (
@@ -540,12 +547,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   </div>
                 ))}
                 <div role="row" className={cx(styles.gridRow, styles.totalRow)}>
-                  <div role="rowheader" className={styles.totalsLabel}>Day total</div>
+                  <div role="rowheader" className={styles.totalsLabel}><svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.rowIcon, styles.labIconIpad)}><path d="M5 20V12M10 20V6M15 20v-8M20 20V9" /></svg>Day total</div>
                   {DAYS.map((day) => {
                     const t = dayTotals(items, shownWeek, day);
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
-                        {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : null}
+                        {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : <span className={styles.totalDash} aria-hidden="true">–</span>}
                         {(() => { const m = dayTotalMark(t ? t.kcal : null, days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );

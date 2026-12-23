@@ -38,6 +38,8 @@ export type AdaptiveDialogProps = {
   /** The title is fixed product copy (no names): shown in session recordings. */
   titleSafe?: boolean;
   subtitle?: ReactNode;
+  /** The subtitle sits above the title (a small eyebrow), as drawn for Edit calories. */
+  subtitleFirst?: boolean;
   children?: ReactNode;
   /** The action buttons, pinned under the scrolling body. Main action last. */
   footer?: ReactNode;
@@ -60,6 +62,8 @@ export type AdaptiveDialogProps = {
   stackFooterOnPhone?: boolean;
   /** Phone (narrow): fill the whole screen instead of growing to fit (long forms: Assign, pickers, scan entry). */
   fullScreenOnPhone?: boolean;
+  /** iPad and desktop: a solid drawer from the right edge, full height, instead of a centred box. */
+  side?: boolean;
   className?: string;
   ref?: Ref<AdaptiveDialogHandle>;
 };
@@ -77,6 +81,7 @@ export function AdaptiveDialog({
   title,
   titleSafe = false,
   subtitle,
+  subtitleFirst = false,
   children,
   footer,
   onClose,
@@ -89,6 +94,7 @@ export function AdaptiveDialog({
   noKeyboardOnTouch = false,
   stackFooterOnPhone = false,
   fullScreenOnPhone = false,
+  side = false,
   className,
   ref,
 }: AdaptiveDialogProps) {
@@ -225,7 +231,7 @@ export function AdaptiveDialog({
     <dialog
       ref={dialogRef}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
-      className={cx(styles.dialog, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, className)}
+      className={cx(styles.dialog, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, side && styles.side, className)}
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
@@ -266,10 +272,11 @@ export function AdaptiveDialog({
       <div className={styles.header} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
         <span className={styles.grabber} aria-hidden="true" />
         <div className={styles.heading}>
+          {subtitle && subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
           <h2 id={titleId} className={styles.title} {...(titleSafe ? { 'data-ph-safe': '' } : {})}>
             {title}
           </h2>
-          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
+          {subtitle && !subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         <button type="button" className={styles.close} aria-label="Close" aria-disabled={busy || undefined} onClick={requestClose}>
           <span aria-hidden="true">×</span>

@@ -348,3 +348,29 @@ button.popRow { cursor: pointer; }
 .bmrNote { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
 .calcLink { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700; color: var(--ct-primary); text-decoration: none; }
 @container (max-width: 599.98px) { .nmCaption { display: none; } }
+
+/* ---------- Look pass (22 Dec): the week table, bands, segmented control and card chrome as drawn in Version 24. Later rules win. ---------- */
+.dayHead { background: transparent; border-radius: 0; padding: 10px 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ct-text2); }
+.slotName, .totalsLabel { gap: var(--ct-space-2); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ct-text2); }
+.totalsLabel { color: var(--ct-text); font-weight: 700; }
+.rowIcon { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cell { border: 1px solid var(--ct-border-strong); border-radius: 12px; background: var(--ct-card); }
+.cellEmpty { border-style: solid; background: var(--ct-card); }
+.cellEmpty > span { font-size: 18px; font-weight: 400; opacity: 0.45; }
+.cellEmpty.cellSelected { border-style: solid; }
+.totals { margin-top: 0; min-height: 58px; justify-content: center; gap: 2px; padding: var(--ct-space-1); background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; }
+.totalDash { font-size: 16px; font-weight: 800; color: var(--ct-text2); }
+.pillSegBtn[aria-pressed='true'], .pillSegBtn[data-on='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); font-weight: 800; }
+.glowPat::after { display: none; }
+.pillSeg { background: var(--ct-card-nest); border-color: transparent; }
+.tgLow, .tgUp { border-color: var(--ct-border-strong); }
+@container (min-width: 600px) {
+  .tgRowIpad, .totalRow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 6px; background: var(--ct-card-nest); border-radius: 14px; }
+  .tgRowIpad > .totalsLabel, .totalRow > .totalsLabel { padding-left: var(--ct-space-2-5); }
+}
+@container (max-width: 599.98px) {
+  .totals { align-items: flex-start; min-height: 0; padding: var(--ct-space-2-5) 0 0; background: transparent; border: 0; border-radius: 0; }
+  .totalDash { align-self: flex-end; }
+  .cell { border-radius: 10px; }
+  .totalsFree { padding-top: calc(var(--ct-space-2-5) + 20px + var(--ct-space-2-5)); }
+}
