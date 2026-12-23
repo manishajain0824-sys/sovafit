@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays, localToday } from '@caltracker/shared';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -288,6 +289,9 @@ describe('New meal plan page flows', () => {
     await flush();
     expect(q('hers-failed')).toBeNull();
     expect(loadHersFor).toHaveBeenCalledTimes(2);
+    // Her real plan is now the starting choice (nothing to differ from); a change from it shows Differs.
+    expect(q('differs-box')).toBeNull();
+    await click(q('pattern-linear')!);
     expect(q('differs-box')).not.toBeNull();
   });
 
@@ -310,23 +314,133 @@ describe('New meal plan page flows', () => {
     expect(q('plan-starts')).toBeNull();
   });
 
-  it('f1/f2/f3: a line for clients on a different plan, never for this plan', async () => {
-    const on = (id: string, first: string, planId: string | null) => ({ ...her(id, first), onPlan: planId ? 'Summer cut' : null, onPlanId: planId });
-    await mount(base({ runs: [] }), [on('c1', 'Priya', 'p9'), on('c2', 'Sam', 'p8'), on('c3', 'Lee', 'p1'), on('c4', 'Ann', 'p7')]);
-    const pick = async (text: string) => { await type(q('plan-for')!, text); await click(q('plan-for-match')!); };
-    await pick('Priya');
+  const T = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const runOf = (planId: string, name: string, from: number, to: number) => ({ planId, name, startsOn: addDays(T, from), endsOn: addDays(T, to) });
+  const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => ({ ...her(id, first), runs });
+  const pickByName = async (text: string) => { await type(q('plan-for')!, text); await click(q('plan-for-match')!); };
+
+  it('f1/f2/f3: running other plans, for 1, 2 and 3 clients (this plan never counts)', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'Summer cut', -10, 30)]), withRuns('c2', 'Sam', [runOf('p8', 'Other', -10, 30)]), withRuns('c3', 'Lee', [runOf('p1', 'Plan', -10, 30)]), withRuns('c4', 'Ann', [runOf('p7', 'X', -3, 20)])]);
+    await pickByName('Priya');
     expect(q('other-plans-line')?.textContent).toBe('Priya is on Summer cut now. Assigning ends it.');
-    await pick('Sam');
+    await pickByName('Sam');
     expect(q('other-plans-line')?.textContent).toBe('Priya and Sam are on other plans now. Assigning ends them.');
-    await pick('Lee');
+    await pickByName('Lee');
     expect(q('other-plans-line')?.textContent).toBe('Priya and Sam are on other plans now. Assigning ends them.');
-    await pick('Ann');
+    await pickByName('Ann');
     expect(q('other-plans-line')?.textContent).toBe('3 clients are on other plans now. Assigning ends them.');
   });
 
-  it('f: no line when she is on this very plan', async () => {
-    await mount(base({ runs: [run('c1')] }), [{ ...her('c1', 'Priya'), onPlanId: 'p1' }]);
+  it('f: a plan that ended yesterday, or ends before Starts, gives no line', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'Old', -30, -1)])]);
+    await pickByName('Priya');
     expect(q('other-plans-line')).toBeNull();
+  });
+
+  it('f: Starts after the other plan ends gives no line', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'Ends soon', -5, 10)])]);
+    await pickByName('Priya');
+    expect(q('other-plans-line')).not.toBeNull();
+    await type(q('plan-starts')!, addDays(T, 20));
+    expect(q('other-plans-line')).toBeNull();
+  });
+
+  it('f: an upcoming plan that overlaps says it starts, and replaces; one that starts after the new run ends gives nothing', async () => {
+    const d = addDays(T, 10);
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'Summer cut', 10, 40)]), withRuns('c2', 'Sam', [runOf('p8', 'Far', 60, 90)])]);
+    await pickByName('Priya');
+    const [, m, day] = d.split('-');
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1];
+    expect(q('other-plans-line')?.textContent).toBe(`Priya starts Summer cut on ${Number(day)} ${mon}. Assigning replaces it.`);
+    await pickByName('Sam');
+    expect(q('other-plans-line')?.textContent).toBe(`Priya starts Summer cut on ${Number(day)} ${mon}. Assigning replaces it.`);
+  });
+
+  it('f: one running and one upcoming other plan: two clients use the "now or coming up" words', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'A', 5, 30)]), withRuns('c2', 'Sam', [runOf('p8', 'B', -5, 30)])]);
+    await pickByName('Priya');
+    await pickByName('Sam');
+    expect(q('other-plans-line')?.textContent).toBe('Priya and Sam have other plans, now or coming up. Assigning replaces them.');
+  });
+
+  it('f: a client on this plan and another still shows the other plan line', async () => {
+    await mount(base({ runs: [run('c1')] }), [withRuns('c1', 'Priya', [runOf('p1', 'Plan', -10, 30), runOf('p9', 'Summer cut', -10, 30)])]);
+    expect(q('other-plans-line')?.textContent).toBe('Priya is on Summer cut now. Assigning ends it.');
+  });
+
+  it('f: the line sits below "Leave empty to save as a template."', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'Summer cut', -10, 30)])]);
+    await pickByName('Priya');
+    const helper = [...host.querySelectorAll('span')].find((s) => s.textContent === 'Leave empty to save as a template.')!;
+    expect(helper.compareDocumentPosition(q('other-plans-line')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('item 1: scheduled higher days show on the workout days, not the stored fallback days', async () => {
+    const hers = { pattern: 'zigzag' as const, highDays: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, highDaysFrom: 'scheduled' as const };
+    const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    goal.hers.trainingDays = ['2026-12-26', '2026-12-27'];
+    await mount(base(), [goal], 'c1');
+    await type(q('plan-starts')!, '2026-12-23');
+    const kcal = (d: number) => Number(q(`strip-${d}`)!.textContent.replace(/\D/g, ''));
+    expect(kcal(6)).toBeGreaterThan(kcal(2));
+    expect(kcal(7)).toBeGreaterThan(kcal(4));
+    expect(kcal(2)).toBe(kcal(4));
+  });
+
+  it('item 2: Starts in another week shows the dash and no week line for a scheduled client, the grey line stays', async () => {
+    const hers = { pattern: 'zigzag' as const, highDays: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, highDaysFrom: 'scheduled' as const };
+    const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    goal.hers.trainingDays = ['2026-12-26', '2026-12-27'];
+    await mount(base(), [goal], 'c1');
+    await type(q('plan-starts')!, '2026-12-23');
+    expect(q('week-line')).not.toBeNull();
+    await type(q('plan-starts')!, '2027-03-01');
+    expect(q('week-line')).toBeNull();
+    expect(q('strip-1')?.textContent).toContain('–');
+    expect(q('mark-1')).toBeNull();
+    expect(host.textContent).toContain('Read only · Priya’s higher days follow her scheduled workouts.');
+  });
+
+  it('N8: cutting 12.5 to 2.5 keeps 2.5 g, not 25', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: null }, runs: [run('c1')] }), [goal]);
+    await click(q('extra-toggle')!);
+    await type(q('extra-protein')!, '12.5');
+    expect((q('extra-protein') as HTMLInputElement).value).toBe('12.5');
+    await type(q('extra-protein')!, '2.5');
+    expect((q('extra-protein') as HTMLInputElement).value).toBe('2.5');
+  });
+
+  it('item 4: after Try again on a new plan with one client, her plan is seeded so Save stores {}', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    const failed: AssignClient = { ...goal, hersFailed: true };
+    const herPlan = { pattern: 'zigzag' as const, highDays: [2, 3], extra: { protein: 11, carbs: 22, fat: 3 } };
+    await mount(base(), [failed], 'c1');
+    loadHersFor.mockResolvedValue({ ok: true, client: { ...goal, hers: { ...goal.hers, plan: herPlan } } });
+    await click(q('hers-retry')!);
+    await flush();
+    expect(q('differs-box')).toBeNull();
+    await click(q('plan-save')!);
+    expect((saveMealPlan.mock.calls[0]![0] as { dayTargets: unknown }).dayTargets).toEqual({});
+  });
+
+  it('17a: an empty goal leaves the intake projection as a dash', async () => {
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'mifflin', sourceDate: null, oldScanWeeks: null, weightMoved: false } });
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await click(q('edit-calories')!);
+    await flush();
+    const el = document.querySelector('[data-testid="bmr-block"] [data-testid="at-this-intake"]');
+    expect(el?.textContent).toContain('–');
+  });
+
+  it('drawer: the Weekly plan row is text, not buttons, and reads as one label', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    const seg = document.querySelector('[data-testid="weekly-readonly"]')!;
+    expect(seg.querySelectorAll('button')).toHaveLength(0);
+    expect(seg.getAttribute('aria-label')).toBe('Weekly plan: Linear');
   });
 
   it('N1: her higher days follow her scheduled workouts: read only, nothing to change, Save stores {}', async () => {
@@ -334,6 +448,7 @@ describe('New meal plan page flows', () => {
     const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     goal.hers.trainingDays = ['2026-12-22', '2026-12-24'];
     await mount(base({ items: [item], runs: [] }), [goal], 'c1');
+    await type(q('plan-starts')!, '2026-12-23');
     expect(q('pattern-zigzag')?.getAttribute('aria-pressed')).toBe('true');
     expect(q('pattern-zigzag')?.getAttribute('aria-disabled')).toBe('true');
     expect(host.textContent).toContain('Read only · Priya’s higher days follow her scheduled workouts. Change it on the Nutrition tab');

@@ -80,6 +80,9 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           ) : null}
           {words ? (
             <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>{words.weekly}</b>{words.fourWeeks ? ` · ${words.fourWeeks}` : ''}</p>
+          ) : kcal === null ? (
+            // 17a: an empty goal field leaves the projection lines as a dash.
+            <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>–</b></p>
           ) : null}
           {words?.warnings.map((w) => <p key={w} className={styles.hint} data-testid="intake-warning">{w}</p>)}
         </div>
@@ -94,9 +97,9 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       <TextField label="Goal (kcal)" inputMode="numeric" value={text} onChange={(e) => { setError(null); setText(e.target.value); }} data-testid="goal-input" autoComplete="off" />
       <div className={styles.field}>
         <span className={styles.label}>Weekly plan</span>
-        <div className={styles.pillSeg} role="group" aria-label="Weekly plan pattern" data-testid="weekly-readonly" data-pattern={weekly.pattern}>
+        <div className={cx(styles.pillSeg, styles.segText)} role="img" aria-label={`Weekly plan: ${weekly.pattern}`} data-testid="weekly-readonly" data-pattern={weekly.pattern}>
           {(['Linear', 'Zigzag', ...(weekly.pattern === 'Training / rest' ? ['Training / rest'] : [])] as const).map((k) => (
-            <button key={k} type="button" tabIndex={-1} aria-disabled="true" className={cx(styles.pillSegBtn, styles.glowPat)} aria-pressed={weekly.pattern === k}>{k}</button>
+            <span key={k} className={cx(styles.pillSegBtn, styles.segTextItem)} data-on={weekly.pattern === k ? 'true' : 'false'}>{k}</span>
           ))}
         </div>
         {weekly.caption ? <span className={styles.hint}>{weekly.caption}</span> : null}
