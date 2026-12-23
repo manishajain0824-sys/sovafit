@@ -6,6 +6,7 @@ import {
   FORM_MAX_QUESTIONS,
   FORM_MAX_SECTIONS,
   FORM_NAME_MAX,
+  FORM_SECTION_HELP_MAX,
   addQuestion,
   addFormSection,
   deleteQuestion,
@@ -19,6 +20,7 @@ import {
   placeQuestion,
   questionCount,
   renameFormSection,
+  withSectionHelp,
   sectionShort,
   updateQuestion,
   type ErrorCode,
@@ -497,15 +499,16 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
       {asking?.kind === 'section' ? (
         <SectionNameDialog
           initial={asking.mode === 'rename' ? (doc.sections.find((s) => s.id === asking.sectionId)?.title ?? '') : ''}
+          initialHelp={asking.mode === 'rename' ? (doc.sections.find((s) => s.id === asking.sectionId)?.help ?? '') : ''}
           mode={asking.mode}
           onClose={() => setAsking(null)}
-          onSave={(title) => {
+          onSave={(title, help) => {
             if (asking.mode === 'add') {
               const r = addFormSection(doc, title);
-              change({ doc: r.doc });
+              change({ doc: withSectionHelp(r.doc, r.id, help) });
               setSectionId(r.id);
             } else if (asking.sectionId) {
-              change({ doc: renameFormSection(doc, asking.sectionId, title) });
+              change({ doc: withSectionHelp(renameFormSection(doc, asking.sectionId, title), asking.sectionId, help) });
             }
           }}
         />
@@ -545,16 +548,30 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
   );
 }
 
-function SectionNameDialog({ initial, mode, onSave, onClose }: { initial: string; mode: 'add' | 'rename'; onSave: (title: string) => void; onClose: () => void }) {
+/** New / Rename section: its name and an optional help line under the title on the client's screen. */
+export function SectionNameDialog({
+  initial,
+  initialHelp = '',
+  mode,
+  onSave,
+  onClose,
+}: {
+  initial: string;
+  initialHelp?: string | undefined;
+  mode: 'add' | 'rename';
+  onSave: (title: string, help: string) => void;
+  onClose: () => void;
+}) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [title, setTitle] = useState(initial);
+  const [help, setHelp] = useState(initialHelp);
   const [touched, setTouched] = useState(false);
   const empty = title.trim() === '';
   const save = async () => {
     setTouched(true);
     if (empty) return;
     await ref.current?.close();
-    onSave(title.trim());
+    onSave(title.trim(), help);
   };
   return (
     <AdaptiveDialog
@@ -563,7 +580,7 @@ function SectionNameDialog({ initial, mode, onSave, onClose }: { initial: string
       title={mode === 'add' ? 'New section' : 'Rename section'}
       titleSafe
       onClose={onClose}
-      dirty={title !== initial}
+      dirty={title !== initial || help !== initialHelp}
       footer={
         <>
           <Button variant="secondary" onClick={() => ref.current?.requestClose()} phSafe>
@@ -576,25 +593,44 @@ function SectionNameDialog({ initial, mode, onSave, onClose }: { initial: string
       }
     >
       <form
-        className={styles.field}
+        className={styles.editor}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <label htmlFor="form-section-title" className={styles.label}>
-          Section name
-        </label>
-        <input
-          id="form-section-title"
-          className={styles.input}
-          value={title}
-          maxLength={80}
-          placeholder="e.g. Nutrition"
-          aria-invalid={touched && empty ? true : undefined}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        {touched && empty ? <ErrorText code="field_required" /> : null}
+        <div className={styles.field}>
+          <label htmlFor="form-section-title" className={styles.label}>
+            Section name
+          </label>
+          <input
+            id="form-section-title"
+            className={styles.input}
+            value={title}
+            maxLength={80}
+            placeholder="e.g. Nutrition"
+            aria-invalid={touched && empty ? true : undefined}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          {touched && empty ? <ErrorText code="field_required" /> : null}
+        </div>
+        <div className={styles.field}>
+          <div className={styles.fieldHead}>
+            <label htmlFor="form-section-help" className={styles.label}>
+              Help line <span className={styles.labelNote}>(optional)</span>
+            </label>
+            <span className={styles.count} data-count="">{`${help.length}/${FORM_SECTION_HELP_MAX}`}</span>
+          </div>
+          <textarea
+            id="form-section-help"
+            className={`${styles.input} ${styles.helpInput}`}
+            rows={2}
+            value={help}
+            maxLength={FORM_SECTION_HELP_MAX}
+            placeholder="Shown under the section title."
+            onChange={(e) => setHelp(e.target.value)}
+          />
+        </div>
       </form>
     </AdaptiveDialog>
   );
