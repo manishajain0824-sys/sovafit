@@ -125,7 +125,7 @@ test('a sideways swipe changes the week, but not when it starts on a workout; th
   await expect(page).toHaveURL(new RegExp(`view=1w&from=${monday}`));
 });
 
-test('the assign dialog lists programs with full names; See program opens the assigned program', async ({ page }) => {
+test('the assign dialog lists programs with full names; the list under the Program button opens the assigned program', async ({ page }) => {
   test.slow();
   await signInAsCoach(page);
   const tag = unique();
@@ -159,8 +159,16 @@ test('the assign dialog lists programs with full names; See program opens the as
   await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // One program: See program, beside Assign program, opens it; its ⋯ sits beside it (#41, PR #270).
-  const link = page.getByRole('link', { name: `See program: ${program}`, exact: true });
+  // The Program button shares one row with Assign program and + Add workout; its list opens the program, with its ⋯.
+  const button = page.getByRole('button', { name: `Program: ${program}`, exact: true });
+  const boxes = await Promise.all(
+    [button, page.getByRole('button', { name: 'Assign program', exact: true }), page.getByRole('button', { name: '+ Add workout', exact: true })].map((b) => b.boundingBox()),
+  );
+  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1);
+  for (const b of boxes) expect(b!.height).toBeGreaterThanOrEqual(44);
+  await expectNoSidewaysScroll(page);
+  await button.click();
+  const link = page.getByRole('list', { name: 'Programs on the calendar' }).getByRole('link', { name: program });
   await expect(link).toBeVisible();
   await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toBeVisible();
   await link.click();

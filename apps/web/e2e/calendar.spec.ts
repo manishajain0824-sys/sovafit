@@ -4,12 +4,9 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { clientPageSettled, openOptions, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, dayTile, moveButton, openDay, openProgramSettings } from './helpers';
 import { seedLibraryWorkout, seedProgram } from './assign-helpers';
 
-/** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
-async function openSeeProgram(page: Page): Promise<Locator | null> {
-  const button = page.getByRole('button', { name: 'See program', exact: true });
-  await expect(button.or(page.getByRole('link', { name: /^See program: / }))).toBeVisible();
-  if ((await button.count()) === 0) return null;
-  await button.click();
+/** Opens the Program button's list: every program on this client's calendar, with its dates and its ⋯. */
+async function openPrograms(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^Program: / }).click();
   return page.getByRole('list', { name: 'Programs on the calendar' });
 }
 
@@ -151,11 +148,9 @@ test('assign a program from next Monday; a double click still copies it once', a
   await dialog.getByRole('button', { name: 'Assign', exact: true }).dblclick();
   await expect(dialog).toBeHidden();
 
-  // See program sits beside Assign program (#41): straight to the program with one, a picker with each and its dates
-  // with more.
-  const picker = await openSeeProgram(page);
-  if (picker) await expect(picker.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
-  else await expect(page.getByRole('link', { name: `See program: ${program}` })).toHaveAttribute('href', /\/programs\//);
+  // The Program button names it; its list has each program with its dates, and opens it.
+  const row = (await openPrograms(page)).getByRole('link', { name: `${program} · ${fmt(monday, false)} – ${fmt(end, false)}` });
+  await expect(row).toHaveAttribute('href', /\/programs\//);
 
   await page.goto(calendarUrl(monthOf(monday), me));
   await expect(await item(page, monday, workout)).toHaveCount(1);
@@ -401,8 +396,8 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   if (seeded.error) throw seeded.error;
   await page.reload();
 
-  // Remove from calendar is in the program's ⋯: beside See program (one program) or in its picker (more).
-  const panel = (await openSeeProgram(page)) ?? page.locator('main');
+  // Remove from calendar is in the program's ⋯, in the Program button's list.
+  const panel = await openPrograms(page);
   await openOptions(panel.getByRole('button', { name: `Options for ${program}`, exact: true }));
   await panel.getByRole('menuitem', { name: 'Remove from calendar' }).click();
   const confirm = page.getByRole('dialog', { name: `Remove ${program} from the calendar?` });
@@ -413,7 +408,7 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   // The program is gone from the programs list. Not a text search of the whole page: the past workout that stays
   // shows its program's name on its calendar item whenever that day is on screen (which depends on today's weekday).
   await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: `See program: ${program}`, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Program: ${program}`, exact: true })).toHaveCount(0);
 
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 2)], me)).toBe(0);
   // The past workout stays, and the assignment records when it was stopped.
