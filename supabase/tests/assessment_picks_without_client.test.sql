@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(41);
 
 -- Exercise picks for an in-person assessment with no client yet (migration
 -- 20261224020000_assessment_picks_without_client.sql): the workspace's coaches can save, read and delete them;
@@ -148,6 +148,32 @@ select throws_ok(format($$insert into public.assessment_exercise_picks (assessme
   'nor add one');
 delete from public.assessment_exercise_picks where assessment_id = :'r2';
 select is(pg_temp.picks(:'r2'), format('calves:over:%s', :'builtin'), 'nor delete them');
+
+-- ---------- A removed coach: no-client picks are out of reach ----------
+select pg_temp.as_owner();
+select tests.create_user('apn-staff-a@t.local', 'Staff A') as staff_a \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_a', :'staff_a', 'staff');
+select tests.act_as(:'staff_a');
+select lives_ok(format($$select public.save_assessment_picks(%L, '[{"muscle_id":"calves","status":"over","exercise_id":"%s"}]')$$,
+    :'ip', :'builtin'),
+  'a staff coach saves picks for an assessment with no client');
+select pg_temp.as_owner();
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'staff_a';
+select tests.act_as(:'staff_a');
+select throws_ok(format($$select public.save_assessment_picks(%L, '[]')$$, :'ip'), '42501', null,
+  'once removed, the staff coach can''t save them');
+delete from public.assessment_exercise_picks where assessment_id = :'ip';
+select pg_temp.as_owner();
+select is(pg_temp.picks(:'ip'), format('calves:over:%s', :'builtin'), 'nor delete them');
+
+-- ---------- A coach session that hasn't done the two-step ----------
+select gen_random_uuid() as s_locked \gset
+select tests.act_as_session(:'coach_a', :'s_locked', 'aal1');
+select throws_ok(format($$select public.save_assessment_picks(%L, '[]')$$, :'ip'), '42501', null,
+  'two-step locked: can''t save picks with no client');
+delete from public.assessment_exercise_picks where assessment_id = :'ip';
+select pg_temp.as_owner();
+select is(pg_temp.picks(:'ip'), format('calves:over:%s', :'builtin'), 'two-step locked: can''t delete them');
 
 select * from finish();
 rollback;
