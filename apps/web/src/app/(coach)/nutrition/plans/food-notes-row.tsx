@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { AdaptiveDialog, SHEET_MEDIA } from '@/components/ui';
+import { AdaptiveDialog, ErrorText, SHEET_MEDIA } from '@/components/ui';
 import { foodNotesCard } from '@/lib/food-notes-view';
 import type { FoodNotesData } from '@/lib/nutrition';
 import { markFoodNotesSeen } from '../../clients/[clientId]/nutrition-tab/food-notes-actions';
@@ -33,14 +33,24 @@ function Answers({ notes, who }: { notes: FoodNotesData; who: string }) {
 /**
  * The Food notes row of the calories card (Version 24, frames 11 and 16). iPad: "See all" opens the answers in place
  * and "Hide" closes them; phone: they open in a full-screen sheet. Opening them marks them seen (answer 11).
- * `notes` undefined = still loading (nothing shown), null = the client has sent none.
+ * `notes` undefined = still loading (nothing shown), null = the client has sent none, 'failed' = could not be loaded (the line
+ * says so and offers Try again, so a missing allergy is never silent).
  */
-export function FoodNotesRow({ clientId, who, notes, named = false }: { clientId: string; who: string; notes: FoodNotesData | null | undefined; /** 2 or more clients: one row each, "Food notes · Priya" (frame 11d). */ named?: boolean }) {
+export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: { clientId: string; who: string; notes: FoodNotesData | null | undefined | 'failed'; onRetry?: () => void; /** 2 or more clients: one row each, "Food notes · Priya" (frame 11d). */ named?: boolean }) {
   const label = named ? `Food notes · ${who}` : 'Food notes';
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const marked = useRef<string | null>(null);
   if (notes === undefined) return null;
+  if (notes === 'failed') {
+    return (
+      <div className={styles.notesRow} data-testid="food-notes-failed">
+        <span className={styles.label}>{label}</span>
+        <ErrorText code="food_notes_load_failed" />
+        {onRetry ? <button type="button" className={styles.link} onClick={onRetry} data-testid="food-notes-retry">Try again</button> : null}
+      </div>
+    );
+  }
   if (notes === null) {
     return <div className={styles.notesRow} data-testid="food-notes"><span className={styles.label}>{label}</span><span className={styles.hint}>{who} has not sent food notes yet</span></div>;
   }

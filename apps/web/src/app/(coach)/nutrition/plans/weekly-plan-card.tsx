@@ -24,6 +24,17 @@ const DOWN = (
   </svg>
 );
 
+/** A sentence that reads differently on a phone ("Edit calories above") shows both, the container width picks one. */
+function Pair({ a, b }: { a: string; b: string | undefined }) {
+  if (b === undefined || a === b) return <>{a}</>;
+  return (
+    <>
+      <span className={styles.tipIpad}>{a}</span>
+      <span className={styles.tipPhone}>{b}</span>
+    </>
+  );
+}
+
 const MACROS = [
   { key: 'protein', label: 'Protein (g)', short: 'P' },
   { key: 'carbs', label: 'Carbs (g)', short: 'C' },
@@ -56,6 +67,12 @@ export type WeeklyPlanCardProps = {
   errors: readonly string[];
   warnings: readonly string[];
   belowMinimum: BelowMinimumWords | null;
+  /** The same messages in their phone words (frames 12b and 18b); same order. */
+  errorsPhone?: readonly string[];
+  warningsPhone?: readonly string[];
+  belowMinimumPhone?: BelowMinimumWords | null;
+  /** A template with an empty Daily calories: no day targets yet, so the controls are dimmed to 50% and wait (frame 17a). */
+  idle?: boolean;
   /** Week pills (plans of 2 weeks or more, addendum b). */
   cycle: number;
   week: number;
@@ -82,11 +99,11 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             </span>
           </label>
         ) : null}
-        <div className={cx(styles.pillSeg, p.readOnly && styles.segDim)} role="group" aria-label="Weekly plan pattern">
+        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && styles.segDim)} role="group" aria-label="Weekly plan pattern">
           {(p.trainingRest ? (['linear', 'zigzag', 'training_rest'] as const) : (['linear', 'zigzag'] as const)).map((k) => {
             const off = k === 'zigzag' && p.zigzagOff !== null;
             return (
-              <button key={k} type="button" className={styles.pillSegBtn} aria-pressed={segOn === k} aria-disabled={off || p.readOnly || undefined} aria-describedby={off ? 'zigzag-off' : undefined} onClick={() => { if (!off && !p.readOnly && k !== "training_rest") p.onPattern(k); }} data-testid={`pattern-${k}`}>
+              <button key={k} type="button" className={cx(styles.pillSegBtn, styles.glowPat)} aria-pressed={segOn === k} aria-disabled={off || p.readOnly || p.idle || undefined} aria-describedby={off ? 'zigzag-off' : undefined} onClick={() => { if (!off && !p.readOnly && !p.idle && k !== "training_rest") p.onPattern(k); }} data-testid={`pattern-${k}`}>
                 {k === 'linear' ? 'Linear' : k === 'zigzag' ? 'Zigzag' : 'Training / rest'}
               </button>
             );
@@ -122,7 +139,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             {extraOpen ? null : (
               <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
             )}
-            {p.readOnly ? null : (
+            {p.readOnly || p.idle ? null : (
               <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
                 {extraOpen ? 'Done' : 'Edit'}
               </button>
@@ -142,17 +159,17 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </div>
       ) : null}
 
-      {p.errors.map((e) => (
-        <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span>{e}</span></p>
+      {p.errors.map((e, i) => (
+        <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
       ))}
-      {p.warnings.map((w) => (
-        <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span>{w}</span></p>
+      {p.warnings.map((w, i) => (
+        <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span><Pair a={w} b={p.warningsPhone?.[i]} /></span></p>
       ))}
       {p.belowMinimum ? (
         <div className={styles.minBox} aria-live="polite" data-testid="below-minimum">
-          <p className={styles.minHead}>{WARN}<span>{p.belowMinimum.headline}</span></p>
-          <p className={styles.minBody}>{p.belowMinimum.reason}</p>
-          <ul className={styles.minList}>{p.belowMinimum.fixes.map((f) => <li key={f}>{f}</li>)}</ul>
+          <p className={styles.minHead}>{WARN}<span><Pair a={p.belowMinimum.headline} b={p.belowMinimumPhone?.headline} /></span></p>
+          <p className={styles.minBody}><Pair a={p.belowMinimum.reason} b={p.belowMinimumPhone?.reason} /></p>
+          <ul className={styles.minList}>{p.belowMinimum.fixes.map((f, i) => <li key={f}><Pair a={f} b={p.belowMinimumPhone?.fixes[i]} /></li>)}</ul>
         </div>
       ) : null}
 

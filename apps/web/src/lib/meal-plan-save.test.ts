@@ -59,7 +59,7 @@ describe('save chain: S1 saves, S2 assigns, S3 changes her weekly plan', () => {
       const r = createSaveRunner();
       const c = chain();
       c.s2.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' } as never);
-      expect(await r.run(c.input)).toEqual({ kind: 's2', planId: 'plan-1', assigning: 2, code: 'meal_plan_assign_failed' });
+      expect(await r.run(c.input)).toEqual({ kind: 's2', planId: 'plan-1', ids: ['c1', 'c2'], code: 'meal_plan_assign_failed' });
       expect(c.s3).not.toHaveBeenCalled();
       expect(await r.run(c.input)).toEqual({ kind: 'ok', planId: 'plan-1' });
       expect(c.s1).toHaveBeenCalledTimes(1);

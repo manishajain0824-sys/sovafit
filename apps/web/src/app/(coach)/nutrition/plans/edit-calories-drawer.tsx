@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { PLAN_DAY_WORDS, groupNumber } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import type { ErrorCode } from '@caltracker/shared';
 import { goalEdit, goalSavedLine, targetsInput, intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import { saveTargets } from '../../clients/[clientId]/food-tab/actions';
 import styles from './plans.module.css';
@@ -13,14 +14,17 @@ const APOS = '’';
  * "Edit calories" (Version 24, frames 4, 4b, 17a, 17b): the goal only. The Weekly plan row is display only (Luis, answer 6).
  * Save changes the client's goal (set_nutrition_targets, her grams stay); the plan page then recalculates every day.
  */
-export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, fat, figures, weekly, onSaved, onClose }: {
+export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, fat, figures, figuresFailed = null, weekly, onSaved, onClose }: {
   clientId: string;
   firstName: string;
   goal: number | null;
   protein: number | null;
   carbs: number | null;
   fat: number | null;
-  figures: CalorieFigures | null;
+  /** Undefined while loading; null = loaded, nothing on file. */
+  figures: CalorieFigures | null | undefined;
+  /** The load failed: say so, never "No BMR on file". */
+  figuresFailed?: ErrorCode | null;
   /** Read only: "Linear" or "Zigzag", and the caption under it ("Higher days Sat + Sun"). */
   weekly: { pattern: string; caption: string | null };
   onSaved: (kcal: number, note: string) => void;
@@ -53,7 +57,9 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       busy={pending}
       footer={<Button onClick={() => void save()} pending={pending} disabled={!canSave} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
     >
-      {figures && figures.bmr !== null ? (
+      {figuresFailed !== null ? (
+        <div className={styles.bmrBlock} data-testid="bmr-failed"><ErrorText code={figuresFailed} /></div>
+      ) : figures === undefined ? null : figures && figures.bmr !== null ? (
         <div className={styles.bmrBlock} data-testid="bmr-block">
           <div className={styles.trio}>
             <div><span className={styles.label}>BMR</span><span className={styles.num}>{groupNumber(figures.bmr)}</span></div>
