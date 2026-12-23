@@ -378,7 +378,7 @@ button.popRow { cursor: pointer; }
 /* ---------- Look pass step 2: footer as drawn (iPad: buttons left, notes right; phone: note above, Save full width, no Cancel); quiet Copy day inside the card; quiet Archive link ---------- */
 .copyRow { justify-content: flex-start; margin-top: var(--ct-space-2); }
 .copyRow .pill { min-height: 44px; font-size: 13px; font-weight: 700; box-shadow: none; }
-.acts { justify-content: space-between; gap: var(--ct-space-5, 20px); }
+.acts { justify-content: space-between; gap: var(--ct-space-4); }
 .acts > .hint:last-child { max-width: 250px; margin-left: auto; text-align: right; font-size: 13px; line-height: 1.4; }
 .archiveRow { display: flex; justify-content: flex-start; margin-top: var(--ct-space-1); }
 .archiveRow button { text-decoration: underline; font-weight: 600; color: var(--ct-text2); }
@@ -408,7 +408,7 @@ button.popRow { cursor: pointer; }
 .infoBtn::before { content: ''; position: absolute; }
 .wline .infoBtn { position: relative; }
 .wline .infoBtn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid var(--ct-text2); border-radius: 50%; pointer-events: none; }
-.eIcon { flex: none; width: 18px; height: 18px; margin-right: var(--ct-space-1-5, 6px); vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eIcon { flex: none; width: 18px; height: 18px; margin-right: var(--ct-space-2); vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .eval { color: var(--ct-text); }
 .pill.pill, .page .pill { color: var(--ct-primary); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; font-weight: 800; }
 .editShort { display: none; }
