@@ -675,12 +675,12 @@ describe('New meal plan page flows', () => {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  it('e2: inline Copy week 1 to select shows Week 2, its spoken name has Week 2, and nothing copies until a week is picked', async () => {
+  it('e2: inline Copy week 1 to select rests on Pick a week, its spoken name is Copy week 1 to, and nothing copies until a week is picked', async () => {
     await mount(base({ cycleWeeks: 2 }), []);
     const sel = q('copy-week') as HTMLSelectElement;
     expect(sel.tagName).toBe('SELECT');
-    expect(sel.getAttribute('aria-label')).toBe('Copy week 1 to Week 2');
-    expect(sel.textContent).toContain('Week 2');
+    expect(sel.getAttribute('aria-label')).toBe('Copy week 1 to');
+    expect(sel.textContent).toContain('Pick a week');
     expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2']);
     await click(q('week-2')!);
     expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
@@ -694,22 +694,74 @@ describe('New meal plan page flows', () => {
     expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
   });
 
-  it('copy protection (today): the dialog warns that copying replaces, Cancel copies nothing, Copy replaces the target week', async () => {
+  const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+  const ask = () => [...host.ownerDocument.querySelectorAll('[role="group"][aria-labelledby]')].find((g) => g.textContent?.includes('Copy week 1 to week 2?')) as HTMLElement | undefined;
+  const twoWeeks = async () => {
     const w2 = { ...item, key: 'i2', week: 2, name: 'Stew' };
     await mount(base({ cycleWeeks: 2, items: [item, w2] }), []);
+    (q('copy-week') as HTMLSelectElement).focus();
     await pickWeek('2');
-    const dlg = host.ownerDocument.querySelector('dialog[open]');
-    expect(dlg?.textContent).toContain('Copying replaces what is on the day or week you copy to.');
-    await click([...dlg!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel')!);
+  };
+  const stillStew = async () => {
     await click(q('week-2')!);
     expect(q('cell-1-Lunch')?.textContent).toContain('Stew');
-    await click(q('week-1')!);
-    await pickWeek('2');
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  };
+
+  it('e3: a target week with meals asks first, resting state is "Pick a week"; Copy replaces the target week', async () => {
+    await twoWeeks();
+    expect(ask()?.textContent).toContain('This replaces the meals already in week 2.');
+    expect(ask()?.closest('dialog')).not.toBeNull();
     await click(host.ownerDocument.querySelector<HTMLElement>('[data-testid="copy-confirm"]')!);
     await click(q('week-2')!);
     const t = q('cell-1-Lunch')?.textContent ?? '';
     expect(t).toContain('Soup');
     expect(t).not.toContain('Stew');
+  });
+
+  it('e3: picking the same week again after Cancel asks again', async () => {
+    await twoWeeks();
+    await click([...ask()!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel')!);
+    await wait();
+    expect(ask()).toBeUndefined();
+    await pickWeek('2');
+    expect(ask()).toBeDefined();
+  });
+
+  it('e3: a re-render while the question is open keeps focus where the coach put it (the confirmBox object is stable)', async () => {
+    await twoWeeks();
+    const copy = host.ownerDocument.querySelector<HTMLElement>('[data-testid="copy-confirm"]')!;
+    copy.focus();
+    expect(document.activeElement).toBe(copy);
+    await type(q('plan-name')!, 'Renamed');
+    await flush();
+    expect(document.activeElement).toBe(copy);
+  });
+
+  it('e3: Cancel, Esc and a tap outside each close the question without copying, and focus returns to the select', async () => {
+    for (const how of ['cancel', 'esc', 'outside'] as const) {
+      await twoWeeks();
+      expect(ask()).toBeDefined();
+      if (how === 'cancel') await click([...ask()!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel')!);
+      else if (how === 'esc') await act(async () => { ask()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+      else await click(ask()!.parentElement!);
+      await wait();
+      expect(ask() ? how : 'closed').toBe('closed');
+      expect(document.activeElement).toBe(q('copy-week'));
+      expect((q('copy-week') as HTMLSelectElement).value).toBe('');
+      await stillStew();
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it('e3: Back closes the question without copying', async () => {
+    await twoWeeks();
+    expect(ask()).toBeDefined();
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    await wait();
+    expect(ask()).toBeUndefined();
+    await stillStew();
   });
 
   it('M1: the 3-higher-days error also clears on Go back to her plan and on changing client', async () => {

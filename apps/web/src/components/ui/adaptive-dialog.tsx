@@ -66,6 +66,8 @@ export type AdaptiveDialogProps = {
   side?: boolean;
   /** "Discard changes?" shows as a centred box over the faded dialog instead of a strip above the footer (drawn for Edit calories). */
   discardBox?: boolean;
+  /** A plain two-button question (not about unsaved changes) shown in the Discard question's centred box over a bare dialog: Esc, outside tap, Back and Cancel all cancel. */
+  confirmBox?: { title: string; text: string; cancelLabel: string; goLabel: string; goTestId?: string; onGo: () => void };
   className?: string;
   ref?: Ref<AdaptiveDialogHandle>;
 };
@@ -98,6 +100,7 @@ export function AdaptiveDialog({
   fullScreenOnPhone = false,
   side = false,
   discardBox = false,
+  confirmBox,
   className,
   ref,
 }: AdaptiveDialogProps) {
@@ -174,8 +177,8 @@ export function AdaptiveDialog({
   const showDiscard = asking && dirty && !busy;
   // The question takes focus, so a keyboard or screen reader user meets it.
   useEffect(() => {
-    if (showDiscard) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [showDiscard]);
+    if (showDiscard || confirmBox) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [showDiscard, confirmBox]);
 
   // The on-screen keyboard: keep the dialog (and its buttons) inside the visible part of the window.
   useEffect(() => {
@@ -234,8 +237,8 @@ export function AdaptiveDialog({
     <dialog
       ref={dialogRef}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
-      className={cx(styles.dialog, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, side && styles.side, className)}
-      aria-labelledby={titleId}
+      className={cx(styles.dialog, confirmBox && styles.questionOnly, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, side && styles.side, className)}
+      aria-labelledby={confirmBox ? discardId : titleId}
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
       data-adaptive-dialog=""
@@ -288,6 +291,20 @@ export function AdaptiveDialog({
       <div ref={bodyRef} className={styles.body}>
         {children}
       </div>
+      {confirmBox ? (
+        <div className={styles.discardScrim} onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+          <div ref={discardRef} className={cx(styles.discard, styles.discardCard)} role="group" aria-labelledby={discardId}>
+            <p id={discardId} className={styles.discardText} data-ph-safe="">
+              <strong>{confirmBox.title}</strong>
+              {` ${confirmBox.text}`}
+            </p>
+            <div className={styles.discardActions}>
+              <Button variant="secondary" size="compact" onClick={requestClose} phSafe>{confirmBox.cancelLabel}</Button>
+              <Button size="compact" onClick={() => { confirmBox.onGo(); void close(); }} data-testid={confirmBox.goTestId} phSafe>{confirmBox.goLabel}</Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {showDiscard ? (
         <div className={discardBox ? styles.discardScrim : styles.discardPlain}>
         <div ref={discardRef} className={cx(styles.discard, discardBox && styles.discardCard)} role="group" aria-labelledby={discardId}>

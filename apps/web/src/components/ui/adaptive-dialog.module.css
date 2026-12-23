@@ -184,4 +184,8 @@
 .discardCard .discardActions > :first-child { background: var(--ct-card); }
 .discardCard .discardText strong { font-size: 20px; font-weight: 700; }
 .discardCard .discardActions > * { border-radius: 16px; }
+/* A bare dialog that only carries the question box (confirmBox). */
+.questionOnly { background: transparent; box-shadow: none; border: 0; }
+.questionOnly .header, .questionOnly .body, .questionOnly .footer { display: none; }
 }
+

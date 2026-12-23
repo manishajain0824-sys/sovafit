@@ -69,4 +69,24 @@ describe('Nutrition link, real unsaved-changes guard', () => {
     expect(document.body.textContent).toContain('Discard changes?');
     expect(navigated).toBe(false);
   });
+
+  it('Discard on the Nutrition link question lets the link go through; Keep editing does not', async () => {
+    const tr = { ...her('c1', 'Priya', { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: -25, carbs: -50, fat: -5 } } as never), calories: 2100, protein: 140, carbs: 200, fat: 60 };
+    await mount(null, [tr], 'c1');
+    await flush();
+    await type(q('plan-name')!, 'Changed');
+    const a = q('nutrition-tab-link')!;
+    const went: boolean[] = [];
+    a.addEventListener('click', (e) => { went.push(!e.defaultPrevented); e.preventDefault(); });
+    const button = (label: string) => [...document.body.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === label)!;
+    const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 150)); });
+    await click(a);
+    await click(button('Keep editing'));
+    await wait();
+    expect(went).toEqual([]); // the guard stopped the click
+    await click(a);
+    await click(button('Discard'));
+    await wait();
+    expect(went).toEqual([true]); // Discard sends the click on to the link
+  });
 });

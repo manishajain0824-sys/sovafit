@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
@@ -122,6 +122,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [weekPending, setWeekPending] = useState<string | null>(null);
   // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
   const lastKeyAt = useRef(-Infinity);
+  const [weekAsk, setWeekAsk] = useState<number | null>(null);
   const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
@@ -247,7 +248,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // Never a silent overwrite: a target week with meals opens the Copy dialog and its warning first.
   const copyWeekTo = (to: number) => {
     setWeekPending(null);
-    if (items.some((i) => i.week === to)) setCopying({ kind: 'week', toWeek: to });
+    if (items.some((i) => i.week === to)) setWeekAsk(to);
     else setItems((cur) => copyWeek(cur, shownWeek, to));
   };
   const tapDay = (day: number) => {
@@ -578,7 +579,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <select
                       className={cx(styles.select, styles.copyWeekBtn)}
                       value={weekPending ?? ''}
-                      aria-label={`Copy week ${shownWeek} to Week ${(shownWeek % cycle) + 1}`}
+                      aria-label={`Copy week ${shownWeek} to`}
                       data-testid="copy-week"
                       onKeyDown={(e) => {
                         // A key that changes the closed select's value (arrows, letters, Home, End, PageDown) only moves the choice; Enter copies.
@@ -593,7 +594,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         else copyWeekTo(to);
                       }}
                     >
-                      <option value="" hidden>Week {(shownWeek % cycle) + 1}</option>
+                      <option value="" hidden>Pick a week</option>
                       {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
                     </select>
                   </label>
@@ -682,6 +683,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             onClose={() => setEditingGoal(false)}
           />
         ) : null}
+        {weekAsk !== null ? <CopyWeekAsk from={shownWeek} to={weekAsk} onCopy={() => setItems((cur) => copyWeek(cur, shownWeek, weekAsk))} onClose={() => setWeekAsk(null)} /> : null}
         {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialKind={copying.kind} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
       </div>
     </div>
@@ -700,6 +702,25 @@ function Line({ item }: { item: BuilderItem }) {
 // Event-handler clock, kept out of the component body (the purity lint rule).
 const KEY_CHANGE_MS = 100;
 const clockMs = () => Date.now();
+
+function CopyWeekAsk({ from, to, onCopy, onClose }: { from: number; to: number; onCopy: () => void; onClose: () => void }) {
+  // A stable object: a new one per render made the dialog move focus back to Cancel.
+  const onCopyRef = useRef(onCopy);
+  useEffect(() => { onCopyRef.current = onCopy; });
+  const confirmBox = useMemo(() => ({ title: `Copy week ${from} to week ${to}?`, text: `This replaces the meals already in week ${to}.`, cancelLabel: 'Cancel', goLabel: 'Copy', goTestId: 'copy-confirm', onGo: () => onCopyRef.current() }), [from, to]);
+  return (
+    <AdaptiveDialog
+      historyId="meal-plan-copy-week"
+      title={`Copy week ${from} to week ${to}?`}
+      onClose={onClose}
+      size="medium"
+      role="alertdialog"
+      confirmBox={confirmBox}
+    >
+      {null}
+    </AdaptiveDialog>
+  );
+}
 
 function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialKind: 'day' | 'week'; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
