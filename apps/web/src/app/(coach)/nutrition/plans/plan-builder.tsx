@@ -568,10 +568,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {cycle > 1 ? (
                   <label className={styles.copyWeek}>
                     <span className={styles.label}>Copy week {shownWeek} to</span>
-                    <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ kind: 'week', toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
-                      <option value="" />
-                      {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
-                    </select>
+                    <button type="button" className={cx(styles.select, styles.copyWeekBtn)} onClick={() => setCopying({ kind: 'week', toWeek: (shownWeek % cycle) + 1 })} aria-label={`Copy week ${shownWeek} to`} data-testid="copy-week">
+                      <span>Week {(shownWeek % cycle) + 1}</span>
+                      <span aria-hidden="true">⌄</span>
+                    </button>
                   </label>
                 ) : null}
               </div>

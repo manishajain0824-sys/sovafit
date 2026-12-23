@@ -634,4 +634,16 @@ describe('New meal plan page flows', () => {
     expect(text.match(/Choose 1/g)?.length).toBe(1);
     expect(text.indexOf('Choose 1')).toBeGreaterThan(text.indexOf('Oats'));
   });
+
+  it('b / e2: Copy week shows the next week; with exactly 2 weeks it opens the dialog with Week 2 ready, nothing copies until Copy', async () => {
+    await mount(base({ cycleWeeks: 2 }), []);
+    const btn = q('copy-week');
+    expect(btn?.textContent).toContain('Week 2');
+    expect(btn?.getAttribute('aria-label')).toBe('Copy week 1 to');
+    await click(btn!);
+    const dlg = host.ownerDocument.querySelector('dialog[open]');
+    expect(dlg?.textContent).toContain('Copy week 1 to');
+    expect(dlg?.querySelector<HTMLSelectElement>('select[aria-label="To week"]')?.value).toBe('2');
+    expect(saveMealPlan).not.toHaveBeenCalled();
+  });
 });

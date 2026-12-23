@@ -822,3 +822,6 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 (g4): the tapped cell stays outlined while its swap panel is open. */
 .page .cell.cellSwap { box-shadow: none; border: 2px solid var(--ct-primary); }
+
+/* Look 2 (b / e2): the Copy week control shows the next week; the coach confirms (and can change the week) in the dialog. */
+.copyWeekBtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; cursor: pointer; font: inherit; color: var(--ct-text); }
