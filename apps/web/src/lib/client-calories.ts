@@ -1,0 +1,27 @@
+import { bmrForDay, dayExpenditure, formatIntakeProjection, groupNumber, intakeProjection, type IsoDate } from '@caltracker/shared';
+import type { EnergyData } from '@/lib/energy';
+
+/** What the plan page's calories card shows besides the goal: resting energy, maintenance and the client's weight. */
+export type CalorieFigures = { bmr: number | null; maintenance: number | null; weightKg: number | null; unit: 'lb' | 'kg' };
+
+const latest = <T extends { date: IsoDate }>(rows: readonly T[], day: IsoDate): T | null =>
+  rows.filter((r) => r.date <= day).reduce<T | null>((b, r) => (b === null || r.date > b.date ? r : b), null);
+
+/** Pure: BMR and maintenance as the Energy card works them out (shared functions only). */
+export function calorieFigures(e: Pick<EnergyData, 'scans' | 'weighIns' | 'profile' | 'baseFactor' | 'today' | 'units'>): CalorieFigures {
+  const bmr = bmrForDay(e.scans, e.weighIns, e.profile, e.today).kcal;
+  const w = latest(e.weighIns, e.today)?.weightKg ?? latest(e.scans.filter((s) => s.weightKg != null).map((s) => ({ date: s.date, weightKg: s.weightKg as number })), e.today)?.weightKg ?? null;
+  return { bmr, maintenance: dayExpenditure(bmr, e.baseFactor, 0).base, weightKg: w, unit: e.units };
+}
+
+export type IntakeWords = { weekly: string; fourWeeks: string | null; chip: string | null; warnings: string[] };
+
+/** "At this intake" words for a goal (the shared intake-projection words). Null when maintenance is unknown. */
+export function intakeWords(goal: number, f: CalorieFigures): IntakeWords | null {
+  const p = intakeProjection({ goalKcal: goal, maintenanceKcal: f.maintenance, weightKg: f.weightKg, unit: f.unit });
+  if (!p) return null;
+  const t = formatIntakeProjection(p, { weightKg: f.weightKg, unit: f.unit, verb: 'save it' });
+  return { weekly: t.weekly, fourWeeks: t.fourWeeks, chip: p.chip, warnings: t.warnings };
+}
+
+export const goalSavedLine = (kcal: number) => `Goal saved: ${groupNumber(kcal)} kcal. Every day was recalculated. Higher days stay.`;
