@@ -296,6 +296,19 @@ describe('New meal plan page flows', () => {
     expect(q('differs-box')).not.toBeNull();
   });
 
+  it('17b: no "Different from" box while Zigzag is off (goal under 1,200)', async () => {
+    const g = her('c1', 'Priya');
+    const low = { ...g, calories: 1100, protein: 80, carbs: 120, fat: 40, hers: { ...g.hers, plan: { pattern: 'zigzag' as const, highDays: [2, 3], extra: { protein: 11, carbs: 22, fat: 3 } } } };
+    await mount(base(), [low], 'c1');
+    expect(q('differs-box')).toBeNull();
+  });
+
+  it('template (no client): the footer line "Only for checking this plan" shows', async () => {
+    await mount(base(), []);
+    expect(q('plan-footer-template')?.textContent).toBe('Only for checking this plan. It never changes a client’s calories.');
+    expect(q('plan-footer-line')).toBeNull();
+  });
+
   it('clearing Starts does not crash the page', async () => {
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-starts')!, '');

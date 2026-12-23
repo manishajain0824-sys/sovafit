@@ -195,7 +195,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const blockSig = `${shownId0}|${viewInputs.pattern}|${shownHigher.join(',')}`;
   const blockedDay = blockedRaw && blockedRaw.sig === blockSig && zigzagActive ? blockedRaw.day : null;
   const belowMinimumOpen = issues?.belowMinimum != null;
-  const differs = single && shownHasGoal && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const differs = single && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
@@ -685,6 +685,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               Cancel
             </Button>
             {planId !== null ? <span className={cx(styles.hint, styles.statusIpad, stepError && styles.statusSr)} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
+            {picked_clients.length === 0 ? <span className={cx(styles.hint, styles.footTemplate)} data-testid="plan-footer-template">Only for checking this plan. It never changes a client’s calories.</span> : null}
             {picked_clients.length > 0 ? <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span> : null}
           </div>
           {planId !== null ? (

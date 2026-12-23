@@ -1133,3 +1133,5 @@ button.popRow { cursor: pointer; }
 .page .weekly .dayHead { padding: 8px 0; }
 .page .cellEmpty { border-radius: 10px; color: var(--ct-text3, var(--ct-text2)); }
 @container (min-width: 600px) { .page .totalsLabel { background: var(--ct-fill); border-radius: 12px; padding-left: 12px; } }
+
+@media (max-width: 599.98px) { .page .footTemplate { display: none; } }
