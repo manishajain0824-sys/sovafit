@@ -52,11 +52,6 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
         {q.title}
         {!q.required ? <Text style={[text('caption'), styles.optional]}> (optional)</Text> : null}
       </Text>
-      {q.help ? (
-        <Text testID={`help-${q.id}`} style={[text('caption'), styles.help]}>
-          {q.help}
-        </Text>
-      ) : null}
       {q.type === 'multi' && layout === 'chips' ? <Text style={[text('caption'), styles.hint]}>Pick any</Text> : null}
       {missing && !typed ? (
         <Text testID={`missing-${q.id}`} accessibilityLiveRegion="polite" style={[text('caption'), styles.missing]}>
@@ -406,8 +401,6 @@ const styles = StyleSheet.create({
   question: { gap: 0 },
   title: { fontFamily: fontFamilyFor('sans', 800), fontSize: 17, lineHeight: 22, color: palette.text },
   optional: { fontFamily: fontFamilyFor('sans', 500), fontSize: 13 },
-  // The coach's optional help line (questionnaire drawing `.help`): grey italic under the question; absent = no gap.
-  help: { marginTop: 4, fontFamily: fontFamilyFor('sans', 500), fontSize: 14, lineHeight: 20, fontStyle: 'italic', color: palette.text2 },
   hint: { marginTop: 2, fontFamily: fontFamilyFor('sans', 500), fontSize: 13 },
   missing: { marginTop: 4, color: palette.error, fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
   pressed: { opacity: pressedOpacity },
