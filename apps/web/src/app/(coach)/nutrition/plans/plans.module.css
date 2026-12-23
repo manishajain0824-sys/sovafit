@@ -976,3 +976,19 @@ button.popRow { cursor: pointer; }
 .goalDrawer [data-testid='no-bmr'] .hint { font-size: 15px; font-weight: 600; color: var(--ct-text); }
 .goalDrawer [data-testid='no-bmr'] { gap: 6px; }
 .goalDrawer [data-testid='open-calculator']::after { content: ' \2197'; }
+
+/* Look 4 (compare-1/2/3): Recipes search + Servings bordered, archive confirm card, drawer caption, picker states, 14c pill, Linear plain numbers */
+.addDrawer .searchField { background: var(--ct-card); border: 1px solid var(--ct-border-strong); box-shadow: none; }
+.addDrawer .searchField:focus-within { border-color: var(--ct-border-strong); }
+.addDrawer .searchField input:focus-visible { outline: none; }
+.addDrawer .servings .input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); }
+.page .note[data-testid='archive-note'] { max-width: 460px; background: var(--ct-card); border: 1px solid var(--ct-border-strong); }
+.page .note[data-testid='archive-note'] .acts { flex-direction: row; justify-content: flex-start; gap: var(--ct-space-2); }
+.page .archiveRow button { border-radius: 0; background: transparent; }
+.goalDrawer .bmrBlock > .hint:last-child { font-size: 12px; font-weight: 500; color: var(--ct-text2); margin-top: calc(var(--ct-space-1) * -1); }
+.page .forList > li.hint { padding: 16px 14px; font-size: 14.5px; min-height: 0; }
+.page .forList .forRow:disabled { opacity: 0.55; }
+.page .differsActs .pillSegBtn[aria-pressed='true']::before { content: '\2713'; margin-right: 6px; }
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+.page .noteTight { font-weight: 600; color: var(--ct-text2); }
+@container (min-width: 600px) { .page .tgFlat { border: 0; background: transparent; box-shadow: none; font-weight: 800; } }
