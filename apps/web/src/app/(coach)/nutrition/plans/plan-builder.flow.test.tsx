@@ -635,29 +635,42 @@ describe('New meal plan page flows', () => {
     expect(text.indexOf('Choose 1')).toBeGreaterThan(text.indexOf('Oats'));
   });
 
-  it('b / e2: Copy week shows the next week; with exactly 2 weeks it opens the dialog with Week 2 ready, nothing copies until Copy', async () => {
+  const pickWeek = (to: string) => act(async () => {
+    const sel = q('copy-week') as HTMLSelectElement;
+    sel.value = to;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  it('e2: inline Copy week 1 to select shows Week 2, its spoken name has Week 2, and nothing copies until a week is picked', async () => {
     await mount(base({ cycleWeeks: 2 }), []);
-    const btn = q('copy-week');
-    expect(btn?.textContent).toContain('Week 2');
-    expect(btn?.getAttribute('aria-label')).toBe('Copy week 1 to');
-    await click(btn!);
-    const dlg = host.ownerDocument.querySelector('dialog[open]');
-    expect(dlg?.textContent).toContain('Copy week 1 to');
-    expect(dlg?.querySelector<HTMLSelectElement>('select[aria-label="To week"]')?.value).toBe('2');
-    expect(saveMealPlan).not.toHaveBeenCalled();
+    const sel = q('copy-week') as HTMLSelectElement;
+    expect(sel.tagName).toBe('SELECT');
+    expect(sel.getAttribute('aria-label')).toBe('Copy week 1 to Week 2');
+    expect(sel.textContent).toContain('Week 2');
+    expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2']);
+    await click(q('week-2')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
+  it('e2: an empty target week copies at once, no dialog', async () => {
+    await mount(base({ cycleWeeks: 2 }), []);
+    await pickWeek('2');
+    expect(host.ownerDocument.querySelector('dialog[open]')).toBeNull();
+    await click(q('week-2')!);
+    expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
   });
 
   it('copy protection (today): the dialog warns that copying replaces, Cancel copies nothing, Copy replaces the target week', async () => {
     const w2 = { ...item, key: 'i2', week: 2, name: 'Stew' };
     await mount(base({ cycleWeeks: 2, items: [item, w2] }), []);
-    await click(q('copy-week')!);
+    await pickWeek('2');
     const dlg = host.ownerDocument.querySelector('dialog[open]');
     expect(dlg?.textContent).toContain('Copying replaces what is on the day or week you copy to.');
     await click([...dlg!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel')!);
     await click(q('week-2')!);
     expect(q('cell-1-Lunch')?.textContent).toContain('Stew');
     await click(q('week-1')!);
-    await click(q('copy-week')!);
+    await pickWeek('2');
     await click(host.ownerDocument.querySelector<HTMLElement>('[data-testid="copy-confirm"]')!);
     await click(q('week-2')!);
     const t = q('cell-1-Lunch')?.textContent ?? '';

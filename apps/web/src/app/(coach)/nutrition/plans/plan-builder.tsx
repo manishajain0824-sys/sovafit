@@ -619,9 +619,22 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {cycle > 1 ? (
                   <label className={styles.copyWeek}>
                     <span className={styles.label}>Copy week {shownWeek} to</span>
-                    <button type="button" className={cx(styles.select, styles.copyWeekBtn)} onClick={() => setCopying({ kind: 'week', toWeek: (shownWeek % cycle) + 1 })} aria-label={`Copy week ${shownWeek} to`} data-testid="copy-week">
-                      <span>Week {(shownWeek % cycle) + 1}</span>
-                    </button>
+                    <select
+                      className={cx(styles.select, styles.copyWeekBtn)}
+                      value=""
+                      aria-label={`Copy week ${shownWeek} to Week ${(shownWeek % cycle) + 1}`}
+                      data-testid="copy-week"
+                      onChange={(e) => {
+                        const to = Number(e.target.value);
+                        if (!to) return;
+                        // Never a silent overwrite: a target week with meals opens the Copy dialog and its warning first.
+                        if (items.some((i) => i.week === to)) setCopying({ kind: 'week', toWeek: to });
+                        else setItems((cur) => copyWeek(cur, shownWeek, to));
+                      }}
+                    >
+                      <option value="" hidden>Week {(shownWeek % cycle) + 1}</option>
+                      {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
+                    </select>
                   </label>
                 ) : null}
               </div>
