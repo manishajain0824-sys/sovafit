@@ -176,3 +176,42 @@ export function clearAllDrafts(): void {
 export function pruneDrafts(userId: string, now = Date.now()): void {
   for (const key of staleDraftKeys(readAllDrafts(), { userId, now })) removeDraftKey(key);
 }
+
+/**
+ * True when the server's copy is the doc this page just sent: the save landed but its reply was lost, so the automatic
+ * retry was refused as stale by our own earlier save. Nothing changed elsewhere, so no notice is due.
+ * Same revision AND same content, read the way the server hands it back: times as instants ("+00:00" is "Z"), an
+ * optional field left out is null (false for each side / weight per side), and display-only fields (the exercise
+ * name, perSide, the server's own activity time) are ignored. Everything else is strict: another tab's save of the same
+ * revision with different numbers, notes or status is a real conflict and returns false.
+ */
+export function ownSaveLanded(server: WorkoutLogDoc, sent: WorkoutLogDoc): boolean {
+  if (server.revision !== sent.revision) return false;
+  return JSON.stringify(canonical(server)) === JSON.stringify(canonical(sent));
+}
+
+const IGNORED = new Set(['lastActivityAt', 'exerciseName', 'perSide']);
+const INSTANTS = new Set(['startedAt', 'finishedAt', 'completedAt']);
+const FALSE_WHEN_ABSENT = ['eachSide', 'weightPerSide'];
+
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v === null || typeof v !== 'object') return v;
+  const o = { ...(v as Record<string, unknown>) };
+  // A set's target and the set itself: an optional cardio field the sender left out comes back as null.
+  if ('repsMin' in o) for (const k of ['inclinePct', 'level']) o[k] ??= null;
+  if ('actualReps' in o) for (const k of ['actualInclinePct', 'actualLevel']) o[k] ??= null;
+  for (const k of FALSE_WHEN_ABSENT) if (o[k] === undefined && 'trackingType' in o) o[k] = false;
+  // An exercise: tempo ("+ Exercise" leaves it out, the server sends null) and swappedFrom (Undo of a swap sends null, the
+  // server copy has no key).
+  if ('trackingType' in o && 'sets' in o) {
+    o.tempo ??= null;
+    o.swappedFrom ??= null;
+  }
+  return Object.fromEntries(
+    Object.entries(o)
+      .filter(([k, x]) => !IGNORED.has(k) && x !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, x]) => [k, INSTANTS.has(k) && typeof x === 'string' ? Date.parse(x) : canonical(x)]),
+  );
+}
