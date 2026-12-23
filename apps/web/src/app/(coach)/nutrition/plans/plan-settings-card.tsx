@@ -13,6 +13,23 @@ const WEEK_CHOICES = [1, 2, 3, 4] as const;
 const RUN_CHOICES = [1, 2, 3, 4, 6, 8, 12, 26] as const;
 const weeksWord = (n: number) => (n === 1 ? '1 week' : `${n} weeks`);
 
+const ICONS = {
+  name: 'M4 20h4L19 9l-4-4L4 16v4z',
+  repeats: 'M7 8h11l-3-3M17 16H6l3 3',
+  starts: 'M5 6h14v13H5zM5 10h14M9 4v4M15 4v4',
+  runs: 'M12 7v5l3 2M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0',
+  who: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-6 8-6s7 2 8 6',
+} as const;
+/** Decorative accent icon before a label (Version 24). The phone drops it on Repeats every, Starts and Runs for. */
+const LabIcon = ({ k, phoneHides = false }: { k: keyof typeof ICONS; phoneHides?: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.labIcon, phoneHides && styles.labIconIpad)}><path d={ICONS[k]} /></svg>
+);
+/** "Priya Nair" -> "PN": first letters of the first and last name. */
+const initials = (c: AssignClient) => {
+  const w = (c.name || c.firstName).trim().split(/\s+/).filter(Boolean);
+  return ((w[0]?.[0] ?? '') + (w.length > 1 ? w[w.length - 1]![0] ?? '' : '')).toUpperCase();
+};
+
 export type PlanSettingsProps = {
   name: string;
   onName: (v: string) => void;
@@ -44,11 +61,11 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
     <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
       <div className={cx(styles.fields, has && styles.fields4)}>
         <label className={styles.field}>
-          <span className={styles.label}>Name</span>
+          <span className={cx(styles.label, styles.labRow)}><LabIcon k="name" />Name</span>
           <input className={styles.input} value={p.name} maxLength={MEAL_PLAN_LIMITS.nameMax + 10} onChange={(e) => p.onName(e.target.value)} data-testid="plan-name" autoComplete="off" />
         </label>
         <label className={styles.field}>
-          <span className={styles.label}>Repeats every</span>
+          <span className={cx(styles.label, styles.labRow)}><LabIcon k="repeats" phoneHides />Repeats every</span>
           <select className={styles.select} value={p.cycle} onChange={(e) => p.onCycle(Number(e.target.value))} data-testid="plan-cycle">
             {WEEK_CHOICES.map((n) => <option key={n} value={n}>{weeksWord(n)}</option>)}
           </select>
@@ -56,11 +73,11 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
         {has ? (
           <>
             <label className={styles.field}>
-              <span className={styles.label}>Starts</span>
+              <span className={cx(styles.label, styles.labRow)}><LabIcon k="starts" phoneHides />Starts</span>
               <input className={styles.input} type="date" value={p.startsOn} onChange={(e) => p.onStarts(e.target.value)} data-testid="plan-starts" />
             </label>
             <label className={styles.field}>
-              <span className={styles.label}>Runs for</span>
+              <span className={cx(styles.label, styles.labRow)}><LabIcon k="runs" phoneHides />Runs for</span>
               <select className={cx(styles.select, styles.runsFull)} value={p.runWeeks} onChange={(e) => p.onRunWeeks(Number(e.target.value))} data-testid="plan-runs">
                 {RUN_CHOICES.map((n) => <option key={n} value={n}>{weeksWord(n)}</option>)}
               </select>
@@ -77,10 +94,11 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
       {has ? <span className={cx(styles.hint, styles.runsToPhone)} data-testid="plan-runs-to-phone">Runs to {runsTo(p.startsOn, p.runWeeks)}</span> : null}
 
       <div className={styles.field}>
-        <label className={styles.label} htmlFor="plan-for">For</label>
+        <label className={cx(styles.label, styles.labRow)} htmlFor="plan-for"><LabIcon k="who" />For</label>
         <div className={styles.forBox}>
           {chosen.map((c) => (
             <span key={c.id} className={styles.forChip}>
+              <span className={styles.forAv} aria-hidden="true">{initials(c)}</span>
               {c.firstName || c.name}
               <button type="button" className={styles.forX} aria-label={`Remove ${c.name}`} onClick={() => p.onUnpick(c.id)}>×</button>
             </span>

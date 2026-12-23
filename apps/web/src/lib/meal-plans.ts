@@ -114,7 +114,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
     const page = await supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).in('client_id', ids).lte('effective_from', maxToday).order('effective_from', { ascending: false }).order('client_id').range(from, from + PAGE - 1);
     if (page.error) throw new Error(`Could not load a client's weekly plan: ${page.error.message}`);
     for (const r of page.data ?? []) {
-      const cid = r.client_id as string;
+      const cid = r.client_id;
       if (r.effective_from > todayOf(cid)) continue;
       planRows.get(cid)?.push(planRowOf(r, ''));
       inForce.add(cid);
@@ -127,7 +127,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
     if (page.error) throw new Error(`Could not load a client's workouts: ${page.error.message}`);
     for (const w of page.data ?? []) {
       const m = monday.get(w.client_id as string);
-      if (w.scheduled_on && m && w.scheduled_on >= m && w.scheduled_on <= addDays(m, 6)) trainingByClient.get(w.client_id as string)?.push(w.scheduled_on as IsoDate);
+      if (w.scheduled_on && m && w.scheduled_on >= m && w.scheduled_on <= addDays(m, 6)) trainingByClient.get(w.client_id as string)?.push(w.scheduled_on);
     }
     if ((page.data ?? []).length < PAGE) break;
   }

@@ -1,17 +1,30 @@
-import { PLAN_DAY_WORDS, bmrForDay, dayExpenditure, formatIntakeProjection, intakeProjection, type IsoDate } from '@caltracker/shared';
+import { PLAN_DAY_WORDS, SCAN_STALE_WEEKS, bmrForDay, dayExpenditure, diffDays, formatIntakeProjection, intakeProjection, type IsoDate } from '@caltracker/shared';
 import type { EnergyData } from '@/lib/energy';
 
 /** What the plan page's calories card shows besides the goal: resting energy, maintenance and the client's weight. */
-export type CalorieFigures = { bmr: number | null; maintenance: number | null; weightKg: number | null; unit: 'lb' | 'kg' };
+export type CalorieFigures = {
+  bmr: number | null;
+  maintenance: number | null;
+  weightKg: number | null;
+  unit: 'lb' | 'kg';
+  /** Where the BMR came from, and the weigh-in it used (the "Source: formula from weight and height · weigh-in 18 Dec" line). */
+  source: 'inbody' | 'katch' | 'mifflin' | 'none';
+  sourceDate: IsoDate | null;
+  /** Whole weeks since the newest InBody scan when it is too old to use ("The InBody scan is 14 weeks old, ..."); null otherwise. */
+  oldScanWeeks: number | null;
+};
 
 const latest = <T extends { date: IsoDate }>(rows: readonly T[], day: IsoDate): T | null =>
   rows.filter((r) => r.date <= day).reduce<T | null>((b, r) => (b === null || r.date > b.date ? r : b), null);
 
 /** Pure: BMR and maintenance as the Energy card works them out (shared functions only). */
 export function calorieFigures(e: Pick<EnergyData, 'scans' | 'weighIns' | 'profile' | 'baseFactor' | 'today' | 'units'>): CalorieFigures {
-  const bmr = bmrForDay(e.scans, e.weighIns, e.profile, e.today).kcal;
+  const bmrDay = bmrForDay(e.scans, e.weighIns, e.profile, e.today);
+  const bmr = bmrDay.kcal;
+  const newestScan = e.scans.filter((s) => s.bmrKcal != null && s.bmrKcal > 0 && s.date <= e.today).reduce<IsoDate | null>((b, s) => (b === null || s.date > b ? s.date : b), null);
+  const oldScanWeeks = bmrDay.stale.includes('scan_old') && newestScan !== null && diffDays(newestScan, e.today) > SCAN_STALE_WEEKS * 7 ? Math.floor(diffDays(newestScan, e.today) / 7) : null;
   const w = latest(e.weighIns, e.today)?.weightKg ?? latest(e.scans.filter((s) => s.weightKg != null).map((s) => ({ date: s.date, weightKg: s.weightKg as number })), e.today)?.weightKg ?? null;
-  return { bmr, maintenance: dayExpenditure(bmr, e.baseFactor, 0).base, weightKg: w, unit: e.units };
+  return { bmr, maintenance: dayExpenditure(bmr, e.baseFactor, 0).base, weightKg: w, unit: e.units, source: bmrDay.source, sourceDate: bmrDay.date, oldScanWeeks };
 }
 
 export type IntakeWords = { weekly: string; fourWeeks: string | null; chip: string | null; warnings: string[] };
