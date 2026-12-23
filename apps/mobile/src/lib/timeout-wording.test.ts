@@ -96,3 +96,22 @@ describe('our own 20 s timeout on a password email, through the guarded fetch an
     expect(direct).toMatchObject({ code: 'ABORT_ERR', message: 'The request timed out.' });
   });
 });
+
+describe('a timed-out token refresh keeps the saved session (real auth client, our guarded fetch)', () => {
+  it('the refresh fails as retryable and the session stays in storage', async () => {
+    const never = ((_i: unknown, init?: RequestInit) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('Aborted'), { name: 'AbortError' }))))) as unknown as typeof fetch;
+    const guarded = createGuardedFetch(never, { max: 5, timeoutMs: 30 });
+    const store = new Map<string, string>();
+    const storageKey = 'test-auth';
+    const saved = { access_token: 'a.b.c', refresh_token: 'r1', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) - 100, user: { id: 'u1', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+    store.set(storageKey, JSON.stringify(saved));
+    const storage = { getItem: (k: string) => Promise.resolve(store.get(k) ?? null), setItem: (k: string, v: string) => Promise.resolve(void store.set(k, v)), removeItem: (k: string) => Promise.resolve(void store.delete(k)) };
+    const client = createClient('http://localhost:54321', 'anon-key', { global: { fetch: guarded.fetch }, auth: { storageKey, storage, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } });
+    const { error } = await client.auth.refreshSession();
+    expect(error).not.toBeNull();
+    expect(error?.message).toBe('The request timed out.');
+    expect(store.has(storageKey)).toBe(true);
+    expect(JSON.parse(store.get(storageKey) ?? '{}')).toMatchObject({ refresh_token: 'r1' });
+  }, 30000); // supabase-js retries a retryable refresh with a growing pause (about 8 s in all)
+});

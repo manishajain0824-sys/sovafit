@@ -77,7 +77,7 @@ function ProgressPhotosScreen() {
   const loaded = useRef(false);
   const today = localToday();
 
-  const read = useCallback(async () => {
+  const read = useCallback(async (afterAction = false) => {
     if (!workspaceId || !userId) return;
     try {
       const r = await fetchProgressPhotos(workspaceId, userId);
@@ -93,7 +93,8 @@ function ProgressPhotosScreen() {
       const err = toPhotoError(e);
       setLoad((l) => ({ ...l, status: err.code === 'offline' ? 'offline' : 'error' }));
       // A refresh that timed out over photos already shown: keep the list and say so (the Offline pill is only for no signal).
-      if (loaded.current && err.code !== 'offline') setMessage(PHOTO_ERROR_COPY.failed);
+      // After an add or delete that worked, a slow reload says nothing new: the action itself succeeded.
+      if (loaded.current && !afterAction && err.code !== 'offline') setMessage(PHOTO_ERROR_COPY.failed);
     }
   }, [workspaceId, userId]);
 
@@ -115,7 +116,7 @@ function ProgressPhotosScreen() {
     try {
       await turnOnProgressPhotos(workspaceId);
       setConsentOpen(false);
-      await read();
+      await read(true);
     } catch (e) {
       setConsentError(toPhotoError(e).message);
     } finally {
@@ -144,7 +145,7 @@ function ProgressPhotosScreen() {
         // Nothing is queued: this photo's own cache files (original, photo, thumbnail) go whether it saved or not.
         clearPhotoFiles([asset.uri, photo?.fullUri, photo?.thumbUri]);
       }
-      await read();
+      await read(true);
     } catch (e) {
       setMessage(e instanceof PhotoError ? e.message : toPhotoError(e).message);
     } finally {
@@ -164,7 +165,7 @@ function ProgressPhotosScreen() {
             .then(async (r) => {
               await clearPhotoCaches();
               setMessage(afterRemoveMessage('photo', r.filesRemoved));
-              return read();
+              return read(true);
             })
             .catch((e: unknown) => setMessage(toPhotoError(e).message));
         },
@@ -184,7 +185,7 @@ function ProgressPhotosScreen() {
             .then(async (r) => {
               await clearPhotoCaches();
               setMessage(afterRemoveMessage('all', r.filesRemoved));
-              return read();
+              return read(true);
             })
             .catch((e: unknown) => setMessage(toPhotoError(e).message));
         },
