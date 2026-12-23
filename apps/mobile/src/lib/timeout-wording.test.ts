@@ -6,7 +6,9 @@ import { signIn } from './sign-in';
 import { resetErrorCode } from './forgot-password';
 import { completeClientReset } from './reset-link';
 import { joinInvite, loadInvite } from './join-invite';
-import { photoErrorCode } from './progress-photos-logic';
+import { photoErrorCode, shouldReportPhotoError } from './progress-photos-logic';
+import { createClient } from '@supabase/supabase-js';
+import { createGuardedFetch } from './request-limiter';
 
 // "You're offline" only when the request never reached the server. A timeout (it may have arrived) gets other words
 // the app already has; every other path keeps behaving as before.
@@ -68,5 +70,29 @@ describe('progress photos', () => {
   it('a timeout does not claim nothing was saved', () => {
     expect(photoErrorCode(noSignal())).toBe('offline');
     expect(photoErrorCode(timeout())).toBe('failed');
+  });
+});
+
+describe('progress photos error reporting', () => {
+  it('a timeout or held read is not reported as a fault; a real failure still is', () => {
+    expect(shouldReportPhotoError(photoErrorCode(timeout()), timeout())).toBe(false);
+    expect(shouldReportPhotoError(photoErrorCode(noSignal()), noSignal())).toBe(false);
+    const boom = new Error('boom');
+    expect(shouldReportPhotoError(photoErrorCode(boom), boom)).toBe(true);
+  });
+});
+
+describe('our own 20 s timeout on a password email, through the guarded fetch and a real auth client', () => {
+  it('reads as a failed send, not offline (and not retried: ABORT_ERR is kept)', async () => {
+    const never = ((_i: unknown, init?: RequestInit) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('Aborted'), { name: 'AbortError' }))))) as unknown as typeof fetch;
+    const guarded = createGuardedFetch(never, { max: 5, timeoutMs: 30 });
+    const client = createClient('http://localhost:54321', 'anon-key', { global: { fetch: guarded.fetch }, auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await client.auth.resetPasswordForEmail('a@b.co');
+    expect(error).not.toBeNull();
+    expect(resetErrorCode(error)).toBe('reset_send_failed');
+    // the same timeout at the fetch itself: still a network failure for retry logic, code ABORT_ERR
+    const direct = await guarded.fetch('http://localhost:54321/auth/v1/recover', { method: 'POST' }).catch((e: unknown) => e as { code?: string; message: string });
+    expect(direct).toMatchObject({ code: 'ABORT_ERR', message: 'The request timed out.' });
   });
 });

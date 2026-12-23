@@ -17,10 +17,10 @@ describe('food notes load', () => {
   beforeEach(() => {
     result.error = null;
   });
-  it('no signal says offline; a timeout says it could not load, and both stay the offline kind', async () => {
+  it('no signal says offline (offline kind); a timeout says it could not load and is a plain failure', async () => {
     result.error = { message: 'TypeError: Network request failed', code: '' };
     expect(await load()).toMatchObject({ message: FOOD_NOTES_LOAD_OFFLINE, kind: 'offline' });
     result.error = { message: 'The request timed out.', code: '' };
-    expect(await load()).toMatchObject({ message: FOOD_NOTES_LOAD_FAILED, kind: 'offline' });
+    expect(await load()).toMatchObject({ message: FOOD_NOTES_LOAD_FAILED, kind: 'failed' });
   });
 });

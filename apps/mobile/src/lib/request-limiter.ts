@@ -35,6 +35,13 @@ const abortError = (): Error => Object.assign(new Error('Request aborted'), { na
 export const networkError = (cause?: unknown): Error =>
   Object.assign(new TypeError('Network request failed'), { code: 'ABORT_ERR', cause });
 
+/**
+ * Our own 20 s timeout on a sign-in or password call. The auth library keeps only the message, so it must not read
+ * "Network request failed" (the screen would say "You're offline" about a request that may have arrived). Still matches
+ * isNetworkFailure (timed out) and carries ABORT_ERR, so nothing retries or queues differently.
+ */
+const timedOutError = (cause?: unknown): Error => Object.assign(new TypeError('The request timed out.'), { code: 'ABORT_ERR', cause });
+
 interface Entry {
   start: () => void;
   kind: RequestKind;
@@ -208,7 +215,7 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
           if (timedOut) {
             if (braked) breaker.failure();
             // Whatever name this JS engine gives an abort, the library must not retry it: ABORT_ERR says so.
-            throw networkError(e);
+            throw counts ? networkError(e) : timedOutError(e);
           }
           if (probe) {
             // A probe the caller cancelled says nothing about the server; any other failure re-opens the breaker.

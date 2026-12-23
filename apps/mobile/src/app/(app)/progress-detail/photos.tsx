@@ -74,12 +74,15 @@ function ProgressPhotosScreen() {
   const [viewing, setViewing] = useState<ProgressPhoto | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const swept = useRef(false);
+  const loaded = useRef(false);
   const today = localToday();
 
   const read = useCallback(async () => {
     if (!workspaceId || !userId) return;
     try {
       const r = await fetchProgressPhotos(workspaceId, userId);
+      loaded.current = true;
+      setMessage((m) => (m === PHOTO_ERROR_COPY.failed ? null : m));
       setLoad({ status: 'ready', consented: r.consented, photos: r.photos });
       setLinks(await progressPhotoLinks(r.photos.map((p) => p.thumbPath)));
       if (!swept.current) {
@@ -89,6 +92,8 @@ function ProgressPhotosScreen() {
     } catch (e) {
       const err = toPhotoError(e);
       setLoad((l) => ({ ...l, status: err.code === 'offline' ? 'offline' : 'error' }));
+      // A refresh that timed out over photos already shown: keep the list and say so (the Offline pill is only for no signal).
+      if (loaded.current && err.code !== 'offline') setMessage(PHOTO_ERROR_COPY.failed);
     }
   }, [workspaceId, userId]);
 

@@ -160,6 +160,9 @@ const HINTS: Partial<Record<string, PhotoErrorCode>> = {
   too_big: 'too_big',
 };
 
+/** A failed photo call goes to error reporting only when it is a real fault: a timeout or a held read is the connection, not a bug. */
+export const shouldReportPhotoError = (code: PhotoErrorCode, e: unknown): boolean => code === 'failed' && !isNetworkFailure(e);
+
 /**
  * Which refusal this is. Handles PostgREST errors (code, message, hint) and Storage errors, which carry only the
  * database's message text (and an HTTP status for a file over the bucket's size limit).

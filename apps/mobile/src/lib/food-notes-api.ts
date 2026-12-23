@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { CLIENT_PAUSED_MESSAGE, foodNotesFromRow, foodNotesRpcArgs, type Database, type FoodNotes } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
-import { isNetworkFailure, isNoSignal } from './network-failure';
+import { isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
 export const FOOD_NOTES_LOAD_FAILED = "Couldn't load your food notes.";
@@ -29,8 +29,8 @@ function toError(e: unknown, failed: string, offline: string = FOOD_NOTES_OFFLIN
     reportPausedRefusal();
     return new FoodNotesError(CLIENT_PAUSED_MESSAGE, 'paused');
   }
-  // A timeout is still kept for a later send ('offline' kind), but its words do not claim the phone is offline.
-  if (isNetworkFailure(e)) return new FoodNotesError(isNoSignal(e) ? offline : failed, 'offline');
+  // Only a sure "no signal" says offline (and is counted as such); a timeout gets the plain failure words. Nothing is queued.
+  if (isNoSignal(e)) return new FoodNotesError(offline, 'offline');
   return new FoodNotesError(failed, 'failed');
 }
 
