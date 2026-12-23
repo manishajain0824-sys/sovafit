@@ -936,3 +936,9 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 (18b): the "0 to 300 g" line sits under the three fields on one line. */
 .weekly .macros .gramsMsg { grid-column: 1 / -1; width: 100%; white-space: nowrap; }
+
+/* Look 3 (NB, 11c, NM): on iPad an empty meal cell is white with a dark "+", like the filled cells. */
+@container (min-width: 600px) {
+  .page .cellEmpty { background: var(--ct-card); }
+  .page .cellEmpty > span { opacity: 0.8; color: var(--ct-text); font-size: 20px; }
+}
