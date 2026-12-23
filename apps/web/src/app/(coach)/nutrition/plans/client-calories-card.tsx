@@ -13,7 +13,7 @@ const APOS = '’';
  * BMR, Maintenance and At this intake (a dash where there is no BMR), the "Goal saved" line, and the no-goal line.
  * The Food notes row is not built here (its panel comes later).
  */
-export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEdit, savedNote }: {
+export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEdit, savedNote, children }: {
   names: readonly { id: string; firstName: string }[];
   showing: string;
   onShow: (id: string) => void;
@@ -22,6 +22,7 @@ export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEd
   figures?: CalorieFigures | null;
   onEdit?: () => void;
   savedNote?: string | null;
+  children?: React.ReactNode;
 }) {
   const who = names.find((n) => n.id === showing)?.firstName ?? '';
   const words = goal !== null && figures ? intakeWords(goal, figures) : null;
@@ -71,6 +72,7 @@ export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEd
           ) : null}
         </div>
       )}
+      {children}
     </PainterCard>
   );
 }

@@ -7,6 +7,8 @@ import { requireCoach } from '@/lib/auth';
 import { dayTargetsValid, type DayTargetsPayload } from '@/lib/meal-plan-week';
 import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { FOOD_NOTES_COLUMNS } from '@/lib/food-notes-view';
+import type { FoodNotesData } from '@/lib/nutrition';
 import { calorieFigures, type CalorieFigures } from '@/lib/client-calories';
 import { loadEnergy } from '@/lib/energy';
 import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
@@ -188,4 +190,15 @@ export async function loadClientCalories(clientId: string): Promise<{ ok: true; 
   } catch (e) {
     return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
   }
+}
+
+/** The client's Food notes for the calories card. Read only; opening them marks them seen from the page (markFoodNotesSeen). */
+export async function loadFoodNotesFor(clientId: string): Promise<{ ok: true; notes: FoodNotesData | null } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadFoodNotesFor';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.from('client_food_notes').select(FOOD_NOTES_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle();
+  if (error) return failFor(error, 'food_notes_load_failed', where);
+  return { ok: true, notes: data ? { row: data, updatedAt: data.updated_at, seen: data.coach_seen_at !== null } : null };
 }

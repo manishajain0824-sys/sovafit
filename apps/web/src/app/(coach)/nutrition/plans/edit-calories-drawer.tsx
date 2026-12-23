@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { groupNumber } from '@caltracker/shared';
+import { PLAN_DAY_WORDS, groupNumber } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { parseDailyKcal } from '@/lib/meal-plan-week';
 import { goalSavedLine, intakeWords, type CalorieFigures } from '@/lib/client-calories';
@@ -79,7 +79,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
         <span data-testid="weekly-readonly">{weekly.pattern}</span>
         {weekly.caption ? <span className={styles.hint}>{weekly.caption}</span> : null}
       </div>
-      {dirty ? <p className={styles.hint} data-testid="recalc-note">Changing the goal recalculates every day of {firstName}{APOS}s week from the new goal. Her higher days stay.</p> : null}
+      {dirty ? <p className={styles.hint} data-testid="recalc-note">{PLAN_DAY_WORDS.drawerRecalc(firstName)}</p> : null}
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
     </AdaptiveDialog>
   );
