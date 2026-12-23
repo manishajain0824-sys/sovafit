@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   FORM_QUESTION_HELP_MAX,
+  FORM_SECTION_HELP_MAX,
   INITIAL_INTERVIEW,
   OTHER_CHOICE,
   addQuestion,
@@ -37,6 +38,8 @@ import {
   updateQuestion,
   visibleAnswers,
   withQuestionHelp,
+  withSectionHelp,
+  renameFormSection,
   withQuestionType,
   type FormAnswers,
   type FormDoc,
@@ -134,11 +137,15 @@ describe('help line under a question', () => {
     expect(first(parseFormDoc(one({ help: '   ' })))?.help).toBeUndefined();
     expect(JSON.stringify(parseFormDoc(one({ help: ' ' })))).not.toContain('help');
   });
-  it('refuses a help line over the limit', () => {
+  it('drops a help line over the limit or of the wrong kind, and still loads the form', () => {
     expect(FORM_QUESTION_HELP_MAX).toBe(200);
-    expect(parseFormDoc(one({ help: 'x'.repeat(200) }))).not.toBeNull();
-    expect(parseFormDoc(one({ help: 'x'.repeat(201) }))).toBeNull();
-    expect(parseFormDoc(one({ help: 7 }))).toBeNull();
+    expect(first(parseFormDoc(one({ help: 'x'.repeat(200) })))?.help).toHaveLength(200);
+    for (const help of ['x'.repeat(201), 7, null, { a: 1 }]) {
+      const d = parseFormDoc(one({ help }));
+      expect(d).not.toBeNull();
+      expect(first(d)?.help).toBeUndefined();
+      expect(first(d)?.title).toBe('Why now?');
+    }
   });
   it('sets, trims, caps and clears it in the builder', () => {
     const base = q('medication');
@@ -146,6 +153,19 @@ describe('help line under a question', () => {
     expect(withQuestionHelp(base, 'y'.repeat(250)).help).toHaveLength(FORM_QUESTION_HELP_MAX);
     const cleared = withQuestionHelp({ ...base, help: 'old' }, '  ');
     expect('help' in cleared).toBe(false);
+  });
+  it('cuts at the limit without breaking an emoji', () => {
+    // A 2-unit emoji straddling the 200th unit goes whole, never half (a lone surrogate).
+    const cut = withQuestionHelp(q('medication'), `${'x'.repeat(199)}😀 more`).help!;
+    expect(cut).toBe('x'.repeat(199));
+    // A family emoji (one character, several code points) is kept whole or dropped whole.
+    const family = '👨‍👩‍👧';
+    const cut2 = withQuestionHelp(q('medication'), `${'x'.repeat(196)}${family}`).help!;
+    expect(cut2).toBe('x'.repeat(196));
+    const fits = withQuestionHelp(q('medication'), `${'x'.repeat(190)}${family}`).help!;
+    expect(fits).toBe(`${'x'.repeat(190)}${family}`);
+    // Whatever is cut still parses, so the save keeps it.
+    for (const help of [cut, cut2, fits]) expect(first(parseFormDoc(one({ help })))?.help).toBe(help);
   });
   it('keeps it when copying a question or a section, and when changing the type', () => {
     const rand = seq();
@@ -159,6 +179,35 @@ describe('help line under a question', () => {
     expect(sec.doc.sections[1]!.questions[0]!.help).toBe('Pick the main one.');
     expect(withQuestionType(a, 'text').help).toBe('Pick the main one.');
     expect(parseFormDoc(sec.doc)).toEqual(sec.doc);
+  });
+});
+
+describe('help line under a section title', () => {
+  const sec = (extra: Record<string, unknown>) => ({ v: 1, sections: [{ id: 's', title: 'Goals', questions: [], ...extra }] });
+  it('keeps it through save and reload, and loads sections without one', () => {
+    const d = parseFormDoc(sec({ help: ' Help us understand what you want to achieve. ' }));
+    expect(d?.sections[0]?.help).toBe('Help us understand what you want to achieve.');
+    expect(parseFormDoc(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    expect(parseFormDoc(sec({}))?.sections[0]?.help).toBeUndefined();
+  });
+  it('treats blank as none and drops a bad one without losing the form', () => {
+    expect(FORM_SECTION_HELP_MAX).toBe(200);
+    expect(parseFormDoc(sec({ help: '  ' }))?.sections[0]?.help).toBeUndefined();
+    expect(parseFormDoc(sec({ help: 'x'.repeat(201) }))?.sections[0]?.title).toBe('Goals');
+    expect(parseFormDoc(sec({ help: 'x'.repeat(201) }))?.sections[0]?.help).toBeUndefined();
+    expect(parseFormDoc(sec({ help: false }))?.sections[0]?.help).toBeUndefined();
+  });
+  it('sets, clears, and keeps it on rename and section copy', () => {
+    let d = withSectionHelp(emptyForm(seq()), emptyForm(seq()).sections[0]!.id, '  Why you are here. ');
+    const id = d.sections[0]!.id;
+    expect(d.sections[0]!.help).toBe('Why you are here.');
+    expect(withSectionHelp(d, id, 'y'.repeat(300)).sections[0]!.help).toHaveLength(FORM_SECTION_HELP_MAX);
+    expect(renameFormSection(d, id, 'Goals').sections[0]!.help).toBe('Why you are here.');
+    const copy = duplicateFormSection(d, id, seq());
+    expect(copy.doc.sections.find((s) => s.id === copy.id)!.help).toBe('Why you are here.');
+    d = withSectionHelp(d, id, '');
+    expect('help' in d.sections[0]!).toBe(false);
+    expect(parseFormDoc(copy.doc)).toEqual(copy.doc);
   });
 });
 
