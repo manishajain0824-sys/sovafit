@@ -1184,3 +1184,27 @@
 /* phone M22: error under the refused Higher day row: icon, 14px semibold, normal row padding (picture .msg.e) */
 .higherErr { display: flex; align-items: flex-start; gap: 8px; padding: 0 0 12px; font-size: 14px; font-weight: 600; line-height: 1.4; }
 .higherErr svg { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+
+/* ---- Addendum 6 (v4, pick/a6/add25.py): no Dark copper glow; accentSmall painter line on SMALL cards only ---- */
+/* (b) the soft shadow stays, only the glow layer goes */
+.page :is(.glowPat, .glowEdit, .glowSave, .tgUp, .dbtn, .dbtnUp)::after { box-shadow: none; }
+/* (a) 3.5px primary curved line along the corner radius + a wash fading by 62% of the width */
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest),
+.page .gridRow:not(.totalRow) { position: relative; }
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest) {
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%);
+}
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest)::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none;
+}
+/* (c) Food notes / Extra: label in full text colour; Food notes is a card aligned with the Extra row, content inset like it */
+.page :is(.notesRow .nlab, .extra .elab) { color: var(--ct-text); }
+.page .notesRow { background-color: var(--ct-card-nest); box-shadow: 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); border-radius: 14px; border-top: 0; padding: 14px 16px; }
+@container (max-width: 599.98px) {
+  /* phone meal rows: wash + line, label and icon in full text colour, weight 700, clearer edge */
+  .page .gridRow:not(.totalRow) { background-color: var(--ct-card-nest); background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%); box-shadow: 0 0 0 1px var(--ct-card-nest-bd), inset 0 0 0 1px var(--ct-border-strong), var(--ct-shadow-sm); }
+  .page .gridRow:not(.totalRow)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
+  .page .gridRow:not(.totalRow):has(.cell[aria-pressed='true']) { box-shadow: 0 0 0 1px var(--ct-card-nest-bd), inset 0 0 0 2px var(--ct-primary), var(--ct-shadow-sm); }
+  .page .gridRow:not(.totalRow) .slotName { color: var(--ct-text); font-weight: 700; }
+  .page .gridRow:not(.totalRow) .slotName svg { color: var(--ct-text); }
+}
