@@ -488,6 +488,8 @@ describe('numbers as drawn', () => {
   it('shows the unit after a saved or typed number, and not in an empty box or without a unit', async () => {
     await render({ w: { n: 72 }, plain: { n: 60 } }, 0, NUMBERS);
     expect(unitOf('w')).toBe('72 kg');
+    // The space is part of the unit's own text: the browser drops one that stands alone here.
+    expect(document.querySelector('#q-w [data-unit]')?.lastChild?.textContent).toBe(' kg');
     expect(unitOf('plain')).toBeNull();
     await type(input('Weight today'), '80.5');
     expect(unitOf('w')).toBe('80.5 kg');
