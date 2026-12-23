@@ -101,7 +101,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           <p className={styles.hint}>Your meal plan stays open here.</p>
         </div>
       )}
-      <TextField label="Goal (kcal)" inputMode="numeric" value={text} onChange={(e) => { setError(null); setText(e.target.value); }} onBlur={() => setText((v) => (/^\d+$/.test(v) ? groupNumber(Number(v)) : v))} data-testid="goal-input" autoComplete="off" />
+      <TextField label="Goal (kcal)" inputMode="numeric" value={text} onChange={(e) => { setError(null); const d = e.target.value.replace(/,/g, ''); setText(/^\d+$/.test(d) ? groupNumber(Number(d)) : e.target.value); }} onBlur={() => setText((v) => (/^\d+$/.test(v) ? groupNumber(Number(v)) : v))} data-testid="goal-input" autoComplete="off" />
       <div className={styles.field}>
         <span className={styles.label}>Weekly plan</span>
         <div className={cx(styles.pillSeg, styles.segText)} role="img" aria-label={`Weekly plan: ${weekly.pattern}`} data-testid="weekly-readonly" data-pattern={weekly.pattern}>

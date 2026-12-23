@@ -54,7 +54,7 @@ export function ClientCaloriesCard({ names, showing, onShow, goal, figures, figu
       ) : null}
       <div className={styles.chead}>
         <h2 className={styles.ctitle}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.titleIcon}><g fill="currentColor" stroke="none" fillRule="evenodd"><path d="M13.5 1.5c.5 4 5.5 6 5.5 12a7 7 0 0 1-14 0c0-2.8 1.3-4.8 2.8-6.2.2 2 1 3.2 2.2 3.6C9.8 7.5 11.2 4 13.5 1.5zM12 10c.5 2.2 3.2 3.4 3.2 6.2a3.2 3.2 0 0 1-6.4 0c0-2.5 2.4-3.8 3.2-6.2z" /></g></svg>{who}{APOS}s calories</h2>
-        {onEdit ? <Button variant="secondary" size="compact" className={cx(styles.pill, styles.glowEdit)} onClick={onEdit} phSafe data-testid="edit-calories"><span className={styles.editFull}>Edit {who}{APOS}s calories</span><span className={styles.editShort}>Edit calories ›</span></Button> : null}
+        {onEdit ? <Button variant="secondary" size="compact" className={cx(styles.pill, styles.glowEdit, goal === null && who !== '' && styles.editNoGoal)} onClick={onEdit} phSafe data-testid="edit-calories"><span className={styles.editFull}>{who !== '' ? <>Edit {who}{APOS}s calories</> : 'Edit calories'}</span><span className={styles.editShort}>Edit calories ›</span></Button> : null}
       </div>
       {savedNote ? <p className={styles.savedNote} aria-live="polite" data-testid="goal-saved">{savedNote}</p> : null}
       {goal === null ? (
