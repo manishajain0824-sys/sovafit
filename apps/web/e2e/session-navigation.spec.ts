@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { COACH_EMAIL, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach, signInThroughForm, signOutFromProfile } from './helpers';
+import { COACH_EMAIL, seedSectionedWorkout, openDay, serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile } from './helpers';
 
 // Leaving a live session never loses what was typed, and Back after Finish / Discard / Hand back never shows the
 // session as still live. Each test makes its own client (one workout in progress per client) and removes it after,
@@ -53,8 +53,7 @@ async function startedSession(page: Page, firstName: string, signIn: (p: Page) =
   const workoutId = await seedSectionedWorkout(admin, { workspaceId, clientId: client, name, scheduledOn: today, sections: [], blocks: [{ exercises: ['Barbell Squat'] }] });
   created.workouts.push(workoutId);
   await page.goto(`/clients/${client}/training?view=week&from=${today}`);
-  await showPhoneCalendar(page);
-  await page.locator(`[data-date="${today}"]`).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await openDay(page, today)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Log session' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${client}/log/${workoutId}$`));
   await page.getByRole('button', { name: 'Start session' }).click();
@@ -140,7 +139,7 @@ for (const size of [
       await expect(page).toHaveURL(new RegExp(`/clients/${s.client}/training\\?view=week&from=${s.today}$`));
       // The address changes the moment Back starts, but the calendar can take a moment to load (slow CI). Going
       // Forward before it is on screen only returns to the session page that never left, which is not what this checks.
-      await expect(page.locator(`[data-date="${s.today}"]`).getByRole('button', { name: `Options for ${s.name}`, exact: true })).toBeVisible();
+      await expect((await openDay(page, s.today)).getByRole('button', { name: `Options for ${s.name}`, exact: true })).toBeVisible();
       await expect.poll(async () => (await admin.from('workout_logs').select('status').eq('id', s.logId).single()).data?.status).toBe('discarded');
       // Forward to the session page again (from the browser's memory): it is not live any more.
       await page.goForward();

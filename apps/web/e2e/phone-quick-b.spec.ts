@@ -1,7 +1,7 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { formatPlainDay } from '@caltracker/shared';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { clientPageSettled, serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
+import { clientPageSettled, openDay, serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
 import { slowDatabase } from './slow-db';
 
 // iPhone quick fixes B (2026-11-13 Safari review): the calendar, its dialogs, Programs and the live view. CI runs
@@ -153,11 +153,11 @@ test('"Move to…" says where it went, and Undo moves it back', async ({ page })
   const today = await browserToday(page);
   const later = addDays(today, 2);
   await addToday(page, name);
-  const day = (d: string) => page.locator(`[data-date="${d}"]`);
-  await expect(day(today).getByRole('button', { name, exact: true })).toBeVisible();
+  const day = (d: string) => openDay(page, d);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toBeVisible();
 
-  await day(today).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(today).getByRole('menuitem', { name: 'Move to…' }).click();
+  await (await day(today)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(today)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${name}` });
   // Quick days come first; the date field (where iOS would open its picker) waits behind "Pick a date…".
   await expect(move.getByRole('button', { name: 'Pick a date…' })).toBeVisible();
@@ -165,15 +165,15 @@ test('"Move to…" says where it went, and Undo moves it back', async ({ page })
   await (await dateField(move)).fill(later);
   await moveButton(move).click();
   await expect(page.getByText(`Moved ${name} to ${shortDay(later)}.`)).toBeVisible();
-  await expect(day(later).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await day(later)).getByRole('button', { name, exact: true })).toBeVisible();
   const scheduledOn = async () => (await admin.from('workouts').select('scheduled_on').eq('client_id', client).eq('name', name).single()).data?.scheduled_on;
   // The move has landed (Undo would otherwise wait for it, then make its own round trip).
   await expect.poll(scheduledOn).toBe(later);
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(`Moved ${name} back to ${shortDay(today)}.`)).toBeVisible();
-  await expect(day(today).getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(day(later).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await day(later)).getByRole('button', { name, exact: true })).toHaveCount(0);
   await expect.poll(scheduledOn).toBe(today);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 });
@@ -189,18 +189,18 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   const today = await browserToday(page);
   const later = addDays(today, 2);
   await addToday(page, name);
-  const day = (d: string) => page.locator(`[data-date="${d}"]`);
+  const day = (d: string) => openDay(page, d);
 
-  await day(today).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(today).getByRole('menuitem', { name: 'Move to…' }).click();
+  await (await day(today)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(today)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${name}` });
   await (await dateField(move)).fill(later);
   await moveButton(move).click();
   await expect(page.getByText(`Moved ${name} to ${shortDay(later)}.`)).toBeVisible();
 
   // Deleted while the move's toast (and its Undo) is still showing.
-  await day(later).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(later).getByRole('menuitem', { name: 'Delete' }).click();
+  await (await day(later)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(later)).getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: `Delete ${name}?` });
   await confirm.getByRole('button', { name: 'Delete workout' }).click();
   await expect(confirm).toBeHidden();
@@ -208,7 +208,7 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(`Couldn't move ${name} back to ${shortDay(today)}.`)).toBeVisible();
   await expect(page.getByText(`Moved ${name} back to`)).toHaveCount(0);
-  await expect(day(today).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
 test('switching the calendar view keeps the page where it is', async ({ page }) => {
