@@ -1037,11 +1037,11 @@ describe('New meal plan page flows', () => {
     // 600 and up: the row is shown and the card copy is hidden, so the row is the visible one.
     expect(wide).toMatch(/\.page \.ipadErr \{ display: block/);
     expect(wide).toMatch(/\.movedIpad \{ display: none/);
-    // Empty row takes no space but stays rendered (never display:none, which would drop the live region).
-    expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*height: 0/);
-    // The grid's row-gap (10px at 600+) is cancelled by a matching negative margin, so an empty row adds no distance.
-    expect(css).toMatch(/\.weekly \.grid \{ row-gap: 10px; \}/);
-    expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*margin: -10px 0 0/);
+    // Empty row stays rendered (never display:none, which would drop the live region) but is out of the flow, so the grid's row-gap adds no distance.
+    expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*position: absolute[^}]*height: 0/);
+    expect(wide).not.toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*margin: -\d/);
+    expect(wide).not.toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*display: none/);
+    expect(wide).toMatch(/\.page \.weekly \.grid \{ position: relative; \}/);
     await mount(base({ id: '', runs: [] }), []);
     await type(q('plan-daily')!, '2000');
     await flush();

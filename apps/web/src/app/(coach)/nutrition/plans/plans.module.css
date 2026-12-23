@@ -1353,4 +1353,5 @@
 @container (min-width: 600px) { .page .weekly .movedIpad { display: none; } }
 /* M10: the live row stays rendered when empty (so the region exists before text arrives) but takes no space. */
 .page .underRowCell { display: flex; flex-direction: column; gap: 6px; }
-@container (min-width: 600px) { .page .ipadErr[data-empty='true'] { margin: -10px 0 0; height: 0; overflow: hidden; } } /* -10px cancels the grid's row-gap (.weekly .grid) so an empty row adds no distance between Day target and Breakfast */
+/* Empty: out of the flow (absolute, height 0) so the grid's row-gap adds nothing between Day target and Breakfast; the grid is its containing block. A negative margin cannot shrink a grid track below 0. */
+@container (min-width: 600px) { .page .weekly .grid { position: relative; } .page .ipadErr[data-empty='true'] { position: absolute; left: 0; right: 0; height: 0; margin: 0; overflow: hidden; } }
