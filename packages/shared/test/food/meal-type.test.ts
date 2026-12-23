@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from '../../src';
+import { USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag } from '../../src';
 
 const at = (h: number, m = 0) => h * 60 + m;
 
@@ -63,5 +63,23 @@ describe('macroSumHint', () => {
   });
   it('groups thousands', () => {
     expect(macroSumHint(m(null, 100, 200, 50))).toBe('Protein, carbs and fat add up to about 1,650 kcal');
+  });
+});
+
+describe('mealTypeOf (the stored type wins; the time is only for a meal with none)', () => {
+  const at = '2026-12-20T10:40:00Z'; // 10:40 UTC: Breakfast by the clock
+  it('uses the stored type, whatever the time', () => {
+    expect(mealTypeOf({ eatenAt: at, mealType: 'lunch' }, 'UTC')).toBe('Lunch');
+    expect(mealTypeOf({ eatenAt: at, mealType: 'snack' }, 'UTC')).toBe('Snack');
+  });
+  it('falls back to the time when there is no stored type (null, missing, or not one of the four)', () => {
+    expect(mealTypeOf({ eatenAt: at, mealType: null }, 'UTC')).toBe('Breakfast');
+    expect(mealTypeOf({ eatenAt: at }, 'UTC')).toBe('Breakfast');
+    expect(mealTypeOf({ eatenAt: at, mealType: 'brunch' }, 'UTC')).toBe('Breakfast');
+  });
+  it('names and tags follow the stored type', () => {
+    expect(mealTitle({ name: null, eatenAt: at, mealType: 'lunch' }, 'UTC')).toBe('Lunch');
+    expect(mealTypeTag({ name: 'Plan lunch', eatenAt: at, mealType: 'lunch' }, 'UTC')).toBe('Lunch');
+    expect(mealTypeTag({ name: 'Lunch', eatenAt: at, mealType: 'lunch' }, 'UTC')).toBeNull();
   });
 });

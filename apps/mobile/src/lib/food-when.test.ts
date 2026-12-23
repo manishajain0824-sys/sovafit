@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
 import type { FoodOp, MealRecord } from './food-queue';
-import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, historyWithOps, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, historyWithOps, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams, whenType, shownMealType } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -49,6 +49,33 @@ describe('whenFor', () => {
   });
   it('a late snack just after midnight is now', () => {
     expect(whenFor('Snack', '2026-11-20', local(2026, 11, 20, 0, 30))).toEqual({ day: '2026-11-20', minutes: 30 });
+  });
+});
+
+describe('an edited meal saved as Lunch whose time reads as Breakfast (logged in another time zone)', () => {
+  const now = local(2026, 11, 19, 13, 15);
+  const lunchAt0730 = { day: '2026-11-17' as const, minutes: 7 * 60 + 30, mealType: 'Lunch' as const };
+  it('the When label and chips say Lunch, not Breakfast', () => {
+    expect(whenLabel(lunchAt0730, TODAY)).toMatch(/^Lunch · /);
+    expect(whenType(lunchAt0730)).toBe('Lunch');
+  });
+  it('tapping Lunch or the same day changes nothing', () => {
+    expect(pickWhen(lunchAt0730, { type: 'Lunch' }, now)).toBe(lunchAt0730);
+    expect(pickWhen(lunchAt0730, { day: '2026-11-17' }, now)).toBe(lunchAt0730);
+  });
+  it('a day-only change keeps Lunch (12:30 on the new day), never Breakfast', () => {
+    const w = pickWhen(lunchAt0730, { day: '2026-11-16' }, now);
+    expect(w).toEqual({ day: '2026-11-16', minutes: 12 * 60 + 30 });
+    expect(whenType(w)).toBe('Lunch');
+  });
+});
+
+describe('shownMealType', () => {
+  const w = { day: '2026-11-17' as const, minutes: 12 * 60 + 30, mealType: 'Lunch' as const };
+  it('is sent only for an edit whose When was touched', () => {
+    expect(shownMealType(true, true, w)).toEqual({ mealType: 'Lunch' });
+    expect(shownMealType(true, false, w)).toEqual({});
+    expect(shownMealType(false, true, w)).toEqual({});
   });
 });
 

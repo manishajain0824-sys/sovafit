@@ -68,6 +68,12 @@ describe('log meal tabs data', () => {
     expect(mealSlot(item({ name: 'D', lastEatenAt: new Date(2026, 11, 10, 19, 0).toISOString() }))).toBe('Dinner');
   });
 
+  it('the stored meal type wins over the clock (a Lunch logged in another time zone)', () => {
+    const at = new Date(2026, 11, 10, 7, 30).toISOString();
+    expect(mealSlot(item({ name: 'G', lastEatenAt: at, lastMealType: 'lunch' }))).toBe('Lunch');
+    expect(mealSlot(item({ name: 'H', lastEatenAt: at, lastMealType: null }))).toBe('Breakfast');
+  });
+
   it('recipes narrow by name and read "kcal · 1 serving"', () => {
     const rs = [recipe('Chicken rice bowl', 520), recipe('Berry oat bowl', 380)];
     expect(savedRecipes(rs, 'berry').map((r) => r.name)).toEqual(['Berry oat bowl']);

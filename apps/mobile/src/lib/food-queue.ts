@@ -34,9 +34,18 @@ export type MealRecord = {
   hasItems?: boolean;
   /** The attached foods' names in order (for the meal's line on the Food tab); missing on an older cached copy. */
   foodNames?: string[];
+  /**
+   * The meal the client logged it as (stored by the database). Missing on a meal read before this field existed, or queued
+   * by an older app: left out of the save then, so a stored value is never cleared.
+   */
+  mealType?: StoredMealType | null;
   /** Each food's kcal, same order as foodNames (null = unknown); missing on an older cached copy. */
   foodKcals?: (number | null)[];
 };
+
+export type StoredMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export const asStoredMealType = (v: string | null | undefined): StoredMealType | null =>
+  v === 'breakfast' || v === 'lunch' || v === 'dinner' || v === 'snack' ? v : null;
 
 /** A photo still on the phone, waiting to be uploaded to `meal.photo`'s paths. */
 export type LocalMealPhoto = OutboxPhoto & { ext: MealPhotoExt };

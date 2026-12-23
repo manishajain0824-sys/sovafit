@@ -46,7 +46,7 @@ echo "Topping up fixtures on staging ($REF)..."
 result=$(run_sql < "$dir/staging-fixtures.sql") || fail "the fixtures SQL failed (nothing was changed: it runs in one transaction)."
 echo "Created: $(jq -r '.[0].created' <<<"$result")"
 
-# Read-only check of everything the SQL guarantees (a-g in staging-fixtures.sql).
+# Read-only check of everything the SQL guarantees (a-j in staging-fixtures.sql).
 verify=$(run_sql <<'SQL'
 with who as (
   select c.workspace_id as ws, c.user_id as client, k.user_id as coach
@@ -64,6 +64,14 @@ with who as (
   where w.workspace_id = d.ws and w.client_id = d.client and w.name like 'Fixture · %'
     and w.scheduled_on >= d.today
     and not exists (select 1 from public.workout_logs l where l.workout_id = w.id and l.status <> 'discarded')
+), weeks as (
+  -- From Dana today to the Sunday of next week (her time zone), and the plans that run on any of those days.
+  select g::date as day from d, generate_series(d.today, d.today - (extract(isodow from d.today)::integer - 1) + 13,
+    interval '1 day') g
+), plans as (
+  select distinct a.version_id from public.client_meal_plans a, d
+  where a.workspace_id = d.ws and a.client_id = d.client
+    and exists (select 1 from weeks where weeks.day between a.starts_on and a.ends_on)
 )
 select
   (select today from d) as client_today,
@@ -80,6 +88,30 @@ select
   exists (select 1 from public.custom_metrics m, d
     where m.workspace_id = d.ws and m.created_by_role = 'coach' and m.archived_at is null
       and (m.client_id is null or m.client_id = d.client)) as e_coach_custom_metric,
+  not exists (select 1 from weeks, d where not exists (select 1 from public.client_meal_plans a
+    where a.workspace_id = d.ws and a.client_id = d.client and weeks.day between a.starts_on and a.ends_on))
+    as h_meal_plan_this_and_next_week,
+  exists (select 1 from plans
+    where exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.kind = 'food'
+        and (i.name ilike 'Milk%' or i.name ilike 'Orange juice%'))
+      and exists (select 1 from public.meal_plan_items i
+        join public.recipe_versions rv on rv.id = i.recipe_version_id
+        join public.recipe_ingredients ri on ri.recipe_id = rv.recipe_id
+        where i.version_id = plans.version_id and i.kind = 'recipe' and ri.name ilike 'Oil, olive%')) as i_meal_plan_liquids,
+  exists (select 1 from plans
+    where exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.alt_group is null
+        group by i.week, i.day, i.slot having count(*) >= 2)
+      and exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.alt_group is not null
+        group by i.week, i.day, i.slot, i.alt_group having count(*) >= 2)
+      and exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.kind = 'pick')
+      and exists (select 1 from generate_series(1, 7) wd where not exists (select 1 from public.meal_plan_items i
+        where i.version_id = plans.version_id and i.week = 1 and i.day = wd))
+      and (select count(distinct r.id) from public.meal_plan_items i
+        join public.recipe_versions rv on rv.id = i.recipe_version_id join public.recipes r on r.id = rv.recipe_id
+        where i.version_id = plans.version_id and r.cook_minutes is not null) >= 2) as i_meal_plan_slot_kinds,
+  exists (select 1 from public.client_meal_plan_choices c join public.client_meal_plans a on a.id = c.assignment_id, d
+    where a.workspace_id = d.ws and a.client_id = d.client and c.kind = 'swap'
+      and c.day between d.today and d.today - (extract(isodow from d.today)::integer - 1) + 13) as j_meal_swapped,
   exists (select 1 from public.recipes r, d
     where r.workspace_id = d.ws and r.owner_id = d.client and r.owner_role = 'client'
       and r.name = 'Fixture · Egg and rice bowl' and r.deleted_at is null) as f_client_recipe,
@@ -91,13 +123,17 @@ SQL
 ) || fail "the verify query failed."
 
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
-missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-g]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
+missing=$(jq -r '[.[0] | to_entries[] | select((.key | test("^[a-j]_")) and .value != true) | .key] | join(" ")' <<<"$verify")
 if [ -n "$missing" ]; then
   echo "staging-fixtures: missing after the top-up: $missing" >&2
   if [ "$(jq -r '.[0].coach_session_live' <<<"$verify")" != true ]; then
     echo "staging-fixtures: the smoke coach has no live secure session, so coach-side fixtures could not be written." \
       "Sign in as smoke@sovafit.app on https://test.sovafit.app (or run Deploy staging, whose smoke test signs in), then rerun." >&2
   fi
+  case "$missing" in *_meal_*)
+    echo "staging-fixtures: the meal plan is assigned only where Dana has no other plan from that day on (see \"Created\" above)." \
+      "End her other plan on https://test.sovafit.app, then rerun." >&2 ;;
+  esac
   exit 1
 fi
 echo "All staging fixtures present."
