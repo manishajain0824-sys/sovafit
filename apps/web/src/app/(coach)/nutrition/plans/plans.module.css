@@ -488,3 +488,19 @@ button.popRow { cursor: pointer; }
   .page .gridRow .cell .item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; gap: var(--ct-space-2); }
   .page .gridRow .cellEmpty { justify-content: flex-end; }
 }
+
+/* ---------- Look 2, components copied from the approved picture (v24f vb variant). Values from v24f.css, colours mapped to tokens. ---------- */
+/* Inputs: picture `.v24.vb .inp` = 48px, 12px radius, 1px line border, nest fill, small shadow */
+.input, .select, .forBox, .dailyBox { background: var(--ct-card-nest); border: 1px solid var(--ct-border-strong); box-shadow: var(--ct-shadow-sm); }
+.dateInput::-webkit-calendar-picker-indicator { opacity: 0; }
+/* Pills (Edit calories, Copy day): picture `.v24 .pill` = tint fill, primary text, 1.5px primary outline, small shadow */
+.pill.pill, .page .pill { color: var(--ct-primary); background: var(--ct-selected-tint); box-shadow: inset 0 0 0 1.5px var(--ct-primary), var(--ct-shadow-sm); border-color: transparent; font-weight: 700; border-radius: 999px; }
+/* Linear | Zigzag: picture `.seg` is a full pill */
+.pillSeg { border-radius: 999px; }
+.pillSegBtn { border-radius: 999px; }
+/* Filled cells: picture `.cal .bx` centres the meal name and the kcal */
+.cell { align-items: center; justify-content: center; text-align: center; }
+.cell .item, .cell .itemName, .cell .itemSub { text-align: center; align-items: center; }
+/* Day total status: red for Under/Over, green for Fits (picture `.mk.ok` / `.mk.bad`) */
+.mark[data-tone='ok'] { color: var(--ct-success-text, var(--ct-text2)); }
+.mark[data-tone='bad'] { color: var(--ct-error); }

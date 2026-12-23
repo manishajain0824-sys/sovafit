@@ -487,7 +487,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
                             onClick={() => pick(cell, true)}
@@ -556,7 +556,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
                         {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : <span className={styles.totalDash} aria-hidden="true">–</span>}
-                        {(() => { const m = dayTotalMark(t ? t.kcal : null, days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-testid={`mark-${day}`}>{m}</span> : null; })()}
+                        {(() => { const m = dayTotalMark(t ? t.kcal : null, days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-tone={m.startsWith('Fits') ? 'ok' : 'bad'} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );
                   })}
