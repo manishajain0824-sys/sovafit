@@ -464,3 +464,49 @@ describe('the pick-several line', () => {
     expect(document.body.textContent).not.toContain('Pick any');
   });
 });
+
+// Round 10 look check: a typed number keeps its unit in the box ("72 kg"), and number picks share the scale's circles.
+describe('numbers as drawn', () => {
+  const NUMBERS: FormDoc = {
+    v: 1,
+    sections: [
+      {
+        id: 'n',
+        title: 'Numbers',
+        questions: [
+          { id: 'w', title: 'Weight today', type: 'number', required: false, unit: 'kg' },
+          { id: 'plain', title: 'Resting pulse', type: 'number', required: false },
+          { id: 'days', title: 'Days a week', type: 'single', required: false, options: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `d${n}`, label: String(n) })) },
+          { id: 'yn', title: 'Pick one', type: 'single', required: false, options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] },
+          { id: 'r', title: 'Stress lately', type: 'rating', required: false },
+        ],
+      },
+    ],
+  };
+  const unitOf = (id: string) => document.querySelector(`#q-${id} [data-unit]`)?.textContent ?? null;
+
+  it('shows the unit after a saved or typed number, and not in an empty box or without a unit', async () => {
+    await render({ w: { n: 72 }, plain: { n: 60 } }, 0, NUMBERS);
+    expect(unitOf('w')).toBe('72 kg');
+    expect(unitOf('plain')).toBeNull();
+    await type(input('Weight today'), '80.5');
+    expect(unitOf('w')).toBe('80.5 kg');
+    expect(actions.saveFilledAnswer).toHaveBeenLastCalledWith('f1', 'w', { n: 80.5 });
+    await type(input('Weight today'), '');
+    expect(unitOf('w')).toBeNull();
+  });
+
+  it('leaves the unit out when the number is too long for the box', async () => {
+    await render({}, 0, NUMBERS);
+    await type(input('Weight today'), '1234567890');
+    expect(unitOf('w')).toBeNull();
+  });
+
+  it('a pick of only numbers uses the number circles; worded picks do not; 0 to 10 breaks after 5', async () => {
+    await render({}, 0, NUMBERS);
+    const group = (id: string) => document.querySelector(`#q-${id} [role="radiogroup"]`)!;
+    expect(group('days').className).toMatch(/numbers/);
+    expect(group('yn').className).not.toMatch(/numbers/);
+    expect(group('r').querySelector('i')?.previousElementSibling?.textContent).toBe('5');
+  });
+});
