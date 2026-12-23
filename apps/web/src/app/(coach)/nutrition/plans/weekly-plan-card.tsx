@@ -57,6 +57,8 @@ export type WeeklyPlanCardProps = {
   weekLine: string | null;
   /** Her plan is Training / rest: the third segment is on (read only). */
   trainingRest: boolean;
+  /** Her own higher days follow her scheduled workouts or are picked by hand (N1): Zigzag shown selected, read only. */
+  followsHers?: boolean;
   /** The Differs box (one client, this plan is not hers) and the state after "Make this ... weekly plan". */
   differs: DiffersBox | null;
   madeHers: boolean;
@@ -89,8 +91,9 @@ export type WeeklyPlanCardProps = {
 export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [extraOpen, setExtraOpen] = useState(false);
   const [info, setInfo] = useState(false);
-  const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null;
-  const segOn = p.trainingRest ? 'training_rest' : zig ? 'zigzag' : 'linear';
+  // N1: her higher days come from her workouts or hand picks. Zigzag is shown selected, read only, with no Extra row and no info.
+  const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
+  const segOn = p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
   return (
     <PainterCard variant="hero" className={cx(styles.gridCard, styles.weekly)}>
       <div className={styles.chead}>

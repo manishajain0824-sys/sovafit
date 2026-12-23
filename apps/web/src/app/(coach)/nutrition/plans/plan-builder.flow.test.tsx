@@ -16,13 +16,15 @@ const loadClientCalories = vi.fn();
 const loadFoodNotesFor = vi.fn();
 const loadHersFor = vi.fn();
 vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadHersFor: (...a: unknown[]) => loadHersFor(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a) }));
+const saveTargets = vi.fn();
+vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: (...a: unknown[]) => saveTargets(...a) }));
 const saveWeekPlan = vi.fn();
 vi.mock('../../clients/[clientId]/nutrition-tab/week-plan-actions', () => ({ saveWeekPlan: (...a: unknown[]) => saveWeekPlan(...a) }));
 vi.mock('@/lib/use-unsaved-guard', () => ({ useUnsavedGuard: () => ({ release: async () => {}, confirm: async () => true }) }));
 
 const item = { key: 'i1', week: 1, day: 1, slot: 'Lunch' as const, position: 0, altGroup: null, kind: 'quick' as const, refId: null, servingLabel: null, quantity: null, name: 'Soup', kcal: 400, protein: 20, carbs: 40, fat: 10 };
 const her = (id: string, first: string, plan: AssignClient['hers']['plan'] = { pattern: 'linear' }): AssignClient => ({
-  id, name: `${first} X`, firstName: first, calories: null, protein: null, carbs: null, fat: null, minCalories: null, onPlan: 'Plan',
+  id, name: `${first} X`, firstName: first, calories: null, protein: null, carbs: null, fat: null, minCalories: null, onPlan: 'Plan', onPlanId: 'p1',
   hers: { plan, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21', today: '2026-12-22' },
 });
 const base = (over: Partial<PlanDetail> = {}): PlanDetail => ({ id: 'p1', name: 'Plan', note: '', cycleWeeks: 1, updatedAt: '', items: [item], totals: {}, recipes: [], dayTargets: null, runs: [], clients: [], ...over });
@@ -293,5 +295,113 @@ describe('New meal plan page flows', () => {
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-starts')!, '');
     expect(q('plan-save')).not.toBeNull();
+  });
+
+  it('Paused row: listed with "Paused · can’t be assigned" and cannot be ticked', async () => {
+    const rohan = { ...her('c2', 'Rohan'), name: 'Rohan Shah', paused: true as const };
+    await mount(base({ runs: [] }), [her('c1', 'Priya'), rohan]);
+    await type(q('plan-for')!, 'roh');
+    const row = q('plan-for-match') as HTMLButtonElement;
+    expect(row.textContent).toContain('Rohan Shah');
+    expect(row.textContent).toContain('Paused · can’t be assigned');
+    expect(row.disabled).toBe(true);
+    await click(row);
+    expect(host.textContent).not.toContain('Remove Rohan Shah');
+    expect(q('plan-starts')).toBeNull();
+  });
+
+  it('f1/f2/f3: a line for clients on a different plan, never for this plan', async () => {
+    const on = (id: string, first: string, planId: string | null) => ({ ...her(id, first), onPlan: planId ? 'Summer cut' : null, onPlanId: planId });
+    await mount(base({ runs: [] }), [on('c1', 'Priya', 'p9'), on('c2', 'Sam', 'p8'), on('c3', 'Lee', 'p1'), on('c4', 'Ann', 'p7')]);
+    const pick = async (text: string) => { await type(q('plan-for')!, text); await click(q('plan-for-match')!); };
+    await pick('Priya');
+    expect(q('other-plans-line')?.textContent).toBe('Priya is on Summer cut now. Assigning ends it.');
+    await pick('Sam');
+    expect(q('other-plans-line')?.textContent).toBe('Priya and Sam are on other plans now. Assigning ends them.');
+    await pick('Lee');
+    expect(q('other-plans-line')?.textContent).toBe('Priya and Sam are on other plans now. Assigning ends them.');
+    await pick('Ann');
+    expect(q('other-plans-line')?.textContent).toBe('3 clients are on other plans now. Assigning ends them.');
+  });
+
+  it('f: no line when she is on this very plan', async () => {
+    await mount(base({ runs: [run('c1')] }), [{ ...her('c1', 'Priya'), onPlanId: 'p1' }]);
+    expect(q('other-plans-line')).toBeNull();
+  });
+
+  it('N1: her higher days follow her scheduled workouts: read only, nothing to change, Save stores {}', async () => {
+    const hers = { pattern: 'zigzag' as const, highDays: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, highDaysFrom: 'scheduled' as const };
+    const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    goal.hers.trainingDays = ['2026-12-22', '2026-12-24'];
+    await mount(base({ items: [item], runs: [] }), [goal], 'c1');
+    expect(q('pattern-zigzag')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('pattern-zigzag')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.textContent).toContain('Read only · Priya’s higher days follow her scheduled workouts. Change it on the Nutrition tab');
+    expect(q('week-line')?.textContent).toMatch(/^Week [\d,]+ kcal$/);
+    expect(host.querySelector('[aria-label="About higher days"]')).toBeNull();
+    expect(q('extra-toggle')).toBeNull();
+    expect(q('differs-box')).toBeNull();
+    expect(q('make-hers')).toBeNull();
+    await click(q('plan-save')!);
+    expect((saveMealPlan.mock.calls[0]![0] as { dayTargets: unknown }).dayTargets).toEqual({});
+    expect(saveWeekPlan).not.toHaveBeenCalled();
+  });
+
+  it('N1: picked by hand has its own line', async () => {
+    const hers = { pattern: 'zigzag' as const, highDays: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, highDaysFrom: 'manual' as const, manualHighDates: ['2026-12-22'] };
+    const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base(), [goal], 'c1');
+    expect(host.textContent).toContain('Read only · Priya’s higher days are picked week by week. Change it on the Nutrition tab');
+    expect(q('extra-toggle')).toBeNull();
+  });
+
+  it('BMR lines: the InBody scan source shows in the drawer', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'inbody', sourceDate: '2026-12-02', oldScanWeeks: null, weightMoved: false } });
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    await click(document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!);
+    expect(document.querySelector('[data-testid="bmr-source"]')?.textContent).toContain('Source: InBody scan · 2 Dec');
+  });
+
+  const goalFlow = async (hers: AssignClient['hers']['plan'], newGoal: string) => {
+    const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    saveTargets.mockResolvedValue({ ok: true });
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    await type(document.querySelector<HTMLElement>('[data-testid="goal-input"]')!, newGoal);
+    return goal;
+  };
+  const saveGoal = async () => { await click(document.querySelector<HTMLElement>('[data-testid="goal-save"]')!); await flush(); };
+  const ZIG = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 30, carbs: 40, fat: 5 } };
+
+  it('g: goal saved after a reset reads "back to Linear" only when the re-read shows it', async () => {
+    loadHersFor.mockImplementation(() => Promise.resolve({ ok: true, client: { ...her('c1', 'Priya', { pattern: 'linear' }), calories: 1400, protein: 100, carbs: 200, fat: 60 } }));
+    await goalFlow(ZIG, '1400');
+    await saveGoal();
+    expect(q('goal-saved')?.textContent).toBe('Goal saved: 1,400 kcal. Every day was recalculated. Priya’s own weekly plan is back to Linear.');
+  });
+
+  it('g: a zigzag that stays keeps the old "Higher days stay." line', async () => {
+    loadHersFor.mockImplementation(() => Promise.resolve({ ok: true, client: { ...her('c1', 'Priya', ZIG), calories: 1900, protein: 100, carbs: 200, fat: 60 } }));
+    await goalFlow(ZIG, '1900');
+    await saveGoal();
+    expect(q('goal-saved')?.textContent).toBe('Goal saved: 1,900 kcal. Every day was recalculated. Higher days stay.');
+  });
+
+  it('g: when the re-read fails the line claims nothing about her weekly plan', async () => {
+    loadHersFor.mockResolvedValue({ ok: false, code: 'request_invalid' });
+    await goalFlow(ZIG, '1400');
+    await saveGoal();
+    expect(q('goal-saved')?.textContent).toBe('Goal saved: 1,400 kcal. Every day was recalculated.');
+  });
+
+  it('g: a failed re-read that throws also claims nothing', async () => {
+    loadHersFor.mockRejectedValue(new Error('offline'));
+    await goalFlow(ZIG, '1400');
+    await saveGoal();
+    expect(q('goal-saved')?.textContent).toBe('Goal saved: 1,400 kcal. Every day was recalculated.');
   });
 });

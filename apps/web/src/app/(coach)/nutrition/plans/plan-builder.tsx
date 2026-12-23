@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
@@ -32,7 +32,7 @@ import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-a
 import { FoodNotesRow } from './food-notes-row';
 import type { FoodNotesData } from '@/lib/nutrition';
 import { EditCaloriesDrawer } from './edit-calories-drawer';
-import { higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
+import { goalSavedNote, higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
@@ -73,7 +73,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const existingIds = (detail?.runs ?? []).filter((r) => r.endsOn >= todayLocal).map((r) => r.clientId).filter((id, i, all) => all.indexOf(id) === i && clients.some((c) => c.id === id));
   const prefill = prefillRun((detail?.runs ?? []).filter((r) => r.endsOn >= todayLocal && existingIds.includes(r.clientId)), todayLocal);
   // ?assign=<client> (Assign a plan / Replace plan on her Nutrition tab): her chip is in For from the start, nothing to wait for.
-  const preId = preselect !== null && clients.some((c) => c.id === preselect) && !existingIds.includes(preselect) ? preselect : null;
+  const preId = preselect !== null && clients.some((c) => c.id === preselect && c.paused !== true) && !existingIds.includes(preselect) ? preselect : null;
   const startPicked = preId !== null ? [...existingIds, preId] : existingIds;
   const onlyClient = startPicked.length === 1 ? clients.find((c) => c.id === startPicked[0]) ?? null : null;
   // Nothing saved (or {}, her own plan) must not invent higher days: one client starts from her own weekly plan, a template from the defaults.
@@ -144,24 +144,28 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const hersPlan: WeekPlan | null = shown && !hersFailedShown ? shown.hers.plan : null;
   const hersTraining = hersPlan?.pattern === 'training_rest';
   // Read only: 2 or more clients, one with no goal, or her plan is Training / rest. What shows is her own weekly plan.
-  const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining));
+  // N1: her higher days come from her scheduled workouts or are picked week by week, which this page cannot draw: read only.
+  const followsHers = single && hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
+  const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining || followsHers));
   const viewInputs = readOnly && hersPlan && !hersTraining ? inputsFromPlan(hersPlan, DEFAULT_WEEK_INPUTS) : inputs;
-  const plan: WeekPlan = readOnly && hersTraining && hersPlan ? hersPlan : toWeekPlan(viewInputs);
+  const plan: WeekPlan = readOnly && (hersTraining || followsHers) && hersPlan ? hersPlan : toWeekPlan(viewInputs);
   const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
   const effectivePlan: WeekPlan = zigzagIsOff && plan.pattern === 'zigzag' ? { pattern: 'linear' } : plan;
   const days = base ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
   const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
   const issuesPhone = base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null;
-  const weekLine = days ? weekTotalLine(days, effectivePlan) : null;
+  // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
+  const weekLine = days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
   const idle = picked_clients.length === 0 && dailyKcal === null;
   const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly && !idle;
   const shownHigher = (days ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
   const belowMinimumOpen = issues?.belowMinimum != null;
-  const differs = single && shownHasGoal && !hersTraining && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
-  const matchesHers = hersTraining || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
+  const differs = single && shownHasGoal && !hersTraining && !followsHers && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
-  const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : null;
+  const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
+  const otherPlansLine = onOtherPlanLine(picked_clients.filter((c) => c.onPlan !== null && c.onPlanId !== planId).map((c) => ({ firstName: c.firstName || c.name, planName: c.onPlan ?? '' })));
   const shownId = shown?.id ?? null;
   // A reply is stored under the client it was asked for, so a late reply never lands under whoever is shown now.
   useEffect(() => {
@@ -369,6 +373,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             onPick={pickClient}
             onUnpick={unpickClient}
             addedNote={addedNote && single && first ? `Now showing ${first.firstName}’s goal and weekly plan.` : null}
+            otherPlansLine={otherPlansLine}
             startsOn={startsOn}
             onStarts={(d) => { if (validIsoDate(d)) setStartsOn(d); }}
             runWeeks={runWeeks}
@@ -389,6 +394,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               readOnlyNote={readOnlyNote}
               weekLine={weekLine}
               trainingRest={readOnly && hersTraining}
+              followsHers={followsHers}
               differs={differs}
               madeHers={willChangeHers}
               hersFailed={hersFailedShown}
@@ -604,7 +610,20 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             figuresFailed={shownFiguresFailed}
             onRetryFigures={shown ? () => retryFigures(shown.id) : undefined}
             weekly={{ pattern: hersPlan?.pattern === 'training_rest' ? 'Training / rest' : hersPlan?.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: hersPlan?.pattern === 'zigzag' ? higherDaysCaption(hersPlan.highDays) : null }}
-            onSaved={(kcal, note) => { setGoals((g) => ({ ...g, [shown.id]: kcal })); setGoalSaved({ id: shown.id, note }); router.refresh(); }}
+            onSaved={(kcal) => {
+              const id = shown.id;
+              const who = shown.firstName || shown.name;
+              const before = hersFailedShown ? null : hersPlan;
+              setGoals((g) => ({ ...g, [id]: kcal }));
+              // Until her weekly plan is read again nothing is claimed about it; the re-read decides which line is true.
+              setGoalSaved({ id, note: goalSavedNote(kcal, who, null, null) });
+              router.refresh();
+              loadHersFor(id).then((out) => {
+                if (!out.ok) return;
+                setReloaded((r) => ({ ...r, [id]: out.client }));
+                setGoalSaved({ id, note: goalSavedNote(kcal, who, before, out.client.hers.plan) });
+              }, () => {});
+            }}
             onClose={() => setEditingGoal(false)}
           />
         ) : null}

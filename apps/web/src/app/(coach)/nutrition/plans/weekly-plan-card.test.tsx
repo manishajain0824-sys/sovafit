@@ -66,7 +66,7 @@ describe('Day target cell', () => {
 });
 
 describe('Plan settings card', () => {
-  const p = { name: '', onName: () => {}, cycle: 1, onCycle: () => {}, note: '', onNote: () => {}, clients: [], pickedIds: [], onPick: () => {}, onUnpick: () => {}, addedNote: null, startsOn: '2026-12-22' as const, onStarts: () => {}, runWeeks: 4, onRunWeeks: () => {} };
+  const p = { name: '', onName: () => {}, cycle: 1, onCycle: () => {}, note: '', onNote: () => {}, clients: [], pickedIds: [], onPick: () => {}, onUnpick: () => {}, addedNote: null, otherPlansLine: null, startsOn: '2026-12-22' as const, onStarts: () => {}, runWeeks: 4, onRunWeeks: () => {} };
   it('no client: Name, Repeats every, For; no Starts or Runs for', () => {
     const h = renderToStaticMarkup(<PlanSettingsCard {...p} />);
     for (const w of ['Name', 'Repeats every', 'For', 'Search clients', 'Leave empty to save as a template.']) expect(h).toContain(w);
@@ -114,7 +114,7 @@ describe('Differs box and read only states', () => {
     expect(renderToStaticMarkup(<ClientCaloriesCard names={names} showing="b" onShow={() => {}} goal={null} />)).toContain('Aanya has no goal yet. Set a goal to see day targets.');
   });
   it('shows BMR, Maintenance, At this intake, the Edit pill and the Goal saved line', () => {
-    const figures = { bmr: 1480, maintenance: 2150, weightKg: 68, unit: 'lb' as const, source: 'mifflin' as const, sourceDate: null, oldScanWeeks: null };
+    const figures = { bmr: 1480, maintenance: 2150, weightKg: 68, unit: 'lb' as const, source: 'mifflin' as const, sourceDate: null, oldScanWeeks: null, weightMoved: false };
     const h = renderToStaticMarkup(<ClientCaloriesCard names={[{ id: 'a', firstName: 'Priya' }]} showing="a" onShow={() => {}} goal={1900} figures={figures} onEdit={() => {}} savedNote="Goal saved: 2,000 kcal. Every day was recalculated. Higher days stay." />);
     expect(h).toContain('BMR');
     expect(h).toContain('1,480');
@@ -125,7 +125,7 @@ describe('Differs box and read only states', () => {
     expect(h).toContain('Goal saved: 2,000 kcal.');
   });
   it('no BMR on file: dashes and no At this intake', () => {
-    const h = renderToStaticMarkup(<ClientCaloriesCard names={[{ id: 'a', firstName: 'Priya' }]} showing="a" onShow={() => {}} goal={1900} figures={{ bmr: null, maintenance: null, weightKg: null, unit: 'lb', source: 'none', sourceDate: null, oldScanWeeks: null }} />);
+    const h = renderToStaticMarkup(<ClientCaloriesCard names={[{ id: 'a', firstName: 'Priya' }]} showing="a" onShow={() => {}} goal={1900} figures={{ bmr: null, maintenance: null, weightKg: null, unit: 'lb', source: 'none', sourceDate: null, oldScanWeeks: null, weightMoved: false }} />);
     expect(h).toContain('Maintenance');
     expect(h).not.toContain('At this intake');
   });

@@ -43,6 +43,8 @@ export type PlanSettingsProps = {
   onUnpick: (id: string) => void;
   /** Frame 21: shown right after a client is added to a template. */
   addedNote: string | null;
+  /** Addendum 3 (f1 to f3): who is on a different plan now and loses it when this one is assigned. */
+  otherPlansLine: string | null;
   startsOn: IsoDate;
   onStarts: (d: IsoDate) => void;
   runWeeks: number;
@@ -110,15 +112,16 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             {matches.length === 0 ? <li className={styles.hint}>No clients match</li> : null}
             {matches.map((c) => (
               <li key={c.id}>
-                <button type="button" className={styles.forRow} data-testid="plan-for-match" onClick={() => { p.onPick(c.id); setTyped(''); }}>
+                <button type="button" className={styles.forRow} data-testid="plan-for-match" disabled={c.paused === true} onClick={() => { p.onPick(c.id); setTyped(''); }}>
                   <span>{c.name}</span>
-                  <span className={styles.hint}>{c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
+                  <span className={styles.hint}>{c.paused ? 'Paused · can’t be assigned' : c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
                 </button>
               </li>
             ))}
           </ul>
         ) : null}
         {p.addedNote ? <p className={cx(styles.msg, styles.msgNote)} data-testid="added-note">{p.addedNote}</p> : null}
+        {p.otherPlansLine ? <p className={cx(styles.msg, styles.msgNote)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
         <div className={styles.helpRow}>
           <span className={styles.hint}>Leave empty to save as a template.</span>
           {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
