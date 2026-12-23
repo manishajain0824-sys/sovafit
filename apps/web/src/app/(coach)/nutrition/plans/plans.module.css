@@ -895,9 +895,14 @@ button.popRow { cursor: pointer; }
 /* Look 2 (18b): on phone the day strip comes first, then the error lines, then Extra on higher days, then the selected day's rows. */
 @media (max-width: 599.98px) {
   .weekly > .chead, .weekly > .wline { order: -4; }
-  .weekly > .dayStrip { order: -3; }
-  .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -2; }
-  .weekly > .extra { order: -1; }
+  /* No error (10g): Extra on higher days, then the day strip. */
+  .weekly > .extra { order: -3; }
+  .weekly > .dayStrip { order: -2; }
+  .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -1; }
+  /* Error showing (18b): strip, the error lines, then Extra. */
+  .weeklyErr > .dayStrip { order: -3; }
+  .weeklyErr > .msgError, .weeklyErr > .msgWarn, .weeklyErr > .minBox, .weeklyErr > .differs { order: -2; }
+  .weeklyErr > .extra { order: -1; }
 }
 
 /* Look 2 (c1/c2): while the partial-save error shows, the status line stays for screen readers but is not drawn. */
@@ -926,5 +931,8 @@ button.popRow { cursor: pointer; }
   .higherList { display: flex; flex-direction: column; }
   .higherRow { display: flex; align-items: center; justify-content: space-between; min-height: 56px; border-top: 1px solid var(--ct-divider); }
   .higherRow > b { font-size: 16px; font-weight: 800; }
-  .dayHeadPhone .higherSwitch { display: none; }
+  .higherList + .dayHeadPhone .higherSwitch { display: none; }
 }
+
+/* Look 2 (18b): the "0 to 300 g" line sits under the three fields on one line. */
+.weekly .macros .gramsMsg { grid-column: 1 / -1; width: 100%; white-space: nowrap; }

@@ -455,8 +455,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   );
                 })}
               </div>
-              {zigzagActive ? (
-                <div className={styles.higherList} aria-label="Higher days">
+              {zigzagActive && (issuesPhone?.errors.length ?? 0) > 0 ? (
+                <div className={cx(styles.higherList, styles.higherOn)} aria-label="Higher days">
                   {DAYS.map((d) => (
                     <label key={d} className={styles.higherRow}>
                       <b>{dayName(d)}</b>

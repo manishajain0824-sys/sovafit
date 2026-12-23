@@ -110,7 +110,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
   const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers || p.noGoal ? 'zigzag' : 'linear';
   return (
-    <PainterCard className={cx(styles.gridCard, styles.weekly, p.belowMinimum && styles.belowMin)}>
+    <PainterCard className={cx(styles.gridCard, styles.weekly, p.errors.length > 0 && styles.weeklyErr, p.belowMinimum && styles.belowMin)}>
       <div className={styles.chead}>
         <h2 className={styles.ctitle}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.titleIcon}><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4" /></svg>Weekly plan</h2>
         {p.template ? (
