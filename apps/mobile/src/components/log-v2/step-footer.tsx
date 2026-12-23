@@ -79,9 +79,27 @@ export function StepFooter({
       </View>
     );
   }
+  const skipPill = onSkip ? (
+          <View style={styles.midSlot}>
+            <Pressable
+              testID="step-skip-superset"
+              onPress={onSkip}
+              accessibilityRole="button"
+              accessibilityLabel={skipLabel ?? 'Skip superset'}
+              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: compact ? space[2] : space[3] }, pressed && { opacity: pressedOpacity }]}
+            >
+              {/* Never cut the words ("Skip supe…"): narrow phones get less side padding first, large text gets 2 lines, shrinking is the last resort. */}
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={largeText ? 2 : 1} adjustsFontSizeToFit={!largeText} minimumFontScale={0.8} style={[text('caption'), styles.skipText, largeText && styles.centre]}>
+                Skip superset
+              </Text>
+            </Pressable>
+          </View>
+  ) : null;
   return (
     <View testID="step-footer" style={[styles.footer, pad]}>
       <Divider edge="top" />
+      {/* Largest text: no room for the words between Prev and Next, so Skip superset gets its own line above them. */}
+      {onSkip && largeText ? <View style={[styles.column, styles.skipRow, { maxWidth: layout.maxWidth }]}>{skipPill}</View> : null}
       <View style={[styles.column, styles.row, { maxWidth: layout.maxWidth, gap: space[2] }]}>
         <Pressable
           testID="step-prev"
@@ -97,21 +115,10 @@ export function StepFooter({
             Prev
           </Text>
         </Pressable>
-        {onSkip ? (
-          <View style={styles.midSlot}>
-            <Pressable
-              testID="step-skip-superset"
-              onPress={onSkip}
-              accessibilityRole="button"
-              accessibilityLabel={skipLabel ?? 'Skip superset'}
-              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: compact ? space[2] : space[3] }, pressed && { opacity: pressedOpacity }]}
-            >
-              {/* Never cut the words ("Skip supe…"): narrow phones get less side padding first, large text gets 2 lines, shrinking is the last resort. */}
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={largeText ? 2 : 1} adjustsFontSizeToFit={!largeText} minimumFontScale={0.8} style={[text('caption'), styles.skipText, largeText && styles.centre]}>
-                Skip superset
-              </Text>
-            </Pressable>
-          </View>
+        {onSkip && !largeText ? (
+          skipPill
+        ) : onSkip ? (
+          <View style={styles.mid} />
         ) : (
           <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>
             <Text style={styles.strong}>{done}</Text> of {total} done
@@ -158,6 +165,7 @@ const styles = StyleSheet.create({
   prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   off: { opacity: 0.4 },
   // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.
+  skipRow: { alignItems: 'center', paddingBottom: 8 },
   midSlot: { flex: 1, alignItems: 'center' },
   skip: { backgroundColor: palette.fill, flexShrink: 1 },
   skipText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
