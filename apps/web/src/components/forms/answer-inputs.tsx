@@ -61,7 +61,9 @@ function DebouncedText({
       {/* The typed text again, unseen, so the unit sits right after it. Left out once the box would have to scroll. */}
       {text !== '' && text.length + unit.length <= UNIT_FITS ? (
         <span className={styles.unit} data-unit="" aria-hidden="true">
-          <span className={styles.ghost}>{text}</span> {unit}
+          <span className={styles.ghost}>{text}</span>
+          {/* One piece of text: a space on its own is dropped in a flex row. */}
+          {` ${unit}`}
         </span>
       ) : null}
     </div>
