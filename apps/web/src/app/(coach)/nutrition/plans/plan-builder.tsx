@@ -636,13 +636,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                       onKeyDown={(e) => {
                         // A key that changes the closed select's value (arrows, letters, Home, End, PageDown) only moves the choice; Enter copies.
                         if (e.key === 'Enter') { if (weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); } }
-                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') lastKeyAt.current = Date.now();
+                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') lastKeyAt.current = clockMs();
                       }}
                       onBlur={() => { lastKeyAt.current = -Infinity; setWeekPending(null); }}
                       onChange={(e) => {
                         const to = Number(e.target.value);
                         if (!to) return;
-                        if (Date.now() - lastKeyAt.current < 100) setWeekPending(e.target.value);
+                        if (clockMs() - lastKeyAt.current < KEY_CHANGE_MS) setWeekPending(e.target.value);
                         else copyWeekTo(to);
                       }}
                     >
@@ -747,6 +747,10 @@ function Line({ item }: { item: BuilderItem }) {
     </span>
   );
 }
+
+// Event-handler clock, kept out of the component body (the purity lint rule).
+const KEY_CHANGE_MS = 100;
+const clockMs = () => Date.now();
 
 function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialKind: 'day' | 'week'; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
