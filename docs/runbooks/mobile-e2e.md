@@ -37,7 +37,7 @@ client's logs at the end. Auth is plain email + password (no email link needed),
    `apps/mobile/ios/build/` in this checkout, then deletes the build intermediates (only `Sovafit.app` is kept,
    a few hundred MB). The build needs roughly 6 GB while it runs: if free space falls under 8 GB it is stopped and
    `apps/mobile/ios` deleted. `--rebuild` builds again (needed after native changes: a new native module, `app.json` plugins).
-4. Boots one simulator (`MOBILE_E2E_DEVICE`, default "iPhone 18 Pro"); stops if a different one is already booted.
+4. Boots one simulator (`MOBILE_E2E_DEVICE`, a simulator **name**; the default "iPhone 18 Pro" no longer exists on current Xcode, so always set it, see "Use a temporary simulator"); stops if a different one is already booted.
    Installs the app.
 5. Starts the helper bridge (port 54399) with a relay (port 54398) to local Supabase, and Metro on 8081 with
    `EXPO_NO_DOTENV=1`, so the app's only settings are the relay URL and the local publishable/anon key: no `.env`
@@ -51,6 +51,22 @@ local stack keeps running for everything else).
 
 Other options: `pnpm mobile:e2e smoke/sign-in.yaml` (one flow), `MOBILE_E2E_APP=/path/Sovafit.app` (use a ready
 build), `pnpm mobile:e2e --clean` (delete `apps/mobile/ios/build` and the output; do this before removing a worktree).
+
+## Use a temporary simulator (never "Sovafit Check")
+
+The runner's default device, "iPhone 18 Pro", no longer exists, so the run stops with `no simulator named ...`. Make a
+throwaway simulator, point the runner at it by name, and delete it afterwards:
+
+```bash
+RUNTIME=$(xcrun simctl list runtimes | grep -i "iOS" | tail -1 | grep -o 'com.apple.CoreSimulator.SimRuntime[^ ]*')
+xcrun simctl create 'E2E Temp' 'com.apple.CoreSimulator.SimDeviceType.iPhone-16' "$RUNTIME"   # any iPhone type in `xcrun simctl list devicetypes`
+MOBILE_E2E_DEVICE='E2E Temp' pnpm mobile:e2e smoke/sign-in.yaml
+xcrun simctl delete 'E2E Temp'
+```
+
+Do not point the runner at the "Sovafit Check" simulator. The Debug app it installs has the same bundle id as the
+phone-check build, so installing it **replaces that app and wipes Dana's sign-in** (and her other app data) there; the
+next phone check then starts signed out. Ask Release for the simulator slot first; one simulator at a time.
 
 ## Needs
 
