@@ -687,3 +687,23 @@ button.popRow { cursor: pointer; }
 }
 @container (max-width: 599.98px) { .dayHeadPhone { height: 26px; min-height: 26px; } .erow { padding: 9.5px 0; } }
 @container (max-width: 599.98px) { .weekly .grid { margin-top: -7px; } }
+.tgRowIpad, .page .gridRow.totalRow, .page .tgRowIpad { background: var(--ct-fill); }
+
+/* Look 2, settings and calories cards set from measured picture values (settings-measure.md, calories-measure.md) */
+.page :global(.card-l1) { padding: 22px 24px 24px; gap: 18px; }
+.field { gap: 7px; }
+.field > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.field .input, .field .select { height: 48px; min-height: 48px; padding-block: 0; }
+.forField, .forBox { gap: 8px; }
+.forBox { padding-right: 14px; }
+.forChip { background: var(--ct-fill); gap: 8px; }
+.calCard .ctitle, .weekly .ctitle, .ctitle { font-weight: 700; }
+.seeAll { min-height: 0; padding: 0; position: relative; }
+.seeAll::before { content: ''; position: absolute; inset: -13px -8px; }
+.notesRow { padding-top: 16px; }
+@container (max-width: 599.98px) {
+  .page :global(.card-l1) { padding: 18px 16px 20px; gap: 16px; }
+}
+.forChip { min-height: 34px; height: 34px; }
+.forX { margin-block: -5px; }
+.calCard .stat > :last-child { height: 34px; overflow: visible; }
