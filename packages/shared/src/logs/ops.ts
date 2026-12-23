@@ -167,17 +167,24 @@ export function addLogSet(
   logExerciseId: string,
   makeId: () => string,
   nowIso: string,
+  /** The exercise's `substituteId` when the tap was made: if it has been switched since, the set is not added (a retry after a lost reply). */
+  expectSubstituteId?: string | null,
 ): WorkoutLogDoc {
   return mapExercise(
     log,
     logExerciseId,
     (ex) => {
+      if (expectSubstituteId !== undefined && ex.substituteId !== expectSubstituteId) return ex;
       if (ex.sets.length >= MAX_SETS) return ex;
+      const id = makeId();
+      // The same edit applied again (a save retried after a lost reply) adds nothing.
+      if (ex.sets.some((s) => s.id === id)) return ex;
       const last = [...ex.sets].reverse().find((s) => s.setType !== 'drop');
       const fresh: LogSetDoc = {
-        id: makeId(),
+        id,
         setType: 'normal',
-        target: last ? { ...last.target } : emptyTarget(null),
+        // Reps, weight and rest are copied; a set ADDED after a set to failure is a normal set (owner, 22 Dec: "Set 4").
+        target: last ? { ...last.target, toFailure: false } : emptyTarget(null),
         actualReps: null,
         actualWeightKg: null,
         actualDurationS: null,
@@ -203,10 +210,12 @@ export function addLogDrop(
     (ex) => {
       const parentIdx = ex.sets.findIndex((s) => s.id === parentSetId);
       if (parentIdx < 0 || ex.sets[parentIdx]!.setType === 'drop' || ex.sets.length >= MAX_SETS) return ex;
+      const id = makeId();
+      if (ex.sets.some((s) => s.id === id)) return ex;
       let at = parentIdx + 1;
       while (at < ex.sets.length && ex.sets[at]!.setType === 'drop') at += 1;
       const drop: LogSetDoc = {
-        id: makeId(),
+        id,
         setType: 'drop',
         target: emptyTarget(0),
         actualReps: null,
@@ -373,7 +382,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
         const was = before.get(s.id);
-        const target = was ? { ...was.target } : s.setType !== 'drop' && lastTarget ? { ...lastTarget } : s.target;
+        const target = was ? { ...was.target } : s.setType !== 'drop' && lastTarget ? { ...lastTarget, toFailure: false } : s.target;
         return {
           ...s,
           target: {
@@ -434,9 +443,12 @@ export function addLogExercise(
   afterBlockId?: string | null,
 ): WorkoutLogDoc {
   if (log.blocks.length >= MAX_LOG_BLOCKS) return log;
+  const blockId = makeId();
+  // The same edit applied again (a save retried after a lost reply) adds nothing.
+  if (log.blocks.some((b) => b.id === blockId)) return log;
   const at = afterBlockId ? log.blocks.findIndex((b) => b.id === afterBlockId) : -1;
   const block: LogBlockDoc = {
-    id: makeId(),
+    id: blockId,
     sectionId: at >= 0 ? log.blocks[at]!.sectionId : null,
     pickedExerciseId: null,
     kind: 'straight',

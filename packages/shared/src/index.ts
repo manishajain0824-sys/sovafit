@@ -510,6 +510,7 @@ export {
   updateActual,
 } from './logs/ops';
 export type { ActualPatch } from './logs/ops';
+export { replayIds } from './logs/replay-ids';
 export { FEELINGS, LOG_NOTES_MAX, composeFinishNotes, readFinishNotes } from './logs/finish-note';
 export type { Feeling } from './logs/finish-note';
 export {
@@ -993,7 +994,7 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
-export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
+export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';
 export type { MealType } from './food/meal-type';
 export {
   FIT_TOLERANCE,
@@ -1427,6 +1428,8 @@ export {
   stopPosition,
   stopRounds,
   stopSetIds,
+  stopCurrentSetIds,
+  stopDropBase,
   stopSetIndexes,
   tickedSetStop,
   topSetTrend,
@@ -1643,7 +1646,7 @@ export {
   toPer100,
   toPer100Saved,
 } from './nutrition/food-client';
-export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
+export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, gramsPerServingOf, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
@@ -1910,3 +1913,13 @@ export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, p
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
 export type { WeekDay, WeekDaysCheck } from './food/week-plan-days';
+export { EVERYDAY_FOODS, everydayId } from './food/everyday-foods';
+export type { EverydayFood } from './food/everyday-foods';
+export { searchEveryday, searchWords } from './food/everyday-search';
+export type { EverydayGroup, EverydayGroupKind, EverydaySearchResult } from './food/everyday-search';
+export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './food/food-result-line';
+export type { ResultLineInput, UnitSystem } from './food/food-result-line';
+export { PLAN_DAY_WORDS, dayTotalMark, differsBox, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
+export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
+export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
+export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';

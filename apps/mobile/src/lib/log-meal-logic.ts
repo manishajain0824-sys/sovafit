@@ -1,4 +1,4 @@
-import { addDays, contentsLine, searchMeals, mealTypeForTime, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
+import { addDays, contentsLine, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
@@ -74,8 +74,8 @@ export const savedRecipes = (recipes: readonly RecipeItem[], query: string): Rec
 export function mealSlot(item: MealSearchItem): DefaultMeal | null {
   if (!item.lastEatenAt) return null;
   const d = new Date(item.lastEatenAt);
-  // The same rule as the Food log's own labels (Breakfast until 11:00).
-  return Number.isNaN(d.getTime()) ? null : mealTypeForTime(d);
+  // The same rule as the Food log's own labels: the type saved with the meal, else the time (Breakfast until 11:00).
+  return Number.isNaN(d.getTime()) ? null : mealTypeOf({ eatenAt: item.lastEatenAt, mealType: item.lastMealType ?? null });
 }
 
 /** "520 kcal", or null when the meal has no calories. A saved row shows the name and this, never the date. */

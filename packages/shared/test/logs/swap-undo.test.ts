@@ -90,6 +90,21 @@ describe('undoSwapLogExercise', () => {
     valid(undone);
   });
 
+  it('a set added after the swap is a normal set after Undo, even when the last set was to failure (22 Dec)', () => {
+    const log0 = start();
+    const id = squat(log0).id;
+    const log = {
+      ...log0,
+      blocks: log0.blocks.map((b, bi) => (bi !== 0 ? b : { ...b, exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map((x, i) => (i === e.sets.length - 1 ? { ...x, target: { ...x.target, toFailure: true } } : x)) })) })),
+    };
+    const swapped = addLogSet(swapLogExercise(log, id, HACK, T1), id, uuid, T1);
+    const undone = undoSwapLogExercise(swapped, id, T2);
+    const sets = squat(undone).sets;
+    expect(sets).toHaveLength(squat(log).sets.length + 1);
+    expect(sets[sets.length - 2]!.target.toFailure).toBe(true);
+    expect(sets[sets.length - 1]!.target.toFailure).toBe(false);
+  });
+
   it('restores the coach substitutes, so Switch works again', () => {
     const log = start();
     const id = bench(log).id;

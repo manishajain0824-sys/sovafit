@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { canonicalBarcode, fdcSearchTerm, isUsdaSearchBody, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -82,6 +82,22 @@ Deno.test('normalizeQuery: trims, lowercases and collapses whitespace', () => {
   assertEquals(normalizeQuery('rice'), 'rice');
 });
 
+Deno.test('fdcSearchTerm: USDA search operators become spaces, so no term can be a syntax error at USDA', () => {
+  // Unmatched brackets or quotes (typed mid-word, e.g. "Kadhi (no"), a lone slash or backslash: USDA answers 400.
+  assertEquals(fdcSearchTerm('Kadhi (no'), 'kadhi no');
+  assertEquals(fdcSearchTerm('Kadhi (no pakora)'), 'kadhi no pakora');
+  assertEquals(fdcSearchTerm('"paneer tikka'), 'paneer tikka');
+  assertEquals(fdcSearchTerm('1/2 cup rice'), '1 2 cup rice');
+  assertEquals(fdcSearchTerm('roti\\'), 'roti');
+  assertEquals(fdcSearchTerm('dal [tadka] {x} a:b c^2 d~ e* f? !g h&&i j||k <l> m=n'), 'dal tadka x a b c 2 d e f g h i j k l m n');
+  assertEquals(fdcSearchTerm('sugar-free +cola'), 'sugar free cola');
+  // Plain characters stay: apostrophes, accents, digits, commas, dots, percent, other scripts.
+  assertEquals(fdcSearchTerm("Haldiram's 2% milk, café 1.5"), "haldiram's 2% milk, café 1.5");
+  assertEquals(fdcSearchTerm('दाल  मखनी'), 'दाल मखनी');
+  // Only operators: nothing left to search.
+  assertEquals(fdcSearchTerm('(( ))'), '');
+});
+
 Deno.test('added sugars: USDA 1235 and OFF added-sugars_100g land in micros.addedSugar (grams, no scaling)', () => {
   const u = usdaSnapshot({
     description: 'Biscuit',
@@ -101,4 +117,19 @@ Deno.test('added sugars above the total sugars (or the carbs when sugars are mis
   assertEquals(off({ carbohydrates_100g: 70, sugars_100g: 25, 'added-sugars_100g': 25 }), { addedSugar: 25 });
   assertEquals(off({ carbohydrates_100g: 20, 'added-sugars_100g': 30 }), {});
   assertEquals(off({ carbohydrates_100g: 70, 'added-sugars_100g': 30 }), { addedSugar: 30 });
+});
+
+Deno.test('usda serving in millilitres is labelled ml, grams stay g (the number is the same)', () => {
+  const base = { fdcId: 1, description: 'Cola', dataType: 'Branded', foodNutrients: [{ nutrientId: 1008, value: 42, unitName: 'KCAL' }, { nutrientId: 1003, value: 1, unitName: 'G' }, { nutrientId: 1005, value: 10, unitName: 'G' }, { nutrientId: 1004, value: 0, unitName: 'G' }] };
+  const ml = usdaSnapshot({ ...base, servingSize: 250, servingSizeUnit: 'ml' });
+  assertEquals(ml?.servings[0], { label: '250 ml', grams: 250 });
+  const g = usdaSnapshot({ ...base, servingSize: 30, servingSizeUnit: 'g' });
+  assertEquals(g?.servings[0], { label: '30 g', grams: 30 });
+});
+
+Deno.test('canonicalBarcode: UPC-A and EAN-13 agree; isUsdaSearchBody needs the foods list', () => {
+  assertEquals(canonicalBarcode('012345678905'), '0012345678905');
+  assertEquals(canonicalBarcode('0012345678905'), '0012345678905');
+  assertEquals(isUsdaSearchBody({ foods: [] }), true);
+  assertEquals([isUsdaSearchBody({}), isUsdaSearchBody(null), isUsdaSearchBody({ foods: 1 })], [false, false, false]);
 });

@@ -3,13 +3,13 @@
 // and free days (nothing planned) are left out of the total. Bars, not pies; no "left to eat" numbers.
 
 import type { IsoDate } from '../dates/dates';
-import { MEAL_TYPES, mealTypeForTime, type MealType } from './meal-type';
+import { MEAL_TYPES, mealTypeOf, type MealType } from './meal-type';
 import { planAdherence, type DayComparison } from './meal-plan';
 
 export type WeekMetric = 'kcal' | 'protein' | 'carbs' | 'fat';
 export const WEEK_METRICS: readonly WeekMetric[] = ['kcal', 'protein', 'carbs', 'fat'];
 
-export type RecapMeal = { name: string | null; eatenAt: string; eatenOn: IsoDate; kcal: number; protein: number; carbs: number; fat: number };
+export type RecapMeal = { name: string | null; eatenAt: string; mealType?: string | null; eatenOn: IsoDate; kcal: number; protein: number; carbs: number; fat: number };
 
 export type WeekRecap = {
   /** Planned meals logged on plan (as planned or swapped within the plan), out of the planned meals of the week. */
@@ -58,7 +58,7 @@ export type MealShare = { slot: MealType; pct: number };
 export function mealShares(meals: readonly RecapMeal[], metric: WeekMetric, timeZone?: string): MealShare[] {
   const totals = new Map<MealType, number>(MEAL_TYPES.map((s) => [s, 0]));
   for (const m of meals) {
-    const s = mealTypeForTime(m.eatenAt, timeZone);
+    const s = mealTypeOf(m, timeZone);
     totals.set(s, (totals.get(s) ?? 0) + m[metric]);
   }
   const sum = [...totals.values()].reduce((n, v) => n + v, 0);

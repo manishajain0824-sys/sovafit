@@ -42,6 +42,7 @@ The company (today just the PO) needs to see how the business is doing: coaches,
 | | owner | support | readonly |
 |---|---|---|---|
 | Overview, Coaches, Clients, logs | ✓ | ✓ | ✓ (emails masked: `pa…@example.com`) |
+| Billing (log, CSV, plans, seats, flags, revenue) | ✓ | — | — |
 | Support actions | ✓ | ✓ | — |
 | View as, PostHog timeline | ✓ | ✓ | — |
 | Audit log | all rows | own rows | — |

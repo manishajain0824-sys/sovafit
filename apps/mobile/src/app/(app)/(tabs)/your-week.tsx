@@ -52,7 +52,7 @@ export default function YourWeekScreen() {
       setEaten(rows);
       setStatus('ready');
     } catch (e) {
-      setStatus(e instanceof FoodCallError && e.offline ? 'offline' : 'failed');
+      setStatus(e instanceof FoodCallError && e.noSignal ? 'offline' : 'failed');
     }
   }, [userId, workspaceId, today, dates]);
   useFocusEffect(useCallback(() => void load(), [load]));
@@ -61,7 +61,7 @@ export default function YourWeekScreen() {
   }, [userId]);
 
   const days = useMemo(() => (data ? weekComparisons(data, dates, today, eaten) : []), [data, dates, today, eaten]);
-  const recapMeals = useMemo(() => eaten.map((m) => ({ name: m.name, eatenAt: m.eatenAt, eatenOn: m.eatenOn, kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat })), [eaten]);
+  const recapMeals = useMemo(() => eaten.map((m) => ({ name: m.name, eatenAt: m.eatenAt, mealType: m.mealType, eatenOn: m.eatenOn, kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat })), [eaten]);
   const goals = useMemo(() => new Map(dates.map((d) => [d, food?.dayTarget(d).targets?.protein ?? null] as const)), [dates, food]);
   const recap = useMemo(() => weekRecap({ days, meals: recapMeals, proteinGoals: goals }), [days, recapMeals, goals]);
   const shares = useMemo(() => mealShares(recapMeals, metric), [recapMeals, metric]);

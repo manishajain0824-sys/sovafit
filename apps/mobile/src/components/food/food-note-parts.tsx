@@ -40,13 +40,13 @@ export function NoteChip({ label, selected, onPress, disabledReason, testID, hin
       ]}
     >
       {selected ? <CheckIcon size={14} color={c.onPrimary} /> : null}
-      <Text style={[styles.chipText, selected ? { color: c.onPrimary, fontFamily: fontFamilyFor('sans', 800) } : { color: c.text }]}>{label}</Text>
+      <Text style={[styles.chipText, selected ? { color: c.onPrimary, fontFamily: fontFamilyFor('sans', 800) } : { color: c.text }]} maxFontSizeMultiplier={1.4}>{label}</Text>
     </Pressable>
   );
 }
 
 /** The dashed "+ Other" / "+ Add your own" chip and, once tapped, the inline field under the row (Enter adds). */
-export function AddOwn({ label, onAdd, testID, a11yRow }: { label: string; onAdd: (typed: string) => string | null; testID: string; a11yRow: string }) {
+export function AddOwn({ label, onAdd, onTyped, testID, a11yRow }: { label: string; onAdd: (typed: string) => string | null; /** Every change of the typed text, so Send can add what is typed but not yet confirmed. */ onTyped?: (typed: string) => void; testID: string; a11yRow: string }) {
   const { scheme } = useTheme();
   const c = colors[scheme];
   const [open, setOpen] = useState(false);
@@ -60,7 +60,10 @@ export function AddOwn({ label, onAdd, testID, a11yRow }: { label: string; onAdd
     }
     const err = onAdd(typed);
     setProblem(err);
-    if (!err) setTyped('');
+    if (!err) {
+      setTyped('');
+      onTyped?.('');
+    }
   };
   return (
     <>
@@ -83,7 +86,11 @@ export function AddOwn({ label, onAdd, testID, a11yRow }: { label: string; onAdd
             value={typed}
             onChangeText={(t) => {
               setTyped(t);
+              onTyped?.(t);
               if (problem) setProblem(null);
+            }}
+            onBlur={() => {
+              if (typed.trim()) submit(); // leaving the field keeps what was typed, like Enter
             }}
             onSubmitEditing={submit}
             submitBehavior="submit"
@@ -93,7 +100,7 @@ export function AddOwn({ label, onAdd, testID, a11yRow }: { label: string; onAdd
             style={[font(500, 16), styles.input]}
           />
           <Text style={[font(700, 12), { color: problem ? palette.error : c.text2 }]} testID={`${testID}-help`} accessibilityLiveRegion="polite">
-            {problem ?? `${[...typed].length}/${FOOD_NOTE_OWN_LENGTH} characters. Press Enter to add.`}
+            {problem ?? `${[...typed].length}/${FOOD_NOTE_OWN_LENGTH} characters. Press Enter to add, or just Send.`}
           </Text>
         </View>
       ) : null}
@@ -170,7 +177,8 @@ export const noteStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   chip: { minHeight: CHIP_H, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  chipText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18 },
+  // flexShrink: a long item of your own (40 characters) wraps inside the chip instead of running off the screen.
+  chipText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18, flexShrink: 1 },
   add: { borderWidth: 1.5, borderStyle: 'dashed', backgroundColor: 'transparent' },
   off: { opacity: 0.5 },
   field: { width: '100%', gap: 4 },

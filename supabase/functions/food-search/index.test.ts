@@ -53,15 +53,21 @@ function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: 
 
 type Route = (url: string) => Response | Promise<Response>;
 function fakeFetch(route: Route) {
-  const seen: { url: string; headers: Headers }[] = [];
+  const seen: { url: string; headers: Headers; method: string; body: string | null }[] = [];
   const f = ((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    seen.push({ url, headers: new Headers(init?.headers) });
+    seen.push({ url, headers: new Headers(init?.headers), method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : null });
     return Promise.resolve(route(url));
   }) as typeof fetch;
   return { f, seen };
 }
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+/** USDA refusing the search itself (seen for an unmatched bracket): a JSON 400. */
+const badJson = () => new Response('{"error":{"code":"API_ERROR","message":"Invalid request. Please try again."}}', { status: 400, headers: { 'content-type': 'application/json' } });
+/** USDA's front end failing at random (seen on GET for plain terms): a 400 HTML page. */
+const badHtml = () => new Response('<html><body>Bad Request</body></html>', { status: 400, headers: { 'content-type': 'text/html' } });
+/** The JSON body a call sent. */
+const sentBody = (s: { body: string | null }) => JSON.parse(s.body ?? 'null');
 
 function call(body: unknown, opts: { auth?: string | null; method?: string; store?: ReturnType<typeof fakeStore>; route?: Route; key?: string | null; timeoutMs?: number; now?: () => number } = {}) {
   const s = opts.store ?? fakeStore();
@@ -119,10 +125,11 @@ Deno.test('search: calls USDA with the key in a header, only the term leaves, re
   assertEquals(r.json.total, 99);
   assertEquals(r.json.hits, [{ fdc_id: '171077', name: 'Chicken breast, raw', brand: null, kcal: 120, protein: 22.5, carbs: 0, fat: 2.6 }]);
   const seen = r.net.seen[0];
-  const u = new URL(seen.url);
-  assertEquals(u.origin + u.pathname, 'https://api.nal.usda.gov/fdc/v1/foods/search');
-  assertEquals(u.searchParams.get('query'), 'chicken');
-  assertEquals(u.searchParams.get('pageNumber'), '2');
+  // POST with a JSON body (USDA's GET form fails at random); the term is not in the URL.
+  assertEquals([seen.method, seen.url], ['POST', 'https://api.nal.usda.gov/fdc/v1/foods/search']);
+  assertEquals(seen.headers.get('content-type'), 'application/json');
+  assertEquals(sentBody(seen), { query: 'chicken', pageSize: 12, pageNumber: 2, dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'] });
+  assert(!seen.body!.includes('test-key') && !seen.body!.includes(USER));
   assert(!seen.url.includes('test-key') && !seen.url.includes(USER));
   assertEquals(seen.headers.get('x-api-key'), 'test-key');
   assert(!JSON.stringify([...seen.headers]).includes(USER));
@@ -145,12 +152,30 @@ Deno.test('search cache: a fresh hit answers with no quota and no upstream call'
 
 Deno.test('search cache: a miss takes quota, calls USDA once and stores the trimmed result', async () => {
   const store = fakeStore();
-  const r = await call({ action: 'search', q: 'chicken', page: 3 }, { store, route: () => ok({ totalHits: 5, foods: [usdaFood()] }) });
+  const r = await call({ action: 'search', q: 'chicken' }, { store, route: () => ok({ totalHits: 5, foods: [usdaFood()] }) });
   assertEquals(r.res.status, 200);
   assertEquals(r.net.seen.length, 1);
   assertEquals(store.calls.quota, ['fdc']);
-  assertEquals(store.calls.searchGet, ['chicken|3']);
-  assertEquals(store.calls.searchPut, [{ q: 'chicken', page: 3, result: r.json }]);
+  assertEquals(store.calls.searchGet, ['chicken|1']);
+  assertEquals(store.calls.searchPut, [{ q: 'chicken', page: 1, result: r.json }]);
+});
+
+Deno.test('search cache: only page 1 is kept (a deeper page is never read or written, so one account cannot fill the table)', async () => {
+  const store = fakeStore();
+  const r = await call({ action: 'search', q: 'chicken', page: 3 }, { store, route: () => ok({ totalHits: 5, foods: [usdaFood()] }) });
+  assertEquals(r.res.status, 200);
+  assertEquals([store.calls.searchGet, store.calls.searchPut], [[], []]);
+});
+
+Deno.test('search: a USDA 200 without its foods list is a broken answer (502), never cached as "no results"', async () => {
+  for (const body of [{}, { foods: 'x' }, { error: 'oops' }]) {
+    const store = fakeStore();
+    const r = await call({ action: 'search', q: 'rice' }, { store, route: () => ok(body) });
+    assertEquals([r.res.status, store.calls.searchPut.length], [502, 0]);
+  }
+  const empty = fakeStore();
+  const real = await call({ action: 'search', q: 'zzzz' }, { store: empty, route: () => ok({ totalHits: 0, foods: [] }) });
+  assertEquals([real.res.status, empty.calls.searchPut.length], [200, 1]);
 });
 
 Deno.test('search cache: an entry older than 90 days is fetched again and replaced', async () => {
@@ -183,11 +208,19 @@ Deno.test('search cache: USDA down serves a stale entry; with none it is 502', a
   assertEquals(none.json, { error: 'upstream_unavailable' });
 });
 
-Deno.test('search cache: a busy quota is still 429 even with a stale entry', async () => {
+Deno.test('search cache: a busy quota serves the stale entry; with none it is still 429', async () => {
   const store = fakeStore({ quota: false, searchCached: { result: HITS, fetchedAt: ago(120) } });
   const r = await call({ action: 'search', q: 'rice' }, { store });
-  assertEquals(r.res.status, 429);
-  assertEquals(r.json, { error: 'food_search_busy' });
+  assertEquals([r.res.status, r.json, r.net.seen.length], [200, HITS, 0]);
+  const none = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ quota: false }) });
+  assertEquals([none.res.status, none.json], [429, { error: 'food_search_busy' }]);
+});
+
+Deno.test('open: a busy quota serves the stale food', async () => {
+  const snap: FoodSnapshot = { name: 'S', brand: null, source: 'usda', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const store = fakeStore({ quota: false, cached: { versionId: 'v8', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap } });
+  const r = await call({ action: 'open', fdcId: 5 }, { store });
+  assertEquals([r.res.status, r.json.food.version_id], [200, 'v8']);
 });
 
 Deno.test('search cache: the key is normalized (trim, lowercase, spaces collapsed) and holds no user id', async () => {
@@ -333,6 +366,9 @@ Deno.test('barcode: not in Open Food Facts falls back to USDA Branded (leading z
   assertEquals([r.json.food.source, r.json.food.source_id], ['usda', '999']);
   assertEquals(r.json.food.attribution, undefined);
   assertEquals(r.store.calls.quota, ['off', 'fdc']);
+  const usda = r.net.seen[1];
+  assertEquals([usda.method, usda.url], ['POST', 'https://api.nal.usda.gov/fdc/v1/foods/search']);
+  assertEquals(sentBody(usda), { query: '12345678905', dataType: ['Branded'], pageSize: 5 });
   const none = await call({ action: 'barcode', code: '99999999' }, { route });
   assertEquals([none.res.status, none.json], [404, { error: 'not_found' }]);
   const noKey = await call({ action: 'barcode', code: '99999999' }, { route, key: null });
@@ -406,21 +442,91 @@ Deno.test('upstream retry: a timeout is retried once and logged as a timeout', a
   }
 });
 
-Deno.test('upstream retry: a 400, 404 or bad body is not retried', async () => {
+Deno.test('upstream retry: a JSON 400, 404 or bad body is not retried', async () => {
   const log = captureLog();
   try {
-    const r = await call({ action: 'search', q: 'rice' }, { route: () => new Response('x', { status: 400 }) });
-    assertEquals(r.res.status, 502);
+    const r = await call({ action: 'search', q: 'rice' }, { route: badJson });
+    assertEquals(r.res.status, 200);
     assertEquals(r.net.seen.length, 1);
-    assertEquals(log.lines, ['food-search upstream status=400']);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=json']);
+    const o = await call({ action: 'open', fdcId: 5 }, { route: badJson });
+    assertEquals(o.res.status, 502);
+    assertEquals(o.net.seen.length, 1);
   } finally {
     log.restore();
   }
 });
 
+Deno.test('search: USDA refusing the term (400) is an empty list, not 502; nothing cached; never the query in the log', async () => {
+  const log = captureLog();
+  try {
+    const store = fakeStore();
+    const r = await call({ action: 'search', q: 'secretfood' }, { store, route: badJson });
+    assertEquals(r.res.status, 200);
+    assertEquals(r.json, { hits: [], total: 0 });
+    assertEquals(store.calls.searchPut.length, 0);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=json']);
+    assert(!log.lines.join(' ').includes('secretfood'));
+  } finally {
+    log.restore();
+  }
+  // A stale cached copy still answers first.
+  const stale = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
+  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: badJson });
+  assertEquals([s.res.status, s.json], [200, HITS]);
+});
+
+Deno.test('search: a 400 HTML page is a passing failure: retried once (one quota), then 502, never an empty list', async () => {
+  const log = captureLog();
+  try {
+    let n = 0;
+    const store = fakeStore();
+    const once = await call({ action: 'search', q: 'secretfood' }, { store, route: () => (++n === 1 ? badHtml() : ok({ foods: [usdaFood()] })) });
+    assertEquals(once.res.status, 200);
+    assertEquals(once.json.hits.length, 1);
+    assertEquals(once.net.seen.length, 2);
+    assertEquals(store.calls.quota, ['fdc']);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=html']);
+    log.lines.length = 0;
+    const twice = await call({ action: 'search', q: 'secretfood' }, { route: badHtml });
+    assertEquals([twice.res.status, twice.json], [502, { error: 'upstream_unavailable' }]);
+    assertEquals(twice.net.seen.length, 2);
+    assertEquals(log.lines, ['food-search upstream status=400 kind=html', 'food-search upstream status=400 kind=html']);
+    // A 400 that is not JSON (plain text too) counts as the passing kind.
+    log.lines.length = 0;
+    const text = await call({ action: 'search', q: 'secretfood' }, { route: () => new Response('x', { status: 400 }) });
+    assertEquals([text.res.status, text.net.seen.length], [502, 2]);
+    assert(!log.lines.join(' ').includes('secretfood'));
+  } finally {
+    log.restore();
+  }
+  // With a stale copy: no retry, the copy answers.
+  const stale = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
+  const s = await call({ action: 'search', q: 'rice' }, { store: stale, route: badHtml });
+  assertEquals([s.res.status, s.json, s.net.seen.length], [200, HITS, 1]);
+});
+
+Deno.test('search: USDA operators are sent as plain words (an unmatched bracket typed mid-word cannot reach USDA)', async () => {
+  const store = fakeStore();
+  const r = await call({ action: 'search', q: 'Kadhi (no' }, { store, route: () => ok({ foods: [usdaFood()] }) });
+  assertEquals(r.res.status, 200);
+  assertEquals(sentBody(r.net.seen[0]).query, 'kadhi no');
+  assertEquals(store.calls.searchGet, ['kadhi no|1']);
+  assertEquals((store.calls.searchPut[0] as { q: string }).q, 'kadhi no');
+});
+
+Deno.test('search: a term with under 2 characters left after cleaning is an empty list with no quota, fetch or cache', async () => {
+  for (const q of ['((', '"*', 'a(', '( )']) {
+    const store = fakeStore();
+    const r = await call({ action: 'search', q }, { store });
+    assertEquals([r.res.status, r.json], [200, { hits: [], total: 0 }], q);
+    assertEquals([r.net.seen.length, store.calls.quota.length, store.calls.searchGet.length, store.calls.searchPut.length], [0, 0, 0, 0], q);
+  }
+});
+
 Deno.test('search asks USDA for 12 results', async () => {
   const r = await call({ action: 'search', q: 'rice' }, { route: () => ok({ foods: [] }) });
-  assertEquals(new URL(r.net.seen[0].url).searchParams.get('pageSize'), '12');
+  assertEquals(sentBody(r.net.seen[0]).pageSize, 12);
 });
 
 /** A clock that moves forward by `ms` each time the fake upstream is called (the call "took" that long). */
@@ -437,7 +543,10 @@ Deno.test('time budget: a retry starts only while at least 2 s of the 8 s remain
   const late = slowUpstream(6500, 503); // 1.5 s left: no retry
   const b = await call({ action: 'search', q: 'rice' }, { now: late.now, route: late.route });
   assertEquals(b.net.seen.length, 1);
-  assertEquals(b.res.status, 502);
+  assertEquals(b.res.status, 502);  // The 400 HTML page follows the same budget.
+  const html = slowUpstream(6500, 400);
+  const c = await call({ action: 'search', q: 'rice' }, { now: html.now, route: html.route });
+  assertEquals([c.net.seen.length, c.res.status], [1, 502]);
 });
 
 Deno.test('time budget: a stale copy is served right after the first failed attempt, no retry', async () => {
@@ -456,4 +565,107 @@ Deno.test('time budget: a barcode (Open Food Facts then USDA) shares one budget 
   // OFF fails at 6.5 s (no retry, 1.5 s left), USDA gets one attempt only, then 502.
   assertEquals(r.net.seen.length, 2);
   assertEquals(r.res.status, 502);
+});
+
+const brandedBody = () => ({ foods: [{ ...usdaFood(999), gtinUpc: '012345678905', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' }] });
+const offMiss: Route = (u) => (u.includes('openfoodfacts') ? ok({ status: 0 }) : ok(brandedBody()));
+
+Deno.test('barcode: a USDA-fallback barcode is remembered, so the rescan is a cache hit with no upstream call', async () => {
+  const first = await call({ action: 'barcode', code: '012345678905' }, { route: offMiss });
+  assertEquals(first.res.status, 200);
+  const put = first.store.calls.searchPut[0] as { q: string; result: { hits: { fdc_id: string }[] } };
+  assertEquals([put.q, put.result.hits[0].fdc_id], ['barcode:0012345678905', '999']);
+  const snap = (first.store.calls.cache[0] as { snapshot?: FoodSnapshot }).snapshot as FoodSnapshot;
+  const again = fakeStore({
+    searchCached: { result: put.result as never, fetchedAt: new Date(NOW).toISOString() },
+    cached: { versionId: 'v-usda', fetchedAt: new Date(NOW).toISOString(), snapshot: snap ?? ({} as FoodSnapshot) },
+  });
+  // findCached answers every kind with `cached`, so the Open Food Facts lookup would answer first: make it miss for 'off'.
+  const store = { ...again.store, findCached: (k: 'usda' | 'off', id: string) => (k === 'off' ? Promise.resolve(null) : again.store.findCached(k, id)) };
+  const r = await call({ action: 'barcode', code: '012345678905' }, { store: { store, calls: again.calls }, route: () => { throw new Error('no fetch'); } });
+  assertEquals([r.res.status, r.json.food.source, r.json.food.version_id, r.net.seen.length], [200, 'usda', 'v-usda', 0]);
+});
+
+Deno.test('barcode: nobody knows it is remembered for 6 hours (404, no upstream), then asked again', async () => {
+  const miss = await call({ action: 'barcode', code: '99999999' }, { route: () => ok({ status: 0, foods: [] }) });
+  assertEquals(miss.res.status, 404);
+  assertEquals((miss.store.calls.searchPut[0] as { q: string }).q, 'barcode:0000099999999');
+  const empty = { hits: [], total: 0 };
+  const recent = await call({ action: 'barcode', code: '99999999' }, { store: fakeStore({ searchCached: { result: empty, fetchedAt: new Date(NOW - 3 * 3_600_000).toISOString() } }), route: () => { throw new Error('no fetch'); } });
+  assertEquals([recent.res.status, recent.net.seen.length], [404, 0]);
+  const old = await call({ action: 'barcode', code: '99999999' }, { store: fakeStore({ searchCached: { result: empty, fetchedAt: new Date(NOW - 7 * 3_600_000).toISOString() } }), route: () => ok({ status: 0, foods: [] }) });
+  assertEquals([old.res.status, old.net.seen.length > 0], [404, true]);
+});
+
+Deno.test('barcode: UPC-A and EAN-13 are one key (12 digits and the same with a leading 0)', async () => {
+  const a = await call({ action: 'barcode', code: '012345678905' }, { route: offMiss });
+  const b = await call({ action: 'barcode', code: '0012345678905' }, { route: offMiss });
+  assertEquals((a.store.calls.searchPut[0] as { q: string }).q, (b.store.calls.searchPut[0] as { q: string }).q);
+});
+
+Deno.test('barcode: a broken USDA answer is 502 and is not remembered as unknown', async () => {
+  const r = await call({ action: 'barcode', code: '99999999' }, { route: (u) => (u.includes('openfoodfacts') ? ok({ status: 0 }) : ok({})) });
+  assertEquals([r.res.status, r.store.calls.searchPut.length], [502, 0]);
+});
+
+// Barcode memory (the search cache): a lookup is remembered only when Open Food Facts really answered it has no usable product.
+const branded = () => ({ ...usdaFood(999), gtinUpc: '012345678905', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' });
+const offBarcode = (off: () => Response | Promise<Response>, usda: () => Response | Promise<Response>): Route => (u) => (u.includes('openfoodfacts') ? off() : usda());
+const CODE = '12345678905';
+
+Deno.test('barcode memory: Open Food Facts failing for a moment (503, timeout, 429, bad body, {}) stores nothing, even with USDA answering', async () => {
+  const offs: (() => Response)[] = [
+    () => new Response('x', { status: 503 }),
+    () => { throw new DOMException('t', 'TimeoutError'); },
+    () => new Response('x', { status: 429 }),
+    () => new Response('not json', { status: 200 }),
+    () => ok({}),
+  ];
+  for (const off of offs) {
+    const empty = await call({ action: 'barcode', code: CODE }, { route: offBarcode(off, () => ok({ foods: [] })) });
+    assertEquals([empty.res.status, empty.store.calls.searchPut.length], [404, 0]);
+    const match = await call({ action: 'barcode', code: CODE }, { route: offBarcode(off, () => ok({ foods: [branded()] })) });
+    assertEquals([match.res.status, match.json.food.source, match.store.calls.searchPut.length], [200, 'usda', 0]);
+  }
+});
+
+Deno.test('barcode memory: Open Food Facts answering "not here" (404, status 0, unusable product) stores the USDA result or the miss', async () => {
+  const offs: (() => Response)[] = [() => new Response('{}', { status: 404 }), () => ok({ status: 0 }), () => ok({ status: 1, product: {} })];
+  for (const off of offs) {
+    const miss = await call({ action: 'barcode', code: CODE }, { route: offBarcode(off, () => ok({ foods: [] })) });
+    assertEquals([miss.res.status, miss.store.calls.searchPut.length], [404, 1]);
+    const hit = await call({ action: 'barcode', code: CODE }, { route: offBarcode(off, () => ok({ foods: [branded()] })) });
+    assertEquals([hit.res.status, hit.store.calls.searchPut.length], [200, 1]);
+  }
+});
+
+Deno.test('barcode memory: a USDA 400, 429 or timeout on the barcode path stores nothing', async () => {
+  const usdas: (() => Response)[] = [
+    () => new Response('{}', { status: 400, headers: { 'content-type': 'application/json' } }),
+    () => new Response('x', { status: 429 }),
+    () => { throw new DOMException('t', 'TimeoutError'); },
+  ];
+  for (const usda of usdas) {
+    const r = await call({ action: 'barcode', code: CODE }, { route: offBarcode(() => ok({ status: 0 }), usda) });
+    assertEquals(r.store.calls.searchPut.length, 0);
+    assertEquals(r.res.status === 404 || r.res.status === 502, true);
+  }
+});
+
+Deno.test('barcode: a busy quota serves the stale Open Food Facts copy', async () => {
+  const snap: FoodSnapshot = { name: 'C', brand: null, source: 'off', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const store = fakeStore({ cached: { versionId: 'v9', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap }, quota: false });
+  const r = await call({ action: 'barcode', code: '12345678' }, { store, route: () => { throw new Error('no fetch'); } });
+  assertEquals([r.res.status, r.json.food.version_id], [200, 'v9']);
+});
+
+Deno.test('search cache: an empty answer is trusted 7 days, a real one 90', async () => {
+  const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
+  const route: Route = () => ok({ foods: [usdaFood(1)] });
+  const emptyOld = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ searchCached: { result: { hits: [], total: 0 }, fetchedAt: ago(10) } }), route });
+  assertEquals(emptyOld.net.seen.length, 1);
+  const emptyNew = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ searchCached: { result: { hits: [], total: 0 }, fetchedAt: ago(3) } }), route });
+  assertEquals(emptyNew.net.seen.length, 0);
+  const realOld = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ searchCached: { result: { hits: [{ fdc_id: '1', name: 'Rice', brand: null, kcal: 1, protein: 0, carbs: 0, fat: 0 }], total: 1 }, fetchedAt: ago(60) } }), route });
+  assertEquals(realOld.net.seen.length, 0);
 });

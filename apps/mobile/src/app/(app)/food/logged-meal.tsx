@@ -8,6 +8,7 @@ import {
   compactMacroLine,
   foodErrorMessage,
   localToday,
+  gramsPerServingOf,
   parseFoodAmount,
   pickedTotal,
   recentDayLabel,
@@ -59,7 +60,7 @@ export default function LoggedMealScreen() {
   // One key per food and amount, kept for Try again, so a repeat after a lost reply adds nothing twice (quickAddFoods).
   const keys = useRef<Record<string, string>>({});
 
-  const rows = items.map((item) => ({ item, on: on[item.id] ?? false, quantity: parseFoodAmount(text[item.id] ?? '', 0) }));
+  const rows = items.map((item) => ({ item, on: on[item.id] ?? false, quantity: parseFoodAmount(text[item.id] ?? '', gramsPerServingOf(item.servingLabel)) }));
   const total = pickedTotal(rows);
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -91,7 +92,7 @@ export default function LoggedMealScreen() {
       router.dismissAll();
       router.push({ pathname: '/food/meal', params: { id: mealId, day: target.day } });
     } catch (e) {
-      setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
     } finally {
       adding.current = false;
       setBusy(false);
@@ -184,6 +185,6 @@ const styles = StyleSheet.create({
   box: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: palette.primary, borderColor: palette.primary },
   amount: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  amountInput: { width: 64, minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 8, textAlign: 'right' },
+  amountInput: { minWidth: 64, minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 8, textAlign: 'right' },
   unit: { maxWidth: 76 },
 });

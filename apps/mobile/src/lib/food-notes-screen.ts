@@ -1,5 +1,5 @@
 // Food notes (screen 4) wording and button state, kept out of the screen so they are unit-tested.
-import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX, type FoodNoteOwnError, type FoodNotes } from '@caltracker/shared';
+import { EMPTY_FOOD_NOTES, FOOD_NOTE_OWN_LENGTH, FOOD_NOTE_OWN_MAX, addFoodNoteOwn, type FoodNoteOwnError, type FoodNoteOwnRow, type FoodNotes } from '@caltracker/shared';
 
 /** What the inline field says when a typed item is refused (a blank one just closes the field). */
 export function ownItemProblem(err: FoodNoteOwnError): string | null {
@@ -54,4 +54,26 @@ export function foodNotesButton(p: { firstTime: boolean; dirty: boolean; busy: b
  */
 export function showFoodNotesPrompt({ sent, weekView, loading }: { sent: boolean | null; weekView: boolean; loading: boolean }): boolean {
   return sent === false && !weekView && !loading;
+}
+
+/** Text typed in an "add your own" field and not yet confirmed with Enter, by row. */
+export type PendingOwn = Partial<Record<FoodNoteOwnRow, string>>;
+
+export const hasPendingOwn = (p: PendingOwn): boolean => Object.values(p).some((t) => (t ?? '').trim() !== '');
+
+/**
+ * Send must not drop what is typed but not yet added ("kiwi" in the can't-eat field): each typed item is added the way Enter
+ * would. A blank or already-added item is skipped; any other refusal stops the send and says which row and why.
+ */
+export function commitPendingOwn(notes: FoodNotes, pending: PendingOwn): { notes: FoodNotes; error: { row: FoodNoteOwnRow; text: string } | null } {
+  let out = notes;
+  for (const row of Object.keys(pending) as FoodNoteOwnRow[]) {
+    const typed = pending[row] ?? '';
+    if (typed.trim() === '') continue;
+    const r = addFoodNoteOwn(out, row, typed);
+    if (r.error === 'duplicate' || r.error === 'blank') continue;
+    if (r.error) return { notes, error: { row, text: ownItemProblem(r.error) ?? '' } };
+    out = r.notes;
+  }
+  return { notes: out, error: null };
 }

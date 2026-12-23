@@ -115,19 +115,19 @@ describe('loggedFoodsFrom (Recent & frequent foods and Meals you logged)', () =>
     carbs_g: '27',
     fat_g: '2.6',
     food_version_id: `old-${foodId}`,
-    meals: opts.meal === undefined ? { eaten_at: '2026-12-16T08:00:00Z', eaten_on: '2026-12-16' } : opts.meal,
+    meals: opts.meal === undefined ? { eaten_at: '2026-12-16T08:00:00Z', eaten_on: '2026-12-16', meal_type: 'lunch' } : opts.meal,
     food_versions: { food_id: foodId, foods: { deleted_at: opts.deleted ? '2026-12-17T00:00:00Z' : null } },
   });
   it('reads each item with its meal time, numbers and the version it was logged at', () => {
     expect(loggedFoodsFrom([row('i1', 'f1')] as never)).toEqual([
-      { id: 'i1', versionId: 'old-f1', mealId: 'm1', position: 0, foodId: 'f1', name: 'Logged f1', servingLabel: 'g', quantity: 40, kcal: 150, protein: 5.3, carbs: 27, fat: 2.6, eatenOn: '2026-12-16', eatenAt: '2026-12-16T08:00:00Z' },
+      { id: 'i1', versionId: 'old-f1', mealId: 'm1', position: 0, foodId: 'f1', name: 'Logged f1', servingLabel: 'g', quantity: 40, kcal: 150, protein: 5.3, carbs: 27, fat: 2.6, eatenOn: '2026-12-16', eatenAt: '2026-12-16T08:00:00Z', mealType: 'lunch' },
     ]);
   });
   it('leaves out deleted foods and items without a meal', () => {
     expect(loggedFoodsFrom([row('i1', 'f1', { deleted: true }), row('i2', 'f2', { meal: null })] as never)).toEqual([]);
   });
   it('reads the meal time with the items, and no version numbers (up to 400 rows per open)', () => {
-    expect(LOGGED_ITEMS_SELECT).toContain('meals!meal_items_meal_id_fkey(eaten_at, eaten_on)');
+    expect(LOGGED_ITEMS_SELECT).toContain('meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type)');
     expect(LOGGED_ITEMS_SELECT).not.toContain('micros');
     expect(LOGGED_ITEMS_SELECT).not.toContain('servings');
   });

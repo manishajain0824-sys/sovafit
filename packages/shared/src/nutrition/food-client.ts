@@ -14,6 +14,7 @@ import {
 } from './food-nutrients';
 import { parseDecimal } from '../calculators/input';
 import { refAttribution } from '../food/ref-food';
+import { storedMealType } from '../food/meal-type';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const numOr = (v: unknown, fallback = 0): number => {
@@ -210,14 +211,14 @@ export function startingAmount(choices: readonly { label: string }[], last?: { s
 // ---- Which meal an item goes to ------------------------------------------------------------------------------------
 
 /** `empty`: no items, no photo, no name or note and no numbers above 0 (what a half-made meal leaves behind). */
-export type MealRef = { id: string; eatenAt: string; hasItems: boolean; empty?: boolean };
+export type MealRef = { id: string; eatenAt: string; hasItems: boolean; empty?: boolean; mealType?: string | null };
 
 /**
  * The meal an added food joins: an existing meal of that type on the day that already holds items (a photo or typed
  * meal would lose its numbers to the item sum, so those are never reused; an empty leftover meal is). `typeOf` names a meal's type from its time.
  */
 export function pickTargetMeal<M extends MealRef>(type: DefaultMeal, meals: readonly M[], typeOf: (eatenAt: string) => string): M | null {
-  return meals.find((m) => (m.hasItems || m.empty === true) && typeOf(m.eatenAt) === type) ?? null;
+  return meals.find((m) => (m.hasItems || m.empty === true) && (storedMealType(m.mealType) ?? typeOf(m.eatenAt)) === type) ?? null;
 }
 
 export const isDefaultMeal = (v: unknown): v is DefaultMeal => typeof v === 'string' && (DEFAULT_MEALS as readonly string[]).includes(v);
@@ -407,7 +408,17 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   // 0.05 of slack: per-100 values are rounded, so 2.33 + 2.33 + 2.34 g in 7 g comes to 100.01.
-  if (macros > 100.05) errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+  if (macros > 100.05) {
+    errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+    // Also mark the three fields (the form shows field messages where they were typed; the message above sits below them).
+    // At the untouched 100 the numbers may be per serving: say what to change, instead of only naming a number never typed.
+    const amount = `${amountText(per ?? 100)} ${unit}`;
+    const here =
+      per === 100 && form.per.trim() === '100'
+        ? `Together with the other two, this is more than the amount above (${amount}). If these numbers are for one serving, set "Values per" to its weight.`
+        : `Together with the other two, this is more than the amount (${amount}).`;
+    for (const k of ['protein', 'carbs', 'fat'] as const) fields[k] ??= here;
+  }
   // Parts cannot outweigh the whole (hard errors, checked here only).
   const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k]) : null);
   const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];

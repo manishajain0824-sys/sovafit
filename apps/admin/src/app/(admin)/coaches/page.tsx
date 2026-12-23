@@ -30,9 +30,9 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
   // Adding and deleting coaches is for owners only (the database and the admin-coach function refuse anyone else).
   const isOwner = admin.role === 'owner';
   const supabase = await createServerSupabase();
-  const flag = parseFlag(sp.flag);
+  const flag = isOwner ? parseFlag(sp.flag) : null; // billing flags are owner-only
   const now = new Date();
-  const [coaches, people, billing] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople(), loadBillingByWorkspace(supabase)]);
+  const [coaches, people, billing] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople(), loadBillingByWorkspace(supabase, admin.role)]);
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
   // Test workspaces stay hidden unless "Show test accounts" is on; ?flag= keeps only coaches with that flag.
   const rows = coaches.data
@@ -58,7 +58,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <AddCoachForm />
         </Panel>
       ) : null}
-      <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} />
+      {isOwner ? <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} /> : null}
       <div className={styles.panel}>
         {rows.length === 0 ? (
           <p className={styles.empty}>{flag ? 'No coaches with this flag. Clear the filter to see everyone.' : 'No coaches yet. Add the first one above.'}</p>
@@ -66,7 +66,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <div className={styles.tableWrap}>
             <table className={`${styles.table} ${styles.stacked}`}>
               <thead>
-                <tr><th>COACH</th><th>PLAN</th><th>CLIENTS</th><th>FLAGS</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
+                <tr><th>COACH</th>{isOwner ? <th>PLAN</th> : null}<th>CLIENTS</th>{isOwner ? <th>FLAGS</th> : null}<th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
@@ -81,15 +81,17 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                           {c.workspace_name} · since <LocalTime iso={c.created_at} kind="date" />
                         </span>
                       </td>
-                      <td data-label="Plan">
-                        {b ? planLabel(b) : '—'}
-                        {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
-                      </td>
+                      {isOwner ? (
+                        <td data-label="Plan">
+                          {b ? planLabel(b) : '—'}
+                          {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
+                        </td>
+                      ) : null}
                       <td data-label="Clients">
                         {b ? seatsLabel(b) : c.clients}
                         {note ? <span className={styles.cellNote}>{note}</span> : null}
                       </td>
-                      <td data-label="Flags">{b ? <BillingFlags row={b} now={now} /> : null}</td>
+                      {isOwner ? <td data-label="Flags">{b ? <BillingFlags row={b} now={now} /> : null}</td> : null}
                       <td data-label="Last active"><LocalTime iso={c.last_active} kind="ago" /></td>
                       <td data-label="This week">{coachWeekLabel(c)}</td>
                       <td data-label="Health"><Pill tone={health.tone}>{health.label}</Pill></td>

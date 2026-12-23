@@ -9,8 +9,11 @@ import { FoodSmallPlusButton } from './food-ui';
 import { font, foodText } from './food-type';
 import { MealTypeIcon } from './meal-type-icon';
 
+/** One line of an open meal: a food's name and its own kcal (null = show nothing here). */
+export type EntryLine = { text: string; kcal: number | null };
+
 /** One tappable line under a meal type per logged entry (a type can hold several), so each can be opened, edited or deleted. */
-export type MealEntry = { id: string; label: string; lines: string[]; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
+export type MealEntry = { id: string; label: string; lines: EntryLine[]; calories: number | null; status: 'failed' | 'sending' | null; meal: ShownMeal };
 
 /** "Banana, raw ×2, Oats + 1 more": a meal's foods on one line (the same food twice shows once with ×2). */
 export function foodNamesLine(all: readonly string[]): string {
@@ -34,12 +37,31 @@ export function mealSummary(entries: readonly { label: string }[]): string {
   return entries.length > 1 ? `${first.label} + ${entries.length - 1} more` : first.label;
 }
 
+/**
+ * An open meal's lines: its own name with the meal's kcal, else one line per food with that food's own kcal.
+ * A cached copy without per-food kcal puts the meal's kcal on the first line instead.
+ */
+export function entryLines(name: string | null | undefined, names: readonly string[], kcals: readonly (number | null)[] | undefined, total: number | null): EntryLine[] {
+  if (name?.trim()) return [{ text: name.trim(), kcal: total }];
+  const foods = names.map((n, i) => ({ n, k: kcals && kcals.length === names.length ? (kcals[i] ?? null) : null })).filter((f) => f.n);
+  if (foods.length === 0) return [{ text: 'Meal', kcal: total }];
+  // Same food twice = one line "Name ×2" with the kcal added up.
+  const merged = new Map<string, { c: number; k: number | null }>();
+  for (const f of foods) {
+    const m = merged.get(f.n);
+    if (m) merged.set(f.n, { c: m.c + 1, k: m.k === null || f.k === null ? null : m.k + f.k });
+    else merged.set(f.n, { c: 1, k: f.k });
+  }
+  const lines = [...merged].map(([n, m]) => ({ text: m.c > 1 ? `${n} ×${m.c}` : n, kcal: m.k }));
+  return lines.some((l) => l.kcal === null) ? lines.map((l, i) => ({ text: l.text, kcal: i === 0 ? total : null })) : lines;
+}
+
 export function mealEntries(meals: readonly ShownMeal[]): MealEntry[] {
   return meals.map((m) => ({
     id: m.id,
     // The meal's own name, else the foods in it; only a meal with neither says "Meal" (the type is already above).
     label: m.name?.trim() || foodNamesLine(m.foodNames ?? []) || 'Meal',
-    lines: m.name?.trim() ? [m.name.trim()] : foodLines(m.foodNames ?? []).length ? foodLines(m.foodNames ?? []) : ['Meal'],
+    lines: entryLines(m.name, m.foodNames ?? [], m.foodKcals, m.macros.calories),
     calories: m.macros.calories,
     status: m.pending === 'failed' ? 'failed' : m.pending === 'sending' ? 'sending' : null,
     meal: m,
@@ -140,9 +162,16 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
             >
               <View style={styles.text}>
                 {e.lines.map((line, i) => (
-                  <Text key={`${i}-${line}`} style={[font(500, 13), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
-                    {line}
-                  </Text>
+                  <View key={`${i}-${line.text}`} style={styles.line}>
+                    <Text style={[font(500, 13), foodText.muted, styles.lineName]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
+                      {line.text}
+                    </Text>
+                    {line.kcal !== null ? (
+                      <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                        {`${groupNumber(line.kcal)} kcal`}
+                      </Text>
+                    ) : null}
+                  </View>
                 ))}
                 {e.status ? (
                   <Text style={[font(700, 12), e.status === 'failed' ? styles.failed : foodText.muted]} testID={`meal-status-${e.id}`} maxFontSizeMultiplier={1.3}>
@@ -150,9 +179,6 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
                   </Text>
                 ) : null}
               </View>
-              <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-                {e.calories === null ? '–' : `${groupNumber(e.calories)} kcal`}
-              </Text>
             </Pressable>
           ))
         : null}
@@ -161,11 +187,13 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
 }
 
 const styles = StyleSheet.create({
-  card: { paddingVertical: 0, paddingHorizontal: space[2], backgroundColor: tileFill },
+  card: { paddingVertical: space[2], paddingHorizontal: space[3], backgroundColor: tileFill },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
   row: { paddingVertical: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  lineName: { flex: 1 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 0, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
   tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealIconTile },
   text: { flex: 1, gap: 1 },

@@ -453,12 +453,21 @@ For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smo
 - a custom metric the coach created (`Fixture · Push-ups`, Dana only);
 - a metric value logged by the coach, and one logged by Dana (added on `Fixture · Push-ups` when missing);
 - an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
-  counts days), each with Walking (treadmill), a `cardio_incline` exercise.
+  counts days), each with Walking (treadmill), a `cardio_incline` exercise;
+- a meal plan on every day from Dana's today to the Sunday of next week (so the Shopping list has this week and next):
+  the coach plan `Fixture · Shopping week`, Mon-Sat: Breakfast Milk + Orange juice (two items), Lunch
+  `Fixture · Olive oil rice bowl` or `Fixture · Salmon tray bake` (an "or" slot), Dinner the tray bake, Snack "Pick from
+  recipe book"; Sunday free. Both recipes have prep and cook minutes and olive oil, so the Shopping list shows recipe
+  lines and ml amounts. No recipe photos (SQL cannot upload to Storage). It is
+  assigned for 4 weeks from the first day none of Dana's plans covers. If another plan of hers runs on or after that
+  day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again;
+- a swapped meal: while Dana has no swap from today to the Sunday of next week, she swaps Dinner for the rice bowl on
+  the first Mon-Sat of the fixture plan whose Dinner nobody has changed (the coach gets a bell line, no push);
 - a recipe of Dana's own, `Fixture · Egg and rice bowl`, with 3 ingredients from the food database (nutrition worked out by `save_recipe`, written as Dana).
 
 Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
 carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
-them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" push). Coach rows
+them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" or meal plan push). Coach rows
 borrow the smoke coach's live two-step session, which the deploy smoke test renews; if there is none, the run fails and
 says so: sign in as the smoke coach on test.sovafit.app (or run Deploy staging) and run it again.
 

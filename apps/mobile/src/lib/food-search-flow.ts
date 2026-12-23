@@ -2,6 +2,7 @@
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
 import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
+import { createOneAtATime } from './one-at-a-time';
 
 /** Pause before the one silent retry of the USDA search. */
 export const SEARCH_RETRY_PAUSE_MS = 600;
@@ -15,6 +16,11 @@ export function isRetryableSearchError(e: unknown): boolean {
   const { code, offline } = e as { code?: unknown; offline?: unknown };
   if (offline === true) return true;
   return code === 'upstream_unavailable' || code === 'cache_failed' || code === '502' || code === '504';
+}
+
+/** The regional (ref) search for one screen: one at a time, newest text and regions last (see one-at-a-time.ts). */
+export function createRefSearchGate(search: (q: string, regions: readonly string[] | null) => Promise<RefFood[]>, slowMs?: number) {
+  return createOneAtATime<RefFood[], readonly string[] | null | undefined>((q, r) => search(q, r ?? null), regionsKey, slowMs);
 }
 
 export type SearchCallbacks = {
@@ -134,6 +140,24 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   if (!id) return false;
   await deps.remove(id);
   return true;
+}
+
+/**
+ * undoQuickAdd that never leaves the person guessing: ok, or plain words saying the food is still in the meal (not found,
+ * or the call failed). The caller reloads the day either way so the screen shows what is really there.
+ */
+export async function undoQuickAddSafely(
+  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  mealId: string,
+  key: string,
+  mealName: string,
+): Promise<{ ok: true } | { ok: false; text: string }> {
+  try {
+    if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
+  } catch {
+    return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
+  }
 }
 
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };

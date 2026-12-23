@@ -13,6 +13,7 @@ const { FoodCallError } = vi.hoisted(() => ({
     constructor(
       readonly code: string | null,
       readonly offline: boolean,
+      readonly noSignal: boolean = offline,
     ) {
       super('x');
     }
@@ -31,7 +32,7 @@ vi.mock('./meal-plan-api', () => api);
 vi.mock('./meal-plan-logic', () => ({
   dayView: () => null,
   logBlockReason: () => null,
-  planErrorText: (code: string | null, offline: boolean) => (offline ? 'No signal.' : `Failed ${code ?? ''}`),
+  planErrorText: (code: string | null, noSignal: boolean) => (noSignal ? 'No signal.' : `Failed ${code ?? ''}`),
 }));
 vi.mock('./session', () => ({ useSession: () => ({ session: { user: { id: 'u1' } }, workspace: { workspaceId: 'w1' } }) }));
 vi.mock('./use-food', () => ({ useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()) }) }));
@@ -83,5 +84,30 @@ describe('useMealPlan error (PR 714 review)', () => {
     expect((view.result() as State).error).toBeNull();
     finish();
     await reloading;
+  });
+});
+
+describe('false "No signal" (Luis rule): only a request that never reached the server says it', () => {
+  it('a read that failed unsure (timeout, held read) shows failed, not offline', async () => {
+    api.fetchPlanData.mockReset();
+    api.fetchPlanData.mockRejectedValue(new FoodCallError(null, true, false));
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    expect((view.result() as State).status).toBe('failed');
+  });
+  it('a read with no signal at all still shows offline', async () => {
+    api.fetchPlanData.mockReset();
+    api.fetchPlanData.mockRejectedValue(new FoodCallError(null, true));
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    expect((view.result() as State).status).toBe('offline');
+  });
+  it('a save that failed unsure shows the save error, not No signal', async () => {
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    api.swapPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true, false));
+    await (view.result() as State).swap('Lunch', 'i1');
+    await flush();
+    expect((view.result() as State).error).toBe('Failed ');
   });
 });

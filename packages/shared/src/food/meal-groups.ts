@@ -1,8 +1,8 @@
 // The Food tab's meal cards: one per Breakfast / Lunch / Dinner / Snack, each with what was logged and its kcal.
-import { MEAL_TYPES, mealTypeForTime, type MealType } from './meal-type';
+import { MEAL_TYPES, mealTypeOf, type MealType } from './meal-type';
 import type { MealMacros } from './food';
 
-export type GroupableMeal = { id: string; name: string | null; eatenAt: string; macros: MealMacros };
+export type GroupableMeal = { id: string; name: string | null; eatenAt: string; mealType?: string | null; macros: MealMacros };
 export type MealGroup<T extends GroupableMeal> = { type: MealType; meals: T[]; calories: number };
 
 /**
@@ -14,7 +14,7 @@ export type MealGroup<T extends GroupableMeal> = { type: MealType; meals: T[]; c
 export function mealGroups<T extends GroupableMeal>(meals: readonly T[], timeZone?: string): MealGroup<T>[] {
   const sorted = [...meals].sort((a, b) => a.eatenAt.localeCompare(b.eatenAt));
   const groups = MEAL_TYPES.map((type) => {
-    const inType = sorted.filter((x) => mealTypeForTime(x.eatenAt, timeZone) === type);
+    const inType = sorted.filter((x) => mealTypeOf(x, timeZone) === type);
     return { type, meals: inType, raw: inType.reduce((s, x) => s + (x.macros.calories ?? 0), 0) };
   });
   const floors = groups.map((g) => Math.floor(g.raw + 1e-9));

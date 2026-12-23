@@ -141,7 +141,7 @@ export default function RecipeEditScreen() {
       router.back();
     } catch (e) {
       if (e instanceof PhotoError) setError(e.message);
-      else if (e instanceof FoodCallError) setError(e.code === '54000' ? 'You have reached the most recipes you can keep. Remove one to add another.' : foodErrorMessage(e.code, e.offline));
+      else if (e instanceof FoodCallError) setError(e.code === '54000' ? 'You have reached the most recipes you can keep. Remove one to add another.' : foodErrorMessage(e.code, e.noSignal));
       else setError("Couldn't save the recipe. Please try again.");
     } finally {
       setBusy(false);
