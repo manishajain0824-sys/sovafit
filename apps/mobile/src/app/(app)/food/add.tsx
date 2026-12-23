@@ -9,6 +9,7 @@ import {
   amountLabel,
   compactMacroLine,
   foodErrorMessage,
+  foodLoadErrorMessage,
   mealsYouLogged,
   recentDayLabel,
   recentFrequentFoods,
@@ -373,7 +374,7 @@ export default function AddMealScreen() {
     opening.current = true;
     setError(null);
     fetchFoodVersion(f.versionId, f.usual)
-      .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }))
+      .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }))
       .finally(() => {
         opening.current = false;
       });

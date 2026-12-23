@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addLogSet, addStraightBlock, completeSet, emptyWorkout, startLogFromWorkout, updateActual, type WorkoutLogDoc } from '@caltracker/shared';
-import { DRAFT_MAX_AGE_MS, decodeDraft, draftKey, encodeDraft, mergeDrafts, staleDraftKeys, usableDrafts, type Draft } from './session-draft';
+import { addLogExercise, addLogSet, removeLogSet, swapLogExercise, undoSwapLogExercise, addStraightBlock, completeSet, emptyWorkout, startLogFromWorkout, updateActual, type LogTreeRow, type WorkoutLogDoc } from '@caltracker/shared';
+import { logRowToDoc } from '@caltracker/shared';
+import { DRAFT_MAX_AGE_MS, decodeDraft, draftKey, encodeDraft, mergeDrafts, ownSaveLanded, staleDraftKeys, usableDrafts, type Draft } from './session-draft';
 
 let n = 0;
 const makeId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -127,5 +128,134 @@ describe('which kept copies count', () => {
     expect(decodeDraft(encodeDraft(d))).toEqual(d);
     expect(decodeDraft(JSON.stringify({ base: 1, doc: kept }))).toBeNull();
     expect(decodeDraft(null)).toBeNull();
+  });
+});
+
+// What the database hands back, built the way loadLog reads it (LogTreeRow -> logRowToDoc), not a copy of what was sent:
+// times as "+00:00", optional cardio fields as null, per-side flags and the exercise's library name added.
+const pgTime = (t: string | null) => (t === null ? null : t.replace('Z', '+00:00'));
+function asServer(d: WorkoutLogDoc, over: { lastActivityAt?: string } = {}): WorkoutLogDoc {
+  const row: LogTreeRow = {
+    id: d.id,
+    workout_id: d.workoutId,
+    name: d.name,
+    status: d.status,
+    started_at: pgTime(d.startedAt)!,
+    finished_at: pgTime(d.finishedAt),
+    last_activity_at: pgTime(over.lastActivityAt ?? d.lastActivityAt)!,
+    auto_finished: d.autoFinished,
+    revision: d.revision,
+    notes: d.notes,
+    log_blocks: d.blocks.map((b, bi) => ({
+      id: b.id,
+      position: bi,
+      kind: b.kind,
+      section_id: b.sectionId,
+      section_name: null,
+      picked_exercise_id: b.pickedExerciseId,
+      log_exercises: b.exercises.map((e, ei) => ({
+        id: e.id,
+        position: ei,
+        exercise_id: e.exerciseId,
+        planned_workout_exercise_id: e.plannedWorkoutExerciseId,
+        swapped_from_exercise_id: e.swappedFromExerciseId,
+        note: e.note,
+        tracking_type: e.trackingType,
+        each_side: e.eachSide ?? false,
+        weight_per_side: e.weightPerSide ?? false,
+        tempo: e.tempo ?? null,
+        swapped_from: e.swappedFrom ?? null,
+        exercises: { name: 'Library squat', tracking_type: 'weight_reps', per_side: 'no' },
+        log_sets: e.sets.map((x, si) => ({
+          id: x.id,
+          position: si,
+          set_type: x.setType,
+          target_reps_min: x.target.repsMin,
+          target_reps_max: x.target.repsMax,
+          target_weight_kg: x.target.weightKg === null ? null : String(x.target.weightKg),
+          target_duration_s: x.target.durationS,
+          target_distance_m: x.target.distanceM,
+          target_incline_pct: x.target.inclinePct ?? null,
+          target_level: x.target.level ?? null,
+          to_failure: x.target.toFailure,
+          rest_seconds: x.target.restSeconds,
+          actual_reps: x.actualReps,
+          actual_weight_kg: x.actualWeightKg === null ? null : String(x.actualWeightKg),
+          actual_duration_s: x.actualDurationS,
+          actual_distance_m: x.actualDistanceM,
+          actual_incline_pct: x.actualInclinePct ?? null,
+          actual_level: x.actualLevel ?? null,
+          completed_at: pgTime(x.completedAt),
+        })),
+      })),
+    })),
+  };
+  return logRowToDoc(row);
+}
+
+const ticked = (l: WorkoutLogDoc) => completeSet(weigh(l, 0, 47), sets(l)[0]!.id, '2026-11-10T10:03:00.000Z');
+
+describe('ownSaveLanded', () => {
+  it('a session started here, with a ticked set: the real server copy counts as our own save', () => {
+    const sent = ticked(started(5));
+    expect(ownSaveLanded(asServer(sent), sent)).toBe(true);
+  });
+
+  it('a reopened session (read from the server first), edited and ticked: also our own save', () => {
+    const reopened = asServer(started(5));
+    const sent = ticked(reopened);
+    expect(ownSaveLanded(asServer(sent), sent)).toBe(true);
+  });
+
+  it('ignores the server stamping its own activity time', () => {
+    const sent = ticked(started(5));
+    expect(ownSaveLanded(asServer(sent, { lastActivityAt: '2026-11-10T10:05:00.000Z' }), sent)).toBe(true);
+  });
+
+  it('is false when another tab saved the same revision with different numbers', () => {
+    const base = started(4);
+    const sent = weigh(base, 0, 47);
+    const other = weigh(base, 0, 52);
+    expect(sent.revision).toBe(other.revision);
+    expect(ownSaveLanded(asServer(other), sent)).toBe(false);
+  });
+
+  it('is false for a different tick instant, a later revision, or a different note or status', () => {
+    const base = started(5);
+    const sent = ticked(base);
+    const otherTick = completeSet(weigh(base, 0, 47), sets(base)[0]!.id, '2026-11-10T10:04:00.000Z');
+    expect(otherTick.revision).toBe(sent.revision);
+    expect(ownSaveLanded(asServer(otherTick), sent)).toBe(false);
+    expect(ownSaveLanded({ ...asServer(sent), revision: sent.revision + 1 }, sent)).toBe(false);
+    expect(ownSaveLanded({ ...asServer(sent), notes: 'client note' }, sent)).toBe(false);
+    expect(ownSaveLanded({ ...asServer(sent), status: 'completed' }, sent)).toBe(false);
+  });
+
+  it('an exercise added with "+ Exercise" (no tempo key) and an undone swap (swappedFrom null) are our own save', () => {
+    const pick = { id: '00000000-0000-4000-8000-0000000000aa', name: 'Pushups', trackingType: 'weight_reps' as const };
+    const added = addLogExercise(started(5), pick, makeId, '2026-11-10T10:02:00.000Z');
+    expect(ownSaveLanded(asServer(added), added)).toBe(true);
+    const base = started(5);
+    const exId = base.blocks[0]!.exercises[0]!.id;
+    const swapped = swapLogExercise(base, exId, pick, '2026-11-10T10:02:00.000Z');
+    expect(swapped.blocks[0]!.exercises[0]!.swappedFrom).toBeTruthy();
+    expect(ownSaveLanded(asServer(swapped), swapped)).toBe(true);
+    const undone = undoSwapLogExercise(swapped, exId, '2026-11-10T10:03:00.000Z');
+    expect(undone.blocks[0]!.exercises[0]!.swappedFrom).toBeNull();
+    expect(ownSaveLanded(asServer(undone), undone)).toBe(true);
+  });
+
+  it('null is not 0, and a removed set, a changed order or a swap still make it a different copy', () => {
+    const base = addLogSet(started(5), started(5).blocks[0]!.exercises[0]!.id, makeId, T);
+    const exId = base.blocks[0]!.exercises[0]!.id;
+    const server = asServer(base);
+    const zeroed = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map((x, i) => (i === 0 ? { ...x, actualWeightKg: 0 } : x)) })) })) };
+    expect(ownSaveLanded(server, zeroed)).toBe(false);
+    expect(ownSaveLanded(server, removeLogSet(base, exId, sets(base)[0]!.id, T))).toBe(false);
+    const reordered = { ...base, blocks: base.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, sets: [...e.sets].reverse() })) })) };
+    expect(ownSaveLanded(server, reordered)).toBe(false);
+    const pick = { id: '00000000-0000-4000-8000-0000000000bb', name: 'Pushups', trackingType: 'weight_reps' as const };
+    const swapped = swapLogExercise(base, exId, pick, T);
+    expect(ownSaveLanded(server, { ...swapped, revision: base.revision })).toBe(false);
   });
 });

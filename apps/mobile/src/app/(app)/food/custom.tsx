@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
@@ -70,7 +70,7 @@ export default function CustomFoodScreen() {
       },
       (e: unknown) => {
         if (!live) return;
-        setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
+        setLoadError(foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
         setLoading(false);
       },
     );
