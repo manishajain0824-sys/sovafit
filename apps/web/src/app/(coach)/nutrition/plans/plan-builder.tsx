@@ -572,7 +572,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <span className={styles.label}>Copy week {shownWeek} to</span>
                     <button type="button" className={cx(styles.select, styles.copyWeekBtn)} onClick={() => setCopying({ kind: 'week', toWeek: (shownWeek % cycle) + 1 })} aria-label={`Copy week ${shownWeek} to`} data-testid="copy-week">
                       <span>Week {(shownWeek % cycle) + 1}</span>
-                      <span aria-hidden="true">⌄</span>
                     </button>
                   </label>
                 ) : null}
