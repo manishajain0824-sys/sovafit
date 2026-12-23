@@ -8,6 +8,7 @@ import { useTheme } from '@/theme/use-theme';
 import { FoodSmallPlusButton } from './food-ui';
 import { font, foodText } from './food-type';
 import { MealTypeIcon } from './meal-type-icon';
+import { ThinChevron } from './tab-icons';
 
 /** One line of an open meal: a food's name and its own kcal (null = show nothing here). */
 export type EntryLine = { text: string; kcal: number | null };
@@ -100,7 +101,7 @@ export function MealsCard({
   );
 }
 
-function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group: MealGroup<ShownMeal>; onOpen: (meal: ShownMeal) => void; onAdd: () => void; planChip: string | null; expanded: boolean; onToggle: () => void }) {
+export function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group: MealGroup<ShownMeal>; onOpen: (meal: ShownMeal) => void; onAdd: () => void; planChip: string | null; expanded: boolean; onToggle: () => void }) {
   const { type, meals, calories } = group;
   const key = type.toLowerCase();
   const entries = mealEntries(meals);
@@ -143,9 +144,14 @@ function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: { group
           <Text style={[font(800, 14), styles.kcal]} testID={`food-group-${key}-kcal`} maxFontSizeMultiplier={1.3} numberOfLines={1}>
             {groupNumber(calories)} <Text style={[font(700, 11), foodText.muted]}>kcal</Text>
           </Text>
-          <Text style={[font(500, 16), foodText.muted, styles.chevron]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {hasEntries ? (open ? '⌄' : '›') : ''}
-          </Text>
+          {/* A drawn arrow, not the "›" text glyph (a tiny mark in this font). Same 14 pt slot as before, never shrunk. */}
+          <View style={styles.chevron} testID={`food-chevron-${key}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {hasEntries ? (
+              <View style={open ? styles.chevronOpen : undefined}>
+                <ThinChevron size={14} color={palette.text2} />
+              </View>
+            ) : null}
+          </View>
         </Pressable>
         <FoodSmallPlusButton onPress={onAdd} label={`Add food to ${type}`} testID={`food-add-${key}`} ph="log_add_meal" />
       </View>
@@ -201,6 +207,7 @@ const styles = StyleSheet.create({
   titleText: { flexShrink: 1 },
   planChip: { paddingHorizontal: space[2], minHeight: 20, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: palette.fill },
   kcal: { textAlign: 'right' },
-  chevron: { width: 14, textAlign: 'center' },
+  chevron: { width: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  chevronOpen: { transform: [{ rotate: '90deg' }] },
   failed: { color: palette.error },
 });
