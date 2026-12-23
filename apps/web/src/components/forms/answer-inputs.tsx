@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import {
   FORM_TEXT_ANSWER_MAX,
   OTHER_CHOICE,
-  missingText,
   shownQuestions,
   toggleChoice,
   type FormAnswer,
@@ -13,7 +12,6 @@ import {
   type FormQuestion,
   type FormSection,
 } from '@caltracker/shared';
-import { CheckIcon } from './form-icons';
 import styles from './answer.module.css';
 
 /** A text box that keeps its own text and hands it up a moment after typing stops (each save is one request). */
@@ -40,7 +38,7 @@ function DebouncedText({
   }, [text, value, onChange]);
   return (
     <input
-      className={styles.text}
+      className={numeric ? `${styles.text} ${styles.number}` : styles.text}
       aria-label={label}
       value={text}
       maxLength={FORM_TEXT_ANSWER_MAX}
@@ -56,41 +54,49 @@ function DebouncedText({
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
-const unitWord = (u: string | undefined) => (u === 'h' ? 'hours' : (u ?? ''));
 
-/** One question, answerable (board QN7, sized for any screen). Every change goes up at once. */
+/** The answer pills, in two near-equal rows on iPad when there are 6 or more (7 = 4 + 3); phone and desktop wrap freely. */
+function rowBreak(count: number): number | null {
+  return count >= 6 ? Math.ceil(count / 2) : null;
+}
+
+/**
+ * One question, answerable (drawing 1798034734-41ec): a question bar with a curved accent line, then the pills or box.
+ * An empty required question on a section already passed turns red with "Required". Every change goes up at once.
+ */
 export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestion; answer: FormAnswer | undefined; onChange: (a: FormAnswer) => void; missing: boolean }) {
   const titleId = useId();
   const choices = answer?.choices ?? [];
   const errorId = `${titleId}-e`;
   const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': missing ? errorId : undefined } as const;
+  const options = [...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])];
+  const brk = rowBreak(options.length);
   return (
     <div className={styles.question} id={`q-${q.id}`} data-follow-up={q.showIf ? '' : undefined} data-missing={missing ? '' : undefined}>
-      <p id={titleId} className={styles.title}>
-        {q.title}
-        {q.required ? null : <span className={styles.optional}> (optional)</span>}
-      </p>
-      {q.type === 'multi' ? <p className={styles.hint}>Pick any</p> : null}
+      <div className={styles.bar}>
+        <h3 id={titleId} className={styles.title}>
+          {q.title}
+          {q.required ? null : <span className={styles.optional}> (optional)</span>}
+        </h3>
+      </div>
 
       {q.type === 'single' || q.type === 'multi' ? (
         <>
-          <div className={styles.chips} {...group}>
-            {[...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])].map((o) => {
-              const on = choices.includes(o.id);
-              return (
+          <div className={styles.pills} {...group}>
+            {options.map((o, i) => (
+              <Fragment key={o.id}>
+                {i === brk ? <i className={styles.br} aria-hidden="true" /> : null}
                 <button
-                  key={o.id}
                   type="button"
                   role={q.type === 'multi' ? 'checkbox' : 'radio'}
-                  aria-checked={on}
-                  className={styles.chip}
+                  aria-checked={choices.includes(o.id)}
+                  className={styles.pill}
                   onClick={() => onChange(toggleChoice(q, answer, o.id))}
                 >
-                  {on ? <CheckIcon size={14} /> : null}
                   {o.label}
                 </button>
-              );
-            })}
+              </Fragment>
+            ))}
           </div>
           {choices.includes(OTHER_CHOICE) ? (
             <DebouncedText value={answer?.other ?? ''} label={`${q.title}: other`} autoFocus placeholder="Type it here" onChange={(other) => onChange({ choices, other })} />
@@ -99,10 +105,9 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
       ) : null}
 
       {q.type === 'yesno' ? (
-        <div className={styles.yesNo} {...group}>
+        <div className={styles.pills} {...group}>
           {([true, false] as const).map((v) => (
-            <button key={String(v)} type="button" role="radio" aria-checked={answer?.yes === v} className={styles.big} onClick={() => onChange({ yes: v })}>
-              {answer?.yes === v ? <CheckIcon size={15} /> : null}
+            <button key={String(v)} type="button" role="radio" aria-checked={answer?.yes === v} className={styles.pill} onClick={() => onChange({ yes: v })}>
               {v ? 'Yes' : 'No'}
             </button>
           ))}
@@ -113,40 +118,23 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
         <>
           <div className={styles.scale} {...group}>
             {Array.from({ length: 11 }, (_, n) => (
-              <button key={n} type="button" role="radio" aria-checked={answer?.n === n} className={styles.box} onClick={() => onChange({ n })}>
+              <button key={n} type="button" role="radio" aria-checked={answer?.n === n} className={`${styles.pill} ${styles.box}`} onClick={() => onChange({ n })}>
                 {n}
               </button>
             ))}
           </div>
-          <div className={styles.ends}>
-            <span>{`0 · ${q.minLabel || 'Not at all'}`}</span>
-            <span>{`10 · ${q.maxLabel || 'Very'}`}</span>
-          </div>
+          {q.minLabel || q.maxLabel ? (
+            <div className={styles.ends}>
+              <span>{q.minLabel}</span>
+              <span>{q.maxLabel}</span>
+            </div>
+          ) : null}
         </>
       ) : null}
 
-      {q.type === 'slider' ? (
-        <div className={styles.slider}>
-          <p className={styles.value} aria-live="polite">
-            <b>{typeof answer?.n === 'number' ? fmt(answer.n) : '–'}</b> {unitWord(q.unit)}
-          </p>
-          <input
-            type="range"
-            aria-labelledby={titleId}
-            min={q.min ?? 0}
-            max={q.max ?? 10}
-            step={q.step ?? 1}
-            value={answer?.n ?? ((q.min ?? 0) + (q.max ?? 10)) / 2}
-            onChange={(e) => onChange({ n: Number(e.target.value) })}
-          />
-          <div className={styles.ends}>
-            <span>{`${q.min ?? 0}${q.unit ? ` ${q.unit}` : ''}`}</span>
-            <span>{`${q.max ?? 10}${q.unit ? ` ${q.unit}` : ''}`}</span>
-          </div>
-        </div>
-      ) : null}
+      {q.type === 'slider' ? <SliderInput q={q} answer={answer} titleId={titleId} onChange={onChange} /> : null}
 
-      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} onChange={(text) => onChange({ text })} /> : null}
+      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} placeholder="Type your answer" onChange={(text) => onChange({ text })} /> : null}
       {q.type === 'number' ? (
         <DebouncedText
           value={typeof answer?.n === 'number' ? String(answer.n) : ''}
@@ -162,9 +150,34 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
 
       {missing ? (
         <p id={errorId} className={styles.missing}>
-          ⚠ {missingText(q)}
+          Required
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Slider: the track fills up to the thumb; the value sits at the right ("7.5 h"). */
+function SliderInput({ q, answer, titleId, onChange }: { q: FormQuestion; answer: FormAnswer | undefined; titleId: string; onChange: (a: FormAnswer) => void }) {
+  const min = q.min ?? 0;
+  const max = q.max ?? 10;
+  const value = answer?.n ?? (min + max) / 2;
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <div className={styles.slider}>
+      <input
+        type="range"
+        aria-labelledby={titleId}
+        min={min}
+        max={max}
+        step={q.step ?? 1}
+        value={value}
+        style={{ '--pct': `${pct}%` } as React.CSSProperties}
+        onChange={(e) => onChange({ n: Number(e.target.value) })}
+      />
+      <span className={styles.value} aria-live="polite">
+        {typeof answer?.n === 'number' ? `${fmt(answer.n)}${q.unit ? ` ${q.unit}` : ''}` : '–'}
+      </span>
     </div>
   );
 }
@@ -175,18 +188,19 @@ export function SectionInputs({
   section,
   answers,
   onAnswer,
-  missingId,
+  missingIds,
 }: {
   doc: FormDoc;
   section: FormSection;
   answers: FormAnswers;
   onAnswer: (q: FormQuestion, a: FormAnswer) => void;
-  missingId: string | null;
+  /** Empty required questions to show in red (a section already passed). */
+  missingIds: ReadonlySet<string>;
 }) {
   return (
     <div className={styles.section}>
       {shownQuestions(doc, section, answers).map((q) => (
-        <QuestionInput key={q.id} q={q} answer={answers[q.id]} missing={missingId === q.id} onChange={(a) => onAnswer(q, a)} />
+        <QuestionInput key={q.id} q={q} answer={answers[q.id]} missing={missingIds.has(q.id)} onChange={(a) => onAnswer(q, a)} />
       ))}
     </div>
   );
