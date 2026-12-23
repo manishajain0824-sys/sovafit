@@ -2,11 +2,10 @@
 
 import { useRef, useState } from 'react';
 import { PLAN_DAY_WORDS, groupNumber } from '@caltracker/shared';
-import { shortDate } from '@/lib/meal-plan-week';
 import { cx } from '@/components/ui/cx';
 import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import type { ErrorCode } from '@caltracker/shared';
-import { goalEdit, goalSavedLine, targetsInput, intakeWords, type CalorieFigures } from '@/lib/client-calories';
+import { bmrSourceLines, goalEdit, targetsInput, intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import { saveTargets } from '../../clients/[clientId]/food-tab/actions';
 import styles from './plans.module.css';
 
@@ -30,7 +29,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   onRetryFigures?: (() => void) | undefined;
   /** Read only: "Linear" or "Zigzag", and the caption under it ("Higher days Sat + Sun"). */
   weekly: { pattern: string; caption: string | null };
-  onSaved: (kcal: number, note: string) => void;
+  onSaved: (kcal: number) => void;
   onClose: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
@@ -40,13 +39,14 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const [infoOpen, setInfoOpen] = useState(false);
   const { kcal, dirty, canSave } = goalEdit(text, goal);
   const words = kcal !== null && figures ? intakeWords(kcal, figures) : null;
+  const bmrLines = figures ? bmrSourceLines(figures) : [];
   const save = async () => {
     if (kcal === null) return;
     setPending(true);
     const out = await saveTargets(clientId, targetsInput(kcal, { protein, carbs, fat }));
     setPending(false);
     if (!out.ok) return setError({ code: out.code });
-    onSaved(kcal, goalSavedLine(kcal));
+    onSaved(kcal);
     void ref.current?.close();
   };
   return (
@@ -71,12 +71,11 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
             <div><span className={styles.label}>Maintenance</span><span className={styles.num}>{figures.maintenance === null ? '—' : groupNumber(figures.maintenance)}</span></div>
             <div><span className={styles.label}>Goal</span><span className={styles.num}>{kcal === null ? '—' : groupNumber(kcal)}{words?.chip ? <span className={styles.dchip}>{words.chip}</span> : null}</span></div>
           </div>
-          {figures.source === 'mifflin' || figures.oldScanWeeks !== null ? <button type="button" className={styles.infoBtn} aria-label="About the BMR" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)} data-testid="bmr-info">i</button> : null}
+          {bmrLines.length > 0 ? <button type="button" className={styles.infoBtn} aria-label="About the BMR" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)} data-testid="bmr-info">i</button> : null}
           </div>
           {infoOpen ? (
             <div className={styles.bmrNote} data-testid="bmr-source">
-              {figures.source === 'mifflin' ? <p className={styles.bmrNote}>Source: formula from weight and height{figures.sourceDate ? ` · weigh-in ${shortDate(figures.sourceDate).replace(/^\w+ /, '')}` : ''}</p> : null}
-              {figures.oldScanWeeks !== null ? <p className={styles.bmrNote} data-testid="scan-old">The InBody scan is {figures.oldScanWeeks} weeks old, so this uses a formula until there is a new scan.</p> : null}
+              {bmrLines.map((l) => <p key={l} className={styles.bmrNote} data-testid={l.startsWith('Source') ? undefined : 'scan-old'}>{l}</p>)}
             </div>
           ) : null}
           {words ? (
