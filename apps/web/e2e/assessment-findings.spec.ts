@@ -166,35 +166,56 @@ for (const { size, use } of SIZES) {
       await expect(page.getByTestId('mark-tfl-over').getByRole('button', { name: 'Reject right TFL' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('checkbox', { name: /Ankle mobility/ })).toBeChecked();
 
-      // ---------- Exercises (AS5) ----------
+      // ---------- Suggested workout (after Findings) ----------
       await page.getByTestId('pick-exercises').click();
       await expect(page.getByTestId('assessment-exercises')).toBeVisible();
-      const gmGroup = page.getByTestId('ex-group-glute_medius-under');
-      const dns = gmGroup.getByRole('button', { name: new RegExp(dnsName) });
-      await expect(dns).toContainText('Yours');
+      const release = page.getByTestId('workout-over');
+      const strengthen = page.getByTestId('workout-under');
+      const rows = page.getByTestId('workout-row');
+      // The coach's own are in the workout from the start.
+      const dns = strengthen.getByTestId('workout-row').filter({ hasText: dnsName });
       await expect(dns).toContainText('2 × 5 each side');
-      // The coach's own are picked before the first pick.
-      await expect(dns).toHaveAttribute('aria-pressed', 'true');
-      // Other specs may have their own corrective exercises in the demo workspace right now (and delete them when
-      // done): keep only this test's own picked among the coach's.
-      const others = page.locator('[data-testid^="ex-group-"] button[aria-pressed="true"]').filter({ hasText: 'Yours' }).filter({ hasNotText: dnsName });
-      while ((await others.count()) > 0) {
-        const n = await others.count();
-        await others.first().click();
-        await expect(others).toHaveCount(n - 1);
-      }
-      await expect(page.getByTestId('ex-group-calves-over')).toBeVisible();
-      await expect(page.getByTestId('ex-group-upper_traps-over')).toBeVisible();
+      await expect(dns).toContainText('Glute medius');
+      await expect(release.getByTestId('workout-row').filter({ hasText: 'Calves' }).first()).toBeVisible();
+      await expect(release.getByTestId('workout-row').filter({ hasText: 'Upper traps' }).first()).toBeVisible();
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS5-exercises`);
-      // Untick and tick again (autosaves).
-      await dns.click();
-      await expect(dns).toHaveAttribute('aria-pressed', 'false');
-      await dns.click();
-      await expect(dns).toHaveAttribute('aria-pressed', 'true');
+      const swap = page.getByRole('dialog', { name: /^Swap · / });
+      await dns.getByTestId('swap-exercise').click();
+      await expect(swap.getByRole('radio', { name: new RegExp(dnsName), checked: true })).toContainText('Yours');
+      await shot(page, `${size}-AS5-swap`);
+      await swap.getByRole('button', { name: 'Close' }).click();
+      await expect(swap).toBeHidden();
+      // Other specs may have their own corrective exercises in the demo workspace right now (and delete them when
+      // done): keep only this test's own among the coach's.
+      let at = 0;
+      while (at < (await rows.count())) {
+        const n = await rows.count();
+        await rows.nth(at).getByTestId('swap-exercise').click();
+        await expect(swap).toBeVisible();
+        const other = swap.getByRole('radio', { checked: true }).filter({ hasText: 'Yours' }).filter({ hasNotText: dnsName });
+        if ((await other.count()) > 0) {
+          await swap.getByTestId('remove-from-workout').click();
+          await expect(rows).toHaveCount(n - 1);
+        } else {
+          await swap.getByRole('button', { name: 'Close' }).click();
+          at += 1;
+        }
+        await expect(swap).toBeHidden();
+      }
+      // Remove it and add it again (autosaves).
+      await dns.getByTestId('swap-exercise').click();
+      await swap.getByTestId('remove-from-workout').click();
+      await expect(dns).toHaveCount(0);
+      await expect(swap).toBeHidden();
+      await page.getByTestId('add-exercise-under').click();
+      const addSheet = page.getByRole('dialog', { name: /^Add · Strengthen/ });
+      await addSheet.getByTestId('ex-option').filter({ hasText: dnsName }).click();
+      await expect(addSheet).toBeHidden();
+      await expect(dns).toBeVisible();
 
       // ---------- Suggested workout in the builder (AS5b) ----------
-      await page.getByTestId('make-suggested').click();
+      await page.getByTestId('suggested-main').click();
       const sheet = page.getByRole('dialog', { name: 'Suggested workout' });
       await expect(sheet).toBeVisible();
       await expect(sheet.getByText(dnsName).filter({ visible: true }).first()).toBeVisible();

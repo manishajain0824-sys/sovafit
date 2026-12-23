@@ -170,10 +170,26 @@ for (const { size, use } of SIZES) {
       expect(flags.data).toEqual([{ client_id: null, assessment_id: runId, region: 'knee' }]);
       await page.getByRole('button', { name: 'Next: Summary' }).click();
       await expect(page.getByTestId('assessment-findings')).toBeVisible();
-      await page.getByTestId('finish-in-person').click();
+      // The suggested workout: confirm one muscle, and its exercise is already picked.
+      await page.getByTestId('mark-glute_medius-under').getByRole('button', { name: 'Confirm left Glute medius' }).click();
+      await page.getByTestId('pick-exercises').click();
+      await expect(page).toHaveURL(new RegExp(`/assessments/run/${runId}/exercises$`));
+      const workout = page.getByTestId('assessment-exercises');
+      await expect(workout.getByRole('heading', { level: 1, name: 'Suggested workout' })).toBeVisible();
+      await expect(workout.getByTestId('workout-under').getByTestId('workout-row').first()).toContainText('Glute medius');
+      await expect(workout.getByText('Saved', { exact: true })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await shot(page, `${size}-AS4-suggested-workout`);
+      const kept = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', runId);
+      expect(kept.data?.length).toBeGreaterThan(0);
+      await page.getByTestId('suggested-main').click();
       await expect(page.getByTestId('assessment-summary')).toBeVisible();
       await expect(page.getByText(/Not linked yet/)).toBeVisible();
       await expect(page.getByTestId('flags-card')).toContainText('Old ACL repair');
+      // Not in the app: nothing about what they see, and the workout is kept with the assessment.
+      await expect(page.getByTestId('flags-card')).not.toContainText('sees these flags in the app');
+      await expect(page.getByTestId('report-suggested')).toContainText('Kept with this assessment.');
+      await expect(page.getByTestId('report-suggested').getByRole('link', { name: 'Change exercises' })).toBeVisible();
       await shot(page, `${size}-AS4-report`);
       // Cleanup of this one: it is under another name than the client.
       await admin.from('assessments').delete().eq('id', runId);

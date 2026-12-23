@@ -69,7 +69,7 @@ async function startInitial(page: Page, tests: string[], size: string) {
   await expect(page).toHaveURL(/\/assessments\/[0-9a-f-]{36}$/);
 }
 
-/** After the last test: Findings (step 2), then Exercises, then "Finish without a workout" → the summary. */
+/** After the last test: Findings (step 2), then Suggested workout, then "Finish without a workout" → the summary. */
 async function finishWithoutWorkout(page: Page) {
   await expect(page.getByTestId('assessment-findings')).toBeVisible();
   await page.getByTestId('pick-exercises').click();
