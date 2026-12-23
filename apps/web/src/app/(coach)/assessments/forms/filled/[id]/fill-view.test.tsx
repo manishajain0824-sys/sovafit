@@ -54,6 +54,13 @@ beforeEach(() => {
   saveFilledAnswer.mockReset();
   completeFilledForm.mockClear();
   push.mockClear();
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -113,6 +120,51 @@ describe('FillView: a failed answer is kept and sent again', () => {
       ['form-1', 'q1', { text: 'q1-v' }],
     ]);
     expect(saveFilledAnswer.mock.calls.filter((c) => c[1] === 'q2')).toEqual([['form-1', 'q2', { text: 'q2-v' }]]);
+  });
+
+  it('an answer tapped while another is saving does not make a clean save show "Not saved"', async () => {
+    // Both saves are held open, so the moment between q1's answer and q2's can be seen.
+    const held: ((v: typeof OK) => void)[] = [];
+    saveFilledAnswer.mockImplementation(() => new Promise((r) => held.push(r)));
+    const seen: string[] = [];
+    await tap('answer q1');
+    seen.push(status());
+    await tap('answer q2');
+    seen.push(status());
+    held[0]!(OK);
+    await settle();
+    seen.push(status());
+    expect(held).toHaveLength(2); // q2's save is out
+    held[1]!(OK);
+    await settle();
+    seen.push(status());
+    expect(seen.join(' | ')).not.toMatch(/Not saved/);
+    expect(status()).toBe('Saved');
+    expect(saveFilledAnswer).toHaveBeenCalledWith('form-1', 'q2', { text: 'q2-v' });
+  });
+
+  it('Keep draft sends unsaved answers first and stays on the form while one is still missing', async () => {
+    saveFilledAnswer.mockResolvedValue(FAIL);
+    await tap('answer q1');
+    await tap('Close form');
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
+    await settle();
+    await settle();
+    expect(saveFilledAnswer).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
+    expect(status()).toMatch(/Not saved/);
+    expect(alertCodes()).toContain('form_save_failed');
+  });
+
+  it('Keep draft leaves once the retried answer is in', async () => {
+    saveFilledAnswer.mockResolvedValueOnce(FAIL).mockResolvedValue(OK);
+    await tap('answer q1');
+    await tap('Close form');
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
+    await settle();
+    await settle();
+    expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
+    expect(push).toHaveBeenCalledWith('/assessments/forms');
   });
 
   it('a thrown save counts as failed too and is sent again', async () => {

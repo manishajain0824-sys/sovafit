@@ -77,7 +77,8 @@ export function FillView({
         if (!r.ok) code ??= r.code;
         else if (unsaved.current.get(id) === a) unsaved.current.delete(id);
       }
-      setFailed(unsaved.current.size > 0 ? (code ?? 'form_save_failed') : null);
+      // This round's results only: an answer tapped during it is not failed, it goes out next round.
+      setFailed(code);
     }));
   const save = (q: FormQuestion, a: FormAnswer) => {
     setAnswers((old) => ({ ...old, [q.id]: a }));
@@ -101,7 +102,9 @@ export function FillView({
   }, [formId]);
 
   const keepDraft = async () => {
-    await chain.current.catch(() => undefined);
+    await flush();
+    // An answer is still not in: stay on the form with "Not saved" and its error.
+    if (unsaved.current.size > 0) return;
     router.push(backHref);
   };
   const discard = async () => {
