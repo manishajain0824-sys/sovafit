@@ -7,6 +7,7 @@ import { cx } from '@/components/ui/cx';
 import { newQuickItem, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
 import { searchPlanSources } from './actions';
+import { groupNumber } from '@caltracker/shared';
 import styles from './plans.module.css';
 
 type Tab = 'recipes' | 'foods' | 'meals' | 'quick';
@@ -53,7 +54,7 @@ export function AddPanel({
   /** The drawer closed (×, Esc, Back). */
   onClose: () => void;
   /** The meal now in the cell, each with Swap and Remove. */
-  current: ReadonlyArray<{ key: string; name: string }>;
+  current: ReadonlyArray<{ key: string; name: string; kcal: number }>;
   onSwapItem: (key: string) => void;
   onRemoveItem: (key: string) => void;
 }) {
@@ -162,7 +163,7 @@ export function AddPanel({
         <ul className={styles.currentMeal} aria-label="Meal now in this cell">
           {current.map((c) => (
             <li key={c.key} className={styles.currentRow}>
-              <span className={styles.rowText}><b>{c.name}</b></span>
+              <span className={styles.rowText}><b>{c.name}</b><span className={styles.meta}>{groupNumber(Math.round(c.kcal))} kcal</span></span>
               {swapping === null ? <button type="button" className={styles.quietLink} onClick={() => onSwapItem(c.key)} data-testid="swap-item-in-panel">Swap</button> : null}
               <button type="button" className={styles.quietLink} onClick={() => onRemoveItem(c.key)} aria-label={`Remove ${c.name}`} data-testid="remove-item-in-panel">Remove</button>
             </li>

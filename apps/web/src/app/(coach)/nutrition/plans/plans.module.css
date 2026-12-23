@@ -455,13 +455,24 @@ button.popRow { cursor: pointer; }
 @container (max-width: 599.98px) { .copyRow .pill { min-height: 44px; } }
 
 /* Look fix after shots: wider Runs for column so the "to Mon 18 Jan" note no longer covers the value */
-.fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+@container (min-width: 600px) {
+  .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+}
 .runsToIpad { font-size: 12px; right: 36px; }
 
 /* Phone look fix: the short date and "4 wk" fit their boxes beside the native icon / chevron */
 @container (max-width: 599.98px) {
-  .dateText { left: 8px; font-size: 14px; }
-  .dateInput { padding-inline: 8px 4px; }
-  .dateInput::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 16px; }
-  .runsShort { padding-inline: 8px 22px; font-size: 14px; background-position: right 6px center; }
+  .dateText { left: 12px; font-size: 16px; }
+  .dateInput::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .fields4 { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 0.95fr); }
 }
+
+/* Look fix after g4 compare: current-meal row shows kcal under the name; Remove and Cancel read as underlined links */
+.currentRow { min-height: 56px; padding-block: var(--ct-space-2); }
+.currentRow .rowText { display: flex; flex-direction: column; }
+.addDrawer .quietLink { text-decoration: underline; color: var(--ct-text); }
+/* Look fix after g4/g4b compare: drawer titles in the site serif; the four sources sit in one rounded tray, only the chosen one outlined */
+.addDrawer h2, .goalDrawer h2 { font-family: var(--ct-family-screen-title); }
+.addDrawer .sources { padding: 4px; gap: 2px; border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.addDrawer .sources > button { box-shadow: none; min-height: 36px; padding-inline: var(--ct-space-1); font-size: 13px; white-space: nowrap; }
+.addDrawer .sources > button[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); }

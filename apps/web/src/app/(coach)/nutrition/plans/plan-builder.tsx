@@ -580,7 +580,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             {panelOpen ? <AddPanel
               key={`${selected.week}-${selected.day}-${selected.slot}`}
               onClose={() => { setPanelOpen(false); setSwapKey(null); }}
-              current={cellItems(items, selected).map((i) => ({ key: i.key, name: i.name }))}
+              current={cellItems(items, selected).map((i) => ({ key: i.key, name: i.name, kcal: i.kcal }))}
               onSwapItem={(k) => setSwapKey(k)}
               onRemoveItem={(k) => { setItems((cur) => removeItem(cur, k)); setSwapKey(null); }}
               title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
