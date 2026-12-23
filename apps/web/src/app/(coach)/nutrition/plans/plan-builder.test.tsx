@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace:
 vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: vi.fn(), saveMealPlan: vi.fn() }));
 vi.mock('../../clients/[clientId]/nutrition-tab/week-plan-actions', () => ({ saveWeekPlan: vi.fn() }));
 
-const detail = (cycleWeeks: number): PlanDetail => ({ id: 'p1', name: 'Plan', note: '', cycleWeeks, updatedAt: '', items: [], totals: {}, recipes: [], dayTargets: null, clients: [] });
+const detail = (cycleWeeks: number): PlanDetail => ({ id: 'p1', name: 'Plan', note: '', cycleWeeks, updatedAt: '', items: [], totals: {}, recipes: [], dayTargets: null, runs: [], clients: [] });
 
 describe('plan builder footer (addendum 2)', () => {
   it('edit mode: status, Archive plan and Copy day', () => {
@@ -37,6 +37,17 @@ describe('plan builder footer (addendum 2)', () => {
     expect(h).toContain('data-testid="strip-1"');
     expect(h).toContain('Higher day');
     expect(h).toContain('data-testid="plan-status-phone"');
+  });
+  it('edit mode: clients already on the plan are in For, with Runs to as drawn', () => {
+    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: 'Plan', hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21' as const } };
+    const h = renderToStaticMarkup(<PlanBuilder detail={{ ...detail(1), runs: [{ clientId: 'c1', startsOn: '2026-12-01', endsOn: '2099-01-18' }] }} clients={[c]} />);
+    expect(h).toContain('Priya Nair');
+    expect(h).toContain('Save and assign to Priya');
+    expect(h).toContain('Runs to ');
+    expect(h).toContain('>26 wk<');
+  });
+  it('edit mode with no clients on it: Save plan', () => {
+    expect(renderToStaticMarkup(<PlanBuilder detail={detail(1)} clients={[]} />)).toContain('>Save plan<');
   });
   it('a 2-week plan has Copy day and Copy week 1 to', () => {
     const h = renderToStaticMarkup(<PlanBuilder detail={detail(2)} clients={[]} />);

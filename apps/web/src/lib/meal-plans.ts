@@ -5,6 +5,7 @@ import { addDays, isoWeekday, type IsoDate, type WeekPlan } from '@caltracker/sh
 import { planInEffect, planRowOf } from '@/lib/nutrition';
 import { planFromRow } from '@/lib/week-plan-editor';
 import { itemsFromRows, type BuilderItem, type DayTotalsMap } from '@/lib/meal-plan-builder';
+import type { PlanRun } from '@/lib/meal-plan-week';
 
 
 export type ListedPlan = { id: string; name: string; cycleWeeks: number; note: string; clients: number; updatedAt: string };
@@ -39,6 +40,8 @@ export type PlanDetail = {
   recipes: string[];
   /** The coach's saved Weekly plan choices for the current version (day_targets); null = none saved. */
   dayTargets: unknown;
+  /** Clients on this plan now (active runs), for the For field in edit mode. */
+  runs: PlanRun[];
   clients: AssignClient[];
 };
 
@@ -51,12 +54,14 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
   if (plan.error) throw new Error(`Could not load the meal plan: ${plan.error.message}`);
   if (!plan.data) return null;
   const versionId = plan.data.current_version_id;
-  const [version, items, saved] = await Promise.all([
+  const [version, items, runs, saved] = await Promise.all([
     versionId ? supabase.from('meal_plan_versions').select('totals').eq('id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     versionId ? supabase.from('meal_plan_items').select(ITEM_COLUMNS).eq('version_id', versionId).limit(400) : Promise.resolve({ data: [], error: null }),
+    supabase.from('client_meal_plans').select('client_id, starts_on, ends_on').eq('workspace_id', workspaceId).eq('plan_id', id).eq('status', 'active').gte('ends_on', new Date().toISOString().slice(0, 10)).limit(200),
     versionId ? supabase.from('meal_plan_version_day_targets').select('targets').eq('version_id', versionId).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   if (version.error) throw new Error(`Could not load the meal plan: ${version.error.message}`);
+  if (runs.error) throw new Error(`Could not load who is on the plan: ${runs.error.message}`);
   if (saved.error) throw new Error(`Could not load the plan's day targets: ${saved.error.message}`);
   if (items.error) throw new Error(`Could not load the meal plan items: ${items.error.message}`);
   const clients = await listAssignClients(workspaceId);
@@ -71,6 +76,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
     totals: (version.data?.totals ?? {}) as DayTotalsMap,
     recipes: [...new Set(built.filter((i) => i.kind === 'recipe').map((i) => i.name))],
     dayTargets: saved.data?.targets ?? null,
+    runs: (runs.data ?? []).map((r) => ({ clientId: r.client_id, startsOn: r.starts_on, endsOn: r.ends_on })),
     clients,
   };
 }
