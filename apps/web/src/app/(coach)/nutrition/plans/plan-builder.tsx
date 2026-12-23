@@ -35,7 +35,7 @@ import { EditCaloriesDrawer } from './edit-calories-drawer';
 import { goalSavedNote, higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
-import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
+import { DayTargetCell, WARN, WeeklyPlanCard } from './weekly-plan-card';
 import styles from './plans.module.css';
 
 /** JSON with sorted keys, to compare the saved day targets with what Save would send. */
@@ -470,6 +470,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   );
                 })}
               </div>
+              {blockedDay !== null ? (
+                <p className={cx(styles.msg, styles.msgError, styles.stripErr)} aria-live="polite">{WARN}<span>{MAX_HIGHER_MSG}</span></p>
+              ) : null}
               {zigzagActive && ((issuesPhone?.errors.length ?? 0) > 0 || blockedDay !== null) ? (
                 <div className={cx(styles.higherList, styles.higherOn)} aria-label="Higher days">
                   {DAYS.map((d) => (
@@ -505,6 +508,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
                   ))}
                 </div>
+                {blockedDay !== null ? (
+                  <div role="row" className={styles.ipadErr}>
+                    {/* eslint-disable-next-line no-restricted-syntax -- same drawn sentence as the phone row error (frame 18) */}
+                    <div role="gridcell" className={styles.higherErrIpad}><span role="alert">3 higher days is the most. Tap a higher day to make it a lower day first.</span></div>
+                  </div>
+                ) : null}
                 {MEAL_PLAN_SLOTS.map((slot) => (
                   <div key={slot} role="row" className={styles.gridRow}>
                     <div role="rowheader" className={styles.slotName}><svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.rowIcon, styles.labIconIpad)}><path d={SLOT_ICON[slot]} /></svg>{slot}</div>

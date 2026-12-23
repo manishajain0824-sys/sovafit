@@ -993,3 +993,16 @@ button.popRow { cursor: pointer; }
 .page .noteTight { font-weight: 600; color: var(--ct-text2); }
 @container (min-width: 600px) { .page .tgFlat { border: 0; background: transparent; box-shadow: none; font-weight: 800; } }
 .page .inputBad { border-color: var(--ct-error); }
+.ipadErr { display: none; }
+@container (min-width: 600px) {
+  .page .ipadErr { display: block; margin: -4px 0 8px; }
+  .page .higherErrIpad { padding: 8px 12px; border-radius: 10px; background: var(--ct-error-bg); color: var(--ct-error); font-size: 13px; font-weight: 700; }
+}
+.page .stripErr { display: none; }
+@media (max-width: 599.98px) {
+  .page .stripErr { display: flex; }
+  .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: wrap; }
+}
+.goalDrawer [data-testid='goal-input'] { border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
+.goalDrawer .bmrBlock > .hint { font-weight: 500; }
+.addDrawer .searchField:focus-within, .addDrawer .searchField input, .addDrawer .searchField input:focus, .addDrawer .searchField input:focus-visible { outline: none; box-shadow: none; }

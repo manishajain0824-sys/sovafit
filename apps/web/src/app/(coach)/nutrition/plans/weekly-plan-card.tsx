@@ -12,7 +12,7 @@ import styles from './plans.module.css';
 const GRAMS_MSG = '0 to 300 g';
 const NUTRITION_TAB = 'Change it on the Nutrition tab';
 
-const WARN = (
+export const WARN = (
   <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}>
     <path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" />
   </svg>

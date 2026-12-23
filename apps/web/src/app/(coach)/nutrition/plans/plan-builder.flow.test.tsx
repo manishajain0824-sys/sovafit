@@ -656,4 +656,16 @@ describe('New meal plan page flows', () => {
     expect(a?.tagName).toBe('A');
     expect(a?.getAttribute('href')).toBe('/clients/c1/nutrition');
   });
+
+  it('19: a paused client is listed with "Paused" and cannot be picked', async () => {
+    const paused = { ...her('c9', 'Rohan'), paused: true as const, calories: 2000 };
+    await mount(null, [paused, her('c1', 'Priya')]);
+    await type(host.querySelector<HTMLElement>('#plan-for')!, 'o');
+    const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="plan-for-match"]')];
+    const row = rows.find((r) => r.textContent?.includes('Rohan'));
+    expect(row?.disabled).toBe(true);
+    expect(row?.textContent).toContain('Paused');
+    await click(row!);
+    expect(host.querySelector('[aria-label="Remove Rohan X"]')).toBeNull();
+  });
 });
