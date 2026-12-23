@@ -1255,3 +1255,7 @@
   .editNoGoal .editFull { font-size: 13px; }
   .page .noteList .noteRow:nth-child(2) .ownWords, .page .ownWords, .notesDialog .ownWords { margin-left: 0; font-size: 14px; }
 }
+
+/* Opened Food notes is the plain v24f layout (Luis, 23 Dec): line + wash belong to the closed small card only. */
+.page .notesRow.notesRowOpen { background-color: transparent; background-image: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--ct-divider); padding: 16px 0 0; }
+.page .notesRow.notesRowOpen::before { content: none; }

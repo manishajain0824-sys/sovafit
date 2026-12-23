@@ -69,7 +69,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
   };
   return (
     <>
-      <div className={styles.notesRow} data-testid="food-notes">
+      <div className={cx(styles.notesRow, open && styles.notesRowOpen)} data-testid="food-notes">
         <span className={cx(styles.label, styles.nlab)}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.statIcon}><path d="M7 3v18M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M17 3c-2 1.5-3 4-3 7.5h3M17 3v18" /></svg>{label}</span>
         {open ? (
           <>
