@@ -1164,3 +1164,29 @@ button.popRow { cursor: pointer; }
 /* Edit calories drawer (measured vs picture): x is 15px, unselected Weekly plan label is the quieter grey */
 .goalDrawer [aria-label='Close'], .goalDrawer [aria-label='Close'] span { font-size: 15px; }
 .goalDrawer .pillSegBtn:not([aria-pressed='true']) { color: var(--ct-text2); }
+/* Look-5 M18/M19 (picture .dl rules): single 1px lines between rows only (none above the first or below the last); "(own words)" on its own line */
+.page .noteList .noteRow, .notesDialog .noteRow { border-bottom: 0; border-top: 1px solid var(--ct-divider); padding-block: 11px; }
+.page .noteList .noteRow:first-child, .notesDialog .noteRow:first-child { border-top: 0; }
+@container (min-width: 600px) { .page .noteList .noteRow:nth-child(2) { border-top: 0; } }
+.page .ownWords, .notesDialog .ownWords { display: block; white-space: nowrap; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+/* ---- Round 5: unmeasured MUSTs coded from Luis's sizes + the picture's own CSS (v24f.html), not measured in a browser ---- */
+/* iPad M9 / phone M10: "At this intake" result 14px, bold, full-strength text (picture .pace2) */
+.goalDrawer [data-testid='at-this-intake'] { font-size: 14px; font-weight: 400; color: var(--ct-text); }
+.goalDrawer [data-testid='at-this-intake'] b { font-weight: 700; color: var(--ct-text); }
+/* phone M9: clear gap between Maintenance and Goal */
+@container (max-width: 599.98px) { .goalDrawer .trio { grid-template-columns: auto auto 1fr; column-gap: 18px; } }
+/* phone M11: Search and Servings pale filled in Light (Dark was already close) */
+.addDrawer .searchField, .addDrawer .servings .input { background: var(--ct-fill); }
+/* phone M12: Weekly plan pill 40px, slim, outline inset */
+.goalDrawer .pillSeg { min-height: 40px; padding: 3px; box-sizing: border-box; }
+.goalDrawer .pillSegBtn { min-height: 34px; }
+/* phone M14: chips evenly padded in the For field (picture 6px top and bottom) */
+@container (max-width: 599.98px) { .page .forBox { padding-block: 6px; } }
+/* M14 (iPad 5x) / M15 (phone): space under "0 to 300 g each" and the "0 to 300 g" message */
+.page .macros > .hint { margin-bottom: 28px; }
+.page .macros .gramsMsg { margin-bottom: 20px; }
+/* phone M17: only the name fades on a paused client, the reason stays readable */
+.page .forList .forRow:disabled { opacity: 1; }
+/* phone M22: error under the refused Higher day row: icon, 14px semibold, normal row padding (picture .msg.e) */
+.higherErr { display: flex; align-items: flex-start; gap: 8px; padding: 0 0 12px; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.higherErr svg { flex: none; width: 15px; height: 15px; margin-top: 2px; }

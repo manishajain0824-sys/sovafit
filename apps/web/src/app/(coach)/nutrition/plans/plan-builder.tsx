@@ -488,7 +488,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <input type="checkbox" role="switch" checked={shownHigher.includes(d)} aria-disabled={blockedDay === d || undefined} onChange={() => tapDay(d)} data-testid={`higher-row-${d}`} />
                       </span>
                       {/* eslint-disable-next-line no-restricted-syntax -- same wording as the shared bad_high_days rule (plan-day-targets.ts), shown under the refused day */}
-                      {blockedDay === d ? <span className={styles.higherErr} role="alert">{MAX_HIGHER_MSG}</span> : null}
+                      {blockedDay === d ? <span className={styles.higherErr} role="alert">{WARN}<span>{MAX_HIGHER_MSG}</span></span> : null}
                     </label>
                   ))}
                 </div>
