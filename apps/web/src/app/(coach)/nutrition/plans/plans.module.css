@@ -868,3 +868,18 @@ button.popRow { cursor: pointer; }
   .acts > .hint:last-child { order: 2; }
   .acts [data-testid='plan-save'] { order: 3; }
 }
+
+/* Look 2 (11f, E): Food notes sheet stacks label over answer with an amber Can't eat line; stale-scan line sits at the foot of the block with a warning icon; open info button is filled. */
+.notesDialog h2 { font-family: var(--ct-family-screen-title); font-size: 22px; font-weight: 700; }
+.notesDialog > div:first-child { border-bottom: 0; }
+@media (max-width: 599.98px) {
+  .notesDialog .noteRow { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; align-items: start; }
+  .notesDialog .noteVal { font-size: 15px; font-weight: 500; }
+  .notesDialog .noteRow:nth-child(2) .noteVal { color: var(--ct-warning); font-weight: 700; }
+  .notesDialog .noteRow:nth-child(2) .noteVal .hint { font-weight: 500; color: var(--ct-text2); }
+}
+.noteWarnIcon { display: inline-block; vertical-align: -2px; margin-right: 6px; width: 15px; height: 15px; }
+.goalDrawer .infoBtn[aria-expanded='true'] { background: var(--ct-text); color: var(--ct-card); border-color: var(--ct-text); }
+.goalDrawer [data-testid='bmr-source'] .bmrNote { font-size: 13.5px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer [data-testid='scan-old'] { display: flex; gap: 8px; align-items: flex-start; }
+.goalDrawer [data-testid='scan-old'] .msgIcon { width: 16px; height: 16px; margin-top: 2px; }

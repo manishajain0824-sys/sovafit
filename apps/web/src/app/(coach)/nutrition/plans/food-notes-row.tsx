@@ -19,6 +19,7 @@ function Answers({ notes, who }: { notes: FoodNotesData; who: string }) {
           <div key={l.label} className={styles.noteRow}>
             <dt className={styles.label}>{l.label}</dt>
             <dd className={styles.noteVal}>
+              {l.label === 'Can’t eat' && l.items.length + l.own.length > 0 ? <svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.msgIcon, styles.noteWarnIcon)}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg> : null}
               {l.items.length + l.own.length === 0 ? '—' : null}
               {l.items.length > 0 ? l.items.join(', ') : null}
               {l.own.length > 0 ? <>{l.items.length > 0 ? ', ' : ''}{l.own.join(', ')} <span className={styles.hint}>(own words)</span></> : null}
@@ -87,7 +88,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
       </div>
       {open ? <Answers notes={notes} who={who} /> : null}
       {sheet ? (
-        <AdaptiveDialog historyId="meal-plan-food-notes" title="Food notes" titleSafe onClose={() => setSheet(false)} fullScreenOnPhone>
+        <AdaptiveDialog historyId="meal-plan-food-notes" title="Food notes" titleSafe className={styles.notesDialog} onClose={() => setSheet(false)} fullScreenOnPhone>
           <p className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</p>
           <Answers notes={notes} who={who} />
         </AdaptiveDialog>

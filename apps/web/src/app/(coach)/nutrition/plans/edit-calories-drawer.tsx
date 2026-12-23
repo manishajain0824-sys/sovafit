@@ -81,7 +81,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           </div>
           {infoOpen ? (
             <div className={styles.bmrNote} data-testid="bmr-source">
-              {bmrLines.map((l) => <p key={l} className={styles.bmrNote} data-testid={l.startsWith('Source') ? undefined : 'scan-old'}>{l}</p>)}
+              {bmrLines.filter((l) => l.startsWith('Source')).map((l) => <p key={l} className={styles.bmrNote}>{l}</p>)}
             </div>
           ) : null}
           {words ? (
@@ -90,6 +90,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
             // 17a: an empty goal field leaves the projection lines as a dash.
             <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>–</b></p>
           ) : null}
+          {infoOpen ? bmrLines.filter((l) => !l.startsWith('Source')).map((l) => <p key={l} className={styles.bmrNote} data-testid="scan-old"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg>{l}</p>) : null}
           {words?.warnings.map((w) => <p key={w} className={styles.hint} data-testid="intake-warning">{w}</p>)}
         </div>
       ) : (
