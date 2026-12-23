@@ -39,6 +39,7 @@ import {
   visibleAnswers,
   withQuestionHelp,
   withSectionHelp,
+  helpLinesLost,
   renameFormSection,
   withQuestionType,
   type FormAnswers,
@@ -179,6 +180,36 @@ describe('help line under a question', () => {
     expect(sec.doc.sections[1]!.questions[0]!.help).toBe('Pick the main one.');
     expect(withQuestionType(a, 'text').help).toBe('Pick the main one.');
     expect(parseFormDoc(sec.doc)).toEqual(sec.doc);
+  });
+});
+
+describe('helpLinesLost (a save must refuse, not quietly drop, a help line)', () => {
+  const doc = (qHelp: unknown, sHelp?: unknown) => ({
+    v: 1,
+    sections: [
+      {
+        id: 's',
+        title: 'S',
+        ...(sHelp === undefined ? {} : { help: sHelp }),
+        questions: [{ id: 'a', title: 'A', type: 'text', required: false, ...(qHelp === undefined ? {} : { help: qHelp }) }],
+      },
+    ],
+  });
+  it('is false for no help, blank help and help within the limit (after trimming)', () => {
+    expect(helpLinesLost(doc(undefined))).toBe(false);
+    expect(helpLinesLost(doc('', '  '))).toBe(false);
+    expect(helpLinesLost(doc(`  ${'x'.repeat(FORM_QUESTION_HELP_MAX)}  `, 'x'.repeat(FORM_SECTION_HELP_MAX)))).toBe(false);
+  });
+  it('is true for help that is too long or not text, on a question or a section', () => {
+    expect(helpLinesLost(doc('x'.repeat(FORM_QUESTION_HELP_MAX + 1)))).toBe(true);
+    expect(helpLinesLost(doc(undefined, 'x'.repeat(FORM_SECTION_HELP_MAX + 1)))).toBe(true);
+    expect(helpLinesLost(doc(7))).toBe(true);
+    expect(helpLinesLost(doc(undefined, null))).toBe(true);
+  });
+  it('leaves other shapes to the schema', () => {
+    expect(helpLinesLost(null)).toBe(false);
+    expect(helpLinesLost({ v: 1, sections: 'x' })).toBe(false);
+    expect(helpLinesLost({ v: 1, sections: [null, { questions: [null, 3] }] })).toBe(false);
   });
 });
 
