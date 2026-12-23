@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { barcodeLookupChain, foodErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { barcodeLookupChain, foodLoadErrorMessage, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { ScanViewfinder } from '@/components/food/scan-viewfinder';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -74,7 +74,7 @@ export default function ScanFoodScreen() {
         setPhase(r.kind === 'not_found' ? { kind: 'not_found', code: r.code } : { kind: 'invalid' });
       } catch (e) {
         if (!alive.current) return;
-        setPhase({ kind: 'error', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
+        setPhase({ kind: 'error', text: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
       }
     },
     [router, params.day, workspaceId, me],
