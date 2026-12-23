@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { mealFactsLine, planListTitle, planRowStatus, planTotalsLine, type IsoDate, type PlanRowKind } from '@caltracker/shared';
+import { contentsLine, mealFactsLine, mealTitle, planListTitle, planRowStatus, planTotalsLine, type IsoDate, type PlanRowKind } from '@caltracker/shared';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,19 +10,22 @@ import { font, foodText } from './food-type';
 import { CheckIcon, MealTile, PlanChoiceCard, PlanHero, PlanSlotCard } from './plan-parts';
 import { ThinChevron } from './tab-icons';
 
+/** The planned item a logged slot was eaten as: the "or" choice the meal is linked to, else the first shown. */
+export function loggedChoice(s: SlotView): SlotView['shown'][number] | undefined {
+  const id = s.meals[0]?.planItemId;
+  return (id ? [...s.items, ...s.shown].find((i) => i.id === id) : undefined) ?? s.shown[0];
+}
+
 /** What a row of the plan list shows for one meal of the day. */
 export function rowText(s: SlotView): { title: string; line: string | null } {
   if (!s.open) {
     const eaten = s.meals[0];
     const planned = s.shown[0]?.name ?? s.slot;
-    if (s.state === 'as_planned') {
-      // An "or" meal shows the choice that was logged (the item the meal is linked to), else the first.
-      const chosen = eaten?.planItemId ? [...s.items, ...s.shown].find((i) => i.id === eaten.planItemId) : undefined;
-      return { title: chosen?.name ?? planned, line: null };
-    }
-    // Something else: what was actually eaten, by its name or else its foods (name only, no new words).
-    const foods = eaten?.itemNames?.filter((n) => n.trim()).join(' and ');
-    return { title: eaten?.name?.trim() || foods || planned, line: null };
+    if (s.state === 'as_planned') return { title: loggedChoice(s)?.name ?? planned, line: null };
+    // Something else: what was actually eaten, named like the log list below (its name, else its foods, else its type).
+    if (!eaten) return { title: planned, line: null };
+    const foods = contentsLine((eaten.itemNames ?? []).filter((n) => n.trim()));
+    return { title: eaten.name?.trim() || foods || mealTitle({ name: null, eatenAt: eaten.eatenAt, mealType: eaten.mealType ?? null }), line: null };
   }
   if (s.pick) return { title: s.choice ? 'Your picks' : 'Pick from your recipes', line: null };
   const or = s.shown.some((i) => i.altGroup != null);
@@ -82,7 +85,8 @@ export function PlanList({
         const key = s.slot.toLowerCase();
         const status = planRowStatus({ state: s.state, open: s.open, swapped: s.swapped, isNext: view.day === today && s === next });
         const { title, line } = rowText(s);
-        const first = s.shown[0];
+        // The picture goes with the name: the logged "or" choice once eaten as planned, none beside something else.
+        const first = s.open ? s.shown[0] : loggedChoice(s);
         const photo = first && s.open && !s.pick ? recipeMediaOf(media, first).photoUrl : s.state === 'as_planned' && first ? recipeMediaOf(media, first).photoUrl : null;
         const meal = s.meals[0];
         const onPress = s.open ? () => onOpenSlot(s) : meal ? () => onOpenMeal(meal.id, meal.eatenOn) : undefined;

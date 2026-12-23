@@ -6,7 +6,7 @@ import type { IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
 import { cachedMedia, rememberMedia } from './recipe-media-cache';
 import { recipePhotoUrls } from './recipes-api';
-import { ITEM_COLUMNS, bookFromRow, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
+import { ITEM_COLUMNS, bookFromRow, foodNamesByPosition, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
@@ -105,7 +105,7 @@ export async function fetchEatenRows(userId: string, workspaceId: string, from: 
     .order('eaten_at')
     .order('id');
   if (error) throw toError(error);
-  return data.map((m) => ({ id: m.id, name: m.name, eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, planItemId: m.plan_item_id, itemNames: [...m.meal_items].sort((a, b) => a.position - b.position).map((i) => i.name), kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
+  return data.map((m) => ({ id: m.id, name: m.name, eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, planItemId: m.plan_item_id, itemNames: foodNamesByPosition(m.meal_items), kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
 }
 
 /**

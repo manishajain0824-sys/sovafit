@@ -142,6 +142,11 @@ export function recipeMediaFromRows(rows: unknown[]): Record<string, { thumbPath
 }
 export type EatenRow = PlanMacros & { id: string; name: string | null; eatenAt: string; mealType?: string | null; eatenOn: IsoDate; planItemId: string | null; /** The meal's foods by position, to name a meal that has no name of its own. */ itemNames?: string[] };
 
+/** A meal's food names in the order they were added (by position). */
+export function foodNamesByPosition(items: readonly { name: string; position: number }[]): string[] {
+  return [...items].sort((a, b) => a.position - b.position).map((i) => i.name);
+}
+
 /** The shared PlanDay for a date (the cycle's items with the coach's day changes), items typed for the phone. */
 export function dayOf(data: PlanData, date: IsoDate): PlanDay {
   const a = data.assignment;
