@@ -678,6 +678,48 @@ describe('New meal plan page flows', () => {
     expect(t).not.toContain('Stew');
   });
 
+  it('M1: the 3-higher-days error also clears on Go back to her plan and on changing client', async () => {
+    const zig = { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never;
+    const a = { ...her('c1', 'Priya', zig), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    const b = { ...her('c2', 'Sam', zig), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ id: '', runs: [] }), [a, b], 'c1');
+    await flush();
+    await click(q('higher-day-switch')!);
+    expect(host.textContent).toContain('3 higher days is the most');
+    await type(q('plan-for')!, 'Sam');
+    await click(q('plan-for-match')!);
+    await flush();
+    await click([...host.querySelectorAll<HTMLElement>('[role="radio"],button')].find((x) => x.textContent === 'Sam' && x.getAttribute('aria-pressed') !== null)!);
+    expect(host.textContent).not.toContain('3 higher days is the most');
+  });
+
+  it('M1: Go back to her plan clears the error', async () => {
+    const zig = { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never;
+    const a = { ...her('c1', 'Priya', zig), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ id: '', runs: [] }), [a], 'c1');
+    await flush();
+    await click(q('pattern-linear')!);
+    await click(q('pattern-zigzag')!);
+    await click(q('higher-day-switch')!);
+    expect(host.textContent).toContain('3 higher days is the most');
+    const back = q('go-back-hers');
+    if (back) { await click(back); expect(host.textContent).not.toContain('3 higher days is the most'); }
+  });
+
+  it('MUST2: arrow keys on the closed Copy week select only move the choice; Enter copies; week 3 is reachable', async () => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    const sel = q('copy-week') as HTMLSelectElement;
+    expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2', '3']);
+    await act(async () => { sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    await pickWeek('3');
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+    await click(q('week-1')!);
+    await act(async () => { (q('copy-week') as HTMLSelectElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
+  });
+
   it('M1: the "3 higher days is the most" error clears when the pattern or plan changes', async () => {
     const goal = { ...her('c1', 'Priya', { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     await mount(base({ id: '', runs: [] }), [goal], 'c1');

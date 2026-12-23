@@ -120,6 +120,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
+  const [weekPending, setWeekPending] = useState<string | null>(null);
+  const weekKeys = useRef(false);
   const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
@@ -242,6 +244,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     loadFoodNotesFor(id).then((out) => setNotesById((n) => ({ ...n, [id]: out.ok ? out.notes : 'failed' })), () => setNotesById((n) => ({ ...n, [id]: 'failed' })));
   };
   const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setBlockedRaw(null); setInputs(fn); };
+  // Never a silent overwrite: a target week with meals opens the Copy dialog and its warning first.
+  const copyWeekTo = (to: number) => {
+    setWeekPending(null);
+    if (items.some((i) => i.week === to)) setCopying({ kind: 'week', toWeek: to });
+    else setItems((cur) => copyWeek(cur, shownWeek, to));
+  };
   const tapDay = (day: number) => {
     if (!shownHigher.includes(day) && shownHigher.length >= ZIGZAG_MAX_HIGH_DAYS) { setBlockedRaw({ day, sig: blockSig }); return; }
     setBlockedRaw(null);
@@ -515,7 +523,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
-                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
+                    <DayTargetCell key={day} day={day} dashed={negativeDay} row={(negativeDay ? daysRaw : days)?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
                   ))}
                 </div>
                 {blockedDay !== null ? (
@@ -621,15 +629,21 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <span className={styles.label}>Copy week {shownWeek} to</span>
                     <select
                       className={cx(styles.select, styles.copyWeekBtn)}
-                      value=""
+                      value={weekPending ?? ''}
                       aria-label={`Copy week ${shownWeek} to Week ${(shownWeek % cycle) + 1}`}
                       data-testid="copy-week"
+                      onKeyDown={(e) => {
+                        // Arrow keys on a closed select change its value at once: they only move the choice, Enter copies.
+                        if (e.key.startsWith('Arrow')) weekKeys.current = true;
+                        else if (e.key === 'Enter' && weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); }
+                      }}
+                      onKeyUp={() => { weekKeys.current = false; }}
+                      onBlur={() => { weekKeys.current = false; setWeekPending(null); }}
                       onChange={(e) => {
                         const to = Number(e.target.value);
                         if (!to) return;
-                        // Never a silent overwrite: a target week with meals opens the Copy dialog and its warning first.
-                        if (items.some((i) => i.week === to)) setCopying({ kind: 'week', toWeek: to });
-                        else setItems((cur) => copyWeek(cur, shownWeek, to));
+                        if (weekKeys.current) setWeekPending(e.target.value);
+                        else copyWeekTo(to);
                       }}
                     >
                       <option value="" hidden>Week {(shownWeek % cycle) + 1}</option>

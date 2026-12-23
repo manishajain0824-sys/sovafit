@@ -249,14 +249,14 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 }
 
 /** One cell of the Day target row: a button on Zigzag (aria-pressed = higher day), plain text on Linear or read only. */
-export function DayTargetCell({ day, row, tappable, onToggle, drawn = false, plain = false }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void; /** Read-only Zigzag: drawn like the tappable cells (arrow, pill) but not a button. */ drawn?: boolean; /** Read only 17a / 17c: the number alone, no box. */ plain?: boolean }) {
+export function DayTargetCell({ day, row, tappable, onToggle, drawn = false, plain = false, dashed = false }: { day: number; row: PlanDayRow | null; /** Numbers not valid yet (a lower day would go below 0): the day keeps its higher or lower look, the number is a dash. */ dashed?: boolean; tappable: boolean; onToggle: () => void; /** Read-only Zigzag: drawn like the tappable cells (arrow, pill) but not a button. */ drawn?: boolean; /** Read only 17a / 17c: the number alone, no box. */ plain?: boolean }) {
   if (!row) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.tgDash)}>–</span></div>;
-  const text = groupNumber(row.kcal);
+  const text = dashed ? '–' : groupNumber(row.kcal);
   if (!tappable && drawn) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow, styles.tgStatic)}>{row.higher ? UP : DOWN}<span className={styles.num}>{text}</span></span></div>;
   if (!tappable) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.num, plain && styles.tgPlain)}>{text}</span></div>;
   return (
     <div role="gridcell" className={styles.tgCell}>
-      <button type="button" className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow)} aria-pressed={row.higher} aria-label={`${dayName(day)} target ${text} kcal${row.higher ? ', higher day' : ''}`} onClick={onToggle} data-testid={`target-${day}`}>
+      <button type="button" className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow)} aria-pressed={row.higher} aria-label={dashed ? `${dayName(day)} target not available${row.higher ? ', higher day' : ''}` : `${dayName(day)} target ${text} kcal${row.higher ? ', higher day' : ''}`} onClick={onToggle} data-testid={`target-${day}`}>
         {row.higher ? UP : DOWN}
         <span className={styles.num}>{text}</span>
       </button>
