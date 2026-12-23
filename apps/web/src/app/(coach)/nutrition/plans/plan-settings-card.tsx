@@ -121,11 +121,11 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
         </div>
         <div className={styles.helpRow}>
           <span className={cx(styles.hint, styles.leaveHint)}>Leave empty to save as a template.</span>
-          {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
+          {noteOpen ? null : <button type="button" className={cx(styles.link, styles.noteAdd)} onClick={() => setNoteOpen(true)}>+ Note</button>}
         </div>
         {q !== '' ? (
           <ul className={styles.forList} aria-label="Clients">
-            {matches.length === 0 ? <li className={styles.hint}>No clients match</li> : null}
+            {matches.length === 0 ? <li className={cx(styles.hint, styles.noMatch)}>No clients match</li> : null}
             {matches.map((c) => (
               <li key={c.id}>
                 <button type="button" className={cx(styles.forRow, p.pickedIds.includes(c.id) && styles.forRowOn)} data-testid="plan-for-match" aria-pressed={p.pickedIds.includes(c.id)} disabled={c.paused === true} onClick={() => { if (p.pickedIds.includes(c.id)) p.onUnpick(c.id); else p.onPick(c.id); setTyped(''); }}>

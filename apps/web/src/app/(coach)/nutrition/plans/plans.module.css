@@ -1276,3 +1276,46 @@
 .addDrawer .sources > button[aria-selected='true']::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ct-primary); pointer-events: none; }
 /* 17a: "has no goal yet" line 8px higher and in the softer text colour. */
 .page .msgNote[data-testid='no-goal'] { margin-top: -15px; color: var(--ct-text2); }
+
+/* Look 6 (23 Dec). */
+/* M1: Cancel 101 x 50 and Save 240 wide on iPad. */
+@container (min-width: 600px) {
+  .page .acts [data-testid='plan-discard'] { min-width: 101px; min-height: 50px; height: 50px; border-block-width: 0; margin-block: 0; }
+  .page .acts [data-testid='plan-save'] { min-width: 240px; }
+  /* M2: the empty-cell plus is the quiet text colour at full strength and larger. Dark uses the strong line colour. */
+  .page .cellEmpty > span { opacity: 1; color: var(--ct-text3); font-size: 26px; line-height: 1; }
+  :global(:root[data-theme='dark']) .page .cellEmpty > span { color: var(--ct-border-strong); }
+  /* iT11: a selected empty cell is a grey fill, not white. */
+  .page .cellEmpty.cellSelected { background: var(--ct-card-nest); }
+}
+@media (prefers-color-scheme: dark) { @container (min-width: 600px) { :global(:root[data-theme='system']) .page .cellEmpty > span { color: var(--ct-border-strong); } } }
+/* M3 and iT14: the 17c read-only line is 14px in text2 with "Read only" bold. */
+.page .weekly .roNote.roNoteTrain { font-size: 14px; color: var(--ct-text2); }
+.page .weekly .roNote.roNoteTrain .roLead { font-weight: 700; }
+.page .weekly .roNote.roNoteTrain .noteLink { font-size: 14px; }
+.noteLink .linkChev { vertical-align: -2px; }
+/* M4: the warning lines under the intake are amber, bold, with a triangle. */
+.goalDrawer .intakeWarn { display: flex; align-items: flex-start; gap: 6px; color: var(--ct-warning); font-weight: 700; }
+.goalDrawer .intakeWarn .msgIcon { margin-top: 2px; }
+/* iT1: the chip x sits next to the name and is smaller; iT2: "+ Note" flush right and 3px higher. */
+.page .forX { font-size: 13px; text-align: left; padding-left: 6px; }
+.page .noteAdd { margin-right: -8px; margin-top: -3px; }
+/* iT3: the arrows match the picture (11px, stroke 2.6). */
+.page .arrow { width: 11px; height: 11px; stroke-width: 2.6; }
+/* iT6: "Now showing" line 14px, 17px lower. */
+.page [data-testid='added-note'] { font-size: 14px; margin-top: 12px; }
+/* iT8: the Add / Swap drawer is 392px like the calories drawer. */
+.addDrawer { width: min(392px, 100vw); }
+/* iT9 and pT9: the no-BMR drawer text is 14px, the link not larger. */
+.goalDrawer [data-testid='no-bmr'] .hint, .goalDrawer [data-testid='no-bmr'] .calcLink { font-size: 14px; }
+@container (max-width: 599.98px) { .goalDrawer [data-testid='no-bmr'] .ctitle { font-size: 15px; } }
+/* iT10: "No clients match" is semibold. */
+.page .noMatch { font-weight: 600; }
+/* iT15: the info ring in the calories drawer is 24px. */
+.goalDrawer .bmrInfoRow .infoBtn { width: 24px; height: 24px; min-width: 24px; max-width: 24px; min-height: 24px; }
+/* pT2: "Higher day" label 13px on the phone (73 px wide became 66). */
+@container (max-width: 599.98px) { .page .higherSwitch { font-size: 13px; } }
+/* pT7: opened Food notes in the phone sheet: values and footer semibold, "(own words)" in the quiet colour. */
+.notesDialog .noteVal, .notesDialog .notesFoot { font-weight: 600; }
+.notesDialog .notesFoot { color: var(--ct-text2); }
+.notesDialog .ownWords { color: var(--ct-text3); }
