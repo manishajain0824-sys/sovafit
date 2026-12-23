@@ -1,4 +1,4 @@
-import type { ClientFlag } from '../anatomy/flags';
+import { flagHeadline, type ClientFlag } from '../anatomy/flags';
 import { exerciseCautions } from '../safety/contraindications';
 import { isMuscleId, type MuscleId } from '../anatomy/muscles';
 import type { TrackingType } from '../exercises/tracking';
@@ -152,7 +152,8 @@ export function checkPicks(input: unknown): CorrectivePick[] | null {
 
 /** Rest between sets of a corrective exercise in the suggested workout (board AS5b: 0:45). */
 export const CORRECTIVE_REST_S = 45;
-const MAX_BLOCKS = 30;
+/** The most exercises a suggested workout holds. */
+export const MAX_WORKOUT_EXERCISES = 30;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
 
@@ -186,6 +187,89 @@ function exerciseFor(choice: CorrectiveChoice, makeId: () => string): WorkoutExe
   };
 }
 
+/** One exercise of the suggested workout, under the muscle it is for. */
+export type WorkoutRow = { muscleId: MuscleId; status: 'over' | 'under'; option: ExerciseOption };
+export type WorkoutSection = { status: 'over' | 'under'; rows: WorkoutRow[] };
+
+/**
+ * The suggested workout as it is listed and made: "Release and stretch" (over) then "Strengthen" (under), each in the
+ * groups' and options' order, each exercise once. Only the sections with a confirmed muscle; one whose exercises were
+ * all removed stays, with no rows.
+ */
+export function workoutSections(groups: readonly OptionGroup[], picks: readonly CorrectivePick[]): WorkoutSection[] {
+  const seen = new Set<string>();
+  return (['over', 'under'] as const).flatMap((status) => {
+    const ofStatus = groups.filter((g) => g.status === status);
+    if (ofStatus.length === 0) return [];
+    const rows: WorkoutRow[] = [];
+    for (const g of ofStatus) {
+      for (const option of g.options) {
+        const picked = picks.some((p) => p.muscleId === g.muscleId && p.status === status && p.exerciseId === option.exerciseId);
+        if (!picked || seen.has(option.exerciseId) || seen.size >= MAX_WORKOUT_EXERCISES) continue;
+        seen.add(option.exerciseId);
+        rows.push({ muscleId: g.muscleId, status, option });
+      }
+    }
+    return [{ status, rows }];
+  });
+}
+
+const inWorkout = (groups: readonly OptionGroup[], picks: readonly CorrectivePick[]) =>
+  new Set(workoutSections(groups, picks).flatMap((s) => s.rows.map((r) => r.option.exerciseId)));
+
+/** What a row can be swapped for: the same muscle's exercises, the current one included, without those already in the workout. */
+export function swapChoices(groups: readonly OptionGroup[], picks: readonly CorrectivePick[], current: CorrectivePick): ExerciseOption[] {
+  const used = inWorkout(groups, picks);
+  const g = groups.find((x) => x.muscleId === current.muscleId && x.status === current.status);
+  return g?.options.filter((o) => o.exerciseId === current.exerciseId || !used.has(o.exerciseId)) ?? [];
+}
+
+/** What can be added to a section: each muscle's exercises not in the workout yet, each once; empty when nothing is left. */
+export function addChoices(groups: readonly OptionGroup[], picks: readonly CorrectivePick[], status: 'over' | 'under'): { muscleId: MuscleId; options: ExerciseOption[] }[] {
+  const used = inWorkout(groups, picks);
+  if (used.size >= MAX_WORKOUT_EXERCISES) return [];
+  return groups.flatMap((g) => {
+    if (g.status !== status) return [];
+    const options = g.options.filter((o) => !used.has(o.exerciseId));
+    for (const o of options) used.add(o.exerciseId);
+    return options.length > 0 ? [{ muscleId: g.muscleId, options }] : [];
+  });
+}
+
+/** Takes an exercise out of the workout, under every muscle it was picked for (so it can't come back under another). */
+export function removePick(picks: readonly CorrectivePick[], exerciseId: string): CorrectivePick[] {
+  return picks.filter((p) => p.exerciseId !== exerciseId);
+}
+
+/** Puts another exercise in the place of the current one, for the same muscle. */
+export function swapPick(picks: readonly CorrectivePick[], current: CorrectivePick, exerciseId: string): CorrectivePick[] {
+  if (exerciseId === current.exerciseId) return [...picks];
+  const isCurrent = (p: CorrectivePick) => p.muscleId === current.muscleId && p.status === current.status && p.exerciseId === current.exerciseId;
+  return picks.flatMap((p) => (isCurrent(p) ? [{ ...p, exerciseId }] : p.exerciseId === current.exerciseId ? [] : [p]));
+}
+
+/** Adds an exercise for a muscle, once. */
+export function addPick(picks: readonly CorrectivePick[], pick: CorrectivePick): CorrectivePick[] {
+  const has = picks.some((p) => p.muscleId === pick.muscleId && p.status === pick.status && p.exerciseId === pick.exerciseId);
+  return has ? [...picks] : [...picks, pick];
+}
+
+/** "Open Left knee pain: check this exercise with John" (a cautioned exercise, wherever it is listed). */
+export function cautionText(flag: CautionFlag, firstName: string): string {
+  return `Open ${flagHeadline(flag)}: check this exercise with ${firstName}`;
+}
+
+/** An exercise the safety rules could not check against an open flag. */
+export function uncheckedText(flag: CautionFlag): string {
+  return `Not checked against the open ${flagHeadline(flag)}`;
+}
+
+/** "5 exercises for John’s 4 confirmed muscles". */
+export function suggestedWorkoutLine(groups: readonly OptionGroup[], exercises: number, firstName: string): string {
+  const muscles = new Set(groups.map((g) => g.muscleId)).size;
+  return `${exercises} ${exercises === 1 ? 'exercise' : 'exercises'} for ${firstName}’s ${muscles} confirmed ${muscles === 1 ? 'muscle' : 'muscles'}`;
+}
+
 /**
  * The suggested workout (AS5b), in the usual corrective order: release / stretch first (possibly overactive muscles),
  * then activate / strengthen (possibly underactive), each in the groups' order, and within a group the coach's own
@@ -199,20 +283,9 @@ export function buildSuggestedWorkout(input: {
   picks: readonly CorrectivePick[];
   makeId: () => string;
 }): WorkoutDoc | null {
-  const seen = new Set<string>();
-  const blocks: WorkoutBlockDoc[] = [];
-  const picked = (g: OptionGroup, exerciseId: string) =>
-    input.picks.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === exerciseId);
-  for (const status of ['over', 'under'] as const) {
-    for (const g of input.groups) {
-      if (g.status !== status) continue;
-      for (const choice of g.options) {
-        if (!picked(g, choice.exerciseId) || seen.has(choice.exerciseId) || blocks.length >= MAX_BLOCKS) continue;
-        seen.add(choice.exerciseId);
-        blocks.push({ id: input.makeId(), sectionId: null, kind: 'straight', exercises: [exerciseFor(choice, input.makeId)] });
-      }
-    }
-  }
+  const blocks: WorkoutBlockDoc[] = workoutSections(input.groups, input.picks).flatMap((s) =>
+    s.rows.map(({ option }) => ({ id: input.makeId(), sectionId: null, kind: 'straight' as const, exercises: [exerciseFor(option, input.makeId)] })),
+  );
   if (blocks.length === 0) return null;
   return { id: input.makeId(), name: input.name.slice(0, 100), notes: null, sections: [], blocks };
 }
