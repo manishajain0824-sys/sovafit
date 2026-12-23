@@ -22,7 +22,7 @@ import {
   type NewItem,
 } from '@/lib/meal-plan-builder';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
-import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
+import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, saveMealPlan } from './actions';
@@ -37,6 +37,8 @@ import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
 import styles from './plans.module.css';
 
+/** JSON with sorted keys, to compare the saved day targets with what Save would send. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 const slotWord = (s: MealPlanSlot) => s.toLowerCase();
@@ -69,11 +71,16 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   // On an existing plan the saved inputs are not loaded yet: day_targets is only sent once the coach touches the Weekly plan.
   const [touched, setTouched] = useState(false);
   const [dailyText, setDailyText] = useState(saved?.dailyText ?? '2,000');
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [startsOn, setStartsOn] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
-  const [runWeeks, setRunWeeks] = useState(4);
+  // Edit mode (Luis, 22 Dec): the clients already on this plan are in For, with Starts and Runs for worked from their runs.
+  const todayLocal = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const existingIds = (detail?.runs ?? []).map((r) => r.clientId).filter((id, i, all) => all.indexOf(id) === i && clients.some((c) => c.id === id));
+  const prefill = prefillRun((detail?.runs ?? []).filter((r) => existingIds.includes(r.clientId)), todayLocal);
+  const [pickedIds, setPickedIds] = useState<string[]>(existingIds);
+  const [startsOn, setStartsOn] = useState<IsoDate>(prefill?.startsOn ?? todayLocal);
+  const [runWeeks, setRunWeeks] = useState(prefill?.runWeeks ?? 4);
+  const [initialRun] = useState({ startsOn: prefill?.startsOn ?? todayLocal, runWeeks: prefill?.runWeeks ?? 4, content: signature('', '', detail?.cycleWeeks ?? 1, detail?.items ?? []) });
   // Steps already done by a Save that failed half way: Save retries only the step that failed (answer 5).
-  const done = useRef<{ sig: string; planId: string; assigned: boolean } | null>(null);
+  const done = useRef<{ sig: string; planId: string; assigned: boolean; ids?: string[] } | null>(null);
   const [showing, setShowing] = useState<string | null>(null);
   const [makeHers, setMakeHers] = useState(false);
   // Frame 21: what the coach typed for a template comes back when the client is taken off again.
@@ -91,7 +98,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([saved?.inputs ?? DEFAULT_WEEK_INPUTS, saved?.dailyText ?? '2,000', [], localToday(Intl.DateTimeFormat().resolvedOptions().timeZone), 4, false])));
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([saved?.inputs ?? DEFAULT_WEEK_INPUTS, saved?.dailyText ?? '2,000', existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
   const [pending, setPending] = useState(false);
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -221,12 +228,15 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
         setError({ code: out.code });
         return;
       }
-      step = { sig, planId: out.planId, assigned: picked_clients.length === 0 };
+      const contentChanged = signature('', '', cycle, items) !== initialRun.content || (dayTargets !== undefined && canon(dayTargets) !== canon(detail?.dayTargets ?? {}));
+      const datesTouched = startsOn !== initialRun.startsOn || runWeeks !== initialRun.runWeeks;
+      const ids = idsToAssign({ pickedIds, existingIds, contentChanged, datesTouched });
+      step = { sig, planId: out.planId, assigned: ids.length === 0, ids };
       done.current = step;
       setPlanId(out.planId);
     }
     if (!step.assigned) {
-      const out = await assignMealPlan(step.planId, pickedIds, startsOn, runWeeks);
+      const out = await assignMealPlan(step.planId, step.ids ?? pickedIds, startsOn, runWeeks);
       if (!out.ok) {
         setPending(false);
         if (out.code !== 'meal_plan_assign_failed') setErrorRaw({ code: out.code });

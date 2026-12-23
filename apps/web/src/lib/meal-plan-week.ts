@@ -111,3 +111,29 @@ export function inputsFromSaved(dt: unknown): { inputs: WeekInputs; dailyText: s
     dailyText: t.daily_kcal === null ? null : t.daily_kcal.toLocaleString('en-US'),
   };
 }
+
+export const RUN_WEEK_CHOICES = [1, 2, 3, 4, 6, 8, 12, 26] as const;
+/** A client's current run of this plan (active, not yet over). */
+export type PlanRun = { clientId: string; startsOn: IsoDate; endsOn: IsoDate };
+
+/**
+ * Edit mode, clients already on the plan (Luis, 22 Dec): Starts = today, or the latest start when one is still in the future;
+ * Runs for = the weeks left on the current run (from Starts) rounded UP to the next listed value; several clients: the longest.
+ */
+export function prefillRun(runs: readonly PlanRun[], today: IsoDate): { startsOn: IsoDate; runWeeks: number } | null {
+  if (runs.length === 0) return null;
+  const startsOn = runs.reduce<IsoDate>((m, r) => (r.startsOn > m ? r.startsOn : m), today);
+  const dayMs = 86400000;
+  const left = Math.max(...runs.map((r) => Math.ceil((Date.parse(`${r.endsOn}T00:00:00Z`) - Date.parse(`${startsOn}T00:00:00Z`)) / dayMs + 1)));
+  const weeks = Math.max(1, Math.ceil(left / 7));
+  return { startsOn, runWeeks: RUN_WEEK_CHOICES.find((n) => n >= weeks) ?? 26 };
+}
+
+/**
+ * Who Save assigns in edit mode (S2): clients added in this edit always; clients already on the plan only when the plan's
+ * content changed (new meals, cycle or day targets) or the coach touched Starts / Runs for. A name or note only save leaves them alone.
+ */
+export function idsToAssign(o: { pickedIds: readonly string[]; existingIds: readonly string[]; contentChanged: boolean; datesTouched: boolean }): string[] {
+  const again = o.contentChanged || o.datesTouched;
+  return o.pickedIds.filter((id) => !o.existingIds.includes(id) || again);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inputsFromPlan, inputsFromSaved, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
+import { idsToAssign, prefillRun, inputsFromPlan, inputsFromSaved, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
 
 const base = { clientCount: 0, inputs: DEFAULT_WEEK_INPUTS, dailyKcal: 2000, clientHasGoal: true, matchesHers: false, belowMinimumOpen: false, hadSavedInputs: false };
 
@@ -101,5 +101,26 @@ describe("inputsFromSaved", () => {
     expect(inputsFromSaved(null)).toBeNull();
     expect(inputsFromSaved({})).toBeNull();
     expect(inputsFromSaved({ pattern: "zigzag", high_days: [], extra: { protein: 0, carbs: 0, fat: 0 }, daily_kcal: null })).toBeNull();
+  });
+});
+
+describe("edit mode clients (Luis, 22 Dec)", () => {
+  const today = "2026-12-22";
+  it("Runs for is the weeks left, rounded up to a listed value", () => {
+    expect(prefillRun([{ clientId: "a", startsOn: "2026-12-01", endsOn: "2027-01-18" }], today)).toEqual({ startsOn: today, runWeeks: 4 });
+    expect(prefillRun([{ clientId: "a", startsOn: "2026-12-01", endsOn: "2026-12-30" }], today)).toEqual({ startsOn: today, runWeeks: 2 });
+    expect(prefillRun([{ clientId: "a", startsOn: "2026-12-01", endsOn: "2027-02-10" }], today)?.runWeeks).toBe(8);
+  });
+  it("several clients: the longest; a future start wins as Starts", () => {
+    const r = prefillRun([{ clientId: "a", startsOn: "2026-12-01", endsOn: "2026-12-30" }, { clientId: "b", startsOn: "2026-12-28", endsOn: "2027-01-24" }], today);
+    expect(r).toEqual({ startsOn: "2026-12-28", runWeeks: 4 });
+  });
+  it("no runs gives null", () => expect(prefillRun([], today)).toBeNull());
+  it("added clients always; existing only on a new version or touched dates; chips removed gives none", () => {
+    const o = { pickedIds: ["a", "b"], existingIds: ["a"], contentChanged: false, datesTouched: false };
+    expect(idsToAssign(o)).toEqual(["b"]);
+    expect(idsToAssign({ ...o, contentChanged: true })).toEqual(["a", "b"]);
+    expect(idsToAssign({ ...o, datesTouched: true })).toEqual(["a", "b"]);
+    expect(idsToAssign({ ...o, pickedIds: [] })).toEqual([]);
   });
 });
