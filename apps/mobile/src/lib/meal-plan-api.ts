@@ -7,11 +7,11 @@ import { FoodCallError } from './food-items-api';
 import { cachedMedia, rememberMedia } from './recipe-media-cache';
 import { recipePhotoUrls } from './recipes-api';
 import { ITEM_COLUMNS, bookFromRow, recipeMediaFromRows, type RecipeMedia, choiceFromRow, itemFromRow, overrideFromRow, type BookRecipe, type ChoiceRow, type EatenRow, type ItemRow, type MobilePlanItem, type OverrideRow, type PlanData } from './meal-plan-logic';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
-  return new FoodCallError(e?.code ?? null, isNetworkFailure(e));
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
 
 const versionItems = new Map<string, MobilePlanItem[]>();

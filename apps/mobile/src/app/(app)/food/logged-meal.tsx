@@ -92,7 +92,7 @@ export default function LoggedMealScreen() {
       router.dismissAll();
       router.push({ pathname: '/food/meal', params: { id: mealId, day: target.day } });
     } catch (e) {
-      setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
     } finally {
       adding.current = false;
       setBusy(false);

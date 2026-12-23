@@ -1428,6 +1428,8 @@ export {
   stopPosition,
   stopRounds,
   stopSetIds,
+  stopCurrentSetIds,
+  stopDropBase,
   stopSetIndexes,
   tickedSetStop,
   topSetTrend,
@@ -1917,3 +1919,7 @@ export { searchEveryday, searchWords } from './food/everyday-search';
 export type { EverydayGroup, EverydayGroupKind, EverydaySearchResult } from './food/everyday-search';
 export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './food/food-result-line';
 export type { ResultLineInput, UnitSystem } from './food/food-result-line';
+export { PLAN_DAY_WORDS, dayTotalMark, differsBox, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
+export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
+export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
+export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';

@@ -43,7 +43,7 @@ export type ShoppingListState = {
 };
 
 const errorText = (e: unknown): string =>
-  e instanceof FoodCallError && e.offline ? 'No signal. Try again when you are back online.' : e instanceof FoodCallError && e.code === '54000' ? 'That is the most a list or the lists can hold (200 items, 20 lists).' : "Couldn't save that change. Please try again.";
+  e instanceof FoodCallError && e.noSignal ? 'No signal. Try again when you are back online.' : e instanceof FoodCallError && e.code === '54000' ? 'That is the most a list or the lists can hold (200 items, 20 lists).' : "Couldn't save that change. Please try again.";
 
 /**
  * The shopping list for the week `shoppingWeek` picks: the plan's lines (worked out here, never stored) with the client's
@@ -102,7 +102,7 @@ export function useShoppingList(): ShoppingListState {
       setStatus('ready');
     } catch (e) {
       if (!alive.current) return;
-      const off = e instanceof FoodCallError && e.offline;
+      const off = e instanceof FoodCallError && e.noSignal;
       if (loaded.current) setOffline(off);
       else setStatus(off ? 'offline' : 'failed');
     }

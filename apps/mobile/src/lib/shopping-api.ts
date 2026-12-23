@@ -5,12 +5,12 @@ import { addDays, type IsoDate, type NewOwnItem, type ShoppingRecipe } from '@ca
 import { FoodCallError } from './food-items-api';
 import { fetchPlanData } from './meal-plan-api';
 import type { PlanData } from './meal-plan-logic';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 import type { ShoppingItemRow, ShoppingListRow } from './shopping-logic';
 import { supabase } from './supabase';
 
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
-  return new FoodCallError(e?.code ?? null, isNetworkFailure(e));
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
 
 const LIST_COLUMNS = 'id, kind, name, week_start, created_at';

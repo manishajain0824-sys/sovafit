@@ -10,7 +10,7 @@ import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
 import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 import { OutboxSendError } from './outbox';
 import { sendFoodOpWith, type FoodBackend } from './food-send';
 import { photoUri } from './outbox-files';
@@ -232,7 +232,7 @@ export async function saveMyGoal(workspaceId: string, goal: { calories: number; 
   });
   if (!error) return;
   if (error.hint === 'below_floor') throw new Error(error.message);
-  if (isNetworkFailure(error)) throw new Error('No connection. Try again when you have signal.');
+  if (isNoSignal(error)) throw new Error('No connection. Try again when you have signal.');
   throw new Error("Couldn't save your goals. Please try again.");
 }
 

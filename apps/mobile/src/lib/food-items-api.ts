@@ -19,21 +19,26 @@ import {
   isEmptyMeal,
 } from '@caltracker/shared';
 import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
-/** A food call that failed: `code` is the Postgres or function code, `offline` when there was no signal. */
+/**
+ * A food call that failed: `code` is the Postgres or function code, `offline` when the connection failed (drives the retry).
+ * `noSignal` is for wording only: true when the request truly did not reach the server (the 20 s timeout, a held read
+ * or a gateway page are offline but not noSignal, so the screen says "Couldn't ..." not "No signal").
+ */
 export class FoodCallError extends Error {
   constructor(
     readonly code: string | null,
     readonly offline: boolean,
+    readonly noSignal: boolean = offline,
   ) {
     super(code ?? (offline ? 'offline' : 'failed'));
   }
 }
 
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
-  return new FoodCallError(e?.code ?? null, isNetworkFailure(e));
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
 
 /** The function's own error code (its body is `{ error: 'food_search_busy' }`), else the HTTP status. */
@@ -57,7 +62,7 @@ async function callSearch(body: Record<string, unknown>): Promise<unknown> {
   const error: unknown = res.error;
   if (error) {
     const code = await functionCode(error);
-    throw new FoodCallError(code, code === null && isNetworkFailure(error));
+    throw new FoodCallError(code, code === null && isNetworkFailure(error), code === null && isNoSignal(error));
   }
   return res.data;
 }
