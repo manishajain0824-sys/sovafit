@@ -132,6 +132,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
   // The add / swap drawer (Addendum 4): closed until a cell is tapped.
   const [panelOpen, setPanelOpen] = useState(false);
+  // Look 7 M4: the first Breakfast cell shows its ring before any tap only on a brand-new plan with no meals; once the drawer has opened the ring follows the open cell.
+  const [panelEverOpened, setPanelEverOpened] = useState(false);
+  if (panelOpen && !panelEverOpened) setPanelEverOpened(true);
 
   const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
   const dirty = signature(name, note, cycle, items, formSig) !== baseline;
@@ -531,7 +534,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && (planId !== null || items.length > 0 || panelEverOpened) && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
                             onClick={() => pick(cell, true)}
@@ -627,7 +630,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{(() => { const i = goalSaved.note.indexOf('. '); return i < 0 ? goalSaved.note : <><b>{goalSaved.note.slice(0, i + 1)}</b>{goalSaved.note.slice(i + 1)}</>; })()}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
             {planId !== null ? <span className={cx(styles.hint, styles.statusPhone, stepError && styles.statusSr)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
-            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save">
+            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save" data-assign={picked_clients.length > 0 ? 'true' : 'false'}>
               {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}
             </Button>
             <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">

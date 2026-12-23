@@ -38,7 +38,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
-  const { kcal, dirty, canSave } = goalEdit(text, goal);
+  const { kcal, dirty } = goalEdit(text, goal);
   const words = kcal !== null && figures ? intakeWords(kcal, figures) : null;
   const bmrLines = figures ? bmrSourceLines(figures) : [];
   const save = async () => {
@@ -65,7 +65,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       discardText="Your goal edit has not been saved."
       discardBox
       busy={pending}
-      footer={<Button onClick={() => void save()} pending={pending} disabled={!canSave} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
+      footer={<Button onClick={() => (dirty ? void save() : void ref.current?.close())} pending={pending} disabled={kcal === null} disabledReason="Enter a goal" phSafe data-testid="goal-save">Save</Button>}
     >
       {figuresFailed !== null ? (
         <div className={styles.bmrBlock} data-testid="bmr-failed"><ErrorText code={figuresFailed} />{onRetryFigures ? <button type="button" className={styles.link} onClick={onRetryFigures} data-testid="figures-retry">Try again</button> : null}</div>

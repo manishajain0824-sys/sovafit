@@ -46,3 +46,18 @@ describe('Goal field: commas only after the field is left', () => {
     expect(el.value).toBe('1,800');
   });
 });
+
+describe('Look 7 M7: Save is solid before an edit', () => {
+  it('Save is enabled with nothing changed and a tap only closes (no save); an empty goal disables it', () => {
+    const el = mount();
+    const save = document.querySelector<HTMLButtonElement>('[data-testid="goal-save"]')!;
+    expect(save.disabled).toBe(false);
+    const closed = vi.spyOn(HTMLDialogElement.prototype, 'close');
+    act(() => { save.click(); });
+    expect(closed).toHaveBeenCalled();
+    closed.mockRestore();
+    edit(el, '');
+    const off = document.querySelector<HTMLButtonElement>('[data-testid="goal-save"]')!;
+    expect(off.disabled || off.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+});

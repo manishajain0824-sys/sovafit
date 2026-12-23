@@ -217,7 +217,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
               {plan.inside.map((i) => { const e = p.errors[i]!; return (
                 <p key={e} id={`extra-err-${i}`} className={cx(styles.msg, styles.msgError, e === GRAMS_MSG && styles.gramsMsg)} aria-live="polite">{WARN}<span>{e === GRAMS_MSG ? GRAMS_MSG : <Pair a={e} b={p.errorsPhone?.[i]} />}</span></p>
               ); })}
-              <p className={styles.hint}>0 to 300 g each</p>
+              {plan.inside.some((i) => p.errors[i] === GRAMS_MSG) ? null : <p className={styles.hint}>0 to 300 g each</p>}
             </div>
           ) : null}
         </div>

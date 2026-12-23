@@ -525,7 +525,8 @@ describe('New meal plan page flows', () => {
     await mount(base({ runs: [run('c1')] }), [goal]);
     await click(q('edit-calories')!);
     await flush();
-    expect(q('goal-save')?.hasAttribute('disabled') || q('goal-save')?.getAttribute('aria-disabled') === 'true').toBe(true);
+    // Look 7 M7: Save is solid before an edit (a tap with nothing changed just closes).
+    expect(q('goal-save')?.hasAttribute('disabled') || q('goal-save')?.getAttribute('aria-disabled') === 'true').toBe(false);
     await type(q('goal-input')!.querySelector('input') ?? q('goal-input')!, '1800');
     expect(q('bmr-block')?.textContent).toContain('1,800');
     expect(q('goal-save')?.hasAttribute('disabled') || q('goal-save')?.getAttribute('aria-disabled') === 'true').toBe(false);
@@ -967,5 +968,47 @@ describe('New meal plan page flows', () => {
     expect(row?.textContent).toContain('Paused');
     await click(row!);
     expect(host.querySelector('[aria-label="Remove Rohan X"]')).toBeNull();
+  });
+  it('look 7 M6: when the red line is already "0 to 300 g" there is no second grey "0 to 300 g each"; other errors keep it', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await click(q('extra-toggle')!);
+    await type(q('extra-protein')!, '350');
+    await flush();
+    await click(q('higher-day-switch')!);
+    await flush();
+    const box = q('extra-box')!;
+    expect(box.textContent).toContain('0 to 300 g');
+    expect(box.textContent).not.toContain('0 to 300 g each');
+  });
+
+  it('look 7 M5: a client really on Linear who picks Linear sees no "Different from" box; a Zigzag client who picks Linear does', async () => {
+    const linearClient = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ id: '', runs: [] }), [linearClient], 'c1');
+    await flush();
+    await click(q('pattern-linear')!);
+    await flush();
+    expect(q('differs-box')).toBeNull();
+    await act(async () => root.unmount());
+    host.remove(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const zig = { ...her('c2', 'Sam', { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ id: '', runs: [] }), [zig], 'c2');
+    await flush();
+    await click(q('pattern-linear')!);
+    await flush();
+    expect(q('differs-box')).not.toBeNull();
+  });
+
+  it('look 7 M4/M12: the first Breakfast cell is quiet before a tap on a plan that already has meals, shows no quiet class on a brand-new empty plan, and the open cell is selected', async () => {
+    await mount(base({ runs: [] }), []);
+    expect(q('cell-1-Breakfast')?.className).toContain('cellQuiet');
+    await click(q('cell-1-Breakfast')!);
+    await flush();
+    expect(q('cell-1-Breakfast')?.className).toContain('cellSelected');
+    expect(q('cell-1-Breakfast')?.className).not.toContain('cellQuiet');
+    await act(async () => root.unmount());
+    host.remove(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await mount(null, []);
+    expect(q('cell-1-Breakfast')?.className).not.toContain('cellQuiet');
   });
 });
