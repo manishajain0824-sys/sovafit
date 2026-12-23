@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   firstMissing,
   formAnswered,
@@ -18,19 +18,21 @@ import {
 } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { SectionInputs } from '@/components/forms/answer-inputs';
-import { CheckIcon } from '@/components/forms/form-icons';
+import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, DotsIcon } from '@/components/forms/form-icons';
 import { failureCode } from '@/lib/action-errors';
 import { discardLater, undoDiscard } from '@/lib/pending-discard';
 import { completeFilledForm, discardFilledForm, saveFilledAnswer, setFilledProgress } from '../actions';
 import styles from './fill.module.css';
 
 type Person = { name: string; initials: string; linked: boolean };
+type StepState = 'cur' | 'done' | 'miss' | 'todo';
 
 /**
- * Filling a form in himself (board QN9): the same questions and chips as the client's phone, sized for the screen.
- * Tap a section to jump; every tap saves ("Saved"). Mark complete is there all along and becomes the main button on
- * the last section; empty required questions get "3 left blank — complete anyway?". ✕ (or ‹ Back) asks "Leave this
- * form?": Keep draft (it stays In progress), Discard form (gone, with 5 s of Undo), or Keep filling in.
+ * Filling a form in himself (board QN9, look: drawing 1798034734-41ec). Tap a step to jump; every tap saves ("Saved").
+ * Mark complete is there all along (outlined at the top, the filled main button at the bottom of the last section);
+ * empty required questions get "3 left blank — complete anyway?". ‹ Forms (and Back on section 1) asks "Leave this
+ * form?": Keep draft (it stays In progress), Discard form (gone, with 5 s of Undo), or Keep filling in. "…" holds
+ * Keep draft and Discard form directly. A passed section with a required answer missing shows a red "!".
  */
 export function FillView({
   formId,
@@ -62,6 +64,7 @@ export function FillView({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [leaving, setLeaving] = useState(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const currentStep = useRef<HTMLButtonElement>(null);
   const section = doc.sections[index]!;
   const last = index === doc.sections.length - 1;
 
@@ -84,6 +87,11 @@ export function FillView({
     setIndex(to);
     window.scrollTo({ top: 0 });
   };
+
+  // A long step row scrolls sideways: keep the current step in view.
+  useEffect(() => {
+    currentStep.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [index]);
 
   // Back on a form whose discard is still waiting (Back button, a link): it is kept after all.
   useEffect(() => {
@@ -132,86 +140,116 @@ export function FillView({
     </span>
   ) : (
     <span className={styles.saved} role="status">
+      {saving > 0 ? null : <CheckIcon size={16} />}
       {saving > 0 ? 'Saving…' : 'Saved'}
     </span>
   );
-  const done = (i: number) => i < progress && firstMissing(doc, doc.sections[i]!, answers) === null;
+  const passed = (i: number) => i < progress;
+  const done = (i: number) => passed(i) && firstMissing(doc, doc.sections[i]!, answers) === null;
   // Only shown answers count (a Yes changed to No hides "Where?").
   const shown = visibleAnswers(doc, answers);
+  // Back on a section already passed, its empty required questions are red.
+  const missingIds = new Set(passed(index) ? shownQuestions(doc, section, shown).filter((q) => q.required && !isAnswered(q, shown[q.id])).map((q) => q.id) : []);
+  const stepState = (i: number): StepState => (i === index ? 'cur' : done(i) ? 'done' : passed(i) ? 'miss' : 'todo');
+  const count = doc.sections.length;
+  const completeButton = (fill: boolean) => (
+    <button
+      type="button"
+      className={fill ? `${styles.pill} ${styles.pillFill}` : styles.pill}
+      aria-disabled={completing || undefined}
+      aria-busy={completing || undefined}
+      onClick={() => {
+        if (!completing) askComplete();
+      }}
+      data-ph-safe=""
+    >
+      Mark complete
+    </button>
+  );
 
   return (
     <div className={styles.page}>
-      <div className={styles.topRow}>
-        <Link
-          href={backHref}
-          className={styles.back}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-            e.preventDefault();
-            setLeaving(true);
-          }}
-        >
-          ‹ {backLabel}
-        </Link>
-        <button type="button" className={styles.close} aria-label="Close form" onClick={() => setLeaving(true)} data-ph-capture-attribute-label="form_leave">
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
       <div className={styles.head}>
-        <h1 className={styles.title}>{name}</h1>
-        <span className={styles.headActions}>
+        <div className={styles.topRow}>
+          <Link
+            href={backHref}
+            className={styles.back}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              setLeaving(true);
+            }}
+          >
+            <ChevronLeftIcon />
+            {backLabel}
+          </Link>
           {status}
-          <Button variant={last ? 'primary' : 'secondary'} size="compact" onClick={askComplete} pending={completing} phSafe>
-            Mark complete
-          </Button>
-        </span>
+          {completeButton(false)}
+          <MoreMenu onKeep={() => void keepDraft()} onDiscard={() => void discard()} />
+        </div>
+        <h1 className={styles.title}>{name}</h1>
+        <p className={styles.person}>
+          <span className={styles.avatar} aria-hidden="true">
+            {person.initials}
+          </span>
+          <b>{person.name}</b>
+          {person.linked ? null : <span className={styles.notLinked}>Not linked</span>}
+          <span className={styles.by}>· Filled by you, in person</span>
+        </p>
       </div>
-      <p className={styles.person}>
-        <span className={styles.avatar} aria-hidden="true">
-          {person.initials}
-        </span>
-        <b>{person.name}</b>
-        {person.linked ? null : <span className={styles.notLinked}>Not linked</span>}
-        <span className={styles.by}>· filled by you, in person</span>
-      </p>
       {error ? <ErrorText code={error} /> : null}
       {failed ? <ErrorText code={failed} /> : null}
 
-      <div className={styles.steps} aria-hidden="true">
-        {doc.sections.map((s, i) => (
-          <i key={s.id} data-on={i <= index ? '' : undefined} />
-        ))}
+      <div className={styles.stepWrap}>
+        <ol className={`${styles.steps} ${count > 6 ? styles.stepsMany : count > 4 ? styles.stepsSome : ''}`} aria-label="Sections">
+          {doc.sections.map((s, i) => {
+            const st = stepState(i);
+            const short = sectionShort(s);
+            return (
+              <li key={s.id} className={styles.step} data-line={i <= index || st === 'done' ? '' : undefined}>
+                <button
+                  type="button"
+                  ref={i === index ? currentStep : undefined}
+                  className={styles.stepButton}
+                  data-step={st}
+                  aria-current={i === index ? 'step' : undefined}
+                  aria-label={st === 'done' ? `${short}, done` : st === 'miss' ? `${short}, answer missing` : short}
+                  onClick={() => go(i)}
+                >
+                  <span className={styles.circle} aria-hidden="true">
+                    {st === 'done' ? <CheckIcon size={20} /> : st === 'miss' ? '!' : i + 1}
+                  </span>
+                  <span className={styles.stepName}>{short}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <p className={styles.prog}>
+          <span>{`${index + 1} of ${count}`}</span>
+          <b>{`${Math.round(((index + 1) / count) * 100)}%`}</b>
+        </p>
       </div>
-      <ul className={styles.chips} aria-label="Sections">
-        {doc.sections.map((s, i) => (
-          <li key={s.id}>
-            <button type="button" className={styles.chip} aria-current={i === index} onClick={() => go(i)}>
-              {done(i) ? (
-                <span className={styles.tick}>
-                  <CheckIcon size={11} />
-                </span>
-              ) : null}
-              {sectionShort(s)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className={styles.stepText}>{`Section ${index + 1} of ${doc.sections.length}`}</p>
-      <h2 className={styles.sectionTitle}>{section.title}</h2>
-      <SectionInputs doc={doc} section={section} answers={shown} missingId={null} onAnswer={save} />
+
+      <section className={styles.sectionCard} aria-labelledby="fill-section-title">
+        <h2 id="fill-section-title" className={styles.sectionTitle}>
+          {section.title}
+        </h2>
+      </section>
+      <SectionInputs doc={doc} section={section} answers={shown} missingIds={missingIds} onAnswer={save} />
 
       <div className={styles.bar}>
-        {index > 0 ? (
-          <Button variant="secondary" onClick={() => go(index - 1)} phSafe>
-            ‹ {sectionShort(doc.sections[index - 1]!)}
-          </Button>
+        <button type="button" className={`${styles.pill} ${styles.pillSecondary}`} onClick={() => (index > 0 ? go(index - 1) : setLeaving(true))} data-ph-safe="">
+          <ChevronLeftIcon />
+          Back
+        </button>
+        {last ? (
+          completeButton(true)
         ) : (
-          <span />
-        )}
-        {last ? null : (
-          <Button variant="primary" onClick={() => go(index + 1)} phSafe>
-            Next: {sectionShort(doc.sections[index + 1]!)} ›
-          </Button>
+          <button type="button" className={`${styles.pill} ${styles.pillFill}`} onClick={() => go(index + 1)} data-ph-safe="">
+            {`Next: ${sectionShort(doc.sections[index + 1]!)}`}
+            <ArrowRightIcon />
+          </button>
         )}
       </div>
 
@@ -272,7 +310,7 @@ function BlankDialog({ count, onConfirm, onClose }: { count: number; onConfirm: 
   );
 }
 
-/** ✕ while filling in (Luca's feedback): keep the draft for later, discard it, or carry on. */
+/** ‹ Forms while filling in (Luca's feedback): keep the draft for later, discard it, or carry on. */
 function LeaveDialog({ answered, total, onKeep, onDiscard, onClose }: { answered: number; total: number; onKeep: () => void; onDiscard: () => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   return (
@@ -303,5 +341,62 @@ function LeaveDialog({ answered, total, onKeep, onDiscard, onClose }: { answered
         and nothing is saved.
       </p>
     </AdaptiveDialog>
+  );
+}
+
+/** "…": Keep draft and Discard form (today's ✕ choices). Closing it = keep filling in. */
+function MoreMenu({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [open]);
+  const pick = (run: () => void) => () => {
+    setOpen(false);
+    run();
+  };
+  return (
+    <span className={styles.moreBox} ref={box}>
+      <button
+        ref={toggle}
+        type="button"
+        className={styles.more}
+        aria-label="Form options"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((o) => !o)}
+        data-ph-capture-attribute-label="form_more"
+      >
+        <DotsIcon />
+      </button>
+      {open ? (
+        <span id={menuId} role="menu" aria-label="Form options" className={styles.menu}>
+          <button type="button" role="menuitem" className={styles.menuItem} onClick={pick(onKeep)} data-ph-safe="">
+            Keep draft
+          </button>
+          <button type="button" role="menuitem" className={`${styles.menuItem} ${styles.menuDanger}`} onClick={pick(onDiscard)} data-ph-safe="">
+            Discard form
+          </button>
+        </span>
+      ) : null}
+    </span>
   );
 }
