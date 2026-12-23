@@ -22,7 +22,8 @@ function table(name: string) {
 }
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ from: (n: string) => table(n) }) }));
 
-vi.mock('@/lib/billing-read', () => ({ loadBilling: () => Promise.resolve({ enforced: true, paused: 1 }) }));
+let billingEnforced = true;
+vi.mock('@/lib/billing-read', () => ({ loadBilling: () => Promise.resolve({ enforced: billingEnforced, paused: 1 }) }));
 
 describe('listAssignClients reads', () => {
   it('makes the same number of reads for 1, 5 and 25 clients', async () => {
@@ -41,5 +42,23 @@ describe('listAssignClients reads', () => {
     expect(counts[1]).toBe(counts[0]);
     expect(counts[2]).toBe(counts[0]);
     expect(counts[0]!).toBeLessThanOrEqual(8);
+  });
+
+  it('billing off: nobody is greyed and paused_clients is not read', async () => {
+    const { listAssignClients } = await import('./meal-plans');
+    billingEnforced = false;
+    try {
+      clientIds = ['c0', 'c1'];
+      reads = 0;
+      const off = await listAssignClients('ws');
+      const readsOff = reads;
+      expect(off.every((c) => c.paused === undefined)).toBe(true);
+      billingEnforced = true;
+      reads = 0;
+      await listAssignClients('ws');
+      expect(readsOff).toBe(reads - 1);
+    } finally {
+      billingEnforced = true;
+    }
   });
 });
