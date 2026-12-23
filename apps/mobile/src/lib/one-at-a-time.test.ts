@@ -39,7 +39,9 @@ describe('createOneAtATime', () => {
 
   it('slow search then new text: the new text runs after it and its answer is the final one', async () => {
     const { calls, gate } = setup();
-    const p1 = gate.search('ka', () => false);
+    let first = true;
+    const p1 = gate.search('ka', () => first);
+    first = false;
     const p2 = gate.search('kadhi', () => true);
     await flush();
     calls[0].resolve('old');
