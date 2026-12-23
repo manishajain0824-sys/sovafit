@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
+import { PlanBuilder } from './plan-builder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +32,6 @@ let host: HTMLDivElement;
 const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 async function mount(detail: PlanDetail | null, clients: AssignClient[], preselect: string | null = null) {
-  const { PlanBuilder } = await import('./plan-builder');
   await act(async () => { root.render(<PlanBuilder detail={detail} clients={clients} preselect={preselect} />); });
   await flush();
 }

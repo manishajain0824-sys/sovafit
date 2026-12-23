@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AddPanel } from './add-panel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,7 +34,6 @@ afterEach(async () => {
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const sug = (name: string, kcal: number, meta: string) => ({ item: { ...recipe, refId: name, name, kcal }, meta });
 async function mount(onAdd: (i: unknown, c: boolean) => string | null, suggestions?: ReadonlyArray<{ item: typeof recipe; meta: string }>) {
-  const { AddPanel } = await import('./add-panel');
   await act(async () => {
     root.render(
       <AddPanel title="Swap Monday breakfast" slot="Breakfast" canChoose swapping="Oats" onAdd={onAdd} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[{ key: 'i1', name: 'Oats', kcal: 420 }]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} suggestions={suggestions} />,
