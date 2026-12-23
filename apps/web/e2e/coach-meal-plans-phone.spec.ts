@@ -217,6 +217,7 @@ test.describe('wider than a phone', () => {
     await expect(swapDrawer).toContainText('Swap Monday lunch');
     await expect(swapDrawer).toContainText('Suggestions for Chicken rice bowl');
     await expect(swapDrawer.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
+    await page.waitForTimeout(500); // let the drawer finish sliding in before measuring
     await auditSizes(page, 'desktop, swap drawer open');
     if (shots) {
       await page.setViewportSize({ width: 1440, height: 900 });

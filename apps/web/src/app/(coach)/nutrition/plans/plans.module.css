@@ -1135,3 +1135,18 @@ button.popRow { cursor: pointer; }
 @container (min-width: 600px) { .page .totalsLabel { background: var(--ct-fill); border-radius: 12px; padding-left: 12px; } }
 
 @media (max-width: 599.98px) { .page .footTemplate { display: none; } }
+
+/* Round 3: real 44px hit boxes, drawn size kept (transparent border + background-clip; negative margin keeps the layout) */
+.page .weekly .pillSegBtn { min-height: 44px; border: 5px solid transparent; border-inline-width: 0; background-clip: padding-box; margin-block: -5px; }
+.page .weekly .pillSegBtn::after { content: none; }
+.page .pill { min-height: 44px; height: 44px; border-block-width: 4px; border-block-style: solid; border-block-color: transparent; background-clip: padding-box; margin-block: -4px; }
+.page .pill::before { content: none; }
+.page .wline .infoBtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: -13px; font-size: 12px; }
+.page .wline .infoBtn::before { content: none; }
+.page .wline .infoBtn::after { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+.page .erow .link { min-height: 44px; margin-block: -12px; }
+.page [data-testid='plan-for'] { min-height: 44px; margin-block: -2px; }
+@container (min-width: 600px) { .page .weekly .infoBtn:not([aria-label='About the BMR']) { font-size: 12px; } }
+@container (max-width: 599.98px) { .page .higherSwitch { min-height: 44px; margin-block: -9px; } .page .higherSwitch::after { content: none; } }
+.page .addDrawer .check { min-height: 44px; margin-block: -8px; }
+.page .addDrawer .check::before { content: none; }
