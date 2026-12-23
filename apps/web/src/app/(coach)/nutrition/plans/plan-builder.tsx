@@ -665,7 +665,7 @@ function Line({ item }: { item: BuilderItem }) {
   return (
     <span className={styles.item}>
       <span className={styles.itemName}>{item.kind === 'pick' ? 'Recipe book' : item.name}</span>
-      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)} kcal` : `${groupNumber(item.kcal)} kcal`}</span>
+      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)}` : groupNumber(item.kcal)}<span className={styles.itemUnit}> kcal</span></span>
     </span>
   );
 }
