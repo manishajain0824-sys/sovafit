@@ -59,7 +59,7 @@
 .step { position: relative; flex: 1; min-width: 0; display: flex; justify-content: center; }
 .step:not(:last-child)::after { content: ''; position: absolute; top: 21px; left: calc(50% + 26px); right: calc(-50% + 26px); height: 2px; border-radius: 1px; background: var(--ct-line); }
 .step[data-line]:not(:last-child)::after { background: var(--ct-primary); }
-.stepButton { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ct-text); font: inherit; cursor: pointer; }
+.stepButton { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ct-text); font: inherit; cursor: pointer; }
 .circle { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--ct-line); border-radius: 50%; background: var(--ct-bg); color: var(--ct-text); font-size: 16px; font-weight: 800; }
 .stepButton[data-step='cur'] .circle { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ct-primary) 22%, transparent), 0 0 16px color-mix(in srgb, var(--ct-primary) 50%, transparent); }
 .stepButton[data-step='done'] .circle { border-color: var(--ct-primary); color: var(--ct-accent-text); }
@@ -89,6 +89,7 @@
 
 /* Section card: the main card. 2 px accent outline all round, large shadow, no left line. */
 .sectionCard { padding: 18px 22px; border: 2px solid var(--ct-primary); border-radius: var(--ct-radius-card); background: var(--ct-card); box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight); }
+.sectionTitle:focus { outline: none; }
 .sectionTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 24px; line-height: 28px; font-weight: 700; }
 
 /* Back / Next bar. */

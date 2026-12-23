@@ -26,6 +26,8 @@ import styles from './fill.module.css';
 
 type Person = { name: string; initials: string; linked: boolean };
 type StepState = 'cur' | 'done' | 'miss' | 'todo';
+/** How long after a section change the bottom Mark complete ignores taps (a double tap on Next). */
+const SETTLE_MS = 500;
 
 /**
  * Filling a form in himself (board QN9, look: drawing 1798034734-41ec). Tap a step to jump; every tap saves ("Saved").
@@ -65,6 +67,10 @@ export function FillView({
   const [leaving, setLeaving] = useState(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const currentStep = useRef<HTMLButtonElement>(null);
+  const sectionTitle = useRef<HTMLHeadingElement>(null);
+  // When the section last changed: the bottom Mark complete sits where Next was, so a double tap on Next must not
+  // complete (and lock) the form with the last section unseen.
+  const changedAt = useRef(0);
   const section = doc.sections[index]!;
   const last = index === doc.sections.length - 1;
 
@@ -99,9 +105,16 @@ export function FillView({
     window.scrollTo({ top: 0 });
   };
 
-  // A long step row scrolls sideways: keep the current step in view.
+  // A long step row scrolls sideways: keep the current step in view. After a section change, focus goes to the new
+  // section's title, so a second Enter on Next never lands on the button that replaced it.
+  const firstRender = useRef(true);
   useEffect(() => {
     currentStep.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (firstRender.current) firstRender.current = false;
+    else {
+      changedAt.current = Date.now();
+      sectionTitle.current?.focus({ preventScroll: true });
+    }
   }, [index]);
 
   // Back on a form whose discard is still waiting (Back button, a link): it is kept after all.
@@ -172,12 +185,15 @@ export function FillView({
   const count = doc.sections.length;
   const completeButton = (fill: boolean) => (
     <button
+      key="complete"
       type="button"
       className={fill ? `${styles.pill} ${styles.pillFill}` : styles.pill}
       aria-disabled={completing || undefined}
       aria-busy={completing || undefined}
       onClick={() => {
-        if (!completing) askComplete();
+        if (completing) return;
+        if (fill && Date.now() - changedAt.current < SETTLE_MS) return;
+        askComplete();
       }}
       data-ph-safe=""
     >
@@ -250,7 +266,7 @@ export function FillView({
       </div>
 
       <section className={styles.sectionCard} aria-labelledby="fill-section-title">
-        <h2 id="fill-section-title" className={styles.sectionTitle}>
+        <h2 id="fill-section-title" ref={sectionTitle} tabIndex={-1} className={styles.sectionTitle}>
           {section.title}
         </h2>
       </section>
@@ -264,7 +280,7 @@ export function FillView({
         {last ? (
           completeButton(true)
         ) : (
-          <button type="button" className={`${styles.pill} ${styles.pillFill}`} onClick={() => go(index + 1)} data-ph-safe="">
+          <button key="next" type="button" className={`${styles.pill} ${styles.pillFill}`} onClick={() => go(index + 1)} data-ph-safe="">
             {`Next: ${sectionShort(doc.sections[index + 1]!)}`}
             <ArrowRightIcon />
           </button>
@@ -390,8 +406,24 @@ function MoreMenu({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => 
     setOpen(false);
     run();
   };
+  // Up / Down (wrapping), Home and End move between the items.
+  const onMenuKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    items[to]?.focus();
+  };
   return (
-    <span className={styles.moreBox} ref={box}>
+    <span
+      className={styles.moreBox}
+      ref={box}
+      // Tab (or any focus) leaving the button and its menu closes the menu.
+      onBlur={(e) => {
+        if (open && !box.current?.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
         ref={toggle}
         type="button"
@@ -406,11 +438,11 @@ function MoreMenu({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => 
         <DotsIcon />
       </button>
       {open ? (
-        <span id={menuId} role="menu" aria-label="Form options" className={styles.menu}>
-          <button type="button" role="menuitem" className={styles.menuItem} onClick={pick(onKeep)} data-ph-safe="">
+        <span id={menuId} role="menu" aria-label="Form options" className={styles.menu} onKeyDown={onMenuKey}>
+          <button type="button" role="menuitem" tabIndex={-1} className={styles.menuItem} onClick={pick(onKeep)} data-ph-safe="">
             Keep draft
           </button>
-          <button type="button" role="menuitem" className={`${styles.menuItem} ${styles.menuDanger}`} onClick={pick(onDiscard)} data-ph-safe="">
+          <button type="button" role="menuitem" tabIndex={-1} className={`${styles.menuItem} ${styles.menuDanger}`} onClick={pick(onDiscard)} data-ph-safe="">
             Discard form
           </button>
         </span>
