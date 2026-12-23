@@ -82,6 +82,7 @@ async function addQuickLine(page: Page, day: number, slot: string, name: string,
   await add.getByTestId('line-kcal').fill(kcal);
   await add.getByTestId('line-add').click();
   await expect(page.getByTestId(`cell-${day}-${slot}`)).toContainText(name);
+  await page.getByRole('dialog').getByLabel('Close').click();
 }
 
 test('the meal plan builder fits a phone: one day per screen, nothing wraps, clips or hides', async ({ page }) => {
@@ -141,19 +142,17 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await expect(page.getByTestId('total-3')).toContainText('1,380 kcal');
   await expect(page.getByTestId('total-1')).toBeHidden();
 
-  // The panel sits under the day card, with its four sources two by two.
+  // Nothing sits under the day card until a meal is tapped; then the add panel is a full-screen sheet with its four sources.
+  await expect(page.getByTestId('add-panel')).toHaveCount(0);
+  await page.getByTestId('cell-3-Snack').click();
   const panel = page.getByTestId('add-panel');
-  const total = await box(page.getByTestId('total-3'));
-  expect((await box(panel)).y).toBeGreaterThanOrEqual(total.y + total.height);
   const sources = panel.getByRole('tab');
   await expect(sources).toHaveText(['Recipes', 'Foods', 'Coach meals', 'Quick line']);
-  expect(Math.round((await box(sources.nth(0))).y)).toBe(Math.round((await box(sources.nth(1))).y));
-  expect((await box(sources.nth(2))).y).toBeGreaterThan((await box(sources.nth(0))).y);
+  await page.getByRole('dialog').getByLabel('Close').click();
 
   // The actions are one group at the end of the page, under the panel: every button fits the screen at 44 px.
   const acts = page.getByRole('group', { name: 'Meal plan actions' });
-  await expect(acts.getByRole('button')).toHaveText(['Save plan', 'Cancel']);
-  expect((await box(acts)).y).toBeGreaterThanOrEqual((await box(panel)).y + (await box(panel)).height);
+  await expect(acts.getByRole('button')).toHaveText(['Save plan']);
   for (const b of await acts.getByRole('button').all()) {
     const r = await box(b);
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -191,13 +190,15 @@ test.describe('wider than a phone', () => {
     await expect(grid).toBeVisible();
     await expect(grid.getByRole('columnheader')).toHaveText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
 
-    // The panel is on the page beside the grid, named after the meal picked.
+    // Nothing sits under the table until a meal is tapped; then the panel is a right-hand drawer named after the meal.
     const panel = page.getByTestId('add-panel');
+    await expect(panel).toHaveCount(0);
+    await page.getByTestId('cell-1-Breakfast').click();
     await expect(page.getByRole('region', { name: 'Add to Monday breakfast' })).toBeVisible();
-    const g = await box(grid);
-    const p = await box(panel);
-    expect(p.x).toBeGreaterThanOrEqual(g.x + g.width);
-    expect(Math.round(p.width)).toBe(330);
+    await page.waitForTimeout(500);
+    const drawer = await box(page.getByRole('dialog'));
+    expect(Math.round(drawer.x + drawer.width)).toBe(1280);
+    await page.getByRole('dialog').getByLabel('Close').click();
 
     await addQuickLine(page, 1, 'Breakfast', 'Greek yoghurt bowl', '380');
     await addQuickLine(page, 1, 'Lunch', 'Chicken rice bowl', '457');
@@ -211,6 +212,7 @@ test.describe('wider than a phone', () => {
 
     // Swap: the picked meal shows a swap button; its pop-over offers the plan's other lunches with the calorie difference.
     await page.getByTestId('cell-1-Lunch').click();
+    await page.getByRole('dialog').getByLabel('Close').click();
     await page.getByTestId('swap-open').click();
     const pop = page.getByTestId('cell-pop');
     await expect(pop).toContainText('Swap Mon lunch');
@@ -232,6 +234,7 @@ test.describe('wider than a phone', () => {
     await expect(page.getByRole('region', { name: 'Swap Monday lunch' })).toContainText('Pick what replaces Tuna wrap.');
     await page.getByTestId('swap-cancel').click();
     await expect(page.getByRole('region', { name: 'Add to Monday lunch' })).toBeVisible();
+    await page.getByRole('dialog').getByLabel('Close').click();
 
     // Fill the week out for the screenshots.
     if (shots) {
@@ -265,9 +268,7 @@ test.describe('wider than a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(820);
     expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const total = await box(page.getByTestId('total-1'));
-    const tabletPanel = await box(panel);
-    expect(tabletPanel.y).toBeGreaterThanOrEqual(total.y + total.height);
-    expect((await box(page.getByRole('group', { name: 'Meal plan actions' }))).y).toBeGreaterThanOrEqual(tabletPanel.y + tabletPanel.height);
+    expect((await box(page.getByRole('group', { name: 'Meal plan actions' }))).y).toBeGreaterThanOrEqual(total.y + total.height);
     await expect(page.locator('[data-phone-action-bar]')).toHaveCount(0);
     await shoot(page, '05-tablet', 820);
   });

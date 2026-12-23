@@ -62,11 +62,12 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await add.getByTestId('line-kcal').fill('600');
   await add.getByTestId('line-add').click();
   await expect(page.getByTestId('cell-1-Lunch')).toContainText('Choose 1');
+  await page.getByRole('dialog').getByLabel('Close').click();
 
   // Only the first option counts: 780 against 800 fits (a tick, no words).
   await expect(page.getByTestId('total-1')).toContainText('780');
   await expect(page.getByTestId('mark-1')).toBeVisible();
-  await expect(page.getByTestId('total-2')).toBeEmpty();
+  await expect(page.getByTestId('total-2')).toHaveText('–');
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();
@@ -74,6 +75,7 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await book.getByTestId('book-toggle').check();
   await book.getByTestId('book-kcal').fill('250');
   await book.getByTestId('book-add').click();
+  await page.getByRole('dialog').getByLabel('Close').click();
   await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
 
   // For: pick the client, so Save saves the plan and assigns it in one go (Save and assign to Pia).
