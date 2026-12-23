@@ -60,6 +60,19 @@ function rowBreak(count: number): number | null {
   return count >= 6 ? Math.ceil(count / 2) : null;
 }
 
+/** The line under a pick-several question's bar (drawing v9, 1798041360-870b). It replaces the old "Pick any". */
+export const PICK_SEVERAL = 'You can choose multiple.';
+
+/**
+ * The grey italic line under the question bar: the coach's help line, then "You can choose multiple." on the same line for
+ * a pick-several question. Empty for a pick-one question without a help line, so there is no line or gap.
+ */
+function helpLine(q: FormQuestion): string {
+  // The help field lands in the schema with the help-line branch; until then it is read when present.
+  const coach = (q as FormQuestion & { help?: string }).help?.trim() ?? '';
+  return [coach, q.type === 'multi' ? PICK_SEVERAL : ''].filter(Boolean).join(' ');
+}
+
 /**
  * One question, answerable (drawing 1798034734-41ec): a question bar with a curved accent line, then the pills or box.
  * An empty required question on a section already passed turns red with "Required". Every change goes up at once.
@@ -68,7 +81,10 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   const titleId = useId();
   const choices = answer?.choices ?? [];
   const errorId = `${titleId}-e`;
-  const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': missing ? errorId : undefined } as const;
+  const helpId = `${titleId}-h`;
+  const help = helpLine(q);
+  const describedBy = [help ? helpId : null, missing ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': describedBy } as const;
   const options = [...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])];
   const brk = rowBreak(options.length);
   return (
@@ -79,6 +95,11 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
           {q.required ? null : <span className={styles.optional}> (optional)</span>}
         </h3>
       </div>
+      {help ? (
+        <p id={helpId} className={styles.help} data-help="">
+          {help}
+        </p>
+      ) : null}
 
       {q.type === 'single' || q.type === 'multi' ? (
         <>

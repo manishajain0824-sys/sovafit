@@ -20,6 +20,7 @@ const actions = vi.hoisted(() => ({
   setFilledProgress: vi.fn(() => Promise.resolve({ ok: true as const })),
   completeFilledForm: vi.fn(() => Promise.resolve({ ok: true as const, clientId: null })),
   discardFilledForm: vi.fn(() => Promise.resolve({ ok: true as const })),
+  addFormToClient: vi.fn(() => Promise.resolve({ ok: true as const })),
 }));
 vi.mock('../actions', () => actions);
 const discardLater = vi.fn<(x: unknown) => void>();
@@ -388,3 +389,78 @@ const type = async (el: HTMLInputElement, value: string, kind: 'text' | 'range' 
   await tick();
 };
 const status = () => document.querySelector('[role="status"]')?.textContent;
+
+// "You can choose multiple." (drawing v9, 1798041360-870b): under the bar of a pick-several question, above the pills,
+// in the help line's grey italic. A coach help line comes first on the same line. Pick-one questions never get it.
+describe('the pick-several line', () => {
+  const MULTIPLE = 'You can choose multiple.';
+  /** The coach help line field arrives with the help-line branch; this doc carries it ahead of the schema. */
+  const helpDoc = (help: string | undefined): FormDoc => ({
+    v: 1,
+    sections: [
+      {
+        id: 'h',
+        title: 'Help',
+        questions: [
+          { id: 'm', title: 'Pick some', type: 'multi', required: true, options: [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }], ...(help ? { help } : {}) },
+          { id: 's', title: 'Pick one', type: 'single', required: true, options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], ...(help ? { help } : {}) },
+        ] as FormDoc['sections'][number]['questions'],
+      },
+    ],
+  });
+  const helpOf = (title: string) => {
+    const q = all('[id^="q-"]').find((el) => el.querySelector('h3')?.textContent?.startsWith(title));
+    if (!q) throw new Error(`no question ${title}`);
+    return q.querySelector<HTMLElement>('[data-help]');
+  };
+
+  it('a pick-several question without a coach help line shows the line alone, under the bar and above the pills', async () => {
+    await render({}, 0, helpDoc(undefined));
+    const line = helpOf('Pick some');
+    expect(line?.textContent).toBe(MULTIPLE);
+    expect(line?.previousElementSibling?.querySelector('h3')).not.toBeNull();
+    expect(line?.nextElementSibling?.getAttribute('role')).toBe('group');
+    expect(line?.nextElementSibling?.getAttribute('aria-describedby')).toBe(line?.id);
+    expect(document.body.textContent).not.toContain('Pick any');
+  });
+
+  it("a pick-several question with a coach help line shows the coach's line first, then the hint, on one line", async () => {
+    await render({}, 0, helpDoc('Tick every day you train.'));
+    const line = helpOf('Pick some');
+    expect(line?.textContent).toBe(`Tick every day you train. ${MULTIPLE}`);
+    expect(line?.closest('[id^="q-"]')?.querySelectorAll('[data-help]')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('Pick any');
+  });
+
+  it('a pick-one question without a coach help line shows no line', async () => {
+    await render({}, 0, helpDoc(undefined));
+    expect(helpOf('Pick one')).toBeNull();
+    expect(document.body.textContent?.match(/You can choose multiple\./g)).toHaveLength(1);
+  });
+
+  it("a pick-one question with a coach help line shows only the coach's line", async () => {
+    await render({}, 0, helpDoc('Choose the closest.'));
+    expect(helpOf('Pick one')?.textContent).toBe('Choose the closest.');
+  });
+
+  it('a completed (locked) form shows the answers without the line', async () => {
+    const { FilledDone } = await import('./filled-done');
+    act(() => {
+      root.render(
+        <FilledDone
+          formId="f1"
+          name="Assessment Questionnaire"
+          personName="John White"
+          createdAt="2026-12-01T10:00:00Z"
+          doc={helpDoc('Tick every day you train.')}
+          answers={{ m: { choices: ['x', 'y'] }, s: { choices: ['a'] } }}
+          clients={[]}
+        />,
+      );
+    });
+    await tick();
+    expect(document.body.textContent).toContain('Pick some');
+    expect(document.body.textContent).not.toContain(MULTIPLE);
+    expect(document.body.textContent).not.toContain('Pick any');
+  });
+});
