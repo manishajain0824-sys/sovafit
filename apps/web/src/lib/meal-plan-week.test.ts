@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idsToAssign, prefillRun, inputsFromPlan, inputsFromSaved, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
+import { tapHighDay, validIsoDate, idsToAssign, prefillRun, inputsFromPlan, inputsFromSaved, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
 
 const base = { clientCount: 0, inputs: DEFAULT_WEEK_INPUTS, dailyKcal: 2000, clientHasGoal: true, matchesHers: false, belowMinimumOpen: false, hadSavedInputs: false };
 
@@ -36,11 +36,11 @@ describe('day_targets sent on Save (answers 4 and 7)', () => {
     expect(dayTargetsForSave({ ...base, clientCount: 1 })).toMatchObject({ pattern: 'zigzag', daily_kcal: null });
   });
   it('Linear sends the pattern only', () => {
-    expect(dayTargetsForSave({ ...base, inputs: { ...DEFAULT_WEEK_INPUTS, pattern: 'linear' } })).toEqual({ pattern: 'linear', high_days: [], extra: { protein: 0, carbs: 0, fat: 0 }, daily_kcal: 2000 });
+    expect(dayTargetsForSave({ ...base, inputs: { ...DEFAULT_WEEK_INPUTS, pattern: 'linear' } })).toEqual({ pattern: 'linear', daily_kcal: 2000 });
   });
   it('Zigzag off (under the 1,200 minimum): Linear with no higher days or extra, even with 4+ picks (client and template)', () => {
     const many = { ...DEFAULT_WEEK_INPUTS, highDays: [1, 2, 3, 4, 5] };
-    const linear = { pattern: 'linear', high_days: [], extra: { protein: 0, carbs: 0, fat: 0 } };
+    const linear = { pattern: 'linear' };
     expect(dayTargetsForSave({ ...base, inputs: many, zigzagOff: true, dailyKcal: 1100 })).toEqual({ ...linear, daily_kcal: 1100 });
     expect(dayTargetsForSave({ ...base, clientCount: 1, inputs: many, zigzagOff: true })).toEqual({ ...linear, daily_kcal: null });
   });
@@ -55,12 +55,47 @@ describe('day_targets sent on Save (answers 4 and 7)', () => {
   });
 });
 
+describe('decimal extras and scheduled higher days (review 4 and 5)', () => {
+  it('a client with 12.5 g extras reads as numbers, not NaN', () => {
+    const i = inputsFromPlan({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS);
+    expect(toWeekPlan(i)).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } });
+  });
+  it('Save sends whole grams when a decimal is changed along (the database stores integers)', () => {
+    const i = inputsFromPlan({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS);
+    const out = dayTargetsForSave({ ...base, clientCount: 1, inputs: i });
+    expect(dayTargetsValid(out)).toBe(true);
+  });
+  it('scheduled and manual higher days survive being read and written back', () => {
+    const sched = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'scheduled' as const };
+    expect(toWeekPlan(inputsFromPlan(sched, DEFAULT_WEEK_INPUTS))).toEqual(sched);
+    const man = { ...sched, highDaysFrom: 'manual' as const, manualHighDates: ['2026-12-23' as const] };
+    expect(toWeekPlan(inputsFromPlan(man, DEFAULT_WEEK_INPUTS))).toEqual(man);
+  });
+  it('tapping a day on a scheduled week starts from the days on screen and drops the schedule', () => {
+    const i = inputsFromPlan({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'scheduled' }, DEFAULT_WEEK_INPUTS);
+    const t = tapHighDay(i, 3, [2, 4]);
+    expect(t.highDays).toEqual([2, 3, 4]);
+    expect(t.highDaysFrom).toBeUndefined();
+    expect(tapHighDay(DEFAULT_WEEK_INPUTS, 5, [1]).highDays).toEqual([5, 6, 7]);
+  });
+});
+
 describe('server check of day_targets', () => {
   const ok = { pattern: 'zigzag' as const, high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2000 };
   it('accepts absent, {} and good inputs', () => {
     expect(dayTargetsValid(undefined)).toBe(true);
     expect(dayTargetsValid({})).toBe(true);
     expect(dayTargetsValid(ok)).toBe(true);
+  });
+  it('Linear carries only pattern and daily_kcal: high_days or extra on Linear is refused (the database raises 22023)', () => {
+    expect(dayTargetsValid({ pattern: 'linear', daily_kcal: null })).toBe(true);
+    expect(dayTargetsValid({ pattern: 'linear', daily_kcal: 2000 })).toBe(true);
+    expect(dayTargetsValid({ pattern: 'linear', high_days: [], daily_kcal: 2000 } as never)).toBe(false);
+    expect(dayTargetsValid({ pattern: 'linear', extra: { protein: 0, carbs: 0, fat: 0 }, daily_kcal: 2000 } as never)).toBe(false);
+  });
+  it('daily_kcal stops at 10,000 like the database', () => {
+    expect(dayTargetsValid({ ...ok, daily_kcal: 10000 })).toBe(true);
+    expect(dayTargetsValid({ ...ok, daily_kcal: 10001 })).toBe(false);
   });
   it('refuses 0, 4 or repeated higher days, extras over 300 or all 0, a bad pattern', () => {
     expect(dayTargetsValid({ ...ok, high_days: [] })).toBe(false);
@@ -82,6 +117,12 @@ describe('words', () => {
     expect(shortDate('2026-12-22')).toBe('Tue 22 Dec');
     expect(runsTo('2026-12-22', 4)).toBe('Mon 18 Jan');
   });
+  it('a cleared or half typed Starts gives no end date instead of throwing', () => {
+    expect(runsTo('' as never, 4)).toBe('');
+    expect(runsTo('2026-1' as never, 4)).toBe('');
+    expect(validIsoDate('2026-12-22')).toBe(true);
+    expect(validIsoDate('')).toBe(false);
+  });
 });
 
 describe('inputsFromPlan', () => {
@@ -92,6 +133,12 @@ describe('inputsFromPlan', () => {
 });
 
 describe("inputsFromSaved", () => {
+  it("copes with a saved Linear row (no high_days or extra)", () => {
+    const r = inputsFromSaved({ pattern: "linear", daily_kcal: 1800 });
+    expect(r?.inputs.pattern).toBe("linear");
+    expect(r?.dailyText).toBe("1,800");
+    expect(inputsFromSaved({ pattern: "linear", daily_kcal: null })?.dailyText).toBeNull();
+  });
   it("reads saved choices", () => {
     const r = inputsFromSaved({ pattern: "zigzag", high_days: [7, 6], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2100 });
     expect(r?.inputs.highDays).toEqual([6, 7]);
