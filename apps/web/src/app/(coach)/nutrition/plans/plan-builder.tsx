@@ -528,7 +528,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, isOpen && styles.cellSwap, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
                             onClick={() => pick(cell, true)}

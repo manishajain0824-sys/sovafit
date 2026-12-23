@@ -1021,3 +1021,6 @@ body:has([role='group'][aria-labelledby]) .goalDrawer .recalcBox { display: bloc
 .forRow .forStack { margin-right: auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
 .forRow .forStack .forName { overflow: visible; white-space: normal; }
 .forRow .forStack .forMeta { margin-left: 0; white-space: normal; }
+
+/* Look 2 (d3): the Archive plan link shows no fill while the pointer rests on it after a tap. */
+.page .archiveRow button:hover, .page .archiveRow button:active, .page .archiveRow button:focus { background: transparent; }
