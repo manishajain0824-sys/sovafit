@@ -110,7 +110,7 @@ export function AddPanel({
   }, [q, tab]);
 
   function add(item: NewItem, id: string, choice = asChoice) {
-    const refusal = onAdd(item, choice && canChoose && swapping === null);
+    const refusal = onAdd(item, choice && canChoose);
     setProblem(refusal);
     if (refusal) return false;
     setAdded((a) => new Set(a).add(id));
@@ -151,7 +151,7 @@ export function AddPanel({
           <b>{name}</b>
           <span className={cx(styles.meta, styles.num)}>{meta}</span>
         </span>
-        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null ? 'Swap' : 'Add'}</span>
+        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null && !asChoice ? 'Swap' : 'Add'}</span>
       </button>
     </li>
   );
@@ -172,7 +172,7 @@ export function AddPanel({
       ) : null}
       {swapping !== null ? (
         <div className={styles.swapNote}>
-          <span className={styles.meta}>Pick what replaces {swapping}.</span>
+          <span className={styles.meta}>{asChoice && canChoose ? `Pick an option to offer next to ${swapping}.` : `Pick what replaces ${swapping}.`}</span>
           <button type="button" className={styles.quietLink} onClick={onCancelSwap} data-testid="swap-cancel">Cancel</button>
         </div>
       ) : null}
@@ -237,14 +237,13 @@ export function AddPanel({
           </div>
           <div className={styles.footerRow}>
             <Button size="compact" disabled={!(line.name.trim() !== '' && line.kcal.trim() !== '')} disabledReason="Add a name and calories" data-testid="line-add" onClick={() => { if (add(newQuickItem.quick(line.name, macros(line)), `line-${Date.now()}`)) setLine(EMPTY); }} phSafe>
-              {swapping !== null ? 'Swap' : 'Add'}
+              {swapping !== null && !asChoice ? 'Swap' : 'Add'}
             </Button>
           </div>
         </div>
       )}
 
-      {swapping === null ? (
-        <>
+      <>
           <div className={styles.nest}>
             <label className={styles.check}>
               <input type="checkbox" checked={asChoice} onChange={(e) => setAsChoice(e.target.checked)} data-testid="offer-choice" />
@@ -252,6 +251,8 @@ export function AddPanel({
             </label>
             <span className={styles.meta}>The client picks one of up to 3 options for this meal.</span>
           </div>
+          {swapping === null ? (
+          <>
           <div className={styles.nest}>
             <label className={styles.check}>
               <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} data-testid="book-toggle" />
@@ -276,8 +277,9 @@ export function AddPanel({
               </>
             ) : null}
           </div>
-        </>
-      ) : null}
+          </>
+          ) : null}
+      </>
       <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
     </section>
     </AdaptiveDialog>

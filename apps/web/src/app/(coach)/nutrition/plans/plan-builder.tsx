@@ -266,7 +266,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   }, [open]);
 
   function onAdd(item: NewItem, asChoice: boolean): string | null {
-    if (swapping) {
+    if (swapping && !asChoice) {
       setItems((cur) => swapItem(cur, swapping.key, item));
       setSwapKey(null);
       setPanelOpen(false);
@@ -374,7 +374,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
 
   function pick(cell: Cell, toPanel: boolean) {
     setPicked(cell);
-    setSwapKey(null);
+    // A tap on a filled single-meal cell opens straight in "Swap ..." (drawn g4); a "choose one" cell keeps the add panel.
+    const filled = toPanel ? cellItems(items, cell) : [];
+    setSwapKey(filled.length === 1 && filled[0] ? filled[0].key : null);
     setOpen(null);
     if (toPanel) showPanel();
   }
