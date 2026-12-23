@@ -608,4 +608,9 @@ describe('New meal plan page flows', () => {
     await saveGoal();
     expect(q('goal-saved')?.textContent).toBe('Goal saved: 1,400 kcal. Every day was recalculated.');
   });
+
+  it('item 37: a saved plan with no client shows no Food notes row', async () => {
+    await mount(base(), []);
+    expect(host.textContent).not.toContain('Food notes');
+  });
 });
