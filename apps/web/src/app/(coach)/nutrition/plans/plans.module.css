@@ -784,7 +784,7 @@
 .page .weekly .msgError { background: transparent; padding: 0; color: var(--ct-error); font-weight: 700; font-size: 14px; }
 .goalDrawer [data-testid='scan-old'] { color: var(--ct-warning); font-weight: 600; font-size: 13.5px; }
 .goalDrawer .infoBtn[aria-expanded='true'] { background: transparent; color: var(--ct-text2); }
-.page .macros .input { background: var(--ct-fill); }
+.page .macros .input { background: var(--ct-card-nest); }
 
 /* Look 2 (19 / 19c): picker rows have a tick box, the initials circle, a bold name and the goal on the right on one line; a paused row is greyed. */
 .forRow { gap: 12px; min-height: 56px; padding: 0 12px; border-radius: 12px; font-size: 15px; }
