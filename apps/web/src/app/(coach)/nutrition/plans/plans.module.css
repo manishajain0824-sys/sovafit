@@ -883,3 +883,11 @@ button.popRow { cursor: pointer; }
 .goalDrawer [data-testid='bmr-source'] .bmrNote { font-size: 13.5px; font-weight: 500; color: var(--ct-text2); }
 .goalDrawer [data-testid='scan-old'] { display: flex; gap: 8px; align-items: flex-start; }
 .goalDrawer [data-testid='scan-old'] .msgIcon { width: 16px; height: 16px; margin-top: 2px; }
+
+/* Look 2 (c1/c2): the partial-save line above the footer is plain bold red text, no filled banner. */
+.msgError[data-testid='save-step-error'] { background: transparent; padding: 0; font-size: 14px; font-weight: 700; }
+
+/* Look 2 (d3): the Archive confirm keeps Cancel and Archive side by side on phone. */
+@media (max-width: 599.98px) {
+  .note .acts { flex-direction: row; justify-content: flex-start; }
+}
