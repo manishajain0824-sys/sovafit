@@ -25,6 +25,8 @@ export const FORM_TYPE_LABELS: Record<FormQuestionType, string> = {
 export const FORM_NAME_MAX = 80;
 export const FORM_SECTION_TITLE_MAX = 80;
 export const FORM_QUESTION_TITLE_MAX = 200;
+/** The optional grey help line under a question ("Tell us what's driving you to get support right now."). */
+export const FORM_QUESTION_HELP_MAX = 200;
 export const FORM_OPTION_MAX = 60;
 export const FORM_MAX_SECTIONS = 12;
 export const FORM_MAX_QUESTIONS = 80;
@@ -51,6 +53,13 @@ export const FormQuestionSchema = z.object({
   title: Label(FORM_QUESTION_TITLE_MAX),
   /** Shorter name on the coach's answers page ("Medication" for "Taking any medication?"). Cleared on rename. */
   short: z.string().trim().min(1).max(40).optional(),
+  /** A help line under the question on the client's screen. Trimmed; empty means none. */
+  help: z
+    .string()
+    .trim()
+    .max(FORM_QUESTION_HELP_MAX)
+    .transform((s) => (s === '' ? undefined : s))
+    .optional(),
   type: z.enum(FORM_QUESTION_TYPES),
   required: z.boolean(),
   /** single / multi: the answer chips. */

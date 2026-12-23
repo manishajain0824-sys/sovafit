@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  FORM_QUESTION_HELP_MAX,
   INITIAL_INTERVIEW,
   OTHER_CHOICE,
   addQuestion,
@@ -35,6 +36,7 @@ import {
   toggleChoice,
   updateQuestion,
   visibleAnswers,
+  withQuestionHelp,
   withQuestionType,
   type FormAnswers,
   type FormDoc,
@@ -105,6 +107,58 @@ describe('parseFormDoc', () => {
   it('parses answers', () => {
     expect(parseFormAnswer({ choices: ['a'], other: 'x' })).toEqual({ choices: ['a'], other: 'x' });
     expect(parseFormAnswer({ text: 'x'.repeat(501) })).toBeNull();
+  });
+});
+
+describe('help line under a question', () => {
+  const one = (extra: Record<string, unknown>) => ({
+    v: 1,
+    sections: [{ id: 's', title: 'S', questions: [{ id: 'a', title: 'Why now?', type: 'text', required: false, ...extra }] }],
+  });
+  const first = (d: FormDoc | null) => d?.sections[0]?.questions[0];
+
+  it('keeps a help line through save and reload, trimmed', () => {
+    const saved = parseFormDoc(one({ help: "  Tell us what's driving you to get support right now. " }));
+    expect(first(saved)?.help).toBe("Tell us what's driving you to get support right now.");
+    // Reload: the stored JSON parses to the same form.
+    expect(parseFormDoc(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+  it('still loads older forms without one', () => {
+    const d = parseFormDoc(one({}));
+    expect(d).not.toBeNull();
+    expect(first(d)?.help).toBeUndefined();
+    expect(parseFormDoc(INITIAL_INTERVIEW)).not.toBeNull();
+  });
+  it('treats an empty or blank help line as none', () => {
+    expect(first(parseFormDoc(one({ help: '' })))?.help).toBeUndefined();
+    expect(first(parseFormDoc(one({ help: '   ' })))?.help).toBeUndefined();
+    expect(JSON.stringify(parseFormDoc(one({ help: ' ' })))).not.toContain('help');
+  });
+  it('refuses a help line over the limit', () => {
+    expect(FORM_QUESTION_HELP_MAX).toBe(200);
+    expect(parseFormDoc(one({ help: 'x'.repeat(200) }))).not.toBeNull();
+    expect(parseFormDoc(one({ help: 'x'.repeat(201) }))).toBeNull();
+    expect(parseFormDoc(one({ help: 7 }))).toBeNull();
+  });
+  it('sets, trims, caps and clears it in the builder', () => {
+    const base = q('medication');
+    expect(withQuestionHelp(base, '  Any you take daily. ').help).toBe('Any you take daily.');
+    expect(withQuestionHelp(base, 'y'.repeat(250)).help).toHaveLength(FORM_QUESTION_HELP_MAX);
+    const cleared = withQuestionHelp({ ...base, help: 'old' }, '  ');
+    expect('help' in cleared).toBe(false);
+  });
+  it('keeps it when copying a question or a section, and when changing the type', () => {
+    const rand = seq();
+    let d = emptyForm(rand);
+    const s = d.sections[0]!.id;
+    const a = withQuestionHelp({ ...newQuestion(d, 'single', rand), title: 'Goal?' }, 'Pick the main one.');
+    d = addQuestion(d, s, a);
+    const dup = duplicateQuestion(d, a.id, rand);
+    expect(dup.doc.sections[0]!.questions.map((x) => x.help)).toEqual(['Pick the main one.', 'Pick the main one.']);
+    const sec = duplicateFormSection(d, s, rand);
+    expect(sec.doc.sections[1]!.questions[0]!.help).toBe('Pick the main one.');
+    expect(withQuestionType(a, 'text').help).toBe('Pick the main one.');
+    expect(parseFormDoc(sec.doc)).toEqual(sec.doc);
   });
 });
 

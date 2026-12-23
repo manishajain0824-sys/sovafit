@@ -1,3 +1,4 @@
+import { FORM_QUESTION_HELP_MAX } from './schema';
 import type { FormDoc, FormOption, FormQuestion, FormQuestionType, FormSection } from './schema';
 
 /**
@@ -152,6 +153,12 @@ export function withQuestionType(q: FormQuestion, type: FormQuestionType, taken:
     if (unit) out.unit = unit;
   }
   return out;
+}
+
+/** Set a question's help line from what the coach typed: trimmed, capped at the limit, and removed when empty. */
+export function withQuestionHelp(q: FormQuestion, typed: string): FormQuestion {
+  const help = typed.trim().slice(0, FORM_QUESTION_HELP_MAX).trim();
+  return help === '' ? without(q, 'help') : { ...q, help };
 }
 
 /** A new answer chip for a choice question. */
