@@ -454,7 +454,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 })}
               </div>
               <div className={styles.dayHeadPhone}>
-                <b>{fullDay(phoneDay)}</b>
+                <b>{dayName(phoneDay)}</b>
                 {zigzagActive ? (
                   <label className={styles.higherSwitch}>
                     <span>Higher day</span>
