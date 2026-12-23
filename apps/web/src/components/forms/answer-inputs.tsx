@@ -70,6 +70,11 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
         {q.title}
         {q.required ? null : <span className={styles.optional}> (optional)</span>}
       </p>
+      {q.help ? (
+        <p className={styles.help} data-help="">
+          {q.help}
+        </p>
+      ) : null}
       {q.type === 'multi' ? <p className={styles.hint}>Pick any</p> : null}
 
       {q.type === 'single' || q.type === 'multi' ? (

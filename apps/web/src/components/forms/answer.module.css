@@ -5,6 +5,8 @@
 .question[data-follow-up] { padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-text); }
 .title { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 .optional { color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
+/* The coach's optional help line under the question (questionnaire drawing `.help`). */
+.help { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-style: italic; }
 .hint { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .chip,
