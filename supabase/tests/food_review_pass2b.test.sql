@@ -1,5 +1,5 @@
 begin;
-select plan(58);
+select plan(60);
 
 -- Food review pass 2b (migration 20261222800000_food_review_pass2b.sql):
 --   1  a goal change resets a saved weekly plan that no longer fits (client edit, coach floor, restore), and the saves still refuse
@@ -189,9 +189,15 @@ reset role;
 -- Restore brings back the whole training / rest plan (from today; the past row is not rewritten)
 select id as hist_a2 from public.nutrition_week_plan_history where client_id = :'a2' \gset
 update public.nutrition_targets set min_calories = 1500 where client_id = :'a2';
+-- The coach who first wrote that plan has since been deleted: the snapshot's created_by points at nobody.
+update public.nutrition_week_plan_history set snapshot = snapshot || jsonb_build_object('created_by', gen_random_uuid()) where id = :'hist_a2';
 select tests.act_as(:'coach_a');
 select is(tests.p2b_err(format('select public.restore_week_plan_from_history(%L)', :'hist_a2')), 'ok', 'the coach restores the training / rest plan once the floor fits');
 reset role;
+select is((select created_by from public.nutrition_week_plans where client_id = :'a2' and effective_from = current_date), :'coach_a'::uuid,
+  'even when the plan''s first writer is gone (the restore is written by the coach who restores it, not 23503)');
+select ok(pg_get_functiondef('public.restore_week_plan_from_history(uuid)'::regprocedure) like '%''created_by'', v_uid%',
+  'the restore sets created_by to the caller');
 select is((select array_agg(effective_from - current_date || ':' || pattern order by effective_from) from public.nutrition_week_plans where client_id = :'a2'),
   array['-3:training_rest', '0:training_rest'], 'it is back as the plan in force from today');
 select is((select array[train_carbs_g, rest_carbs_g] from public.nutrition_week_plans where client_id = :'a2' and effective_from = current_date),
