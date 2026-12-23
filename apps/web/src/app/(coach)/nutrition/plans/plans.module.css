@@ -810,3 +810,15 @@ button.popRow { cursor: pointer; }
 .page .noteList .noteRow { padding: 12px 0; border-bottom: 1px solid var(--ct-divider); align-items: baseline; }
 .page .noteList .noteRow .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
 .page .noteList .noteRow .noteVal { font-size: 15px; }
+
+/* Look 2 (g2 / g3 / g4 / g4b): result rows are bordered cards with an outlined Add pill; the current meal box is grey. */
+.addDrawer .results { gap: 8px; max-height: none; }
+.addDrawer .irow { border: 1px solid var(--ct-border-strong); border-radius: 14px; padding: 8px 12px; min-height: 64px; background: var(--ct-card); }
+.addDrawer .results > li:first-child .irow { border-top: 1px solid var(--ct-border-strong); }
+.addDrawer .thumb { border: 0; background: var(--ct-fill); border-radius: 12px; }
+.addDrawer .chipTap::before { background: transparent; border: 1.5px solid var(--ct-border-strong); box-shadow: none; }
+.addDrawer .chipAdded::before { background: var(--ct-primary); border-color: var(--ct-primary); }
+.addDrawer .currentRow { background: var(--ct-fill); }
+
+/* Look 2 (g4): the tapped cell stays outlined while its swap panel is open. */
+.page .cell.cellSwap { box-shadow: none; border: 2px solid var(--ct-primary); }
