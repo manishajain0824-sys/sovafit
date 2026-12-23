@@ -39,8 +39,11 @@
 .missing { margin: 0; padding: 0 4px; color: var(--ct-error); font-size: 13px; font-weight: 700; }
 
 /* Answer pills: 40 tall, 12 apart, clear outline, no grey fill, soft shadow. */
-.pills { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 4px; }
-.br { display: none; flex-basis: 100%; height: 0; margin-top: -12px; }
+.pills { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 0 4px; margin-bottom: -12px; }
+/* Rows are 12 apart by each pill's bottom margin, not a row gap: a row gap would also sit either side of the empty
+   .br line and add 12 more at the break. The -12 on .pills takes back the last row's margin. */
+.pills > .pill { margin-bottom: 12px; }
+.br { display: none; flex-basis: 100%; height: 0; }
 @media (min-width: 600px) and (max-width: 1099.98px) { .br { display: block; } }
 .pill {
   display: inline-flex;

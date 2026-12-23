@@ -56,7 +56,9 @@ function DebouncedText({
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
 
 /** The answer pills, in two near-equal rows on iPad when there are 6 or more (7 = 4 + 3); phone and desktop wrap freely. */
-function rowBreak(count: number): number | null {
+function rowBreak(count: number, labels: readonly string[]): number | null {
+  // Short labels (a 1 to 7 pick) all fit on one row, so they are not split.
+  if (labels.every((l) => l.length <= 3)) return null;
   return count >= 6 ? Math.ceil(count / 2) : null;
 }
 
@@ -86,7 +88,7 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   const describedBy = [help ? helpId : null, missing ? errorId : null].filter(Boolean).join(' ') || undefined;
   const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': describedBy } as const;
   const options = [...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])];
-  const brk = rowBreak(options.length);
+  const brk = rowBreak(options.length, options.map((o) => o.label));
   return (
     <div className={styles.question} id={`q-${q.id}`} data-follow-up={q.showIf ? '' : undefined} data-missing={missing ? '' : undefined}>
       <div className={styles.bar}>
