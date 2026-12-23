@@ -124,6 +124,24 @@ export const FormDocSchema = z
   });
 export type FormDoc = z.infer<typeof FormDocSchema>;
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const helpLost = (o: unknown, max: number): boolean =>
+  isRecord(o) && 'help' in o && o.help !== undefined && (typeof o.help !== 'string' || o.help.trim().length > max);
+
+/**
+ * True when a document has a help line that parseFormDoc would drop (too long once trimmed, or not text). Reading stays
+ * lenient so one odd line never stops a client opening a form; a save checks this and refuses instead of quietly
+ * losing what the coach typed. Blank help is fine (it means none). Other shapes are left to the schema.
+ */
+export function helpLinesLost(value: unknown): boolean {
+  if (!isRecord(value) || !Array.isArray(value.sections)) return false;
+  return value.sections.some(
+    (s) =>
+      helpLost(s, FORM_SECTION_HELP_MAX) ||
+      (isRecord(s) && Array.isArray(s.questions) && s.questions.some((q) => helpLost(q, FORM_QUESTION_HELP_MAX))),
+  );
+}
+
 /** A stored form document, or null when it is not one (an older or damaged row: the screen says so, nothing crashes). */
 export function parseFormDoc(value: unknown): FormDoc | null {
   const r = FormDocSchema.safeParse(value);

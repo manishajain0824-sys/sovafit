@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FORM_QUESTION_HELP_MAX, type FormDoc } from '@caltracker/shared';
+import { FORM_QUESTION_HELP_MAX, FORM_SECTION_HELP_MAX, type FormDoc } from '@caltracker/shared';
 
 // Help lines survive the builder's real save path (saveForm, then the page's loadFormTemplate) and "Duplicate"
 // (createForm with copyOf). The table is an in-memory stand-in for form_templates: what saveForm writes is what loads.
@@ -87,16 +87,30 @@ describe('saving help lines', () => {
     const doc = await load();
     expect(doc.sections[0]).toEqual({ id: 's1', title: 'Goals', questions: [] });
   });
-  it('drops a blank or over-long help line and saves the rest', async () => {
+  it('saves a blank help line as none', async () => {
     const odd = structuredClone(DOC) as { sections: Array<{ help?: string; questions: Array<{ help?: string }> }> };
     odd.sections[0]!.help = '   ';
-    odd.sections[0]!.questions[0]!.help = 'x'.repeat(FORM_QUESTION_HELP_MAX + 1);
+    odd.sections[0]!.questions[0]!.help = '';
     expect(await saveForm(ID, { name: 'Intake', doc: odd })).toMatchObject({ ok: true });
     const doc = await load();
     expect(doc.sections[0]).not.toHaveProperty('help');
     expect(doc.sections[0]!.questions[0]).not.toHaveProperty('help');
-    expect(doc.sections[0]!.questions[0]!.title).toBe('What motivated you?');
     expect(JSON.stringify(rows.get(ID)!.doc)).not.toContain('"help"');
+  });
+  it('refuses a help line it would have to drop (too long, not text), and writes nothing', async () => {
+    const before = JSON.stringify(rows.get(ID));
+    for (const [where, help] of [
+      ['question', 'x'.repeat(FORM_QUESTION_HELP_MAX + 1)],
+      ['section', 'x'.repeat(FORM_SECTION_HELP_MAX + 1)],
+      ['question', 7],
+      ['section', null],
+    ] as const) {
+      const odd = structuredClone(DOC) as { sections: Array<{ help?: unknown; questions: Array<{ help?: unknown }> }> };
+      if (where === 'section') odd.sections[0]!.help = help;
+      else odd.sections[0]!.questions[0]!.help = help;
+      expect(await saveForm(ID, { name: 'Intake', doc: odd })).toEqual({ ok: false, code: 'form_invalid' });
+    }
+    expect(JSON.stringify(rows.get(ID))).toBe(before);
   });
   it('keeps them on a duplicated form', async () => {
     await saveForm(ID, { name: 'Intake', doc: DOC });
