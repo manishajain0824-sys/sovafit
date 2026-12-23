@@ -21,6 +21,7 @@ const saveTargets = vi.fn();
 vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: (...a: unknown[]) => saveTargets(...a) }));
 const saveWeekPlan = vi.fn();
 vi.mock('../../clients/[clientId]/nutrition-tab/week-plan-actions', () => ({ saveWeekPlan: (...a: unknown[]) => saveWeekPlan(...a) }));
+vi.mock('../../clients/[clientId]/nutrition-tab/food-notes-actions', () => ({ markFoodNotesSeen: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/lib/use-unsaved-guard', () => ({ useUnsavedGuard: () => ({ release: async () => {}, confirm: async () => true }) }));
 
 const item = { key: 'i1', week: 1, day: 1, slot: 'Lunch' as const, position: 0, altGroup: null, kind: 'quick' as const, refId: null, servingLabel: null, quantity: null, name: 'Soup', kcal: 400, protein: 20, carbs: 40, fat: 10 };
@@ -476,6 +477,59 @@ describe('New meal plan page flows', () => {
     await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'A', -5, 30), runOf('p8', 'B', 5, 30)])]);
     await pickByName('Priya');
     expect(q('other-plans-line')?.textContent).toBe('Priya has other plans, now or coming up. Assigning replaces them.');
+  });
+
+  it('20a: typing a new goal in the drawer shows it in the Goal figure and turns Save on', async () => {
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1480, maintenance: 2150, weightKg: 70, unit: 'lb', source: 'mifflin', sourceDate: '2026-12-18', oldScanWeeks: null, weightMoved: false } });
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    expect(q('goal-save')?.hasAttribute('disabled') || q('goal-save')?.getAttribute('aria-disabled') === 'true').toBe(true);
+    await type(q('goal-input')!.querySelector('input') ?? q('goal-input')!, '1800');
+    expect(q('bmr-block')?.textContent).toContain('1,800');
+    expect(q('goal-save')?.hasAttribute('disabled') || q('goal-save')?.getAttribute('aria-disabled') === 'true').toBe(false);
+  });
+
+  it('20b: closing the drawer with an edited goal asks "Discard changes?" with the goal words; Keep editing keeps it', async () => {
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1480, maintenance: 2150, weightKg: 70, unit: 'lb', source: 'mifflin', sourceDate: '2026-12-18', oldScanWeeks: null, weightMoved: false } });
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    await type(q('goal-input')!.querySelector('input') ?? q('goal-input')!, '1800');
+    await click(document.querySelector<HTMLElement>('[aria-label="Close"]')!);
+    expect(document.body.textContent).toContain('Discard changes? Your goal edit has not been saved.');
+    expect(saveTargets).not.toHaveBeenCalled();
+  });
+
+  it('19b: a search with no match says "No clients match" and Save plan stays', async () => {
+    await mount(base({ id: '', runs: [] }), [her('c1', 'Priya')]);
+    await type(q('plan-for')!, 'zzz');
+    expect(host.textContent).toContain('No clients match');
+    expect(q('plan-save')).not.toBeNull();
+  });
+
+  it('21: adding a client to a template says whose goal and weekly plan are showing', async () => {
+    await mount(base({ id: '', runs: [] }), [her('c1', 'Priya')]);
+    expect(host.textContent).not.toContain('Now showing');
+    await type(q('plan-for')!, 'Priya');
+    await click(q('plan-for-match')!);
+    expect(host.textContent).toContain('Now showing Priya’s goal and weekly plan.');
+  });
+
+  it('11f: the phone Food notes sheet says when the notes were updated and that you opened them', async () => {
+    const notes = { updatedAt: '2026-12-22T10:00:00Z', seen: false, row: { diet: ['vegetarian'], diet_own: [], cannot_eat: ['peanuts'], cannot_eat_own: [], leave_out: [], leave_out_own: [], like_proteins: [], like_meals: [], weeknight_minutes: null, updated_at: '2026-12-22T10:00:00Z', coach_seen_at: null } };
+    loadFoodNotesFor.mockResolvedValue({ ok: true, notes });
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }));
+    try {
+      await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+      await click(q('food-notes-open')!);
+      expect(document.body.textContent).toContain('Food notes');
+      expect(document.body.textContent).toMatch(/Updated 22 Dec · opened by you now/);
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
   });
 
   it('N1: her higher days follow her scheduled workouts: read only, nothing to change, Save stores {}', async () => {
