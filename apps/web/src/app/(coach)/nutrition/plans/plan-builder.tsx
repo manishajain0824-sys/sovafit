@@ -421,7 +421,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)} savedNote={goalSaved && goalSaved.id === shown.id ? goalSaved.note : null}>{picked_clients.filter((c) => c.id === shown.id).map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={false} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)}  >{picked_clients.filter((c) => c.id === shown.id).map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={false} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard
@@ -463,7 +463,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {DAYS.map((d) => {
                   const row = days?.[d - 1] ?? null;
                   return (
-                    <button key={d} type="button" role="tab" aria-selected={d === phoneDay} className={cx(styles.dbtn, row?.higher && zigzagActive && styles.dbtnUp)} onClick={() => pick({ ...picked, day: d }, false)} data-testid={`strip-${d}`}>
+                    <button key={d} type="button" role="tab" aria-selected={d === phoneDay} className={cx(styles.dbtn, row?.higher && viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle && styles.dbtnUp)} onClick={() => pick({ ...picked, day: d }, false)} data-testid={`strip-${d}`}>
                       <span className={styles.dn}>{dayName(d)}</span>
                       <span className={cx(styles.dv, styles.num)}>{row ? groupNumber(row.kcal) : '–'}</span>
                     </button>
@@ -511,7 +511,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {blockedDay !== null ? (
                   <div role="row" className={styles.ipadErr}>
                     {/* eslint-disable-next-line no-restricted-syntax -- same drawn sentence as the phone row error (frame 18) */}
-                    <div role="gridcell" className={styles.higherErrIpad}><span role="alert">3 higher days is the most. Tap a higher day to make it a lower day first.</span></div>
+                    <div role="gridcell" className={styles.higherErrIpad}>{WARN}<span role="alert">3 higher days is the most. Tap a higher day to make it a lower day first.</span></div>
                   </div>
                 ) : null}
                 {MEAL_PLAN_SLOTS.map((slot) => (
@@ -638,6 +638,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {!targetsOk ? <ErrorText code="week_plan_invalid" /> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
+          {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{goalSaved.note}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
             {planId !== null ? <span className={cx(styles.hint, styles.statusPhone, stepError && styles.statusSr)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save">

@@ -378,7 +378,7 @@ button.popRow { cursor: pointer; }
 /* ---------- Look pass step 2: footer as drawn (iPad: buttons left, notes right; phone: note above, Save full width, no Cancel); quiet Copy day inside the card; quiet Archive link ---------- */
 .copyRow { justify-content: flex-start; margin-top: var(--ct-space-2); }
 .copyRow .pill { min-height: 44px; font-size: 13px; font-weight: 700; box-shadow: none; }
-.acts { justify-content: space-between; gap: var(--ct-space-4); }
+.acts { justify-content: flex-start; gap: var(--ct-space-4); }
 .acts > .hint:last-child { max-width: 250px; margin-left: auto; text-align: right; font-size: 13px; line-height: 1.4; }
 .archiveRow { display: flex; justify-content: flex-start; margin-top: var(--ct-space-1); }
 .archiveRow button { text-decoration: underline; font-weight: 600; color: var(--ct-text2); }
@@ -899,11 +899,19 @@ button.popRow { cursor: pointer; }
   .weekly > .extra, .weekly > .msgNote { order: -3; }
   .weekly > .pillSeg { order: -2; }
   .weekly > .dayStrip { order: -2; }
-  .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -1; }
+  .weekly > .msgError, .weekly > .msgWarn { order: -1; }
+  /* 12b / 14c: the amber minimum box and the Differs box come right under Extra, before the day strip. */
+  .weekly > .minBox, .weekly > .differs { order: -3; }
   /* Error showing (18b): strip, the error lines, then Extra. */
   .weeklyErr > .dayStrip { order: -3; }
   .weeklyErr > .msgError, .weeklyErr > .msgWarn, .weeklyErr > .minBox, .weeklyErr > .differs { order: -2; }
   .weeklyErr > .extra { order: -1; }
+  /* 12b: with the amber minimum box showing, Extra, the box, then the strip. */
+  .belowMin > .chead, .belowMin > .wline { order: -6; }
+  .belowMin > .extra { order: -5; }
+  .belowMin > .minBox { order: -4; }
+  .belowMin > .dayStrip { order: -3; }
+  .belowMin > .msgError, .belowMin > .msgWarn, .belowMin > .differs { order: -2; }
 }
 
 /* Look 2 (c1/c2): while the partial-save error shows, the status line stays for screen readers but is not drawn. */
@@ -988,22 +996,23 @@ button.popRow { cursor: pointer; }
 .goalDrawer .bmrBlock > .hint:last-child { font-size: 12px; font-weight: 500; color: var(--ct-text2); margin-top: calc(var(--ct-space-1) * -1); }
 .page .forList > li.hint { padding: 16px 14px; font-size: 14.5px; min-height: 0; }
 .page .forList .forRow:disabled { opacity: 0.55; }
-.page .differsActs .pillSegBtn[aria-pressed='true']::before { content: '\2713'; margin-right: 6px; }
-.page .differsActs .pillSegBtn[aria-pressed='true'] { background: transparent; color: var(--ct-primary); box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+.page .differsActs .pillSegBtn[aria-pressed='true']::after { content: '\2713'; margin-left: 6px; }
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: transparent; color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
 .page .noteTight { font-weight: 600; color: var(--ct-text2); }
 @container (min-width: 600px) { .page .tgFlat { border: 0; background: transparent; box-shadow: none; font-weight: 800; } }
 .page .inputBad { border-color: var(--ct-error); }
 .ipadErr { display: none; }
 @container (min-width: 600px) {
-  .page .ipadErr { display: block; margin: -4px 0 8px; }
-  .page .higherErrIpad { padding: 8px 12px; border-radius: 10px; background: var(--ct-error-bg); color: var(--ct-error); font-size: 13px; font-weight: 700; }
+  .page .ipadErr { display: block; grid-column: 1 / -1; margin: -4px 0 0; }
+  .page .higherErrIpad { display: flex; align-items: center; gap: 8px; padding: 0; background: transparent; color: var(--ct-error); font-size: 13.5px; font-weight: 700; }
 }
 .page .stripErr { display: none; }
 @media (max-width: 599.98px) {
   .page .stripErr { display: flex; }
-  .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 6px; }
+  .goalDrawer .trio { grid-template-columns: auto auto auto; gap: 12px; }
 }
-.goalDrawer [data-testid='goal-input'] { border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
+.goalDrawer input[data-testid='goal-input'] { border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
 .goalDrawer .bmrBlock > .hint { font-weight: 500; }
 .addDrawer .searchField:focus-within, .addDrawer .searchField input, .addDrawer .searchField input:focus, .addDrawer .searchField input:focus-visible { outline: none; box-shadow: none; }
 .page .forSearchGroup { display: flex; align-items: center; gap: var(--ct-space-2); flex: 1 1 160px; min-width: 0; }
@@ -1015,7 +1024,7 @@ button.popRow { cursor: pointer; }
 }
 /* The recalculates note is drawn only in the discard question (20b), not in the drawer body (4, 4b, 10e, 10h). */
 .goalDrawer .recalcBox { display: none; }
-body:has([role='group'][aria-labelledby]) .goalDrawer .recalcBox { display: block; }
+.goalDrawer:has([role='group'][aria-labelledby]) .recalcBox { display: block; }
 
 /* Look 2 (19c): a paused row shows the whole name with the reason under it. */
 .forRow .forStack { margin-right: auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
@@ -1024,3 +1033,24 @@ body:has([role='group'][aria-labelledby]) .goalDrawer .recalcBox { display: bloc
 
 /* Look 2 (d3): the Archive plan link shows no fill while the pointer rests on it after a tap. */
 .page .archiveRow button:hover, .page .archiveRow button:active, .page .archiveRow button:focus { background: transparent; }
+
+/* Look 2 (5 / 10f): the goal-saved line is a green banner above Save and assign. */
+.savedGreen { margin: 0; padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-success-bg); color: var(--ct-success-text); font-size: var(--ct-size-body); }
+
+/* Look 2 (17a / 13): read-only or no-goal pattern pills are both muted. */
+.segMuted .pillSegBtn, .segMuted .pillSegBtn[aria-pressed='true'], .segMuted .pillSegBtn:last-child:not([aria-pressed='true']) { opacity: 0.6; }
+
+/* Look 2 (1 / 10b): Daily calories is a small grey label; on a phone it sits left with the box on the right of its own row. */
+.daily .label { font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+@media (max-width: 599.98px) {
+  .chead > .daily { justify-content: space-between; }
+  .chead > .daily .dailyBox { flex: 1 1 auto; max-width: 220px; margin-left: auto; }
+}
+
+/* Look 2 (e2, phone): Copy day, then the left-aligned "Copy week N to" label, then a full-width select. */
+@media (max-width: 599.98px) {
+  .copyRow { flex-direction: column; align-items: stretch; }
+  .copyRow .pill { align-self: flex-start; }
+  .copyRow .copyWeek { max-width: none; align-items: flex-start; text-align: left; }
+  .copyRow .copyWeek .select { width: 100%; }
+}
