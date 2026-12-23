@@ -4,7 +4,7 @@
 -- Deploy order: the release workflow runs the database first, then the coach site, then the admin site. In the gap between
 -- the database and the admin site, the OLD admin site still asks these functions for every role, so a readonly or support
 -- admin gets error pages on Overview, Coaches and the coach page (owners are not affected). Keep the gap short; prod
--- has owners only today.
+-- is believed to have owners only today (not verified).
 
 create or replace function public.admin_billing_coaches()
 returns table (workspace_id uuid, is_test boolean, has_billing boolean, status public.billing_status,

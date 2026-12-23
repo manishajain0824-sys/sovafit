@@ -172,6 +172,7 @@ for (const role of ['readonly', 'support'] as const) {
     await signInAdmin(page, admin);
     await page.goto('/overview');
     await expect(page).toHaveURL(/\/overview$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Billing' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Revenue · after payments go live' })).toHaveCount(0);
     await expect(page.getByRole('columnheader', { name: 'PLAN' })).toHaveCount(0);
@@ -181,6 +182,7 @@ for (const role of ['readonly', 'support'] as const) {
     await expect(page.getByRole('columnheader', { name: 'FLAGS' })).toHaveCount(0);
     await page.goto(`/coaches/${coach.id}`);
     await expect(page).toHaveURL(new RegExp(`/coaches/${coach.id}$`));
+    await expect(page.getByText(`Nora Near${t}`).first()).toBeVisible();
     await expect(page.getByRole('region', { name: /^Billing/ })).toHaveCount(0);
   });
 }
@@ -190,5 +192,6 @@ test('readonly: the business home loads without billing', async ({ page }) => {
   await signInAdmin(page, admin);
   await page.goto('/home/business');
   await expect(page).toHaveURL(/\/home\/business$/);
+  await expect(page.getByRole('region', { name: 'Daily check' })).toBeVisible();
   await expect(page.getByText('Trials', { exact: true })).toHaveCount(0);
 });

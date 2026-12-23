@@ -232,10 +232,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                       <span className={styles.coachKey}>Clients</span>
                       <span className={styles.coachValue}>{clientsCell(c.workspace_id, c.clients)}</span>
                     </div>
-                    <div className={styles.coachLine}>
-                      <span className={styles.coachKey}>Plan</span>
-                      <span className={styles.coachValue}>{planCell(c.workspace_id)}</span>
-                    </div>
+                    {isOwner ? (
+                      <div className={styles.coachLine}>
+                        <span className={styles.coachKey}>Plan</span>
+                        <span className={styles.coachValue}>{planCell(c.workspace_id)}</span>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
