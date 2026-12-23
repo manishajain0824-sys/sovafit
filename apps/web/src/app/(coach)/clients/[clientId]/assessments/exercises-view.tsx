@@ -3,61 +3,65 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  EVIDENCE_LABELS,
-  isDraftCorrective,
-  flagHeadline,
-  type ClientFlag,
-  isDraftRule,
   DRAFT_RULE_NOTE,
   SLOT_LABELS,
+  addChoices,
+  addPick,
   buildSuggestedWorkout,
-  confirmedGroups,
   defaultPicks,
   doseText,
-  exerciseOptions,
+  isDraftCorrective,
+  isDraftRule,
   livePicks,
-  observedFindings,
   regionSideLabel,
-  suggestFromFindings,
+  removePick,
+  suggestedWorkoutLine,
   suggestedWorkoutName,
+  swapPick,
+  workoutSections,
+  type ClientFlag,
   type CorrectiveChoice,
   type CorrectivePick,
   type ErrorCode,
   type ExercisePrefs,
-  type MuscleId,
   type OptionGroup,
   type StoredMark,
-  type WorkoutDoc,
   type UnitsLike,
+  type WorkoutDoc,
 } from '@caltracker/shared';
-import { MarkChip, sidesText } from '@/components/assessment-findings/labels';
+import { MarkChip } from '@/components/assessment-findings/labels';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, PhoneActionBar } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
-import { useMediaQuery } from '@/lib/use-media-query';
 import calendar from '@/components/calendar/calendar.module.css';
 import { WorkoutSheet } from '../../../programs/[id]/workout-sheet';
 import { finishAssessment, saveAssessmentPicks } from './actions';
+import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
+import { SECTION_NAMES, assessmentOptionGroups } from './suggested-groups';
+import { OptionCaution } from './suggested-parts';
+import { AddSheet, SwapSheet } from './suggested-sheets';
 import base from './assessments.module.css';
-import styles from './findings.module.css';
+import page from './findings.module.css';
+import styles from './suggested.module.css';
 
 const AUTOSAVE_MS = 500;
-/** Phone: the first three muscles open, the rest folded (board AS5). */
-const OPEN_ON_PHONE = 3;
 type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'error'; code: ErrorCode };
-const groupKey = (g: { muscleId: MuscleId; status: string }) => `${g.muscleId}|${g.status}`;
+type OpenSheet = { kind: 'swap'; current: CorrectivePick } | { kind: 'add'; status: 'over' | 'under' };
 
 /**
- * Exercises per confirmed muscle (board AS5): one group per confirmed muscle and status, 2–4 options each, the coach's
- * own first ("Yours"), then built-in defaults with their evidence. Tap to pick, as many as you like; before the
- * first pick the coach's own are ticked, or the top built-in where there are none. "Make suggested workout" finishes
- * the assessment (if still a draft) and opens the picks in the normal workout builder (AS5b), where "Assign to
- * client" puts it on a day. "Finish without a workout" finishes it with no workout.
+ * Suggested workout (Final A), the step after Findings, for a client and for a person not in the app yet: already made
+ * from the default picks (the coach's own exercises, or the top built-in; never a cautioned one), "Release and stretch"
+ * then "Strengthen". Swap, "+ Add exercise" and "Remove from workout" change only the saved picks (autosaved).
+ *
+ * A person: "Finish" finishes the assessment and keeps the picks with it. A client: "Choose a day for John" finishes it
+ * (if still a draft) and opens the picks in the normal workout builder (AS5b), where "Assign to client" picks the day.
+ * "Finish without a workout" finishes it with no picks.
  */
 export function ExercisesView({
   client,
+  paths,
   assessment,
   marks,
   savedPicks,
@@ -70,7 +74,9 @@ export function ExercisesView({
   prefs,
   flags = [],
 }: {
+  /** For a person not in the app yet, `id` is the assessment's (they have none). */
   client: { id: string; name: string; firstName: string };
+  paths: RunPaths;
   assessment: AssessmentDetail;
   marks: StoredMark[];
   savedPicks: CorrectivePick[] | null;
@@ -81,25 +87,21 @@ export function ExercisesView({
   units: UnitsLike;
   workspaceId: string;
   prefs: Record<string, ExercisePrefs>;
-  /** The client's open flags: cautioned exercises are marked and not picked by default. */
+  /** Their open flags: cautioned exercises are marked and not picked by default. */
   flags?: readonly ClientFlag[];
 }) {
   const router = useRouter();
   const today = useLocalToday();
-  const phone = useMediaQuery('(max-width: 599.98px)');
   const [done, setDone] = useState(assessment.status === 'done');
-  const groups: OptionGroup[] = useMemo(() => {
-    const findings = observedFindings(assessment.tests.map((t) => ({ definition: t.definition, status: t.entry.status, results: t.entry.results })));
-    const order = [...new Set(suggestFromFindings(findings).map((s) => s.muscleId))];
-    return exerciseOptions(confirmedGroups(marks, order), coach, builtins, labels, flags);
-  }, [assessment.tests, marks, coach, builtins, labels, flags]);
+  const report = `${paths.base}/${assessment.id}`;
+  const groups: OptionGroup[] = useMemo(() => assessmentOptionGroups(assessment, marks, { coach, builtins }, labels, flags), [assessment, marks, coach, builtins, labels, flags]);
   const draftRules = groups.some((g) => g.sources.some(isDraftRule) || g.options.some((o) => !o.yours && o.builtinKey !== null && isDraftCorrective(o.builtinKey)));
   const [picks, setPicksState] = useState<CorrectivePick[]>(() => livePicks(groups, savedPicks ?? defaultPicks(groups)));
   const latest = useRef(picks);
   const dirty = useRef(savedPicks === null && picks.length > 0);
-  const [save, setSave] = useState<SaveState>({ kind: 'idle' });
-  const [open, setOpen] = useState<Set<string>>(() => new Set(groups.slice(0, OPEN_ON_PHONE).map(groupKey)));
-  const [busy, setBusy] = useState<'make' | 'finish' | null>(null);
+  const [save, setSave] = useState<SaveState>({ kind: savedPicks === null ? 'idle' : 'saved' });
+  const [choosing, setChoosing] = useState<OpenSheet | null>(null);
+  const [busy, setBusy] = useState<'main' | 'without' | null>(null);
   const [sheet, setSheet] = useState<WorkoutDoc | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -112,12 +114,15 @@ export function ExercisesView({
       try {
         const outcome = await saveAssessmentPicks(assessment.id, latest.current);
         if (!outcome.ok) {
+          // Still to save: the next change, or Finish, tries again.
+          dirty.current = true;
           setSave({ kind: 'error', code: outcome.code });
           return false;
         }
         setSave({ kind: 'saved' });
         return true;
       } catch (e) {
+        dirty.current = true;
         setSave({ kind: 'error', code: failureCode(e, 'assessment_save_failed') });
         return false;
       }
@@ -135,12 +140,13 @@ export function ExercisesView({
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  function toggle(g: OptionGroup, exerciseId: string) {
+  // The workout is ready on arrival, so its default picks are saved straight away.
+  useEffect(() => {
+    if (dirty.current) void persist();
+  }, [persist]);
+
+  function change(next: CorrectivePick[]) {
     if (!current) return;
-    const has = latest.current.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === exerciseId);
-    const next = has
-      ? latest.current.filter((p) => !(p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === exerciseId))
-      : [...latest.current, { muscleId: g.muscleId, status: g.status, exerciseId }];
     latest.current = next;
     setPicksState(next);
     dirty.current = true;
@@ -161,14 +167,21 @@ export function ExercisesView({
   }
 
   const ordered = livePicks(groups, picks);
-  const uniqueCount = new Set(ordered.map((p) => p.exerciseId)).size;
+  const sections = workoutSections(groups, ordered);
+  const count = sections.reduce((n, s) => n + s.rows.length, 0);
 
-  async function make() {
-    if (busy || uniqueCount === 0 || !current) return;
-    setBusy('make');
+  /** The main button: a person's assessment is finished with its picks; a client's workout opens in the builder. */
+  async function next() {
+    if (busy || count === 0 || !current) return;
+    setBusy('main');
     try {
       if (!(await flush())) return;
       if (!(await finishIfDraft())) return;
+      if (paths.person) {
+        // A full load: the same address now shows the report, straight from the server.
+        window.location.replace(report);
+        return;
+      }
       const doc = buildSuggestedWorkout({ name: suggestedWorkoutName(client.firstName), groups, picks: ordered, makeId: () => crypto.randomUUID() });
       if (doc) setSheet(doc);
     } catch (e) {
@@ -178,41 +191,52 @@ export function ExercisesView({
     }
   }
 
-  async function finishOnly() {
+  async function finishWithout() {
     if (busy) return;
-    setBusy('finish');
+    setBusy('without');
+    const kept = latest.current;
+    let finished = false;
     try {
+      // No workout: no picks stay with the assessment, so its report lists none.
+      latest.current = [];
+      dirty.current = true;
       if (!(await flush())) return;
       if (!(await finishIfDraft())) return;
-      // A full load: the same address now shows the summary, straight from the server.
-      window.location.replace(`/clients/${client.id}/assessments/${assessment.id}`);
+      finished = true;
+      window.location.replace(report);
     } catch (e) {
       setSave({ kind: 'error', code: failureCode(e, 'assessment_finish_failed') });
     } finally {
+      if (!finished) {
+        // Not finished: the workout on screen is still the one to save.
+        latest.current = kept;
+        dirty.current = true;
+      }
       setBusy(null);
     }
   }
 
   async function back() {
     await flush();
-    router.push(`/clients/${client.id}/assessments/${assessment.id}/findings`);
+    router.push(`${report}/findings`);
   }
   async function close() {
     await flush();
-    router.push(done ? `/clients/${client.id}/assessments/${assessment.id}` : `/clients/${client.id}/limitations`);
+    router.push(done ? report : paths.home);
   }
 
   const status = save.kind === 'saving' ? 'Saving…' : save.kind === 'saved' ? 'Saved' : null;
-  const isOpen = (g: OptionGroup, i: number) => !phone || i < OPEN_ON_PHONE || open.has(groupKey(g));
+  const empty = groups.length === 0;
+  const without = !done && current;
 
   return (
-    <div className={styles.page} data-testid="assessment-exercises">
+    <div className={page.page} data-testid="assessment-exercises">
       <header className={base.runHead}>
         <div>
           <p className={base.caption}>
-            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · per confirmed muscle
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]}
           </p>
-          <h1 className={base.runTitle}>Exercises</h1>
+          <h1 className={base.runTitle}>Suggested workout</h1>
         </div>
         <button type="button" className={base.close} aria-label="Close" onClick={() => void close()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
@@ -220,123 +244,136 @@ export function ExercisesView({
           </svg>
         </button>
       </header>
-      {!current ? <p className={styles.lockedNote}>{client.name} is no longer your client, so these picks can’t change.</p> : null}
+      {!current ? <p className={page.lockedNote}>{client.name} is no longer your client, so these picks can’t change.</p> : null}
 
-      {groups.length === 0 ? (
-        <div className={styles.empty}>
-          <strong>No confirmed muscles yet</strong>
-          <p className={base.caption}>Go back to Findings and confirm (✓) the muscles you agree with. Each one gets a few exercises here.</p>
+      {empty ? (
+        <div className={page.empty}>
+          {done ? (
+            <p className={base.caption}>No muscle was confirmed in Findings, so there is no workout.</p>
+          ) : (
+            <>
+              <strong>No confirmed muscles yet</strong>
+              <p className={base.caption}>Go back to Findings and confirm (✓) the muscles you agree with. Each one gets a few exercises here.</p>
+              <Button variant="secondary" className={styles.start} onClick={() => void back()} phSafe>Back to Findings</Button>
+            </>
+          )}
         </div>
       ) : (
         <>
-        {draftRules ? <p className={base.caption} data-testid="draft-rules">{DRAFT_RULE_NOTE}</p> : null}
-        <ul className={styles.exGroups} aria-label="Muscles">
-          {groups.map((g, i) => {
-            const name = regionSideLabel(g.muscleId, 'none');
-            const picked = g.options.filter((o) => ordered.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === o.exerciseId)).length;
-            const shown = isOpen(g, i);
-            const head = (
-              <>
-                <span className={styles.exGroupName} data-ph-safe="">{name}</span>
-                <MarkChip status={g.status} />
-                <span className={base.caption}>{sidesText(g.sides)}</span>
-                <span className={styles.exCount}>{shown ? `${picked} of ${g.options.length} picked` : `${picked} picked`}</span>
-              </>
-            );
-            return (
-              <li key={groupKey(g)} className={styles.exGroup} data-testid={`ex-group-${g.muscleId}-${g.status}`}>
-                {phone && i >= OPEN_ON_PHONE ? (
-                  <button
-                    type="button"
-                    className={styles.exToggle}
-                    aria-expanded={shown}
-                    onClick={() => setOpen((s) => {
-                      const n = new Set(s);
-                      if (n.has(groupKey(g))) n.delete(groupKey(g));
-                      else n.add(groupKey(g));
-                      return n;
-                    })}
-                  >
-                    {head}
-                    <span className={styles.exChevron} aria-hidden="true">⌄</span>
-                  </button>
-                ) : (
-                  <div className={styles.exGroupHead}>{head}</div>
-                )}
-                {shown ? (
-                  g.options.length === 0 ? (
-                    <p className={base.caption}>No exercise suggested for this muscle yet.</p>
-                  ) : (
-                    <ul className={styles.options}>
-                      {g.options.map((o) => {
-                        const on = ordered.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === o.exerciseId);
-                        const meta = [o.evidence ? EVIDENCE_LABELS[o.evidence] : null, o.forLabel].filter(Boolean).join(' · ');
-                        return (
-                          <li key={o.exerciseId}>
-                            <button type="button" className={styles.option} aria-pressed={on} disabled={!current} onClick={() => toggle(g, o.exerciseId)} data-testid="ex-option">
-                              <span className={styles.thumb} aria-hidden="true">
-                                {o.imageUrl ? (
-                                  // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
-                                  <img src={o.imageUrl} alt="" width={44} height={44} loading="lazy" />
-                                ) : (
-                                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" /></svg>
-                                )}
+          <p className={styles.line}>{suggestedWorkoutLine(groups, count, client.firstName)}</p>
+          {draftRules ? <p className={base.caption} data-testid="draft-rules">{DRAFT_RULE_NOTE}</p> : null}
+          <div className={styles.columns}>
+            {sections.map((s) => {
+              const canAdd = current && addChoices(groups, ordered, s.status).length > 0;
+              return (
+                <section key={s.status} className={styles.section} aria-labelledby={`workout-${s.status}`} data-testid={`workout-${s.status}`}>
+                  <div className={styles.sectionHead}>
+                    <h2 id={`workout-${s.status}`} data-ph-safe="">{SECTION_NAMES[s.status]}</h2>
+                    <MarkChip status={s.status} />
+                    <span className={styles.count} aria-label={`${s.rows.length} ${s.rows.length === 1 ? 'exercise' : 'exercises'}`}>{s.rows.length}</span>
+                  </div>
+                  {s.rows.length > 0 ? (
+                    <ul className={styles.rows}>
+                      {s.rows.map(({ muscleId, option: o }, i) => (
+                        // By place, not by exercise: after a swap the focus goes back to the same row's button.
+                        <li key={i} data-testid="workout-row">
+                          <div className={styles.row}>
+                            <span className={styles.thumb} aria-hidden="true">
+                              {o.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
+                                <img src={o.imageUrl} alt="" width={40} height={40} loading="lazy" />
+                              ) : (
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" /></svg>
+                              )}
+                            </span>
+                            <span className={styles.text}>
+                              <span className={styles.name} data-ph-safe="">{o.name}</span>
+                              <span className={`${styles.meta} ${styles.rowMeta}`}>
+                                <span>{doseText(o.dose)}</span>
+                                <span className={styles.dot}> · </span>
+                                <span data-ph-safe="">{regionSideLabel(muscleId, 'none')}</span>
                               </span>
-                              <span className={styles.optionText}>
-                                <span className={styles.optionName}>
-                                  <span data-ph-safe="">{o.name}</span>
-                                  {o.yours ? <span className={styles.yours}>Yours</span> : null}
-                                </span>
-                                <span className={styles.optionMeta}>{doseText(o.dose)}</span>
-                                {meta ? <span className={styles.optionMeta} data-ph-safe="">{meta}</span> : null}
-                                {o.caution ? <span className={styles.caution} data-testid="ex-caution">{`Open ${flagHeadline(o.caution)}: check this exercise with ${client.firstName}`}</span> : null}
-                                {o.unchecked ? <span className={styles.caution} data-testid="ex-unchecked">{`Not checked against the open ${flagHeadline(o.unchecked)}`}</span> : null}
-                              </span>
-                              <span className={styles.tick} aria-hidden="true">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
+                            </span>
+                            {current ? (
+                              <button
+                                type="button"
+                                className={styles.swap}
+                                aria-label={`Swap ${o.name}`}
+                                aria-haspopup="dialog"
+                                onClick={() => setChoosing({ kind: 'swap', current: { muscleId, status: s.status, exerciseId: o.exerciseId } })}
+                                data-testid="swap-exercise"
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3" /></svg>
+                                Swap
+                              </button>
+                            ) : null}
+                          </div>
+                          <OptionCaution option={o} firstName={client.firstName} className={styles.rowCaution} />
+                        </li>
+                      ))}
                     </ul>
-                  )
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                  ) : !canAdd && current ? (
+                    <p className={styles.none}>No exercise suggested for this muscle yet.</p>
+                  ) : null}
+                  {canAdd ? (
+                    <button type="button" className={styles.add} aria-haspopup="dialog" onClick={() => setChoosing({ kind: 'add', status: s.status })} data-testid={`add-exercise-${s.status}`} data-ph-safe="">
+                      + Add exercise
+                    </button>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+          {count === 0 ? <p id="make-why" className={base.caption}>Pick at least one exercise to make the workout.</p> : null}
         </>
       )}
 
-      {!done && current ? (
-        <div className={styles.footerExtra}>
-          <Button variant="quiet" onClick={() => void finishOnly()} pending={busy === 'finish'} phSafe data-testid="finish-without-workout">
-            Finish without a workout
-          </Button>
-        </div>
-      ) : null}
       {save.kind === 'error' ? (
         <div className={base.saveError}>
           <ErrorText code={save.code} />
           {save.code === 'stale_deploy' ? <ReloadButton className={calendar.smallButton} /> : null}
         </div>
       ) : null}
-      <PhoneActionBar status={status ? <span className={base.statusOk}>{status}</span> : undefined} label="Exercise actions">
-        <Button variant="secondary" className={styles.backButton} onClick={() => void back()} phSafe>Back</Button>
-        <Button
-          onClick={() => void make()}
-          pending={busy === 'make'}
-          aria-disabled={uniqueCount === 0 || !current}
-          aria-describedby={uniqueCount === 0 ? 'make-why' : undefined}
-          phSafe
-          data-testid="make-suggested"
-        >
-          Make suggested workout · {uniqueCount}
-        </Button>
-      </PhoneActionBar>
-      {uniqueCount === 0 ? <p id="make-why" className={base.caption}>Pick at least one exercise to make the workout.</p> : null}
+      {!empty || without ? (
+        <PhoneActionBar className={styles.bar} status={status && !empty ? <span className={base.statusOk}>{status}</span> : undefined} label="Suggested workout actions">
+          {without ? (
+            <button type="button" className={styles.textButton} aria-disabled={busy !== null || undefined} onClick={() => void finishWithout()} data-testid="finish-without-workout" data-ph-safe="">
+              Finish without a workout
+            </button>
+          ) : null}
+          {!empty ? (
+            <>
+              <Button variant="secondary" className={page.backButton} onClick={() => void back()} phSafe>Back</Button>
+              <Button
+                className={styles.main}
+                onClick={() => void next()}
+                pending={busy === 'main'}
+                disabled={count === 0 || !current}
+                aria-describedby={count === 0 ? 'make-why' : undefined}
+                phSafe={paths.person}
+                data-testid="suggested-main"
+              >
+                {paths.person ? 'Finish' : `Choose a day for ${client.firstName}`}
+              </Button>
+            </>
+          ) : null}
+        </PhoneActionBar>
+      ) : null}
 
+      {choosing?.kind === 'swap' ? (
+        <SwapSheet
+          groups={groups}
+          picks={ordered}
+          current={choosing.current}
+          firstName={client.firstName}
+          onSwap={(exerciseId) => change(swapPick(ordered, choosing.current, exerciseId))}
+          onRemove={() => change(removePick(ordered, choosing.current.exerciseId))}
+          onClose={() => setChoosing(null)}
+        />
+      ) : null}
+      {choosing?.kind === 'add' ? (
+        <AddSheet groups={groups} picks={ordered} status={choosing.status} firstName={client.firstName} onAdd={(pick) => change(addPick(ordered, pick))} onClose={() => setChoosing(null)} />
+      ) : null}
       {sheet ? (
         <WorkoutSheet
           target={{ kind: 'suggested', clientId: client.id, clientName: client.name, today, doc: sheet }}
