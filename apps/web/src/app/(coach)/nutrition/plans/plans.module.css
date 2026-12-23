@@ -1222,7 +1222,7 @@
 .page .addDrawer .irow::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
 
 /* ---- Fix after judge (23 Dec) ---- */
-.page .emac .dot { display: inline-block; font-size: 0; line-height: 0; width: 3px; height: 3px; margin: 0 9px; border-radius: 50%; background: var(--ct-text3, var(--ct-text2)); vertical-align: middle; }
+.page .emac .dot { display: inline-block; font-size: 12px; line-height: 3px; overflow: hidden; text-indent: -40px; white-space: nowrap; width: 3px; height: 3px; margin: 0 9px; border-radius: 50%; background: var(--ct-text3, var(--ct-text2)); vertical-align: middle; }
 .page .erow .elab { font-weight: 500; }
 /* The picture's base weight is 500 for the whole screen: the macro line is medium too. */
 .page .emac { font-weight: 500; }
