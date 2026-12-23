@@ -127,8 +127,17 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
                 <button type="button" className={cx(styles.forRow, p.pickedIds.includes(c.id) && styles.forRowOn)} data-testid="plan-for-match" aria-pressed={p.pickedIds.includes(c.id)} disabled={c.paused === true} onClick={() => { if (p.pickedIds.includes(c.id)) p.onUnpick(c.id); else p.onPick(c.id); setTyped(''); }}>
                   <span className={styles.forTick} aria-hidden="true">{p.pickedIds.includes(c.id) ? <svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" /></svg> : null}</span>
                   <span className={styles.forAv} aria-hidden="true">{initials(c)}</span>
-                  <span className={styles.forName}>{c.name}</span>
-                  <span className={cx(styles.hint, styles.forMeta)}>{c.paused ? 'Paused · can’t be assigned' : c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
+                  {c.paused ? (
+                    <span className={styles.forStack}>
+                      <span className={styles.forName}>{c.name}</span>
+                      <span className={cx(styles.hint, styles.forMeta)}>Paused · can’t be assigned</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className={styles.forName}>{c.name}</span>
+                      <span className={cx(styles.hint, styles.forMeta)}>{c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
