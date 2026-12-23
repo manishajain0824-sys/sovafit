@@ -646,4 +646,14 @@ describe('New meal plan page flows', () => {
     expect(dlg?.querySelector<HTMLSelectElement>('select[aria-label="To week"]')?.value).toBe('2');
     expect(saveMealPlan).not.toHaveBeenCalled();
   });
+
+  it('17c: "Change it on the Nutrition tab" is a plain page link to that client, so the unsaved-changes guard (a[href], see history-layers tests) asks first', async () => {
+    const tr = { ...her('c1', 'Priya', { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: -25, carbs: -50, fat: -5 } } as never), calories: 2100, protein: 140, carbs: 200, fat: 60 };
+    await mount(null, [tr], 'c1');
+    await flush();
+    await type(q('plan-name')!, 'Changed');
+    const a = q('nutrition-tab-link');
+    expect(a?.tagName).toBe('A');
+    expect(a?.getAttribute('href')).toBe('/clients/c1/nutrition');
+  });
 });

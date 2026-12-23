@@ -418,6 +418,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               zigzagOff={issues?.zigzagOff ?? null}
               readOnly={readOnly}
               readOnlyNote={readOnlyNote}
+              noGoal={single && !shownHasGoal}
+              nutritionHref={single && first ? `/clients/${first.id}/nutrition` : null}
               weekLine={weekLine}
               trainingRest={readOnly && hersTraining}
               followsHers={followsHers}
@@ -470,7 +472,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
-                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} onToggle={() => { edit((i) => tapHighDay(i, day, shownHigher)); }} />
+                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { edit((i) => tapHighDay(i, day, shownHigher)); }} />
                   ))}
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (

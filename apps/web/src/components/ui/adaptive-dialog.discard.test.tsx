@@ -12,7 +12,7 @@ HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogEleme
 HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
 window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined })) as unknown as typeof window.matchMedia;
 
-async function askToClose(discardBox?: boolean) {
+async function askToClose(discardBox = false) {
   const el = document.createElement('div');
   document.body.append(el);
   const root = createRoot(el);

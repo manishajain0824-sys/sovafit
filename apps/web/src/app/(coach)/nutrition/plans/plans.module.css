@@ -825,3 +825,8 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 (b / e2): the Copy week control shows the next week; the coach confirms (and can change the week) in the dialog. */
 .copyWeekBtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; cursor: pointer; font: inherit; color: var(--ct-text); }
+
+/* Look 2 (17a / 17c): read-only day targets are plain numbers, and the Nutrition tab line is a link. */
+.page .tg.tgPlain { background: transparent; border-color: transparent; box-shadow: none; font-weight: 800; }
+.page .noteLink { color: var(--ct-text2); font-weight: 700; text-decoration: none; }
+.page .noteLink:hover { text-decoration: underline; }

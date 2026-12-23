@@ -104,6 +104,22 @@ describe('Differs box and read only states', () => {
     expect(h).toContain('Read only · Priya uses Training / rest. Change it on the Nutrition tab');
     expect(h).not.toContain('extra-toggle');
   });
+  it('17c: the Training / rest control is not greyed; the note ends with a link to that client\'s Nutrition tab', () => {
+    const note = 'Read only · Priya uses Training / rest. Change it on the Nutrition tab';
+    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ trainingRest: true, readOnly: true, readOnlyNote: note, nutritionHref: '/clients/c1/nutrition' })} />);
+    expect(h).not.toContain('segDim');
+    expect(h).toContain('href="/clients/c1/nutrition"');
+    expect(h).toContain('Change it on the Nutrition tab');
+    expect(h).toContain('Read only · Priya uses Training / rest. <');
+  });
+  it('17a: no goal greys the control with Zigzag drawn selected; plain day targets have no box class on the number', () => {
+    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ readOnly: true, noGoal: true })} />);
+    expect(h).toContain('segDim');
+    expect(h).toMatch(/aria-pressed="true"[^>]*>Zigzag|>Zigzag<\/button>/);
+    const cell = renderToStaticMarkup(<DayTargetCell day={1} row={days[0]!} tappable={false} onToggle={() => {}} plain />);
+    expect(cell).toContain('tgPlain');
+    expect(renderToStaticMarkup(<DayTargetCell day={1} row={days[0]!} tappable={false} onToggle={() => {}} />)).not.toContain('tgPlain');
+  });
   it('Showing switcher only with 2 or more clients; a no-goal client gets the drawn line', () => {
     const names = [{ id: 'a', firstName: 'Priya' }, { id: 'b', firstName: 'Aanya' }];
     const two = renderToStaticMarkup(<ClientCaloriesCard names={names} showing="a" onShow={() => {}} goal={1900} />);

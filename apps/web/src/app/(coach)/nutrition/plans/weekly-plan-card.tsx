@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type DiffersBox, type PlanDayRow } from '@caltracker/shared';
 import { ErrorText, PainterCard } from '@/components/ui';
@@ -7,6 +8,8 @@ import { cx } from '@/components/ui/cx';
 import { dayName } from '@/lib/meal-plan-builder';
 import { type WeekInputs } from '@/lib/meal-plan-week';
 import styles from './plans.module.css';
+
+const NUTRITION_TAB = 'Change it on the Nutrition tab';
 
 const WARN = (
   <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}>
@@ -63,6 +66,10 @@ export type WeeklyPlanCardProps = {
   weekLine: string | null;
   /** Her plan is Training / rest: the third segment is on (read only). */
   trainingRest: boolean;
+  /** 17a: a client with no goal: the pattern control is greyed with Zigzag drawn selected. */
+  noGoal?: boolean;
+  /** Where "Change it on the Nutrition tab" goes (that client's Nutrition tab); a page link, so unsaved changes ask first. */
+  nutritionHref?: string | null;
   /** Her own higher days follow her scheduled workouts or are picked by hand (N1): Zigzag shown selected, read only. */
   followsHers?: boolean;
   /** The Differs box (one client, this plan is not hers) and the state after "Make this ... weekly plan". */
@@ -99,7 +106,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [info, setInfo] = useState(false);
   // N1: her higher days come from her workouts or hand picks. Zigzag is shown selected, read only, with no Extra row and no info.
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
-  const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
+  const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers || p.noGoal ? 'zigzag' : 'linear';
   return (
     <PainterCard className={cx(styles.gridCard, styles.weekly, p.belowMinimum && styles.belowMin)}>
       <div className={styles.chead}>
@@ -113,7 +120,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             </span>
           </label>
         ) : null}
-        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && styles.segDim)} role="group" aria-label="Weekly plan pattern">
+        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && !p.trainingRest && styles.segDim)} role="group" aria-label="Weekly plan pattern">
           {(p.trainingRest ? (['linear', 'zigzag', 'training_rest'] as const) : (['linear', 'zigzag'] as const)).map((k) => {
             const off = k === 'zigzag' && p.zigzagOff !== null;
             return (
@@ -182,7 +189,16 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </div>
       ) : null}
 
-      {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
+      {p.readOnlyNote ? (
+        <p className={cx(styles.msg, styles.msgNote)}>
+          {p.nutritionHref && p.readOnlyNote.endsWith(NUTRITION_TAB) ? (
+            <>
+              {p.readOnlyNote.slice(0, -NUTRITION_TAB.length)}
+              <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <span aria-hidden="true">›</span></Link>
+            </>
+          ) : p.readOnlyNote}
+        </p>
+      ) : null}
 
       {p.errors.map((e, i) => (
         <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
@@ -224,11 +240,11 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 }
 
 /** One cell of the Day target row: a button on Zigzag (aria-pressed = higher day), plain text on Linear or read only. */
-export function DayTargetCell({ day, row, tappable, onToggle, drawn = false }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void; /** Read-only Zigzag: drawn like the tappable cells (arrow, pill) but not a button. */ drawn?: boolean }) {
+export function DayTargetCell({ day, row, tappable, onToggle, drawn = false, plain = false }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void; /** Read-only Zigzag: drawn like the tappable cells (arrow, pill) but not a button. */ drawn?: boolean; /** Read only 17a / 17c: the number alone, no box. */ plain?: boolean }) {
   if (!row) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.tgDash)}>–</span></div>;
   const text = groupNumber(row.kcal);
   if (!tappable && drawn) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow, styles.tgStatic)}>{row.higher ? UP : DOWN}<span className={styles.num}>{text}</span></span></div>;
-  if (!tappable) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.num)}>{text}</span></div>;
+  if (!tappable) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.num, plain && styles.tgPlain)}>{text}</span></div>;
   return (
     <div role="gridcell" className={styles.tgCell}>
       <button type="button" className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow)} aria-pressed={row.higher} aria-label={`${dayName(day)} target ${text} kcal${row.higher ? ', higher day' : ''}`} onClick={onToggle} data-testid={`target-${day}`}>
