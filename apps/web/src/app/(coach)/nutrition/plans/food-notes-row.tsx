@@ -22,7 +22,7 @@ function Answers({ notes, who }: { notes: FoodNotesData; who: string }) {
               {l.label === 'Can’t eat' && l.items.length + l.own.length > 0 ? <svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.msgIcon, styles.noteWarnIcon)}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg> : null}
               {l.items.length + l.own.length === 0 ? '—' : null}
               {l.items.length > 0 ? l.items.join(', ') : null}
-              {l.own.length > 0 ? <>{l.items.length > 0 ? ', ' : ''}{l.own.join(', ')} <span className={styles.hint}>(own words)</span></> : null}
+              {l.own.length > 0 ? <>{l.items.length > 0 ? ', ' : ''}{l.own.join(', ')} <span className={cx(styles.hint, styles.ownWords)}>(own words)</span></> : null}
             </dd>
           </div>
         ))}

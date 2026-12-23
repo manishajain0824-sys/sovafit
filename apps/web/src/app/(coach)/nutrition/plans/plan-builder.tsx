@@ -385,7 +385,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     <div className={styles.page}>
       <div className={nutriStyles.inner}>
         <div className={nutriStyles.form} role="group" aria-labelledby="plan-title">
-          <PageHeader titleId="plan-title" title={detail ? 'Edit meal plan' : 'New meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals." />
+          <PageHeader titleId="plan-title" title={detail ? 'Edit meal plan' : 'New meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals." className={styles.hdr} />
 
           <PlanSettingsCard
             name={name}

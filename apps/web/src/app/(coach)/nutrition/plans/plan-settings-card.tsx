@@ -135,7 +135,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
           </ul>
         ) : null}
         <div className={styles.helpRow}>
-          <span className={styles.hint}>Leave empty to save as a template.</span>
+          <span className={cx(styles.hint, styles.leaveHint)}>Leave empty to save as a template.</span>
           {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
         </div>
         {p.addedNote ? <p className={cx(styles.hint, styles.noteTight, styles.noteOk)} data-testid="added-note"><span aria-hidden="true">✓ </span>{p.addedNote}</p> : null}

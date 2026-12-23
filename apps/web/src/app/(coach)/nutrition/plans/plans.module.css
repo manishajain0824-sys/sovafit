@@ -903,3 +903,14 @@ button.popRow { cursor: pointer; }
 /* Look 2 (c1/c2): while the partial-save error shows, the status line stays for screen readers but is not drawn. */
 .statusSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 599.98px) { .statusSr { margin-bottom: 0; } }
+
+/* Look 2 scale (iPad, measured against v24f at the same width): subtitle 14, hints 13, own words 14.5/400, Cancel 16/800, selected Zigzag 800, info dot 11. Phone unchanged. */
+@container (min-width: 600px) {
+  .page .hdr p { font-size: 14px; }
+  .page .leaveHint { font-size: 13px; }
+  .page .ownWords { font-size: 14.5px; font-weight: 400; }
+  .page .acts [data-testid='plan-discard'] { font-size: 16px; font-weight: 800; }
+  .page .weekly .pillSegBtn[aria-pressed='true'] { font-weight: 800; }
+  .page .weekly .infoBtn:not([aria-label='About the BMR']) { font-size: 11px; }
+  .page .noteVal { font-size: 14.5px; }
+}
