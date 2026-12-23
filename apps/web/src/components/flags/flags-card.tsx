@@ -160,9 +160,12 @@ export function FlagsCard({
           </>
         ) : null}
       </div>
-      <p className={styles.caption} data-ph-safe="">
-        {firstName} sees these flags in the app, but never your notes.
-      </p>
+      {/* A person not in the app yet sees nothing. */}
+      {clientId !== null ? (
+        <p className={styles.caption} data-ph-safe="">
+          {firstName} sees these flags in the app, but never your notes.
+        </p>
+      ) : null}
       {sheet ? (
         <FlagSheet
           clientId={clientId}
