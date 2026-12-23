@@ -344,3 +344,4 @@ button.popRow { cursor: pointer; }
 .bmrInfoRow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-2); }
 .bmrNote { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
 .calcLink { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700; color: var(--ct-primary); text-decoration: none; }
+@container (max-width: 599.98px) { .nmCaption { display: none; } }

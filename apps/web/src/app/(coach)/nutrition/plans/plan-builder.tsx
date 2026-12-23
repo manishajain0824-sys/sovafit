@@ -173,6 +173,11 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       loadFoodNotesFor(id).then((out) => put(out.ok ? out.notes : 'failed'), () => put('failed'));
     }
   }, [pickedKey]);
+  const retryFigures = (id: string) => {
+    setFigures((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)));
+    const put = (v: CalorieFigures | { failed: ErrorCode }) => setFigures((f) => ({ ...f, [id]: v }));
+    loadClientCalories(id).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
+  };
   const retryNotes = (id: string) => {
     asked.current.notes.delete(id);
     setNotesById((n) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== id)));
@@ -360,7 +365,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved && goalSaved.id === shown.id ? goalSaved.note : null}>{picked_clients.map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={picked_clients.length > 1} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)} savedNote={goalSaved && goalSaved.id === shown.id ? goalSaved.note : null}>{picked_clients.map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={picked_clients.length > 1} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard
@@ -376,6 +381,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               trainingRest={readOnly && hersTraining}
               differs={differs}
               madeHers={willChangeHers}
+              onRaiseGoal={single && shownHasGoal ? () => setEditingGoal(true) : undefined}
               onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
               onMakeHers={() => setMakeHers(true)}
               extraKcal={gramsKcal({ protein: Number(viewInputs.extra.protein) || 0, carbs: Number(viewInputs.extra.carbs) || 0, fat: Number(viewInputs.extra.fat) || 0 })}
@@ -512,6 +518,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   })}
                 </div>
               </div>
+              {items.length === 0 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
             </WeeklyPlanCard>
 
             <AddPanel
@@ -583,6 +590,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             fat={shown.fat}
             figures={shownFig === undefined ? undefined : shownFigures}
             figuresFailed={shownFiguresFailed}
+            onRetryFigures={shown ? () => retryFigures(shown.id) : undefined}
             weekly={{ pattern: hersPlan?.pattern === 'training_rest' ? 'Training / rest' : hersPlan?.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: hersPlan?.pattern === 'zigzag' ? higherDaysCaption(hersPlan.highDays) : null }}
             onSaved={(kcal, note) => { setGoals((g) => ({ ...g, [shown.id]: kcal })); setGoalSaved({ id: shown.id, note }); router.refresh(); }}
             onClose={() => setEditingGoal(false)}
