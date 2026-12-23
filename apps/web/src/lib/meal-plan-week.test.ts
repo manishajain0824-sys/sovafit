@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inputsFromPlan, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
+import { inputsFromPlan, inputsFromSaved, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, parseDailyKcal, runsTo, saveLabel, shortDate, toWeekPlan, toggleHighDay } from './meal-plan-week';
 
 const base = { clientCount: 0, inputs: DEFAULT_WEEK_INPUTS, dailyKcal: 2000, clientHasGoal: true, matchesHers: false, belowMinimumOpen: false, hadSavedInputs: false };
 
@@ -88,5 +88,18 @@ describe('inputsFromPlan', () => {
   it('her Zigzag becomes the inputs; Linear keeps the typed values behind', () => {
     expect(inputsFromPlan({ pattern: 'zigzag', highDays: [7, 6], extra: { protein: 0, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS)).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: '0', carbs: '60', fat: '10' } });
     expect(inputsFromPlan({ pattern: 'linear' }, DEFAULT_WEEK_INPUTS)).toEqual({ ...DEFAULT_WEEK_INPUTS, pattern: 'linear' });
+  });
+});
+
+describe("inputsFromSaved", () => {
+  it("reads saved choices", () => {
+    const r = inputsFromSaved({ pattern: "zigzag", high_days: [7, 6], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2100 });
+    expect(r?.inputs.highDays).toEqual([6, 7]);
+    expect(r?.dailyText).toBe("2,100");
+  });
+  it("nothing saved or bad gives null", () => {
+    expect(inputsFromSaved(null)).toBeNull();
+    expect(inputsFromSaved({})).toBeNull();
+    expect(inputsFromSaved({ pattern: "zigzag", high_days: [], extra: { protein: 0, carbs: 0, fat: 0 }, daily_kcal: null })).toBeNull();
   });
 });
