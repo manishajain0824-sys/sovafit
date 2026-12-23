@@ -11,6 +11,7 @@ import { FOOD_NOTES_COLUMNS } from '@/lib/food-notes-view';
 import type { FoodNotesData } from '@/lib/nutrition';
 import { calorieFigures, type CalorieFigures } from '@/lib/client-calories';
 import { loadEnergy } from '@/lib/energy';
+import { listAssignClients, type AssignClient } from '@/lib/meal-plans';
 import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -187,6 +188,19 @@ export async function loadClientCalories(clientId: string): Promise<{ ok: true; 
   try {
     const supabase = await createServerSupabase();
     return { ok: true, figures: calorieFigures(await loadEnergy(supabase, workspaceId, clientId)) };
+  } catch (e) {
+    return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
+  }
+}
+
+/** One client's row again (her weekly plan included) for the plan page's Try again. Read only, the coach's own token (RLS). */
+export async function loadHersFor(clientId: string): Promise<{ ok: true; client: AssignClient } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadHersFor';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  try {
+    const c = (await listAssignClients(workspaceId)).find((x) => x.id === clientId);
+    return c && c.hersFailed !== true ? { ok: true, client: c } : fail('request_invalid', where);
   } catch (e) {
     return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
   }

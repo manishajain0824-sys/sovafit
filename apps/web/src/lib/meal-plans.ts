@@ -25,7 +25,7 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
   return plans.data.map((p) => ({ id: p.id, name: p.name, note: p.note, cycleWeeks: p.cycle_weeks, clients: clients.get(p.id)?.size ?? 0, updatedAt: p.updated_at }));
 }
 
-export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; hers: HerWeek };
+export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; hers: HerWeek; /** Her weekly plan (or her workout days) could not be read: `hers` is a placeholder and must never be used as her real plan. */ hersFailed?: true };
 /** Her own weekly plan in force today, what her row keeps (hints, positive wording, note), and her scheduled workout days this week (Mon to Sun). */
 export type HerWeek = { plan: WeekPlan; hintsOn: boolean; positiveOn: boolean; note: string; trainingDays: IsoDate[]; weekOf: IsoDate; /** Her own today (her time zone): where her weekly plan change starts. */ today: IsoDate };
 export type PlanDetail = {
@@ -84,7 +84,7 @@ export async function getMealPlan(workspaceId: string, id: string): Promise<Plan
 
 /**
  * The workspace's clients with their goal (kcal and grams) and the plan each is on now: the choices of "For".
- * Every read must work: a failed one throws (the page shows its error) instead of looking like "No goal set" or Linear.
+ * Every read must work: a failed one throws (the page shows its error) instead of looking like "No goal set". The one exception is her weekly plan and workout days: those mark every client `hersFailed` so the page can offer Try again.
  * "Today" and the week are each client's own (her time zone), the same day her app and save_nutrition_week_plan use.
  */
 export async function listAssignClients(workspaceId: string): Promise<AssignClient[]> {
@@ -110,9 +110,11 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
   const mondays = [...monday.values()].sort();
   const planRows = new Map<string, ReturnType<typeof planRowOf>[]>(ids.map((id) => [id, []]));
   const inForce = new Set<string>();
+  // Her weekly plan or workout days failing to read must not look like "she has no plan" (Linear): the page shows Try again for her.
+  let hersFailed = false;
   for (let from = 0; inForce.size < ids.length; from += PAGE) {
     const page = await supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).in('client_id', ids).lte('effective_from', maxToday).order('effective_from', { ascending: false }).order('client_id').range(from, from + PAGE - 1);
-    if (page.error) throw new Error(`Could not load a client's weekly plan: ${page.error.message}`);
+    if (page.error) { hersFailed = true; break; }
     for (const r of page.data ?? []) {
       const cid = r.client_id;
       if (r.effective_from > todayOf(cid)) continue;
@@ -124,7 +126,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
   const trainingByClient = new Map<string, IsoDate[]>(ids.map((id) => [id, []]));
   for (let from = 0; ; from += PAGE) {
     const page = await supabase.from('workouts').select('client_id, scheduled_on').eq('workspace_id', workspaceId).in('client_id', ids).gte('scheduled_on', mondays[0]!).lte('scheduled_on', addDays(mondays[mondays.length - 1]!, 6)).order('scheduled_on').order('client_id').range(from, from + PAGE - 1);
-    if (page.error) throw new Error(`Could not load a client's workouts: ${page.error.message}`);
+    if (page.error) { hersFailed = true; break; }
     for (const w of page.data ?? []) {
       const m = monday.get(w.client_id as string);
       if (w.scheduled_on && m && w.scheduled_on >= m && w.scheduled_on <= addDays(m, 6)) trainingByClient.get(w.client_id as string)?.push(w.scheduled_on);
@@ -155,6 +157,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
         minCalories: num(t?.min_calories),
         onPlan: onPlan.get(p.id) ?? null,
         hers: hersById.get(p.id)!,
+        ...(hersFailed ? { hersFailed: true as const } : {}),
       };
     })
     .sort((x, y) => x.name.localeCompare(y.name));

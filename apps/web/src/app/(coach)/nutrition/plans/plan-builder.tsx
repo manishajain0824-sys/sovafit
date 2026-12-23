@@ -26,7 +26,7 @@ import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTar
 import { createSaveRunner } from '@/lib/meal-plan-save';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
 import { FoodNotesRow } from './food-notes-row';
@@ -77,7 +77,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const startPicked = preId !== null ? [...existingIds, preId] : existingIds;
   const onlyClient = startPicked.length === 1 ? clients.find((c) => c.id === startPicked[0]) ?? null : null;
   // Nothing saved (or {}, her own plan) must not invent higher days: one client starts from her own weekly plan, a template from the defaults.
-  const startInputs: WeekInputs = preId !== null && onlyClient ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : saved?.inputs ?? (onlyClient ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : DEFAULT_WEEK_INPUTS);
+  // A client whose weekly plan failed to load seeds nothing: her placeholder Linear is a guess, never her plan.
+  const seedFrom = onlyClient && !onlyClient.hersFailed ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : null;
+  const startInputs: WeekInputs = preId !== null && seedFrom ? seedFrom : saved?.inputs ?? seedFrom ?? DEFAULT_WEEK_INPUTS;
   const startDaily = saved ? saved.dailyText ?? '' : detail ? '' : '2,000';
   const [inputs, setInputs] = useState<WeekInputs>(startInputs);
   // On an existing plan the saved inputs are not sent again until the coach touches the Weekly plan or changes who is in For.
@@ -95,6 +97,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const storedPartly = useRef(false);
   const [showing, setShowing] = useState<string | null>(null);
   const [makeHers, setMakeHers] = useState(false);
+  // A client's row read again after Try again (her weekly plan had failed to load).
+  const [reloaded, setReloaded] = useState<Record<string, AssignClient>>({});
   // Frame 21: what the coach typed for a template comes back when the client is taken off again.
   const typedInputs = useRef<WeekInputs | null>(null);
   const [addedNote, setAddedNote] = useState(preId !== null && startPicked.length === 1);
@@ -121,7 +125,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
   const dirty = signature(name, note, cycle, items, formSig) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
-  const picked_clients = pickedIds.map((id) => clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
+  const picked_clients = pickedIds.map((id) => reloaded[id] ?? clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
   const first = picked_clients[0] ?? null;
   const single = picked_clients.length === 1;
   // The client whose goal and weekly plan are on screen (the "Showing" switcher picks one when there are 2 or more).
@@ -135,7 +139,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const base: PlanBase | null = !shown
     ? dailyKcal === null ? null : { calories: dailyKcal }
     : shownHasGoal ? { calories: shownGoal, protein: shown.protein ?? 0, carbs: shown.carbs ?? 0, fat: shown.fat ?? 0 } : null;
-  const hersPlan: WeekPlan | null = shown?.hers.plan ?? null;
+  const hersFailedShown = shown?.hersFailed === true;
+  const anyHersFailed = picked_clients.some((c) => c.hersFailed === true);
+  const hersPlan: WeekPlan | null = shown && !hersFailedShown ? shown.hers.plan : null;
   const hersTraining = hersPlan?.pattern === 'training_rest';
   // Read only: 2 or more clients, one with no goal, or her plan is Training / rest. What shows is her own weekly plan.
   const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining));
@@ -178,6 +184,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     const put = (v: CalorieFigures | { failed: ErrorCode }) => setFigures((f) => ({ ...f, [id]: v }));
     loadClientCalories(id).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
   };
+  const retryHers = (id: string) => {
+    loadHersFor(id).then((out) => { if (out.ok) setReloaded((r) => ({ ...r, [id]: out.client })); }, () => {});
+  };
   const retryNotes = (id: string) => {
     asked.current.notes.delete(id);
     setNotesById((n) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== id)));
@@ -190,7 +199,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     if (!c || pickedIds.includes(id)) return;
     if (pickedIds.length === 0) {
       typedInputs.current = inputs;
-      setInputs(inputsFromPlan(c.hers.plan, inputs));
+      if (!c.hersFailed) setInputs(inputsFromPlan(c.hers.plan, inputs));
       setAddedNote(true);
       setMakeHers(false);
     }
@@ -206,7 +215,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       setAddedNote(false);
     } else if (rest.length === 1 && pickedIds[0] === id) {
       const c = clients.find((x) => x.id === rest[0]);
-      if (c) setInputs(inputsFromPlan(c.hers.plan, inputs));
+      if (c && !c.hersFailed) setInputs(inputsFromPlan(c.hers.plan, inputs));
     }
   }
   const shownWeek = Math.min(picked.week, cycle);
@@ -243,7 +252,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
 
   // What Save sends as day_targets, worked out here so Save can stay off when the database would refuse it.
   const pickedChanged = pickedIds.length !== existingIds.length || pickedIds.some((id) => !existingIds.includes(id));
-  const dayTargets = detail && !touched && !pickedChanged ? undefined : dayTargetsForSave({
+  // A failed weekly-plan read means we do not know whether this plan matches hers: send nothing rather than a guess.
+  const dayTargets = anyHersFailed || (detail && !touched && !pickedChanged) ? undefined : dayTargetsForSave({
     clientCount: picked_clients.length,
     inputs,
     dailyKcal,
@@ -381,6 +391,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               trainingRest={readOnly && hersTraining}
               differs={differs}
               madeHers={willChangeHers}
+              hersFailed={hersFailedShown}
+              onRetryHers={shown ? () => retryHers(shown.id) : undefined}
               onRaiseGoal={single && shownHasGoal ? () => setEditingGoal(true) : undefined}
               onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
               onMakeHers={() => setMakeHers(true)}
