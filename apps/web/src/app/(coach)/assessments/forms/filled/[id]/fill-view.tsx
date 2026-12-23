@@ -65,15 +65,25 @@ export function FillView({
   const section = doc.sections[index]!;
   const last = index === doc.sections.length - 1;
 
+  // Answers not in yet (question id → latest value). One whose save failed stays here and goes again with the next
+  // save and on Mark complete; "Not saved" stays until every one is in.
+  const unsaved = useRef(new Map<string, FormAnswer>());
   // Saves go out in tap order, one at a time.
+  const flush = () =>
+    (chain.current = chain.current.then(async () => {
+      let code: ErrorCode | null = null;
+      for (const [id, a] of [...unsaved.current]) {
+        const r = await saveFilledAnswer(formId, id, a).catch((e: unknown) => ({ ok: false as const, code: failureCode(e, 'form_save_failed') }));
+        if (!r.ok) code ??= r.code;
+        else if (unsaved.current.get(id) === a) unsaved.current.delete(id);
+      }
+      setFailed(unsaved.current.size > 0 ? (code ?? 'form_save_failed') : null);
+    }));
   const save = (q: FormQuestion, a: FormAnswer) => {
     setAnswers((old) => ({ ...old, [q.id]: a }));
     setSaving((n) => n + 1);
-    chain.current = chain.current
-      .then(() => saveFilledAnswer(formId, q.id, a))
-      .then((r) => setFailed(r.ok ? null : r.code))
-      .catch((e: unknown) => setFailed(failureCode(e, 'form_save_failed')))
-      .finally(() => setSaving((n) => n - 1));
+    unsaved.current.set(q.id, a);
+    void flush().finally(() => setSaving((n) => n - 1));
   };
 
   const go = (to: number) => {
@@ -106,7 +116,12 @@ export function FillView({
     setCompleting(true);
     setError(null);
     try {
-      await chain.current;
+      await flush();
+      // An answer is still not in: "Not saved" and its error stay up; nothing is completed.
+      if (unsaved.current.size > 0) {
+        setCompleting(false);
+        return;
+      }
       if (doc.sections.length > progress) void setFilledProgress(formId, doc.sections.length);
       const r = await completeFilledForm(formId);
       if (!r.ok) {
