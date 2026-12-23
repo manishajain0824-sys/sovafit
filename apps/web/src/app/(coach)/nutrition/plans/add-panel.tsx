@@ -93,6 +93,10 @@ export function AddPanel({
             setUsda(r.usda);
             setError(null);
           } else setError(r.code);
+        }).catch(() => {
+          if (mine !== seq.current) return;
+          setBusy(false);
+          setError('ingredient_search_failed');
         });
       } else {
         void searchPlanSources(text).then((r) => {
@@ -103,6 +107,10 @@ export function AddPanel({
             setMeals(r.coachMeals);
             setError(null);
           } else setError(r.code);
+        }).catch(() => {
+          if (mine !== seq.current) return;
+          setBusy(false);
+          setError('ingredient_search_failed');
         });
       }
     }, 200);
@@ -125,10 +133,15 @@ export function AddPanel({
   }
   async function pickUsda(h: FoodHit) {
     setBusy(true);
-    const r = await openUsdaIngredient(h.fdcId);
-    setBusy(false);
-    if (r.ok) pickFood(r.food);
-    else setError('ingredient_search_failed');
+    try {
+      const r = await openUsdaIngredient(h.fdcId);
+      if (r.ok) pickFood(r.food);
+      else setError('ingredient_search_failed');
+    } catch {
+      setError('ingredient_search_failed');
+    } finally {
+      setBusy(false);
+    }
   }
   function foodItem(): NewItem | null {
     if (!food) return null;
@@ -143,7 +156,7 @@ export function AddPanel({
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
     <li key={id}>
-      <button type="button" className={styles.irow} onClick={onPick} data-testid="plan-result">
+      <button type="button" className={styles.irow} onClick={onPick} data-testid="plan-result" aria-label={swapping !== null && !asChoice ? `Swap ${swapping} for ${name}` : undefined}>
         <span className={styles.thumb} aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
         </span>
@@ -183,7 +196,7 @@ export function AddPanel({
         <>
           <label className={styles.searchField}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </label>
           {tab === 'recipes' ? (
             <label className={styles.servings}>
@@ -211,7 +224,7 @@ export function AddPanel({
               </div>
               <div className={styles.footerRow}>
                 <Button variant="secondary" size="compact" onClick={() => setFood(null)} phSafe>Back</Button>
-                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>Add</Button>
+                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>{swapping !== null && !asChoice ? 'Swap' : 'Add'}</Button>
               </div>
             </div>
           ) : (

@@ -613,4 +613,25 @@ describe('New meal plan page flows', () => {
     await mount(base(), []);
     expect(host.textContent).not.toContain('Food notes');
   });
+
+  it('review 1: Swap on Tea with Offer a choice pairs the pick with Tea, not with the first item', async () => {
+    const tea = { ...item, key: 'i2', name: 'Tea', position: 1, kcal: 50 };
+    await mount(base({ items: [{ ...item, name: 'Oats' }, tea] }), []);
+    await click(q('cell-1-Lunch')!);
+    const swaps = host.querySelectorAll<HTMLElement>('[data-testid="swap-item-in-panel"]');
+    expect(swaps.length).toBe(2);
+    await click(swaps[1]!);
+    await click(q('offer-choice')!);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+    await type(q('line-name')!, 'Coffee');
+    await type(q('line-kcal')!, '60');
+    await click(q('line-add')!);
+    const text = q('cell-1-Lunch')!.textContent ?? '';
+    expect(text).toContain('Oats');
+    expect(text).toContain('Tea');
+    expect(text).toContain('Coffee');
+    // Oats stays on its own; Tea and Coffee are the one "Choose 1" group.
+    expect(text.match(/Choose 1/g)?.length).toBe(1);
+    expect(text.indexOf('Choose 1')).toBeGreaterThan(text.indexOf('Oats'));
+  });
 });

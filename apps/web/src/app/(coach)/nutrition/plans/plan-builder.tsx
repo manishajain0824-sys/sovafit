@@ -273,7 +273,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       return null;
     }
     const first = cellItems(items, selected)[0];
-    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: first.key } : {});
+    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: swapping?.key ?? first.key } : {});
     if (out.problem) return out.problem;
     setItems(out.items);
     return null;
