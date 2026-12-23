@@ -41,7 +41,7 @@ export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEd
       ) : null}
       <div className={styles.chead}>
         <h2 className={styles.ctitle}>{who}{APOS}s calories</h2>
-        {onEdit ? <Button variant="secondary" size="compact" className={styles.pill} onClick={onEdit} phSafe data-testid="edit-calories">Edit {who}{APOS}s calories</Button> : null}
+        {onEdit ? <Button variant="secondary" size="compact" className={cx(styles.pill, styles.glowEdit)} onClick={onEdit} phSafe data-testid="edit-calories">Edit {who}{APOS}s calories</Button> : null}
       </div>
       {savedNote ? <p className={styles.savedNote} aria-live="polite" data-testid="goal-saved">{savedNote}</p> : null}
       {goal === null ? (

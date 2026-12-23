@@ -23,7 +23,7 @@ export type ChainOutcome =
   | { kind: 'busy' }
   /** S1 failed: nothing was saved. `code` is a database refusal, or null when the call itself failed (connection). */
   | { kind: 's1'; code: ErrorCode | null }
-  | { kind: 's2'; planId: string; assigning: number; code: ErrorCode | null }
+  | { kind: 's2'; planId: string; ids: string[]; code: ErrorCode | null }
   | { kind: 's3'; planId: string; code: ErrorCode | null };
 
 type Memo = { sig: string; planId: string; ids: string[]; s2: boolean; s3: boolean };
@@ -58,7 +58,7 @@ export function createSaveRunner() {
         }
         if (!m.s2) {
           const two = await guarded(() => i.s2(m.planId, m.ids));
-          if (!two.ok) return { kind: 's2', planId: m.planId, assigning: m.ids.length, code: two.code };
+          if (!two.ok) return { kind: 's2', planId: m.planId, ids: m.ids, code: two.code };
           m.s2 = true;
         }
         if (!m.s3 && i.s3) {

@@ -27,7 +27,7 @@
 /* ---------- Builder page: full width as in the mockup (the 1100 px cap would squeeze the grid beside the panel) ---------- */
 .page { container-type: inline-size; }
 /* Name, cycle and note are not in the mockup (it shows a named plan): one compact row, clear of the bell */
-.page .details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); align-items: start; max-width: 880px; padding: var(--ct-space-3) var(--ct-space-4); }
+.page .details { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; max-width: 880px; padding: var(--ct-space-3) var(--ct-space-4); }
 .details .label { font-size: 12.5px; }
 .details .input, .details .select, .details .textarea { min-height: 44px; padding-block: var(--ct-space-2); }
 .details .textarea { height: 44px; }
@@ -202,7 +202,7 @@ button.popRow { cursor: pointer; }
 @container (max-width: 599.98px) {
   .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel .row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .page .details { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .page .details { grid-template-columns: minmax(0, 1fr); }
   .noteField { grid-column: 1 / -1; }
   .targetField { margin-left: 0; }
   /* The day card: the small accent card (curved primary line on the left, wash under it) */
@@ -230,7 +230,7 @@ button.popRow { cursor: pointer; }
 .forBox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); min-height: 44px; padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
 .forChip { display: inline-flex; align-items: center; gap: var(--ct-space-1); min-height: 32px; padding: 0 var(--ct-space-2-5); border-radius: 999px; background: var(--ct-card); border: 1px solid var(--ct-card-edge); font-weight: 700; }
 .forX { min-width: 44px; min-height: 44px; margin-right: -14px; border: 0; background: transparent; color: var(--ct-text2); font: inherit; cursor: pointer; }
-.forInput { flex: 1 1 140px; min-width: 0; min-height: 40px; border: 0; background: transparent; color: var(--ct-text); font: inherit; }
+.forInput { flex: 1 1 140px; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--ct-text); font: inherit; }
 .forInput:focus-visible, .forX:focus-visible, .forRow:focus-visible, .link:focus-visible, .infoBtn:focus-visible, .pillSegBtn:focus-visible, .tg:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .forList { margin: 0; padding: var(--ct-space-1); list-style: none; display: flex; flex-direction: column; border-radius: var(--ct-radius-input); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md); }
 .forRow { display: flex; justify-content: space-between; gap: var(--ct-space-3); width: 100%; min-height: 44px; padding: 0 var(--ct-space-2-5); border: 0; background: transparent; color: var(--ct-text); font: inherit; text-align: left; cursor: pointer; align-items: center; }
@@ -274,7 +274,7 @@ button.popRow { cursor: pointer; }
 .tg { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; width: 100%; padding: 0 var(--ct-space-1); border-radius: 10px; border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); color: var(--ct-text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .tgFlat { cursor: default; background: transparent; }
 .tgDash { color: var(--ct-text2); }
-.tgUp { background: var(--ct-selected-tint); border-color: var(--ct-primary); }
+.tgUp { position: relative; background: var(--ct-selected-tint); border-color: var(--ct-primary); }
 .arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mark { font-size: 12px; font-weight: 800; color: var(--ct-text2); }
 .differs { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
@@ -316,7 +316,7 @@ button.popRow { cursor: pointer; }
 .dayStrip, .dayHeadPhone { display: none; }
 .dn { font-size: 12px; font-weight: 700; color: var(--ct-text2); }
 .dv { font-size: 12.5px; font-weight: 700; }
-.dbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; min-width: 0; flex: 1 1 0; padding: var(--ct-space-1) 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ct-text); cursor: pointer; }
+.dbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; min-width: 0; flex: 1 1 0; padding: var(--ct-space-1) 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ct-text); cursor: pointer; }
 .dbtn[aria-selected='true'] { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm); }
 .dbtnUp { background: color-mix(in srgb, var(--ct-primary) 14%, transparent); }
 .higherSwitch { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; font-size: var(--ct-size-body); }
@@ -325,3 +325,11 @@ button.popRow { cursor: pointer; }
   .dayHeadPhone { display: flex; align-items: center; justify-content: space-between; }
   .tgRowIpad { display: none; }
 }
+
+/* Dark only: the soft copper glow of Version 24 (ui-rules 8). The tokens are `none` in Light. It sits on a pseudo layer so it never replaces the control's own shadow. */
+.glowPat, .glowEdit, .glowSave { position: relative; }
+.glowPat::after, .glowEdit::after, .glowSave::after, .tgUp::after, .dbtn::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.glowPat[aria-pressed='true']::after, .glowEdit::after { box-shadow: var(--ct-glow-control); }
+.tgUp::after, .dbtn[aria-selected='true']::after { box-shadow: var(--ct-glow-day); }
+.glowSave::after { box-shadow: var(--ct-glow-save); }
+.glowSave:disabled::after, .glowSave[aria-disabled='true']::after { box-shadow: none; }
