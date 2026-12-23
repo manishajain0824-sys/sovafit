@@ -140,10 +140,12 @@ export function ExercisesView({
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  // The workout is ready on arrival, so its default picks are saved straight away.
+  // The workout is ready on arrival, so a draft's default picks are saved straight away. A finished one is not changed by
+  // only opening it: its picks are saved by a change or the main button.
+  const draft = assessment.status !== 'done';
   useEffect(() => {
-    if (dirty.current) void persist();
-  }, [persist]);
+    if (draft && dirty.current) void persist();
+  }, [draft, persist]);
 
   function change(next: CorrectivePick[]) {
     if (!current) return;
