@@ -74,7 +74,7 @@ describe('Plan settings card', () => {
     expect(h).not.toContain('Runs for');
   });
   it('a client in For adds Starts and Runs for with the end date', () => {
-    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: null, hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21' as const } };
+    const c = { id: 'c1', name: 'Priya Nair', firstName: 'Priya', calories: 1900, protein: 1, carbs: 1, fat: 1, minCalories: null, onPlan: null, hers: { plan: { pattern: 'linear' as const }, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21', today: '2026-12-22' as const } };
     const h = renderToStaticMarkup(<PlanSettingsCard {...p} clients={[c]} pickedIds={['c1']} />);
     expect(h).toContain('Starts');
     expect(h).toContain('Runs for');

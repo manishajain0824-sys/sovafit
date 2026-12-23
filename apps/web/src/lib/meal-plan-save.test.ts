@@ -58,7 +58,7 @@ describe('save chain: S1 saves, S2 assigns, S3 changes her weekly plan', () => {
     it('keeps the plan; the retry runs S2 and S3 only, with the same ids', async () => {
       const r = createSaveRunner();
       const c = chain();
-      c.s2.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' });
+      c.s2.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' } as never);
       expect(await r.run(c.input)).toEqual({ kind: 's2', planId: 'plan-1', assigning: 2, code: 'meal_plan_assign_failed' });
       expect(c.s3).not.toHaveBeenCalled();
       expect(await r.run(c.input)).toEqual({ kind: 'ok', planId: 'plan-1' });
@@ -79,7 +79,7 @@ describe('save chain: S1 saves, S2 assigns, S3 changes her weekly plan', () => {
     it('keeps the plan and the assignment; the retry runs S3 only', async () => {
       const r = createSaveRunner();
       const c = chain();
-      c.s3.mockResolvedValueOnce({ ok: false, code: 'request_invalid' });
+      c.s3.mockResolvedValueOnce({ ok: false, code: 'request_invalid' } as never);
       expect(await r.run(c.input)).toEqual({ kind: 's3', planId: 'plan-1', code: 'request_invalid' });
       expect(await r.run(c.input)).toEqual({ kind: 'ok', planId: 'plan-1' });
       expect(c.s1).toHaveBeenCalledTimes(1);
@@ -91,7 +91,7 @@ describe('save chain: S1 saves, S2 assigns, S3 changes her weekly plan', () => {
   it('after the form changes, a retry starts again from S1', async () => {
     const r = createSaveRunner();
     const c = chain();
-    c.s2.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' });
+    c.s2.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' } as never);
     await r.run(c.input);
     await r.run({ ...c.input, sig: 'b' });
     expect(c.s1).toHaveBeenCalledTimes(2);
