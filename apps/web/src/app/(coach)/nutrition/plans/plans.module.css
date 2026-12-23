@@ -899,3 +899,7 @@ button.popRow { cursor: pointer; }
   .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -2; }
   .weekly > .extra { order: -1; }
 }
+
+/* Look 2 (c1/c2): while the partial-save error shows, the status line stays for screen readers but is not drawn. */
+.statusSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 599.98px) { .statusSr { margin-bottom: 0; } }
