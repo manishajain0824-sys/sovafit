@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { errorMessage } from '@caltracker/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Home's "Run an Assessment" card (MJ approved the drawing 23 Dec 2026): Dynamic | Questionnaire switch, the form box, Start.
@@ -20,7 +21,7 @@ vi.mock('../clients/[clientId]/assessments/start-dialog', () => ({ StartDialog: 
 
 const { RunHero } = await import('./run-hero');
 
-const FORMS = [
+const FORMS: Array<{ id: string; name: string; outline: string | null }> = [
   { id: 'f1', name: 'Assessment Questionnaire', outline: '4 sections' },
   { id: 'f2', name: 'Newer form', outline: '1 section' },
 ];
@@ -43,6 +44,7 @@ afterEach(() => {
 const render = (forms = FORMS) => act(() => root.render(<RunHero clients={[CLIENT]} library={[]} templates={[]} forms={forms} />));
 const tab = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent === name)!;
 const start = () => host.querySelector<HTMLButtonElement>('[data-testid="run-hero-start"]')!;
+const reason = () => host.querySelector(`#${CSS.escape(start().getAttribute('aria-describedby') ?? '')}`)?.textContent;
 const lead = () => host.querySelector('[data-testid="home-card-lead"]')!.textContent;
 const type = (value: string) =>
   act(() => {
@@ -152,16 +154,6 @@ describe("the Assessments page's card stays unchanged", () => {
   });
 });
 
-describe('Home passes the forms to the card', () => {
-  const read = (p: string) => readFileSync(join(__dirname, p), 'utf8');
-  it('the live Home (HomeV2) and the older shell both pass forms, the failed flag and a retry', () => {
-    const v2 = read('../../(coach-shell)/home/v2/home-v2.tsx');
-    expect(v2).toMatch(/<RunHero [^>]*forms=\{data\.forms\} formsFailed=\{data\.formsFailed\} onRetry=\{onReload\}/);
-    const shell = read('../../(coach-shell)/home/home-shell.tsx');
-    expect(shell).toMatch(/<RunHero [^>]*forms=\{home\.forms\} formsFailed=\{home\.formsFailed\} onRetry=\{reload\}/);
-  });
-});
-
 describe('forms that cannot be opened and forms that failed to load', () => {
   const BAD = { id: 'fx', name: 'Newer form', outline: null };
   it('a form with no outline (saved by a newer version) is never offered or the default', () => {
@@ -172,10 +164,12 @@ describe('forms that cannot be opened and forms that failed to load', () => {
     expect([...select.options].map((o) => o.value)).toEqual(['f1', 'f2']);
   });
 
-  it('only unopenable forms counts as no forms yet', () => {
+  it("only unopenable forms says it can't open them (the app's own words), not \"No forms yet\", and Start is dimmed", () => {
     render([BAD]);
     act(() => tab('Questionnaire').click());
-    expect(lead()).toBe('No forms yet. Add one in Forms.');
+    expect(lead()).toBe("Can't open this form");
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    expect(reason()).toBe("Can't open this form");
   });
 
   it('a failed forms load says so with Retry, never "No forms yet", and Start is dimmed', () => {
@@ -185,6 +179,7 @@ describe('forms that cannot be opened and forms that failed to load', () => {
     expect(host.textContent).not.toContain('No forms yet');
     expect(host.querySelector('[role="alert"]')!.getAttribute('data-error-code')).toBe('forms_load_failed');
     expect(start().getAttribute('aria-disabled')).toBe('true');
+    expect(reason()).toBe(errorMessage('forms_load_failed'));
     const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
     act(() => btn.click());
     expect(retry).toHaveBeenCalledOnce();

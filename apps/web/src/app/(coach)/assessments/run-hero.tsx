@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
-import { smartFilter, type AssessmentSlot, type ErrorCode, type NextAssessment } from '@caltracker/shared';
+import { errorMessage, smartFilter, type AssessmentSlot, type ErrorCode, type NextAssessment } from '@caltracker/shared';
 import { Button, ErrorText, SearchBox } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { initialsOf } from '@/components/forms/client-pick';
@@ -106,14 +106,12 @@ export function RunHero({
   const [starting, setStarting] = useState<Starting | null>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setModeState] = useState<'dynamic' | 'questionnaire'>('dynamic');
-  const modeRef = useRef<'dynamic' | 'questionnaire'>('dynamic');
   const lock = useRef(false);
   const dynamicTab = useRef<HTMLButtonElement>(null);
   const questionnaireTab = useRef<HTMLButtonElement>(null);
   // A form saved by a newer version can't be opened (Pinned forms disables it): never offered, never the default.
   const forms = useMemo(() => allForms?.filter((f) => f.outline !== null), [allForms]);
   const setMode = (m: 'dynamic' | 'questionnaire') => {
-    modeRef.current = m;
     setModeState(m);
     setError(null);
   };
@@ -170,11 +168,9 @@ export function RunHero({
         if (!r.ok) {
           setError(r.code);
           setBusy(false);
-        } else if (modeRef.current === 'questionnaire') {
-          router.push(`/assessments/forms/filled/${r.id}`);
         } else {
-          // The coach switched to Dynamic while it was starting: stay on Home (the form is saved under Filled).
-          setBusy(false);
+          // The sides are locked while it starts (the tabs are disabled), so it opens from the side it was started on.
+          router.push(`/assessments/forms/filled/${r.id}`);
         }
       } catch (e) {
         setError(failureCode(e, 'form_save_failed'));
@@ -223,11 +219,15 @@ export function RunHero({
   const can = typed.length > 0;
   const noForms = questionnaire && !form;
   const failed = questionnaire && formsFailed;
+  // Every form is one a newer version saved (no outline): it can't be opened, so "No forms yet" would be untrue.
+  const cantOpen = !forms?.length && (allForms?.length ?? 0) > 0;
   const lead = !questionnaire
     ? 'Movement · Imbalances · Exercise recommendations'
     : failed
       ? ''
-      : !forms?.length
+      : cantOpen
+        ? "Can't open this form"
+        : !forms?.length
       ? null
       : forms.length === 1
         ? 'Fill in this form with a client or someone new.'
@@ -378,7 +378,7 @@ export function RunHero({
           className={cx(styles.heroStart, !home && (picture || copper) && styles.heroStartPicture, home && styles.homeStart)}
           onClick={() => void start()}
           disabled={home ? noForms || failed : !can && !copper}
-          disabledReason={home ? 'Add a form first' : copper ? undefined : 'Pick a client or type a name'}
+          disabledReason={home ? (failed ? errorMessage('forms_load_failed') : cantOpen ? "Can't open this form" : 'Add a form first') : copper ? undefined : 'Pick a client or type a name'}
           pending={busy}
           phSafe
           data-testid="run-hero-start"
