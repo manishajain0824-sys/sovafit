@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { AdaptiveDialog, ErrorText, SHEET_MEDIA } from '@/components/ui';
 import { foodNotesCard } from '@/lib/food-notes-view';
 import type { FoodNotesData } from '@/lib/nutrition';
+import { cx } from '@/components/ui/cx';
 import { markFoodNotesSeen } from '../../clients/[clientId]/nutrition-tab/food-notes-actions';
 import styles from './plans.module.css';
 
@@ -68,7 +69,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
   return (
     <>
       <div className={styles.notesRow} data-testid="food-notes">
-        <span className={styles.label}>{label}</span>
+        <span className={cx(styles.label, styles.nlab)}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.statIcon}><path d="M7 3v18M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M17 3c-2 1.5-3 4-3 7.5h3M17 3v18" /></svg>{label}</span>
         {open ? (
           <>
             <span className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</span>
@@ -76,8 +77,11 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
           </>
         ) : (
           <>
-            <span className={styles.noteVal}>{dietText}{cannotText ? <>{dietText ? ' · ' : ''}Can’t eat {cannotText}</> : null}</span>
-            <button type="button" className={styles.link} onClick={show} data-testid="food-notes-open">See all</button>
+            <span className={styles.noteVals}>
+              {dietText ? <span className={styles.noteVal}>{dietText}</span> : null}
+              {cannotText ? <span className={styles.noteCant}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg>Can’t eat {cannotText}</span> : null}
+            </span>
+            <button type="button" className={cx(styles.link, styles.seeAll)} onClick={show} data-testid="food-notes-open">See all<svg viewBox="0 0 24 24" aria-hidden="true" className={styles.chevR}><path d="m9 6 6 6-6 6" /></svg></button>
           </>
         )}
       </div>

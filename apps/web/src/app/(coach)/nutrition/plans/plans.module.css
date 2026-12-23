@@ -504,3 +504,61 @@ button.popRow { cursor: pointer; }
 /* Day total status: red for Under/Over, green for Fits (picture `.mk.ok` / `.mk.bad`) */
 .mark[data-tone='ok'] { color: var(--ct-success-text, var(--ct-text2)); }
 .mark[data-tone='bad'] { color: var(--ct-error); }
+
+/* Look 2, settings card (picture v24f .lab, .i24, .inp, .chip, .forinp, .chev) */
+.labIcon { width: 18px; height: 18px; }
+.forBox { padding-left: 7px; gap: var(--ct-space-3); }
+.forSearch { position: static; flex: none; width: 18px; height: 18px; margin: 0 -4px 0 0; stroke: var(--ct-text2); }
+.forInput { min-height: 40px; }
+.forChip { min-height: 34px; background: var(--ct-card-nest); border: 0; box-shadow: var(--ct-shadow-sm); font-size: 14px; }
+.forX { min-width: 44px; margin-right: -16px; }
+.select { appearance: none; -webkit-appearance: none; padding-right: 40px; background-repeat: no-repeat; background-size: 7px 7px, 7px 7px; background-position: right 21px center, right 15px center;
+  background-image: linear-gradient(to top right, transparent 42%, var(--ct-text2) 42% 58%, transparent 58%), linear-gradient(to bottom right, transparent 42%, var(--ct-text2) 42% 58%, transparent 58%); }
+.forBox { min-height: 48px; padding-block: 0; }
+
+/* Look 2, calories card (picture v24f .stats, .stat, .lab, .val, .big, .unit, .notes, .nlab, .cant, .link) */
+.calCard .stats { grid-template-columns: 1.25fr 1fr 1fr 1.2fr; gap: 16px; align-items: stretch; }
+.calCard .stat { position: relative; gap: 0; }
+.calCard .stat + .stat::before { content: ''; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 1px; background: var(--ct-divider); }
+.statLabel { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.statIcon { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ct-text2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.calCard .stat > :last-child { display: flex; align-items: baseline; min-height: 34px; font-size: 17px; font-weight: 700; }
+.calCard .stat > :last-child::before { content: ''; display: inline-block; height: 30px; }
+.calCard .stat > :last-child > .goalBig { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.01em; }
+.calCard .stat .tail { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.calCard .stat > [data-testid='at-this-intake'] { font-size: 15px; }
+.nlab { display: flex; align-items: center; gap: 6px; flex: none; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.notesRow { align-items: baseline; gap: 14px; padding-top: 16px; flex-wrap: nowrap; }
+.noteVals { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.noteCant { display: inline-flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--ct-warning); }
+.noteCant .msgIcon { width: 15px; height: 15px; margin-top: 2px; }
+.seeAll { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; }
+.chevR { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@container (max-width: 599.98px) {
+  .calCard .chead { flex-wrap: nowrap; }
+  .calCard .ctitle { font-size: 18px; margin-right: auto; }
+  .calCard .stats { display: flex; flex-wrap: wrap; gap: 6px 0; }
+  .calCard .stat { flex-direction: row; align-items: baseline; gap: 6px; }
+  .calCard .stat:first-child { flex: 1 0 100%; }
+  .calCard .stat:first-child .statLabel { display: none; }
+  .calCard .stat:first-child .tail::after { content: ' goal'; }
+  .calCard .stat .statIcon { display: none; }
+  .calCard .stat .statLabel { margin: 0; }
+  .calCard .stat > :last-child { min-height: 0; font-size: 14px; }
+  .calCard .stat > :last-child::before { display: none; }
+  .calCard .stat + .stat::before { display: none; }
+  .calCard .stat:nth-child(3)::before { display: inline-block; position: static; width: 3px; height: 3px; border-radius: 50%; background: var(--ct-text2); margin: 0 9px; align-self: center; }
+  .calCard .stat:last-child { flex: 1 0 100%; }
+  .calCard .stat:last-child .statLabel { display: none; }
+  .notesRow { flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+  .noteVals { order: 3; flex: 1 0 100%; flex-direction: column; }
+}
+
+/* Look 2, pill size (picture .pill: 36px, 14px/700, 16px padding; the 44px hit area is kept with a slop layer) */
+.pill.pill, .page .pill { position: relative; min-height: 36px; height: 36px; padding-inline: 16px; font-size: 14px; }
+.pill.pill::before, .page .pill::before { content: ''; position: absolute; inset: -4px 0; }
+@container (max-width: 599.98px) {
+  .calCard .stat:not(:first-child) .tail { display: none; }
+  .calCard .noteVal { font-weight: 700; }
+  .notesRow { align-items: center; }
+}

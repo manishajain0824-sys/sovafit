@@ -14,11 +14,11 @@ const RUN_CHOICES = [1, 2, 3, 4, 6, 8, 12, 26] as const;
 const weeksWord = (n: number) => (n === 1 ? '1 week' : `${n} weeks`);
 
 const ICONS = {
-  name: 'M4 20h4L19 9l-4-4L4 16v4z',
-  repeats: 'M7 8h11l-3-3M17 16H6l3 3',
+  name: 'M3.5 11.5V4.5h7l9.5 9.5-7 7-9.5-9.5zM8.7 7.7a1 1 0 1 1 0 2 1 1 0 0 1 0-2z',
+  repeats: 'M17 3l4 4-4 4M21 7H7a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h14a4 4 0 0 0 4-4',
   starts: 'M5 6h14v13H5zM5 10h14M9 4v4M15 4v4',
   runs: 'M12 7v5l3 2M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0',
-  who: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-6 8-6s7 2 8 6',
+  who: 'M12 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM5 20c.7-3.6 3.4-5.5 7-5.5s6.3 1.9 7 5.5',
 } as const;
 /** Decorative accent icon before a label (Version 24). The phone drops it on Repeats every, Starts and Runs for. */
 const LabIcon = ({ k, phoneHides = false }: { k: keyof typeof ICONS; phoneHides?: boolean }) => (
