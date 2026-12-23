@@ -334,7 +334,7 @@ describe('set rows', () => {
     });
     const log = startLogFromWorkout(doc, uuid, NOW);
     const rows = setRows(log.blocks[0].exercises[0], 'lb', []);
-    expect(rows.map((r) => r.tag)).toEqual(['1', 'F', '↓ Drop', '3']);
+    expect(rows.map((r) => r.tag)).toEqual(['1', '2F', '↓ Drop', '3']);
     expect(rows.map((r) => r.tagKind)).toEqual(['normal', 'failure', 'drop', 'normal']);
     expect(rows.map((r) => r.name)).toEqual(['Set 1', 'Set 2 to failure', 'Drop set', 'Set 3']);
     expect(rows.map((r) => r.indented)).toEqual([false, false, true, false]);
