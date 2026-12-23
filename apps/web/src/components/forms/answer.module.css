@@ -75,6 +75,11 @@
 .scale { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
 .box { min-width: 40px; padding: 0; }
 .scaleBr { display: none; }
+/* 1 to 7: the same 40 px circles as 0 to 10, 8 apart, on every size (one row of 328 px on phone); tapped at 44.
+   Two classes, so the phone's pill sizes below do not win. */
+.pills.numbers { gap: 0 8px; margin-bottom: -8px; }
+.pills.numbers > .pill { min-width: 40px; padding: 0; margin-bottom: 8px; }
+.pills.numbers > .pill::after { inset: calc(-2px - 1.5px); }
 .ends { display: flex; justify-content: space-between; padding: 0 4px; color: var(--ct-text2); font-size: 13px; font-weight: 600; }
 
 .slider { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 4px; }
@@ -123,9 +128,5 @@
   .scale { gap: 0 8px; margin-bottom: -8px; }
   .scale > .pill { margin-bottom: 8px; }
   .scaleBr { display: block; flex-basis: 100%; height: 0; }
-  /* 1 to 7: seven 40 px circles, 8 apart, on one row (328 px); tapped at 44 like the scale. */
-  .numbers { gap: 0 8px; margin-bottom: -8px; }
-  .numbers > .pill { min-width: 40px; padding: 0; margin-bottom: 8px; }
-  .numbers > .pill::after { inset: calc(-2px - 1.5px); }
   .text, .unit { font-size: 16px; }
 }

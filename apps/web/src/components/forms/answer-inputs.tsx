@@ -109,7 +109,7 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': describedBy } as const;
   const options = [...(q.options ?? []), ...(q.other ? [{ id: OTHER_CHOICE, label: 'Other' }] : [])];
   const brk = rowBreak(options.length, options.map((o) => o.label));
-  // A pick made only of numbers ("Days a week", 1 to 7) is drawn as the same circles as 0 to 10 on phone.
+  // A pick made only of numbers ("Days a week", 1 to 7) is drawn as the same circles as 0 to 10.
   const numbers = options.length > 0 && options.every((o) => /^\d{1,2}$/.test(o.label));
   return (
     <div className={styles.question} id={`q-${q.id}`} data-follow-up={q.showIf ? '' : undefined} data-missing={missing ? '' : undefined}>
