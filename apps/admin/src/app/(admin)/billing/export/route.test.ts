@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Billing CSV is owner-only (MJ, 21 Dec): the route asks for the owner role before it touches the database.
-const requireAdmin = vi.fn();
-const rpc = vi.fn();
+const requireAdmin = vi.fn<(min?: string) => Promise<unknown>>();
+const rpc = vi.fn<(name: string, args: unknown) => Promise<unknown>>();
 vi.mock('@/lib/admin', () => ({ requireAdmin: (min?: string) => requireAdmin(min) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ rpc }) }));
 vi.mock('@/lib/same-origin', () => ({ isSameOrigin: (r: Request) => r.headers.get('origin') === 'https://admin.test' }));
