@@ -992,3 +992,4 @@ button.popRow { cursor: pointer; }
 .page .differsActs .pillSegBtn[aria-pressed='true'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
 .page .noteTight { font-weight: 600; color: var(--ct-text2); }
 @container (min-width: 600px) { .page .tgFlat { border: 0; background: transparent; box-shadow: none; font-weight: 800; } }
+.page .inputBad { border-color: var(--ct-error); }

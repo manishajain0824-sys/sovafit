@@ -182,7 +182,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
               {MACROS.map((m) => (
                 <label key={m.key} className={styles.field}>
                   <span className={styles.label}>{m.label}</span>
-                  <input className={cx(styles.input, styles.num)} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, e.target.value)} data-testid={`extra-${m.key}`} autoComplete="off" />
+                  <input className={cx(styles.input, styles.num, gramsBad && Number(p.inputs.extra[m.key]) > 300 && styles.inputBad)} aria-invalid={gramsBad && Number(p.inputs.extra[m.key]) > 300 ? true : undefined} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, e.target.value)} data-testid={`extra-${m.key}`} autoComplete="off" />
                 </label>
               ))}
               {p.errors.length === 0 ? <p className={styles.hint}>0 to 300 g each</p> : null}
