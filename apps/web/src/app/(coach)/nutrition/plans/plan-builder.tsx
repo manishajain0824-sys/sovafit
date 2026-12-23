@@ -418,7 +418,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             pickedIds={pickedIds}
             onPick={pickClient}
             onUnpick={unpickClient}
-            addedNote={addedNote && single && first ? `Now showing ${first.firstName}’s goal and weekly plan.` : null}
+            addedNote={addedNote && single && first && shownHasGoal ? `Now showing ${first.firstName}’s goal and weekly plan.` : null}
             otherPlansLine={otherPlansLine}
             startsOn={startsOn}
             onStarts={(d) => { if (validIsoDate(d)) setStartsOn(d); }}

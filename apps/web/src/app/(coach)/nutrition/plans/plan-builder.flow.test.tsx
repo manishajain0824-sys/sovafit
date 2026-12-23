@@ -150,9 +150,15 @@ describe('New meal plan page flows', () => {
   });
 
   it('?assign= puts that client in For and shows whose goal is showing', async () => {
-    await mount(base(), [her('c1', 'Priya')], 'c1');
+    await mount(base(), [{ ...her('c1', 'Priya'), calories: 2000 }], 'c1');
     expect(host.textContent).toContain('Priya×');
     expect(host.textContent).toContain('Now showing Priya’s goal and weekly plan.');
+  });
+
+  it('17a: a client with no goal gets no "Now showing ... goal" line', async () => {
+    await mount(base(), [her('c1', 'Priya')], 'c1');
+    expect(host.textContent).toContain('Priya×');
+    expect(host.textContent).not.toContain('Now showing');
   });
 
   it('reopening a plan with {} saved choices shows no invented higher days', async () => {
@@ -545,7 +551,7 @@ describe('New meal plan page flows', () => {
   });
 
   it('21: adding a client to a template says whose goal and weekly plan are showing', async () => {
-    await mount(base({ id: '', runs: [] }), [her('c1', 'Priya')]);
+    await mount(base({ id: '', runs: [] }), [{ ...her('c1', 'Priya'), calories: 2000 }]);
     expect(host.textContent).not.toContain('Now showing');
     await type(q('plan-for')!, 'Priya');
     await click(q('plan-for-match')!);
