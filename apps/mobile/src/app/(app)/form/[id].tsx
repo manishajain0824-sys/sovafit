@@ -190,6 +190,11 @@ export default function FormScreen() {
         <Text testID="form-section-title" style={styles.bigTitle} accessibilityRole="header">
           {section.title}
         </Text>
+        {section.help ? (
+          <Text testID="form-section-help" style={styles.sectionHelp}>
+            {section.help}
+          </Text>
+        ) : null}
         {shown.map((q) => {
           const block = (
             <QuestionBlock
@@ -566,6 +571,8 @@ const styles = StyleSheet.create({
   },
   // The form's big title in the serif (UI rules §1.10).
   bigTitle: { fontFamily: fontFamilyFor('serif', 700), fontSize: 28, lineHeight: 34, color: palette.text },
+  // The coach's optional section help line (questionnaire drawing `.shelp`); absent = no line, no gap.
+  sectionHelp: { fontFamily: fontFamilyFor('sans', 500), fontSize: 15, lineHeight: 22, color: palette.text },
   questionGap: { marginTop: 18 },
   message: { gap: space[2], marginTop: space[3] },
   bigIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
