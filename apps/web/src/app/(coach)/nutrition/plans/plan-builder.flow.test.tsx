@@ -1011,6 +1011,62 @@ describe('New meal plan page flows', () => {
     await mount(null, []);
     expect(q('cell-1-Breakfast')?.className).not.toContain('cellQuiet');
   });
+  describe('MUST 10: no higher days shows the goal on all 7 days', () => {
+    const dayBtn = (n: string) => [...host.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((e) => new RegExp(`^${n}[a-z]* target`).test(e.getAttribute('aria-label') ?? ''))!;
+    const labels = () => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n) => dayBtn(n).getAttribute('aria-label') ?? '');
+    const none = async () => { await mount(base({ id: '', runs: [] }), []); await type(q('plan-daily')!, '2000'); await flush(); await click(dayBtn('Sat')); await click(dayBtn('Sun')); await flush(); };
+    it('iPad row: all seven targets show the goal and none is marked higher; the error and the blocked save stay', async () => {
+      await none();
+      for (const l of labels()) { expect(l).toContain('2,000 kcal'); expect(l).not.toMatch(/higher/i); }
+      expect(host.textContent).toContain('Pick at least 1 higher day');
+      expect(host.textContent).not.toMatch(/\u00b7 \d higher day/);
+      await type(q('plan-name')!, 'Plan');
+      await flush();
+      const save = q('plan-save') as HTMLButtonElement;
+      expect(save.disabled || save.getAttribute('aria-disabled') === 'true').toBe(true);
+      await click(save);
+      expect(saveMealPlan).not.toHaveBeenCalled();
+    });
+    it('phone: every strip day shows the goal and the Higher day switch is off for each day', async () => {
+      await none();
+      for (let d = 1; d <= 7; d++) {
+        await click(q(`strip-${d}`)!);
+        expect(q(`strip-${d}`)?.textContent ?? '').toContain('2,000');
+        expect(q(`strip-${d}`)?.className ?? '').not.toContain('dbtnUp');
+        expect((q('higher-day-switch') as HTMLInputElement).checked).toBe(false);
+      }
+    });
+    it('recovery: tapping any day afterwards makes it the only higher day and clears the error', async () => {
+      await none();
+      await click(dayBtn('Wed'));
+      await flush();
+      const l = labels();
+      expect(l[2]).toMatch(/higher/i);
+      expect(l.filter((x) => /higher/i.test(x))).toHaveLength(1);
+      expect(host.textContent).not.toContain('Pick at least 1 higher day');
+    });
+    it('no higher days together with an invalid extra: nothing marked higher, all at the goal, both errors shown', async () => {
+      await none();
+      await click(q('extra-toggle')!);
+      await type(q('extra-protein')!, '350');
+      await flush();
+      for (const l of labels()) { expect(l).toContain('2,000 kcal'); expect(l).not.toMatch(/higher/i); }
+      expect(host.textContent).toContain('Pick at least 1 higher day');
+      expect(host.textContent).toContain('0 to 300 g');
+    });
+    it('the 18b hold still works for an invalid extra: the grid keeps the last valid numbers', async () => {
+      await mount(base({ id: '', runs: [] }), []);
+      await type(q('plan-daily')!, '2000');
+      await flush();
+      const before = labels();
+      expect(before.filter((x) => /higher/i.test(x))).toHaveLength(2);
+      await click(q('extra-toggle')!);
+      await type(q('extra-protein')!, '350');
+      await flush();
+      expect(host.textContent).toContain('0 to 300 g');
+      expect(labels()).toEqual(before);
+    });
+  });
   it('look 7 M10: with no higher day the error line is also rendered as a row right under the Day target row (iPad), and the card copy is tagged to hide there', async () => {
     await mount(base({ id: '', runs: [] }), []);
     await type(q('plan-daily')!, '2000');

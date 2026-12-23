@@ -175,12 +175,15 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const noNegative = (w: ReturnType<typeof planIssueWords> | null) => (w && negativeDay ? { ...w, errors: [...w.errors, NEGATIVE_MSG], belowMinimum: null, blocksSave: true } : w);
   const issues = noNegative(base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null);
   // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
+  // One exception (look 7 MUST 10, the approved picture): NO higher days at all shows the goal on all 7 days, none marked higher, even with an invalid extra (the extra is not used then); the errors stay and Save stays blocked. An invalid extra on its own, a day below 0 or below the minimum, or more than 3 higher days still hold.
   const planInvalid = (issues?.errors.length ?? 0) > 0;
+  const noHigherDays = !readOnly && !zigzagIsOff && plan.pattern === 'zigzag' && plan.highDays.length === 0;
   // A template can make a lower day negative (extra too big): never print it, hold the last valid numbers instead.
-  const holdDays = planInvalid || negativeDay;
+  const holdBase = planInvalid || negativeDay;
+  const holdDays = holdBase && !noHigherDays;
   const [lastValid, setLastValid] = useState<{ key: string; days: NonNullable<typeof daysRaw> } | null>(null);
   const daysKey = daysRaw === null ? '' : JSON.stringify(daysRaw);
-  if (!holdDays && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
+  if (!holdBase && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
   const days = holdDays && base && daysRaw !== null
     ? (lastValid?.days ?? planDayTargets({ base, plan: { pattern: 'linear' } }).days)
     : daysRaw;
