@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FormAnswers, FormDoc } from '@caltracker/shared';
+import { OTHER_CHOICE, type FormAnswers, type FormDoc } from '@caltracker/shared';
 
 // The coach's fill-in screen (drawing 1798034734-41ec): header with ‹ Forms, Saved, Mark complete and "…", a step row
 // you can tap, the section card, question bars and a Back / Next bar. Saving, resuming and discard work as before.
@@ -48,13 +48,13 @@ const DOC: FormDoc = {
 let host: HTMLDivElement;
 let root: Root;
 const tick = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
-const render = async (answers: FormAnswers = {}, progress = 0) => {
+const render = async (answers: FormAnswers = {}, progress = 0, doc: FormDoc = DOC) => {
   act(() => {
     root.render(
       <FillView
         formId="f1"
         name="Assessment Questionnaire"
-        doc={DOC}
+        doc={doc}
         initialAnswers={answers}
         initialProgress={progress}
         person={{ name: 'John White', initials: 'JW', linked: false }}
@@ -215,4 +215,163 @@ describe('fill-in screen', () => {
     await click(all('button').filter((b) => b.textContent === 'Mark complete')[1]!);
     expect(actions.completeFilledForm).toHaveBeenCalledWith('f1');
   });
+
+  it('a double tap on Next never completes the form: the last section is seen first', async () => {
+    await render({}, 1);
+    const next = button(/^Next/);
+    await click(next);
+    expect(sectionTitle()).toBe('Health');
+    // Focus moved to the new section's title, so a second Enter does nothing.
+    expect(document.activeElement).toBe(document.querySelector('h2'));
+    const bottom = all('button').filter((b) => b.textContent === 'Mark complete')[1]!;
+    expect(bottom).not.toBe(next);
+    await click(next);
+    await click(bottom);
+    expect(document.body.textContent).not.toContain('left blank');
+    expect(actions.completeFilledForm).not.toHaveBeenCalled();
+    // Half a second later it works.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600);
+    await click(bottom);
+    expect(document.body.textContent).toContain('2 left blank — complete anyway?');
+    clock.mockRestore();
+  });
+
+  it('the top Mark complete works straight after a section change', async () => {
+    await render({}, 1);
+    await click(button(/^Next/));
+    await click(all('button').filter((b) => b.textContent === 'Mark complete')[0]!);
+    expect(document.body.textContent).toContain('2 left blank — complete anyway?');
+  });
+
+  it('the "…" menu: arrow keys move between items, Tab out closes it', async () => {
+    await render();
+    await click(button('Form options'));
+    const [keep, drop] = all('[role="menuitem"]');
+    const key = (k: string) =>
+      act(() => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      });
+    expect(document.activeElement).toBe(keep);
+    key('ArrowDown');
+    expect(document.activeElement).toBe(drop);
+    key('ArrowDown');
+    expect(document.activeElement).toBe(keep);
+    key('ArrowUp');
+    expect(document.activeElement).toBe(drop);
+    key('Home');
+    expect(document.activeElement).toBe(keep);
+    key('End');
+    expect(document.activeElement).toBe(drop);
+    const outside = button('Back');
+    act(() => {
+      drop!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+    });
+    expect(all('[role="menuitem"]')).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('loads saved answers, and an answer whose option is gone picks nothing', async () => {
+    await render({ q1: { choices: ['o2'] }, q2: { text: 'Sleep better' } });
+    expect(radio('Build Muscle').getAttribute('aria-checked')).toBe('true');
+    expect(radio('Lose Fat').getAttribute('aria-checked')).toBe('false');
+    expect(input('Why does it matter?').value).toBe('Sleep better');
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    await render({ q1: { choices: ['gone'] } });
+    expect(all('[role="radio"]').filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(0);
+    expect(actions.saveFilledAnswer).not.toHaveBeenCalled();
+  });
+
+  it('saves the question id and the answer for every question type', async () => {
+    await render({}, 0, TYPES);
+    await click(radio('B'));
+    await click(radio('Other', 'Pick one'));
+    await type(input('Pick one: other'), 'Swim');
+    await click(checkbox('Y'));
+    await click(radio('Yes', 'Yes or no'));
+    await click(radio('8', 'Scale'));
+    await type(input('Hours'), '7.5', 'range');
+    await type(input('Notes'), 'Knee hurts');
+    await type(input('Weight'), '72,5');
+    expect(actions.saveFilledAnswer.mock.calls as unknown[]).toEqual([
+      ['f1', 'single', { choices: ['b'] }],
+      ['f1', 'single', { choices: [OTHER_CHOICE] }],
+      ['f1', 'single', { choices: [OTHER_CHOICE], other: 'Swim' }],
+      ['f1', 'multi', { choices: ['y'] }],
+      ['f1', 'yesno', { yes: true }],
+      ['f1', 'rating', { n: 8 }],
+      ['f1', 'slider', { n: 7.5 }],
+      ['f1', 'text', { text: 'Knee hurts' }],
+      ['f1', 'number', { n: 72.5 }],
+    ]);
+    expect(document.body.textContent).toContain('7.5 h');
+  });
+
+  it('shows Saving… while a save is out, then Not saved when it fails', async () => {
+    let answer: (r: { ok: false; code: 'form_save_failed' }) => void = () => undefined;
+    actions.saveFilledAnswer.mockImplementationOnce(() => new Promise((r) => (answer = r)) as never);
+    await render();
+    await click(radio('Lose Fat'));
+    expect(status()).toBe('Saving…');
+    act(() => {
+      answer({ ok: false, code: 'form_save_failed' });
+    });
+    await tick();
+    expect(status()).toBe('⚠ Not saved');
+    // The next save that works clears it.
+    await click(radio('Build Muscle'));
+    expect(status()).toBe('Saved');
+  });
 });
+
+const TYPES: FormDoc = {
+  v: 1,
+  sections: [
+    {
+      id: 'all',
+      title: 'Every type',
+      questions: [
+        { id: 'single', title: 'Pick one', type: 'single', required: true, other: true, options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] },
+        { id: 'multi', title: 'Pick some', type: 'multi', required: true, options: [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }] },
+        { id: 'yesno', title: 'Yes or no', type: 'yesno', required: true },
+        { id: 'rating', title: 'Scale', type: 'rating', required: true },
+        { id: 'slider', title: 'Hours', type: 'slider', required: true, min: 4, max: 10, step: 0.5, unit: 'h' },
+        { id: 'text', title: 'Notes', type: 'text', required: true },
+        { id: 'number', title: 'Weight', type: 'number', required: true, unit: 'kg' },
+      ],
+    },
+  ],
+};
+/** A radio (or checkbox), inside the question titled `group` when given. */
+const pick = (role: string, name: string, group?: string) => {
+  const scope = group
+    ? all('[role="radiogroup"], [role="group"]').find((g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent?.startsWith(group))
+    : document.body;
+  const el = [...(scope?.querySelectorAll<HTMLElement>(`[role="${role}"]`) ?? [])].find((r) => r.textContent === name);
+  if (!el) throw new Error(`no ${role} ${name}`);
+  return el;
+};
+const radio = (name: string, group?: string) => pick('radio', name, group);
+const checkbox = (name: string, group?: string) => pick('checkbox', name, group);
+const input = (label: string) => {
+  const el =
+    document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`) ??
+    all('input[aria-labelledby]').find((i) => document.getElementById(i.getAttribute('aria-labelledby') ?? '')?.textContent?.startsWith(label));
+  if (!el) throw new Error(`no input ${label}`);
+  return el as HTMLInputElement;
+};
+/** Types into a text box and leaves it (which saves at once), or moves a slider. */
+const type = async (el: HTMLInputElement, value: string, kind: 'text' | 'range' = 'text') => {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, value);
+    el.dispatchEvent(new Event(kind === 'range' ? 'change' : 'input', { bubbles: true }));
+  });
+  if (kind === 'text')
+    act(() => {
+      el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+  await tick();
+};
+const status = () => document.querySelector('[role="status"]')?.textContent;
