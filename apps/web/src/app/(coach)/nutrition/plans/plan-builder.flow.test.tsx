@@ -647,6 +647,51 @@ describe('New meal plan page flows', () => {
     expect(saveMealPlan).not.toHaveBeenCalled();
   });
 
+  it('copy protection (today): the dialog warns that copying replaces, Cancel copies nothing, Copy replaces the target week', async () => {
+    const w2 = { ...item, key: 'i2', week: 2, name: 'Stew' };
+    await mount(base({ cycleWeeks: 2, items: [item, w2] }), []);
+    await click(q('copy-week')!);
+    const dlg = host.ownerDocument.querySelector('dialog[open]');
+    expect(dlg?.textContent).toContain('Copying replaces what is on the day or week you copy to.');
+    await click([...dlg!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Cancel')!);
+    await click(q('week-2')!);
+    expect(q('cell-1-Lunch')?.textContent).toContain('Stew');
+    await click(q('week-1')!);
+    await click(q('copy-week')!);
+    await click(host.ownerDocument.querySelector<HTMLElement>('[data-testid="copy-confirm"]')!);
+    await click(q('week-2')!);
+    const t = q('cell-1-Lunch')?.textContent ?? '';
+    expect(t).toContain('Soup');
+    expect(t).not.toContain('Stew');
+  });
+
+  it('M1: the "3 higher days is the most" error clears when the pattern or plan changes', async () => {
+    const goal = { ...her('c1', 'Priya', { pattern: 'zigzag', highDays: [5, 6, 7], extra: { protein: 25, carbs: 50, fat: 10 } } as never), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ id: '', runs: [] }), [goal], 'c1');
+    await flush();
+    await click(q('higher-day-switch')!);
+    expect(host.textContent).toContain('3 higher days is the most');
+    await click(q('pattern-linear')!);
+    expect(host.textContent).not.toContain('3 higher days is the most');
+    await click(q('pattern-zigzag')!);
+    expect(host.textContent).not.toContain('3 higher days is the most');
+  });
+
+  it('M2: a template never prints a negative day target', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await click(q('extra-toggle')!);
+    await type(q('extra-protein')!, '300');
+    await type(q('extra-carbs')!, '300');
+    await type(q('extra-fat')!, '100');
+    await flush();
+    await click(q('higher-day-switch')!);
+    await flush();
+    for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`strip-${d}`)?.textContent ?? '').not.toMatch(/-\d|−/);
+    // The amber sentence still prints the lowest number: wording for a negative is waiting on the Manager (M2).
+    expect(host.querySelector('[role="grid"]')?.textContent ?? '').not.toMatch(/-\d|−/);
+  });
+
   it('17c: "Change it on the Nutrition tab" is a plain page link to that client, so the unsaved-changes guard (a[href], see history-layers tests) asks first', async () => {
     const tr = { ...her('c1', 'Priya', { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: -25, carbs: -50, fat: -5 } } as never), calories: 2100, protein: 140, carbs: 200, fat: 60 };
     await mount(null, [tr], 'c1');

@@ -166,10 +166,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
   // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
   const planInvalid = (issues?.errors.length ?? 0) > 0;
+  // A template can make a lower day negative (extra too big): never print it, hold the last valid numbers instead.
+  const negativeDay = (daysRaw ?? []).some((r) => r.kcal < 0);
+  const holdDays = planInvalid || negativeDay;
   const [lastValid, setLastValid] = useState<{ key: string; days: NonNullable<typeof daysRaw> } | null>(null);
   const daysKey = daysRaw === null ? '' : JSON.stringify(daysRaw);
-  if (!planInvalid && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
-  const days = planInvalid && base && daysRaw !== null
+  if (!holdDays && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
+  const days = holdDays && base && daysRaw !== null
     ? (lastValid?.days ?? planDayTargets({ base, plan: { pattern: 'linear' } }).days)
     : daysRaw;
   const issuesPhone = base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null;
@@ -177,10 +180,14 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const weekLine = days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
   const idle = picked_clients.length === 0 && dailyKcal === null;
+  const shownId0 = shown?.id ?? null;
   const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly && !idle;
-  const [blockedDay, setBlockedDay] = useState<number | null>(null);
+  const [blockedRaw, setBlockedRaw] = useState<{ day: number; sig: string } | null>(null);
   const MAX_HIGHER_MSG = `${ZIGZAG_MAX_HIGH_DAYS} higher days is the most. Switch another day off first.`;
   const shownHigher = (daysRaw ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
+  // The refused-tap error belongs to this exact state: a change of client, pattern or higher days clears it.
+  const blockSig = `${shownId0}|${viewInputs.pattern}|${shownHigher.join(',')}`;
+  const blockedDay = blockedRaw && blockedRaw.sig === blockSig && zigzagActive ? blockedRaw.day : null;
   const belowMinimumOpen = issues?.belowMinimum != null;
   const differs = single && shownHasGoal && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
@@ -231,10 +238,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     asked.current.notes.add(id);
     loadFoodNotesFor(id).then((out) => setNotesById((n) => ({ ...n, [id]: out.ok ? out.notes : 'failed' })), () => setNotesById((n) => ({ ...n, [id]: 'failed' })));
   };
-  const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
+  const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setBlockedRaw(null); setInputs(fn); };
   const tapDay = (day: number) => {
-    if (!shownHigher.includes(day) && shownHigher.length >= ZIGZAG_MAX_HIGH_DAYS) { setBlockedDay(day); return; }
-    setBlockedDay(null);
+    if (!shownHigher.includes(day) && shownHigher.length >= ZIGZAG_MAX_HIGH_DAYS) { setBlockedRaw({ day, sig: blockSig }); return; }
+    setBlockedRaw(null);
     edit((i) => tapHighDay(i, day, shownHigher));
   };
   function pickClient(id: string) {
@@ -443,7 +450,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               hersFailed={hersFailedShown}
               onRetryHers={shown ? () => retryHers(shown.id) : undefined}
               onRaiseGoal={single && shownHasGoal ? () => setEditingGoal(true) : undefined}
-              onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
+              onGoBack={() => { setBlockedRaw(null); if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
               onMakeHers={() => setMakeHers(true)}
               extraKcal={gramsKcal({ protein: Number(viewInputs.extra.protein) || 0, carbs: Number(viewInputs.extra.carbs) || 0, fat: Number(viewInputs.extra.fat) || 0 })}
               idle={idle}
