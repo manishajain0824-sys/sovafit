@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { foodErrorMessage, orderRefFoods, type FoodHit, type RefFood } from '@caltracker/shared';
 import { FoodCallError, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { createOneAtATime } from '@/lib/one-at-a-time';
 import { regionsKey, runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
 
 /** A search still loading after this long says so (the server gives up after 8 s). */
@@ -24,6 +25,10 @@ export const searchErrorText = (e: unknown) => {
  */
 export function useFoodSearch(term: string, regions: readonly string[] | null | undefined, delays: { known: number; unknown: number }) {
   const searching = term.length >= 2;
+  // Only one regional search runs at a time per screen (overlapping ones queue on the server and time out); see one-at-a-time.ts.
+  const regionsRef = useRef(regions);
+  regionsRef.current = regions;
+  const refGate = useRef(createOneAtATime((q: string) => searchRefFoods(q, regionsRef.current ?? null).then(orderRefFoods))).current;
   const [refHits, setRefHits] = useState<RefFood[] | null>(null);
   const [hits, setHits] = useState<FoodHit[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -48,7 +53,7 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
       slowTimer = setTimeout(() => alive && setSlow(true), SLOW_AFTER_MS);
       void runLocalFirstSearch(
         term,
-        { ref: (q) => searchRefFoods(q, regions ?? null).then(orderRefFoods), usda: searchFoods },
+        { ref: (q) => refGate.search(q, () => alive), usda: searchFoods },
         {
           onLocal: setRefHits,
           onUsda: (h) => {
