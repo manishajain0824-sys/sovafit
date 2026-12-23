@@ -713,3 +713,11 @@ button.popRow { cursor: pointer; }
   .calCard .stat > :last-child { height: auto; }
   .calCard .stat:last-child > :last-child { font-weight: 500; color: var(--ct-text2); font-size: 14px; }
 }
+
+/* Look 2 (frame 1 / NM / 10b): a template has only Name and Repeats; Repeats keeps the picture's quarter width instead of stretching. */
+@container (min-width: 600px) {
+  .fields:not(.fields4) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+}
+@container (max-width: 599.98px) {
+  .fields:not(.fields4) { grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1fr); }
+}
