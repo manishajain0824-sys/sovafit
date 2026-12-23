@@ -1208,3 +1208,6 @@
   .page .gridRow:not(.totalRow) .slotName { color: var(--ct-text); font-weight: 700; }
   .page .gridRow:not(.totalRow) .slotName svg { color: var(--ct-text); }
 }
+/* Addendum 6: the drawer recipe rows (picture .arow, already 14px cards) get the same line and wash */
+.page .addDrawer .irow { position: relative; background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%); }
+.page .addDrawer .irow::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
