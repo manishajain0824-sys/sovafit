@@ -1,57 +1,100 @@
-/* Answering a form (boards QN7, QN9): big chips (44 px), one tap answers, picked = ink with a tick. Tokens only. */
+/* Answering a form: questionnaire drawing 1798034734-41ec (card.css .q, .qh, .pills, .pb, .tbox, .scale, .slider).
+   Sizes are copied from the drawing. Tokens only. */
 
-.section { display: flex; flex-direction: column; gap: var(--ct-space-6); max-width: 760px; }
-.question { display: flex; flex-direction: column; gap: var(--ct-space-2); scroll-margin-top: 120px; }
-.question[data-follow-up] { padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-text); }
-.title { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
-.optional { color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
-.hint { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
-.chip,
-.big,
-.box {
+.section { --q-pill-bg: var(--ct-card); display: flex; flex-direction: column; gap: 22px; }
+:global(:root[data-theme='dark']) .section { --q-pill-bg: transparent; }
+@media (prefers-color-scheme: dark) { :global(:root[data-theme='system']) .section { --q-pill-bg: transparent; } }
+
+/* 12 between the bar and its answers, 24 + a thin line + 22 between questions. */
+.question { display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; border-bottom: 1px solid var(--ct-divider); scroll-margin-top: 120px; }
+.question:last-child { padding-bottom: 0; border-bottom: 0; }
+
+/* Question bar: the kit's small accent card (PainterCard, row): curved 3.5 px line that follows the left corners, and
+   the accent wash fading right. */
+.bar {
+  position: relative;
+  padding: 11px 16px 11px 20px;
+  border: 1px solid var(--ct-card-edge);
+  border-radius: var(--ct-radius-tile);
+  background: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 62%), var(--ct-card);
+  box-shadow: var(--ct-shadow-sm), inset 0 1px 0 var(--ct-card-highlight);
+}
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 16px;
+  border-left: 3.5px solid var(--ct-accent-small-line);
+  border-radius: inherit;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  pointer-events: none;
+}
+.question[data-missing] .bar { border-color: var(--ct-error); background: linear-gradient(90deg, var(--ct-error-bg), transparent 62%), var(--ct-card); }
+.question[data-missing] .bar::before { border-left-color: var(--ct-error); }
+.title { margin: 0; font-size: 18px; line-height: 24px; font-weight: 800; }
+.optional { margin-left: 6px; color: var(--ct-text2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.missing { margin: 0; padding: 0 4px; color: var(--ct-error); font-size: 13px; font-weight: 700; }
+
+/* Answer pills: 40 tall, 12 apart, clear outline, no grey fill, soft shadow. */
+.pills { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 4px; }
+.br { display: none; flex-basis: 100%; height: 0; margin-top: -12px; }
+@media (min-width: 600px) and (max-width: 1099.98px) { .br { display: block; } }
+.pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ct-space-1);
-  min-height: var(--ct-tap-min);
-  padding: 0 var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-pill);
-  background: var(--ct-card);
+  min-height: 40px;
+  padding: 0 20px;
+  border: 1.5px solid var(--ct-line);
+  border-radius: 999px;
+  background: var(--q-pill-bg);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
-  font-weight: var(--ct-weight-section-heading);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
-.chip[aria-checked='true'],
-.big[aria-checked='true'],
-.box[aria-checked='true'] { border-color: var(--ctx-selected-edge, var(--ct-selected)); background: var(--ct-selected); color: var(--ct-on-selected); }
-.chip:focus-visible,
-.big:focus-visible,
-.box:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
-.yesNo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); max-width: 360px; }
-.big { min-height: 48px; border-radius: var(--ct-radius-input); }
-.scale { display: grid; grid-template-columns: repeat(6, minmax(44px, 56px)); gap: var(--ct-space-2); }
-@media (min-width: 600px) { .scale { grid-template-columns: repeat(11, minmax(44px, 52px)); } }
-.box { padding: 0; border-radius: var(--ct-radius-input); }
-.ends { display: flex; justify-content: space-between; max-width: 360px; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.slider { display: flex; flex-direction: column; gap: var(--ct-space-2); max-width: 360px; }
-.slider input[type='range'] { width: 100%; min-height: var(--ct-tap-min); accent-color: var(--ct-text); }
-.value { margin: 0; color: var(--ct-text2); font-weight: var(--ct-weight-button); }
-.value b { color: var(--ct-text); font-size: var(--ct-size-section-heading); }
+.pill[aria-checked='true'] { border-color: var(--ct-selected-edge); background: var(--ct-selected-tint); font-weight: 800; }
+.pill:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-focus-ring); outline-offset: var(--ct-focus-ring-offset); }
+
+.scale { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
+.box { min-width: 40px; padding: 0; }
+.ends { display: flex; justify-content: space-between; padding: 0 4px; color: var(--ct-text2); font-size: 13px; font-weight: 600; }
+
+.slider { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 4px; }
+.slider input[type='range'] { flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.slider input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--ct-primary) var(--pct), var(--ct-track) var(--pct)); }
+.slider input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--ct-primary) var(--pct), var(--ct-track) var(--pct)); }
+.slider input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; border: 3px solid var(--ct-bg); border-radius: 50%; background: var(--ct-primary); appearance: none; -webkit-appearance: none; }
+.slider input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid var(--ct-bg); border-radius: 50%; background: var(--ct-primary); }
+.slider input[type='range']:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-focus-ring); outline-offset: var(--ct-focus-ring-offset); }
+.value { min-width: 56px; text-align: right; font-weight: 800; }
+
 .text {
-  width: 100%;
-  max-width: 520px;
-  min-height: 48px;
-  padding: 0 var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  width: calc(100% - 8px);
+  min-height: 44px;
+  margin: 0 4px;
+  padding: 0 16px;
+  border: 1.5px solid var(--ct-line);
   border-radius: var(--ct-radius-input);
-  background: var(--ctx-input, var(--ct-card));
+  background: var(--q-pill-bg);
   color: var(--ct-text);
   font: inherit;
-  font-weight: var(--ct-weight-button);
+  font-size: 15px;
 }
-.text:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
-@media (max-width: 599.98px) { .text { font-size: 16px; } }
-.missing { margin: 0; color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
+.text::placeholder { color: var(--ct-text2); }
+.number { width: 160px; }
+.text:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-focus-ring); outline-offset: var(--ct-focus-ring-offset); }
+
+@media (max-width: 599.98px) {
+  .section { gap: 18px; }
+  .bar { padding: 10px 14px 10px 18px; }
+  .title { font-size: 16px; line-height: 22px; }
+  .pills { gap: 10px; }
+  .pill { padding: 0 16px; }
+  .box { padding: 0; }
+  .text { font-size: 16px; }
+}
