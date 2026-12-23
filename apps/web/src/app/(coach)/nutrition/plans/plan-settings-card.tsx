@@ -66,7 +66,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
   const [noteOpen, setNoteOpen] = useState(p.note !== '');
   const has = p.pickedIds.length > 0;
   const q = typed.trim().toLowerCase();
-  const matches = q === '' ? [] : p.clients.filter((c) => !p.pickedIds.includes(c.id) && c.name.toLowerCase().includes(q));
+  const matches = q === '' ? [] : p.clients.filter((c) => c.name.toLowerCase().includes(q));
   const chosen = p.pickedIds.map((id) => p.clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
   return (
     <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
@@ -124,8 +124,8 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             {matches.length === 0 ? <li className={styles.hint}>No clients match</li> : null}
             {matches.map((c) => (
               <li key={c.id}>
-                <button type="button" className={styles.forRow} data-testid="plan-for-match" disabled={c.paused === true} onClick={() => { p.onPick(c.id); setTyped(''); }}>
-                  <span className={styles.forTick} aria-hidden="true" />
+                <button type="button" className={cx(styles.forRow, p.pickedIds.includes(c.id) && styles.forRowOn)} data-testid="plan-for-match" aria-pressed={p.pickedIds.includes(c.id)} disabled={c.paused === true} onClick={() => { if (p.pickedIds.includes(c.id)) p.onUnpick(c.id); else p.onPick(c.id); setTyped(''); }}>
+                  <span className={styles.forTick} aria-hidden="true">{p.pickedIds.includes(c.id) ? <svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" /></svg> : null}</span>
                   <span className={styles.forAv} aria-hidden="true">{initials(c)}</span>
                   <span className={styles.forName}>{c.name}</span>
                   <span className={cx(styles.hint, styles.forMeta)}>{c.paused ? 'Paused · can’t be assigned' : c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>

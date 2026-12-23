@@ -111,7 +111,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
         </div>
         {weekly.caption ? <span className={styles.hint}>{weekly.caption}</span> : null}
       </div>
-      {dirty ? <p className={styles.hint} data-testid="recalc-note">{PLAN_DAY_WORDS.drawerRecalc(firstName)}</p> : null}
+      {dirty ? <p className={cx(styles.hint, styles.recalcBox)} data-testid="recalc-note">{PLAN_DAY_WORDS.drawerRecalc(firstName)}</p> : null}
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
     </AdaptiveDialog>
   );

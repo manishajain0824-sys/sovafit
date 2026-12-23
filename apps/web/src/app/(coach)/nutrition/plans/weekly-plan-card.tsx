@@ -122,7 +122,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             </span>
           </label>
         ) : null}
-        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && !p.trainingRest && styles.segDim)} role="group" aria-label="Weekly plan pattern">
+        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && !p.trainingRest && styles.segDim, p.trainingRest && styles.segNormal)} role="group" aria-label="Weekly plan pattern">
           {(p.trainingRest ? (['linear', 'zigzag', 'training_rest'] as const) : (['linear', 'zigzag'] as const)).map((k) => {
             const off = k === 'zigzag' && p.zigzagOff !== null;
             return (
@@ -194,12 +194,18 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 
       {p.readOnlyNote ? (
         <p className={cx(styles.msg, styles.msgNote)}>
-          {p.nutritionHref && p.readOnlyNote.endsWith(NUTRITION_TAB) ? (
-            <>
-              {p.readOnlyNote.slice(0, -NUTRITION_TAB.length)}
-              <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <span aria-hidden="true">›</span></Link>
-            </>
-          ) : p.readOnlyNote}
+          {(() => {
+            const RO = 'Read only';
+            const note = p.readOnlyNote;
+            const lead = note.startsWith(RO) ? <b className={styles.roLead}>{RO}</b> : null;
+            const body = lead ? note.slice(RO.length) : note;
+            return p.nutritionHref && body.endsWith(NUTRITION_TAB) ? (
+              <>
+                {lead}{body.slice(0, -NUTRITION_TAB.length)}
+                <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <span aria-hidden="true">›</span></Link>
+              </>
+            ) : <>{lead}{body}</>;
+          })()}
         </p>
       ) : null}
 

@@ -162,15 +162,23 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // Her scheduled or hand-picked higher days are known for her loaded week only: Starts in another week shows the dash, never a number we did not load.
   const shownFollows = hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
   const outsideLoadedWeek = shownFollows && shown !== null && (startsOn < shown.hers.weekOf || startsOn > addDays(shown.hers.weekOf, 6));
-  const days = base && !outsideLoadedWeek ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
+  const daysRaw = base && !outsideLoadedWeek ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
   const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
+  // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
+  const planInvalid = (issues?.errors.length ?? 0) > 0;
+  const [lastValid, setLastValid] = useState<{ key: string; days: NonNullable<typeof daysRaw> } | null>(null);
+  const daysKey = daysRaw === null ? '' : JSON.stringify(daysRaw);
+  if (!planInvalid && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
+  const days = planInvalid && base && daysRaw !== null
+    ? (lastValid?.days ?? planDayTargets({ base, plan: { pattern: 'linear' } }).days)
+    : daysRaw;
   const issuesPhone = base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null;
   // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
   const weekLine = days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
   const idle = picked_clients.length === 0 && dailyKcal === null;
   const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly && !idle;
-  const shownHigher = (days ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
+  const shownHigher = (daysRaw ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
   const belowMinimumOpen = issues?.belowMinimum != null;
   const differs = single && shownHasGoal && !hersTraining && !followsHers && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));

@@ -100,6 +100,11 @@ describe('server check of day_targets', () => {
     expect(dayTargetsValid({})).toBe(true);
     expect(dayTargetsValid(ok)).toBe(true);
   });
+  it('18b: 4 higher days or an extra over 300 g can never be saved (the server refuses what the page already blocks)', () => {
+    expect(dayTargetsValid({ ...ok, high_days: [4, 5, 6, 7] })).toBe(false);
+    expect(dayTargetsValid({ ...ok, extra: { protein: 25, carbs: 400, fat: 10 } })).toBe(false);
+    expect(dayTargetsValid({ ...ok, extra: { protein: -5, carbs: 50, fat: 10 } })).toBe(false);
+  });
   it('Linear carries only pattern and daily_kcal: high_days or extra on Linear is refused (the database raises 22023)', () => {
     expect(dayTargetsValid({ pattern: 'linear', daily_kcal: null })).toBe(true);
     expect(dayTargetsValid({ pattern: 'linear', daily_kcal: 2000 })).toBe(true);

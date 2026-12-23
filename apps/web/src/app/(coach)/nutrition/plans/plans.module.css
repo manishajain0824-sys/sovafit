@@ -938,7 +938,22 @@ button.popRow { cursor: pointer; }
 .weekly .macros .gramsMsg { grid-column: 1 / -1; width: 100%; white-space: nowrap; }
 
 /* Look 3 (NB, 11c, NM): on iPad an empty meal cell is white with a dark "+", like the filled cells. */
+/* Look fix 17c: Training / rest pills are normal (not greyed), "Read only" bold, Nutrition tab link in the link colour. */
+.segNormal .pillSegBtn[aria-disabled='true'] { opacity: 1; cursor: default; }
+.page .roLead { font-weight: 700; color: var(--ct-text); }
+.page .noteLink { color: var(--ct-primary); }
+.goalDrawer .recalcBox, .recalcBox { padding: 12px 14px; border-radius: 12px; background: var(--ct-info-bg); color: var(--ct-text); font-size: 14px; line-height: 1.45; }
+
+/* Look fix 16: "Updated ... opened by you now" sits right after "Food notes"; Hide stays at the right. */
 @container (min-width: 600px) {
-  .page .cellEmpty { background: var(--ct-card); }
-  .page .cellEmpty > span { opacity: 0.8; color: var(--ct-text); font-size: 20px; }
+  .page .notesRow .nlab + .hint { margin-right: auto; margin-left: 16px; }
 }
+
+/* Look fix 19: focus ring on the whole For field (no black box round the typed text); the chosen client is ticked in the list; the list is a raised card. */
+.forBox:focus-within { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.forInput:focus-visible { outline: none; }
+.page .forList { padding: 6px; border-radius: 16px; box-shadow: var(--ct-shadow-lg); gap: 2px; }
+.forRow .forTick { display: inline-grid; place-items: center; }
+.forRow .forTick svg { width: 14px; height: 14px; fill: none; stroke: var(--ct-on-primary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.forRow.forRowOn { background: var(--ct-fill); }
+.forRow.forRowOn .forTick { background: var(--ct-primary); box-shadow: none; }

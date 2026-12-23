@@ -101,7 +101,7 @@ describe('Differs box and read only states', () => {
   it('Training / rest: third segment on, no Edit link, no tappable targets', () => {
     const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ trainingRest: true, readOnly: true, readOnlyNote: 'Read only · Priya uses Training / rest. Change it on the Nutrition tab' })} />);
     expect(h).toContain('Training / rest');
-    expect(h).toContain('Read only · Priya uses Training / rest. Change it on the Nutrition tab');
+    expect(h).toContain('<b class="roLead">Read only</b> · Priya uses Training / rest. Change it on the Nutrition tab');
     expect(h).not.toContain('extra-toggle');
   });
   it('17c: the Training / rest control is not greyed; the note ends with a link to that client\'s Nutrition tab', () => {
@@ -110,7 +110,7 @@ describe('Differs box and read only states', () => {
     expect(h).not.toContain('segDim');
     expect(h).toContain('href="/clients/c1/nutrition"');
     expect(h).toContain('Change it on the Nutrition tab');
-    expect(h).toContain('Read only · Priya uses Training / rest. <');
+    expect(h).toContain('<b class="roLead">Read only</b> · Priya uses Training / rest. <');
   });
   it('17a: no goal greys the control with Zigzag drawn selected; plain day targets have no box class on the number', () => {
     const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ readOnly: true, noGoal: true })} />);
