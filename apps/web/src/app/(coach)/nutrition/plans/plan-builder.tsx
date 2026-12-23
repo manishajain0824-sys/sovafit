@@ -123,7 +123,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
   const lastKeyAt = useRef(-Infinity);
   const [weekAsk, setWeekAsk] = useState<number | null>(null);
-  const [copying, setCopying] = useState<{ kind: 'day' | 'week'; toWeek: number } | null>(null);
+  const [copying, setCopying] = useState<boolean>(false);
   const [removing, setRemoving] = useState(false);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
   const [pending, setPending] = useState(false);
@@ -572,7 +572,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               </div>
               {items.length === 0 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
               <div className={styles.copyRow}>
-                <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying({ kind: 'day', toWeek: 2 })} phSafe data-testid="copy-day">Copy day</Button>
+                <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} phSafe data-testid="copy-day">Copy day</Button>
                 {cycle > 1 ? (
                   <label className={styles.copyWeek}>
                     <span className={styles.label}>Copy week {shownWeek} to</span>
@@ -684,7 +684,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           />
         ) : null}
         {weekAsk !== null ? <CopyWeekAsk from={shownWeek} to={weekAsk} onCopy={() => setItems((cur) => copyWeek(cur, shownWeek, weekAsk))} onClose={() => setWeekAsk(null)} /> : null}
-        {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialKind={copying.kind} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
+        {copying ? <CopyDialog week={shownWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(false)} /> : null}
       </div>
     </div>
   );
@@ -722,20 +722,18 @@ function CopyWeekAsk({ from, to, onCopy, onClose }: { from: number; to: number; 
   );
 }
 
-function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: { cycle: number; week: number; initialKind: 'day' | 'week'; initialWeek: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
+function CopyDialog({ week, onCopy, onClose }: { week: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
-  const [kind, setKind] = useState<'day' | 'week'>(initialKind);
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(2);
-  const [toWeek, setToWeek] = useState(initialWeek);
-  const [err, setErr] = useState<ErrorCode | null>(null);
-  const bad = kind === 'day' ? from === to : toWeek === week;
+  // Look 6 (M10): this dialog copies a day only. Copying a week is the inline "Copy week 1 to" select under the grid.
+  const bad = from === to;
   return (
     <AdaptiveDialog
       ref={ref}
       historyId="meal-plan-copy"
       title="Copy"
-      subtitle="Copying replaces what is on the day or week you copy to."
+      subtitle="Copying replaces what is on the day you copy to."
       onClose={onClose}
       size="medium"
       footer={
@@ -743,11 +741,10 @@ function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: 
           <Button variant="secondary" onClick={() => ref.current?.requestClose()} phSafe>Cancel</Button>
           <Button
             disabled={bad}
-            disabledReason={kind === 'day' ? 'Pick two different days' : 'Pick a different week'}
+            disabledReason="Pick two different days"
             data-testid="copy-confirm"
             onClick={() => {
-              onCopy((cur) => (kind === 'day' ? copyDay(cur, { week, day: from }, { week, day: to }) : copyWeek(cur, week, toWeek)));
-              setErr(null);
+              onCopy((cur) => copyDay(cur, { week, day: from }, { week, day: to }));
               void ref.current?.close();
             }}
             phSafe
@@ -757,31 +754,20 @@ function CopyDialog({ cycle, week, initialKind, initialWeek, onCopy, onClose }: 
         </>
       }
     >
-      <Segment options={[{ value: 'day', label: 'Copy day' }, ...(cycle > 1 ? [{ value: 'week', label: 'Copy week' }] : [])]} value={kind} onChange={(v) => setKind(v as 'day' | 'week')} aria-label="What to copy" />
-      {kind === 'day' ? (
-        <div className={styles.row2}>
-          <label className={styles.field}>
-            <span className={styles.label}>From</span>
-            <select className={styles.select} value={from} onChange={(e) => setFrom(Number(e.target.value))} aria-label="From day">
-              {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>To</span>
-            <select className={styles.select} value={to} onChange={(e) => setTo(Number(e.target.value))} aria-label="To day">
-              {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
-            </select>
-          </label>
-        </div>
-      ) : (
+      <div className={styles.row2}>
         <label className={styles.field}>
-          <span className={styles.label}>Copy week {week} to</span>
-          <select className={styles.select} value={toWeek} onChange={(e) => setToWeek(Number(e.target.value))} aria-label="To week">
-            {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== week).map((n) => <option key={n} value={n}>Week {n}</option>)}
+          <span className={styles.label}>From</span>
+          <select className={styles.select} value={from} onChange={(e) => setFrom(Number(e.target.value))} aria-label="From day">
+            {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
           </select>
         </label>
-      )}
-      {err ? <ErrorText code={err} /> : null}
+        <label className={styles.field}>
+          <span className={styles.label}>To</span>
+          <select className={styles.select} value={to} onChange={(e) => setTo(Number(e.target.value))} aria-label="To day">
+            {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
+          </select>
+        </label>
+      </div>
     </AdaptiveDialog>
   );
 }

@@ -105,7 +105,11 @@ export type WeeklyPlanCardProps = {
 export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [extraOpen, setExtraOpen] = useState(false);
   const gramsBad = p.errors.includes(GRAMS_MSG);
+  // Look 6 (M6): any error with the Extra box open marks the field at fault: over 300 g, else the one adding the most calories (fat 9 kcal a gram, the others 4).
+  const faultKey = p.errors.length === 0 ? null : gramsBad ? null : MACROS.map((m) => ({ key: m.key, kcal: (Number(p.inputs.extra[m.key]) || 0) * (m.key === 'fat' ? 9 : 4) })).sort((a, b) => b.kcal - a.kcal)[0]?.key ?? null;
   const [info, setInfo] = useState(false);
+  // Commas only while the Daily calories box is not being typed in (grouping on every key moved the cursor).
+  const [dailyFocus, setDailyFocus] = useState(false);
   // N1: her higher days come from her workouts or hand picks. Zigzag is shown selected, read only, with no Extra row and no info.
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
   const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers || p.noGoal ? 'zigzag' : 'linear';
@@ -117,7 +121,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
           <label className={styles.daily}>
             <span className={styles.label}>Daily calories</span>
             <span className={styles.dailyBox}>
-              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={/^\d+$/.test(p.dailyText) ? groupNumber(Number(p.dailyText)) : p.dailyText} onChange={(e) => p.onDaily(e.target.value.replace(/[^\d,]/g, ''))} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
+              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={!dailyFocus && /^\d+$/.test(p.dailyText.replace(/,/g, '')) ? groupNumber(Number(p.dailyText.replace(/,/g, ''))) : p.dailyText} onFocus={() => setDailyFocus(true)} onBlur={() => setDailyFocus(false)} onChange={(e) => p.onDaily(e.target.value.replace(/[^\d,]/g, ''))} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
               <span className={styles.tail}>kcal</span>
             </span>
           </label>
@@ -178,22 +182,24 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             )}
           </div>
           {extraOpen ? (
-            <div className={styles.macros}>
+            <div className={styles.macros} data-testid="extra-box">
               {MACROS.map((m) => (
                 <label key={m.key} className={styles.field}>
                   <span className={styles.label}>{m.label}</span>
-                  <input className={cx(styles.input, styles.num, gramsBad && Number(p.inputs.extra[m.key]) > 300 && styles.inputBad)} aria-invalid={gramsBad && Number(p.inputs.extra[m.key]) > 300 ? true : undefined} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, e.target.value)} data-testid={`extra-${m.key}`} autoComplete="off" />
+                  <input className={cx(styles.input, styles.num, ((gramsBad && Number(p.inputs.extra[m.key]) > 300) || faultKey === m.key) && styles.inputBad)} aria-invalid={(gramsBad && Number(p.inputs.extra[m.key]) > 300) || faultKey === m.key ? true : undefined} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, e.target.value)} data-testid={`extra-${m.key}`} autoComplete="off" />
                 </label>
               ))}
-              {p.errors.length === 0 ? <p className={styles.hint}>0 to 300 g each</p> : null}
-              {gramsBad ? <p className={cx(styles.msg, styles.msgError, styles.gramsMsg)} aria-live="polite">{WARN}<span>{GRAMS_MSG}</span></p> : null}
+              {p.errors.map((e, i) => (
+                <p key={e} className={cx(styles.msg, styles.msgError, e === GRAMS_MSG && styles.gramsMsg)} aria-live="polite">{WARN}<span>{e === GRAMS_MSG ? GRAMS_MSG : <Pair a={e} b={p.errorsPhone?.[i]} />}</span></p>
+              ))}
+              <p className={styles.hint}>0 to 300 g each</p>
             </div>
           ) : null}
         </div>
       ) : null}
 
       {p.readOnlyNote ? (
-        <p className={cx(styles.msg, styles.msgNote, styles.roNote)}>
+        <p className={cx(styles.msg, styles.msgNote, styles.roNote, p.trainingRest && styles.roNoteTrain)}>
           <span>{(() => {
             const RO = 'Read only';
             const note = p.readOnlyNote;
@@ -202,14 +208,14 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             return p.nutritionHref && body.endsWith(NUTRITION_TAB) ? (
               <>
                 {lead}{body.slice(0, -NUTRITION_TAB.length)}
-                <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <span aria-hidden="true">›</span></Link>
+                <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.linkChev}><path d="m9 6 6 6-6 6" /></svg></Link>
               </>
             ) : <>{lead}{body}</>;
           })()}</span>
         </p>
       ) : null}
 
-      {p.errors.map((e, i) => (e === GRAMS_MSG && extraOpen ? null : (
+      {p.errors.map((e, i) => (extraOpen && zig ? null : (
         <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
       )))}
       {(p.belowMinimum ? [] : p.warnings).map((w, i) => (

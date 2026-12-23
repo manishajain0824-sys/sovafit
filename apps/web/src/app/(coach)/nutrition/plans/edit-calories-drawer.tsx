@@ -41,6 +41,8 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const { kcal, dirty, canSave } = goalEdit(text, goal);
   const words = kcal !== null && figures ? intakeWords(kcal, figures) : null;
   const bmrLines = figures ? bmrSourceLines(figures) : [];
+  // Look 6 (M5): the Source line is for a stale BMR only (frame 4 state E); fresh ones show no source line.
+  const stale = figures ? figures.oldScanWeeks !== null || figures.weightMoved : false;
   const save = async () => {
     if (kcal === null) return;
     setPending(true);
@@ -79,7 +81,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           </div>
           {bmrLines.length > 0 ? <button type="button" className={styles.infoBtn} aria-label="About the BMR" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)} data-testid="bmr-info">i</button> : null}
           </div>
-          {infoOpen ? (
+          {infoOpen && stale ? (
             <div className={styles.bmrNote} data-testid="bmr-source">
               {bmrLines.filter((l) => l.startsWith('Source')).map((l) => <p key={l} className={styles.bmrNote}>{l}</p>)}
             </div>
@@ -91,7 +93,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
             <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>–</b></p>
           ) : null}
           {infoOpen ? bmrLines.filter((l) => !l.startsWith('Source')).map((l) => <p key={l} className={styles.bmrNote} data-testid="scan-old"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg>{l}</p>) : null}
-          {words?.warnings.map((w) => <p key={w} className={styles.hint} data-testid="intake-warning">{w}</p>)}
+          {words?.warnings.map((w) => <p key={w} className={cx(styles.hint, styles.intakeWarn)} data-testid="intake-warning"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17.2v.1" /></svg>{w}</p>)}
         </div>
       ) : (
         <div className={styles.bmrBlock} data-testid="no-bmr">

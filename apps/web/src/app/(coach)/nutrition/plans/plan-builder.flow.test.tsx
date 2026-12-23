@@ -599,14 +599,25 @@ describe('New meal plan page flows', () => {
     expect(q('extra-toggle')).toBeNull();
   });
 
-  it('BMR lines: the InBody scan source shows in the drawer', async () => {
+  it('BMR lines: a fresh InBody scan shows no Source line in the drawer', async () => {
     const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'inbody', sourceDate: '2026-12-02', oldScanWeeks: null, weightMoved: false } });
     await mount(base({ runs: [run('c1')] }), [goal]);
     await click(q('edit-calories')!);
     await flush();
     await click(document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!);
-    expect(document.querySelector('[data-testid="bmr-source"]')?.textContent).toContain('Source: InBody scan · 2 Dec');
+    // Look 6 (M5): a fresh BMR shows no Source line; only a stale one does (frame 4 state E).
+    expect(document.querySelector('[data-testid="bmr-source"]')).toBeNull();
+  });
+
+  it('BMR lines: a stale scan shows the Source line', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'mifflin', sourceDate: '2026-12-02', oldScanWeeks: 12, weightMoved: false } });
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await click(q('edit-calories')!);
+    await flush();
+    await click(document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!);
+    expect(document.querySelector('[data-testid="bmr-source"]')?.textContent).toContain('Source: formula from weight and height');
   });
 
   const goalFlow = async (hers: AssignClient['hers']['plan'], newGoal: string) => {
@@ -690,6 +701,17 @@ describe('New meal plan page flows', () => {
     expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2']);
     await click(q('week-2')!);
     expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
+  it('look 6 M10: the Copy day dialog copies a day only (no Copy week tab, no week select); the inline select copies weeks', async () => {
+    await mount(base({ cycleWeeks: 2 }), []);
+    await click(q('copy-day')!);
+    const dlg = host.ownerDocument.querySelector('dialog[open]')!;
+    expect(dlg.querySelector('[aria-label="What to copy"]')).toBeNull();
+    expect(dlg.querySelector('[aria-label="To week"]')).toBeNull();
+    expect(dlg.textContent).not.toContain('Copy week');
+    expect(dlg.querySelector('[aria-label="From day"]')).not.toBeNull();
+    expect(dlg.querySelector('[aria-label="To day"]')).not.toBeNull();
   });
 
   it('e2: an empty target week copies at once, no dialog', async () => {
@@ -879,6 +901,33 @@ describe('New meal plan page flows', () => {
     expect(host.textContent).not.toMatch(/−\d|-\d/);
     expect((q('plan-save') as HTMLButtonElement | null)?.disabled || q('plan-save')?.getAttribute('aria-disabled') === 'true').toBe(true);
     expect(host.querySelector('[role="grid"]')?.textContent ?? '').not.toMatch(/-\d|−/);
+  });
+
+  it('Daily calories keeps what was typed while focused (no regrouping that moves the cursor), commas after blur', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    const el = q('plan-daily') as HTMLInputElement;
+    await act(async () => { el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    await type(el, '1,8700');
+    expect(el.value).toBe('1,8700');
+    await act(async () => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    expect(el.value).toBe('18,700');
+  });
+
+  it('look 6 M6: the below-0 line sits INSIDE the opened Extra box, before "0 to 300 g each", and the field at fault is red', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await click(q('extra-toggle')!);
+    await type(q('extra-protein')!, '300');
+    await type(q('extra-carbs')!, '300');
+    await type(q('extra-fat')!, '100');
+    await flush();
+    await click(q('higher-day-switch')!);
+    await flush();
+    const box = q('extra-box')!;
+    expect(box.textContent).toContain('Lower days would go below 0 kcal. Lower the extra.');
+    expect(box.textContent).toContain('0 to 300 g each');
+    expect(box.textContent!.indexOf('Lower days would go')).toBeLessThan(box.textContent!.indexOf('0 to 300 g each'));
+    expect(q('extra-protein')?.getAttribute('aria-invalid') === 'true' || q('extra-carbs')?.getAttribute('aria-invalid') === 'true' || q('extra-fat')?.getAttribute('aria-invalid') === 'true').toBe(true);
   });
 
   it('17c: "Change it on the Nutrition tab" is a plain page link to that client, so the unsaved-changes guard (a[href], see history-layers tests) asks first', async () => {
