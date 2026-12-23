@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditCaloriesDrawer } from './edit-calories-drawer';
 
-vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: vi.fn(() => Promise.resolve({ ok: true })) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
@@ -17,13 +17,13 @@ async function mount() {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root!.render(<EditCaloriesDrawer clientId="c1" firstName="Priya" goal={1700} protein={null} carbs={null} fat={null} figures={null} weekly={{ pattern: 'Linear', caption: null }} onSaved={() => {}} onClose={() => {}} />);
   });
   return document.querySelector<HTMLInputElement>('[data-testid="goal-input"] input, input[data-testid="goal-input"]')!;
 }
 async function edit(el: HTMLInputElement, value: string) {
-  await act(async () => {
+  await act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -35,7 +35,7 @@ describe('Goal field: commas only after the field is left', () => {
     expect(el.value).toBe('1,700');
     await edit(el, '1,8700'); // caret after "1,", typed 8
     expect(el.value).toBe('1,8700');
-    await act(async () => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); el.blur(); });
+    await act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); el.blur(); });
     expect(el.value).toBe('18,700');
   });
   it('a middle delete then insert (1,700 -> 1,00 -> 1,800) is read as typed', async () => {
