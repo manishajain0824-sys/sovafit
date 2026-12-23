@@ -330,13 +330,33 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
               week={shownWeek}
               onWeek={(w) => pick({ ...picked, week: w }, false)}
             >
-              <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => pick({ ...picked, day: Number(v) }, false)} aria-label="Day of the week" />
+              {/* Phone (DS, 15b): the day strip shows each day's target; higher days are tinted; Linear has flat cells. */}
+              <div className={styles.dayStrip} role="tablist" aria-label="Day of the week">
+                {DAYS.map((d) => {
+                  const row = days?.[d - 1] ?? null;
+                  return (
+                    <button key={d} type="button" role="tab" aria-selected={d === phoneDay} className={cx(styles.dbtn, row?.higher && zigzagActive && styles.dbtnUp)} onClick={() => pick({ ...picked, day: d }, false)} data-testid={`strip-${d}`}>
+                      <span className={styles.dn}>{dayName(d)}</span>
+                      <span className={cx(styles.dv, styles.num)}>{row ? groupNumber(row.kcal) : '–'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className={styles.dayHeadPhone}>
+                <b>{fullDay(phoneDay)}</b>
+                {zigzagActive ? (
+                  <label className={styles.higherSwitch}>
+                    <span>Higher day</span>
+                    <input type="checkbox" role="switch" checked={inputs.highDays.includes(phoneDay)} onChange={() => edit((i) => ({ ...i, highDays: toggleHighDay(i.highDays, phoneDay) }))} data-testid="higher-day-switch" />
+                  </label>
+                ) : null}
+              </div>
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
                   {DAYS.map((d) => <div key={d} role="columnheader" className={styles.dayHead}>{dayName(d)}</div>)}
                 </div>
-                <div role="row" className={styles.gridRow}>
+                <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
                     <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} onToggle={() => { edit((i) => ({ ...i, highDays: toggleHighDay(i.highDays, day) })); }} />
@@ -463,13 +483,14 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, today)}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
+            {planId !== null ? <span className={cx(styles.hint, styles.statusPhone)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="plan-save">
               {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}
             </Button>
             <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
               Cancel
             </Button>
-            {planId !== null ? <span className={styles.hint} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
+            {planId !== null ? <span className={cx(styles.hint, styles.statusIpad)} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span>
           </div>
           {planId !== null ? (

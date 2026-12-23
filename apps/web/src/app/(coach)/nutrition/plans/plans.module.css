@@ -304,3 +304,24 @@ button.popRow { cursor: pointer; }
 .noteVal { margin: 0; font-size: var(--ct-size-body); overflow-wrap: anywhere; }
 .noteList { margin: 0; display: flex; flex-direction: column; }
 .noteRow { display: grid; grid-template-columns: minmax(110px, 190px) 1fr; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
+
+.runsShort, .runsToPhone, .statusPhone { display: none; }
+@container (max-width: 599.98px) {
+  .runsFull, .runsToIpad, .statusIpad { display: none; }
+  .runsShort { display: block; }
+  .runsToPhone, .statusPhone { display: block; }
+  .statusPhone { order: -1; flex-basis: 100%; }
+}
+
+.dayStrip, .dayHeadPhone { display: none; }
+.dn { font-size: 12px; font-weight: 700; color: var(--ct-text2); }
+.dv { font-size: 12.5px; font-weight: 700; }
+.dbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; min-width: 0; flex: 1 1 0; padding: var(--ct-space-1) 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ct-text); cursor: pointer; }
+.dbtn[aria-selected='true'] { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm); }
+.dbtnUp { background: color-mix(in srgb, var(--ct-primary) 14%, transparent); }
+.higherSwitch { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; font-size: var(--ct-size-body); }
+@container (max-width: 599.98px) {
+  .dayStrip { display: flex; width: 100%; box-sizing: border-box; gap: 0; }
+  .dayHeadPhone { display: flex; align-items: center; justify-content: space-between; }
+  .tgRowIpad { display: none; }
+}
