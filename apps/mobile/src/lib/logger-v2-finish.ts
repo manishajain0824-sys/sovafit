@@ -3,7 +3,7 @@
 // Skip superset (head coach, 3 Dec 2026) shows on every superset: on the last page it finishes the workout through
 // this same flow, leaving the superset's sets unticked exactly as an earlier Skip superset does.
 // Pure, so tested.
-import { liveExercises, loggerStops, needsPick, supersetRoundSets, type Stop, type WorkoutLogDoc } from '@caltracker/shared';
+import { liveExercises, loggerStops, needsPick, stopSetIndexes, type Stop, type WorkoutLogDoc } from '@caltracker/shared';
 
 export type FinishPrompt = { title: string; body: string; confirm: string; cancel: string; goTo: string };
 
@@ -34,9 +34,9 @@ function stopHasUnticked(log: WorkoutLogDoc, s: Stop): boolean {
   if (!block) return false;
   if (needsPick(block)) return block.exercises.length > 0 && Math.min(...block.exercises.map((e) => e.sets.length)) > 0;
   if (block.kind === 'superset') {
-    const entry = supersetRoundSets(block).find((r) => r.round === s.round)?.entries.find((e) => e.exerciseIndex === s.exerciseIndex);
+    // The screen's sets: a repeated exercise at the end of a superset is one screen holding several rounds.
     const sets = block.exercises[s.exerciseIndex]?.sets ?? [];
-    return (entry?.setIndexes ?? []).some((i) => sets[i]?.completedAt === null);
+    return stopSetIndexes(log, s).some((i) => sets[i]?.completedAt === null);
   }
   const live = liveExercises(block).find((e) => e.exerciseIndex === s.exerciseIndex);
   return !!live && live.exercise.sets.some((x) => x.completedAt === null);

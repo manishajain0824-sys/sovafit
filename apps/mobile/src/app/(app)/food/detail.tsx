@@ -68,7 +68,7 @@ export default function FoodDetailScreen() {
   const load = useCallback(() => {
     if (!params.fdcId) return;
     setLoadError(null);
-    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)));
+    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)));
   }, [params.fdcId]);
   useEffect(load, [load]);
 
@@ -148,7 +148,7 @@ export default function FoodDetailScreen() {
     try {
       await saveServing(item.versionId, p.label, p.grams);
     } catch (e) {
-      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
       return;
     }
     setError(null);
@@ -233,7 +233,7 @@ export default function FoodDetailScreen() {
       }
     } catch (e) {
       setCardOpen(false);
-      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
     } finally {
       adding.current = false;
       setBusy(false);
