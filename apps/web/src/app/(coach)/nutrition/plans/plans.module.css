@@ -830,3 +830,23 @@ button.popRow { cursor: pointer; }
 .page .tg.tgPlain { background: transparent; border-color: transparent; box-shadow: none; font-weight: 800; }
 .page .noteLink { color: var(--ct-text2); font-weight: 700; text-decoration: none; }
 .page .noteLink:hover { text-decoration: underline; }
+
+/* Look 2 round 28 (g2 to g5b, Add.4): drawer and sheet measured against the picture: no header rule, bigger title,
+   grey result rows with a white thumb and an outlined Add pill, narrow right-hand Servings box, plain Offer-a-choice box. */
+.addDrawer > div:first-child { border-bottom: 0; padding: 22px 20px 6px 24px; }
+.addDrawer h2 { font-size: 22px; font-weight: 700; }
+.addDrawer .panel { gap: 12px; }
+.addDrawer .meta { font-size: 13.5px; font-weight: 500; }
+.addDrawer .rowText b { font-size: 15px; }
+.addDrawer .irow { background: var(--ct-fill); border: 0; box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .results > li:first-child .irow { border-top: 0; }
+.addDrawer .thumb { background: var(--ct-card); color: var(--ct-text2); border-radius: 10px; }
+.addDrawer .irow .chip { height: 34px; padding: 0 16px; font-size: 14px; font-weight: 700; background: var(--ct-card); border: 0; box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+.addDrawer .irow .chip.chipAdded { background: var(--ct-primary); box-shadow: none; color: var(--ct-on-primary); }
+.addDrawer .servings { justify-content: space-between; }
+.addDrawer .servings .input { flex: none; width: 96px; text-align: left; padding-inline: 14px; font-weight: 700; }
+.addDrawer .currentRow { padding: 10px 14px; border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .quietLink { font-size: 14px; }
+.addDrawer .nest { gap: 6px; padding: 14px; border: 0; border-radius: 14px; background: var(--ct-fill); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .check { gap: 12px; min-height: 28px; font-size: 15px; }
+@media (max-width: 599.98px) { .addDrawer > div:first-child { padding: 18px 12px 6px 16px; } }
