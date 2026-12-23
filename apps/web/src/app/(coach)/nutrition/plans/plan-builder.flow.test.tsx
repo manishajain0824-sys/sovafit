@@ -443,6 +443,41 @@ describe('New meal plan page flows', () => {
     expect(seg.getAttribute('aria-label')).toBe('Weekly plan: Linear');
   });
 
+  it('round 4: Try again that answers after the coach edited does not overwrite the edit', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    let reply!: (v: unknown) => void;
+    loadHersFor.mockReturnValue(new Promise((r) => { reply = r; }));
+    await mount(base(), [{ ...goal, hersFailed: true }], 'c1');
+    await click(q('hers-retry')!);
+    await click(q('pattern-zigzag')!);
+    expect(q('pattern-zigzag')?.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { reply({ ok: true, client: { ...goal, hers: { ...goal.hers, plan: { pattern: 'linear' } } } }); });
+    await flush();
+    expect(q('pattern-zigzag')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('round 4: Try again that answers after the coach swapped the client does not seed the other one', async () => {
+    const c1 = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    const c2 = { ...her('c2', 'Sam'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    let reply!: (v: unknown) => void;
+    loadHersFor.mockReturnValue(new Promise((r) => { reply = r; }));
+    await mount(base(), [{ ...c1, hersFailed: true }, c2], 'c1');
+    await click(q('hers-retry')!);
+    await click(host.querySelector<HTMLElement>('[aria-label="Remove Priya X"]')!);
+    await type(q('plan-for')!, 'Sam');
+    await click(q('plan-for-match')!);
+    expect(q('pattern-linear')?.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { reply({ ok: true, client: { ...c1, hers: { ...c1.hers, plan: { pattern: 'zigzag', highDays: [2, 3], extra: { protein: 11, carbs: 22, fat: 3 } } } } }); });
+    await flush();
+    expect(q('pattern-linear')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('round 4: one client with a running and an upcoming other plan gets the "has other plans" line', async () => {
+    await mount(base({ runs: [] }), [withRuns('c1', 'Priya', [runOf('p9', 'A', -5, 30), runOf('p8', 'B', 5, 30)])]);
+    await pickByName('Priya');
+    expect(q('other-plans-line')?.textContent).toBe('Priya has other plans, now or coming up. Assigning replaces them.');
+  });
+
   it('N1: her higher days follow her scheduled workouts: read only, nothing to change, Save stores {}', async () => {
     const hers = { pattern: 'zigzag' as const, highDays: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, highDaysFrom: 'scheduled' as const };
     const goal = { ...her('c1', 'Priya', hers), calories: 2000, protein: 100, carbs: 200, fat: 60 };

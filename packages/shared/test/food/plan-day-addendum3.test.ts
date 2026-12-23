@@ -15,6 +15,11 @@ describe('Addendum 3 words', () => {
     expect(onOtherPlanLine([later('Priya'), now('Sam')])).toBe('Priya and Sam have other plans, now or coming up. Assigning replaces them.');
     expect(onOtherPlanLine([later('P'), now('S'), now('R')])).toBe('3 clients have other plans, now or coming up. Assigning replaces them.');
   });
+  it('f: one client with a running and an upcoming plan: both are named, nothing is lost', () => {
+    expect(onOtherPlanLine([{ firstName: 'Priya', planName: 'A', startsOn: null, both: true }])).toBe('Priya has other plans, now or coming up. Assigning replaces them.');
+    expect(onOtherPlanLine([{ firstName: 'Priya', planName: 'A', startsOn: null, both: true }, now('Sam')])).toBe('Priya and Sam have other plans, now or coming up. Assigning replaces them.');
+    expect(onOtherPlanLine([{ firstName: 'P', planName: 'A', startsOn: null, both: true }, now('S'), now('R')])).toBe('3 clients have other plans, now or coming up. Assigning replaces them.');
+  });
   it('N1: read-only lines', () => {
     expect(PLAN_DAY_WORDS.followsSchedule('Priya')).toBe('Read only · Priya’s higher days follow her scheduled workouts. Change it on the Nutrition tab');
     expect(PLAN_DAY_WORDS.followsManual('Priya')).toBe('Read only · Priya’s higher days are picked week by week. Change it on the Nutrition tab');
@@ -47,6 +52,6 @@ describe('otherPlanEntry: which other-plan runs assigning would end (assign_meal
     expect(otherPlanEntry([run('p1', '2026-12-01', '2027-01-10', 'This'), run('p9', '2026-12-01', '2027-01-10', 'Other')], o)).toEqual({ planName: 'Other', startsOn: null });
   });
   it('running and upcoming other plans: the running one', () => {
-    expect(otherPlanEntry([run('p8', '2027-01-04', '2027-02-01', 'Later'), run('p9', '2026-12-01', '2027-01-10', 'Now')], o)).toEqual({ planName: 'Now', startsOn: null });
+    expect(otherPlanEntry([run('p8', '2027-01-04', '2027-02-01', 'Later'), run('p9', '2026-12-01', '2027-01-10', 'Now')], o)).toEqual({ planName: 'Now', startsOn: null, both: true });
   });
 });

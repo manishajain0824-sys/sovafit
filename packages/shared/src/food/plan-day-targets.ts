@@ -224,10 +224,11 @@ export function planFooterLine(o: { clients: readonly string[] }): string {
  * Under the For field: who has another plan that assigning this one would end (Addendum 3, f1 to f3 and the "coming up" words).
  * `startsOn` null = that plan is running now; a date = it has not started yet. null when nobody is affected.
  */
-export function onOtherPlanLine(clients: readonly { firstName: string; planName: string; startsOn: IsoDate | null }[]): string | null {
+export function onOtherPlanLine(clients: readonly { firstName: string; planName: string; startsOn: IsoDate | null; both?: boolean }[]): string | null {
   const [a, b] = clients;
   if (!a) return null;
-  const allNow = clients.every((c) => c.startsOn === null);
+  const allNow = clients.every((c) => c.startsOn === null && !c.both);
+  if (!b && a.both) return `${a.firstName} has other plans, now or coming up. Assigning replaces them.`;
   if (!b) return a.startsOn === null ? `${a.firstName} is on ${a.planName} now. Assigning ends it.` : `${a.firstName} starts ${a.planName} on ${dayMonth(a.startsOn)}. Assigning replaces it.`;
   if (clients.length === 2) return allNow ? `${a.firstName} and ${b.firstName} are on other plans now. Assigning ends them.` : `${a.firstName} and ${b.firstName} have other plans, now or coming up. Assigning replaces them.`;
   return allNow ? `${clients.length} clients are on other plans now. Assigning ends them.` : `${clients.length} clients have other plans, now or coming up. Assigning replaces them.`;
@@ -241,14 +242,16 @@ export function onOtherPlanLine(clients: readonly { firstName: string; planName:
 export function otherPlanEntry(
   runs: readonly { planId: string; name: string; startsOn: IsoDate; endsOn: IsoDate }[],
   o: { thisPlanId: string | null; starts: IsoDate; weeks: number; today: IsoDate },
-): { planName: string; startsOn: IsoDate | null } | null {
+): { planName: string; startsOn: IsoDate | null; both?: true } | null {
   const last = addDays(o.starts, o.weeks * 7 - 1);
   const hit = runs
     .filter((r) => r.planId !== o.thisPlanId && r.endsOn >= o.starts && r.startsOn <= last)
     .sort((x, y) => x.startsOn.localeCompare(y.startsOn));
   const running = hit.find((r) => r.startsOn <= o.today);
   const r = running ?? hit[0];
-  return r ? { planName: r.name, startsOn: running ? null : r.startsOn } : null;
+  // A running plan AND one that has not started: both are replaced, so the line must say so (both: true).
+  const upcoming = hit.some((x) => x.startsOn > o.today);
+  return r ? { planName: r.name, startsOn: running ? null : r.startsOn, ...(running && upcoming ? { both: true as const } : {}) } : null;
 }
 
 const dayMonth = (d: IsoDate) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;

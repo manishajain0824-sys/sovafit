@@ -195,12 +195,16 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     const put = (v: CalorieFigures | { failed: ErrorCode }) => setFigures((f) => ({ ...f, [id]: v }));
     loadClientCalories(id).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
   };
+  const latest = useRef({ touched, pickedIds });
+  useEffect(() => { latest.current = { touched, pickedIds }; });
   const retryHers = (id: string) => {
     loadHersFor(id).then((out) => {
       if (!out.ok) return;
       setReloaded((r) => ({ ...r, [id]: out.client }));
       // One client, nothing typed yet, nothing saved on this plan: her real plan seeds the choices, as a normal load does.
-      if (pickedIds.length === 1 && pickedIds[0] === id && !touched && saved === null) setInputs((cur) => inputsFromPlan(out.client.hers.plan, cur));
+      // Read when the reply arrives, not when Try again was clicked: edits or a swap made meanwhile win.
+      const now = latest.current;
+      if (now.pickedIds.length === 1 && now.pickedIds[0] === id && !now.touched && saved === null) setInputs((cur) => inputsFromPlan(out.client.hers.plan, cur));
     }, () => {});
   };
   const retryNotes = (id: string) => {
