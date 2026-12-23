@@ -1018,6 +1018,6 @@ button.popRow { cursor: pointer; }
 body:has([role='group'][aria-labelledby]) .goalDrawer .recalcBox { display: block; }
 
 /* Look 2 (19c): a paused row shows the whole name with the reason under it. */
-.forRow .forStack { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
+.forRow .forStack { margin-right: auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
 .forRow .forStack .forName { overflow: visible; white-space: normal; }
 .forRow .forStack .forMeta { margin-left: 0; white-space: normal; }
