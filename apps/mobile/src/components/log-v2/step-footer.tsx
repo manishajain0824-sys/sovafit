@@ -80,7 +80,7 @@ export function StepFooter({
     );
   }
   const skipPill = onSkip ? (
-          <View style={styles.midSlot}>
+          <View style={largeText ? styles.midSlotStacked : styles.midSlot}>
             <Pressable
               testID="step-skip-superset"
               onPress={onSkip}
@@ -166,6 +166,7 @@ const styles = StyleSheet.create({
   off: { opacity: 0.4 },
   // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.
   skipRow: { alignItems: 'center', paddingBottom: 8 },
+  midSlotStacked: { alignItems: 'center' },
   midSlot: { flex: 1, alignItems: 'center' },
   skip: { backgroundColor: palette.fill, flexShrink: 1 },
   skipText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
