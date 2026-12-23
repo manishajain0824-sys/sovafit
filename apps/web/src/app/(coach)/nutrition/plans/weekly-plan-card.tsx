@@ -149,7 +149,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       {p.weekLine && !p.belowMinimum && !p.zigzagOff ? (
         <div className={styles.wline}>
           <span data-testid="week-line">{p.weekLine}</span>
-          {zig ? (
+          {zig && !p.readOnly ? (
             <button type="button" className={styles.infoBtn} aria-label="About higher days" aria-expanded={info} onClick={() => setInfo((v) => !v)}>i</button>
           ) : null}
         </div>

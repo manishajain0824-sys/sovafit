@@ -896,7 +896,8 @@ button.popRow { cursor: pointer; }
 @media (max-width: 599.98px) {
   .weekly > .chead, .weekly > .wline { order: -4; }
   /* No error (10g): Extra on higher days, then the day strip. */
-  .weekly > .extra { order: -3; }
+  .weekly > .extra, .weekly > .msgNote { order: -3; }
+  .weekly > .pillSeg { order: -2; }
   .weekly > .dayStrip { order: -2; }
   .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -1; }
   /* Error showing (18b): strip, the error lines, then Extra. */
