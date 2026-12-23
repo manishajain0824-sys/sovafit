@@ -54,6 +54,14 @@ export function tapHighDay(i: WeekInputs, day: number, shownHigher: readonly num
 /** Digits only in an extra field (answers: "digits only"). */
 export const digitsOnly = (s: string): string => s.replace(/\D/g, '').slice(0, 4);
 
+/** An extra field while typing: digits with at most one decimal point and one decimal digit ("12.5" stays "12.5"; cutting to "2.5" stays "2.5"). */
+export function gramsText(s: string): string {
+  const t = s.replace(/[^\d.]/g, '');
+  const dot = t.indexOf('.');
+  if (dot === -1) return t.slice(0, 3);
+  return `${t.slice(0, dot).slice(0, 3)}.${t.slice(dot + 1).replace(/\./g, '').slice(0, 1)}`;
+}
+
 /** The Daily calories field of a template: digits and commas while typing; empty = null (allowed, no day targets). */
 export function parseDailyKcal(s: string): number | null {
   const t = s.replace(/[,\s]/g, '');
