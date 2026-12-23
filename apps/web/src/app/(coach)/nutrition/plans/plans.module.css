@@ -1282,7 +1282,8 @@
 /* M1: Cancel 101 x 50 and Save 240 wide on iPad. */
 @container (min-width: 600px) {
   .page .acts [data-testid='plan-discard'] { min-width: 101px; min-height: 50px; height: 50px; border-block-width: 0; margin-block: 0; }
-  .page .acts [data-testid='plan-save'] { min-width: 240px; }
+  .page .acts [data-testid='plan-save'] { min-width: 124px; }
+  .page .acts [data-testid='plan-save'][data-assign='true'] { min-width: 240px; }
   /* M2: the empty-cell plus is the quiet text colour at full strength and larger. Dark uses the strong line colour. */
   .page .cellEmpty > span { opacity: 1; color: var(--ct-text3); font-size: 26px; line-height: 1; }
   :global(:root[data-theme='dark']) .page .cellEmpty > span { color: var(--ct-border-strong); }
@@ -1325,3 +1326,25 @@
 .weekly .macros .msgError { grid-column: 1 / -1; width: 100%; }
 /* BMR "i": outlined while closed, filled while open (frames 51 and 59). */
 .goalDrawer .bmrInfoRow .infoBtn[aria-expanded='true'] { background: var(--ct-text); color: var(--ct-card); box-shadow: none; }
+
+/* Look 7 (23 Dec). */
+/* M1: the last-child rule for the plain hint (0,4,0) beat .intakeWarn (0,2,0), so "Below the 1,200 kcal minimum" drew grey and regular when it was the last line. */
+.goalDrawer .bmrBlock > .hint.intakeWarn:last-child { color: var(--ct-warning); font-weight: 700; font-size: var(--ct-size-caption); margin-top: 0; }
+/* M8: the drawer's "x lb in 4 weeks" is plain text; the segmented-control look of .weeks must not reach it. */
+.goalDrawer .hint .weeks { display: inline; background: transparent; border: 0; border-radius: 0; padding: 0; gap: 0; max-width: none; }
+/* M2: the week-line "i" is an 18px ring (16px on a phone); the 44px tap box is invisible and starts where the words end. An open "i" fills the ring only. */
+.page .wline .infoBtn { margin: -13px -14px -13px -12px; padding: 0 2px 0 0; }
+.page .wline .infoBtn::after { left: 12px; top: 50%; margin: -9px 0 0 0; }
+.page .weekly .wline .infoBtn[aria-expanded='true'] { background: transparent; isolation: isolate; }
+.page .weekly .wline .infoBtn[aria-expanded='true']::after { background: var(--ct-text); border-color: var(--ct-text); z-index: -1; }
+@container (max-width: 599.98px) { .page .wline .infoBtn::after { width: 16px; height: 16px; margin-top: -8px; left: 13px; } }
+/* M3: 14b chosen button is filled; the Differs text is 14px on iPad. */
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-text); color: var(--ct-card); box-shadow: none; }
+@container (min-width: 600px) { .page .differsBody, .page .differs .hint { font-size: 14px; line-height: 1.45; } }
+/* M4 / M12 (iPad): no ring on the first Breakfast cell before a tap except on a new empty plan; the open cell always shows its ring. */
+@container (min-width: 600px) {
+  .page .cell.cellQuiet, .page .cell.cellQuiet[aria-pressed='true'].cellEmpty { box-shadow: none; border-color: var(--ct-border-strong); }
+  .page .cell.cellSelected:not(.cellEmpty) { box-shadow: inset 0 0 0 2px var(--ct-primary); border-color: var(--ct-primary); }
+}
+/* M11: the add/swap drawer tabs keep 30px between the words and never touch. */
+@media (min-width: 600px) and (min-height: 500px) { .addDrawer .sources { gap: 4px; } .addDrawer .sources > button { padding-inline: 13px; } }
