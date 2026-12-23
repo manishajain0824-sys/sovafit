@@ -855,3 +855,7 @@ button.popRow { cursor: pointer; }
 .goalDrawer [data-testid='goal-save'], .acts [data-testid='plan-save'], .acts [data-testid='plan-discard'] { border-radius: 16px; min-height: 50px; }
 .goalDrawer .segText { opacity: 1; align-self: flex-start; }
 .goalDrawer .segText [data-on='true'] { font-weight: 800; }
+
+/* Look 2 (18 / 18b): error and warning lines are plain bold lines with a warning icon, no filled banner. */
+.weekly .msgError, .weekly .msgWarn { background: transparent; padding: 0; font-size: 14px; font-weight: 700; }
+.weekly .msgWarn { color: var(--ct-warning); }
