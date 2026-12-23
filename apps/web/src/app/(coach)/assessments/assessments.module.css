@@ -296,7 +296,7 @@
 .homeFbox .homeNm, .homeFbox select { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 700; color: var(--ct-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .homeFbox select { height: 100%; appearance: none; -webkit-appearance: none; cursor: pointer; outline: none; padding-right: 32px; }
 .homeFbox svg { width: 24px; height: 24px; flex: none; color: var(--ct-text); }
-.homeChev { position: absolute; right: 10px; top: 50%; display: flex; transform: translateY(-50%); pointer-events: none; }
+.homeChev { position: absolute; right: 14px; top: 50%; display: flex; transform: translateY(-50%); pointer-events: none; }
 .homeStart {
   flex: none;
   min-width: 165px;
@@ -319,6 +319,7 @@
   .homeHd { gap: 12px; }
   .homeLead { font-size: 13px; line-height: 18px; min-height: 36px; }
   .homeFbox { gap: 14px; padding: 0 10px 0 16px; }
+  .homeChev { right: 10px; }
   .homeField input { padding-left: calc(16px + 24px + 13px); }
   .homeField svg { left: calc(16px + 1.5px); }
   .homeStart { width: 100%; }
