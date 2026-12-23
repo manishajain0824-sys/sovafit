@@ -156,11 +156,11 @@ describe('the selected day', () => {
   it('with nothing on it offers + Add workout, and on today the next workout', () => {
     const next = { date: '2026-12-26', name: 'Cardio' };
     show({ days: {}, next });
-    expect(names(card())).toEqual(['Next: Sat 26 · Cardio', '+ Add workout to Thu 24 Dec']);
+    expect(names(card())).toEqual(['Next: Sat 26 · Cardio', 'Add workout to Thu 24 Dec']);
     click(card().querySelector('button')!);
     expect(calls.showDay).toHaveBeenCalledWith('2026-12-26');
     show({ selected: '2026-12-25', next });
-    expect(names(card())).toEqual(['+ Add workout to Fri 25 Dec']);
+    expect(names(card())).toEqual(['Add workout to Fri 25 Dec']);
     // A past day takes no new workouts.
     show({ selected: '2026-12-23', next });
     expect(names(card())).toEqual([]);
