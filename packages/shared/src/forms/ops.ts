@@ -1,4 +1,4 @@
-import { FORM_QUESTION_HELP_MAX } from './schema';
+import { FORM_QUESTION_HELP_MAX, FORM_SECTION_HELP_MAX } from './schema';
 import type { FormDoc, FormOption, FormQuestion, FormQuestionType, FormSection } from './schema';
 
 /**
@@ -103,6 +103,7 @@ export function duplicateFormSection(doc: FormDoc, sectionId: string, rand?: () 
   const copy: FormSection = {
     id: fresh('s'),
     title: `${src.title} copy`.slice(0, 80),
+    ...(src.help ? { help: src.help } : {}),
     questions: src.questions.map((q) => ({
       ...q,
       id: map.get(q.id)!,
@@ -155,10 +156,32 @@ export function withQuestionType(q: FormQuestion, type: FormQuestionType, taken:
   return out;
 }
 
+/** Characters as people see them (an emoji with skin tone or a family is one), where the runtime can tell. */
+function characters(text: string): string[] {
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  return Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(text), (x) => x.segment) : Array.from(text);
+}
+
+/** What the coach typed as a help line: trimmed and cut to `max` UTF-16 units (the schema's count) between characters. */
+export function cleanHelpLine(typed: string, max: number): string {
+  let out = '';
+  for (const c of characters(typed.trim())) {
+    if (out.length + c.length > max) break;
+    out += c;
+  }
+  return out.trim();
+}
+
 /** Set a question's help line from what the coach typed: trimmed, capped at the limit, and removed when empty. */
 export function withQuestionHelp(q: FormQuestion, typed: string): FormQuestion {
-  const help = typed.trim().slice(0, FORM_QUESTION_HELP_MAX).trim();
+  const help = cleanHelpLine(typed, FORM_QUESTION_HELP_MAX);
   return help === '' ? without(q, 'help') : { ...q, help };
+}
+
+/** Set a section's help line (under its title): trimmed, capped at the limit, and removed when empty. */
+export function withSectionHelp(doc: FormDoc, sectionId: string, typed: string): FormDoc {
+  const help = cleanHelpLine(typed, FORM_SECTION_HELP_MAX);
+  return mapSection(doc, sectionId, (s) => (help === '' ? without(s, 'help') : { ...s, help }));
 }
 
 /** A new answer chip for a choice question. */
