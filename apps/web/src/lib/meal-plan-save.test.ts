@@ -4,8 +4,8 @@ import { createSaveRunner, type ChainInput } from './meal-plan-save';
 const ok = { ok: true as const };
 function chain(over: Partial<ChainInput> = {}) {
   const s1 = vi.fn(() => Promise.resolve({ ok: true as const, planId: 'plan-1' }));
-  const s2 = vi.fn((_p: string, _ids: string[]) => Promise.resolve(ok));
-  const s3 = vi.fn((_p: string) => Promise.resolve(ok));
+  const s2 = vi.fn((...args: [string, string[]]) => { void args; return Promise.resolve(ok); });
+  const s3 = vi.fn((...args: [string]) => { void args; return Promise.resolve(ok); });
   const input: ChainInput = { sig: 'a', s1, ids: () => ['c1', 'c2'], s2, s3, ...over };
   return { input, s1, s2, s3 };
 }
