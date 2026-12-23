@@ -6,6 +6,7 @@ import {
   parseNutrient,
   emptyCustomFoodForm,
   foodErrorMessage,
+  foodLoadErrorMessage,
   foodFromVersionRow,
   parseAmount,
   parseOpenedFood,
@@ -117,6 +118,20 @@ describe('foodErrorMessage', () => {
     expect(foodErrorMessage('PT429')).toMatch(/Too many/);
     expect(foodErrorMessage('x', true)).toMatch(/No signal/);
     expect(foodErrorMessage(undefined)).toMatch(/try again/);
+  });
+});
+
+describe('foodLoadErrorMessage', () => {
+  it('says "Couldn\'t load that food" for anything that is not a known load problem, never "save"', () => {
+    for (const c of [undefined, null, 'x', '42501', '54000', '22023', '23514', '23505']) {
+      expect(foodLoadErrorMessage(c)).toBe("Couldn't load that food. Try again.");
+    }
+  });
+  it('keeps the words for no signal, busy, unavailable and not found', () => {
+    expect(foodLoadErrorMessage('x', true)).toBe(foodErrorMessage('x', true));
+    expect(foodLoadErrorMessage('PT429')).toMatch(/Too many/);
+    expect(foodLoadErrorMessage('502')).toMatch(/not available/);
+    expect(foodLoadErrorMessage('not_found')).toBe('Food not found.');
   });
 });
 
