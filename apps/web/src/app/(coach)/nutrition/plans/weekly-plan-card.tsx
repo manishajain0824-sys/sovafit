@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type DiffersBox, type PlanDayRow } from '@caltracker/shared';
-import { PainterCard } from '@/components/ui';
+import { ErrorText, PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { dayName } from '@/lib/meal-plan-builder';
 import { digitsOnly, type WeekInputs } from '@/lib/meal-plan-week';
@@ -63,6 +63,9 @@ export type WeeklyPlanCardProps = {
   onGoBack: () => void;
   /** 17b: "Raise the goal" under the Zigzag-is-off sentence; opens the Edit calories drawer. Only with one client shown. */
   onRaiseGoal?: (() => void) | undefined;
+  /** Her weekly plan could not be loaded: the error line and Try again show here, and nothing is compared with it. */
+  hersFailed?: boolean;
+  onRetryHers?: (() => void) | undefined;
   onMakeHers: () => void;
   extraKcal: number;
   onExtra: (key: 'protein' | 'carbs' | 'fat', value: string) => void;
@@ -115,6 +118,12 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 
       {p.zigzagOff ? <p id="zigzag-off" className={cx(styles.msg, styles.msgNote)}>{p.zigzagOff}</p> : null}
       {p.zigzagOff && p.onRaiseGoal ? <button type="button" className={styles.link} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
+      {p.hersFailed ? (
+        <div className={styles.notesRow} data-testid="hers-failed">
+          <ErrorText code="request_invalid" />
+          {p.onRetryHers ? <button type="button" className={styles.link} onClick={p.onRetryHers} data-testid="hers-retry">Try again</button> : null}
+        </div>
+      ) : null}
       {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
 
       {p.weekLine ? (

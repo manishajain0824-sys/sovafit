@@ -14,7 +14,8 @@ const saveMealPlan = vi.fn();
 const assignMealPlan = vi.fn();
 const loadClientCalories = vi.fn();
 const loadFoodNotesFor = vi.fn();
-vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a) }));
+const loadHersFor = vi.fn();
+vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadHersFor: (...a: unknown[]) => loadHersFor(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a) }));
 const saveWeekPlan = vi.fn();
 vi.mock('../../clients/[clientId]/nutrition-tab/week-plan-actions', () => ({ saveWeekPlan: (...a: unknown[]) => saveWeekPlan(...a) }));
 vi.mock('@/lib/use-unsaved-guard', () => ({ useUnsavedGuard: () => ({ release: async () => {}, confirm: async () => true }) }));
@@ -260,6 +261,32 @@ describe('New meal plan page flows', () => {
     expect(loadClientCalories).toHaveBeenCalledTimes(2);
     expect(q('figures-failed')).toBeNull();
     expect(q('bmr')?.textContent).toContain('1,500');
+  });
+
+  it('a weekly plan that failed to load: no Differs, no S3, no day_targets guess, Try again recovers', async () => {
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    const failed: AssignClient = { ...goal, hersFailed: true };
+    await mount(base(), [failed], 'c1');
+    expect(q('hers-failed')).not.toBeNull();
+    expect(q('make-hers')).toBeNull();
+    expect(q('differs-box')).toBeNull();
+    await click(q('plan-save')!);
+    await flush();
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    expect(saveMealPlan.mock.calls[0]![0]).not.toHaveProperty('dayTargets');
+    expect(saveWeekPlan).not.toHaveBeenCalled();
+    // retry fails once more: still failed, then recovers with her real (Zigzag) plan, so Differs can show.
+    vi.clearAllMocks();
+    loadHersFor.mockResolvedValueOnce({ ok: false, code: 'request_invalid' });
+    loadHersFor.mockResolvedValueOnce({ ok: true, client: { ...goal, hers: { ...goal.hers, plan: { pattern: 'zigzag', highDays: [2, 3], extra: { protein: 11, carbs: 22, fat: 3 } } } } });
+    await click(q('hers-retry')!);
+    await flush();
+    expect(q('hers-failed')).not.toBeNull();
+    await click(q('hers-retry')!);
+    await flush();
+    expect(q('hers-failed')).toBeNull();
+    expect(loadHersFor).toHaveBeenCalledTimes(2);
+    expect(q('differs-box')).not.toBeNull();
   });
 
   it('clearing Starts does not crash the page', async () => {
