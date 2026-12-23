@@ -290,8 +290,9 @@ export function createHandler(deps: HandlerDeps) {
       if (page === 1) await store.putSearch(q, page, result).catch(() => {});
       return json(result);
     } catch (e) {
-      // The USDA call failed or the quota is busy: an old saved answer is better than an error.
-      if (cached && (e instanceof UpstreamError || isBusy(e))) return json(cached.result);
+      // The USDA call failed or the quota is busy: an old saved answer with foods in it is better than an error.
+      // An old EMPTY answer is not: it would say "nothing found" when we simply could not ask, so the error stands.
+      if (cached && cached.result.hits.length > 0 && (e instanceof UpstreamError || isBusy(e))) return json(cached.result);
       // USDA refused this term (a JSON 400): answer "no USDA results" so the phone still shows its own foods, not an error.
       // Not cached, so a USDA-side fix is picked up at once. A 400 HTML page is a passing failure and stays a 502.
       if (e instanceof UpstreamError && e.refused) return json(NO_HITS);
@@ -362,6 +363,9 @@ export function createHandler(deps: HandlerDeps) {
       if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
       const match = usdaBarcodeMatch(body, rawCode);
       if (!match) {
+        // Open Food Facts said nothing usable ({}, a timeout, a broken body) and USDA has no match: the saved Open Food
+        // Facts copy still stands, rather than telling the person nobody knows this product.
+        if (!offAnswered && cached) return json(food('off', code, cached.versionId, cached.snapshot));
         // A real "USDA does not know it" (a valid answer with no match): remembered for a while. A 400, 429, timeout or broken body threw above and is never stored.
         if (offAnswered) await store.putSearch(barcodeKey(code), 1, { hits: [], total: 0 }).catch(() => {});
         return json({ error: 'not_found' }, 404);

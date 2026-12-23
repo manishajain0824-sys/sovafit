@@ -648,7 +648,7 @@ Deno.test('barcode memory: a USDA 400, 429 or timeout on the barcode path stores
   for (const usda of usdas) {
     const r = await call({ action: 'barcode', code: CODE }, { route: offBarcode(() => ok({ status: 0 }), usda) });
     assertEquals(r.store.calls.searchPut.length, 0);
-    assertEquals(r.res.status === 404 || r.res.status === 502, true);
+    assertEquals(r.res.status, 502);
   }
 });
 
@@ -657,6 +657,22 @@ Deno.test('barcode: a busy quota serves the stale Open Food Facts copy', async (
   const store = fakeStore({ cached: { versionId: 'v9', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap }, quota: false });
   const r = await call({ action: 'barcode', code: '12345678' }, { store, route: () => { throw new Error('no fetch'); } });
   assertEquals([r.res.status, r.json.food.version_id], [200, 'v9']);
+});
+
+Deno.test('search cache: an old EMPTY saved answer does not stand in for a USDA failure (502, not "nothing")', async () => {
+  const down = () => new Response('', { status: 500 });
+  const store = fakeStore({ searchCached: { result: { hits: [], total: 0 }, fetchedAt: ago(10) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: down });
+  assertEquals([r.res.status, r.json], [502, { error: 'upstream_unavailable' }]);
+  const busy = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ quota: false, searchCached: { result: { hits: [], total: 0 }, fetchedAt: ago(10) } }) });
+  assertEquals(busy.res.status, 429);
+});
+
+Deno.test('barcode: Open Food Facts answering {} with a stale copy returns the copy, not 404', async () => {
+  const snap: FoodSnapshot = { name: 'C', brand: null, source: 'off', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const store = fakeStore({ cached: { versionId: 'v9', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap } });
+  const r = await call({ action: 'barcode', code: CODE }, { store, route: offBarcode(() => ok({}), () => ok({ foods: [] })) });
+  assertEquals([r.res.status, r.json.food.version_id, r.store.calls.searchPut.length], [200, 'v9', 0]);
 });
 
 Deno.test('search cache: an empty answer is trusted 7 days, a real one 90', async () => {
