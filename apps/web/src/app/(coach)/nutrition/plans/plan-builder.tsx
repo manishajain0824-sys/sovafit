@@ -182,7 +182,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const MAX_HIGHER_MSG = `${ZIGZAG_MAX_HIGH_DAYS} higher days is the most. Switch another day off first.`;
   const shownHigher = (daysRaw ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
   const belowMinimumOpen = issues?.belowMinimum != null;
-  const differs = single && shownHasGoal && !hersTraining && !followsHers && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const differs = single && shownHasGoal && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
