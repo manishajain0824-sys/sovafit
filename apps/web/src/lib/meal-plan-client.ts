@@ -65,7 +65,7 @@ export async function loadClientMealPlan(supabase: Db, workspaceId: string, clie
     supabase.from('client_meal_plan_choices').select('day, slot, kind, plan_item_id, item').eq('assignment_id', a.data.id).eq('kind', 'swap').gte('day', dates[0]!).lte('day', dates[6]!),
     supabase
       .from('meals')
-      .select('eaten_at, eaten_on, name, calories, protein_g, carbs_g, fat_g, plan_item_id')
+      .select('eaten_at, eaten_on, meal_type, name, calories, protein_g, carbs_g, fat_g, plan_item_id')
       .eq('workspace_id', workspaceId)
       .eq('client_id', clientId)
       .gte('eaten_on', addDays(dates[0]!, -1))
@@ -92,7 +92,7 @@ export async function loadClientMealPlan(supabase: Db, workspaceId: string, clie
   for (const c of swapRows) planItemIds.add(c.plan_item_id);
   const version = { id: a.data.version_id, cycleWeeks, items: planItems };
   const assignment = { id: a.data.id, startsOn: a.data.starts_on, endsOn: a.data.ends_on };
-  const eaten = meals.data.map((m) => ({ eatenAt: m.eaten_at, eatenOn: m.eaten_on, name: m.name, planItemId: m.plan_item_id, kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
+  const eaten = meals.data.map((m) => ({ eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, name: m.name, planItemId: m.plan_item_id, kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
 
   const names: Record<string, string> = {};
   const swaps: PlanSwap[] = [];

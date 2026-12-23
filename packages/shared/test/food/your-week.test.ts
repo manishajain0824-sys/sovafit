@@ -44,3 +44,10 @@ describe('topFoods', () => {
     expect(topFoods(meals, 'protein', 3).map((f) => f.name)).toEqual(['Chicken', 'Oats', 'Rice']);
   });
 });
+
+describe('mealShares with a stored type', () => {
+  it('counts a Lunch logged at 10:40 as Lunch', () => {
+    const meal = { name: null, eatenAt: '2026-12-20T10:40:00Z', eatenOn: '2026-12-20', kcal: 500, protein: 0, carbs: 0, fat: 0, mealType: 'lunch' } as RecapMeal;
+    expect(mealShares([meal], 'kcal', 'UTC').find((s) => s.slot === 'Lunch')?.pct).toBe(100);
+  });
+});

@@ -26,6 +26,8 @@ export type MealFields = {
   photo_width: number | null;
   photo_height: number | null;
   coach_meal_id: string | null;
+  /** Left out (not null) when unknown, so an update never clears a stored value. */
+  meal_type?: string | null | undefined;
 };
 
 export type FoodBackend = {
@@ -71,6 +73,7 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
     photo_width: m.photo?.width ?? null,
     photo_height: m.photo?.height ?? null,
     coach_meal_id: m.coachMealId ?? null,
+    ...(m.mealType !== undefined ? { meal_type: m.mealType } : {}),
   };
 }
 
