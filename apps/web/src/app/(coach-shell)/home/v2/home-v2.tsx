@@ -349,7 +349,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         bare
         wide
         renderSelf={() =>
-          data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} copper /> : <RunHeroError />
+          data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} forms={data.forms} formsFailed={data.formsFailed} onRetry={onReload} copper /> : <RunHeroError />
         }
       />
     ),
