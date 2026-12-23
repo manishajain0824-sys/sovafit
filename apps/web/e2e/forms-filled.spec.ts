@@ -89,7 +89,9 @@ for (const { size, width, use } of SIZES) {
       const saved = await admin.from('client_form_answers').select('question_id').eq('form_id', formId);
       expect((saved.data ?? []).map((a) => a.question_id).sort()).toEqual(['main_goal', 'other_goals', 'pain', 'pain_where']);
 
-      await page.getByRole('button', { name: 'Mark complete' }).click();
+      // Last section: Mark complete at the top (outlined) and in the bottom bar (filled).
+      await expect(page.getByRole('button', { name: 'Mark complete' })).toHaveCount(2);
+      await page.getByRole('button', { name: 'Mark complete' }).last().click();
       const blanks = page.getByRole('alertdialog', { name: /left blank — complete anyway\?$/ });
       await expect(blanks).toBeVisible();
       await blanks.getByRole('button', { name: 'Complete anyway' }).click();
