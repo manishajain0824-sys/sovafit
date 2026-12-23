@@ -891,3 +891,11 @@ button.popRow { cursor: pointer; }
 @media (max-width: 599.98px) {
   .note .acts { flex-direction: row; justify-content: flex-start; }
 }
+
+/* Look 2 (18b): on phone the day strip comes first, then the error lines, then Extra on higher days, then the selected day's rows. */
+@media (max-width: 599.98px) {
+  .weekly > .chead, .weekly > .wline { order: -4; }
+  .weekly > .dayStrip { order: -3; }
+  .weekly > .msgError, .weekly > .msgWarn, .weekly > .minBox, .weekly > .differs { order: -2; }
+  .weekly > .extra { order: -1; }
+}
