@@ -385,6 +385,19 @@ describe('builder edits', () => {
     expect(moveFormSection(d, id, -1).sections.map((s) => s.title).at(-2)).toBe('Health & Lifestyle copy');
   });
 
+  it('keeps the short name when a section is "renamed" to its own title (only its help line changed)', () => {
+    const d: FormDoc = { v: 1, sections: [{ id: 's', title: 'Goals & Motivation', short: 'Goals', questions: [] }] };
+    expect(renameFormSection(d, 's', 'Goals & Motivation').sections[0]!.short).toBe('Goals');
+    expect(withSectionHelp(renameFormSection(d, 's', 'Goals & Motivation'), 's', 'Why you are here.').sections[0]).toEqual({
+      id: 's',
+      title: 'Goals & Motivation',
+      short: 'Goals',
+      help: 'Why you are here.',
+      questions: [],
+    });
+    expect(renameFormSection(d, 's', 'Your goals').sections[0]).not.toHaveProperty('short');
+  });
+
   it('names a copy', () => {
     expect(formCopyName('Initial client interview')).toBe('Initial client interview copy');
   });

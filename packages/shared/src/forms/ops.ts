@@ -73,9 +73,8 @@ export function addFormSection(doc: FormDoc, title: string, rand?: () => number)
 }
 
 export function renameFormSection(doc: FormDoc, sectionId: string, title: string): FormDoc {
-  return mapSection(doc, sectionId, (s) => {
-    return { ...without(s, 'short'), title };
-  });
+  // The same title is no rename (Rename section saved with only its help line changed): the short name stays.
+  return mapSection(doc, sectionId, (s) => (s.title === title ? s : { ...without(s, 'short'), title }));
 }
 
 export function moveFormSection(doc: FormDoc, sectionId: string, by: -1 | 1): FormDoc {
