@@ -122,7 +122,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             </span>
           </label>
         ) : null}
-        <div className={cx(styles.pillSeg, (p.readOnly || p.idle) && !p.trainingRest && styles.segDim, p.trainingRest && styles.segNormal)} role="group" aria-label="Weekly plan pattern">
+        <div className={cx(styles.pillSeg, (p.readOnly || p.idle || p.noGoal) && !p.trainingRest && styles.segDim, p.trainingRest && styles.segNormal)} role="group" aria-label="Weekly plan pattern">
           {(p.trainingRest ? (['linear', 'zigzag', 'training_rest'] as const) : (['linear', 'zigzag'] as const)).map((k) => {
             const off = k === 'zigzag' && p.zigzagOff !== null;
             return (

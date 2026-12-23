@@ -85,7 +85,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
             </div>
           ) : null}
           {words ? (
-            <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>{words.weekly}</b>{words.fourWeeks ? ` · ${words.fourWeeks}` : ''}</p>
+            <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>{words.weekly}</b>{words.fourWeeks ? ` ${words.fourWeeks}` : ''}</p>
           ) : kcal === null ? (
             // 17a: an empty goal field leaves the projection lines as a dash.
             <p className={styles.hint} data-testid="at-this-intake"><span className={styles.label}>At this intake</span> <b>–</b></p>

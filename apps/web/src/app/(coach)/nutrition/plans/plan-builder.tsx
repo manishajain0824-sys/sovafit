@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
@@ -178,6 +178,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
   const idle = picked_clients.length === 0 && dailyKcal === null;
   const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly && !idle;
+  const [blockedDay, setBlockedDay] = useState<number | null>(null);
+  const MAX_HIGHER_MSG = `${ZIGZAG_MAX_HIGH_DAYS} higher days is the most. Switch another day off first.`;
   const shownHigher = (daysRaw ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
   const belowMinimumOpen = issues?.belowMinimum != null;
   const differs = single && shownHasGoal && !hersTraining && !followsHers && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
@@ -230,6 +232,11 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     loadFoodNotesFor(id).then((out) => setNotesById((n) => ({ ...n, [id]: out.ok ? out.notes : 'failed' })), () => setNotesById((n) => ({ ...n, [id]: 'failed' })));
   };
   const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
+  const tapDay = (day: number) => {
+    if (!shownHigher.includes(day) && shownHigher.length >= ZIGZAG_MAX_HIGH_DAYS) { setBlockedDay(day); return; }
+    setBlockedDay(null);
+    edit((i) => tapHighDay(i, day, shownHigher));
+  };
   function pickClient(id: string) {
     const c = clients.find((x) => x.id === id);
     if (!c || pickedIds.includes(id)) return;
@@ -463,15 +470,17 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   );
                 })}
               </div>
-              {zigzagActive && (issuesPhone?.errors.length ?? 0) > 0 ? (
+              {zigzagActive && ((issuesPhone?.errors.length ?? 0) > 0 || blockedDay !== null) ? (
                 <div className={cx(styles.higherList, styles.higherOn)} aria-label="Higher days">
                   {DAYS.map((d) => (
-                    <label key={d} className={styles.higherRow}>
+                    <label key={d} className={cx(styles.higherRow, blockedDay === d && styles.higherBlocked)}>
                       <b>{dayName(d)}</b>
                       <span className={styles.higherSwitch}>
                         <span>Higher day</span>
-                        <input type="checkbox" role="switch" checked={shownHigher.includes(d)} onChange={() => edit((i) => tapHighDay(i, d, shownHigher))} data-testid={`higher-row-${d}`} />
+                        <input type="checkbox" role="switch" checked={shownHigher.includes(d)} aria-disabled={blockedDay === d || undefined} onChange={() => tapDay(d)} data-testid={`higher-row-${d}`} />
                       </span>
+                      {/* eslint-disable-next-line no-restricted-syntax -- same wording as the shared bad_high_days rule (plan-day-targets.ts), shown under the refused day */}
+                      {blockedDay === d ? <span className={styles.higherErr} role="alert">{MAX_HIGHER_MSG}</span> : null}
                     </label>
                   ))}
                 </div>
@@ -481,7 +490,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {zigzagActive ? (
                   <label className={styles.higherSwitch}>
                     <span>Higher day</span>
-                    <input type="checkbox" role="switch" checked={shownHigher.includes(phoneDay)} onChange={() => edit((i) => tapHighDay(i, phoneDay, shownHigher))} data-testid="higher-day-switch" />
+                    <input type="checkbox" role="switch" checked={shownHigher.includes(phoneDay)} onChange={() => tapDay(phoneDay)} data-testid="higher-day-switch" />
                   </label>
                 ) : null}
               </div>
@@ -493,7 +502,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
-                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { edit((i) => tapHighDay(i, day, shownHigher)); }} />
+                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
                   ))}
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (
@@ -619,7 +628,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
           {!targetsOk ? <ErrorText code="week_plan_invalid" /> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
-          {willChangeHers && first ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
+          {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">
             {planId !== null ? <span className={cx(styles.hint, styles.statusPhone, stepError && styles.statusSr)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save">
@@ -629,7 +638,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               Cancel
             </Button>
             {planId !== null ? <span className={cx(styles.hint, styles.statusIpad, stepError && styles.statusSr)} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
-            <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span>
+            {picked_clients.length > 0 ? <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span> : null}
           </div>
           {planId !== null ? (
             <div className={styles.archiveRow}>

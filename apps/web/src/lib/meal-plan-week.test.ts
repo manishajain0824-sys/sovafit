@@ -93,6 +93,14 @@ describe('decimal extras and scheduled higher days (review 4 and 5)', () => {
   });
 });
 
+describe('18b: tapHighDay stops at 3 higher days', () => {
+  const three = { ...DEFAULT_WEEK_INPUTS, pattern: 'zigzag' as const, highDays: [1, 3, 6] };
+  it('a 4th day is not added, but a day can still be taken off', () => {
+    expect(tapHighDay(three, 4, [1, 3, 6]).highDays).toEqual([1, 3, 6]);
+    expect(tapHighDay(three, 3, [1, 3, 6]).highDays).toEqual([1, 6]);
+  });
+});
+
 describe('server check of day_targets', () => {
   const ok = { pattern: 'zigzag' as const, high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2000 };
   it('accepts absent, {} and good inputs', () => {

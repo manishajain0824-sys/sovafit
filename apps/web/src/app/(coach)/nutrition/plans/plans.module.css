@@ -957,3 +957,21 @@ button.popRow { cursor: pointer; }
 .forRow .forTick svg { width: 14px; height: 14px; fill: none; stroke: var(--ct-on-primary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .forRow.forRowOn { background: var(--ct-fill); }
 .forRow.forRowOn .forTick { background: var(--ct-primary); box-shadow: none; }
+
+/* 18b: a 4th higher day is refused: that day's switch is greyed and the reason shows under its row. */
+.higherRow.higherBlocked { flex-wrap: wrap; }
+.higherRow.higherBlocked .higherSwitch { opacity: 0.45; }
+.higherErr { flex: 0 0 100%; color: var(--ct-error); font-weight: 700; font-size: 13.5px; }
+
+/* Look 4: 17c Training / rest pill bright with the orange outline, link inline in the link colour. */
+.segNormal .pillSegBtn[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); color: var(--ct-text); }
+.page .msgNote .noteLink { display: inline; color: var(--ct-primary); }
+
+/* Look 4 (Edit calories): chip under the Goal number, small grey Goal label, bold value in a pale filled field, No BMR card text sizes. */
+.goalDrawer .trio .num { flex-direction: column; align-items: flex-start; gap: 4px; }
+.goalDrawer label > span:first-child { font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer input[data-testid='goal-input'] { font-weight: 800; background: var(--ct-fill); border-color: transparent; }
+.goalDrawer [data-testid='no-bmr'] .ctitle { font-size: 14px; font-weight: 800; }
+.goalDrawer [data-testid='no-bmr'] .hint { font-size: 15px; font-weight: 600; color: var(--ct-text); }
+.goalDrawer [data-testid='no-bmr'] { gap: 6px; }
+.goalDrawer [data-testid='open-calculator']::after { content: ' \2197'; }

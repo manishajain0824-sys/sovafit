@@ -48,6 +48,8 @@ export function toggleHighDay(days: readonly number[], day: number): number[] {
  */
 export function tapHighDay(i: WeekInputs, day: number, shownHigher: readonly number[]): WeekInputs {
   const base = i.highDaysFrom ? shownHigher : i.highDays;
+  // 18b: a 4th higher day is not added (the page greys that day's switch and says so); taking one off is always allowed.
+  if (!base.includes(day) && base.length >= ZIGZAG_MAX_HIGH_DAYS) return i;
   return { pattern: i.pattern, extra: i.extra, highDays: toggleHighDay(base, day) };
 }
 
