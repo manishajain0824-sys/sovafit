@@ -1039,6 +1039,9 @@ describe('New meal plan page flows', () => {
     expect(wide).toMatch(/\.movedIpad \{ display: none/);
     // Empty row takes no space but stays rendered (never display:none, which would drop the live region).
     expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*height: 0/);
+    // The grid's row-gap (10px at 600+) is cancelled by a matching negative margin, so an empty row adds no distance.
+    expect(css).toMatch(/\.weekly \.grid \{ row-gap: 10px; \}/);
+    expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*margin: -10px 0 0/);
     await mount(base({ id: '', runs: [] }), []);
     await type(q('plan-daily')!, '2000');
     await flush();
