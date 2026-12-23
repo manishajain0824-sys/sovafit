@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PausedNotice } from '@/components/billing/paused-notice';
 import { LiveRefresh, type LiveSource } from '@/components/live-refresh';
-import { viewFromCookie, openFromCookie, CALENDAR_OPEN_COOKIE, CALENDAR_VIEW_COOKIE } from '@/components/calendar/view-cookie';
+import { viewFromCookie, CALENDAR_VIEW_COOKIE } from '@/components/calendar/view-cookie';
 import { ClientHeader } from '@/app/(coach)/clients/[clientId]/client-header';
 import { ClientTabs } from '@/app/(coach)/clients/[clientId]/client-tabs';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
@@ -85,7 +85,7 @@ async function loadTab(supabase: ReturnType<typeof createBrowserSupabase>, coach
       return data ? (c: ClientRef) => <OverviewTab client={c} coach={coach} data={data} /> : none();
     }
     case 'training': {
-      const query = trainingQuery(params, viewFromCookie(cookie(CALENDAR_VIEW_COOKIE), coach.userId), openFromCookie(cookie(CALENDAR_OPEN_COOKIE), coach.userId));
+      const query = trainingQuery(params, viewFromCookie(cookie(CALENDAR_VIEW_COOKIE), coach.userId));
       const data = await loadTraining(supabase, coach, clientId, client, query);
       return data ? (c: ClientRef) => <TrainingTab client={c} coach={coach} data={data} query={query} /> : none();
     }

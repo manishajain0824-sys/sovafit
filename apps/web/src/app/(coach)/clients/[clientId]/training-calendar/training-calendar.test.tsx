@@ -1,0 +1,223 @@
+// @vitest-environment jsdom
+import type { KeyboardCoordinateGetter } from '@dnd-kit/core';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { calendarRange, type CalendarView, type IsoDate } from '@caltracker/shared';
+import type { CalendarItem } from '@/components/calendar/calendar-item';
+import { TrainingCalendar, stepDay } from './training-calendar';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => '/clients/c1/training', useSearchParams: () => new URLSearchParams() }));
+
+// Thu 24 Dec 2026, as drawn: Mon done, Tue missed, Wed nothing, today and Sat (two) to do.
+const TODAY = '2026-12-24';
+const item = (over: Partial<CalendarItem> & { id: string }): CalendarItem => ({ name: 'Upper', programName: null, logId: null, ...over });
+const days: Record<IsoDate, CalendarItem[]> = {
+  '2026-12-21': [item({ id: 'mon', name: 'Lower', logId: 'l1', preview: { lines: [{ text: '4× Squat · 10', spoken: 'Squat, 4 sets' }], more: 4 } })],
+  '2026-12-22': [item({ id: 'tue', name: 'Push' })],
+  '2026-12-24': [item({ id: 'thu', name: 'Upper', programName: 'Strength Base' })],
+  '2026-12-26': [item({ id: 'sat', name: 'Cardio' }), item({ id: 'sat2', name: 'Mobility' })],
+  '2026-12-27': [item({ id: 'log-x', name: 'Beach run', logId: 'l9', addedByClient: true })],
+};
+
+let root: Root;
+let host: HTMLDivElement;
+const calls = { showDay: vi.fn(), add: vi.fn(), pick: vi.fn(), step: vi.fn(), drop: vi.fn() };
+type Over = { view?: CalendarView; selected?: IsoDate; readOnly?: boolean; days?: Record<IsoDate, CalendarItem[]>; next?: { date: IsoDate; name: string } | null };
+
+function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = days, next = null }: Over = {}) {
+  act(() =>
+    root.render(
+      createElement(TrainingCalendar, {
+        clientId: 'c1',
+        view,
+        range: calendarRange(view, TODAY),
+        days: shown,
+        today: TODAY,
+        selected,
+        readOnly,
+        next,
+        info: null,
+        status: '',
+        hrefs: { today: '?t', prev: '?p', next: '?n', view: (v: CalendarView) => `?view=${v}` },
+        onPickView: calls.pick,
+        onStep: calls.step,
+        onShowDay: calls.showDay,
+        onDropItem: calls.drop,
+        onAddToDay: calls.add,
+        menuOf: (i: CalendarItem) => createElement('button', { type: 'button', 'aria-label': `Options for ${i.name}` }),
+      }),
+    ),
+  );
+}
+const day = (date: IsoDate) => host.querySelector<HTMLButtonElement>(`[data-date="${date}"]`)!;
+const card = () => host.querySelector<HTMLElement>('[data-selected-day]')!;
+const summary = () => host.querySelector('[data-testid="week-summary"]')!;
+const names = (el: Element) => [...el.querySelectorAll('a, button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('the days', () => {
+  it('names each day with its state, and how many workouts when there are two', () => {
+    show();
+    expect([...host.querySelectorAll('[data-date]')].map((d) => d.getAttribute('aria-label'))).toEqual([
+      'Mon 21 Dec, Done',
+      'Tue 22 Dec, Missed',
+      'Wed 23 Dec, No workouts',
+      'Thu 24 Dec, Planned',
+      'Fri 25 Dec, No workouts',
+      'Sat 26 Dec, Planned, 2 workouts',
+      'Sun 27 Dec, Done',
+    ]);
+    expect(day('2026-12-26').querySelector('[data-mark]')!.textContent).toBe('2');
+    expect(day('2026-12-21').textContent).toContain('5 exercises');
+  });
+
+  it('marks today and the selected day, and picking a day only says which', () => {
+    show({ selected: '2026-12-22' });
+    expect(day(TODAY).getAttribute('aria-current')).toBe('date');
+    expect(day(TODAY).getAttribute('aria-pressed')).toBe('false');
+    expect(day('2026-12-22').getAttribute('aria-pressed')).toBe('true');
+    click(day('2026-12-26'));
+    expect(calls.showDay).toHaveBeenCalledWith('2026-12-26');
+  });
+
+  it.each([['2w', 14], ['4w', 28], ['month', 35]] as const)('%s shows %i days with the same names', (view, count) => {
+    show({ view });
+    expect(host.querySelectorAll('[data-date]')).toHaveLength(count);
+    expect(day('2026-12-26').getAttribute('aria-label')).toBe('Sat 26 Dec, Planned, 2 workouts');
+  });
+
+  it('has the view switch, with the one shown marked', () => {
+    show();
+    const views = host.querySelectorAll('nav[aria-label="Calendar view"] a');
+    expect([...views].map((a) => a.textContent)).toEqual(['1 week', '2 weeks', '4 weeks', 'Month']);
+    expect(views[0]!.getAttribute('aria-current')).toBe('page');
+    expect(host.querySelector('h2')!.textContent).toBe('21 – 27 Dec 2026');
+  });
+});
+
+describe('the selected day', () => {
+  it("opens and logs today's workout, with its menu and + for another", () => {
+    show();
+    expect(card().dataset.selectedDay).toBe(TODAY);
+    expect(card().querySelector('h3')!.textContent).toBe('Thu 24 DecToday');
+    expect(names(card())).toEqual(['Add workout to Thu 24 Dec', 'Upper', 'Open: Upper', 'Log session: Upper', 'Options for Upper']);
+    expect(card().querySelector('[aria-label="Log session: Upper"]')!.getAttribute('href')).toBe('/clients/c1/log/thu');
+    click(card().querySelector('[aria-label="Add workout to Thu 24 Dec"]')!);
+    expect(calls.add).toHaveBeenCalledWith(TODAY);
+  });
+
+  it('views a done workout, logs a missed one, and only opens a later one', () => {
+    show({ selected: '2026-12-21' });
+    expect(names(card())).toEqual(['View: Lower', 'Options for Lower']);
+    show({ selected: '2026-12-22' });
+    expect(names(card())).toEqual(['Open: Push', 'Log session: Push', 'Options for Push']);
+    expect(card().textContent).toContain('Missed');
+    show({ selected: '2026-12-26' });
+    expect(names(card()).filter((n) => /Open|Log/.test(n ?? ''))).toEqual(['Open: Cardio', 'Open: Mobility']);
+  });
+
+  it.each([[false, 'Watch live', '/clients/c1/logs/l2', 'In progress'], [true, 'Continue', '/clients/c1/log/thu', 'You’re logging']] as const)(
+    'a workout in progress (the coach’s own: %s) offers %s',
+    (mine, label, href, chip) => {
+      show({ days: { [TODAY]: [item({ id: 'thu', inProgress: true, liveLog: { id: 'l2', mine } })] } });
+      expect(card().querySelector(`[aria-label="${label}: Upper"]`)!.getAttribute('href')).toBe(href);
+      expect(card().querySelector('[aria-label="Log session: Upper"]')).toBeNull();
+      expect(card().textContent).toContain(chip);
+      expect(day(TODAY).getAttribute('aria-label')).toBe('Thu 24 Dec, In progress');
+    },
+  );
+
+  it('says what happened to a workout the client added or swapped', () => {
+    show({ selected: '2026-12-27' });
+    expect(card().textContent).toContain('Added by client');
+    expect(names(card())).toEqual(['Add workout to Sun 27 Dec', 'View: Beach run']);
+    show({ days: { [TODAY]: [item({ id: 'thu', swapped: true })] } });
+    expect(card().textContent).toContain('Swapped by client');
+    expect(card().querySelector('[aria-label="Log session: Upper"]')).toBeNull();
+    show({ days: { [TODAY]: [item({ id: 'thu', swappedFor: 'Yoga' })] } });
+    expect(card().textContent).toContain('Client swapped to Yoga');
+  });
+
+  it('with nothing on it offers + Add workout, and on today the next workout', () => {
+    const next = { date: '2026-12-26', name: 'Cardio' };
+    show({ days: {}, next });
+    expect(names(card())).toEqual(['Next: Sat 26 · Cardio', '+ Add workout to Thu 24 Dec']);
+    click(card().querySelector('button')!);
+    expect(calls.showDay).toHaveBeenCalledWith('2026-12-26');
+    show({ selected: '2026-12-25', next });
+    expect(names(card())).toEqual(['+ Add workout to Fri 25 Dec']);
+    // A past day takes no new workouts.
+    show({ selected: '2026-12-23', next });
+    expect(names(card())).toEqual([]);
+    // Another month's day says so.
+    show({ days: {}, next: { date: '2027-01-02', name: 'Cardio' } });
+    expect(names(card())[0]).toBe('Next: Sat 2 Jan · Cardio');
+  });
+
+  it('opens a workout from anywhere on it but its buttons', () => {
+    show();
+    click(card().querySelector('[aria-label="Options for Upper"]')!);
+    expect(push).not.toHaveBeenCalled();
+    click(card().querySelector('li')!);
+    expect(push).toHaveBeenCalledWith('/clients/c1/workouts/thu');
+  });
+
+  it('is read-only for a past client: only View for what was done', () => {
+    show({ readOnly: true, selected: '2026-12-21' });
+    expect(names(card())).toEqual(['View: Lower']);
+    show({ readOnly: true, next: { date: '2026-12-26', name: 'Cardio' } });
+    expect(names(card())).toEqual([]);
+    show({ readOnly: true, days: {}, next: { date: '2026-12-26', name: 'Cardio' } });
+    expect(names(card())).toEqual([]);
+  });
+});
+
+describe('the week summary', () => {
+  it("counts the week's planned workouts, not those the client added", () => {
+    show();
+    expect(summary().textContent).toBe('Week summary1 of 5 workouts done20%1 missed · 3 planned');
+    expect(summary().querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('1 of 5 workouts done');
+  });
+
+  it("is the selected day's week in the longer views, and says which", () => {
+    show({ view: '2w', selected: '2026-12-29' });
+    expect(summary().textContent).toBe('Week summaryWeek of the selected day · 28 Dec – 3 JanNothing planned this week');
+  });
+});
+
+describe('keyboard dragging', () => {
+  const rect = (left: number) => ({ left, top: 0, width: 100, height: 100, right: left + 100, bottom: 100 });
+  const step = (code: string, over: IsoDate | null) => {
+    const context = {
+      active: { data: { current: { item: days[TODAY]![0], from: TODAY } } },
+      over: over ? { id: `day-${over}` } : null,
+      collisionRect: rect(500),
+      droppableRects: new Map([[`day-${TODAY}`, rect(300)], ['day-2026-12-25', rect(400)], ['day-2026-12-23', rect(200)]]),
+      droppableContainers: new Map([['day-2026-12-23', { disabled: true }]]),
+    };
+    // Only what stepDay reads of dnd-kit's context.
+    return stepDay(new KeyboardEvent('keydown', { code }), { active: 'item-thu', currentCoordinates: { x: 0, y: 0 }, context } as unknown as Parameters<KeyboardCoordinateGetter>[1]);
+  };
+  it('lands on its own day, then goes a day at a time, never to a past one', () => {
+    expect(step('ArrowRight', null)).toEqual({ x: 300, y: 0 });
+    expect(step('ArrowRight', TODAY)).toEqual({ x: 400, y: 0 });
+    expect(step('ArrowLeft', TODAY)).toBeUndefined();
+    expect(step('ArrowDown', TODAY)).toBeUndefined();
+    expect(step('KeyA', TODAY)).toBeUndefined();
+  });
+});
