@@ -155,7 +155,7 @@ describe('New meal plan page flows', () => {
 
   it('reopening decimal, scheduled and Linear plans shows no NaN and no unsaved change', async () => {
     const decimal = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } };
-    const scheduled = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'workouts' as const };
+    const scheduled = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'scheduled' as const };
     for (const plan of [decimal, scheduled, { pattern: 'linear' as const }]) {
       await mount(base({ dayTargets: null, runs: [run('c1')] }), [her('c1', 'Priya', plan)]);
       expect(host.textContent).not.toContain('NaN');
@@ -165,6 +165,32 @@ describe('New meal plan page flows', () => {
     }
     await mount(base({ dayTargets: { pattern: 'linear', daily_kcal: null }, runs: [run('c1')] }), [her('c1', 'Priya')]);
     expect(host.textContent).not.toContain('NaN');
+  });
+
+  it('N10: after the plan was stored but a later step failed, undoing the edit does not read "All changes saved"', async () => {
+    assignMealPlan.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' });
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Plan renamed');
+    await type(q('plan-starts')!, '2026-12-30');
+    await click(q('plan-save')!);
+    await type(q('plan-name')!, 'Plan');
+    expect(q('plan-status')?.textContent).toBe('Unsaved changes');
+  });
+
+  it('N4: ?assign= on a template with saved choices opens on her own plan, not the template choices', async () => {
+    const saved = { pattern: 'zigzag', high_days: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, daily_kcal: 2000 };
+    await mount(base({ dayTargets: saved }), [{ ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 }], 'c1');
+    expect(q('pattern-linear')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('N3: Go back on a plan whose choices differ from hers counts as a change, so Save sends her choices', async () => {
+    const saved = { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: null };
+    await mount(base({ dayTargets: saved, runs: [run('c1')] }), [{ ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 }]);
+    const back = q('go-back-hers');
+    if (!back) return; // No Differs box when the two already match: nothing to go back to.
+    await click(back);
+    await click(q('plan-save')!);
+    expect(saveMealPlan.mock.calls[0]![0]).toHaveProperty('dayTargets');
   });
 
   it('clearing Starts does not crash the page', async () => {

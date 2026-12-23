@@ -3,6 +3,18 @@ import { tapHighDay, validIsoDate, idsToAssign, prefillRun, inputsFromPlan, inpu
 
 const base = { clientCount: 0, inputs: DEFAULT_WEEK_INPUTS, dailyKcal: 2000, clientHasGoal: true, matchesHers: false, belowMinimumOpen: false, hadSavedInputs: false };
 
+describe('gramsText (N8)', () => {
+  it('keeps one decimal and cutting "12.5" to "2.5" stays 2.5', async () => {
+    const { gramsText } = await import('./meal-plan-week');
+    expect(gramsText('12.5')).toBe('12.5');
+    expect(gramsText('2.5')).toBe('2.5');
+    expect(gramsText('12.55')).toBe('12.5');
+    expect(gramsText('1.2.3')).toBe('1.2');
+    expect(gramsText('a7b')).toBe('7');
+    expect(gramsText('')).toBe('');
+  });
+});
+
 describe('week inputs', () => {
   it('opens on Zigzag, Sat + Sun, 25 / 50 / 10', () => {
     expect(toWeekPlan(DEFAULT_WEEK_INPUTS)).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 } });
@@ -119,8 +131,8 @@ describe('words', () => {
     expect(runsTo('2026-12-22', 4)).toBe('Mon 18 Jan');
   });
   it('a cleared or half typed Starts gives no end date instead of throwing', () => {
-    expect(runsTo('' as never, 4)).toBe('');
-    expect(runsTo('2026-1' as never, 4)).toBe('');
+    expect(runsTo('', 4)).toBe('');
+    expect(runsTo('2026-1', 4)).toBe('');
     expect(validIsoDate('2026-12-22')).toBe(true);
     expect(validIsoDate('')).toBe(false);
   });

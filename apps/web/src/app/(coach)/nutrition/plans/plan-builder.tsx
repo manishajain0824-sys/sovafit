@@ -22,7 +22,7 @@ import {
   type NewItem,
 } from '@/lib/meal-plan-builder';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
-import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, digitsOnly, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, tapHighDay, toWeekPlan, validIsoDate, type WeekInputs } from '@/lib/meal-plan-week';
+import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, gramsText, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, tapHighDay, toWeekPlan, validIsoDate, type WeekInputs } from '@/lib/meal-plan-week';
 import { createSaveRunner } from '@/lib/meal-plan-save';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
@@ -77,8 +77,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const startPicked = preId !== null ? [...existingIds, preId] : existingIds;
   const onlyClient = startPicked.length === 1 ? clients.find((c) => c.id === startPicked[0]) ?? null : null;
   // Nothing saved (or {}, her own plan) must not invent higher days: one client starts from her own weekly plan, a template from the defaults.
-  const startInputs: WeekInputs = saved?.inputs ?? (onlyClient ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : DEFAULT_WEEK_INPUTS);
-  const startDaily = saved ? saved.dailyText ?? '' : '2,000';
+  const startInputs: WeekInputs = preId !== null && onlyClient ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : saved?.inputs ?? (onlyClient ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : DEFAULT_WEEK_INPUTS);
+  const startDaily = saved ? saved.dailyText ?? '' : detail ? '' : '2,000';
   const [inputs, setInputs] = useState<WeekInputs>(startInputs);
   // On an existing plan the saved inputs are not sent again until the coach touches the Weekly plan or changes who is in For.
   const [touched, setTouched] = useState(false);
@@ -91,6 +91,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [runner] = useState(createSaveRunner);
   // A new plan gets its id here, so a Save whose reply was lost and is tried again saves the same plan, not a second one.
   const newPlanId = useRef<string | null>(null);
+  // A Save that stored the plan but failed a later step: what is stored is not what the page was opened with, so "saved" must not come back by undoing the edit.
+  const storedPartly = useRef(false);
   const [showing, setShowing] = useState<string | null>(null);
   const [makeHers, setMakeHers] = useState(false);
   // Frame 21: what the coach typed for a template comes back when the client is taken off again.
@@ -197,7 +199,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       if (typedInputs.current) setInputs(typedInputs.current);
       typedInputs.current = null;
       setAddedNote(false);
-    } else if (rest.length === 1) {
+    } else if (rest.length === 1 && pickedIds[0] === id) {
       const c = clients.find((x) => x.id === rest[0]);
       if (c) setInputs(inputsFromPlan(c.hers.plan, inputs));
     }
@@ -271,7 +273,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
         return { ok: true as const, planId: res.planId };
       },
       ids: () => {
-        const contentChanged = signature('', '', cycle, items) !== initialRun.content || (dayTargets !== undefined && canon(dayTargets) !== canon(detail?.dayTargets ?? {}));
+        const contentChanged = storedPartly.current || signature('', '', cycle, items) !== initialRun.content || (dayTargets !== undefined && canon(dayTargets) !== canon(detail?.dayTargets ?? {}));
         const datesTouched = startsOn !== initialRun.startsOn || runWeeks !== initialRun.runWeeks;
         return idsToAssign({ pickedIds, existingIds, contentChanged, datesTouched });
       },
@@ -282,6 +284,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     });
     if (out.kind === 'busy') return;
     if (out.kind === 'ok') {
+      storedPartly.current = false;
       setPending(false);
       setBaseline(sig);
       await guard.release();
@@ -292,6 +295,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     setPending(false);
     if (out.kind === 's1') return setError({ code: out.code ?? 'meal_plan_save_failed' });
     setPlanId(out.planId);
+    storedPartly.current = true;
+    setBaseline(`stored:${sig}`);
     if (out.kind === 's2') {
       if (out.code !== null && out.code !== 'meal_plan_assign_failed') setErrorRaw({ code: out.code });
       const who = out.ids.length === 1 ? (clients.find((c) => c.id === out.ids[0])?.firstName || 'her') : `${out.ids.length} clients`;
@@ -319,7 +324,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
 
   const problems = [...checked.errors];
   const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk && !hersBelowMinimum;
-  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0];
+  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0] ?? (targetsOk ? undefined : 'Check the highlighted numbers.');
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
   // On a phone the panel sits under the day: bring it into view when there is nothing else to do with the meal.
   const showPanel = () => requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -371,14 +376,14 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               trainingRest={readOnly && hersTraining}
               differs={differs}
               madeHers={willChangeHers}
-              onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setMakeHers(false); }}
+              onGoBack={() => { if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
               onMakeHers={() => setMakeHers(true)}
               extraKcal={gramsKcal({ protein: Number(viewInputs.extra.protein) || 0, carbs: Number(viewInputs.extra.carbs) || 0, fat: Number(viewInputs.extra.fat) || 0 })}
               idle={idle}
               errorsPhone={issuesPhone?.errors ?? []}
               warningsPhone={issuesPhone?.warnings ?? []}
               belowMinimumPhone={issuesPhone?.belowMinimum ?? null}
-              onExtra={(k, v) => edit((i) => ({ ...i, extra: { ...i.extra, [k]: digitsOnly(v) } }))}
+              onExtra={(k, v) => edit((i) => ({ ...i, extra: { ...i.extra, [k]: gramsText(v) } }))}
               errors={issues?.errors ?? []}
               warnings={issues?.warnings ?? []}
               belowMinimum={issues?.belowMinimum ?? null}
@@ -403,7 +408,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 {zigzagActive ? (
                   <label className={styles.higherSwitch}>
                     <span>Higher day</span>
-                    <input type="checkbox" role="switch" checked={inputs.highDays.includes(phoneDay)} onChange={() => edit((i) => tapHighDay(i, phoneDay, shownHigher))} data-testid="higher-day-switch" />
+                    <input type="checkbox" role="switch" checked={shownHigher.includes(phoneDay)} onChange={() => edit((i) => tapHighDay(i, phoneDay, shownHigher))} data-testid="higher-day-switch" />
                   </label>
                 ) : null}
               </div>
@@ -537,6 +542,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
           {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
+          {!targetsOk ? <ErrorText code="week_plan_invalid" /> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
           <div className={styles.acts} role="group" aria-label="Meal plan actions">

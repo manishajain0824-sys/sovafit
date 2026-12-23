@@ -33,7 +33,8 @@ describe('plan builder footer (addendum 2)', () => {
     expect(h).toContain('All changes saved');
   });
   it('phone parts: day strip with targets, Higher day switch, status footnote', () => {
-    const h = renderToStaticMarkup(<PlanBuilder detail={detail(1)} clients={[]} />);
+    const saved = { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2000 };
+    const h = renderToStaticMarkup(<PlanBuilder detail={{ ...detail(1), dayTargets: saved }} clients={[]} />);
     expect(h).toContain('data-testid="strip-1"');
     expect(h).toContain('Higher day');
     expect(h).toContain('data-testid="plan-status-phone"');
