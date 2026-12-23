@@ -61,14 +61,20 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             </label>
             <label className={styles.field}>
               <span className={styles.label}>Runs for</span>
-              <select className={styles.select} value={p.runWeeks} onChange={(e) => p.onRunWeeks(Number(e.target.value))} data-testid="plan-runs">
+              <select className={cx(styles.select, styles.runsFull)} value={p.runWeeks} onChange={(e) => p.onRunWeeks(Number(e.target.value))} data-testid="plan-runs">
                 {RUN_CHOICES.map((n) => <option key={n} value={n}>{weeksWord(n)}</option>)}
               </select>
-              <span className={styles.hint} data-testid="plan-runs-to">to {runsTo(p.startsOn, p.runWeeks)}</span>
+              {/* Phone (10a/10b): drawn short ("4 wk"); the screen-reader label stays in full ("4 weeks"). */}
+              <select className={cx(styles.select, styles.runsShort)} value={p.runWeeks} onChange={(e) => p.onRunWeeks(Number(e.target.value))} aria-label="Runs for" data-testid="plan-runs-short">
+                {RUN_CHOICES.map((n) => <option key={n} value={n} aria-label={weeksWord(n)}>{n === 1 ? '1 week' : `${n} wk`}</option>)}
+              </select>
+              <span className={cx(styles.hint, styles.runsToIpad)} data-testid="plan-runs-to">to {runsTo(p.startsOn, p.runWeeks)}</span>
             </label>
           </>
         ) : null}
       </div>
+
+      {has ? <span className={cx(styles.hint, styles.runsToPhone)} data-testid="plan-runs-to-phone">Runs to {runsTo(p.startsOn, p.runWeeks)}</span> : null}
 
       <div className={styles.field}>
         <label className={styles.label} htmlFor="plan-for">For</label>

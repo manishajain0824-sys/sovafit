@@ -32,6 +32,12 @@ describe('plan builder footer (addendum 2)', () => {
     expect(h).toContain('30 P · 40 C · 5 F');
     expect(h).toContain('All changes saved');
   });
+  it('phone parts: day strip with targets, Higher day switch, status footnote', () => {
+    const h = renderToStaticMarkup(<PlanBuilder detail={detail(1)} clients={[]} />);
+    expect(h).toContain('data-testid="strip-1"');
+    expect(h).toContain('Higher day');
+    expect(h).toContain('data-testid="plan-status-phone"');
+  });
   it('a 2-week plan has Copy day and Copy week 1 to', () => {
     const h = renderToStaticMarkup(<PlanBuilder detail={detail(2)} clients={[]} />);
     expect(h).toContain('Copy day');
