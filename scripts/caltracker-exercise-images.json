@@ -127,6 +127,15 @@
     "Face_Pull": { "name": "Face Pull", "folder": "face-pull" },
     "Hack_Squat": { "name": "Hack Squat", "folder": "hack-squat" },
     "Hanging_Leg_Raise": { "name": "Hanging Leg Raise", "folder": "hanging-leg-raise" },
-    "caltracker:isometric-hamstring-hold-on-med-ball": { "name": "Isometric Hamstring Hold on Med Ball", "folder": "isometric-hamstring-hold-on-med-ball" }
+    "caltracker:isometric-hamstring-hold-on-med-ball": { "name": "Isometric Hamstring Hold on Med Ball", "folder": "isometric-hamstring-hold-on-med-ball" },
+    "Pullups": { "name": "Pullups", "folder": "pullups" },
+    "Chin-Up": { "name": "Chin-Up", "folder": "chin-up" },
+    "Romanian_Deadlift": { "name": "Romanian Deadlift", "folder": "romanian-deadlift" },
+    "Machine_Bench_Press": { "name": "Machine Bench Press", "folder": "machine-bench-press" },
+    "Dips_-_Chest_Version": { "name": "Dips - Chest Version", "folder": "dips-chest-version" },
+    "Dips_-_Triceps_Version": { "name": "Dips - Triceps Version", "folder": "dips-triceps-version" },
+    "Dumbbell_Lunges": { "name": "Dumbbell Lunges", "folder": "dumbbell-lunges" },
+    "Dumbbell_Squat": { "name": "Dumbbell Squat", "folder": "dumbbell-squat" },
+    "Pushups": { "name": "Pushups", "folder": "pushups" }
   }
 }
