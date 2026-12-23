@@ -25,9 +25,11 @@ import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 import { DEFAULT_WEEK_INPUTS, dayTargetsForSave, digitsOnly, inputsFromPlan, parseDailyKcal, saveLabel, toWeekPlan, toggleHighDay, type WeekInputs } from '@/lib/meal-plan-week';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, assignMealPlan, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, loadClientCalories, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
+import { EditCaloriesDrawer } from './edit-calories-drawer';
+import type { CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard } from './weekly-plan-card';
@@ -74,6 +76,11 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   // Frame 21: what the coach typed for a template comes back when the client is taken off again.
   const typedInputs = useRef<WeekInputs | null>(null);
   const [addedNote, setAddedNote] = useState(false);
+  // The calories card: BMR and maintenance per client (loaded when a client is shown), goals saved here, the drawer.
+  const [figures, setFigures] = useState<Record<string, CalorieFigures | null>>({});
+  const [goals, setGoals] = useState<Record<string, number>>({});
+  const [goalSaved, setGoalSaved] = useState<string | null>(null);
+  const [editingGoal, setEditingGoal] = useState(false);
   const [today] = useState<IsoDate>(() => localToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
   // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
@@ -96,10 +103,11 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   // The client whose goal and weekly plan are on screen (the "Showing" switcher picks one when there are 2 or more).
   const shown = picked_clients.find((c) => c.id === showing) ?? first;
   const dailyKcal = parseDailyKcal(dailyText);
-  const shownHasGoal = shown?.calories != null;
+  const shownGoal = shown ? goals[shown.id] ?? shown.calories : null;
+  const shownHasGoal = shownGoal != null;
   const base: PlanBase | null = !shown
     ? dailyKcal === null ? null : { calories: dailyKcal }
-    : shownHasGoal ? { calories: shown.calories!, protein: shown.protein ?? 0, carbs: shown.carbs ?? 0, fat: shown.fat ?? 0 } : null;
+    : shownHasGoal ? { calories: shownGoal, protein: shown.protein ?? 0, carbs: shown.carbs ?? 0, fat: shown.fat ?? 0 } : null;
   const hersPlan: WeekPlan | null = shown?.hers.plan ?? null;
   const hersTraining = hersPlan?.pattern === 'training_rest';
   // Read only: 2 or more clients, one with no goal, or her plan is Training / rest. What shows is her own weekly plan.
@@ -117,6 +125,13 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
   const matchesHers = hersTraining || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : null;
+  const shownId = shown?.id ?? null;
+  useEffect(() => {
+    if (!shownId || shownId in figures) return;
+    let live = true;
+    void loadClientCalories(shownId).then((out) => { if (live) setFigures((f) => ({ ...f, [shownId]: out.ok ? out.figures : null })); });
+    return () => { live = false; };
+  }, [shownId, figures]);
   const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
   function pickClient(id: string) {
     const c = clients.find((x) => x.id === id);
@@ -204,6 +219,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
       const out = await assignMealPlan(step.planId, pickedIds, startsOn, runWeeks);
       if (!out.ok) {
         setPending(false);
+        if (out.code !== 'meal_plan_assign_failed') setErrorRaw({ code: out.code });
         setStepError(`Plan saved. Couldn’t assign it to ${picked_clients.length === 1 ? first!.firstName : `${picked_clients.length} clients`}. Try again.`);
         return;
       }
@@ -277,7 +293,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shown.calories ?? null} /> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: figures[shown.id] ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved} /> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard
@@ -463,6 +479,20 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
           ) : null}
         </div>
         {guard.prompt}
+        {editingGoal && shown ? (
+          <EditCaloriesDrawer
+            clientId={shown.id}
+            firstName={shown.firstName || shown.name}
+            goal={shownGoal}
+            protein={shown.protein}
+            carbs={shown.carbs}
+            fat={shown.fat}
+            figures={figures[shown.id] ?? null}
+            weekly={{ pattern: plan.pattern === 'training_rest' ? 'Training / rest' : plan.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: null }}
+            onSaved={(kcal, note) => { setGoals((g) => ({ ...g, [shown.id]: kcal })); setGoalSaved(note); router.refresh(); }}
+            onClose={() => setEditingGoal(false)}
+          />
+        ) : null}
         {copying ? <CopyDialog cycle={cycle} week={shownWeek} initialKind={copying.kind} initialWeek={copying.toWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(null)} /> : null}
       </div>
     </div>
