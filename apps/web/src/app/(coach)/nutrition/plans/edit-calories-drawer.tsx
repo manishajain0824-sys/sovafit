@@ -7,6 +7,7 @@ import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle
 import type { ErrorCode } from '@caltracker/shared';
 import { bmrSourceLines, goalEdit, targetsInput, intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import { saveTargets } from '../../clients/[clientId]/food-tab/actions';
+import { StatLabel } from './client-calories-card';
 import styles from './plans.module.css';
 
 const APOS = '’';
@@ -71,9 +72,9 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
         <div className={styles.bmrBlock} data-testid="bmr-block">
           <div className={styles.bmrInfoRow}>
           <div className={styles.trio}>
-            <div><span className={styles.label}>BMR</span><span className={styles.num}>{groupNumber(figures.bmr)}</span></div>
-            <div><span className={styles.label}>Maintenance</span><span className={styles.num}>{figures.maintenance === null ? '—' : groupNumber(figures.maintenance)}</span></div>
-            <div><span className={styles.label}>Goal</span><span className={styles.num}>{kcal === null ? '—' : groupNumber(kcal)}{words?.chip ? <span className={styles.dchip}>{words.chip}</span> : null}</span></div>
+            <div><StatLabel k="bmr">BMR</StatLabel><span className={styles.num}>{groupNumber(figures.bmr)}</span></div>
+            <div><StatLabel k="maintenance">Maintenance</StatLabel><span className={styles.num}>{figures.maintenance === null ? '—' : groupNumber(figures.maintenance)}</span></div>
+            <div><StatLabel k="goal">Goal</StatLabel><span className={styles.num}>{kcal === null ? '—' : groupNumber(kcal)}{words?.chip ? <span className={styles.dchip}>{words.chip}</span> : null}</span></div>
           </div>
           {bmrLines.length > 0 ? <button type="button" className={styles.infoBtn} aria-label="About the BMR" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)} data-testid="bmr-info">i</button> : null}
           </div>

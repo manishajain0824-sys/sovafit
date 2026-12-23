@@ -14,7 +14,7 @@ const STAT_ICON = {
   intake: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5" /></>,
 } as const;
 /** A stat label with its quiet icon (picture `.lab` + `.i24.q`). */
-const StatLabel = ({ k, children }: { k: keyof typeof STAT_ICON; children: string }) => (
+export const StatLabel = ({ k, children }: { k: keyof typeof STAT_ICON; children: string }) => (
   <span className={styles.statLabel}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.statIcon}>{STAT_ICON[k]}</svg>{children}</span>
 );
 

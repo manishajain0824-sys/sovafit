@@ -761,3 +761,19 @@ button.popRow { cursor: pointer; }
 .page .showing > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
 .page .showing .pillSegBtn { min-height: 36px; font-size: 14px; }
 .page .tgStatic { cursor: default; }
+
+/* Look 2 (14 / 14b): Differs box buttons are 42px tall as drawn. */
+.page .differsActs .pillSegBtn { min-height: 42px; }
+
+/* Look 2 (4 / 10e / B / E): the Edit calories drawer's BMR block as drawn: icon labels, goal chip under the value, circled info button, full-width Save. */
+.goalDrawer .bmrBlock { gap: 12px; padding: 16px 16px 14px; border-radius: 16px; background: var(--ct-fill); position: relative; }
+.goalDrawer .trio { display: grid; grid-template-columns: 1fr 1.25fr 1.5fr; gap: 8px; padding-right: 30px; }
+.goalDrawer .trio > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.goalDrawer .trio .num { font-size: 18px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--ct-text); }
+.goalDrawer .dchip { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ct-card); color: var(--ct-text2); white-space: nowrap; }
+.goalDrawer .bmrInfoRow .infoBtn { width: 24px; height: 24px; min-height: 24px; border-radius: 50%; border: 1.5px solid var(--ct-text2); color: var(--ct-text2); font-size: 13px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.goalDrawer [data-testid='at-this-intake'] { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0; padding-top: 11px; border-top: 1px solid var(--ct-divider); font-size: 14px; color: var(--ct-text); }
+.goalDrawer [data-testid='at-this-intake'] .label { width: 100%; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer [data-testid='goal-save'] { width: 100%; min-height: 48px; }
+.goalDrawer .trio { grid-template-columns: auto auto 1fr; gap: 14px; }
+.goalDrawer .bmrInfoRow .infoBtn { min-width: 24px; max-width: 24px; flex: none; }
