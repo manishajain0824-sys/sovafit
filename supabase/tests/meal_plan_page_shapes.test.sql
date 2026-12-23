@@ -32,6 +32,8 @@ insert into shape (label, dt, sent, accepted) values
   ('Daily calories over 10,000', '{"pattern":"zigzag","high_days":[6,7],"extra":{"protein":25,"carbs":50,"fat":10},"daily_kcal":10001}', true, false),
   ('Zigzag with 4 higher days', '{"pattern":"zigzag","high_days":[1,2,3,4],"extra":{"protein":25,"carbs":50,"fat":10},"daily_kcal":null}', true, false);
 
+-- The temp table is read after act_as switches to `authenticated`, which owns nothing here: grant it (as live_sync.test.sql does).
+grant select on shape to authenticated;
 select tests.act_as(:'coach_a');
 
 select lives_ok(

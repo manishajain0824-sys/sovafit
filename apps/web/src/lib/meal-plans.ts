@@ -102,23 +102,41 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
   for (const r of [profiles, targets, active]) if (r.error) throw new Error(`Could not load clients: ${r.error.message}`);
   const zones = new Map((profiles.data ?? []).map((p) => [p.id, validTimeZone(p.time_zone) ?? undefined]));
   const todayOf = (clientId: string): IsoDate => localToday(zones.get(clientId));
-  // One read per client for the plan in force (the newest row starting on or before her today): a single big read would stop at the API's 1,000 rows.
-  const week = await Promise.all(
-    ids.map(async (clientId) => {
-      const today = todayOf(clientId);
-      const monday = addDays(today, 1 - isoWeekday(today));
-      const [plans, workouts] = await Promise.all([
-        supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).eq('client_id', clientId).lte('effective_from', today).order('effective_from', { ascending: false }).limit(1),
-        supabase.from('workouts').select('scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', monday).lte('scheduled_on', addDays(monday, 6)).limit(50),
-      ]);
-      if (plans.error) throw new Error(`Could not load a client's weekly plan: ${plans.error.message}`);
-      if (workouts.error) throw new Error(`Could not load a client's workouts: ${workouts.error.message}`);
-      const row = planInEffect((plans.data ?? []).map((r) => planRowOf(r, '')), today);
-      const days = (workouts.data ?? []).filter((w) => w.scheduled_on).map((w) => w.scheduled_on as IsoDate);
-      const hers: HerWeek = { plan: row ? planFromRow(row) : { pattern: 'linear' }, hintsOn: row?.hintsOn ?? false, positiveOn: row?.positiveOn ?? true, note: row?.note ?? '', trainingDays: days, weekOf: monday, today };
-      return [clientId, hers] as const;
-    }),
-  );
+  // A FIXED number of reads whatever the client count (Cloudflare Workers allow about 50 requests a page load): batched with in(...),
+  // paged 1,000 rows at a time (the API's cap), newest first, until every client has her plan in force. Normally one read each.
+  const PAGE = 1000;
+  const maxToday = addDays(utcToday, 1);
+  const monday = new Map(ids.map((id) => [id, addDays(todayOf(id), 1 - isoWeekday(todayOf(id)))]));
+  const mondays = [...monday.values()].sort();
+  const planRows = new Map<string, ReturnType<typeof planRowOf>[]>(ids.map((id) => [id, []]));
+  const inForce = new Set<string>();
+  for (let from = 0; inForce.size < ids.length; from += PAGE) {
+    const page = await supabase.from('nutrition_week_plans').select('*').eq('workspace_id', workspaceId).in('client_id', ids).lte('effective_from', maxToday).order('effective_from', { ascending: false }).order('client_id').range(from, from + PAGE - 1);
+    if (page.error) throw new Error(`Could not load a client's weekly plan: ${page.error.message}`);
+    for (const r of page.data ?? []) {
+      const cid = r.client_id as string;
+      if (r.effective_from > todayOf(cid)) continue;
+      planRows.get(cid)?.push(planRowOf(r, ''));
+      inForce.add(cid);
+    }
+    if ((page.data ?? []).length < PAGE) break;
+  }
+  const trainingByClient = new Map<string, IsoDate[]>(ids.map((id) => [id, []]));
+  for (let from = 0; ; from += PAGE) {
+    const page = await supabase.from('workouts').select('client_id, scheduled_on').eq('workspace_id', workspaceId).in('client_id', ids).gte('scheduled_on', mondays[0]!).lte('scheduled_on', addDays(mondays[mondays.length - 1]!, 6)).order('scheduled_on').order('client_id').range(from, from + PAGE - 1);
+    if (page.error) throw new Error(`Could not load a client's workouts: ${page.error.message}`);
+    for (const w of page.data ?? []) {
+      const m = monday.get(w.client_id as string);
+      if (w.scheduled_on && m && w.scheduled_on >= m && w.scheduled_on <= addDays(m, 6)) trainingByClient.get(w.client_id as string)?.push(w.scheduled_on as IsoDate);
+    }
+    if ((page.data ?? []).length < PAGE) break;
+  }
+  const week = ids.map((clientId) => {
+    const today = todayOf(clientId);
+    const row = planInEffect(planRows.get(clientId) ?? [], today);
+    const hers: HerWeek = { plan: row ? planFromRow(row) : { pattern: 'linear' }, hintsOn: row?.hintsOn ?? false, positiveOn: row?.positiveOn ?? true, note: row?.note ?? '', trainingDays: trainingByClient.get(clientId) ?? [], weekOf: monday.get(clientId)!, today };
+    return [clientId, hers] as const;
+  });
   const hersById = new Map(week);
   const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
   const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
