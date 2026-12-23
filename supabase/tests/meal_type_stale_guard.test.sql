@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(18);
 
 -- 20261223500000_meal_type_plan_rows_and_stale_guard.sql: the stored meal type follows a moved time only when the
 -- app did not send the type (decided by the UPDATE's column list, not by comparing values).
@@ -84,11 +84,8 @@ reset role;
 select is((select meal_type from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), 'breakfast', 'another client cannot move the time or the type');
 select is((select eaten_at from public.meals where id = '00000000-0000-4000-8000-0000000000a1'), '2026-12-20 08:00+05:30'::timestamptz, 'and the time is untouched');
 
--- (l) the one-off reset of existing rows: wrong types go back to null (the plan-row case is in n4_meal_plans)
-update public.meals set meal_type = 'dinner' where id = '00000000-0000-4000-8000-0000000000a3';
-select private.meal_type_reset_backfill();
-select ok((select count(*) = 0 from public.meals where meal_type is not null and plan_item_id is null), 'the reset leaves no stored type on meals that were not logged from a plan');
-select ok((select tgenabled = 'O' from pg_trigger where tgname = 'meals_before_write' and tgrelid = 'public.meals'::regclass), 'and meals_before_write is switched back on');
+-- (l) the one-off reset function was dropped after it ran (20261223700000)
+select hasnt_function('private', 'meal_type_reset_backfill', 'the one-off reset function is gone');
 
 select * from finish();
 rollback;
