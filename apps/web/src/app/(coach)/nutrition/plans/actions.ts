@@ -7,6 +7,8 @@ import { requireCoach } from '@/lib/auth';
 import { dayTargetsValid, type DayTargetsPayload } from '@/lib/meal-plan-week';
 import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { calorieFigures, type CalorieFigures } from '@/lib/client-calories';
+import { loadEnergy } from '@/lib/energy';
 import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -173,4 +175,17 @@ export async function searchPlanSources(q: string): Promise<PlanSources> {
     fat: Number(m.fat_g ?? 0),
   }));
   return { ok: true, recipes: recipeItems, coachMeals: mealItems };
+}
+
+/** BMR, maintenance and weight for the plan page's calories card. Read only, with the coach's own token (RLS). */
+export async function loadClientCalories(clientId: string): Promise<{ ok: true; figures: CalorieFigures } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadClientCalories';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  try {
+    const supabase = await createServerSupabase();
+    return { ok: true, figures: calorieFigures(await loadEnergy(supabase, workspaceId, clientId)) };
+  } catch (e) {
+    return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
+  }
 }

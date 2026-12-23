@@ -291,3 +291,11 @@ button.popRow { cursor: pointer; }
 
 .copyRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ct-space-3); }
 .archiveRow { display: flex; justify-content: flex-start; }
+
+.bmrBlock { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ct-space-3); }
+.trio > div { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.dchip { margin-left: var(--ct-space-2); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.stats { display: flex; flex-wrap: wrap; gap: var(--ct-space-4); align-items: baseline; }
+.stat { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.savedNote { margin: 0; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); font-size: var(--ct-size-body); }

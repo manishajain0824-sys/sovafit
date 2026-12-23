@@ -1,18 +1,31 @@
 'use client';
 
 import { groupNumber } from '@caltracker/shared';
-import { PainterCard } from '@/components/ui';
+import { Button, PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import styles from './plans.module.css';
 
 const APOS = '’';
 
 /**
- * The client's calories card (Version 24), first part: the title, the "Showing" switcher for 2 or more clients, the goal,
- * and the no-goal line. BMR, Maintenance, At this intake, the Edit pill and the Food notes row come with the drawer.
+ * The client's calories card (Version 24): title and the Edit pill, the "Showing" switcher for 2 or more clients, the goal,
+ * BMR, Maintenance and At this intake (a dash where there is no BMR), the "Goal saved" line, and the no-goal line.
+ * The Food notes row is not built here (its panel comes later).
  */
-export function ClientCaloriesCard({ names, showing, onShow, goal }: { names: readonly { id: string; firstName: string }[]; showing: string; onShow: (id: string) => void; goal: number | null }) {
+export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEdit, savedNote }: {
+  names: readonly { id: string; firstName: string }[];
+  showing: string;
+  onShow: (id: string) => void;
+  goal: number | null;
+  /** Null while loading or when they could not be loaded: the figures show a dash. */
+  figures?: CalorieFigures | null;
+  onEdit?: () => void;
+  savedNote?: string | null;
+}) {
   const who = names.find((n) => n.id === showing)?.firstName ?? '';
+  const words = goal !== null && figures ? intakeWords(goal, figures) : null;
+  const dash = <span aria-label="no figure">—</span>;
   return (
     <PainterCard variant="l1" className={cx(styles.block, styles.calCard)}>
       {names.length > 1 ? (
@@ -25,14 +38,37 @@ export function ClientCaloriesCard({ names, showing, onShow, goal }: { names: re
           </div>
         </div>
       ) : null}
-      <h2 className={styles.ctitle}>{who}{APOS}s calories</h2>
+      <div className={styles.chead}>
+        <h2 className={styles.ctitle}>{who}{APOS}s calories</h2>
+        {onEdit ? <Button variant="secondary" size="compact" className={styles.pill} onClick={onEdit} phSafe data-testid="edit-calories">Edit {who}{APOS}s calories</Button> : null}
+      </div>
+      {savedNote ? <p className={styles.savedNote} aria-live="polite" data-testid="goal-saved">{savedNote}</p> : null}
       {goal === null ? (
         <p className={cx(styles.msg, styles.msgNote)} data-testid="no-goal">{who} has no goal yet. Set a goal to see day targets.</p>
       ) : (
-        <div className={styles.goalRow}>
-          <span className={styles.label}>Goal</span>
-          <span className={cx(styles.goalBig, styles.num)} data-testid="goal">{groupNumber(goal)}</span>
-          <span className={styles.tail}>kcal</span>
+        <div className={styles.stats}>
+          <div className={styles.stat}>
+            <span className={styles.label}>Goal</span>
+            <span><span className={cx(styles.goalBig, styles.num)} data-testid="goal">{groupNumber(goal)}</span> <span className={styles.tail}>kcal</span></span>
+          </div>
+          {figures !== undefined ? (
+            <>
+              <div className={styles.stat}>
+                <span className={styles.label}>BMR</span>
+                <span className={styles.num} data-testid="bmr">{figures?.bmr != null ? <>{groupNumber(figures.bmr)} <span className={styles.tail}>kcal</span></> : dash}</span>
+              </div>
+              <div className={styles.stat}>
+                <span className={styles.label}>Maintenance</span>
+                <span className={styles.num} data-testid="maintenance">{figures?.maintenance != null ? <>{groupNumber(figures.maintenance)} <span className={styles.tail}>kcal</span></> : dash}</span>
+              </div>
+              {words ? (
+                <div className={styles.stat}>
+                  <span className={styles.label}>At this intake</span>
+                  <span data-testid="at-this-intake">{words.weekly}</span>
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </div>
       )}
     </PainterCard>
