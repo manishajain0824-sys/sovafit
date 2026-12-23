@@ -176,3 +176,22 @@ export function clearAllDrafts(): void {
 export function pruneDrafts(userId: string, now = Date.now()): void {
   for (const key of staleDraftKeys(readAllDrafts(), { userId, now })) removeDraftKey(key);
 }
+
+/**
+ * True when the server's copy is exactly the doc this page just sent: the save landed but its reply was lost, so the
+ * automatic retry was refused as stale by our own earlier save. Nothing changed elsewhere, so no notice is due.
+ * Same revision AND same content (the server's own activity time aside): another tab's save of the same revision with
+ * different numbers, notes or status is a real conflict and returns false.
+ */
+export function ownSaveLanded(server: WorkoutLogDoc, sent: WorkoutLogDoc): boolean {
+  if (server.revision !== sent.revision) return false;
+  return stableJson({ ...server, lastActivityAt: null }) === stableJson({ ...sent, lastActivityAt: null });
+}
+
+function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}

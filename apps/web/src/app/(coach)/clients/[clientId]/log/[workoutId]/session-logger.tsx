@@ -91,6 +91,7 @@ import {
   clearSessionDrafts,
   draftKey,
   mergeDrafts,
+  ownSaveLanded,
   readAllDrafts,
   removeDraftIfUnchanged,
   removeDraftKey,
@@ -762,6 +763,17 @@ export function SessionLogger({
         if (!server) {
           setSave({ kind: 'saved' });
           return false;
+        }
+        // Our own earlier save landed (its reply was lost) and this retry was refused as stale by it: nothing changed
+        // elsewhere, so no notice and nothing to rebase.
+        if (ownSaveLanded(server, doc)) {
+          savedDoc.current = doc;
+          shapeUnsaved.current = false;
+          savedRevision.current = Math.max(savedRevision.current, doc.revision);
+          unsaved.current = unsaved.current.filter((u) => u.revision > savedRevision.current);
+          keepOnDevice(logRef.current);
+          setSave({ kind: 'saved' });
+          continue;
         }
         // A session note typed but not yet saved (the box not left) is kept; otherwise the box shows the server's.
         const typing = notesRef.current !== (logRef.current?.notes ?? '');

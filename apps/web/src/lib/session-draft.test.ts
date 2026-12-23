@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addLogSet, addStraightBlock, completeSet, emptyWorkout, startLogFromWorkout, updateActual, type WorkoutLogDoc } from '@caltracker/shared';
-import { DRAFT_MAX_AGE_MS, decodeDraft, draftKey, encodeDraft, mergeDrafts, staleDraftKeys, usableDrafts, type Draft } from './session-draft';
+import { DRAFT_MAX_AGE_MS, decodeDraft, draftKey, encodeDraft, mergeDrafts, ownSaveLanded, staleDraftKeys, usableDrafts, type Draft } from './session-draft';
 
 let n = 0;
 const makeId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -127,5 +127,32 @@ describe('which kept copies count', () => {
     expect(decodeDraft(encodeDraft(d))).toEqual(d);
     expect(decodeDraft(JSON.stringify({ base: 1, doc: kept }))).toBeNull();
     expect(decodeDraft(null)).toBeNull();
+  });
+});
+
+describe('ownSaveLanded', () => {
+  it('is true when the server copy is the very doc that was sent (reply lost, then retried)', () => {
+    const sent = weigh(started(5), 0, 47);
+    expect(ownSaveLanded({ ...sent }, sent)).toBe(true);
+  });
+
+  it('ignores the server stamping its own activity time', () => {
+    const sent = weigh(started(5), 0, 47);
+    expect(ownSaveLanded({ ...sent, lastActivityAt: '2026-11-10T10:05:00.000Z' }, sent)).toBe(true);
+  });
+
+  it('is false when another tab saved the same revision with different numbers', () => {
+    const base = started(4);
+    const sent = weigh(base, 0, 47);
+    const other = weigh(base, 0, 52);
+    expect(sent.revision).toBe(other.revision);
+    expect(ownSaveLanded(other, sent)).toBe(false);
+  });
+
+  it('is false when the server is ahead, or has a different note or status', () => {
+    const sent = weigh(started(5), 0, 47);
+    expect(ownSaveLanded({ ...sent, revision: sent.revision + 1 }, sent)).toBe(false);
+    expect(ownSaveLanded({ ...sent, notes: 'client note' }, sent)).toBe(false);
+    expect(ownSaveLanded({ ...sent, status: 'completed' }, sent)).toBe(false);
   });
 });
