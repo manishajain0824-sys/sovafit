@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(26);
 
 -- restore_week_plan_from_history (20261223900000): who may restore, against which goal, and what it keeps.
 create function tests.rw_err(p_sql text) returns text language plpgsql as $$
@@ -34,12 +34,7 @@ insert into public.nutrition_targets (workspace_id, client_id, calories, protein
 -- A1: an old zigzag plan (kept in history), a plain plan in force today, and an older row that must stay.
 insert into public.nutrition_week_plans (workspace_id, client_id, effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g) values
   (:'ws_a', :'a1', current_date - 10, 'zigzag', '{1,3,5}', 20, 30, 0),
-  (:'ws_a', :'a1', current_date, 'linear', null, 0, 0, 0);
--- The plan in force today carries a day override (kept by the trigger only when it is told to).
-select set_config('app.keep_day_overrides', '1', true);
-update public.nutrition_week_plans set day_overrides = '{"1": {"calories": 1900, "protein": 150, "carbs": 190, "fat": 60, "higher": false}}'::jsonb
-  where client_id = :'a1' and effective_from = current_date;
-select set_config('app.keep_day_overrides', '', true);
+  (:'ws_a', :'a1', current_date, 'linear', null, null, null, null);
 select to_jsonb(p) as old_snap from public.nutrition_week_plans p where client_id = :'a1' and effective_from = current_date - 10 \gset
 -- The old plan's first writer is gone: the snapshot points at nobody.
 insert into public.nutrition_week_plan_history (workspace_id, client_id, effective_from, snapshot, goal_calories)
@@ -87,6 +82,15 @@ select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)'
 reset role;
 select is((select count(*)::int from public.nutrition_week_plans where client_id = :'a1'), 2, 'A1''s plans are untouched by the restore for A2');
 
+-- The plan in force today now carries seven day overrides (a goal change would have reset them; the goal fits again here).
+select set_config('app.keep_day_overrides', '1', true);
+update public.nutrition_week_plans set day_overrides = (
+  select jsonb_object_agg(d::text, jsonb_build_object('calories', case d when 1 then 1900 when 2 then 2100 else 2000 end,
+    'protein', 150, 'carbs', 200, 'fat', 60, 'higher', false)) from generate_series(1, 7) d)
+  where client_id = :'a1' and effective_from = current_date;
+select set_config('app.keep_day_overrides', '', true);
+select isnt((select day_overrides from public.nutrition_week_plans where client_id = :'a1' and effective_from = current_date), null::jsonb, 'setup: today''s plan has its day overrides');
+
 -- A fitting restore keeps everything ---------------------------------------------------------------------------------
 select tests.act_as(:'coach_a');
 select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), 'ok', 'once the goal fits, the coach restores (the first writer being gone is no error)');
@@ -115,8 +119,8 @@ select is((select count(*)::int from public.nutrition_week_plans where client_id
 select is((select count(*)::int from public.nutrition_week_plans where client_id = :'a4' and effective_from = current_date and pattern = 'linear'), 1, 'and the plan in force today is untouched');
 -- The plan that day-override restore replaced is in history with its override, and can be restored again.
 select id as hist_back from public.nutrition_week_plan_history
-  where client_id = :'a1' and reason = 'replaced by restore' and snapshot->'day_overrides' is not null \gset
-select isnt(:'hist_back', null, 'the replaced plan was kept with its day override');
+  where client_id = :'a1' and reason = 'replaced by restore' and jsonb_typeof(snapshot->'day_overrides') = 'object' \gset
+select isnt(:'hist_back'::uuid, null::uuid, 'the replaced plan was kept with its day override');
 select tests.act_as(:'coach_a');
 select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)', :'hist_back')), 'ok', 'it can be restored again');
 reset role;
