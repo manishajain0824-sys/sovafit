@@ -89,6 +89,20 @@ const tap = async (label: string) => {
   act(() => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
   await settle();
 };
+/** Waits (inside act) until `check` passes; fails after 2 s. */
+const until = (check: () => void) =>
+  vi.waitFor(
+    async () => {
+      await settle();
+      check();
+    },
+    { timeout: 2000 },
+  );
+/** A button by its words (Back, Keep draft…). */
+const clickText = async (text: string) => {
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
+  await settle();
+};
 const markComplete = async () => {
   act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Mark complete')!.click());
   await settle();
@@ -146,11 +160,11 @@ describe('FillView: a failed answer is kept and sent again', () => {
   it('Keep draft sends unsaved answers first and stays on the form while one is still missing', async () => {
     saveFilledAnswer.mockResolvedValue(FAIL);
     await tap('answer q1');
-    await tap('Close form');
+    await clickText('Back'); // Back on section 1 asks "Leave this form?"
+    // The pop-up closes first (a moment later in jsdom), then Keep draft runs.
     act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
+    await until(() => expect(saveFilledAnswer).toHaveBeenCalledTimes(2));
     await settle();
-    await settle();
-    expect(saveFilledAnswer).toHaveBeenCalledTimes(2);
     expect(push).not.toHaveBeenCalled();
     expect(status()).toMatch(/Not saved/);
     expect(alertCodes()).toContain('form_save_failed');
@@ -159,12 +173,30 @@ describe('FillView: a failed answer is kept and sent again', () => {
   it('Keep draft leaves once the retried answer is in', async () => {
     saveFilledAnswer.mockResolvedValueOnce(FAIL).mockResolvedValue(OK);
     await tap('answer q1');
-    await tap('Close form');
+    await clickText('Back'); // Back on section 1 asks "Leave this form?"
     act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep draft')!.click());
-    await settle();
-    await settle();
+    await until(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
     expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
-    expect(push).toHaveBeenCalledWith('/assessments/forms');
+  });
+
+  it('"…" › Keep draft also sends unsaved answers first and stays while one is still missing', async () => {
+    saveFilledAnswer.mockResolvedValue(FAIL);
+    await tap('answer q1');
+    await tap('Form options');
+    await clickText('Keep draft');
+    await settle();
+    expect(saveFilledAnswer).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
+    expect(status()).toMatch(/Not saved/);
+  });
+
+  it('"…" › Keep draft leaves once the retried answer is in', async () => {
+    saveFilledAnswer.mockResolvedValueOnce(FAIL).mockResolvedValue(OK);
+    await tap('answer q1');
+    await tap('Form options');
+    await clickText('Keep draft');
+    await until(() => expect(push).toHaveBeenCalledWith('/assessments/forms'));
+    expect(saveFilledAnswer).toHaveBeenLastCalledWith('form-1', 'q1', { text: 'q1-v' });
   });
 
   it('a thrown save counts as failed too and is sent again', async () => {
