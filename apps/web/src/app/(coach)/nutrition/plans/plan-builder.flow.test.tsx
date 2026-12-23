@@ -228,6 +228,40 @@ describe('New meal plan page flows', () => {
     expect(a?.textContent).toBe('Open the Calculator in a new tab');
   });
 
+  it('17b: Zigzag off under 1,200 shows Raise the goal, which opens the Edit calories drawer', async () => {
+    const low = { ...her('c1', 'Priya'), calories: 1100, protein: 100, carbs: 100, fat: 40 };
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: null }, runs: [run('c1')] }), [low]);
+    expect(q('raise-goal')?.textContent).toBe('Raise the goal');
+    await click(q('raise-goal')!);
+    await flush();
+    expect(document.querySelector('[data-testid="goal-save"]')).not.toBeNull();
+  });
+
+  it('NM: a plan with no meals has the caption', async () => {
+    await mount(base({ items: [] }), []);
+    expect(q('no-meals-caption')?.textContent).toBe('Tap a cell to add a meal.');
+  });
+
+  it('NM: a plan with meals has no caption', async () => {
+    await mount(base(), []);
+    expect(q('no-meals-caption')).toBeNull();
+  });
+
+  it('failed figures show Try again in the card, and a retry loads them', async () => {
+    loadClientCalories.mockReset();
+    loadClientCalories.mockResolvedValueOnce({ ok: false, code: 'request_invalid' });
+    loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'mifflin', sourceDate: null, oldScanWeeks: null } });
+    const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
+    await mount(base({ runs: [run('c1')] }), [goal]);
+    await flush();
+    expect(q('figures-failed')).not.toBeNull();
+    await click(q('figures-retry-card')!);
+    await flush();
+    expect(loadClientCalories).toHaveBeenCalledTimes(2);
+    expect(q('figures-failed')).toBeNull();
+    expect(q('bmr')?.textContent).toContain('1,500');
+  });
+
   it('clearing Starts does not crash the page', async () => {
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-starts')!, '');

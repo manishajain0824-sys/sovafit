@@ -1,7 +1,7 @@
 'use client';
 
-import { groupNumber } from '@caltracker/shared';
-import { Button, PainterCard } from '@/components/ui';
+import { groupNumber, type ErrorCode } from '@caltracker/shared';
+import { Button, ErrorText, PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import styles from './plans.module.css';
@@ -13,13 +13,16 @@ const APOS = '’';
  * BMR, Maintenance and At this intake (a dash where there is no BMR), the "Goal saved" line, and the no-goal line.
  * The Food notes row is not built here (its panel comes later).
  */
-export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEdit, savedNote, children }: {
+export function ClientCaloriesCard({ names, showing, onShow, goal, figures, figuresFailed = null, onRetryFigures, onEdit, savedNote, children }: {
   names: readonly { id: string; firstName: string }[];
   showing: string;
   onShow: (id: string) => void;
   goal: number | null;
   /** Null while loading or when they could not be loaded: the figures show a dash. */
   figures?: CalorieFigures | null;
+  /** The figures could not be loaded: the error line and Try again show in the same slot. */
+  figuresFailed?: ErrorCode | null;
+  onRetryFigures?: (() => void) | undefined;
   onEdit?: () => void;
   savedNote?: string | null;
   children?: React.ReactNode;
@@ -72,6 +75,12 @@ export function ClientCaloriesCard({ names, showing, onShow, goal, figures, onEd
           ) : null}
         </div>
       )}
+      {goal !== null && figuresFailed !== null ? (
+        <div className={styles.notesRow} data-testid="figures-failed">
+          <ErrorText code={figuresFailed} />
+          {onRetryFigures ? <button type="button" className={styles.link} onClick={onRetryFigures} data-testid="figures-retry-card">Try again</button> : null}
+        </div>
+      ) : null}
       {children}
     </PainterCard>
   );

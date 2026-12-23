@@ -61,6 +61,8 @@ export type WeeklyPlanCardProps = {
   differs: DiffersBox | null;
   madeHers: boolean;
   onGoBack: () => void;
+  /** 17b: "Raise the goal" under the Zigzag-is-off sentence; opens the Edit calories drawer. Only with one client shown. */
+  onRaiseGoal?: (() => void) | undefined;
   onMakeHers: () => void;
   extraKcal: number;
   onExtra: (key: 'protein' | 'carbs' | 'fat', value: string) => void;
@@ -112,6 +114,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
       </div>
 
       {p.zigzagOff ? <p id="zigzag-off" className={cx(styles.msg, styles.msgNote)}>{p.zigzagOff}</p> : null}
+      {p.zigzagOff && p.onRaiseGoal ? <button type="button" className={styles.link} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
       {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
 
       {p.weekLine ? (

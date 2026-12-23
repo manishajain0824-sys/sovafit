@@ -16,7 +16,7 @@ const APOS = '’';
  * "Edit calories" (Version 24, frames 4, 4b, 17a, 17b): the goal only. The Weekly plan row is display only (Luis, answer 6).
  * Save changes the client's goal (set_nutrition_targets, her grams stay); the plan page then recalculates every day.
  */
-export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, fat, figures, figuresFailed = null, weekly, onSaved, onClose }: {
+export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, fat, figures, figuresFailed = null, onRetryFigures, weekly, onSaved, onClose }: {
   clientId: string;
   firstName: string;
   goal: number | null;
@@ -27,6 +27,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   figures: CalorieFigures | null | undefined;
   /** The load failed: say so, never "No BMR on file". */
   figuresFailed?: ErrorCode | null;
+  onRetryFigures?: (() => void) | undefined;
   /** Read only: "Linear" or "Zigzag", and the caption under it ("Higher days Sat + Sun"). */
   weekly: { pattern: string; caption: string | null };
   onSaved: (kcal: number, note: string) => void;
@@ -61,7 +62,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       footer={<Button onClick={() => void save()} pending={pending} disabled={!canSave} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
     >
       {figuresFailed !== null ? (
-        <div className={styles.bmrBlock} data-testid="bmr-failed"><ErrorText code={figuresFailed} /></div>
+        <div className={styles.bmrBlock} data-testid="bmr-failed"><ErrorText code={figuresFailed} />{onRetryFigures ? <button type="button" className={styles.link} onClick={onRetryFigures} data-testid="figures-retry">Try again</button> : null}</div>
       ) : figures === undefined ? null : figures && figures.bmr !== null ? (
         <div className={styles.bmrBlock} data-testid="bmr-block">
           <div className={styles.bmrInfoRow}>
