@@ -328,12 +328,12 @@ describe('steps: the fixed path (approved mock-up v16)', () => {
     const steps = loggerStops(threeWay(), [1]).map((s) => `${s.exerciseIndex + 1}r${s.round}`);
     expect(steps).toEqual(['1r1', '2r1', '3r1', '1r2', '2r2', '3r2', '1r3', '2r3', '3r3']);
   });
-  it('an exercise with fewer sets sits the later rounds out', () => {
+  it('an exercise with fewer sets sits the later rounds out; the longer one\'s extra rounds are one screen (22 Dec)', () => {
     const l = fresh();
     const ss = l.blocks[1]!;
     const short = { ...ss, exercises: [ss.exercises[0]!, { ...ss.exercises[1]!, sets: ss.exercises[1]!.sets.slice(0, 1) }] };
     const m = { ...l, blocks: [l.blocks[0]!, short] };
-    expect(loggerStops(m, [1])).toEqual([S(1, 0, 1), S(1, 1, 1), S(1, 0, 2), S(1, 0, 3)]);
+    expect(loggerStops(m, [1])).toEqual([S(1, 0, 1), S(1, 1, 1), S(1, 0, 2)]);
   });
   it('EVERY step is reachable with Next and with Prev, with nothing ticked (the 30 Nov dead end)', () => {
     for (const l of [fresh(), threeWay()]) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, contrastRatio, copper, coverage, edge, elevation, glow, iconBadge, iconBadgeTint, radius, status, surface, toCssVariables } from '../src/index';
+import { colors, contrastRatio, copper, coverage, edge, elevation, controlGlow, glow, iconBadge, iconBadgeTint, radius, status, surface, toCssVariables } from '../src/index';
 
 describe('shared look tokens', () => {
   it('copper is the brand mark colour and the badge tint is a copper tint', () => {
@@ -73,5 +73,20 @@ describe('shared look tokens', () => {
     expect(css).toContain('--ct-icon-badge-size:40px;');
     expect(toCssVariables('dark')).toContain('--ct-surface-page:#17191B;');
     expect(css).not.toContain('undefined');
+  });
+  it('control glow (Version 24): Dark primary 20% (Save 25%), Light none', () => {
+    expect(colors.dark.primary).toBe('#E27D3D'); // glow colour is derived from this token
+    expect(controlGlow.strength).toBe(0.2);
+    expect(controlGlow.saveStrength).toBeCloseTo(controlGlow.strength * 1.25, 10);
+    expect(controlGlow.dark.control).toBe('0 0 14px rgba(226, 125, 61, 0.2)');
+    expect(controlGlow.dark.day).toBe('0 0 12px rgba(226, 125, 61, 0.2)');
+    expect(controlGlow.dark.save).toBe('0 6px 22px rgba(226, 125, 61, 0.25)');
+    expect(controlGlow.light).toEqual({ control: 'none', day: 'none', save: 'none' });
+    const light = toCssVariables('light');
+    for (const v of ['control', 'day', 'save']) expect(light).toContain(`--ct-glow-${v}:none;`);
+    const dark = toCssVariables('dark');
+    expect(dark).toContain('--ct-glow-control:0 0 14px rgba(226, 125, 61, 0.2);');
+    expect(dark).toContain('--ct-glow-day:0 0 12px rgba(226, 125, 61, 0.2);');
+    expect(dark).toContain('--ct-glow-save:0 6px 22px rgba(226, 125, 61, 0.25);');
   });
 });

@@ -96,7 +96,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
-import { ignoreTick, type LastDone } from '@/lib/done-guard';
+import { ignoreTick, repeatTap, type LastDone } from '@/lib/done-guard';
 import { tickLine } from '@/lib/superset-table';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
@@ -421,6 +421,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
+  // Add set / Add round / Drop set: a fast double tap adds one, not two.
+  const lastAdd = useRef<LastDone>(null);
   // Superset table sets skipped from a round menu this session: the round's ✓ leaves them open until typed in.
   const skippedSets = useRef<Set<string>>(new Set());
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
@@ -572,6 +574,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
    */
   const addDropNow = useCallback(
     (exId: string, setId: string) => {
+      if (repeatTap(lastAdd, `drop:${exId}`, Date.now())) return;
       const dropId = randomUUID();
       fieldNav.focusWhenReady(`${dropId}:reps`);
       void op((l) => {
@@ -590,6 +593,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   /** "Both / All exercises · one drop each" in a superset: a drop after each set, the cursor in the first one's reps. */
   const addDropsNow = useCallback(
     (targets: ReadonlyArray<{ exId: string; setId: string }>) => {
+      if (repeatTap(lastAdd, `drops:${targets.map((t) => t.exId).join(',')}`, Date.now())) return;
       const ids = targets.map(() => randomUUID());
       if (ids[0]) fieldNav.focusWhenReady(`${ids[0]}:reps`);
       void op((l) =>
@@ -733,8 +737,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const handlers: PageHandlers = useMemo(
     () => ({
       table: tableFor,
-      onAddSet: (ex) => void op((l) => addLogSet(withPick(ex.logExerciseId)(l), ex.logExerciseId, randomUUID, nowIso())),
-      onAddRound: (m) => void op((l) => addRound(l, m.blockId, randomUUID, nowIso())),
+      onAddSet: (ex) => repeatTap(lastAdd, `add:${ex.logExerciseId}`, Date.now()) ? undefined : void op((l) => addLogSet(withPick(ex.logExerciseId)(l), ex.logExerciseId, randomUUID, nowIso())),
+      onAddRound: (m) => repeatTap(lastAdd, `round:${m.blockId}`, Date.now()) ? undefined : void op((l) => addRound(l, m.blockId, randomUUID, nowIso())),
       onDrop: (ex, afterSetId) => addDropNow(ex.logExerciseId, afterSetId),
       onSupersetDrop: (m) => {
         Keyboard.dismiss();

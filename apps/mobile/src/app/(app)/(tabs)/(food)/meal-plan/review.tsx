@@ -58,7 +58,7 @@ export default function ReviewPicksScreen() {
       clearPicks();
       router.dismissTo('/food');
     } catch (e) {
-      setError(e instanceof FoodCallError ? planErrorText(e.code, e.offline) : planErrorText(null, false));
+      setError(e instanceof FoodCallError ? planErrorText(e.code, e.noSignal) : planErrorText(null, false));
     } finally {
       setSaving(false);
     }

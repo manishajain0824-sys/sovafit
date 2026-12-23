@@ -45,7 +45,7 @@ export function useRecipes(): RecipesState {
       setRecipes(list);
       setStatus('ready');
     } catch (e) {
-      if (alive.current) setStatus(e instanceof FoodCallError && e.offline ? 'offline' : 'failed');
+      if (alive.current) setStatus(e instanceof FoodCallError && e.noSignal ? 'offline' : 'failed');
     }
   }, [userId, workspaceId]);
 

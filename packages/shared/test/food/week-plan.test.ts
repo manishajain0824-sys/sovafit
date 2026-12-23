@@ -216,3 +216,17 @@ describe('dayTargets: a goal lowered under a saved plan', () => {
     expect(t.protein).toBe(0);
   });
 });
+
+describe('validateWeekPlan: which macro, and why grams are bad (v24)', () => {
+  const base = { calories: 1900, protein: 150, carbs: 200, fat: 60 };
+  it('names the macro that goes below 0 g', () => {
+    const r = validateWeekPlan(base, { pattern: 'zigzag', highDays: [1, 2, 3], extra: { protein: 0, carbs: 0, fat: 100 } });
+    expect(r.errors.find((x) => x.code === 'macro_below_zero')?.macros).toEqual(['fat']);
+  });
+  it('splits bad_grams into all zero and out of range', () => {
+    const z = validateWeekPlan(base, { pattern: 'zigzag', highDays: [6], extra: { protein: 0, carbs: 0, fat: 0 } });
+    expect(z.errors[0]).toMatchObject({ code: 'bad_grams', gramsProblem: 'all_zero' });
+    const o = validateWeekPlan(base, { pattern: 'zigzag', highDays: [6], extra: { protein: 301, carbs: 0, fat: 0 } });
+    expect(o.errors[0]).toMatchObject({ code: 'bad_grams', gramsProblem: 'out_of_range' });
+  });
+});

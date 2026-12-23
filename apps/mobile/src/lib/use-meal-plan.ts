@@ -75,7 +75,7 @@ export function useMealPlan(day: IsoDate): MealPlanState {
       setEaten(rows);
       setStatus('ready');
     } catch (e) {
-      if (alive.current) setStatus(e instanceof FoodCallError && e.offline ? 'offline' : 'failed');
+      if (alive.current) setStatus(e instanceof FoodCallError && e.noSignal ? 'offline' : 'failed');
     }
   }, [userId, workspaceId, day, monday]);
   // A day with picks shows their names: read the recipe book once the plan says so.
@@ -107,7 +107,7 @@ export function useMealPlan(day: IsoDate): MealPlanState {
         await Promise.all([reload(), logs ? loadFoodDay?.(day) : undefined]);
         return true;
       } catch (e) {
-        if (alive.current) setError(e instanceof FoodCallError ? planErrorText(e.code, e.offline) : planErrorText(null, false));
+        if (alive.current) setError(e instanceof FoodCallError ? planErrorText(e.code, e.noSignal) : planErrorText(null, false));
         return false;
       } finally {
         if (alive.current) setBusy(null);

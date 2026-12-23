@@ -356,7 +356,7 @@ export default function AddMealScreen() {
       setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
       void food.loadDay(target.day);
     } catch (e) {
-      setError({ code: 'food_add_failed', text: e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+      setError({ code: 'food_add_failed', text: e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
     } finally {
       logging.current = false;
       setAddingKey(null);
@@ -373,7 +373,7 @@ export default function AddMealScreen() {
     opening.current = true;
     setError(null);
     fetchFoodVersion(f.versionId, f.usual)
-      .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) }))
+      .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }))
       .finally(() => {
         opening.current = false;
       });
@@ -504,7 +504,7 @@ export default function AddMealScreen() {
       clearOverride(foodId);
     } catch (e) {
       clearOverride(foodId);
-      setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+      setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
     }
   }
 
@@ -545,7 +545,7 @@ export default function AddMealScreen() {
       await removeScanned(me, foodId);
       setScanned((l) => l.filter((x) => x.dbFoodId !== foodId));
     } catch (e) {
-      setError({ code: 'form_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
+      setError({ code: 'form_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
     }
   }
   const confirmDropScanned = (foodId: string, name: string) =>

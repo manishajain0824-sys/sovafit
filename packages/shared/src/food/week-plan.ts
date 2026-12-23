@@ -3,7 +3,7 @@
 
 import { addDays, isoWeekday, startOfWeek, type IsoDate } from '../dates/dates';
 import { KCAL_PER_GRAM } from './food';
-import { MACRO_GRAM_KEYS, type MacroGrams, type NutritionGoal } from '../nutrition/macro-calculator';
+import { MACRO_GRAM_KEYS, type MacroGramKey, type MacroGrams, type NutritionGoal } from '../nutrition/macro-calculator';
 
 export const WEEK_PATTERNS = ['linear', 'zigzag', 'training_rest'] as const;
 export type WeekPattern = (typeof WEEK_PATTERNS)[number];
@@ -267,6 +267,10 @@ export type PlanIssue = {
   lowestKcal: number | null;
   floorKcal: number;
   options: FixOption[];
+  /** macro_below_zero: which macros go below 0 g (so the words can name them). */
+  macros?: MacroGramKey[];
+  /** bad_grams on a zigzag: every extra is 0, or one is outside 0 to 300 g. */
+  gramsProblem?: 'all_zero' | 'out_of_range';
 };
 export type PlanWarningCode = 'higher_day_large' | 'under_min_kcal';
 export type PlanWarning = { code: PlanWarningCode; kcal: number };
@@ -292,18 +296,17 @@ function validateZigzag(base: NutritionGoal, plan: ZigzagPlan, floorKcal: number
     out.errors.push(issue('bad_high_days', floorKcal));
     return;
   }
-  const bad = gramsOutOfBounds(plan.extra, 0) || MACRO_GRAM_KEYS.every((k) => plan.extra[k] === 0);
-  if (bad) {
-    out.errors.push(issue('bad_grams', floorKcal));
+  const outOfRange = gramsOutOfBounds(plan.extra, 0);
+  if (outOfRange || MACRO_GRAM_KEYS.every((k) => plan.extra[k] === 0)) {
+    out.errors.push(issue('bad_grams', floorKcal, { gramsProblem: outOfRange ? 'out_of_range' : 'all_zero' }));
     return;
   }
   const n = high.length;
   const extraKcal = gramsKcal(plan.extra);
   const split = zigzagSplit(base, high, plan.extra);
   const lowDays = WEEKDAYS.filter((d) => !high.includes(d));
-  if (lowDays.some((d) => MACRO_GRAM_KEYS.some((k) => split[d][k] < 0))) {
-    out.errors.push(issue('macro_below_zero', floorKcal, { kinds: ['lower'] }));
-  }
+  const below = MACRO_GRAM_KEYS.filter((k) => lowDays.some((d) => split[d][k] < 0));
+  if (below.length > 0) out.errors.push(issue('macro_below_zero', floorKcal, { kinds: ['lower'], macros: below }));
   const lowest = lowestLowerKcal(base.calories, extraKcal, n);
   if (lowest < floorKcal) {
     const options: FixOption[] = [];
