@@ -173,7 +173,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
             )}
             {p.readOnly || p.idle ? null : (
               <button type="button" className={styles.link} aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)} data-testid="extra-toggle">
-                {extraOpen ? 'Done' : 'Edit ⌄'}
+                {extraOpen ? 'Done' : <>Edit<svg viewBox="0 0 24 24" aria-hidden="true" className={styles.linkChev}><path d="m6 9 6 6 6-6" /></svg></>}
               </button>
             )}
           </div>

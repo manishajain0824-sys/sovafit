@@ -1074,3 +1074,54 @@ button.popRow { cursor: pointer; }
 .goalDrawer .bmrInfoRow .infoBtn::after { content: ''; position: absolute; inset: -11.5px; }
 .page .zOffLink { position: relative; }
 .page .zOffLink::after { content: ''; position: absolute; inset: -14px 0; }
+
+/* ---------- Look 5, shared parts by number (picture v24f computed styles; see ~/sovafit-ops/checks/b2-d/style-diff.md) ---------- */
+/* Card titles: icon 26 px, drawn in the accent (the flame's inner shape took the text colour), stroke 2, 9 px before the title. */
+.page .titleIcon { width: 26px; height: 26px; margin-right: 9px; color: var(--ct-primary); stroke-width: 2; }
+/* Gap between the cards: 16 px on iPad, 12 px on the phone. */
+.page [role='group'][aria-labelledby='plan-title'] { gap: 16px; }
+@media (max-width: 599.98px) {
+  .page [role='group'][aria-labelledby='plan-title'] { gap: 12px; }
+  .page .weekly .ctitle { font-size: 18px; }
+  .page .weekly .pillSegBtn[aria-pressed='true'] { font-weight: 800; }
+}
+/* Select chevron: a thin 7 x 3.5 px V, 22 px from the right edge (picture: 14 px svg, path 7 x 3.5, stroke 2.2). */
+.page .select { background-size: 3.5px 3.5px, 3.5px 3.5px; background-position: right 22px center, right 18.5px center;
+  background-image: linear-gradient(to top right, transparent 37%, var(--ct-text2) 37% 63%, transparent 63%), linear-gradient(to bottom right, transparent 37%, var(--ct-text2) 37% 63%, transparent 63%); }
+/* Starts value is medium, like the selects beside it. */
+.page .dateText { font-weight: 500; }
+/* Row under For: tight under the field; the "+ Note" hit area stays 44 px (margin only moves the layout). */
+.page .forBox { gap: 12px; }
+.page .leaveHint { color: var(--ct-text3, var(--ct-text2)); }
+.page .helpRow { min-height: 19px; }
+.page .helpRow .link { margin-block: -12.5px; font-size: 14px; }
+/* Extra bar: 1 px ring and soft shadow, value 800, "Edit" with a drawn chevron. */
+.page .extra { box-shadow: 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+.page .eval { font-weight: 800; }
+.page .linkChev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* Pill tracks: unselected label in the secondary text colour, 18 px side padding, ring and soft shadow on the track. */
+.page .weekly .pillSegBtn { padding-inline: 18px; }
+.page .weekly .pillSegBtn:not([aria-pressed='true']):not([data-on='true']) { color: var(--ct-text2); }
+.page .weekly .pillSeg { box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+/* Day target cells: 12 px corners. Edit calories pill: no letter spacing. */
+.page .tg { border-radius: 12px; }
+.page [data-testid='edit-calories'] { letter-spacing: normal; }
+
+/* Look 5, Edit calories drawer by number (picture 20a: 392 px wide, square edge, no dimming of the page, 24 px side padding). */
+.goalDrawer { width: min(392px, 100vw); border-radius: 0; }
+.goalDrawer::backdrop { background: transparent; }
+.goalDrawer > div:first-child p { font-size: 13px; font-weight: 600; }
+.goalDrawer [data-testid='at-this-intake'], .goalDrawer [data-testid='at-this-intake'] b { font-size: 14px; }
+.goalDrawer [data-testid='at-this-intake'] b { color: var(--ct-text); font-weight: 700; }
+.goalDrawer label > span:first-child { font-weight: 600; }
+.goalDrawer input[data-testid='goal-input'] { background: var(--ct-card-nest); font-weight: 500; box-shadow: var(--ct-shadow-sm); }
+.goalDrawer [data-testid='weekly-readonly'] { min-height: 40px; height: 40px; padding: 3px; gap: 0; font-size: 14px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+.goalDrawer [data-testid='weekly-readonly'] > * { min-height: 34px; height: 34px; padding-inline: 18px; font-weight: 600; }
+.goalDrawer [data-testid='weekly-readonly'] > :not([data-on='true']):not([aria-pressed='true']) { color: var(--ct-text2); }
+.goalDrawer [data-testid='weekly-readonly'] + span { font-size: 13px; color: var(--ct-text3, var(--ct-text2)); }
+.goalDrawer [data-testid='goal-save'] { letter-spacing: normal; }
+.goalDrawer .bmrInfoRow .infoBtn { width: 26px; height: 26px; min-width: 26px; max-width: 26px; min-height: 26px; border: 0; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+
+.goalDrawer .recalcBox, .recalcBox { padding: 16px 18px; border-radius: 14px; }
+/* Buttons on this page and its dialogs carry no letter spacing (picture: normal). */
+.page button { letter-spacing: normal; }
