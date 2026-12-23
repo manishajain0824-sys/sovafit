@@ -7,6 +7,8 @@
 .optional { color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
 /* The coach's optional help line under the question (questionnaire drawing `.help`). */
 .help { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-style: italic; }
+/* A section's help line under its title (drawing `.shelp`). */
+.sectionHelp { margin: 0; color: var(--ct-text); font-size: var(--ct-size-body); }
 .hint { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .chip,

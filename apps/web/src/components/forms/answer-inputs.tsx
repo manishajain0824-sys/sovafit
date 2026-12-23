@@ -14,6 +14,7 @@ import {
   type FormSection,
 } from '@caltracker/shared';
 import { CheckIcon } from './form-icons';
+import { HelpLine } from './help-line';
 import styles from './answer.module.css';
 
 /** A text box that keeps its own text and hands it up a moment after typing stops (each save is one request). */
@@ -24,10 +25,13 @@ function DebouncedText({
   numeric = false,
   autoFocus = false,
   placeholder,
+  describedBy,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  /** The help line's id (and the missing note's), read out after the label. */
+  describedBy?: string | undefined;
   numeric?: boolean;
   autoFocus?: boolean;
   placeholder?: string | undefined;
@@ -42,6 +46,7 @@ function DebouncedText({
     <input
       className={styles.text}
       aria-label={label}
+      aria-describedby={describedBy}
       value={text}
       maxLength={FORM_TEXT_ANSWER_MAX}
       inputMode={numeric ? 'decimal' : undefined}
@@ -63,18 +68,16 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
   const titleId = useId();
   const choices = answer?.choices ?? [];
   const errorId = `${titleId}-e`;
-  const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': missing ? errorId : undefined } as const;
+  const helpId = `${titleId}-h`;
+  const describedBy = [q.help ? helpId : null, missing ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const group = { role: q.type === 'multi' ? 'group' : 'radiogroup', 'aria-labelledby': titleId, 'aria-describedby': describedBy } as const;
   return (
     <div className={styles.question} id={`q-${q.id}`} data-follow-up={q.showIf ? '' : undefined} data-missing={missing ? '' : undefined}>
       <p id={titleId} className={styles.title}>
         {q.title}
         {q.required ? null : <span className={styles.optional}> (optional)</span>}
       </p>
-      {q.help ? (
-        <p className={styles.help} data-help="">
-          {q.help}
-        </p>
-      ) : null}
+      <HelpLine kind="question" text={q.help} id={helpId} />
       {q.type === 'multi' ? <p className={styles.hint}>Pick any</p> : null}
 
       {q.type === 'single' || q.type === 'multi' ? (
@@ -138,6 +141,7 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
           <input
             type="range"
             aria-labelledby={titleId}
+            aria-describedby={describedBy}
             min={q.min ?? 0}
             max={q.max ?? 10}
             step={q.step ?? 1}
@@ -151,11 +155,12 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
         </div>
       ) : null}
 
-      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} onChange={(text) => onChange({ text })} /> : null}
+      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} describedBy={describedBy} onChange={(text) => onChange({ text })} /> : null}
       {q.type === 'number' ? (
         <DebouncedText
           value={typeof answer?.n === 'number' ? String(answer.n) : ''}
           label={q.title}
+          describedBy={describedBy}
           numeric
           placeholder={q.unit}
           onChange={(v) => {
