@@ -510,3 +510,66 @@ describe('numbers as drawn', () => {
     expect(group('r').querySelector('i')?.previousElementSibling?.textContent).toBe('5');
   });
 });
+
+// Drawing 1798050007-5225 (MJ: "Yes, build it"): an unanswered slider is only outlined and never reads as a picked value.
+describe('a slider before it is answered', () => {
+  const SLIDER: FormDoc = {
+    v: 1,
+    sections: [{ id: 's', title: 'Sleep', questions: [{ id: 'z', title: 'Hours', type: 'slider', required: false, min: 4, max: 10, step: 0.5, unit: 'h' }] }],
+  };
+  const slider = () => input('Hours');
+  const wrap = () => slider().parentElement!;
+  const pointerUp = async (clientX: number) => {
+    const el = slider();
+    // 324 px wide from x = 0: the circle on the middle value is centered at 162.
+    el.getBoundingClientRect = () => ({ left: 0, width: 324, top: 0, height: 44, right: 324, bottom: 44, x: 0, y: 0, toJSON: () => ({}) });
+    act(() => {
+      el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX }));
+    });
+    await tick();
+  };
+  const press = async (key: string) => {
+    act(() => {
+      slider().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    await tick();
+  };
+
+  it('one tap on the middle circle saves the middle value', async () => {
+    await render({}, 0, SLIDER);
+    expect(wrap().className).toMatch(/unanswered/);
+    expect(wrap().textContent).toBe('–');
+    await pointerUp(170);
+    expect(actions.saveFilledAnswer).toHaveBeenCalledTimes(1);
+    expect(actions.saveFilledAnswer).toHaveBeenCalledWith('f1', 'z', { n: 7 });
+    expect(wrap().className).not.toMatch(/unanswered/);
+    expect(wrap().textContent).toBe('7 h');
+  });
+
+  it('a tap away from the circle does not save the middle value, and an answered slider is left alone', async () => {
+    await render({}, 0, SLIDER);
+    await pointerUp(300);
+    expect(actions.saveFilledAnswer).not.toHaveBeenCalled();
+    await type(slider(), '8.5', 'range');
+    expect(actions.saveFilledAnswer).toHaveBeenCalledTimes(1);
+    await pointerUp(162);
+    expect(actions.saveFilledAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('the keyboard: Enter or Space picks the middle value, other keys are left to the browser', async () => {
+    await render({}, 0, SLIDER);
+    await press('Tab');
+    expect(actions.saveFilledAnswer).not.toHaveBeenCalled();
+    await press('Enter');
+    expect(actions.saveFilledAnswer).toHaveBeenLastCalledWith('f1', 'z', { n: 7 });
+    expect(wrap().textContent).toBe('7 h');
+  });
+
+  it('a screen reader hears "Not answered" until the first change, then the value', async () => {
+    await render({}, 0, SLIDER);
+    expect(slider().getAttribute('aria-valuetext')).toBe('Not answered');
+    await type(slider(), '8.5', 'range');
+    expect(slider().getAttribute('aria-valuetext')).toBe('8.5 h');
+    expect(actions.saveFilledAnswer).toHaveBeenLastCalledWith('f1', 'z', { n: 8.5 });
+  });
+});
