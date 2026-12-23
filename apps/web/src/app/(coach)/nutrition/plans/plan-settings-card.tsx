@@ -117,7 +117,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
               <button type="button" className={styles.forX} aria-label={`Remove ${c.name}`} onClick={() => p.onUnpick(c.id)}>×</button>
             </span>
           ))}
-          <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.forSearch}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg><input id="plan-for" className={styles.forInput} value={typed} placeholder="Search clients" onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="plan-for" />
+          <span className={styles.forSearchGroup}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.forSearch}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg><input id="plan-for" className={styles.forInput} value={typed} placeholder="Search clients" onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="plan-for" /></span>
         </div>
         {q !== '' ? (
           <ul className={styles.forList} aria-label="Clients">

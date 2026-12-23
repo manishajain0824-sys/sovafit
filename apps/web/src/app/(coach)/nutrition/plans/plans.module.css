@@ -1006,3 +1006,5 @@ button.popRow { cursor: pointer; }
 .goalDrawer [data-testid='goal-input'] { border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
 .goalDrawer .bmrBlock > .hint { font-weight: 500; }
 .addDrawer .searchField:focus-within, .addDrawer .searchField input, .addDrawer .searchField input:focus, .addDrawer .searchField input:focus-visible { outline: none; box-shadow: none; }
+.page .forSearchGroup { display: flex; align-items: center; gap: var(--ct-space-2); flex: 1 1 160px; min-width: 0; }
+.page .forSearchGroup .forInput { flex: 1 1 auto; }
