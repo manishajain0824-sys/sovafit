@@ -924,7 +924,7 @@ button.popRow { cursor: pointer; }
 /* Look 2 (IA/IP): the higher-days tip is a small raised bubble and its info dot is filled while open. */
 .weekly .msgNote.infoTip { align-self: flex-start; max-width: 440px; background: var(--ct-card); border: 1px solid var(--ct-divider); border-radius: 12px; padding: 10px 14px; box-shadow: var(--ct-shadow-md); color: var(--ct-text); font-weight: 500; }
 .weekly .wline .infoBtn[aria-expanded='true'] > * , .weekly .wline .infoBtn[aria-expanded='true'] { color: var(--ct-card); }
-.weekly .wline .infoBtn[aria-expanded='true'] { background: var(--ct-text); border-color: var(--ct-text); }
+.weekly .wline .infoBtn[aria-expanded='true'] { background: var(--ct-text); border-color: var(--ct-text); border-radius: 50%; }
 
 /* Look 2 (18b): phone lists every day with its Higher day switch (as drawn); the selected day's own switch is then redundant. */
 .higherList { display: none; }

@@ -194,7 +194,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 
       {p.readOnlyNote ? (
         <p className={cx(styles.msg, styles.msgNote)}>
-          {(() => {
+          <span>{(() => {
             const RO = 'Read only';
             const note = p.readOnlyNote;
             const lead = note.startsWith(RO) ? <b className={styles.roLead}>{RO}</b> : null;
@@ -205,7 +205,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
                 <Link href={p.nutritionHref} className={styles.noteLink} data-testid="nutrition-tab-link">{NUTRITION_TAB} <span aria-hidden="true">›</span></Link>
               </>
             ) : <>{lead}{body}</>;
-          })()}
+          })()}</span>
         </p>
       ) : null}
 
