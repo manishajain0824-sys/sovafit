@@ -7,7 +7,7 @@ type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const COACH_MEAL_COLUMNS =
   'id, name, calories, protein_g, carbs_g, fat_g, ingredients, how_to, photo_path, photo_thumb_path, photo_width, photo_height, updated_at';
-export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, coach_meal_id, meal_items(position)';
+export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, meal_type, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, coach_meal_id, meal_items(position)';
 
 // numeric columns can arrive as strings
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
@@ -32,6 +32,7 @@ export function toCoachMeal(
 export function toHistoryMeal(
   r: Pick<MealRow, 'id' | 'eaten_on' | 'eaten_at' | 'name' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'coach_meal_id'> & {
     note?: string;
+    meal_type?: string | null;
     meal_items?: readonly unknown[];
   },
 ): HistoryMeal {
@@ -45,6 +46,7 @@ export function toHistoryMeal(
     id: r.id,
     eatenOn: r.eaten_on,
     eatenAt: r.eaten_at,
+    ...(r.meal_type !== undefined ? { mealType: r.meal_type } : {}),
     name: r.name,
     macros,
     hasPhoto: r.photo_path !== null,

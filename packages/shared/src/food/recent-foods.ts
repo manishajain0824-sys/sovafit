@@ -5,7 +5,7 @@
 import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { servingDisplay } from '../nutrition/food-client';
 import { shortDayLabel } from './food';
-import { mealTypeForTime, type MealType } from './meal-type';
+import { mealTypeOf, type MealType } from './meal-type';
 
 /** One food the client logged in a meal, with the numbers it was logged at. */
 export type LoggedItem = {
@@ -25,6 +25,8 @@ export type LoggedItem = {
   fat: number;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** The meal's stored type (meals.meal_type); missing on an older row. */
+  mealType?: string | null;
 };
 
 export type FoodAmount = { servingLabel: string; quantity: number };
@@ -149,7 +151,7 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
     const first = list[0]!;
     out.push({
       mealId: first.mealId,
-      slot: mealTypeForTime(first.eatenAt, opts.timeZone),
+      slot: mealTypeOf(first, opts.timeZone),
       eatenOn: first.eatenOn,
       eatenAt: first.eatenAt,
       items: list,

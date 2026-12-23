@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
-import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
+import { MEAL_TYPES, foodDayLabel, type IsoDate } from '@caltracker/shared';
+import { pickWhen, pickerDays, whenLabel, whenType, type When } from '@/lib/food-logic';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -39,7 +39,7 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
 function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boolean; when: When; today: IsoDate; onChange: (w: When) => void; onClose: () => void }) {
   const { bigLabel } = useTheme();
   const days = pickerDays(today);
-  const type = mealTypeForMinutes(when.minutes);
+  const type = whenType(when);
   return (
     <BottomSheet visible={visible} onClose={onClose} dragToDismiss sheetTestID="when-sheet" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
       <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />

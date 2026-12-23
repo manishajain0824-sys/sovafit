@@ -29,18 +29,31 @@ export function mealTypeForTime(instant: string | Date, timeZone?: string): Meal
 /** The time one tap on a meal chip sets (minutes after midnight); each sits inside its own range. */
 export const USUAL_MEAL_MINUTES: Record<MealType, number> = { Breakfast: 8 * 60, Lunch: 12 * 60 + 30, Dinner: 19 * 60, Snack: 15 * 60 + 30 };
 
-type Named = { name: string | null; eatenAt: string };
+/** A meal's stored type (meals.meal_type, lower case) when it is one of the four; null otherwise (old row, unknown value). */
+export function storedMealType(value: string | null | undefined): MealType | null {
+  return MEAL_TYPES.find((t) => t.toLowerCase() === value) ?? null;
+}
+
+/**
+ * THE meal type of a meal: the type stored with it (what the person chose, or the plan slot they logged from), and only
+ * when there is none the time of day (mealTypeForTime). Every screen and the coach website call this, so they agree.
+ */
+export function mealTypeOf(meal: { eatenAt: string; mealType?: string | null }, timeZone?: string): MealType {
+  return storedMealType(meal.mealType) ?? mealTypeForTime(meal.eatenAt, timeZone);
+}
+
+type Named = { name: string | null; eatenAt: string; mealType?: string | null };
 
 /** What a meal is called on screen: its name, or its type when it has none ("Lunch" instead of "Meal"). */
 export function mealTitle(meal: Named, timeZone?: string): string {
-  return meal.name?.trim() || mealTypeForTime(meal.eatenAt, timeZone);
+  return meal.name?.trim() || mealTypeOf(meal, timeZone);
 }
 
 /** The type shown beside a named meal ("Tuna wrap · Lunch · 12:15 pm"); null when the title already says it. */
 export function mealTypeTag(meal: Named, timeZone?: string): MealType | null {
   const name = meal.name?.trim();
   if (!name) return null;
-  const type = mealTypeForTime(meal.eatenAt, timeZone);
+  const type = mealTypeOf(meal, timeZone);
   return name.toLowerCase() === type.toLowerCase() ? null : type;
 }
 

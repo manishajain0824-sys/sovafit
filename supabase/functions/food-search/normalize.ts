@@ -99,9 +99,11 @@ function fdcServings(f: Record<string, unknown>): ServingOption[] {
   const size = num(f.servingSize);
   const unit = String(f.servingSizeUnit ?? '').toLowerCase();
   if (size !== null && (unit === 'g' || unit === 'grm' || unit === 'ml' || unit === 'mlt')) {
-    // Branded foods: the label serving. Millilitres count as grams (water-like), a common approximation.
+    // Branded foods: the label serving. Millilitres count as grams (water-like, a common approximation) but are still
+    // called millilitres, so a 250 ml drink does not read "250 g".
     const label = text(f.householdServingFullText, MAX_LABEL - 12);
-    const s = serving(label ? `${label} (${round(size, 1)} g)` : `${round(size, 1)} g`, size);
+    const u = unit === 'ml' || unit === 'mlt' ? 'ml' : 'g';
+    const s = serving(label ? `${label} (${round(size, 1)} ${u})` : `${round(size, 1)} ${u}`, size);
     if (s) out.push(s);
   }
   if (Array.isArray(f.foodPortions)) {
@@ -150,6 +152,19 @@ export function usdaId(f: unknown): string | null {
 }
 
 export type SearchHit = { fdc_id: string; name: string; brand: string | null; kcal: number; protein: number; carbs: number; fat: number };
+
+/** True for a USDA search answer that has the foods list (an empty list is a real "no results"; a missing one is a broken answer). */
+export function isUsdaSearchBody(body: unknown): boolean {
+  return isObj(body) && Array.isArray(body.foods);
+}
+
+/**
+ * One barcode, one key: UPC-A (12 digits) and EAN-13 (the same code with a leading 0) are the same product, so both read
+ * as the 13-digit form (shorter EAN-8 and other lengths: zero-padded the same way).
+ */
+export function canonicalBarcode(code: string): string {
+  return code.replace(/^0+/, '').padStart(13, '0');
+}
 
 /** The trimmed list for the phone: at most `max` hits, ~100 bytes each. Unusable records are skipped. */
 export function usdaSearchHits(body: unknown, max = 25): { hits: SearchHit[]; total: number } {
