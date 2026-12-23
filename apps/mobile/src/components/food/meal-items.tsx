@@ -175,8 +175,8 @@ function Round({ text, label, onPress, disabled, testID }: { text: string; label
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   flex: { flex: 1 },
-  // The whole name block is the tap target, as tall as the row.
-  name: { alignSelf: 'stretch', justifyContent: 'center' },
+  // The whole name block is the tap target, as tall as the row. The padding sits here, not on the row, so it is tappable too.
+  name: { alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64, paddingHorizontal: 16 },
   addRow: { minHeight: 52, paddingHorizontal: 16, justifyContent: 'center' },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
