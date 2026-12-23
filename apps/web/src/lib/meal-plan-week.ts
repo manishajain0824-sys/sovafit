@@ -66,7 +66,6 @@ export type DayTargetsPayload =
   | { pattern: 'zigzag'; high_days: number[]; extra: { protein: number; carbs: number; fat: number }; daily_kcal: number | null };
 /** The database stops at 10,000 kcal. */
 export const DAILY_KCAL_MAX = 10000;
-const wholeGrams = (n: number): number => Math.round(n);
 
 /**
  * What Save sends as `day_targets` of save_meal_plan. `undefined` = leave the key out (the server keeps what was saved);
@@ -93,7 +92,7 @@ export function dayTargetsForSave(o: {
   const daily = o.clientCount === 0 ? o.dailyKcal : null;
   if (p.pattern === 'linear') return { pattern: 'linear', daily_kcal: daily };
   if (p.pattern !== 'zigzag') return {};
-  return { pattern: 'zigzag', high_days: [...p.highDays], extra: { protein: wholeGrams(p.extra.protein), carbs: wholeGrams(p.extra.carbs), fat: wholeGrams(p.extra.fat) }, daily_kcal: daily };
+  return { pattern: 'zigzag', high_days: [...p.highDays], extra: { ...p.extra }, daily_kcal: daily };
 }
 
 /** The server's own check of what the page sends (the database re-checks it too). */
@@ -110,10 +109,12 @@ export function dayTargetsValid(p: DayTargetsPayload | Record<string, never> | u
 
 function zigzagValid(t: Extract<DayTargetsPayload, { pattern: 'zigzag' }>): boolean {
   const int = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+  // The database takes any number from 0 to 300 for an extra (12.5 g is fine).
+  const grams = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
   const days = new Set(t.high_days);
   if (days.size !== t.high_days.length || days.size < 1 || days.size > ZIGZAG_MAX_HIGH_DAYS || ![...days].every((d) => int(d) && d >= 1 && d <= 7)) return false;
   const e = [t.extra?.protein, t.extra?.carbs, t.extra?.fat];
-  return e.every((n) => int(n) && n >= 0 && n <= WEEK_PLAN_MAX_GRAMS) && e.some((n) => n !== 0);
+  return e.every((n) => grams(n) && n >= 0 && n <= WEEK_PLAN_MAX_GRAMS) && e.some((n) => n !== 0);
 }
 
 /** The Save button words: Save plan / Save and assign to Priya / Save and assign to 2 clients. */
