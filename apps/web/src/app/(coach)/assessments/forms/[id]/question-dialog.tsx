@@ -4,13 +4,11 @@ import { useId, useRef, useState } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
-  FORM_QUESTION_HELP_MAX,
   FORM_QUESTION_TITLE_MAX,
   FORM_QUESTION_TYPES,
   FORM_TYPE_LABELS,
   followUpParents,
   newOption,
-  withQuestionHelp,
   withQuestionType,
   type FormDoc,
   type FormQuestion,
@@ -48,7 +46,6 @@ export function QuestionDialog({
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const titleId = useId();
-  const helpId = useId();
   const [q, setQ] = useState<FormQuestion>(question);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -67,7 +64,7 @@ export function QuestionDialog({
     setTouched(true);
     if (titleMissing || optionsMissing) return;
     const clean: FormQuestion = {
-      ...withQuestionHelp(q, q.help ?? ''),
+      ...q,
       title: q.title.trim(),
       ...(choice ? { options: (q.options ?? []).map((o) => ({ ...o, label: o.label.trim() })).filter((o) => o.label !== '') } : {}),
     };
@@ -130,21 +127,6 @@ export function QuestionDialog({
               ⚠ Type the question.
             </p>
           ) : null}
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor={helpId} className={styles.label}>
-            Help line <span className={styles.labelNote}>(optional)</span>
-          </label>
-          <textarea
-            id={helpId}
-            className={`${styles.input} ${styles.helpInput}`}
-            rows={2}
-            value={q.help ?? ''}
-            maxLength={FORM_QUESTION_HELP_MAX}
-            placeholder="A short line under the question, e.g. Tell us what’s driving you to get support right now."
-            onChange={(e) => set({ help: e.target.value })}
-          />
         </div>
 
         <div className={styles.field} role="radiogroup" aria-label="Type">
