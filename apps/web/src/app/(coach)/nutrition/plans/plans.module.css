@@ -1351,3 +1351,6 @@
 /* Look 7 M10 (iPad): the error and warning lines under the Day target row replace the card's copy. */
 .page .higherErrIpad.warnIpad { color: var(--ct-warning); }
 @container (min-width: 600px) { .page .weekly .movedIpad { display: none; } }
+/* M10: the live row stays rendered when empty (so the region exists before text arrives) but takes no space. */
+.page .underRowCell { display: flex; flex-direction: column; gap: 6px; }
+@container (min-width: 600px) { .page .ipadErr[data-empty='true'] { margin: 0; height: 0; overflow: hidden; } }

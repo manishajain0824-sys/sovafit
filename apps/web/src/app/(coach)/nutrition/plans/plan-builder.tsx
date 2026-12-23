@@ -522,12 +522,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   ))}
                 </div>
                 {/* Look 7 M10 (iPad): the card's own error and warning lines sit right under the Day target row, as drawn; the card hides its copy from 600px up. */}
-                {underRow.errors.length + underRow.warnings.length > 0 ? (
-                  <div role="row" className={styles.ipadErr} data-testid="under-row-lines">
-                    {underRow.errors.map((e) => <div key={e} role="gridcell" className={styles.higherErrIpad}>{WARN}<span>{e}</span></div>)}
-                    {underRow.warnings.map((w) => <div key={w} role="gridcell" className={cx(styles.higherErrIpad, styles.warnIpad)}>{WARN}<span>{w}</span></div>)}
+                {/* The row is always there so its polite live region exists before a line is added (announced on iPad, where the card copy is hidden); empty it takes no space. */}
+                <div role="row" className={styles.ipadErr} data-empty={underRow.errors.length + underRow.warnings.length === 0 ? 'true' : 'false'} data-testid="under-row-lines">
+                  <div role="gridcell" aria-live="polite" className={styles.underRowCell}>
+                    {underRow.errors.map((e) => <div key={e} className={styles.higherErrIpad}>{WARN}<span>{e}</span></div>)}
+                    {underRow.warnings.map((w) => <div key={w} className={cx(styles.higherErrIpad, styles.warnIpad)}>{WARN}<span>{w}</span></div>)}
                   </div>
-                ) : null}
+                </div>
                 {blockedDay !== null ? (
                   <div role="row" className={styles.ipadErr}>
                     {/* eslint-disable-next-line no-restricted-syntax -- same drawn sentence as the phone row error (frame 18) */}

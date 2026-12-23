@@ -1025,4 +1025,41 @@ describe('New meal plan page flows', () => {
     expect(row?.previousElementSibling?.className).toContain('tgRowIpad');
     expect([...host.querySelectorAll('p')].some((e) => e.className.includes('movedIpad') && e.textContent?.includes('Pick at least 1 higher day'))).toBe(true);
   });
+  it('look 7 M10: at each width exactly one copy of the error line is visible and the visible one is inside a polite live region; empty the live row is still in the page', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const css = readFileSync(path.join(__dirname, 'plans.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const wide = [...css.matchAll(/@container \(min-width: 600px\) \{((?:[^{}]|\{[^{}]*\})*)\}/g)].map((m) => m[1]).join('\n');
+    const outsideWide = css.replace(/@container \(min-width: 600px\) \{((?:[^{}]|\{[^{}]*\})*)\}/g, '');
+    // Below 600: the row is hidden by its base rule and the card copy has no hiding rule, so the card copy is the visible one.
+    expect(outsideWide).toMatch(/\.ipadErr \{ display: none; \}/);
+    expect(outsideWide).not.toMatch(/\.movedIpad[^{]*\{[^}]*display: none/);
+    // 600 and up: the row is shown and the card copy is hidden, so the row is the visible one.
+    expect(wide).toMatch(/\.page \.ipadErr \{ display: block/);
+    expect(wide).toMatch(/\.movedIpad \{ display: none/);
+    // Empty row takes no space but stays rendered (never display:none, which would drop the live region).
+    expect(wide).toMatch(/\.ipadErr\[data-empty='true'\] \{[^}]*height: 0/);
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await flush();
+    const row = q('under-row-lines')!;
+    expect(row.getAttribute('role')).toBe('row');
+    expect(row.getAttribute('data-empty')).toBe('true');
+    const live = row.querySelector('[role="gridcell"][aria-live="polite"]');
+    expect(live).not.toBeNull();
+    for (const n of ['Sat', 'Sun']) {
+      const b = [...host.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((e) => new RegExp(`^${n}[a-z]* target`).test(e.getAttribute('aria-label') ?? ''));
+      await click(b!);
+    }
+    await flush();
+    expect(q('under-row-lines')!.getAttribute('data-empty')).toBe('false');
+    const copies = [...host.querySelectorAll('*')].filter((e) => e.children.length === 0 || e.tagName === 'SPAN').filter((e) => e.textContent?.includes('Pick at least 1 higher day') && e.children.length === 0);
+    const inRow = copies.filter((e) => row.contains(e));
+    const inCard = copies.filter((e) => !row.contains(e) && e.closest('.weekly') !== null); // the Save hint under the plan repeats the sentence; it is not one of the two line copies
+    expect(inRow.length).toBe(1);
+    expect(inRow[0]!.closest('[aria-live="polite"]')).not.toBeNull();
+    const cardLines = new Set(inCard.map((e) => e.closest('p')));
+    expect(cardLines.size).toBe(1);
+    expect([...cardLines][0]!.getAttribute('aria-live')).toBe('polite');
+  });
 });
