@@ -560,6 +560,18 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 </div>
               </div>
               {items.length === 0 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
+              <div className={styles.copyRow}>
+                <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying({ kind: 'day', toWeek: 2 })} phSafe data-testid="copy-day">Copy day</Button>
+                {cycle > 1 ? (
+                  <label className={styles.copyWeek}>
+                    <span className={styles.label}>Copy week {shownWeek} to</span>
+                    <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ kind: 'week', toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
+                      <option value="" />
+                      {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
             </WeeklyPlanCard>
 
             <AddPanel
@@ -572,19 +584,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               onAdd={onAdd}
               onCancelSwap={() => setSwapKey(null)}
             />
-          </div>
-
-          <div className={styles.copyRow}>
-            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying({ kind: 'day', toWeek: 2 })} phSafe data-testid="copy-day">Copy day</Button>
-            {cycle > 1 ? (
-              <label className={styles.copyWeek}>
-                <span className={styles.label}>Copy week {shownWeek} to</span>
-                <select className={styles.select} value="" onChange={(e) => { if (e.target.value) setCopying({ kind: 'week', toWeek: Number(e.target.value) }); }} aria-label={`Copy week ${shownWeek} to`}>
-                  <option value="" />
-                  {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
-                </select>
-              </label>
-            ) : null}
           </div>
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}

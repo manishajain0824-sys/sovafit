@@ -374,3 +374,17 @@ button.popRow { cursor: pointer; }
   .cell { border-radius: 10px; }
   .totalsFree { padding-top: calc(var(--ct-space-2-5) + 20px + var(--ct-space-2-5)); }
 }
+
+/* ---------- Look pass step 2: footer as drawn (iPad: buttons left, notes right; phone: note above, Save full width, no Cancel); quiet Copy day inside the card; quiet Archive link ---------- */
+.copyRow { justify-content: flex-start; margin-top: var(--ct-space-2); }
+.copyRow .pill { min-height: 36px; font-size: 13px; font-weight: 700; box-shadow: none; }
+.acts { justify-content: space-between; gap: var(--ct-space-5, 20px); }
+.acts > .hint:last-child { max-width: 250px; margin-left: auto; text-align: right; font-size: 13px; line-height: 1.4; }
+.archiveRow { display: flex; justify-content: flex-start; margin-top: var(--ct-space-1); }
+.archiveRow button { text-decoration: underline; font-weight: 600; color: var(--ct-text2); }
+@container (max-width: 599.98px) {
+  .acts { flex-direction: column-reverse; align-items: stretch; gap: var(--ct-space-3); }
+  .acts > .hint:last-child { max-width: none; margin-left: 0; text-align: left; }
+  .acts [data-testid='plan-save'] { width: 100%; min-height: 50px; }
+  .acts [data-testid='plan-discard'] { display: none; }
+}
