@@ -63,9 +63,9 @@
   cursor: pointer;
 }
 /* Drawn 40 tall (and 40 wide on the rating), tapped at 44: the hit area reaches 2 px past each edge, less than half
-   the gap to the next pill. */
-.pill::after { content: ''; position: absolute; inset: -2px 0; }
-.box::after { inset: -2px; }
+   the gap to the next pill. An absolute box starts inside the 1.5 px border, so the border is added to the 2 px. */
+.pill::after { content: ''; position: absolute; inset: calc(-2px - 1.5px) 0; }
+.box::after { inset: calc(-2px - 1.5px); }
 .pill[aria-checked='true'] { border-color: var(--ct-selected-edge); background: var(--ct-selected-tint); font-weight: 800; }
 .pill:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-focus-ring); outline-offset: var(--ct-focus-ring-offset); }
 
