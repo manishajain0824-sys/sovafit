@@ -456,8 +456,18 @@
 .chart { min-width: 0; }
 
 /* ---------- Training tab: the buttons above the calendar ---------- */
-/* See program (#41): a small button, with its ⋯ (one program) or its picker (more) right under it. */
-.seeProgram { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); }
+/* The Program button: a small label over the name, and an arrow. It opens the list of programs right under it. */
+.program { display: inline-flex; min-width: 0; max-width: 20rem; }
+.programButton {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2);
+  width: 100%; min-width: 0; min-height: var(--ct-tap-min); padding: 0 14px 0 var(--ct-space-4);
+  border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-pill);
+  background: var(--ct-surface-chip); color: var(--ct-text); font: inherit; text-align: left; cursor: pointer;
+}
+.programButton > svg { flex: none; }
+.programText { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.programLabel { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ct-text2); }
+.programName { overflow: hidden; font-size: 14px; line-height: 18px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
 .programsPicker[hidden] { display: none; }
 /* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
@@ -469,10 +479,17 @@
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
-  /* See program gets its own line on a phone (three buttons don't fit 390 px): full width, its ⋯ at the end. */
-  .trainingActions.trainingActions:has(> .seeProgram) { flex-wrap: wrap; row-gap: var(--ct-space-2); }
-  .trainingActions.trainingActions > .seeProgram { flex: 1 0 100%; padding-inline: 0; }
-  .seeProgram > :first-child { flex: 1 1 auto; }
+  /* With a program, all three share the row (390 px): the two buttons keep their words, the program's name gets what is
+     left, on two lines (MJ, 23 Dec 2026: "Show more of the name"), a long word split with a hyphen. */
+  .trainingActions.trainingActions:has(> .program) { gap: 6px; }
+  .trainingActions.trainingActions:has(> .program) > * { flex: none; padding-inline: var(--ct-space-2); font-size: 14px; white-space: nowrap; }
+  .trainingActions.trainingActions > .program.program { flex: 1 1 0; max-width: none; padding-inline: 0; white-space: normal; }
+  .programButton { gap: var(--ct-space-1); padding: 0 6px 0 var(--ct-space-2); border-radius: 14px; }
+  .programLabel { display: none; }
+  .programName {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    font-size: 12px; line-height: 15px; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto;
+  }
 }
 
 /* A list inside an AdaptiveDialog: the dialog's body is the one scroll area (UI rules §5.2), so no box of its own. */

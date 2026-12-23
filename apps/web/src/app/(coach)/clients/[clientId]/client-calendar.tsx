@@ -28,7 +28,7 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { SeeProgram } from './assignments-panel';
+import { ProgramButton } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
@@ -618,13 +618,12 @@ export function ClientCalendar({
         {readOnly ? (
           assignments.length > 0 ? (
             <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-              <SeeProgram assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
+              <ProgramButton assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
             </div>
           ) : null
         ) : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            {/* The client's program(s), small, beside Assign program (#41): it replaced the wide programs row. */}
-            <SeeProgram assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
+            <ProgramButton assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>

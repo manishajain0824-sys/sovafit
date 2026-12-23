@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { IsoDate } from '@caltracker/shared';
 import { formatDayMonth, formatShortDay } from '@/components/calendar/format';
-import { Button, ButtonLink } from '@/components/ui';
+import { Button } from '@/components/ui';
+import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
 import { failureMessage } from '@/lib/action-errors';
-import { seeProgramTarget } from '@/lib/see-program';
+import { shownProgram } from '@/lib/see-program';
 import { unassignProgram } from './actions';
 import type { AssignmentSummary } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
@@ -18,12 +19,12 @@ const workoutsText = (n: number) => `${n} ${n === 1 ? 'workout' : 'workouts'}`;
 const assignmentText = (a: AssignmentSummary) => `${a.programName} · ${formatDayMonth(a.startDate)} – ${formatDayMonth(a.endDate)}`;
 
 /**
- * "See program", beside Assign program at the top of the Training tab (#41; it replaced the wide "1 program on the
- * calendar ›" row). One program: the button opens it, and a small ⋯ beside it has Remove from calendar. More than one
- * (or one whose program was deleted since): a short picker, each row opening its program, with its own ⋯. Remove from
- * calendar is red and asks first, saying how many upcoming workouts go. Nothing shows while no program is assigned.
+ * The Program button at the start of the Training tab's top row (MJ, 23 Dec 2026): it names the client's program (see
+ * shownProgram) and opens the list of programs on the calendar. There each row opens its program, and its own ⋯ has
+ * Remove from calendar, which is red and asks first, saying how many upcoming workouts go. On a phone the name takes
+ * two lines without the "Program" label; screen readers always hear both. Nothing shows while no program is assigned.
  */
-export function SeeProgram({
+export function ProgramButton({
   assignments,
   today,
   readOnly,
@@ -48,39 +49,40 @@ export function SeeProgram({
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
   const [removing, setRemoving] = useState<AssignmentSummary | null>(null);
-  const target = seeProgramTarget(assignments);
-  const [only] = assignments;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const shown = shownProgram(assignments, today);
+  const closeOnEscape = (e: ReactKeyboardEvent) => {
+    // A ⋯ menu inside the list closes itself first and marks its Escape as handled.
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
   return (
     <>
-      {target.kind === 'link' && only ? (
-        <div className={pageStyles.seeProgram}>
-          <ButtonLink href={target.href} variant="secondary" size="compact" aria-label={`See program: ${only.programName}`}>
-            See program
-          </ButtonLink>
-          {readOnly ? null : <ProgramMenu name={only.programName} onRemove={() => setRemoving(only)} />}
-        </div>
-      ) : target.kind === 'pick' ? (
-        <div ref={wrapRef} className={cx(pageStyles.seeProgram, pageStyles.menuWrap)}>
-          <Button
-            variant="secondary"
-            size="compact"
+      {shown ? (
+        <div ref={wrapRef} className={cx(pageStyles.program, pageStyles.menuWrap)}>
+          <button
+            type="button"
+            ref={buttonRef}
+            className={pageStyles.programButton}
+            aria-label={`Program: ${shown.programName}`}
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen((o) => !o)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpen(false);
-            }}
+            onKeyDown={closeOnEscape}
           >
-            See program
-          </Button>
+            <span className={pageStyles.programText}>
+              <span className={pageStyles.programLabel}>Program</span>
+              <span className={pageStyles.programName}>{shown.programName}</span>
+            </span>
+            <ChevronIcon direction="right" size={14} />
+          </button>
           <ul
             id={listId}
             aria-label="Programs on the calendar"
             className={cx(styles.menu, pageStyles.programsPicker)}
             hidden={!open}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpen(false);
-            }}
+            onKeyDown={closeOnEscape}
           >
             {assignments.map((a) => (
               <li key={a.id} className={pageStyles.programRow}>
