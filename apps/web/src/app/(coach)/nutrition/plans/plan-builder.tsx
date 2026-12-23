@@ -455,6 +455,19 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   );
                 })}
               </div>
+              {zigzagActive ? (
+                <div className={styles.higherList} aria-label="Higher days">
+                  {DAYS.map((d) => (
+                    <label key={d} className={styles.higherRow}>
+                      <b>{dayName(d)}</b>
+                      <span className={styles.higherSwitch}>
+                        <span>Higher day</span>
+                        <input type="checkbox" role="switch" checked={shownHigher.includes(d)} onChange={() => edit((i) => tapHighDay(i, d, shownHigher))} data-testid={`higher-row-${d}`} />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : null}
               <div className={styles.dayHeadPhone}>
                 <b>{dayName(phoneDay)}</b>
                 {zigzagActive ? (

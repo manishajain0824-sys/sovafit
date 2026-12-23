@@ -9,6 +9,7 @@ import { dayName } from '@/lib/meal-plan-builder';
 import { type WeekInputs } from '@/lib/meal-plan-week';
 import styles from './plans.module.css';
 
+const GRAMS_MSG = '0 to 300 g';
 const NUTRITION_TAB = 'Change it on the Nutrition tab';
 
 const WARN = (
@@ -103,6 +104,7 @@ export type WeeklyPlanCardProps = {
 /** The Weekly plan card (Version 24): title, Daily calories (template), Linear | Zigzag, the week line, the Extra row, messages, week pills, then the grid. */
 export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const [extraOpen, setExtraOpen] = useState(false);
+  const gramsBad = p.errors.includes(GRAMS_MSG);
   const [info, setInfo] = useState(false);
   // N1: her higher days come from her workouts or hand picks. Zigzag is shown selected, read only, with no Extra row and no info.
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
@@ -165,7 +167,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         <div className={cx(styles.extra, extraOpen && styles.extraOpen)}>
           <div className={styles.erow}>
             <span className={styles.elab}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.eIcon}><path d="M13 3L5 14h6l-1 7 8-11h-6z" /></svg>Extra on higher days</span>
-            <span className={cx(styles.eval, styles.num)}>+{groupNumber(p.extraKcal)} kcal</span>
+            <span className={cx(styles.eval, styles.num)}>{gramsBad ? '–' : `+${groupNumber(p.extraKcal)} kcal`}</span>
             {extraOpen ? null : (
               <span className={cx(styles.emac, styles.num)}>{MACROS.map((m) => `${p.inputs.extra[m.key] || '0'} ${m.short}`).join(' · ')}</span>
             )}
@@ -184,6 +186,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
                 </label>
               ))}
               {p.errors.length === 0 ? <p className={styles.hint}>0 to 300 g each</p> : null}
+              {gramsBad ? <p className={cx(styles.msg, styles.msgError, styles.gramsMsg)} aria-live="polite">{WARN}<span>{GRAMS_MSG}</span></p> : null}
             </div>
           ) : null}
         </div>
@@ -200,9 +203,9 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </p>
       ) : null}
 
-      {p.errors.map((e, i) => (
+      {p.errors.map((e, i) => (e === GRAMS_MSG && extraOpen ? null : (
         <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
-      ))}
+      )))}
       {(p.belowMinimum ? [] : p.warnings).map((w, i) => (
         <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span><Pair a={w} b={p.warningsPhone?.[i]} /></span></p>
       ))}

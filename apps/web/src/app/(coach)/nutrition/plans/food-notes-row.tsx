@@ -88,7 +88,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
       </div>
       {open ? <Answers notes={notes} who={who} /> : null}
       {sheet ? (
-        <AdaptiveDialog historyId="meal-plan-food-notes" title="Food notes" titleSafe className={styles.notesDialog} onClose={() => setSheet(false)} fullScreenOnPhone>
+        <AdaptiveDialog historyId="meal-plan-food-notes" title="Food notes" titleSafe className={styles.notesDialog ?? ""} onClose={() => setSheet(false)} fullScreenOnPhone>
           <p className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</p>
           <Answers notes={notes} who={who} />
         </AdaptiveDialog>

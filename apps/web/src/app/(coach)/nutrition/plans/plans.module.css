@@ -919,3 +919,12 @@ button.popRow { cursor: pointer; }
 .weekly .msgNote.infoTip { align-self: flex-start; max-width: 440px; background: var(--ct-card); border: 1px solid var(--ct-divider); border-radius: 12px; padding: 10px 14px; box-shadow: var(--ct-shadow-md); color: var(--ct-text); font-weight: 500; }
 .weekly .wline .infoBtn[aria-expanded='true'] > * , .weekly .wline .infoBtn[aria-expanded='true'] { color: var(--ct-card); }
 .weekly .wline .infoBtn[aria-expanded='true'] { background: var(--ct-text); border-color: var(--ct-text); }
+
+/* Look 2 (18b): phone lists every day with its Higher day switch (as drawn); the selected day's own switch is then redundant. */
+.higherList { display: none; }
+@media (max-width: 599.98px) {
+  .higherList { display: flex; flex-direction: column; }
+  .higherRow { display: flex; align-items: center; justify-content: space-between; min-height: 56px; border-top: 1px solid var(--ct-divider); }
+  .higherRow > b { font-size: 16px; font-weight: 800; }
+  .dayHeadPhone .higherSwitch { display: none; }
+}
