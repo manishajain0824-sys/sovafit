@@ -41,8 +41,6 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const { kcal, dirty, canSave } = goalEdit(text, goal);
   const words = kcal !== null && figures ? intakeWords(kcal, figures) : null;
   const bmrLines = figures ? bmrSourceLines(figures) : [];
-  // Look 6 (M5): the Source line is for a stale BMR only (frame 4 state E); fresh ones show no source line.
-  const stale = figures ? figures.oldScanWeeks !== null || figures.weightMoved : false;
   const save = async () => {
     if (kcal === null) return;
     setPending(true);
@@ -81,7 +79,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
           </div>
           {bmrLines.length > 0 ? <button type="button" className={styles.infoBtn} aria-label="About the BMR" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)} data-testid="bmr-info">i</button> : null}
           </div>
-          {infoOpen && stale ? (
+          {infoOpen ? (
             <div className={styles.bmrNote} data-testid="bmr-source">
               {bmrLines.filter((l) => l.startsWith('Source')).map((l) => <p key={l} className={styles.bmrNote}>{l}</p>)}
             </div>

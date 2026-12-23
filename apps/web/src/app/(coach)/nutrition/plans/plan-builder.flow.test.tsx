@@ -599,18 +599,23 @@ describe('New meal plan page flows', () => {
     expect(q('extra-toggle')).toBeNull();
   });
 
-  it('BMR lines: a fresh InBody scan shows no Source line in the drawer', async () => {
+  it('BMR lines: the "i" is outlined and closed by default (no Source line); a tap opens it and shows the Source line even on a fresh scan', async () => {
     const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'inbody', sourceDate: '2026-12-02', oldScanWeeks: null, weightMoved: false } });
     await mount(base({ runs: [run('c1')] }), [goal]);
     await click(q('edit-calories')!);
     await flush();
-    await click(document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!);
-    // Look 6 (M5): a fresh BMR shows no Source line; only a stale one does (frame 4 state E).
+    const i = () => document.querySelector<HTMLElement>('[data-testid="bmr-info"]')!;
+    expect(i().getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-testid="bmr-source"]')).toBeNull();
+    await click(i());
+    expect(i().getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-testid="bmr-source"]')?.textContent).toContain('Source: InBody scan · 2 Dec');
+    await click(i());
     expect(document.querySelector('[data-testid="bmr-source"]')).toBeNull();
   });
 
-  it('BMR lines: a stale scan shows the Source line', async () => {
+  it('BMR lines: a stale scan shows the Source line when opened', async () => {
     const goal = { ...her('c1', 'Priya'), calories: 2000, protein: 100, carbs: 200, fat: 60 };
     loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg', source: 'mifflin', sourceDate: '2026-12-02', oldScanWeeks: 12, weightMoved: false } });
     await mount(base({ runs: [run('c1')] }), [goal]);
@@ -916,6 +921,8 @@ describe('New meal plan page flows', () => {
     expect(el.value).toBe('18,700');
     await type(el, '2000'); // what typing over a selected number sends
     expect(el.value).toBe('2000');
+    await type(el, '1800.5'); // a dot is dropped from what is shown and from what is counted
+    expect(el.value).toBe('18005');
   });
 
   it('look 6 M6: the below-0 line sits INSIDE the opened Extra box, before "0 to 300 g each", and the field at fault is red', async () => {

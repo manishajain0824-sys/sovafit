@@ -146,7 +146,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
           <label className={styles.daily}>
             <span className={styles.label}>Daily calories</span>
             <span className={styles.dailyBox}>
-              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={typed ?? (/^\d+$/.test(p.dailyText.replace(/,/g, '')) ? groupNumber(Number(p.dailyText.replace(/,/g, ''))) : p.dailyText)} onBlur={() => setTyped(null)} onChange={(e) => { setTyped(e.target.value); p.onDaily(e.target.value.replace(/[^\d,]/g, '')); }} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
+              <input className={cx(styles.dailyInput, styles.num)} inputMode="numeric" value={typed ?? (/^\d+$/.test(p.dailyText.replace(/,/g, '')) ? groupNumber(Number(p.dailyText.replace(/,/g, ''))) : p.dailyText)} onBlur={() => setTyped(null)} onChange={(e) => { const d = e.target.value.replace(/[^\d,]/g, ''); setTyped(d); p.onDaily(d); }} aria-label="Daily calories" data-testid="plan-daily" autoComplete="off" />
               <span className={styles.tail}>kcal</span>
             </span>
           </label>
