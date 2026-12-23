@@ -60,10 +60,11 @@ describe('decimal extras and scheduled higher days (review 4 and 5)', () => {
     const i = inputsFromPlan({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS);
     expect(toWeekPlan(i)).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } });
   });
-  it('Save sends whole grams when a decimal is changed along (the database stores integers)', () => {
+  it('Save sends a decimal extra as it is (the database takes 0 to 300, decimals too)', () => {
     const i = inputsFromPlan({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } }, DEFAULT_WEEK_INPUTS);
     const out = dayTargetsForSave({ ...base, clientCount: 1, inputs: i });
     expect(dayTargetsValid(out)).toBe(true);
+    expect(out).toMatchObject({ extra: { protein: 12.5 } });
   });
   it('scheduled and manual higher days survive being read and written back', () => {
     const sched = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'scheduled' as const };
