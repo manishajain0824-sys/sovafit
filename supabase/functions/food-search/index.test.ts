@@ -668,6 +668,13 @@ Deno.test('search cache: an old EMPTY saved answer does not stand in for a USDA 
   assertEquals(busy.res.status, 429);
 });
 
+Deno.test('search cache: an old empty saved answer cannot answer, so the one retry still runs (503 then 200 = 200, 2 calls)', async () => {
+  let n = 0;
+  const store = fakeStore({ searchCached: { result: { hits: [], total: 0 }, fetchedAt: ago(10) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: () => (++n === 1 ? new Response('x', { status: 503 }) : ok({ foods: [usdaFood()] })) });
+  assertEquals([r.res.status, r.net.seen.length], [200, 2]);
+});
+
 Deno.test('barcode: Open Food Facts answering {} with a stale copy returns the copy, not 404', async () => {
   const snap: FoodSnapshot = { name: 'C', brand: null, source: 'off', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
   const store = fakeStore({ cached: { versionId: 'v9', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap } });

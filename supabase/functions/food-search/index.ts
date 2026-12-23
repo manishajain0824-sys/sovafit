@@ -283,7 +283,7 @@ export function createHandler(deps: HandlerDeps) {
         pageSize: 12,
         pageNumber: page,
         dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'],
-      }, budgetFor(!cached));
+      }, budgetFor(!cached?.result.hits.length));
       // An answer without its foods list is a broken answer, not "no results": never cached for everyone.
       if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
       const result = usdaSearchHits(body);
