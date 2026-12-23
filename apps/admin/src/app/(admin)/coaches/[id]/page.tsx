@@ -25,7 +25,7 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
   const [summary, coaches, billing] = await Promise.all([
     supabase.rpc('admin_coach', { p_user_id: id }),
     supabase.rpc('admin_coaches'),
-    loadBillingByWorkspace(supabase),
+    loadBillingByWorkspace(supabase, admin.role),
   ]);
   if (summary.error) {
     if (summary.error.code === 'P0002') notFound();
@@ -38,6 +38,8 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
   // Billing belongs to the workspace: one card per workspace this coach owns or works in.
   const billingCards = await Promise.all(
     memberships.map(async (m) => {
+      // Billing is owner-only: the database refuses these reads for other roles, so they are not asked.
+      if (!roleAtLeast(admin.role, 'owner')) return { workspaceId: m.workspace_id, workspaceName: m.workspace_name, paused: [], payments: [] };
       const [paused, payments] = await Promise.all([
         supabase.rpc('admin_billing_paused', { p_ws: m.workspace_id }),
         supabase.rpc('admin_billing_payments', { p_ws: m.workspace_id, p_limit: 20 }),
@@ -100,7 +102,7 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
           <ResetTwoStep userId={id} coachName={nameOr(coach.name)} passkeys={twoStep.passkeys.length} authenticator={twoStep.authenticator} />
         ) : null}
       </Panel>
-      {billingCards.map((c) => (
+      {roleAtLeast(admin.role, 'owner') && billingCards.map((c) => (
         <BillingCard key={c.workspaceId} workspaceName={c.workspaceName} row={billing.get(c.workspaceId)} paused={c.paused} payments={c.payments} now={now} />
       ))}
       <Panel title="Clients">

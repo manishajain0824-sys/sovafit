@@ -122,10 +122,10 @@ password can set one up first and become the admin.
    Security page. Anyone else opens `/set-up-two-step` on the admin site, signs in and scans the code; this gives no
    access. Check with them that they did it themselves.
 2. Owner: Admins page -> enter their email, pick a role -> **Add admin** -> confirm. The roles:
-   - **Support**: can see everything and run support actions (resend invites, password reset, move a client, test
+   - **Support**: can see everything except billing and run support actions (resend invites, password reset, move a client, test
      notification, View as).
-   - **Readonly**: can see the pages, with emails hidden. Can't run actions.
-   - **Owner**: everything, including managing admins.
+   - **Readonly**: can see the pages, with emails hidden, and no billing. Can't run actions.
+   - **Owner**: everything, including managing admins. Billing (Billing log, CSV export, plans, seats, flags, revenue) is owner only, on the pages and in the database functions.
 3. They sign in with their password and the code from their authenticator app.
 4. Afterwards, check the **Audit log** page: their actions show up there.
 

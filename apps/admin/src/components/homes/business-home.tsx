@@ -18,7 +18,7 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
   const supabase = await createServerSupabase();
   const [coachRows, billing, healthRun, overview] = await Promise.all([
     supabase.rpc('admin_coaches'),
-    loadBillingByWorkspace(supabase),
+    loadBillingByWorkspace(supabase, role),
     supabase.rpc('admin_health_latest'),
     supabase.rpc('admin_owner_overview', { p_show_test: false }),
   ]);
@@ -80,15 +80,15 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
           <Note>{compare(growth?.clients_added, 'Added')}</Note>
           <Note>{asOf}</Note>
         </Tile>
-        <Tile label="Trials" value={counts.trialsActive} note={counts.trialsEnding > counts.trialsEnded ? `${counts.trialsEnding - counts.trialsEnded} end in the next 3 days` : 'Nothing ending soon'}>
+        {role === 'owner' ? <Tile label="Trials" value={counts.trialsActive} note={counts.trialsEnding > counts.trialsEnded ? `${counts.trialsEnding - counts.trialsEnded} end in the next 3 days` : 'Nothing ending soon'}>
           {counts.trialsEnded ? <Note>{counts.trialsEnded} already ended</Note> : null}
           <Note>{compare(undefined, '')}</Note>
           <Note>{asOf}</Note>
-        </Tile>
-        <Tile label="Free access" value={free.count} note={free.earliestEnd ? <>Earliest ends <LocalTime iso={free.earliestEnd} kind="date" /></> : free.count ? 'No end date set' : 'Nobody has free access'}>
+        </Tile> : null}
+        {role === 'owner' ? <Tile label="Free access" value={free.count} note={free.earliestEnd ? <>Earliest ends <LocalTime iso={free.earliestEnd} kind="date" /></> : free.count ? 'No end date set' : 'Nobody has free access'}>
           <Note>{compare(undefined, '')}</Note>
           <Note>{asOf}</Note>
-        </Tile>
+        </Tile> : null}
         {role === 'owner' ? <Tile label="Money" value="Not live yet" note="Billing is not switched on, so nobody is charged." /> : null}
       </Grid>
     </>
