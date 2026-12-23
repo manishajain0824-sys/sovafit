@@ -766,7 +766,8 @@ export function SessionLogger({
         }
         // Our own earlier save landed (its reply was lost) and this retry was refused as stale by it: nothing changed
         // elsewhere, so no notice and nothing to rebase.
-        if (ownSaveLanded(server, doc)) {
+        // Only while in progress: a lost reply to Finish or Discard must still go through the normal path below.
+        if (doc.status === 'in_progress' && ownSaveLanded(server, doc)) {
           savedDoc.current = doc;
           shapeUnsaved.current = false;
           savedRevision.current = Math.max(savedRevision.current, doc.revision);
