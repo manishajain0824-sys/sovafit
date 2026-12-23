@@ -777,3 +777,29 @@ button.popRow { cursor: pointer; }
 .goalDrawer [data-testid='goal-save'] { width: 100%; min-height: 48px; }
 .goalDrawer .trio { grid-template-columns: auto auto 1fr; gap: 14px; }
 .goalDrawer .bmrInfoRow .infoBtn { min-width: 24px; max-width: 24px; flex: none; }
+
+/* Look 2 (blind pass, to be checked in the harness): 16 notes open as two columns, 17a/17c pattern pill, 18 plain error lines, E stale scan line, 5x inputs. */
+@container (min-width: 600px) {
+  .page .noteList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0; }
+  .page .noteList .noteRow:nth-child(2) .noteVal { color: var(--ct-warning); font-weight: 700; }
+}
+.segDim { opacity: 1; }
+.segDim .pillSegBtn { opacity: 0.6; }
+.segDim .pillSegBtn[aria-pressed='true'], .segDim .pillSegBtn:last-child:not([aria-pressed='true']) { opacity: 1; }
+.page .weekly .msgError { background: transparent; padding: 0; color: var(--ct-error); font-weight: 700; font-size: 14px; }
+.goalDrawer [data-testid='scan-old'] { color: var(--ct-warning); font-weight: 600; font-size: 13.5px; }
+.goalDrawer .infoBtn[aria-expanded='true'] { background: transparent; color: var(--ct-text2); }
+.page .macros .input { background: var(--ct-fill); }
+
+/* Look 2 (19 / 19c): picker rows have a tick box, the initials circle, a bold name and the goal on the right on one line; a paused row is greyed. */
+.forRow { gap: 12px; min-height: 56px; padding: 0 12px; border-radius: 12px; font-size: 15px; }
+.forRow .forTick { flex: none; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); background: var(--ct-card); }
+.forRow .forName { font-weight: 700; white-space: nowrap; }
+.forRow .forMeta { margin-left: auto; font-size: 13.5px; color: var(--ct-text2); white-space: nowrap; }
+.forRow:hover:not(:disabled) { background: var(--ct-fill); }
+.forRow:disabled { cursor: default; }
+.forRow:disabled .forName, .forRow:disabled .forAv, .forRow:disabled .forTick { opacity: 0.5; }
+.forRow:disabled .forMeta { color: var(--ct-text); }
+
+/* Look 2 (b / e2): the Copy week select is wide enough for "Week 2". */
+.copyWeek .select { min-width: 160px; }

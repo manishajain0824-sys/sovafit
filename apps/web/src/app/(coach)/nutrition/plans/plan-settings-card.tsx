@@ -125,8 +125,10 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             {matches.map((c) => (
               <li key={c.id}>
                 <button type="button" className={styles.forRow} data-testid="plan-for-match" disabled={c.paused === true} onClick={() => { p.onPick(c.id); setTyped(''); }}>
-                  <span>{c.name}</span>
-                  <span className={styles.hint}>{c.paused ? 'Paused · can’t be assigned' : c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
+                  <span className={styles.forTick} aria-hidden="true" />
+                  <span className={styles.forAv} aria-hidden="true">{initials(c)}</span>
+                  <span className={styles.forName}>{c.name}</span>
+                  <span className={cx(styles.hint, styles.forMeta)}>{c.paused ? 'Paused · can’t be assigned' : c.calories ? `Goal ${groupNumber(c.calories)} kcal` : 'No goal set'}</span>
                 </button>
               </li>
             ))}
