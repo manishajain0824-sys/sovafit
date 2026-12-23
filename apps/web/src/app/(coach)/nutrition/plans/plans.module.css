@@ -1259,3 +1259,19 @@
 /* Opened Food notes is the plain v24f layout (Luis, 23 Dec): line + wash belong to the closed small card only. */
 .page .notesRow.notesRowOpen { background-color: transparent; background-image: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--ct-divider); padding: 16px 0 0; }
 .page .notesRow.notesRowOpen::before { content: none; }
+
+/* Judge 4 fixes (c6078ce8f). */
+/* Phone, 18b: the Tue error starts 14px under the switch (was 4px). */
+@container (max-width: 599.98px) { .page .higherRow.higherBlocked .higherErr { margin-top: 10px; } }
+/* Phone, closed Food notes: "See all" sits 5px lower, between the label and the values. */
+@container (max-width: 599.98px) { .page .notesRow:not(.notesRowOpen) .seeAll { margin-top: 5px; } }
+/* Opened Food notes: header 18px under the divider, rows tighter, "Updated" line 14px in the quiet text colour, 16px after the label. */
+.page .notesRow.notesRowOpen { padding-top: 8px; gap: 16px; }
+.page .notesRow.notesRowOpen .hint { margin-left: 0; font-size: 14px; color: var(--ct-text3); }
+.page .noteList .noteRow { padding-block: 6px; }
+/* Drawer source tabs (g2): bar 40px, pills 32px; the 44px touch target stays through a taller hit area. */
+.addDrawer .sources { padding: 3px; }
+.addDrawer .sources > button { min-height: 32px; }
+.addDrawer .sources > button::after { content: ''; position: absolute; inset: -6px 0; }
+/* 17a: "has no goal yet" line 8px higher and in the softer text colour. */
+.page .msgNote[data-testid='no-goal'] { margin-top: -15px; color: var(--ct-text2); }
