@@ -3,6 +3,7 @@
 //   3-set exercise with Drop set / + Add set, the progress bar and Next all fit without scrolling (Fable review);
 // - an iPad keeps ONE centred column, at most 560 pt wide, instead of a stretched phone or the two-column split.
 import { tapTarget } from '@caltracker/design-tokens';
+import { isLargeText } from './large-text';
 import type { LogLayout } from './log-layout';
 
 /** Below this window height a phone is compact (iPhone SE and the like). */
@@ -66,4 +67,15 @@ export function stripSizes(width: number, height: number): StripSizes {
     tabWidth: up(PHONE.tabWidth),
     gap: up(PHONE.gap),
   };
+}
+
+/**
+ * Superset footer: does "Skip superset" get its own row above Prev / Next? Always at accessibility text sizes. On a
+ * compact phone (iPhone SE) also from 1.2x, the lowest size where the one-row label (between Prev and "Finish workout")
+ * would have to shrink below normal size (seen at 1.35x: about 9 pt, owner look 22 Dec). Default text never stacks.
+ */
+export const SKIP_OWN_ROW_COMPACT_SCALE = 1.2;
+export function skipOnOwnRow(fontScale: number, compact: boolean): boolean {
+  if (!Number.isFinite(fontScale)) return false;
+  return isLargeText(fontScale) || (compact && fontScale >= SKIP_OWN_ROW_COMPACT_SCALE);
 }

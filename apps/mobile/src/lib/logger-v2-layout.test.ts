@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { logLayoutFor } from './log-layout-logic';
-import { COMPACT_HEIGHT, PHONE_BOX, V2_MAX_WIDTH, IPAD_STRIP_SCALE, isCompact, loggerV2Layout, stripSizes } from './logger-v2-layout';
+import { COMPACT_HEIGHT, PHONE_BOX, V2_MAX_WIDTH, IPAD_STRIP_SCALE, isCompact, loggerV2Layout, skipOnOwnRow, stripSizes } from './logger-v2-layout';
 
 describe('loggerV2Layout', () => {
   it('iPhone SE is compact: 44 pt boxes, 20 pt numbers, a 12 pt gutter', () => {
@@ -62,4 +62,17 @@ describe('stripSizes (a bigger current-exercise card, Luis; the approved mock-up
       expect(s.tab).toBeLessThan(s.card);
     }
   });
+});
+
+describe('skipOnOwnRow', () => {
+  it('default and slightly larger text keep Skip between Prev and Next', () => {
+    for (const compact of [true, false]) for (const s of [1, 1.1, 1.12]) expect(skipOnOwnRow(s, compact)).toBe(false);
+  });
+  it('a compact phone stacks from 1.2x, a big phone only at accessibility sizes', () => {
+    expect(skipOnOwnRow(1.35, true)).toBe(true);
+    expect(skipOnOwnRow(1.35, false)).toBe(false);
+    expect(skipOnOwnRow(1.5, false)).toBe(true);
+    expect(skipOnOwnRow(3.1, true)).toBe(true);
+  });
+  it('a bad scale never stacks', () => expect(skipOnOwnRow(NaN, true)).toBe(false));
 });

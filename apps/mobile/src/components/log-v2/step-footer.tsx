@@ -10,7 +10,7 @@ import { Divider } from '@/components/ui/divider';
 import { heroCtaStyle } from '@/components/ui/painter-logger';
 import { useLargeText } from '@/lib/use-large-text';
 import { useLogLayout } from '@/lib/log-layout';
-import { isCompact } from '@/lib/logger-v2-layout';
+import { isCompact, skipOnOwnRow } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pillFill, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -49,9 +49,11 @@ export function StepFooter({
 }) {
   const { logText: text, space, radius, bigLabel, restyled, lift, scheme } = useTheme();
   const largeText = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   const compact = isCompact(width, height);
+  const ownRow = skipOnOwnRow(fontScale, compact);
   const finish = nextLabel === 'Finish workout';
   const pad = { paddingHorizontal: layout.gutter, paddingTop: compact ? space[2] : space[3], paddingBottom: bottomInset + space[2] };
   if (kind === 'single') {
@@ -79,9 +81,27 @@ export function StepFooter({
       </View>
     );
   }
+  const skipPill = onSkip ? (
+          <View style={ownRow ? styles.midSlotStacked : styles.midSlot}>
+            <Pressable
+              testID="step-skip-superset"
+              onPress={onSkip}
+              accessibilityRole="button"
+              accessibilityLabel={skipLabel ?? 'Skip superset'}
+              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: compact ? space[2] : space[3] }, pressed && { opacity: pressedOpacity }]}
+            >
+              {/* Never cut the words ("Skip supe…"): narrow phones get less side padding first, large text gets 2 lines, shrinking is the last resort. */}
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={largeText ? 2 : 1} adjustsFontSizeToFit={!ownRow} minimumFontScale={0.8} style={[text('caption'), styles.skipText, ownRow && styles.centre]}>
+                Skip superset
+              </Text>
+            </Pressable>
+          </View>
+  ) : null;
   return (
     <View testID="step-footer" style={[styles.footer, pad]}>
       <Divider edge="top" />
+      {/* Largest text: no room for the words between Prev and Next, so Skip superset gets its own line above them. */}
+      {onSkip && ownRow ? <View style={[styles.column, styles.skipRow, { maxWidth: layout.maxWidth }]}>{skipPill}</View> : null}
       <View style={[styles.column, styles.row, { maxWidth: layout.maxWidth, gap: space[2] }]}>
         <Pressable
           testID="step-prev"
@@ -97,20 +117,10 @@ export function StepFooter({
             Prev
           </Text>
         </Pressable>
-        {onSkip ? (
-          <View style={styles.midSlot}>
-            <Pressable
-              testID="step-skip-superset"
-              onPress={onSkip}
-              accessibilityRole="button"
-              accessibilityLabel={skipLabel ?? 'Skip superset'}
-              style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.skipText]}>
-                Skip superset
-              </Text>
-            </Pressable>
-          </View>
+        {onSkip && !ownRow ? (
+          skipPill
+        ) : onSkip ? (
+          <View style={styles.mid} />
         ) : (
           <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>
             <Text style={styles.strong}>{done}</Text> of {total} done
@@ -157,6 +167,8 @@ const styles = StyleSheet.create({
   prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   off: { opacity: 0.4 },
   // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.
+  skipRow: { alignItems: 'center', paddingBottom: 8 },
+  midSlotStacked: { alignItems: 'center' },
   midSlot: { flex: 1, alignItems: 'center' },
   skip: { backgroundColor: palette.fill, flexShrink: 1 },
   skipText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
