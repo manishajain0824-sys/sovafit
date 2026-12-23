@@ -745,3 +745,19 @@ button.popRow { cursor: pointer; }
   .page .minBox { padding: 14px; font-size: 14px; }
   .page .minBody, .page .minList { margin-left: 0; }
 }
+
+/* Look 2 (12 / 12b): while the below-minimum box shows, the lower days are drawn in the error colour. */
+.page .belowMin .tgLow, .page .belowMin .tgLow * { color: var(--ct-error); }
+.page .belowMin .dbtn:not(.dbtnUp):not([aria-selected='true']) .dv { color: var(--ct-error); }
+
+/* Look 2 (17b): "Zigzag is off" is an amber warning line with the link underneath, as drawn. */
+.page .zOff { display: flex; flex-direction: column; gap: 2px; }
+.page .zOffMsg { display: flex; gap: 8px; align-items: flex-start; padding: 0; background: transparent; color: var(--ct-warning); font-size: 14px; font-weight: 700; line-height: 1.4; }
+.page .zOffMsg .msgIcon { margin-top: 2px; }
+.page .zOffLink { align-self: flex-start; margin-left: 24px; min-height: 0; padding: 0; font-size: 14px; font-weight: 700; }
+
+/* Look 2 (13 / 13b / 11d): the Showing switcher is compact with a divider below; a read-only Day target row is drawn like the tappable one. */
+.page .showing { gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--ct-divider); }
+.page .showing > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.page .showing .pillSegBtn { min-height: 36px; font-size: 14px; }
+.page .tgStatic { cursor: default; }

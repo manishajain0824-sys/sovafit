@@ -442,7 +442,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               onWeek={(w) => pick({ ...picked, week: w }, false)}
             >
               {/* Phone (DS, 15b): the day strip shows each day's target; higher days are tinted; Linear has flat cells. */}
-              <div className={styles.dayStrip} role="tablist" aria-label="Day of the week">
+              <div className={cx(styles.dayStrip, belowMinimumOpen && styles.belowMin)} role="tablist" aria-label="Day of the week">
                 {DAYS.map((d) => {
                   const row = days?.[d - 1] ?? null;
                   return (
@@ -470,7 +470,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
                   <div role="rowheader" className={styles.totalsLabel}>Day target</div>
                   {DAYS.map((day) => (
-                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} onToggle={() => { edit((i) => tapHighDay(i, day, shownHigher)); }} />
+                    <DayTargetCell key={day} day={day} row={days?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} onToggle={() => { edit((i) => tapHighDay(i, day, shownHigher)); }} />
                   ))}
                 </div>
                 {MEAL_PLAN_SLOTS.map((slot) => (

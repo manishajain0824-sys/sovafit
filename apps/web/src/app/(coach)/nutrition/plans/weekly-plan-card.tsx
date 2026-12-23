@@ -25,12 +25,18 @@ const DOWN = (
 );
 
 /** A sentence that reads differently on a phone ("Edit calories above") shows both, the container width picks one. */
-function Pair({ a, b }: { a: string; b: string | undefined }) {
-  if (b === undefined || a === b) return <>{a}</>;
+/** Look only: figures like "1,124 kcal" and "1 higher day" are drawn bold. */
+function Bold({ text }: { text: string }) {
+  return <>{text.split(/(\d[\d,]* kcal|\d+ higher days?)/).map((t, i) => (i % 2 === 1 ? <b key={i}>{t}</b> : t))}</>;
+}
+
+function Pair({ a, b, bold = false }: { a: string; b: string | undefined; bold?: boolean }) {
+  const t = (x: string) => (bold ? <Bold text={x} /> : x);
+  if (b === undefined || a === b) return <>{t(a)}</>;
   return (
     <>
-      <span className={styles.tipIpad}>{a}</span>
-      <span className={styles.tipPhone}>{b}</span>
+      <span className={styles.tipIpad}>{t(a)}</span>
+      <span className={styles.tipPhone}>{t(b)}</span>
     </>
   );
 }
@@ -95,7 +101,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
   const zig = p.inputs.pattern === 'zigzag' && p.zigzagOff === null && !p.followsHers;
   const segOn = p.idle ? null : p.trainingRest ? 'training_rest' : zig || p.followsHers ? 'zigzag' : 'linear';
   return (
-    <PainterCard className={cx(styles.gridCard, styles.weekly)}>
+    <PainterCard className={cx(styles.gridCard, styles.weekly, p.belowMinimum && styles.belowMin)}>
       <div className={styles.chead}>
         <h2 className={styles.ctitle}><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.titleIcon}><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4" /></svg>Weekly plan</h2>
         {p.template ? (
@@ -119,17 +125,19 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </div>
       </div>
 
-      {p.zigzagOff ? <p id="zigzag-off" className={cx(styles.msg, styles.msgNote)}>{p.zigzagOff}</p> : null}
-      {p.zigzagOff && p.onRaiseGoal ? <button type="button" className={styles.link} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
+      {p.zigzagOff ? (
+        <div className={styles.zOff}>
+          <p id="zigzag-off" className={cx(styles.msg, styles.msgNote, styles.zOffMsg)}>{WARN}<span>{p.zigzagOff}</span></p>
+          {p.onRaiseGoal ? <button type="button" className={cx(styles.link, styles.zOffLink)} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
+        </div>
+      ) : null}
       {p.hersFailed ? (
         <div className={styles.notesRow} data-testid="hers-failed">
           <ErrorText code="request_invalid" />
           {p.onRetryHers ? <button type="button" className={styles.link} onClick={p.onRetryHers} data-testid="hers-retry">Try again</button> : null}
         </div>
       ) : null}
-      {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
-
-      {p.weekLine ? (
+      {p.weekLine && !p.belowMinimum && !p.zigzagOff ? (
         <div className={styles.wline}>
           <span data-testid="week-line">{p.weekLine}</span>
           {zig ? (
@@ -174,17 +182,19 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </div>
       ) : null}
 
+      {p.readOnlyNote ? <p className={cx(styles.msg, styles.msgNote)}>{p.readOnlyNote}</p> : null}
+
       {p.errors.map((e, i) => (
         <p key={e} className={cx(styles.msg, styles.msgError)} aria-live="polite">{WARN}<span><Pair a={e} b={p.errorsPhone?.[i]} /></span></p>
       ))}
-      {p.warnings.map((w, i) => (
+      {(p.belowMinimum ? [] : p.warnings).map((w, i) => (
         <p key={w} className={cx(styles.msg, styles.msgWarn)}>{WARN}<span><Pair a={w} b={p.warningsPhone?.[i]} /></span></p>
       ))}
       {p.belowMinimum ? (
         <div className={styles.minBox} aria-live="polite" data-testid="below-minimum">
           <p className={styles.minHead}>{WARN}<span><Pair a={p.belowMinimum.headline} b={p.belowMinimumPhone?.headline} /></span></p>
-          <p className={styles.minBody}><Pair a={p.belowMinimum.reason} b={p.belowMinimumPhone?.reason} /></p>
-          <ul className={styles.minList}>{p.belowMinimum.fixes.map((f, i) => <li key={f}><Pair a={f} b={p.belowMinimumPhone?.fixes[i]} /></li>)}</ul>
+          <p className={styles.minBody}><Pair bold a={p.belowMinimum.reason} b={p.belowMinimumPhone?.reason} /></p>
+          <ul className={styles.minList}>{p.belowMinimum.fixes.map((f, i) => <li key={f}><Pair bold a={f} b={p.belowMinimumPhone?.fixes[i]} /></li>)}</ul>
         </div>
       ) : null}
 
@@ -214,9 +224,10 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 }
 
 /** One cell of the Day target row: a button on Zigzag (aria-pressed = higher day), plain text on Linear or read only. */
-export function DayTargetCell({ day, row, tappable, onToggle }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void }) {
+export function DayTargetCell({ day, row, tappable, onToggle, drawn = false }: { day: number; row: PlanDayRow | null; tappable: boolean; onToggle: () => void; /** Read-only Zigzag: drawn like the tappable cells (arrow, pill) but not a button. */ drawn?: boolean }) {
   if (!row) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.tgDash)}>–</span></div>;
   const text = groupNumber(row.kcal);
+  if (!tappable && drawn) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, row.higher ? styles.tgUp : styles.tgLow, styles.tgStatic)}>{row.higher ? UP : DOWN}<span className={styles.num}>{text}</span></span></div>;
   if (!tappable) return <div role="gridcell" className={styles.tgCell}><span className={cx(styles.tg, styles.tgFlat, styles.num)}>{text}</span></div>;
   return (
     <div role="gridcell" className={styles.tgCell}>
