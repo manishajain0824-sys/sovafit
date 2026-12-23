@@ -15,7 +15,7 @@ const push = vi.fn();
 const startFilledForm = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('./actions', () => ({ retestDefaultKeys: vi.fn() }));
-vi.mock('./forms/filled/actions', () => ({ startFilledForm: (...a: unknown[]) => startFilledForm(...a) }));
+vi.mock('./forms/filled/actions', () => ({ startFilledForm: (...a: unknown[]): unknown => startFilledForm(...a) }));
 vi.mock('../clients/[clientId]/assessments/start-dialog', () => ({ StartDialog: ({ client }: { client: { name: string } }) => <div data-testid="start-dialog">{client.name}</div> }));
 
 const { RunHero } = await import('./run-hero');
@@ -67,7 +67,7 @@ describe("Home's Run an Assessment card", () => {
   it('Dynamic works as today: Start with a typed name opens the assessment dialog for a new person', async () => {
     render();
     type('Sam Walker');
-    await act(async () => start().click());
+    await act(() => { start().click(); return Promise.resolve(); });
     expect(host.querySelector('[data-testid="start-dialog"]')!.textContent).toBe('Sam Walker');
     expect(startFilledForm).not.toHaveBeenCalled();
   });
@@ -93,7 +93,7 @@ describe("Home's Run an Assessment card", () => {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     type('Sam Walker');
-    await act(async () => start().click());
+    await act(() => { start().click(); return Promise.resolve(); });
     expect(startFilledForm).toHaveBeenCalledWith('f2', { personName: 'Sam Walker' });
     expect(push).toHaveBeenCalledWith('/assessments/forms/filled/filled-9');
   });
@@ -103,7 +103,7 @@ describe("Home's Run an Assessment card", () => {
     render();
     act(() => tab('Questionnaire').click());
     type('Ana Lopez');
-    await act(async () => start().click());
+    await act(() => { start().click(); return Promise.resolve(); });
     expect(startFilledForm).toHaveBeenCalledWith('f1', { clientId: 'c1' });
   });
 

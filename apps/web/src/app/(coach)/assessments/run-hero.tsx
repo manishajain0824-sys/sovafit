@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
 import { smartFilter, type AssessmentSlot, type ErrorCode, type NextAssessment } from '@caltracker/shared';
@@ -226,7 +227,7 @@ export function RunHero({
               <p className={styles.homeLead} data-testid="home-card-lead">
                 {lead ?? (
                   <>
-                    No forms yet. Add one in <a href="/assessments/forms">Forms</a>.
+                    No forms yet. Add one in <Link href="/assessments/forms">Forms</Link>.
                   </>
                 )}
               </p>
