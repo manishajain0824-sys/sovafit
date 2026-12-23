@@ -73,7 +73,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
         {open ? (
           <>
             <span className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</span>
-            <button type="button" className={styles.link} onClick={() => setOpen(false)} data-testid="food-notes-hide">Hide</button>
+            <button type="button" className={styles.link} onClick={() => setOpen(false)} data-testid="food-notes-hide">Hide <span aria-hidden="true">⌃</span></button>
           </>
         ) : (
           <>
