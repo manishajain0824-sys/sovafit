@@ -110,6 +110,13 @@ describe('validateWeekPlan', () => {
   it('a fine plan has no errors', () => {
     expect(validateWeekPlan(base, zig([6, 7])).errors).toEqual([]);
   });
+  it('18b: 4 or more higher days, or an extra over 300 g or below 0, is refused', () => {
+    const codes = (r: ReturnType<typeof validateWeekPlan>) => r.errors.map((x) => x.code);
+    expect(codes(validateWeekPlan(base, zig([4, 5, 6, 7])))).toContain('bad_high_days');
+    expect(codes(validateWeekPlan(base, zig([6, 7], { protein: 350, carbs: 50, fat: 10 })))).toContain('bad_grams');
+    expect(codes(validateWeekPlan(base, zig([6, 7], { protein: -5, carbs: 50, fat: 10 })))).toContain('bad_number');
+    expect(validateWeekPlan(base, zig([5, 6, 7])).errors.map((x) => x.code)).not.toContain('bad_high_days');
+  });
   it('zigzag under the floor: floor error with fix options as data', () => {
     const r = validateWeekPlan({ ...base, calories: 1300 }, zig([5, 6, 7], { protein: 0, carbs: 100, fat: 0 }));
     const e = r.errors.find((x) => x.code === 'floor_week_total');
