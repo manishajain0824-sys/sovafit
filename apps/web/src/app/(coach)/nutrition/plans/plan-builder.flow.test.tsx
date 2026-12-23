@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+/* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- test doubles: mocked server actions return untyped promises and act() callbacks are async by contract */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const push = vi.fn();
+vi.mock('./plans.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/nutrition/plans/p1' }));
+const saveMealPlan = vi.fn();
+const assignMealPlan = vi.fn();
+const loadClientCalories = vi.fn();
+const loadFoodNotesFor = vi.fn();
+vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a) }));
+const saveWeekPlan = vi.fn();
+vi.mock('../../clients/[clientId]/nutrition-tab/week-plan-actions', () => ({ saveWeekPlan: (...a: unknown[]) => saveWeekPlan(...a) }));
+vi.mock('@/lib/use-unsaved-guard', () => ({ useUnsavedGuard: () => ({ release: async () => {}, confirm: async () => true }) }));
+
+const item = { key: 'i1', week: 1, day: 1, slot: 'Lunch' as const, position: 0, altGroup: null, kind: 'quick' as const, refId: null, servingLabel: null, quantity: null, name: 'Soup', kcal: 400, protein: 20, carbs: 40, fat: 10 };
+const her = (id: string, first: string, plan: AssignClient['hers']['plan'] = { pattern: 'linear' }): AssignClient => ({
+  id, name: `${first} X`, firstName: first, calories: null, protein: null, carbs: null, fat: null, minCalories: null, onPlan: 'Plan',
+  hers: { plan, hintsOn: false, positiveOn: true, note: '', trainingDays: [], weekOf: '2026-12-21', today: '2026-12-22' },
+});
+const base = (over: Partial<PlanDetail> = {}): PlanDetail => ({ id: 'p1', name: 'Plan', note: '', cycleWeeks: 1, updatedAt: '', items: [item], totals: {}, recipes: [], dayTargets: null, runs: [], clients: [], ...over });
+const run = (id: string) => ({ clientId: id, startsOn: '2026-12-01', endsOn: '2099-01-18' });
+
+let root: Root;
+let host: HTMLDivElement;
+const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+async function mount(detail: PlanDetail | null, clients: AssignClient[], preselect: string | null = null) {
+  const { PlanBuilder } = await import('./plan-builder');
+  await act(async () => { root.render(<PlanBuilder detail={detail} clients={clients} preselect={preselect} />); });
+  await flush();
+}
+async function type(el: HTMLElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const click = (el: HTMLElement) => act(async () => { el.click(); });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  loadClientCalories.mockResolvedValue({ ok: true, figures: { bmr: 1500, maintenance: 2100, weightKg: 70, unit: 'kg' } });
+  loadFoodNotesFor.mockResolvedValue({ ok: true, notes: null });
+  saveMealPlan.mockResolvedValue({ ok: true, planId: 'p1', versionId: 'v2' });
+  assignMealPlan.mockResolvedValue({ ok: true, assigned: 1, shared: 0, belowMinimum: 0 });
+  saveWeekPlan.mockResolvedValue({ ok: true });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe('New meal plan page flows', () => {
+  it('Save with nothing changed sends nothing and goes back to All meal plans', async () => {
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await click(q('plan-save')!);
+    expect(saveMealPlan).not.toHaveBeenCalled();
+    expect(assignMealPlan).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith('/nutrition/plans');
+  });
+
+  it('a name-only edit saves with no day_targets and re-assigns nobody', async () => {
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Plan renamed');
+    await click(q('plan-save')!);
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    expect(saveMealPlan.mock.calls[0]![0]).not.toHaveProperty('dayTargets');
+    expect(assignMealPlan).not.toHaveBeenCalled();
+    expect(saveWeekPlan).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith('/nutrition/plans');
+  });
+
+  it('double click on Save runs the save once', async () => {
+    let release!: (v: unknown) => void;
+    saveMealPlan.mockReturnValue(new Promise((r) => { release = r; }));
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Plan renamed');
+    await act(async () => { q('plan-save')!.click(); q('plan-save')!.click(); });
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    await act(async () => { release({ ok: true, planId: 'p1', versionId: 'v2' }); });
+    await flush();
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed assign stays on the page with the plan saved line, and Try again does not save the plan again', async () => {
+    assignMealPlan.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' });
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Plan renamed');
+    // Changing the items makes the run re-assign; the date change does it without touching items.
+    await type(q('plan-starts')!, '2026-12-30');
+    await click(q('plan-save')!);
+    expect(q('save-step-error')?.textContent).toContain('Plan saved. Couldn’t assign it to Priya. Try again.');
+    expect(push).not.toHaveBeenCalled();
+    await click(q('plan-save')!);
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    expect(assignMealPlan).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledWith('/nutrition/plans');
+  });
+
+  it('a failed plan save shows the error and nothing is assigned', async () => {
+    saveMealPlan.mockResolvedValueOnce({ ok: false, code: 'meal_plan_save_failed' });
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Plan renamed');
+    await click(q('plan-save')!);
+    expect(assignMealPlan).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('a late reply for the first client never lands under the one shown now', async () => {
+    let replyA!: (v: unknown) => void;
+    loadClientCalories.mockImplementation((id: string) => (id === 'a' ? new Promise((r) => { replyA = r; }) : Promise.resolve({ ok: true, figures: { bmr: 1800, maintenance: 2500, weightKg: 70, unit: 'kg' } })));
+    await mount(base({ runs: [run('a'), run('b')] }), [{ ...her('a', 'Asha'), calories: 2000, protein: 100, carbs: 200, fat: 60 }, { ...her('b', 'Bea'), calories: 2000, protein: 100, carbs: 200, fat: 60 }]);
+    await click(q('showing-b')!);
+    await flush();
+    expect(q('bmr')?.textContent).toContain('1,800');
+    await act(async () => { replyA({ ok: true, figures: { bmr: 1111, maintenance: 1222, weightKg: 60, unit: 'kg' } }); });
+    await flush();
+    expect(q('bmr')?.textContent).toContain('1,800');
+    expect(q('bmr')?.textContent).not.toContain('1,111');
+    await click(q('showing-a')!);
+    expect(q('bmr')?.textContent).toContain('1,111');
+  });
+
+  it('food notes that fail to load say so and Try again asks again', async () => {
+    loadFoodNotesFor.mockRejectedValueOnce(new Error('offline'));
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    expect(q('food-notes-failed')).not.toBeNull();
+    await click(q('food-notes-retry')!);
+    await flush();
+    expect(q('food-notes-failed')).toBeNull();
+    expect(loadFoodNotesFor).toHaveBeenCalledTimes(2);
+  });
+
+  it('?assign= puts that client in For and shows whose goal is showing', async () => {
+    await mount(base(), [her('c1', 'Priya')], 'c1');
+    expect(host.textContent).toContain('Priya×');
+    expect(host.textContent).toContain('Now showing Priya’s goal and weekly plan.');
+  });
+
+  it('reopening a plan with {} saved choices shows no invented higher days', async () => {
+    await mount(base({ dayTargets: {}, runs: [run('c1')] }), [her('c1', 'Priya')]);
+    expect(host.textContent).not.toContain('NaN');
+    expect(q('plan-status')?.textContent ?? host.textContent).toContain('All changes saved');
+  });
+
+  it('reopening decimal, scheduled and Linear plans shows no NaN and no unsaved change', async () => {
+    const decimal = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 12.5, carbs: 60, fat: 10 } };
+    const scheduled = { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, highDaysFrom: 'workouts' as const };
+    for (const plan of [decimal, scheduled, { pattern: 'linear' as const }]) {
+      await mount(base({ dayTargets: null, runs: [run('c1')] }), [her('c1', 'Priya', plan)]);
+      expect(host.textContent).not.toContain('NaN');
+      expect(host.textContent).not.toContain('Unsaved changes');
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+    await mount(base({ dayTargets: { pattern: 'linear', daily_kcal: null }, runs: [run('c1')] }), [her('c1', 'Priya')]);
+    expect(host.textContent).not.toContain('NaN');
+  });
+
+  it('clearing Starts does not crash the page', async () => {
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-starts')!, '');
+    expect(q('plan-save')).not.toBeNull();
+  });
+});
