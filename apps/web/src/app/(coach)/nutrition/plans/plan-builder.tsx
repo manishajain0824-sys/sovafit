@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ErrorText, PageHeader, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, PageHeader, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,

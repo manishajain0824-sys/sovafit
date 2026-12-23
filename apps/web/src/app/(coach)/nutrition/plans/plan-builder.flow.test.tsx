@@ -911,6 +911,11 @@ describe('New meal plan page flows', () => {
     expect(el.value).toBe('1,8700');
     await act(async () => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
     expect(el.value).toBe('18,700');
+    // Tab in: the text must not change on focus (a changed value drops the select-all, so typing would append instead of replace).
+    await act(async () => { el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    expect(el.value).toBe('18,700');
+    await type(el, '2000'); // what typing over a selected number sends
+    expect(el.value).toBe('2000');
   });
 
   it('look 6 M6: the below-0 line sits INSIDE the opened Extra box, before "0 to 300 g each", and the field at fault is red', async () => {
@@ -926,8 +931,13 @@ describe('New meal plan page flows', () => {
     const box = q('extra-box')!;
     expect(box.textContent).toContain('Lower days would go below 0 kcal. Lower the extra.');
     expect(box.textContent).toContain('0 to 300 g each');
-    expect(box.textContent!.indexOf('Lower days would go')).toBeLessThan(box.textContent!.indexOf('0 to 300 g each'));
-    expect(q('extra-protein')?.getAttribute('aria-invalid') === 'true' || q('extra-carbs')?.getAttribute('aria-invalid') === 'true' || q('extra-fat')?.getAttribute('aria-invalid') === 'true').toBe(true);
+    expect(box.textContent.indexOf('Lower days would go')).toBeLessThan(box.textContent.indexOf('0 to 300 g each'));
+    // 300 / 300 / 100 g: protein and carbs tie at 1,200 kcal, the first (protein) is the one marked; carbs and fat are not.
+    expect(q('extra-protein')?.getAttribute('aria-invalid')).toBe('true');
+    expect(q('extra-carbs')?.getAttribute('aria-invalid')).toBeNull();
+    expect(q('extra-fat')?.getAttribute('aria-invalid')).toBeNull();
+    const msgId = q('extra-protein')!.getAttribute('aria-describedby')!;
+    expect(document.getElementById(msgId)?.textContent).toContain('Lower days would go below 0 kcal');
   });
 
   it('17c: "Change it on the Nutrition tab" is a plain page link to that client, so the unsaved-changes guard (a[href], see history-layers tests) asks first', async () => {
