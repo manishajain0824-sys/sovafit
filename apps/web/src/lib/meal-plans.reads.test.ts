@@ -9,7 +9,7 @@ function table(name: string) {
     if (name === 'profiles') return clientIds.map((id) => ({ id, full_name: `Client ${id}`, first_name: `C${id}`, time_zone: 'UTC' }));
     if (name === 'nutrition_targets') return clientIds.map((client_id) => ({ client_id, calories: 2000, protein_g: 100, carbs_g: 200, fat_g: 60, min_calories: null }));
     if (name === 'paused_clients') return [{ user_id: 'c0' }];
-    if (name === 'client_meal_plans') return clientIds.slice(0, 1).map((client_id) => ({ client_id, plan_id: 'p1', meal_plans: { name: 'Summer cut' } }));
+    if (name === 'client_meal_plans') return clientIds.slice(0, 1).flatMap((client_id) => [{ client_id, plan_id: 'p1', starts_on: '2026-12-01', ends_on: '2027-01-10', meal_plans: { name: 'Summer cut' } }, { client_id, plan_id: 'p2', starts_on: '2027-01-04', ends_on: '2027-02-01', meal_plans: { name: 'Later' } }]);
     return [];
   };
   const b: Record<string, unknown> = {};
@@ -33,7 +33,8 @@ describe('listAssignClients reads', () => {
       reads = 0;
       const out = await listAssignClients('ws');
       expect(out).toHaveLength(n);
-      expect(out.find((c) => c.id === 'c0')).toMatchObject({ paused: true, onPlan: 'Summer cut', onPlanId: 'p1' });
+      expect(out.find((c) => c.id === 'c0')).toMatchObject({ paused: true });
+      expect(out.find((c) => c.id === 'c0')?.runs).toEqual([{ planId: 'p1', name: 'Summer cut', startsOn: '2026-12-01', endsOn: '2027-01-10' }, { planId: 'p2', name: 'Later', startsOn: '2027-01-04', endsOn: '2027-02-01' }]);
       if (n > 1) expect(out.find((c) => c.id === 'c1')?.paused).toBeUndefined();
       counts.push(reads);
     }

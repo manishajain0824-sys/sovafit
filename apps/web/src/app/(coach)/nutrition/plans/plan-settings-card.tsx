@@ -121,11 +121,11 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
           </ul>
         ) : null}
         {p.addedNote ? <p className={cx(styles.msg, styles.msgNote)} data-testid="added-note">{p.addedNote}</p> : null}
-        {p.otherPlansLine ? <p className={cx(styles.msg, styles.msgNote)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
         <div className={styles.helpRow}>
           <span className={styles.hint}>Leave empty to save as a template.</span>
           {noteOpen ? null : <button type="button" className={styles.link} onClick={() => setNoteOpen(true)}>+ Note</button>}
         </div>
+        {p.otherPlansLine ? <p className={cx(styles.msg, styles.msgNote)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
       </div>
 
       {noteOpen ? (

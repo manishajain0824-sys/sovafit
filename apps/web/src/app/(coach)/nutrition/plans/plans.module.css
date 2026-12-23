@@ -246,9 +246,12 @@ button.popRow { cursor: pointer; }
 .tail { color: var(--ct-text2); }
 .pillSeg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
 .pillSegBtn { min-width: 44px; min-height: 44px; padding: 0 var(--ct-space-3-5); border: 0; border-radius: 9px; background: transparent; color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.pillSegBtn[aria-pressed='true'] { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
+.pillSegBtn[aria-pressed='true'], .pillSegBtn[data-on='true'] { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
 .pillSegBtn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .segDim { opacity: 0.6; }
+/* The drawer's Weekly plan row: drawn like the control, but plain text (answer 6), dimmed to 50%. */
+.segText { opacity: 0.5; }
+.segTextItem { display: inline-flex; align-items: center; justify-content: center; }
 .wline { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: 700; color: var(--ct-text); font-variant-numeric: lining-nums tabular-nums; }
 .infoBtn { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ct-copper-text); font: inherit; font-weight: 800; cursor: pointer; }
 .msg { display: flex; align-items: flex-start; gap: var(--ct-space-2); margin: 0; padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); font-size: var(--ct-size-caption); }

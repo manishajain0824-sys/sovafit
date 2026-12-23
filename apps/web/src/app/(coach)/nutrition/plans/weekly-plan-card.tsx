@@ -5,7 +5,7 @@ import { PLAN_DAY_WORDS, groupNumber, type BelowMinimumWords, type DiffersBox, t
 import { ErrorText, PainterCard } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { dayName } from '@/lib/meal-plan-builder';
-import { digitsOnly, type WeekInputs } from '@/lib/meal-plan-week';
+import { type WeekInputs } from '@/lib/meal-plan-week';
 import styles from './plans.module.css';
 
 const WARN = (
@@ -165,7 +165,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
               {MACROS.map((m) => (
                 <label key={m.key} className={styles.field}>
                   <span className={styles.label}>{m.label}</span>
-                  <input className={cx(styles.input, styles.num)} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, digitsOnly(e.target.value))} data-testid={`extra-${m.key}`} autoComplete="off" />
+                  <input className={cx(styles.input, styles.num)} inputMode="numeric" value={p.inputs.extra[m.key]} onChange={(e) => p.onExtra(m.key, e.target.value)} data-testid={`extra-${m.key}`} autoComplete="off" />
                 </label>
               ))}
               {p.errors.length === 0 ? <p className={styles.hint}>0 to 300 g each</p> : null}

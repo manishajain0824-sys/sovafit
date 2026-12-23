@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
@@ -151,7 +151,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const plan: WeekPlan = readOnly && (hersTraining || followsHers) && hersPlan ? hersPlan : toWeekPlan(viewInputs);
   const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
   const effectivePlan: WeekPlan = zigzagIsOff && plan.pattern === 'zigzag' ? { pattern: 'linear' } : plan;
-  const days = base ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
+  // Her scheduled or hand-picked higher days are known for her loaded week only: Starts in another week shows the dash, never a number we did not load.
+  const shownFollows = hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
+  const outsideLoadedWeek = shownFollows && shown !== null && (startsOn < shown.hers.weekOf || startsOn > addDays(shown.hers.weekOf, 6));
+  const days = base && !outsideLoadedWeek ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
   const issues = base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null;
   const issuesPhone = base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null;
   // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
@@ -165,7 +168,11 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
-  const otherPlansLine = onOtherPlanLine(picked_clients.filter((c) => c.onPlan !== null && c.onPlanId !== planId).map((c) => ({ firstName: c.firstName || c.name, planName: c.onPlan ?? '' })));
+  // Only other-plan runs that assign_meal_plan would end: they end on or after Starts and start before the new run's last day.
+  const otherPlansLine = onOtherPlanLine(picked_clients.flatMap((c) => {
+    const e = otherPlanEntry(c.runs ?? [], { thisPlanId: planId, starts: startsOn, weeks: runWeeks, today: c.hers.today });
+    return e ? [{ firstName: c.firstName || c.name, ...e }] : [];
+  }));
   const shownId = shown?.id ?? null;
   // A reply is stored under the client it was asked for, so a late reply never lands under whoever is shown now.
   useEffect(() => {
@@ -189,7 +196,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     loadClientCalories(id).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
   };
   const retryHers = (id: string) => {
-    loadHersFor(id).then((out) => { if (out.ok) setReloaded((r) => ({ ...r, [id]: out.client })); }, () => {});
+    loadHersFor(id).then((out) => {
+      if (!out.ok) return;
+      setReloaded((r) => ({ ...r, [id]: out.client }));
+      // One client, nothing typed yet, nothing saved on this plan: her real plan seeds the choices, as a normal load does.
+      if (pickedIds.length === 1 && pickedIds[0] === id && !touched && saved === null) setInputs((cur) => inputsFromPlan(out.client.hers.plan, cur));
+    }, () => {});
   };
   const retryNotes = (id: string) => {
     asked.current.notes.delete(id);

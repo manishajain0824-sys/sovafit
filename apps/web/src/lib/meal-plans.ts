@@ -26,7 +26,8 @@ export async function listMealPlans(workspaceId: string): Promise<ListedPlan[]> 
   return plans.data.map((p) => ({ id: p.id, name: p.name, note: p.note, cycleWeeks: p.cycle_weeks, clients: clients.get(p.id)?.size ?? 0, updatedAt: p.updated_at }));
 }
 
-export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; /** The plan she is on (running or upcoming): to tell "another plan" from this one. */ onPlanId?: string | null; /** Billing paused her: she cannot be assigned a plan. */ paused?: true; hers: HerWeek; /** Her weekly plan (or her workout days) could not be read: `hers` is a placeholder and must never be used as her real plan. */ hersFailed?: true };
+export type PlanRunOf = { planId: string; name: string; startsOn: IsoDate; endsOn: IsoDate };
+export type AssignClient = { id: string; name: string; firstName: string; calories: number | null; protein: number | null; carbs: number | null; fat: number | null; minCalories: number | null; onPlan: string | null; /** The plan she is on (running or upcoming): to tell "another plan" from this one. */ onPlanId?: string | null; /** Every active or upcoming run she has (any plan). */ runs?: PlanRunOf[]; /** Billing paused her: she cannot be assigned a plan. */ paused?: true; hers: HerWeek; /** Her weekly plan (or her workout days) could not be read: `hers` is a placeholder and must never be used as her real plan. */ hersFailed?: true };
 /** Her own weekly plan in force today, what her row keeps (hints, positive wording, note), and her scheduled workout days this week (Mon to Sun). */
 export type HerWeek = { plan: WeekPlan; hintsOn: boolean; positiveOn: boolean; note: string; trainingDays: IsoDate[]; weekOf: IsoDate; /** Her own today (her time zone): where her weekly plan change starts. */ today: IsoDate };
 export type PlanDetail = {
@@ -100,7 +101,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
   const [profiles, targets, active, pausedRows] = await Promise.all([
     supabase.from('profiles').select('id, full_name, first_name, time_zone').in('id', ids),
     supabase.from('nutrition_targets').select('client_id, calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).in('client_id', ids),
-    supabase.from('client_meal_plans').select('client_id, plan_id, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', addDays(utcToday, -1)).in('client_id', ids),
+    supabase.from('client_meal_plans').select('client_id, plan_id, starts_on, ends_on, meal_plans(name)').eq('workspace_id', workspaceId).eq('status', 'active').gte('ends_on', addDays(utcToday, -1)).in('client_id', ids),
     billing?.enforced && billing.paused > 0 ? supabase.from('paused_clients').select('user_id').eq('workspace_id', workspaceId).in('user_id', ids) : Promise.resolve({ data: [], error: null }),
   ]);
   const pausedIds = new Set(pausedRows.error ? [] : (pausedRows.data ?? []).map((r) => r.user_id));
@@ -147,6 +148,9 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
   const hersById = new Map(week);
   const target = new Map((targets.data ?? []).map((t) => [t.client_id, t]));
   const onPlan = new Map((active.data ?? []).map((a) => [a.client_id, (a.meal_plans as unknown as { name: string } | null)?.name ?? null]));
+  // Every run (not one per client): assigning ends each other-plan run it overlaps, so the page must see them all.
+  const runsOf = new Map<string, PlanRunOf[]>();
+  for (const a of active.data ?? []) runsOf.set(a.client_id, [...(runsOf.get(a.client_id) ?? []), { planId: a.plan_id, name: (a.meal_plans as unknown as { name: string } | null)?.name ?? '', startsOn: a.starts_on, endsOn: a.ends_on }]);
   const onPlanId = new Map((active.data ?? []).map((a) => [a.client_id, a.plan_id as string | null]));
   const num = (v: unknown) => (v == null ? null : Number(v));
   return (profiles.data ?? [])
@@ -163,6 +167,7 @@ export async function listAssignClients(workspaceId: string): Promise<AssignClie
         minCalories: num(t?.min_calories),
         onPlan: onPlan.get(p.id) ?? null,
         onPlanId: onPlanId.get(p.id) ?? null,
+        runs: runsOf.get(p.id) ?? [],
         ...(pausedIds.has(p.id) ? { paused: true as const } : {}),
         hers: hersById.get(p.id)!,
         ...(hersFailed ? { hersFailed: true as const } : {}),
