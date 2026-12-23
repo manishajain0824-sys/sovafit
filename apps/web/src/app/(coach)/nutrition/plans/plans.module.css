@@ -1108,7 +1108,8 @@
 .page [data-testid='edit-calories'] { letter-spacing: normal; }
 
 /* Look 5, Edit calories drawer by number (picture 20a: 392 px wide, square edge, no dimming of the page, 24 px side padding). */
-.goalDrawer { width: min(392px, 100vw); border-radius: 0; }
+@media (min-width: 600px) { .goalDrawer { width: min(392px, 100vw); } }
+.goalDrawer { border-radius: 0; }
 .goalDrawer::backdrop { background: transparent; }
 .goalDrawer > div:first-child p { font-size: 13px; font-weight: 600; }
 .goalDrawer [data-testid='at-this-intake'], .goalDrawer [data-testid='at-this-intake'] b { font-size: 14px; }
@@ -1305,7 +1306,7 @@
 /* iT6: "Now showing" line 14px, 17px lower. */
 .page [data-testid='added-note'] { font-size: 14px; margin-top: 12px; }
 /* iT8: the Add / Swap drawer is 392px like the calories drawer. */
-.addDrawer { width: min(392px, 100vw); }
+@media (min-width: 600px) { .addDrawer { width: min(392px, 100vw); } }
 /* iT9 and pT9: the no-BMR drawer text is 14px, the link not larger. */
 .goalDrawer [data-testid='no-bmr'] .hint, .goalDrawer [data-testid='no-bmr'] .calcLink { font-size: 14px; }
 @container (max-width: 599.98px) { .goalDrawer [data-testid='no-bmr'] .ctitle { font-size: 15px; } }
@@ -1319,3 +1320,6 @@
 .notesDialog .noteVal, .notesDialog .notesFoot { font-weight: 600; }
 .notesDialog .notesFoot { color: var(--ct-text2); }
 .notesDialog .ownWords { color: var(--ct-text3); }
+
+/* Look 6 Opus: errors inside the Extra box span all three columns; the 392px drawers are for iPad only. */
+.weekly .macros .msgError { grid-column: 1 / -1; width: 100%; }
