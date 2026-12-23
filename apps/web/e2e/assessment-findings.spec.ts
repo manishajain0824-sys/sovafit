@@ -203,16 +203,24 @@ for (const { size, use } of SIZES) {
         }
         await expect(swap).toBeHidden();
       }
-      // Remove it and add it again (autosaves).
+      // Remove it and add it again: each change is saved by itself.
+      const dnsSaved = async () => {
+        const a = await admin.from('assessments').select('id, status').eq('client_id', client.id).single();
+        const picks = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', a.data!.id);
+        return `${a.data!.status} ${(picks.data ?? []).some((p) => p.exercise_id === createdExercises[0])}`;
+      };
+      await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
       await dns.getByTestId('swap-exercise').click();
       await swap.getByTestId('remove-from-workout').click();
       await expect(dns).toHaveCount(0);
       await expect(swap).toBeHidden();
+      await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft false');
       await page.getByTestId('add-exercise-under').click();
       const addSheet = page.getByRole('dialog', { name: /^Add · Strengthen/ });
       await addSheet.getByTestId('ex-option').filter({ hasText: dnsName }).click();
       await expect(addSheet).toBeHidden();
       await expect(dns).toBeVisible();
+      await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
 
       // ---------- Suggested workout in the builder (AS5b) ----------
       await page.getByTestId('suggested-main').click();

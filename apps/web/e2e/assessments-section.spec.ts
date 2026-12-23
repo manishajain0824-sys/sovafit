@@ -184,6 +184,10 @@ for (const { size, use } of SIZES) {
       expect(kept.data?.length).toBeGreaterThan(0);
       await page.getByTestId('suggested-main').click();
       await expect(page.getByTestId('assessment-summary')).toBeVisible();
+      const finished = await admin.from('assessments').select('status, assessment_exercise_picks (exercise_id)').eq('id', runId).single();
+      expect(finished.error).toBeNull();
+      expect(finished.data!.status).toBe('done');
+      expect(finished.data!.assessment_exercise_picks.map((p) => p.exercise_id).sort()).toEqual(kept.data!.map((p) => p.exercise_id).sort());
       await expect(page.getByText(/Not linked yet/)).toBeVisible();
       await expect(page.getByTestId('flags-card')).toContainText('Old ACL repair');
       // Not in the app: nothing about what they see, and the workout is kept with the assessment.
