@@ -11,7 +11,7 @@ import styles from './plans.module.css';
 const short = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const join = (l: { items: string[]; own: string[] }) => [...l.items, ...l.own].join(', ');
 
-function Answers({ notes }: { notes: FoodNotesData }) {
+function Answers({ notes, footnoteWho }: { notes: FoodNotesData; footnoteWho?: string }) {
   return (
     <>
       <dl className={styles.noteList}>
@@ -27,6 +27,7 @@ function Answers({ notes }: { notes: FoodNotesData }) {
           </div>
         ))}
       </dl>
+      {footnoteWho ? <p className={cx(styles.hint, styles.notesFoot)}>What {footnoteWho} sent from the app (Food › Food notes). Read only: the answers never change a plan on their own.</p> : null}
     </>
   );
 }
@@ -89,7 +90,7 @@ export function FoodNotesRow({ clientId, who, notes, named = false, onRetry }: {
       {sheet ? (
         <AdaptiveDialog historyId="meal-plan-food-notes" title="Food notes" titleSafe className={styles.notesDialog ?? ""} onClose={() => setSheet(false)} fullScreenOnPhone>
           <p className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</p>
-          <Answers notes={notes} />
+          <Answers notes={notes} footnoteWho={who} />
         </AdaptiveDialog>
       ) : null}
     </>
