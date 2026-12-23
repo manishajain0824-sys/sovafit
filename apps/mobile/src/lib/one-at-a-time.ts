@@ -36,6 +36,8 @@ export function createOneAtATime<T, C = undefined>(run: (q: string, ctx: C) => P
     if (live.length === 0) return;
     if (!canStart()) {
       pending = { ...job, waiters: live };
+      // Not slow enough yet (a timer fired early): try again when the oldest search turns slow. At the cap, finish() starts it.
+      if (inflight.length < 2) setTimeout(startPending, Math.max(1, slowMs - (Date.now() - Math.min(...inflight.map((x) => x.startedAt)))));
       return;
     }
     const f: Flight<T, C> = { ...job, waiters: live, seq: ++seq, startedAt: Date.now() };

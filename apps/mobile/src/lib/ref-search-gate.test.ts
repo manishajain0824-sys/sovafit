@@ -59,6 +59,24 @@ describe('createRefSearchGate', () => {
     expect(await p1).toBe('old-dropped');
   });
 
+  it('two hung searches: when one ends the third starts, and not before (cap of 2 holds)', async () => {
+    const { calls, search, gate } = setup();
+    void gate.search('ka', () => true, null);
+    await vi.advanceTimersByTimeAsync(3100);
+    void gate.search('kad', () => true, null);
+    await flush();
+    expect(search).toHaveBeenCalledTimes(2);
+    const p3 = gate.search('kadh', () => true, null);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(search).toHaveBeenCalledTimes(2);
+    calls[0].resolve([]); // an old one ends
+    await flush();
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(calls[2].q).toBe('kadh');
+    calls[2].resolve([food('x')]);
+    await expect(p3).resolves.toEqual([food('x')]);
+  });
+
   it('never more than two in flight', async () => {
     const { search, gate } = setup();
     void gate.search('ka', () => true, null);
