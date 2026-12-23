@@ -137,6 +137,43 @@ describe('dayView', () => {
     expect(v.slots[2].pick).toBe(true);
     expect(itemLine(d.items[d.items.length - 1])).toBe('650 kcal budget');
   });
+  it('a planned meal and a free meal at the same minute: the planned one leads, in either order of arrival', () => {
+    const planned = eaten('p', '2026-12-23T19:00:00', 'd1', 640);
+    const free = eaten('a', '2026-12-23T19:00:00', null, 19); // smaller id would win on id alone
+    for (const rows of [[planned, free], [free, planned]]) {
+      const v = dayView(data(), WED, WED, rows, undefined);
+      expect(v.slots[2].meals.map((m) => m.id)).toEqual(['p', 'a']);
+    }
+  });
+  it('an extra meal eaten earlier than the planned one does not take the plan row', () => {
+    const early = eaten('e', '2026-12-23T17:30:00', null, 300);
+    const planned = eaten('p', '2026-12-23T19:00:00', 'd1', 640);
+    const v = dayView(data(), WED, WED, [early, planned], undefined);
+    expect(v.slots[2].meals[0].id).toBe('p');
+    expect(v.slots[2].meals.map((m) => m.id)).toEqual(['p', 'e']);
+  });
+  it('no planned meal: any plan item first, then the earliest, then id (ties are stable)', () => {
+    const a = eaten('b', '2026-12-23T19:00:00', null, 1);
+    const b = eaten('a', '2026-12-23T19:00:00', null, 1);
+    const other = eaten('z', '2026-12-23T19:30:00', 'l1', 1); // a plan item of another slot
+    const v1 = dayView(data(), WED, WED, [a, b, other], undefined);
+    const v2 = dayView(data(), WED, WED, [other, b, a], undefined);
+    expect(v1.slots[2].meals.map((m) => m.id)).toEqual(['z', 'a', 'b']);
+    expect(v2.slots[2].meals.map((m) => m.id)).toEqual(['z', 'a', 'b']);
+  });
+  it('the plan row opens the planned meal (meals[0], what meal-plan/index.tsx and the Food plan row use)', () => {
+    const v = dayView(data(), WED, WED, [eaten('a', '2026-12-23T19:00:00', null, 19), eaten('p', '2026-12-23T19:00:00', 'd1', 640)], undefined);
+    expect(v.slots[2].meals[0].id).toBe('p');
+    expect(v.slots[2].state).toBe('as_planned');
+  });
+  it('Lunch with two free meals at one minute (R4 Oat Bar and B1 test meal): same order on every read, the other stays on the card', () => {
+    const oat = eaten('8c6bfde2', '2026-12-23T12:30:00', null, 260);
+    const b1 = eaten('7328e38c', '2026-12-23T12:30:00', null, 120);
+    for (const rows of [[oat, b1], [b1, oat]]) {
+      const v = dayView(data(), WED, WED, rows, undefined);
+      expect(v.slots[1].meals.map((m) => m.id)).toEqual(['7328e38c', '8c6bfde2']);
+    }
+  });
   it('item lines read well', () => {
     expect(itemLine(items[1])).toBe('457 kcal · 1 serving');
   });

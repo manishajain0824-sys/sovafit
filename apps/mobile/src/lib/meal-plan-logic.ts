@@ -201,13 +201,24 @@ export type DayView = {
   next: string | null;
 };
 
+/**
+ * The meals in one slot, the one the plan row stands for first: a meal logged from this slot's planned item, then one
+ * logged from any plan item, then the earliest eaten, then by id (so two meals at the same minute never swap places).
+ */
+export function orderSlotMeals(meals: readonly EatenRow[], slotItemIds: ReadonlySet<string>, allPlanIds: ReadonlySet<string>): EatenRow[] {
+  const rank = (m: EatenRow) => (m.planItemId && slotItemIds.has(m.planItemId) ? 0 : m.planItemId && allPlanIds.has(m.planItemId) ? 1 : 2);
+  return [...meals].sort((a, b) => rank(a) - rank(b) || Date.parse(a.eatenAt) - Date.parse(b.eatenAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 export function dayView(data: PlanData, day: IsoDate, today: IsoDate, meals: readonly EatenRow[], timeZone?: string): DayView {
   const plan = dayOf(data, day);
-  const comparison = plannedVsEaten(plan, meals, planItemIds(data), timeZone);
+  const allPlanIds = planItemIds(data);
+  const comparison = plannedVsEaten(plan, meals, allPlanIds, timeZone);
   const reason = logBlockReason(day, today);
   const slots = plan.slots.map((s, i): SlotView => {
     const items = s.items as MobilePlanItem[];
-    const inSlot = meals.filter((m) => mealTypeOf(m, timeZone) === s.slot);
+    const slotItemIds = new Set(items.map((it) => it.id));
+    const inSlot = orderSlotMeals(meals.filter((m) => mealTypeOf(m, timeZone) === s.slot), slotItemIds, allPlanIds);
     const cmp = comparison.slots[i];
     const choice = data.choices.find((c) => c.day === day && c.slot === s.slot) ?? null;
     const swapItem = choice?.kind === 'swap' ? choice.item : null;
