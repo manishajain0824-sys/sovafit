@@ -35,13 +35,14 @@ function Answers({ notes, who }: { notes: FoodNotesData; who: string }) {
  * and "Hide" closes them; phone: they open in a full-screen sheet. Opening them marks them seen (answer 11).
  * `notes` undefined = still loading (nothing shown), null = the client has sent none.
  */
-export function FoodNotesRow({ clientId, who, notes }: { clientId: string; who: string; notes: FoodNotesData | null | undefined }) {
+export function FoodNotesRow({ clientId, who, notes, named = false }: { clientId: string; who: string; notes: FoodNotesData | null | undefined; /** 2 or more clients: one row each, "Food notes · Priya" (frame 11d). */ named?: boolean }) {
+  const label = named ? `Food notes · ${who}` : 'Food notes';
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const marked = useRef<string | null>(null);
   if (notes === undefined) return null;
   if (notes === null) {
-    return <div className={styles.notesRow} data-testid="food-notes"><span className={styles.label}>Food notes</span><span className={styles.hint}>{who} has not sent food notes yet</span></div>;
+    return <div className={styles.notesRow} data-testid="food-notes"><span className={styles.label}>{label}</span><span className={styles.hint}>{who} has not sent food notes yet</span></div>;
   }
   const [diet, cannot] = foodNotesCard(notes.row);
   const dietText = diet ? join(diet) : '';
@@ -57,7 +58,7 @@ export function FoodNotesRow({ clientId, who, notes }: { clientId: string; who: 
   return (
     <>
       <div className={styles.notesRow} data-testid="food-notes">
-        <span className={styles.label}>Food notes</span>
+        <span className={styles.label}>{label}</span>
         {open ? (
           <>
             <span className={styles.hint}>Updated {short(notes.updatedAt)} · opened by you now</span>

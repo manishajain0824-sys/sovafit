@@ -47,7 +47,8 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await page.goto('/nutrition/plans');
   await page.getByRole('link', { name: 'New meal plan' }).click();
   await page.getByTestId('plan-name').fill(name);
-  await page.getByLabel('Day target in kcal').fill('800');
+  // A template (no client yet) has Daily calories; the day targets and ticks work from it.
+  await page.getByTestId('plan-daily').fill('800');
 
   // Monday lunch: a quick line, then a second option offered as a choice.
   await page.getByTestId('cell-1-Lunch').click();
@@ -64,8 +65,8 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
 
   // Only the first option counts: 780 against 800 fits (a tick, no words).
   await expect(page.getByTestId('total-1')).toContainText('780');
-  await expect(page.getByTestId('total-1').getByTestId('day-chip')).toHaveAttribute('data-fit', 'tick');
-  await expect(page.getByTestId('total-2').getByTestId('day-chip')).toHaveAttribute('aria-label', 'Free day');
+  await expect(page.getByTestId('mark-1')).toBeVisible();
+  await expect(page.getByTestId('total-2')).toBeEmpty();
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();
@@ -75,6 +76,9 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await book.getByTestId('book-add').click();
   await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
 
+  // For: pick the client, so Save saves the plan and assigns it in one go (Save and assign to Pia).
+  await page.getByTestId('plan-for').fill(client.last);
+  await page.getByTestId('plan-for-match').first().click();
   await page.getByTestId('plan-save').click();
   await expect(page).toHaveURL(/\/nutrition\/plans$/);
   const saved = await admin.from('meal_plans').select('id, current_version_id').eq('workspace_id', workspaceId).eq('name', name).single();
@@ -84,16 +88,13 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   expect(items.data?.filter((i) => i.alt_group !== null)).toHaveLength(2);
   expect(items.data?.map((i) => i.kind).sort()).toEqual(['pick', 'quick', 'quick']);
 
-  // Assign from the plan: the below-minimum warning never blocks, and the plan lands on the client.
-  await page.goto(`/nutrition/plans/${saved.data.id}`);
-  await page.getByTestId('assign-open').click();
-  const dialog = page.getByRole('dialog', { name: 'Assign to clients' });
-  await dialog.getByRole('checkbox', { name: new RegExp(client.last) }).check();
-  await dialog.getByTestId('assign-confirm').click();
-  await expect(dialog.getByTestId('assign-result')).toContainText('Assigned to 1 client');
+  // The plan landed on the client (Save and assign ran S1 then S2).
   const assigned = await admin.from('client_meal_plans').select('client_id, status').eq('plan_id', saved.data.id);
   expect(assigned.data).toEqual([{ client_id: client.id, status: 'active' }]);
-  await dialog.getByTestId('assign-done').click();
+
+  // Edit mode: the client is in For again and the status reads "All changes saved".
+  await page.goto(`/nutrition/plans/${saved.data.id}`);
+  await expect(page.getByTestId('plan-status')).toHaveText('All changes saved');
 
   // The client's Nutrition tab: the plan card, the grid and the key.
   await page.goto(`/clients/${client.id}/nutrition`);

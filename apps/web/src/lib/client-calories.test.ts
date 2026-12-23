@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calorieFigures, goalSavedLine, higherDaysCaption, intakeWords } from './client-calories';
+import { calorieFigures, goalEdit, goalSavedLine, targetsInput, higherDaysCaption, intakeWords } from './client-calories';
 
 const d = (s: string) => s;
 const base = { scans: [], weighIns: [{ date: d('2026-12-20'), weightKg: 70 }], profile: { heightCm: 165, age: 30, sex: 'female' as const, bodyFatPct: null, leanMassKg: null }, baseFactor: 1.2, today: d('2026-12-22'), units: 'lb' as const };
@@ -30,4 +30,18 @@ describe('client calories card figures', () => {
 describe("higherDaysCaption", () => {
   it("names the days in order", () => expect(higherDaysCaption([7, 6])).toBe("Higher days Sat + Sun"));
   it("none gives null", () => expect(higherDaysCaption([])).toBeNull());
+});
+
+describe("Edit calories drawer logic", () => {
+  it("Save needs a new, valid goal", () => {
+    expect(goalEdit("1,900", 1900)).toEqual({ kcal: 1900, dirty: false, canSave: false });
+    expect(goalEdit("2,000", 1900)).toEqual({ kcal: 2000, dirty: true, canSave: true });
+    expect(goalEdit("", 1900)).toEqual({ kcal: null, dirty: true, canSave: false });
+    expect(goalEdit("abc", null).canSave).toBe(false);
+    expect(goalEdit("1800", null).canSave).toBe(true);
+  });
+  it("Save sends the goal and keeps her grams", () => {
+    expect(targetsInput(2000, { protein: 140, carbs: 190, fat: 60 })).toEqual({ calories: "2000", protein: "140", carbs: "190", fat: "60" });
+    expect(targetsInput(2000, { protein: null, carbs: null, fat: null })).toEqual({ calories: "2000" });
+  });
 });

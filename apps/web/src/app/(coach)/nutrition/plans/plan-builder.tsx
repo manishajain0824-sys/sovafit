@@ -143,12 +143,16 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
     void loadClientCalories(shownId).then((out) => { if (live) setFigures((f) => ({ ...f, [shownId]: out.ok ? out.figures : null })); });
     return () => { live = false; };
   }, [shownId, figures]);
+  const notesWanted = pickedIds.filter((id) => !(id in notesById));
+  const notesKey = notesWanted.join(',');
   useEffect(() => {
-    if (!shownId || shownId in notesById) return;
+    if (notesKey === '') return;
     let live = true;
-    void loadFoodNotesFor(shownId).then((out) => { if (live && out.ok) setNotesById((n) => ({ ...n, [shownId]: out.notes })); });
+    for (const id of notesKey.split(',')) {
+      void loadFoodNotesFor(id).then((out) => { if (live && out.ok) setNotesById((n) => ({ ...n, [id]: out.notes })); });
+    }
     return () => { live = false; };
-  }, [shownId, notesById]);
+  }, [notesKey]);
   const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setInputs(fn); };
   function pickClient(id: string) {
     const c = clients.find((x) => x.id === id);
@@ -313,7 +317,7 @@ export function PlanBuilder({ detail, clients }: { detail: PlanDetail | null; cl
             onRunWeeks={setRunWeeks}
           />
 
-          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: figures[shown.id] ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved}><FoodNotesRow key={shown.id} clientId={shown.id} who={shown.firstName || shown.name} notes={notesById[shown.id]} /></ClientCaloriesCard> : null}
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: figures[shown.id] ?? null } : {})} onEdit={() => setEditingGoal(true)} savedNote={goalSaved}>{picked_clients.map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={picked_clients.length > 1} />)}</ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
             <WeeklyPlanCard

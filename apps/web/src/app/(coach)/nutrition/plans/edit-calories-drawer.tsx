@@ -3,8 +3,7 @@
 import { useRef, useState } from 'react';
 import { PLAN_DAY_WORDS, groupNumber } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
-import { parseDailyKcal } from '@/lib/meal-plan-week';
-import { goalSavedLine, intakeWords, type CalorieFigures } from '@/lib/client-calories';
+import { goalEdit, goalSavedLine, targetsInput, intakeWords, type CalorieFigures } from '@/lib/client-calories';
 import { saveTargets } from '../../clients/[clientId]/food-tab/actions';
 import styles from './plans.module.css';
 
@@ -31,13 +30,12 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const [text, setText] = useState(goal === null ? '' : groupNumber(goal));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
-  const kcal = parseDailyKcal(text);
-  const dirty = (kcal ?? null) !== goal;
+  const { kcal, dirty, canSave } = goalEdit(text, goal);
   const words = kcal !== null && figures ? intakeWords(kcal, figures) : null;
   const save = async () => {
     if (kcal === null) return;
     setPending(true);
-    const out = await saveTargets(clientId, { calories: String(kcal), ...(protein !== null ? { protein: String(protein) } : {}), ...(carbs !== null ? { carbs: String(carbs) } : {}), ...(fat !== null ? { fat: String(fat) } : {}) });
+    const out = await saveTargets(clientId, targetsInput(kcal, { protein, carbs, fat }));
     setPending(false);
     if (!out.ok) return setError({ code: out.code });
     onSaved(kcal, goalSavedLine(kcal));
@@ -53,7 +51,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       dirty={dirty}
       discardText="Your goal edit has not been saved."
       busy={pending}
-      footer={<Button onClick={() => void save()} pending={pending} disabled={kcal === null || !dirty} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
+      footer={<Button onClick={() => void save()} pending={pending} disabled={!canSave} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
     >
       {figures && figures.bmr !== null ? (
         <div className={styles.bmrBlock} data-testid="bmr-block">
