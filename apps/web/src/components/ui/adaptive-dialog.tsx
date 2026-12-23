@@ -64,6 +64,8 @@ export type AdaptiveDialogProps = {
   fullScreenOnPhone?: boolean;
   /** iPad and desktop: a solid drawer from the right edge, full height, instead of a centred box. */
   side?: boolean;
+  /** "Discard changes?" shows as a centred box over the faded dialog instead of a strip above the footer (drawn for Edit calories). */
+  discardBox?: boolean;
   className?: string;
   ref?: Ref<AdaptiveDialogHandle>;
 };
@@ -95,6 +97,7 @@ export function AdaptiveDialog({
   stackFooterOnPhone = false,
   fullScreenOnPhone = false,
   side = false,
+  discardBox = false,
   className,
   ref,
 }: AdaptiveDialogProps) {
@@ -286,7 +289,8 @@ export function AdaptiveDialog({
         {children}
       </div>
       {showDiscard ? (
-        <div ref={discardRef} className={styles.discard} role="group" aria-labelledby={discardId}>
+        <div className={discardBox ? styles.discardScrim : styles.discardPlain}>
+        <div ref={discardRef} className={cx(styles.discard, discardBox && styles.discardCard)} role="group" aria-labelledby={discardId}>
           <p id={discardId} className={styles.discardText} data-ph-safe="">
             <strong>Discard changes?</strong>
             {discardText ? ` ${discardText}` : null}
@@ -299,6 +303,7 @@ export function AdaptiveDialog({
               Discard
             </Button>
           </div>
+        </div>
         </div>
       ) : null}
       {footer ? (

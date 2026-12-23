@@ -169,3 +169,11 @@
 }
 @keyframes ad-fade { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes ad-slide { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Discard question as a centred box over the faded dialog (option discardBox). */
+.discardPlain { display: contents; }
+.discardScrim { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--ct-space-4); background: var(--ct-scrim); border-radius: inherit; }
+.discardCard { margin: 0; width: min(100%, 360px); flex-direction: column; align-items: stretch; padding: var(--ct-space-5); border-radius: 16px; background: var(--ct-card); box-shadow: var(--ct-shadow-lg); }
+.discardCard .discardText { flex: none; font-size: 15px; }
+.discardCard .discardActions { flex: none; width: 100%; }
+.discardCard .discardActions > * { flex: 1 1 0; min-height: 48px; }

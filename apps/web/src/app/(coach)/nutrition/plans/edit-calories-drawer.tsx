@@ -63,6 +63,7 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
       onClose={onClose}
       dirty={dirty}
       discardText="Your goal edit has not been saved."
+      discardBox
       busy={pending}
       footer={<Button onClick={() => void save()} pending={pending} disabled={!canSave} disabledReason={kcal === null ? 'Enter a goal' : 'Change the goal first'} phSafe data-testid="goal-save">Save</Button>}
     >
