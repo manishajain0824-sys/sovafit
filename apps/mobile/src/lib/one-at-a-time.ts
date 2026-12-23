@@ -20,7 +20,8 @@ export function createOneAtATime<T>(run: (q: string) => Promise<T>) {
     running = true;
     let job: Job<T> | null = first;
     while (job) {
-      const { q, waiters } = job;
+      const q: string = job.q;
+      const waiters: Waiter<T>[] = job.waiters;
       let ok = true;
       let value: T | undefined;
       let error: unknown;
