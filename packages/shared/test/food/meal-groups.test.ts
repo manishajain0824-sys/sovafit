@@ -37,3 +37,13 @@ describe('mealGroups', () => {
     expect(mealGroups([m('a', 8, 0.5), m('b', 12, 0.5)]).map((x) => x.calories)).toEqual([1, 0, 0, 0]);
   });
 });
+
+describe('mealGroups with a stored type', () => {
+  it('puts a Lunch logged at 10:40 under Lunch, not Breakfast; a meal with no type still goes by time', () => {
+    const lunchEarly = { ...m('a', 10, 300), eatenAt: '2026-12-20T10:40:00Z', mealType: 'lunch' };
+    const plain = { ...m('b', 9, 200), eatenAt: '2026-12-20T09:00:00Z' };
+    const g = mealGroups([lunchEarly, plain], 'UTC');
+    expect(g.find((x) => x.type === 'Lunch')?.meals.map((x) => x.id)).toEqual(['a']);
+    expect(g.find((x) => x.type === 'Breakfast')?.meals.map((x) => x.id)).toEqual(['b']);
+  });
+});

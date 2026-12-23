@@ -5,6 +5,7 @@ export type CoachMeal = {
   id: string;
   eatenAt: string;
   eatenOn: IsoDate;
+  mealType?: string | null;
   name: string | null;
   note: string;
   macros: MealMacros;
@@ -28,7 +29,7 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
   const [meals, targets] = await Promise.all([
     supabase
       .from('meals')
-      .select('id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height')
+      .select('id, eaten_at, eaten_on, meal_type, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height')
       .eq('workspace_id', workspaceId)
       .eq('client_id', clientId)
       .gte('eaten_on', monday)
@@ -70,6 +71,7 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
         id: m.id,
         eatenAt: m.eaten_at,
         eatenOn: m.eaten_on,
+        mealType: m.meal_type,
         name: m.name,
         note: m.note,
         macros: { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) },

@@ -4,7 +4,7 @@
 
 import { addDays, diffDays, isoWeekday, startOfWeek, type IsoDate } from '../dates/dates';
 import { findBannedWord } from './day-feedback';
-import { MEAL_TYPES, mealTypeForTime, type MealType } from './meal-type';
+import { MEAL_TYPES, mealTypeOf, type MealType } from './meal-type';
 
 export const MEAL_PLAN_SLOTS = MEAL_TYPES;
 export type MealPlanSlot = MealType;
@@ -220,7 +220,7 @@ export function validateMealPlan(plan: MealPlanDraft, opts: ValidateOptions = {}
 // ---- planned vs eaten ------------------------------------------------------------------------------------------------
 
 export type PlanSlotState = 'as_planned' | 'swapped' | 'other' | 'not_logged' | 'free';
-export type EatenMeal = PlanMacros & { eatenAt: string; planItemId?: string | null };
+export type EatenMeal = PlanMacros & { eatenAt: string; mealType?: string | null; planItemId?: string | null };
 export type SlotComparison = { slot: MealPlanSlot; state: PlanSlotState; planned: PlanMacros | null; eaten: PlanMacros | null };
 export type DayComparison = {
   date: IsoDate;
@@ -241,7 +241,7 @@ export function plannedVsEaten(
 ): DayComparison {
   const bySlot = new Map<MealPlanSlot, EatenMeal[]>();
   for (const m of meals) {
-    const s = mealTypeForTime(m.eatenAt, timeZone);
+    const s = mealTypeOf(m, timeZone);
     bySlot.set(s, [...(bySlot.get(s) ?? []), m]);
   }
   const slots = day.slots.map((s): SlotComparison => {

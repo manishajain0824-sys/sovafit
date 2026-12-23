@@ -182,6 +182,19 @@ describe('filterCoachMeals', () => {
   });
 });
 
+describe('the latest meal of a kind keeps its stored type', () => {
+  it('lastMealType follows the newest meal, null when it has none', () => {
+    const history = [
+      meal('Oats', mac(300), '2026-11-05', { mealType: 'breakfast' }),
+      meal('Oats', mac(300), '2026-11-08', { mealType: 'lunch' }),
+    ];
+    const [oats] = recentAndFrequentMeals(history, [], TODAY);
+    expect(oats?.lastMealType).toBe('lunch');
+    const [plain] = recentAndFrequentMeals([meal('Rice', mac(400), '2026-11-08')], [], TODAY);
+    expect(plain?.lastMealType).toBeNull();
+  });
+});
+
 describe('recentAndFrequentMeals', () => {
   it('lists own meals most logged first, then the coach meals A to Z', () => {
     const history = [

@@ -219,7 +219,7 @@ export type LoggedRow = {
   carbs_g: Num;
   fat_g: Num;
   food_version_id: string | null;
-  meals: { eaten_at: string; eaten_on: string } | null;
+  meals: { eaten_at: string; eaten_on: string; meal_type?: string | null } | null;
   food_versions: { food_id: string; foods: { deleted_at: string | null } | null } | null;
 };
 
@@ -247,6 +247,7 @@ export function loggedFoodsFrom(rows: LoggedRow[]): LoggedItem[] {
       fat: Number(r.fat_g),
       eatenOn: r.meals.eaten_on,
       eatenAt: r.meals.eaten_at,
+      mealType: r.meals.meal_type ?? null,
     });
   }
   return out;
@@ -438,7 +439,7 @@ export async function fetchMealItems(mealIds: string[]): Promise<Record<string, 
 export async function fetchMealRefs(userId: string, workspaceId: string, day: IsoDate): Promise<MealRef[]> {
   const { data, error } = await supabase
     .from('meals')
-    .select('id, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
+    .select('id, eaten_at, meal_type, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
     .eq('eaten_on', day)
@@ -452,7 +453,7 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
     const num = (n: number | string | null) => (n === null ? null : Number(n));
     const macros = { calories: num(m.calories), protein: num(m.protein_g), carbs: num(m.carbs_g), fat: num(m.fat_g) };
     // The one shared rule (Manager, 19 Dec): an emptied meal with no name, note or photo takes the next food.
-    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: isEmptyMeal({ macros, foodCount: hasItems ? 1 : 0, hasPhoto: m.photo_path !== null, name: m.name, note: m.note }) };
+    return { id: m.id, eatenAt: m.eaten_at, mealType: m.meal_type, hasItems, empty: isEmptyMeal({ macros, foodCount: hasItems ? 1 : 0, hasPhoto: m.photo_path !== null, name: m.name, note: m.note }) };
   });
 }
 

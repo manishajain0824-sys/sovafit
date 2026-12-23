@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStrip } from '@caltracker/shared';
 import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
-import type { FoodOp, MealRecord } from './food-queue';
+import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
+import { mealFields } from './food-send';
 
 const none = { calories: null, protein: null, carbs: null, fat: null };
 const meal = (id: string, over: Partial<MealRecord> = {}): MealRecord => ({
@@ -257,6 +258,73 @@ describe('Food day pills', () => {
     expect(stepDay(today, 1, today)).toBe(today);
     expect(stepDay(today, -1, today)).toBe('2026-12-18');
     expect(stepDay(oldestDay(today), -1, today)).toBe(oldestDay(today));
+  });
+});
+
+describe('meal type and time-zone safe edits (food step 2 app step)', () => {
+  const ids = { opId: 'op', mealId: 'm1', userId: 'me', workspaceId: 'ws', now: '2026-11-07T12:00:00.000Z' };
+  const base = { name: '', note: '', macros: { ...none, protein: 30 } };
+  const saved = (op: FoodOp) => {
+    if (op.kind !== 'save') throw new Error('save expected');
+    return op.meal;
+  };
+
+  it('a new meal is stored as the meal its clock time falls in (the 11:00 rule)', () => {
+    const at = (minutes: number) => saved(buildSaveOp(null, { ...base, day: '2026-11-07', minutes }, { kind: 'none' }, ids)).mealType;
+    expect([at(10 * 60 + 59), at(11 * 60), at(16 * 60), at(19 * 60), at(23 * 60)]).toEqual(['breakfast', 'lunch', 'snack', 'dinner', 'snack']);
+  });
+  it('log again and copy store the type of the time they are logged at', () => {
+    const item = { key: 'k', source: 'own' as const, name: 'Oats', macros: { ...none, calories: 300 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
+    expect(saved(logAgainOp(item, ids, '2026-11-07', new Date(2026, 10, 7, 8, 0))).mealType).toBe('breakfast');
+    expect(saved(logAgainOp(item, ids, '2026-11-07', new Date(2026, 10, 7, 13, 0))).mealType).toBe('lunch');
+  });
+  it('an edit that keeps the time keeps the stored instant, day and type, even when the phone zone moved', () => {
+    // Logged on 18 Nov local time elsewhere: the stored day is 18 Nov although this phone now shows it on 19 Nov.
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 19, 1, 30).toISOString(), eatenOn: '2026-11-18', mealType: 'dinner' });
+    const op = buildSaveOp(before, { ...base, day: before.eatenOn, minutes: minutesOf(before.eatenAt) }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenAt: before.eatenAt, eatenOn: '2026-11-18', mealType: 'dinner' });
+  });
+  it('an edit that moves the time gets the new instant and the type of the new time', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 8, 0).toISOString(), mealType: 'breakfast' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 13 * 60 }, { kind: 'keep' }, ids);
+    expect(saved(op).mealType).toBe('lunch');
+    expect(minutesOf(saved(op).eatenAt)).toBe(13 * 60);
+  });
+  it('a meal with no known type is saved without one, so a stored value is never cleared', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 8, 0).toISOString() });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 8 * 60 }, { kind: 'keep' }, ids);
+    expect('mealType' in saved(op)).toBe(false);
+    expect('meal_type' in mealFields(op)).toBe(false);
+  });
+  it('a chip picked on purpose wins when its usual time equals the time shown (Lunch 15:30 in New York, Snack picked)', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 15, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 15 * 60 + 30, mealType: 'Snack' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenAt: before.eatenAt, mealType: 'snack' });
+    expect(mealFields(op).meal_type).toBe('snack');
+  });
+  it('a day-only edit of a mismatched meal keeps its type and sends 12:30 on the new day', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 7, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-06', minutes: 12 * 60 + 30, mealType: 'Lunch' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenOn: '2026-11-06', mealType: 'lunch' });
+    expect(minutesOf(saved(op).eatenAt)).toBe(12 * 60 + 30);
+    expect(mealFields(op)).toMatchObject({ meal_type: 'lunch', eaten_on: '2026-11-06' });
+  });
+  it('an untouched mismatched meal saved as shown stays as stored, time and all', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 7, 30).toISOString(), mealType: 'lunch' });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 7 * 60 + 30, mealType: 'Lunch' }, { kind: 'keep' }, ids);
+    expect(saved(op)).toMatchObject({ eatenAt: before.eatenAt, mealType: 'lunch' });
+  });
+  it('a time-unchanged edit of a meal read with a null type is saved without the field', () => {
+    const before = meal('m1', { eatenAt: new Date(2026, 10, 7, 8, 0).toISOString(), mealType: null });
+    const op = buildSaveOp(before, { ...base, day: '2026-11-07', minutes: 8 * 60 }, { kind: 'keep' }, ids);
+    expect('mealType' in saved(op)).toBe(false);
+    expect('meal_type' in mealFields(op)).toBe(false);
+  });
+  it('the type goes into the save, and a read value is checked', () => {
+    const op = buildSaveOp(null, { ...base, day: '2026-11-07', minutes: 12 * 60 }, { kind: 'none' }, ids);
+    expect(mealFields(op).meal_type).toBe('lunch');
+    expect(asStoredMealType('brunch')).toBeNull();
+    expect(asStoredMealType('dinner')).toBe('dinner');
   });
 });
 

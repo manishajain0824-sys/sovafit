@@ -9,7 +9,7 @@ import { fetchCoachMeals } from './coach-meals-api';
 import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
 import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
-import type { FoodOp, MealRecord } from './food-queue';
+import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { OutboxSendError } from './outbox';
 import { sendFoodOpWith, type FoodBackend } from './food-send';
@@ -20,14 +20,14 @@ type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
 const MEAL_COLUMNS =
-  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_items(name, position, kcal)';
+  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_type, meal_items(name, position, kcal)';
 const SIGNED_URL_SECONDS = 3600;
 
 const cacheKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}${workspaceId}`;
 
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
 
-export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'> & { meal_items?: { name: string; position: number; kcal?: number | string | null }[] | null }): MealRecord {
+export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id' | 'meal_type'> & { meal_items?: { name: string; position: number; kcal?: number | string | null }[] | null }): MealRecord {
   return {
     id: r.id,
     workspaceId: r.workspace_id,
@@ -45,6 +45,7 @@ export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at'
           const items = [...r.meal_items].sort((a, b) => a.position - b.position);
           return { foodNames: items.map((i) => i.name.trim()), foodKcals: items.map((i) => (i.kcal === undefined || i.kcal === null ? null : Number(i.kcal))) };
         })() } : {}),
+    mealType: asStoredMealType(r.meal_type),
   };
 }
 

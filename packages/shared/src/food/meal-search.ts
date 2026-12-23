@@ -12,6 +12,8 @@ export type HistoryMeal = {
   id: string;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** meals.meal_type as saved; missing = read from the time. */
+  mealType?: string | null;
   name: string | null;
   macros: MealMacros;
   hasPhoto: boolean;
@@ -50,6 +52,8 @@ export type MealSearchItem = {
   lastEatenOn: IsoDate | null;
   /** Own meals: the id of the latest meal of this kind (its foods are listed by it). */
   lastMealId?: string | null;
+  /** Own meals: the type the latest meal of this kind was saved with (meals.meal_type); missing = read from the time. */
+  lastMealType?: string | null;
   /**
    * A thumbnail to show beside it: the newest photo of this kind of own meal (meal-photos bucket), or the coach
    * meal's photo (coach-meal-photos bucket, as `source` says). Null without one.
@@ -74,7 +78,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
   for (const m of history) {
     // An unnamed (Manual) meal is listed under its type ("Lunch"), as the Food log shows it, so it can be logged again.
     if (!withUnnamed && !m.name?.trim()) continue;
-    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt });
+    const name = mealTitle({ name: m.name, eatenAt: m.eatenAt, mealType: m.mealType ?? null });
     if (!hasAnyMacro(m.macros) || m.eatenOn < from) continue;
     const key = kindKey(name, m.macros);
     const g = groups.get(key);
@@ -90,6 +94,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         lastEatenAt: m.eatenAt,
         lastEatenOn: m.eatenOn,
         lastMealId: m.id,
+        lastMealType: m.mealType ?? null,
         thumbPath: m.thumbPath ?? null,
         thumbAt: m.thumbPath ? m.eatenAt : null,
       });
@@ -107,6 +112,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
       g.lastEatenAt = m.eatenAt;
       g.lastEatenOn = m.eatenOn;
       g.lastMealId = m.id;
+      g.lastMealType = m.mealType ?? null;
     }
   }
   return [...groups.values()].map((g): MealSearchItem => {
