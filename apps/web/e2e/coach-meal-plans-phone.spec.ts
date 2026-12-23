@@ -73,9 +73,8 @@ async function auditSizes(page: Page, where: string) {
 const DAY_NAMES =['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** Picks the meal, then adds a quick line from the panel on the page (optionally as a choice). */
-async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false, open: 'close' | 'keep' | 'continue' = 'close') {
-  // A filled cell opens straight in Swap (drawn g4), so a second option is added while the panel is still open ('keep', then 'continue').
-  if (open !== 'continue') await page.getByTestId(`cell-${day}-${slot}`).click();
+async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false) {
+  await page.getByTestId(`cell-${day}-${slot}`).click();
   const add = page.getByRole('region', { name: `Add to ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   if (asChoice) await add.getByTestId('offer-choice').check();
@@ -83,7 +82,7 @@ async function addQuickLine(page: Page, day: number, slot: string, name: string,
   await add.getByTestId('line-kcal').fill(kcal);
   await add.getByTestId('line-add').click();
   await expect(page.getByTestId(`cell-${day}-${slot}`)).toContainText(name);
-  if (open !== 'keep') await page.getByRole('dialog').getByLabel('Close').click();
+  await page.getByRole('dialog').getByLabel('Close').click();
 }
 
 test('the meal plan builder fits a phone: one day per screen, nothing wraps, clips or hides', async ({ page }) => {
@@ -203,8 +202,8 @@ test.describe('wider than a phone', () => {
 
     await addQuickLine(page, 1, 'Breakfast', 'Greek yoghurt bowl', '380');
     await addQuickLine(page, 1, 'Lunch', 'Chicken rice bowl', '457');
-    await addQuickLine(page, 1, 'Dinner', 'Paneer bowl', '520', false, 'keep');
-    await addQuickLine(page, 1, 'Dinner', 'Lentil soup', '430', true, 'continue');
+    await addQuickLine(page, 1, 'Dinner', 'Paneer bowl', '520');
+    await addQuickLine(page, 1, 'Dinner', 'Lentil soup', '430', true);
     await addQuickLine(page, 2, 'Lunch', 'Tuna wrap', '480');
     await page.getByTestId('plan-daily').fill('1800');
     await expect(page.getByTestId('cell-1-Dinner')).toContainText('Choose 1');
