@@ -583,7 +583,7 @@ button.popRow { cursor: pointer; }
   .higherSwitch input:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: 2px; }
   .page .gridRow:not(.totalRow) { grid-template-columns: 84px minmax(0, 1fr); padding: 0 12px; margin-top: 6px; border-radius: 10px; background: var(--ct-card); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
   .page .gridRow .slotName { gap: 8px; }
-  .labIconIpad { display: block; }
+  .weekly .labIconIpad { display: block; }
   .page .gridRow .cellWrap > .cell { border: 0; background: transparent; box-shadow: none; border-radius: 0; padding-inline: 0; }
   .page .gridRow .cell[aria-pressed='true'] { box-shadow: none; }
   .page .gridRow:has(.cell[aria-pressed='true']) { box-shadow: inset 0 0 0 2px var(--ct-primary); }
@@ -707,3 +707,9 @@ button.popRow { cursor: pointer; }
 .forChip { min-height: 34px; height: 34px; }
 .forX { margin-block: -5px; }
 .calCard .stat > :last-child { height: 34px; overflow: visible; }
+.statLabel { height: 18px; line-height: 18px; }
+.pill.pill, .page .pill { padding-block: 0; }
+@container (max-width: 599.98px) {
+  .calCard .stat > :last-child { height: auto; }
+  .calCard .stat:last-child > :last-child { font-weight: 500; color: var(--ct-text2); font-size: 14px; }
+}
