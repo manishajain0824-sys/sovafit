@@ -134,7 +134,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 
       {p.zigzagOff ? (
         <div className={styles.zOff}>
-          <p id="zigzag-off" className={cx(styles.msg, styles.msgNote, styles.zOffMsg)}>{WARN}<span>{p.zigzagOff}</span></p>
+          <p id="zigzag-off" className={cx(styles.msg, styles.msgNote, styles.zOffMsg)}>{WARN}<span>{p.onRaiseGoal ? p.zigzagOff.replace(/ Raise the goal$/, '') : p.zigzagOff}</span></p>
           {p.onRaiseGoal ? <button type="button" className={cx(styles.link, styles.zOffLink)} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
         </div>
       ) : null}
@@ -153,7 +153,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
         </div>
       ) : null}
       {info && zig ? (
-        <p className={cx(styles.msg, styles.msgNote)}>
+        <p className={cx(styles.msg, styles.msgNote, styles.infoTip)}>
           <span className={styles.tipIpad}>{PLAN_DAY_WORDS.infoIpad}</span>
           <span className={styles.tipPhone}>{PLAN_DAY_WORDS.infoPhone}</span>
         </p>

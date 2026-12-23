@@ -914,3 +914,8 @@ button.popRow { cursor: pointer; }
   .page .weekly .infoBtn:not([aria-label='About the BMR']) { font-size: 11px; }
   .page .noteVal { font-size: 14.5px; }
 }
+
+/* Look 2 (IA/IP): the higher-days tip is a small raised bubble and its info dot is filled while open. */
+.weekly .msgNote.infoTip { align-self: flex-start; max-width: 440px; background: var(--ct-card); border: 1px solid var(--ct-divider); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); color: var(--ct-text); font-weight: 500; }
+.weekly .wline .infoBtn[aria-expanded='true'] > * , .weekly .wline .infoBtn[aria-expanded='true'] { color: var(--ct-card); }
+.weekly .wline .infoBtn[aria-expanded='true'] { background: var(--ct-text); border-color: var(--ct-text); }
