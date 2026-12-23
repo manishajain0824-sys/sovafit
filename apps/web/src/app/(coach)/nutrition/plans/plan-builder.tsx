@@ -95,7 +95,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [makeHers, setMakeHers] = useState(false);
   // Frame 21: what the coach typed for a template comes back when the client is taken off again.
   const typedInputs = useRef<WeekInputs | null>(null);
-  const [addedNote, setAddedNote] = useState(false);
+  const [addedNote, setAddedNote] = useState(preId !== null && startPicked.length === 1);
   // The calories card: BMR and maintenance per client (loaded when a client is shown), goals saved here, the drawer.
   const [figures, setFigures] = useState<Record<string, CalorieFigures | { failed: ErrorCode }>>({});
   const [goals, setGoals] = useState<Record<string, number>>({});
