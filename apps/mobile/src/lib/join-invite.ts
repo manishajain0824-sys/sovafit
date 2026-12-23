@@ -8,6 +8,7 @@ import {
   type Database,
 } from '@caltracker/shared';
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import { isNoSignal } from './network-failure';
 
 // Join from the invite link (docs/superpowers/specs/2026-11-05-invite-join-design.md).
 
@@ -23,7 +24,7 @@ export async function loadInvite(client: Client, token: string | undefined): Pro
   try {
     const { data, error } = await client.rpc('get_invite_preview', { token });
     // A response with an error code came from the server (it refused); no code means the request never got through.
-    if (error) return { status: error.code ? 'server' : 'offline' };
+    if (error) return { status: error.code ? 'server' : isNoSignal(error) ? 'offline' : 'server' };
     const row = data[0];
     if (!row) return { status: 'not_found' };
     if (row.status === 'valid' && row.workspace_name && row.email) {
@@ -38,8 +39,8 @@ export async function loadInvite(client: Client, token: string | undefined): Pro
     if (row.status === 'accepted') return { status: 'used' };
     if (row.status === 'expired') return { status: 'expired' };
     return { status: 'not_found' };
-  } catch {
-    return { status: 'offline' };
+  } catch (e) {
+    return { status: isNoSignal(e) ? 'offline' : 'server' };
   }
 }
 
@@ -65,10 +66,10 @@ export async function joinInvite(client: Client, input: AcceptInviteRequest): Pr
     // functions-js types the error as any.
     const error: unknown = res.error;
     const data = res.data;
-    if (error instanceof FunctionsFetchError) return { ok: false, reason: 'offline' };
+    if (error instanceof FunctionsFetchError) return { ok: false, reason: isNoSignal(error) ? 'offline' : 'server' };
     body = error instanceof FunctionsHttpError ? await readBody(error) : error ? null : data;
-  } catch {
-    return { ok: false, reason: 'offline' };
+  } catch (e) {
+    return { ok: false, reason: isNoSignal(e) ? 'offline' : 'server' };
   }
   const parsed = AcceptInviteResponse.safeParse(body);
   if (!parsed.success) return { ok: false, reason: 'server' };

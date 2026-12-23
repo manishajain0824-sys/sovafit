@@ -2,7 +2,7 @@
 // under its field, and a sign-in that hangs gives up with a clear message instead of spinning. Pure apart from the
 // call it is given, so it is unit tested.
 import type { ErrorCode } from '@caltracker/shared';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -54,10 +54,11 @@ export async function signIn(
     }
     const err = result.error;
     if (!err) return null;
-    if (isNetworkFailure(err)) return 'network_offline';
+    if (isNoSignal(err)) return 'network_offline';
+    if (isNetworkFailure(err)) return 'sign_in_timeout'; // slow or dropped mid-way: not sure it never arrived
     return err.code === 'invalid_credentials' || err.status === 400 ? 'sign_in_failed' : 'server_error';
   } catch (e) {
-    return isNetworkFailure(e) ? 'network_offline' : 'server_error';
+    return isNoSignal(e) ? 'network_offline' : isNetworkFailure(e) ? 'sign_in_timeout' : 'server_error';
   } finally {
     clearTimeout(timer);
   }

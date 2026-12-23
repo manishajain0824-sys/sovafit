@@ -102,7 +102,8 @@ export async function fetchEatenRows(userId: string, workspaceId: string, from: 
     .eq('workspace_id', workspaceId)
     .gte('eaten_on', from)
     .lte('eaten_on', to)
-    .order('eaten_at');
+    .order('eaten_at')
+    .order('id');
   if (error) throw toError(error);
   return data.map((m) => ({ id: m.id, name: m.name, eatenAt: m.eaten_at, eatenOn: m.eaten_on, mealType: m.meal_type, planItemId: m.plan_item_id, kcal: Number(m.calories ?? 0), protein: Number(m.protein_g ?? 0), carbs: Number(m.carbs_g ?? 0), fat: Number(m.fat_g ?? 0) }));
 }

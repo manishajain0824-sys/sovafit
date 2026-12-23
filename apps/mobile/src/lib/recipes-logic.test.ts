@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  recipesEmptyText,
   baselineSeenAt,
   filterByCategory,
   formFromRecipe,
@@ -202,5 +203,21 @@ describe('baselineSeenAt', () => {
   });
   it('does nothing once a time is stored', () => {
     expect(baselineSeenAt(['2026-12-05T00:00:00Z'], '2026-12-02T00:00:00Z', now)).toBeNull();
+  });
+});
+
+describe('recipesEmptyText (never says "nothing shared" about a list that did not load)', () => {
+  it('is hidden on every tab when the load failed or there is no signal', () => {
+    for (const tab of ['coach', 'mine', 'favourites'] as const) {
+      expect(recipesEmptyText(tab, 'failed', false)).toBeNull();
+      expect(recipesEmptyText(tab, 'offline', false)).toBeNull();
+      expect(recipesEmptyText(tab, 'failed', true)).toBeNull();
+    }
+  });
+  it('keeps the same words once loaded', () => {
+    expect(recipesEmptyText('coach', 'ready', false)).toBe('Your coach has not shared a recipe with you yet.');
+    expect(recipesEmptyText('mine', 'ready', false)).toBe('You have not made a recipe yet. Tap New recipe to build one.');
+    expect(recipesEmptyText('favourites', 'ready', false)).toBe('Tap the star on a recipe to keep it here.');
+    expect(recipesEmptyText('coach', 'ready', true)).toBe('No recipes match that search.');
   });
 });

@@ -15,6 +15,13 @@ describe('isNoSignal', () => {
     expect(isNoSignal(new TypeError('Network request failed'))).toBe(true);
     expect(isNoSignal(Object.assign(new Error('Something went wrong.'), { cause: { message: 'TypeError: Network request failed', code: '' } }))).toBe(true);
   });
+  it('the food-search function: a dropped connection (FunctionsFetchError with the fetch error inside) is no signal', () => {
+    const inner = new TypeError('Network request failed');
+    expect(isNoSignal(Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError', context: inner }))).toBe(true);
+    // an answer the function gave (a Response) or a timeout inside is not sure
+    expect(isNoSignal({ name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: new Response('{}', { status: 502 }) })).toBe(false);
+    expect(isNoSignal(Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError', context: new Error('The request timed out.') }))).toBe(false);
+  });
   it('the 20 s timeout, a held read and a dropped queued read (postgrest hint) are not sure', () => {
     const aborted = { message: 'TypeError: Network request failed', details: '', hint: 'Request was aborted (timeout or manual cancellation)', code: '' };
     expect(isNetworkFailure(aborted)).toBe(true); // still retried and queued as before

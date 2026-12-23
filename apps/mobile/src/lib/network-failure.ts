@@ -43,7 +43,8 @@ export function isNoSignal(e: unknown): boolean {
     // A fetch error reads "TypeError: …" or is an Error object; a bare text body from a gateway is an answer.
     return NO_SIGNAL.test(message) && (e instanceof Error || /^\w*Error: /.test(message));
   }
-  return isNoSignal(x.cause);
+  // supabase-js reports a dropped function call as FunctionsFetchError with the fetch error in `context` (a Response there is an answer).
+  return isNoSignal(x.cause) || (!(x.context instanceof Response) && isNoSignal(x.context));
 }
 
 /**

@@ -12,17 +12,11 @@ import { Button, ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { NO_RECIPE_FILTERS, activeFilterCount, filterRecipes, type RecipeFilters } from '@caltracker/shared';
 import { recipePhotoUrls } from '@/lib/recipes-api';
-import { RECIPE_TABS, newSharesLine, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
+import { RECIPE_TABS, newSharesLine, recipesEmptyText, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-
-const EMPTY: Record<RecipeTab, string> = {
-  coach: 'Your coach has not shared a recipe with you yet.',
-  mine: 'You have not made a recipe yet. Tap New recipe to build one.',
-  favourites: 'Tap the star on a recipe to keep it here.',
-};
 
 /**
  * Food > Recipes (mockup 6): "From your coach", "Mine" and "Favourites", search, a line when new recipes were shared
@@ -44,6 +38,7 @@ export default function RecipesScreen() {
 
   const tabList = useMemo(() => recipesForTab(recipes, tab, favourites, me), [recipes, tab, favourites, me]);
   const matches = (f: RecipeFilters) => searchRecipes(filterRecipes(tabList, f), query).length;
+  const emptyText = recipesEmptyText(tab, status, query.trim() !== '' || activeFilterCount(filters) > 0);
   const shown = useMemo(() => searchRecipes(filterRecipes(tabList, filters), query), [tabList, filters, query]);
   const fresh = useMemo(() => recipes.filter((r) => r.sharedAt !== null && (seenAt === null || r.sharedAt > seenAt)).length, [recipes, seenAt]);
 
@@ -109,9 +104,11 @@ export default function RecipesScreen() {
       {status === 'loading' ? (
         <Text style={[font(500, 15), foodText.muted]}>Loading…</Text>
       ) : shown.length === 0 ? (
-        <Text style={[font(500, 15), foodText.muted]} testID="recipes-empty">
-          {query.trim() || activeFilterCount(filters) > 0 ? 'No recipes match that search.' : EMPTY[tab]}
-        </Text>
+        emptyText ? (
+          <Text style={[font(500, 15), foodText.muted]} testID="recipes-empty">
+            {emptyText}
+          </Text>
+        ) : null
       ) : (
         <View style={styles.list}>
           {shown.map((r) => (

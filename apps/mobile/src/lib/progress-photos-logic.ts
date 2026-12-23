@@ -3,7 +3,7 @@
 // day, a private bucket with 1 MB files, and functions that return the files the app must remove after a delete or an
 // opt-out.
 import { isPausedRefusal } from './access';
-import { isNetworkFailure } from './network-failure';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 
 export const PROGRESS_PHOTO_BUCKET = 'progress-photos';
 /** The bucket's limit for a photo (and the table's check). */
@@ -160,13 +160,17 @@ const HINTS: Partial<Record<string, PhotoErrorCode>> = {
   too_big: 'too_big',
 };
 
+/** A failed photo call goes to error reporting only when it is a real fault: a timeout or a held read is the connection, not a bug. */
+export const shouldReportPhotoError = (code: PhotoErrorCode, e: unknown): boolean => code === 'failed' && !isNetworkFailure(e);
+
 /**
  * Which refusal this is. Handles PostgREST errors (code, message, hint) and Storage errors, which carry only the
  * database's message text (and an HTTP status for a file over the bucket's size limit).
  */
 export function photoErrorCode(e: unknown): PhotoErrorCode {
   if (e instanceof PhotoTooBigError) return 'too_big';
-  if (isNetworkFailure(e)) return 'offline';
+  if (isNoSignal(e)) return 'offline';
+  if (isNetworkFailure(e)) return 'failed'; // a timeout: not sure nothing was saved
   if (isPausedRefusal(e)) return 'paused';
   if (typeof e !== 'object' || e === null) return 'failed';
   const { hint, message, statusCode, status } = e as { hint?: unknown; message?: unknown; statusCode?: unknown; status?: unknown };
