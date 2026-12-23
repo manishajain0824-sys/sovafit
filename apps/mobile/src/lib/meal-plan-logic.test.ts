@@ -434,3 +434,11 @@ describe('showDayCard (one Next card on the Food tab)', () => {
     expect(showDayCard(false, null)).toBe(true);
   });
 });
+
+describe('foodNamesByPosition', () => {
+  it('lists a meal\'s foods in the order they were added, whatever order the database returns', async () => {
+    const { foodNamesByPosition } = await import('./meal-plan-logic');
+    expect(foodNamesByPosition([{ name: 'Eggs', position: 2 }, { name: 'Oats', position: 0 }, { name: 'Milk', position: 1 }])).toEqual(['Oats', 'Milk', 'Eggs']);
+    expect(foodNamesByPosition([])).toEqual([]);
+  });
+});
