@@ -803,3 +803,5 @@ button.popRow { cursor: pointer; }
 
 /* Look 2 (b / e2): the Copy week select is wide enough for "Week 2". */
 .copyWeek .select { min-width: 160px; }
+.forRow .forName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.forRow .forMeta { flex: none; }
