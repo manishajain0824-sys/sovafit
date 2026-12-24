@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addChoice, addStraightBlock, addSuperset, editSet, emptyWorkout, type WorkoutDoc } from '@caltracker/shared';
@@ -29,10 +29,14 @@ let edit: (fn: (d: WorkoutDoc) => WorkoutDoc) => void;
 
 function Harness({ initial, inline = false }: { initial: WorkoutDoc; inline?: boolean }) {
   const [doc, setDoc] = useState(initial);
-  current = doc;
-  edit = (fn) => setDoc(fn);
-  api = useRemovalUndo(doc, (fn) => setDoc(fn), inline);
-  return <div>{api.toast}</div>;
+  const hook = useRemovalUndo(doc, (fn) => setDoc(fn), inline);
+  // Handed to the test after each render (effects run inside act).
+  useEffect(() => {
+    current = doc;
+    edit = (fn) => setDoc(fn);
+    api = hook;
+  });
+  return <div>{hook.toast}</div>;
 }
 
 beforeEach(() => {
