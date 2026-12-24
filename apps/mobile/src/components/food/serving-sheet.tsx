@@ -193,9 +193,12 @@ export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOne
             In this meal
           </Text>
           {box.items.map((i, k) => (
-            <View key={i.id} style={[styles.food, k < n - 1 && styles.rule]}>
-              <Text style={[font(500, 15), styles.flex]} numberOfLines={2}>{i.name}</Text>
-              <Text style={[font(500, 14), foodText.muted, styles.numbers]}>{amountLabel(at.foods[k] ?? i)}</Text>
+            <View key={i.id}>
+              {k > 0 ? <View style={styles.rule} /> : null}
+              <View style={styles.food}>
+                <Text style={[font(500, 15), styles.flex]} numberOfLines={2}>{i.name}</Text>
+                <Text style={[font(500, 14), foodText.muted, styles.numbers]}>{amountLabel(at.foods[k] ?? i)}</Text>
+              </View>
             </View>
           ))}
           {box.card ? (
@@ -225,6 +228,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
   food: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.divider },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: palette.divider },
   link: { minHeight: 44, justifyContent: 'center' },
 });
