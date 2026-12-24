@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
-import { pickWhen, whenFor, whenLabel } from './food-logic';
+import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
+import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
+import { historyWithOps, logAgainOp, pickWhen, queuedInRow, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
 const item = (over: Partial<MealSearchItem> & { name: string }): MealSearchItem => ({
@@ -229,6 +229,39 @@ describe('Remove on Logged meals', () => {
     expect(dailyTotals(history.map((m) => m.macros))).toEqual(totals);
     // Undo: no marker, the row is back in its place.
     expect(loggedMeals(items, '', hiddenIn([], 'logged_meal')).map((i) => i.name)).toEqual(loggedMeals(items, '').map((i) => i.name));
+  });
+  it.each([
+    ['to an earlier time today', '2026-12-24', '2026-12-24T08:30:00Z'],
+    ['to an earlier day', '2026-12-10', '2026-12-10T12:00:00Z'],
+    ['in the same minute', '2026-12-24', '2026-12-24T09:00:00Z'],
+  ])('a removed meal logged again %s with no signal is back at once, and stays once it is sent', (_, eatenOn, eatenAt) => {
+    const poha = mealSearchItems(history, [], today).find((i) => i.name === 'Poha')!;
+    const hidden = hiddenIn([{ kind: 'logged_meal', key: hiddenKey(poha.key), hiddenAt: hiddenFrom(now, poha.lastLoggedAt ?? null) }], 'logged_meal');
+    const op = logAgainOp(poha, { opId: 'o', mealId: 'new', userId: 'u', workspaceId: 'w', now: '2026-12-24T09:00:30Z' }, eatenOn, new Date(eatenAt));
+    const names = (h: HistoryMeal[]) => loggedMeals(mealSearchItems(h, [], today), '', hidden).map((i) => i.name).sort();
+    expect(names(history)).toEqual(['Rusk']);
+    expect(names(historyWithOps(history, [op]))).toEqual(['Poha', 'Rusk']);
+    expect(names([...history, { ...historyWithOps([], [op])[0], loggedAt: '2026-12-24T11:00:00Z' }])).toEqual(['Poha', 'Rusk']);
+  });
+  it('editing an old meal with no signal does not count as logging it again', () => {
+    const poha = { ...history[0], loggedAt: '2026-12-20T12:00:00Z' };
+    const op = logAgainOp(mealSearchItems([poha], [], today)[0], { opId: 'o', mealId: '1', userId: 'u', workspaceId: 'w', now: '2026-12-24T09:30:00Z' }, '2026-12-20', new Date('2026-12-20T12:00:00Z'));
+    expect(historyWithOps([poha], [op])[0].loggedAt).toBe('2026-12-20T12:00:00Z');
+  });
+  it('finds the meals of a row that still wait to be sent', () => {
+    const items = mealSearchItems(history, [], today);
+    const poha = items.find((i) => i.name === 'Poha')!;
+    const rusk = items.find((i) => i.name === 'Rusk')!;
+    const op = logAgainOp(poha, { opId: 'o', mealId: 'new', userId: 'u', workspaceId: 'w', now: '2026-12-24T09:00:30Z' }, today, now);
+    expect(queuedInRow([op], poha.key, today)).toEqual(['new']);
+    expect(queuedInRow([op], rusk.key, today)).toEqual([]);
+  });
+  it('a Saved food is back when it was logged again, not only scanned', () => {
+    const i = (foodId: string, loggedAt: string) => ({ foodId, loggedAt, eatenAt: '2026-12-01T08:00:00Z' }) as LoggedItem;
+    const at = lastLoggedByFood([i('bar', '2026-12-24T09:05:00Z'), i('bar', '2026-12-02T08:00:00Z'), i('oats', '2026-12-02T08:00:00Z')]);
+    const hidden = hiddenIn(['bar', 'oats'].map((key) => ({ kind: 'saved_food' as const, key, hiddenAt: hiddenFrom(now, '2026-11-30T08:00:00Z') })), 'saved_food');
+    const row = (id: string) => hidden(id, laterOf('2026-11-30T08:00:00Z', at.get(id)));
+    expect([row('bar'), row('oats')]).toEqual([false, true]);
   });
   it('names the row in the Undo bar, a meal by its first food', () => {
     expect(removedMessage('Masala soya chop wrap')).toBe('Masala soya chop wrap removed from list');

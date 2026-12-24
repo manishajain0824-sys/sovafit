@@ -1,4 +1,4 @@
-import { addDays, contentsLine, hiddenKey, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
+import { addDays, contentsLine, hiddenKey, laterOf, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
@@ -62,7 +62,7 @@ export const assignedMeals = (items: readonly MealSearchItem[]): MealSearchItem[
 
 /** The client's own logged meals, newest first, optionally narrowed by a typed name. `hidden`: rows removed from this list. */
 export function loggedMeals(items: readonly MealSearchItem[], query: string, hidden: (key: string, at: string | null) => boolean = () => false): MealSearchItem[] {
-  const own = items.filter((i) => i.source === 'own' && !hidden(hiddenKey(i.key), i.lastEatenAt));
+  const own = items.filter((i) => i.source === 'own' && !hidden(hiddenKey(i.key), i.lastLoggedAt ?? i.lastEatenAt));
   if (query.trim() !== '') return searchMeals(own, query, SAVED_LIMIT);
   return [...own].sort((a, b) => (b.lastEatenAt ?? '').localeCompare(a.lastEatenAt ?? '') || a.name.localeCompare(b.name)).slice(0, SAVED_LIMIT);
 }
@@ -165,6 +165,13 @@ export function foodUses(logged: readonly LoggedItem[]): Map<string, number> {
   const meals = new Map<string, Set<string>>();
   for (const i of logged) meals.set(i.foodId, (meals.get(i.foodId) ?? new Set()).add(i.mealId));
   return new Map([...meals].map(([id, m]) => [id, m.size]));
+}
+
+/** When each food was last logged in a meal: a removed Saved food comes back when it is logged again, not only scanned. */
+export function lastLoggedByFood(logged: readonly LoggedItem[]): Map<string, string> {
+  const at = new Map<string, string>();
+  for (const i of logged) at.set(i.foodId, laterOf(at.get(i.foodId), i.loggedAt ?? i.eatenAt) ?? i.eatenAt);
+  return at;
 }
 
 /** The Undo bar after Remove: "Poha removed from list". A meal's list of foods is cut to its first one. */

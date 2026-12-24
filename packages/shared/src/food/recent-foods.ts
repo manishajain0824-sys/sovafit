@@ -2,7 +2,7 @@
 // "Meals you logged" (past meals by what is in them), plus the numbers of the logged-meal picker. Pure functions over the
 // client's own logged items; the app only fetches the rows and draws them.
 
-import { hiddenKey, mealSignature } from './hidden-items';
+import { hiddenKey, laterOf, mealSignature } from './hidden-items';
 import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { servingDisplay } from '../nutrition/food-client';
 import { shortDayLabel } from './food';
@@ -26,6 +26,8 @@ export type LoggedItem = {
   fat: number;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** When it was logged (meal_items.created_at), whatever day it was logged to; missing = read as eatenAt. */
+  loggedAt?: string;
   /** The meal's stored type (meals.meal_type); missing on an older row. */
   mealType?: string | null;
 };
@@ -41,6 +43,8 @@ export type RecentFood = {
   /** Meals it was in, within the window. */
   count: number;
   lastAt: string;
+  /** When it was last logged (not eaten): what a removed row comes back by. */
+  lastLoggedAt: string;
   usual: FoodAmount;
   /** The numbers last logged at the usual amount. */
   macros: CoreMacros;
@@ -53,6 +57,8 @@ export type LoggedMealCard = {
   slot: MealType;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** When these foods were last logged (not eaten), over every meal with the same foods. */
+  lastLoggedAt: string;
   /** In the order they sit in the meal. */
   items: LoggedItem[];
   /** "Rolled oats, Banana, Semi-skimmed milk" (after 4: "+ 2 more"). */
@@ -66,6 +72,7 @@ const WINDOW_FOODS = 90;
 const WINDOW_MEALS = 28;
 const COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
 const time = (iso: string) => Date.parse(iso);
+const lastLogged = (items: readonly LoggedItem[]): string => items.reduce<string | null>((at, i) => laterOf(at, i.loggedAt ?? i.eatenAt), null) ?? '';
 const amountKey = (a: FoodAmount) => `${a.servingLabel.trim().toLowerCase()}|${a.quantity}`;
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -92,16 +99,17 @@ export function usualAmount(uses: readonly (FoodAmount & { eatenAt: string })[])
  * Single foods from the last 90 days (default up to 10): most meals first, then the most recently eaten, then A to Z. A
  * food logged twice in one meal counts once there. `hidden`: rows removed from the list (the next ones move up).
  */
-export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number; hidden?: (foodId: string, lastAt: string) => boolean } = {}): RecentFood[] {
+export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number; hidden?: (foodId: string, lastLoggedAt: string) => boolean } = {}): RecentFood[] {
   const from = addDays(today, -((opts.days ?? WINDOW_FOODS) - 1));
-  const byFood = new Map<string, { meals: Set<string>; uses: LoggedItem[]; last: LoggedItem }>();
+  const byFood = new Map<string, { meals: Set<string>; uses: LoggedItem[]; last: LoggedItem; loggedAt: string }>();
   for (const i of items) {
     if (i.eatenOn < from) continue;
     const g = byFood.get(i.foodId);
     if (!g) {
-      byFood.set(i.foodId, { meals: new Set([i.mealId]), uses: [i], last: i });
+      byFood.set(i.foodId, { meals: new Set([i.mealId]), uses: [i], last: i, loggedAt: lastLogged([i]) });
       continue;
     }
+    g.loggedAt = laterOf(g.loggedAt, lastLogged([i])) ?? g.loggedAt;
     if (time(i.eatenAt) > time(g.last.eatenAt)) g.last = i;
     if (g.meals.has(i.mealId)) continue;
     g.meals.add(i.mealId);
@@ -109,10 +117,10 @@ export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate
   }
   const out: RecentFood[] = [];
   for (const [foodId, g] of byFood) {
-    if (opts.hidden?.(foodId, g.last.eatenAt)) continue;
+    if (opts.hidden?.(foodId, g.loggedAt)) continue;
     const usual = usualAmount(g.uses) ?? { servingLabel: g.last.servingLabel, quantity: g.last.quantity };
     const at = g.uses.filter((u) => amountKey(u) === amountKey(usual)).sort((a, b) => time(b.eatenAt) - time(a.eatenAt))[0] ?? g.last;
-    out.push({ foodId, versionId: at.versionId, name: g.last.name, count: g.meals.size, lastAt: g.last.eatenAt, usual, macros: { kcal: at.kcal, protein: at.protein, carbs: at.carbs, fat: at.fat } });
+    out.push({ foodId, versionId: at.versionId, name: g.last.name, count: g.meals.size, lastAt: g.last.eatenAt, lastLoggedAt: g.loggedAt, usual, macros: { kcal: at.kcal, protein: at.protein, carbs: at.carbs, fat: at.fat } });
   }
   return out
     .sort((a, b) => b.count - a.count || time(b.lastAt) - time(a.lastAt) || COLLATOR.compare(a.name, b.name))
@@ -132,7 +140,7 @@ export function contentsLine(all: readonly string[]): string {
  * Past meals with two foods or more from the last 28 days (default up to 5), newest first. The same foods at the same
  * amounts show once (the newest). Single-food meals are left out: that food is in the foods list.
  */
-export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number; timeZone?: string; hidden?: (key: string, eatenAt: string) => boolean } = {}): LoggedMealCard[] {
+export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opts: { days?: number; limit?: number; timeZone?: string; hidden?: (key: string, lastLoggedAt: string) => boolean } = {}): LoggedMealCard[] {
   const from = addDays(today, -((opts.days ?? WINDOW_MEALS) - 1));
   const byMeal = new Map<string, LoggedItem[]>();
   for (const i of items) {
@@ -145,6 +153,12 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
     .filter((list) => list.length >= 2)
     .map((list) => [...list].sort((a, b) => a.position - b.position))
     .sort((a, b) => time(b[0]!.eatenAt) - time(a[0]!.eatenAt));
+  // The newest meal by day is the one shown, but the same foods may have been logged later to an earlier day.
+  const loggedAt = new Map<string, string>();
+  for (const list of meals) {
+    const sig = mealSignature(list);
+    loggedAt.set(sig, laterOf(loggedAt.get(sig), lastLogged(list)) ?? '');
+  }
   const seen = new Set<string>();
   const out: LoggedMealCard[] = [];
   for (const list of meals) {
@@ -154,13 +168,15 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
     seen.add(sig);
     const first = list[0]!;
     const hideKey = hiddenKey(sig);
-    if (opts.hidden?.(hideKey, first.eatenAt)) continue;
+    const lastLoggedAt = loggedAt.get(sig) ?? first.eatenAt;
+    if (opts.hidden?.(hideKey, lastLoggedAt)) continue;
     out.push({
       hideKey,
       mealId: first.mealId,
       slot: mealTypeOf(first, opts.timeZone),
       eatenOn: first.eatenOn,
       eatenAt: first.eatenAt,
+      lastLoggedAt,
       items: list,
       contents: contentsLine(list.map((i) => i.name.trim())),
       kcal: Math.round(list.reduce((s, i) => s + i.kcal, 0)),

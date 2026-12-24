@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toCoachMeal, toHistoryMeal } from './coach-meals-map';
+import { HISTORY_COLUMNS, toCoachMeal, toHistoryMeal } from './coach-meals-map';
 
 describe('coach meal rows', () => {
   it('maps a row with a photo', () => {
@@ -23,5 +23,10 @@ describe('coach meal rows', () => {
     expect(
       toHistoryMeal({ id: 'm', eaten_on: '2026-11-08', eaten_at: 't', name: null, calories: 300, protein_g: null, carbs_g: null, fat_g: null, photo_path: 'p', photo_thumb_path: 'pt', coach_meal_id: 'c1' }),
     ).toEqual({ id: 'm', eatenOn: '2026-11-08', eatenAt: 't', name: null, macros: { calories: 300, protein: null, carbs: null, fat: null }, hasPhoto: true, coachMealId: 'c1', thumbPath: 'pt' });
+  });
+  it('reads when a meal was logged, whatever day it was eaten', () => {
+    expect(HISTORY_COLUMNS).toContain('created_at');
+    const row = { id: 'm', eaten_on: '2026-12-10', eaten_at: 't', name: null, calories: 300, protein_g: null, carbs_g: null, fat_g: null, photo_path: null, photo_thumb_path: null, coach_meal_id: null };
+    expect(toHistoryMeal({ ...row, created_at: '2026-12-24T12:55:00Z' }).loggedAt).toBe('2026-12-24T12:55:00Z');
   });
 });

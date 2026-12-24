@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenFrom, hiddenIn, hiddenKey } from '../../src/food/hidden-items';
+import { hiddenFrom, hiddenIn, hiddenKey, laterOf } from '../../src/food/hidden-items';
 import { mealsYouLogged, recentFrequentFoods, type LoggedItem } from '../../src/food/recent-foods';
 
 const item = (id: string, mealId: string, foodId: string, day: string, over: Partial<LoggedItem> = {}): LoggedItem => ({
@@ -46,5 +46,37 @@ describe('hidden rows', () => {
     const first = mealsYouLogged(items, today)[0]!;
     const hidden = hiddenIn([{ kind: 'past_meal', key: first.hideKey, hiddenAt: hiddenFrom(now, first.eatenAt) }], 'past_meal');
     expect(mealsYouLogged(items, today, { hidden }).map((m) => m.mealId)).toEqual(['m3']);
+  });
+
+  // Remove Banana at 12:50, then log it again: it is back whatever time or day the meal says it was eaten.
+  const at1250 = new Date('2026-12-24T12:50:10Z');
+  const old = item('i0', 'm0', 'banana', '2026-12-20', { loggedAt: '2026-12-20T08:00:05Z' });
+  const removed = hiddenIn([{ kind: 'recent_food', key: 'banana', hiddenAt: hiddenFrom(at1250, old.loggedAt!) }], 'recent_food');
+  it.each([
+    ['to a 12:30 lunch today', '2026-12-24', '2026-12-24T12:30:00Z', '2026-12-24T12:55:00Z'],
+    ['to an earlier day', '2026-12-18', '2026-12-18T12:30:00Z', '2026-12-24T12:55:00Z'],
+    ['in the same minute', '2026-12-24', '2026-12-24T12:50:00Z', '2026-12-24T12:50:40Z'],
+  ])('Recent & frequent: a removed food logged again %s is back', (_, day, eatenAt, loggedAt) => {
+    expect(recentFrequentFoods([old], today, { hidden: removed })).toEqual([]);
+    const again = item('i1', 'm1', 'banana', day, { eatenAt, loggedAt });
+    expect(recentFrequentFoods([old, again], today, { hidden: removed }).map((f) => f.foodId)).toEqual(['banana']);
+  });
+  it('Meals you logged: the same foods logged again to an earlier day bring the row back', () => {
+    const two = (m: string, day: string, loggedAt: string) => ['kadhi', 'rice'].map((f, position) => item(`${m}${f}`, m, f, day, { position, loggedAt }));
+    const items = two('m1', '2026-12-22', '2026-12-22T08:00:00Z');
+    const first = mealsYouLogged(items, today)[0]!;
+    const hidden = hiddenIn([{ kind: 'past_meal', key: first.hideKey, hiddenAt: hiddenFrom(at1250, first.lastLoggedAt) }], 'past_meal');
+    expect(mealsYouLogged(items, today, { hidden })).toEqual([]);
+    const again = two('m2', '2026-12-20', '2026-12-24T12:55:00Z');
+    expect(mealsYouLogged([...items, ...again], today, { hidden }).map((m) => m.mealId)).toEqual(['m1']);
+  });
+  it('a food logged to a past time before it was removed stays hidden', () => {
+    const late = item('i2', 'm2', 'banana', '2026-12-24', { eatenAt: '2026-12-24T20:00:00Z', loggedAt: '2026-12-24T12:40:00Z' });
+    expect(recentFrequentFoods([old, late], today, { hidden: removed })).toEqual([]);
+  });
+  it('laterOf takes the later time, or the only one', () => {
+    expect(laterOf('2026-12-24T12:00:00Z', '2026-12-24T14:00:00+05:30')).toBe('2026-12-24T12:00:00Z');
+    expect(laterOf(null, 'x')).toBe('x');
+    expect(laterOf(undefined, null)).toBeNull();
   });
 });

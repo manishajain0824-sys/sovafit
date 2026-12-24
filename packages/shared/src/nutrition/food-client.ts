@@ -464,6 +464,11 @@ export function foodErrorMessage(code: string | null | undefined, offline = fals
   }
 }
 
+/** The same, for Remove (or its Undo) on a list row: the answers about a meal, an amount or a barcode make no sense there. */
+export function foodRemoveErrorMessage(code: string | null | undefined, offline = false): string {
+  return foodErrorMessage(code === '54000' || code === '22023' || code === '23514' || code === '23505' ? null : code, offline);
+}
+
 /**
  * The same, for a food that failed to LOAD (Edit food, the food page): the save-only answers (a meal that is full, an amount
  * or serving that is not valid, a barcode already saved, "can't change this any more") make no sense there and read as

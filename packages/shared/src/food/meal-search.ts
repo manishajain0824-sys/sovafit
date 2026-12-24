@@ -5,6 +5,7 @@ import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smart-search';
 import { compactMacroLine } from './coach-meals';
 import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type MealMacros } from './food';
+import { laterOf } from './hidden-items';
 import { mealTitle } from './meal-type';
 
 /** One of the client's own past meals, as the phone keeps it for search and "log again". */
@@ -12,6 +13,8 @@ export type HistoryMeal = {
   id: string;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** When it was logged (meals.created_at; the phone's time while it waits to be sent); missing on an older copy = read as eatenAt. */
+  loggedAt?: string;
   /** meals.meal_type as saved; missing = read from the time. */
   mealType?: string | null;
   name: string | null;
@@ -50,6 +53,8 @@ export type MealSearchItem = {
   unnamed?: boolean;
   lastEatenAt: string | null;
   lastEatenOn: IsoDate | null;
+  /** Own meals: when one of this kind was last logged (not eaten): what a removed row comes back by. */
+  lastLoggedAt?: string | null;
   /** Own meals: the id of the latest meal of this kind (its foods are listed by it). */
   lastMealId?: string | null;
   /** Own meals: the type the latest meal of this kind was saved with (meals.meal_type); missing = read from the time. */
@@ -93,6 +98,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         count: 1,
         lastEatenAt: m.eatenAt,
         lastEatenOn: m.eatenOn,
+        lastLoggedAt: m.loggedAt ?? m.eatenAt,
         lastMealId: m.id,
         lastMealType: m.mealType ?? null,
         thumbPath: m.thumbPath ?? null,
@@ -101,6 +107,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
       continue;
     }
     g.count += 1;
+    g.lastLoggedAt = laterOf(g.lastLoggedAt, m.loggedAt ?? m.eatenAt);
     if (m.thumbPath && (g.thumbAt === null || Date.parse(m.eatenAt) > Date.parse(g.thumbAt))) {
       g.thumbPath = m.thumbPath;
       g.thumbAt = m.eatenAt;

@@ -221,6 +221,7 @@ export type LoggedRow = {
   carbs_g: Num;
   fat_g: Num;
   food_version_id: string | null;
+  created_at?: string;
   meals: { eaten_at: string; eaten_on: string; meal_type?: string | null } | null;
   food_versions: { food_id: string; foods: { deleted_at: string | null } | null } | null;
 };
@@ -249,6 +250,7 @@ export function loggedFoodsFrom(rows: LoggedRow[]): LoggedItem[] {
       fat: Number(r.fat_g),
       eatenOn: r.meals.eaten_on,
       eatenAt: r.meals.eaten_at,
+      ...(r.created_at !== undefined ? { loggedAt: r.created_at } : {}),
       mealType: r.meals.meal_type ?? null,
     });
   }
@@ -357,7 +359,7 @@ export async function hideFoodItem(userId: string, item: HiddenItem): Promise<vo
 }
 
 /** Undo: the row is back in its list. */
-export async function unhideFoodItem(userId: string, item: HiddenItem): Promise<void> {
+export async function unhideFoodItem(userId: string, item: Pick<HiddenItem, 'kind' | 'key'>): Promise<void> {
   const { error } = await supabase.from('hidden_food_items').delete().eq('user_id', userId).eq('kind', item.kind).eq('item_key', item.key);
   if (error) throw toError(error);
 }
