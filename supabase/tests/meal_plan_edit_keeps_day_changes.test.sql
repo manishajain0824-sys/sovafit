@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(37);
 
 -- 20261224065000: giving a client the same plan again (what saving a changed plan does) keeps the coach's day changes and
 -- the client's own choices from the start date on. dN = today + N.
@@ -10,6 +10,8 @@ select tests.create_user('ck-c@t.local', 'Client C') as c \gset
 select tests.create_user('ck-d@t.local', 'Client D') as d \gset
 select tests.create_user('ck-e@t.local', 'Client E') as e \gset
 select tests.create_workspace('CK', :'coach') as ws \gset
+select tests.create_user('ck-coach2@t.local', 'Coach of another workspace') as coach2 \gset
+select tests.create_workspace('CK other', :'coach2') as ws2 \gset
 select tests.add_client(:'ws', x) from unnest(array[:'a', :'b', :'c', :'d', :'e']::uuid[]) x;
 
 -- One day of a plan: quick lines and a recipe book item. p_drop = weekday without Snack, p_rice = weekday with Rice for Breakfast.
@@ -111,6 +113,11 @@ select is((select count(*)::int from public.client_meal_plan_days where assignme
 select tests.act_as(:'b');
 select is((select count(*)::int from public.client_meal_plan_days where assignment_id = :'a2')
   + (select count(*)::int from public.client_meal_plan_choices where assignment_id = :'a2'), 0, 'another client does not');
+select tests.act_as(:'coach2');
+select is((select count(*)::int from public.client_meal_plan_days where assignment_id = :'a2')
+  + (select count(*)::int from public.client_meal_plan_choices where assignment_id = :'a2'), 0, 'nor does a coach of another workspace');
+select tests.act_as(:'coach');
+select is((select count(*)::int from public.client_meal_plan_choices where assignment_id = :'a2'), 3, 'their own coach reads the kept choices');
 reset role;
 select ok(not has_function_privilege(r, 'private.meal_plan_carry_over(uuid, jsonb)', 'execute')
   and not has_function_privilege(r, 'private.meal_plan_item_key(jsonb)', 'execute'), r || ' cannot call the helpers')
@@ -145,6 +152,14 @@ select tests.act_as(:'d');
 select gen_random_uuid() as dm \gset
 select is(public.log_planned_item(:'dm', :'d2', current_date, :'dswap', null, 'Breakfast'), :'dm'::uuid, 'a kept swap can be logged');
 select is((select name from public.meals where id = :'dm'), 'Rice', 'as the meal the client chose');
+
+-- Given again without a change (same version): the swap keeps its own item, not another day's copy of the same meal.
+select id as rice7 from public.meal_plan_items where version_id = :'v2' and slot = 'Dinner' and day = 7 \gset
+select public.swap_planned_item(:'d2', current_date + 3, 'Breakfast', :'rice7');
+select tests.act_as(:'coach');
+select pg_temp.assign(:'p', :'d', 1, 1) as d3 \gset
+select is((select plan_item_id from public.client_meal_plan_choices where assignment_id = :'d3' and day = current_date + 3), :'rice7'::uuid,
+  'the same version keeps the exact item');
 
 -- A two-week plan (recipe book item in week 1 only) moved by one week: a date falls in the other plan week.
 select tests.act_as(:'coach');

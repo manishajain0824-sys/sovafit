@@ -68,11 +68,12 @@ begin
       where d.assignment_id = v_new.id and e.value ->> 'id' = v_c.plan_item_id::text limit 1;
       if v_id is null then
         select i.id into v_id from public.meal_plan_items i
-        where i.version_id = v_new.version_id and private.meal_plan_item_key(jsonb_build_object('kind', i.kind,
+        where i.version_id = v_new.version_id and i.kind = v_c.item ->> 'kind' and i.name = v_c.item ->> 'name'
+          and private.meal_plan_item_key(jsonb_build_object('kind', i.kind,
           'food_version_id', i.food_version_id, 'recipe_version_id', i.recipe_version_id, 'coach_meal_id', i.coach_meal_id,
           'serving_label', i.serving_label, 'quantity', i.quantity, 'name', i.name, 'kcal', i.kcal, 'protein', i.protein_g,
           'carbs', i.carbs_g, 'fat', i.fat_g)) = private.meal_plan_item_key(v_c.item)
-        order by (i.slot = v_c.item ->> 'slot') desc, i.week, i.day, i.slot, i.position limit 1;
+        order by (i.id = v_c.plan_item_id) desc, (i.slot = v_c.item ->> 'slot') desc, i.week, i.day, i.slot, i.position limit 1;
       end if;
     end if;
     if v_id is not null then
@@ -142,10 +143,13 @@ begin
 
   foreach v_c in array p_client_ids loop
     perform pg_advisory_xact_lock(hashtextextended('meal_plan:' || v_plan.workspace_id::text || ':' || v_c::text, 0));
-    -- The rows the update below cuts that are runs of this same plan, with their last day before the cut.
-    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'last', ends_on)), '[]') into v_same from public.client_meal_plans
-    where workspace_id = v_plan.workspace_id and client_id = v_c and plan_id = v_plan.id
-      and ends_on >= p_starts_on and ends_on >= starts_on and starts_on <= p_starts_on + p_weeks * 7 - 1;
+    -- The rows the update below cuts that are runs of this same plan, with their last day before the cut. Locked first:
+    -- end_meal_plan does not take the lock above and may be changing that last day right now.
+    select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'last', r.ends_on)), '[]') into v_same from (
+      select id, ends_on from public.client_meal_plans
+      where workspace_id = v_plan.workspace_id and client_id = v_c and plan_id = v_plan.id
+        and ends_on >= p_starts_on and ends_on >= starts_on and starts_on <= p_starts_on + p_weeks * 7 - 1
+      for update) r;
     -- Only a plan that really overlaps the new one is cut (an ended plan whose last day is still ahead too), not one that
     -- only starts after the new plan's last day.
     update public.client_meal_plans set status = 'ended', ended_at = coalesce(ended_at, now()),
