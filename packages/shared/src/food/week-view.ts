@@ -143,6 +143,30 @@ export function dayTargetView(
   return { ...planDayView(temp.targets, temp.plan, day, trainingDays, 0), stretch: { label: temp.label, endsOn: temp.endsOn } };
 }
 
+/**
+ * The lowest day's kcal of a stretch, for the coach's "below the minimum" warning (save_nutrition_temp_goal answers the
+ * same number as lowest_kcal). Fixed weekdays: over the days the stretch really has. Workout days: a week can have up to
+ * three, so the lowest day beside three. Null without the grams a zigzag needs.
+ */
+export function tempGoalLowestKcal(t: TempGoal): number | null {
+  const kcal = t.targets.calories;
+  if (kcal === null || t.plan.pattern !== 'zigzag') return kcal;
+  const base = goalOf(t.targets);
+  if (!base) return null;
+  const scheduled = t.plan.highDaysFrom === 'scheduled';
+  const plan: WeekPlan = { pattern: 'zigzag', highDays: scheduled ? [1, 2, 3] : t.plan.highDays, extra: t.plan.extra };
+  // Workout days: the Sunday beside three higher days stands for any lower day.
+  const first = scheduled ? addDays(startOfWeek(t.startsOn), 6) : t.startsOn;
+  const last = scheduled ? first : t.endsOn;
+  try {
+    let low = Infinity;
+    for (let d = first, i = 0; d <= last && i < 7; d = addDays(d, 1), i++) low = Math.min(low, dayTargets(base, plan, d, false, 0).calories);
+    return Number.isFinite(low) ? low : null;
+  } catch {
+    return null;
+  }
+}
+
 function planDayView(base: MacroTargets | null, set: WeekPlan, day: IsoDate, trainingDays: ReadonlySet<IsoDate> | null, floor: number): DayTargetView {
   const same: DayTargetView = { targets: base, kind: null, floorApplied: false, highSource: null };
   const goal = goalOf(base);

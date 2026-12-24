@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/dates/dates';
 import { tempGoalOf, tempGoalOn, type TempGoal, type TempGoalDbRow } from '../../src/food/temp-goal';
-import { dayTargetView, weekView, type WeekPlanRecord } from '../../src/food/week-view';
+import { dayTargetView, tempGoalLowestKcal, weekView, type WeekPlanRecord } from '../../src/food/week-view';
 
 const MON = '2026-12-07';
 const base = { calories: 1900, protein: 150, carbs: 200, fat: 66 };
@@ -102,5 +102,23 @@ describe('the week view with a stretch', () => {
     // Between the two (no plan of its own) the zigzag one is why the card shows; on the Linear one, that one.
     expect(view(t, { day: addDays(MON, 2) })).toMatchObject({ pattern: 'zigzag', planFrom: MON });
     expect(view(t, { day: addDays(MON, 5) })).toMatchObject({ pattern: 'linear', planFrom: addDays(MON, 4) });
+  });
+});
+
+describe('the lowest day of a stretch (the coach\'s warning)', () => {
+  it('is the lowest dayTargetView of the stretch, over its own days only', () => {
+    expect(tempGoalLowestKcal(of(row()))).toBe(2300);
+    const all = of(zz({ calories: 1300 }));
+    const days = Array.from({ length: 7 }, (_, i) => dayTargetView(null, [], addDays(MON, i), new Set(), 0, [all]).targets!.calories!);
+    expect(tempGoalLowestKcal(all)).toBe(Math.min(...days));
+    // Only its higher days (Sat and Sun): no lower day exists, so nothing is under the average.
+    const weekend = of(zz({ calories: 1300, starts_on: addDays(MON, 5), ends_on: addDays(MON, 6), high_days: [6, 7] }));
+    expect(tempGoalLowestKcal(weekend)!).toBeGreaterThan(1300);
+  });
+  it('workout days: beside three of them (1,800 with 50 g carbs more: 1,650)', () => {
+    expect(tempGoalLowestKcal(of(zz({ calories: 1800, extra_carbs_g: 50, high_days_from: 'scheduled' })))).toBe(1650);
+  });
+  it('null without the grams a zigzag needs', () => {
+    expect(tempGoalLowestKcal(of(zz({ protein_g: null })))).toBeNull();
   });
 });

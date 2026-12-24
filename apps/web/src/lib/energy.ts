@@ -7,12 +7,14 @@ import {
   bmrForDay,
   dayBurn,
   dayExpenditure,
+  dayTargetView,
   isCardio,
   localDateOf,
   localToday,
   plannedVsDone,
   sessionBurn,
   startOfWeek,
+  tempGoalOn,
   weekEnergy,
   weekTargets,
   type BmrProfile,
@@ -27,11 +29,13 @@ import {
   type IsoDate,
   type NutritionGoal,
   type Sex,
+  type TempGoalDbRow,
   type Units,
   type WeekPlan,
   type WeekPlannedDone,
 } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import { TEMP_ROW_COLUMNS, tableMissing, tempRowOf, type TempGoalRow } from '@/lib/temp-goals';
 
 // Energy loop E4: what the coach's Energy card reads, with the coach's own token (RLS keeps it to their workspace and
 // their client; the client has no access to the settings table). The loader only maps rows; every figure comes from the
@@ -59,6 +63,8 @@ export type EnergyData = {
   /** The client's daily goal (the weekly plan's base). Null before a goal exists. */
   base: NutritionGoal | null;
   plans: EnergyPlanRow[];
+  /** Temporary calorie weeks of these four weeks and later: their days use their own goal, never lifted to a minimum. */
+  temps: TempGoalRow[];
   scheduled: { date: IsoDate; name: string }[];
   logs: EnergyLogRow[];
   scans: BmrScan[];
@@ -136,7 +142,7 @@ export async function loadEnergy(supabase: Db, workspaceId: string, clientId: st
   const first = weekStarts[0] as IsoDate;
   const last = addDays(thisMonday, 6);
 
-  const [settings, target, plans, scheduled, logs, measures, calc] = await Promise.all([
+  const [settings, target, plans, scheduled, logs, measures, calc, temps] = await Promise.all([
     supabase.from('client_energy_settings').select('base_factor').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase.from('nutrition_week_plans').select(PLAN_SELECT).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
@@ -158,8 +164,9 @@ export async function loadEnergy(supabase: Db, workspaceId: string, clientId: st
       .order('measured_on', { ascending: false })
       .limit(60),
     supabase.from('nutrition_calculations').select('sex, age, height_cm').eq('workspace_id', workspaceId).eq('client_id', clientId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('nutrition_temp_goals').select(TEMP_ROW_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).gte('ends_on', first).order('starts_on'),
   ]);
-  for (const [what, r] of [['settings', settings], ['goal', target], ['weekly plans', plans], ['scheduled workouts', scheduled], ['workout logs', logs], ['measurements', measures], ['calculation', calc]] as const) {
+  for (const [what, r] of [['settings', settings], ['goal', target], ['weekly plans', plans], ['scheduled workouts', scheduled], ['workout logs', logs], ['measurements', measures], ['calculation', calc], ['temporary goals', tableMissing(temps.error) ? { error: null } : temps]] as const) {
     if (r.error) throw new Error(`Could not load the energy ${what}: ${r.error.message}`);
   }
 
@@ -192,6 +199,7 @@ export async function loadEnergy(supabase: Db, workspaceId: string, clientId: st
     factorIsDefault: stored === null,
     base: t && t.calories !== null && t.protein_g !== null && t.carbs_g !== null && t.fat_g !== null ? { calories: Number(t.calories), protein: Number(t.protein_g), carbs: Number(t.carbs_g), fat: Number(t.fat_g) } : null,
     plans: planRows.map((p) => ({ effectiveFrom: p.effective_from, plan: energyPlanOf(p) })),
+    temps: ((temps.data ?? []) as unknown as (TempGoalDbRow & { id: string })[]).flatMap((r) => tempRowOf(r) ?? []),
     scheduled: (scheduled.data ?? []).flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])),
     logs: ((logs.data ?? []) as unknown as LogEmbed[]).flatMap((l) => (l.finished_at ? [{ id: l.id, name: l.name, finishedOn: localDateOf(l.finished_at, timeZone), log: energyLogOf(l) }] : [])),
     scans,
@@ -284,7 +292,9 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
       });
     const burn = dayBurn(sessions.map((s) => s.kcal));
     const e = dayExpenditure(bmrOf(date).kcal, d.baseFactor, burn.kcal);
-    const t = targets?.days[i];
+    // A day of a temporary calorie week has its own goal and pattern (the one shared rule for the goal of a day).
+    const temp = tempGoalOn(d.temps, date) ? dayTargetView(null, [], date, scheduledDates, 0, d.temps) : null;
+    const t = temp ? { kind: temp.kind, calories: temp.targets?.calories ?? null } : targets?.days[i];
     return {
       date,
       isFuture: date > d.today,
@@ -303,7 +313,7 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
   // One set of days for every total: the ones up to today (weekEnergy leaves later days out).
   const energy = weekEnergy(input(days), d.baseFactor, d.today);
   const elapsed = days.filter((x) => !x.isFuture);
-  const targetKcal = targets && elapsed.length > 0 ? elapsed.reduce((s, x) => s + (x.targetKcal ?? 0), 0) : null;
+  const targetKcal = elapsed.length > 0 && elapsed.every((x) => x.targetKcal !== null) ? elapsed.reduce((s, x) => s + (x.targetKcal ?? 0), 0) : null;
   const balanceKcal = targetKcal !== null && energy.missingBmrDays === 0 ? targetKcal - energy.total : null;
 
   const weeks = d.weekStarts.map((ws) => {

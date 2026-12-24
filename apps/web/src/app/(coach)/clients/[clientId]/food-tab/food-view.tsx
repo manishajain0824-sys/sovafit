@@ -128,6 +128,7 @@ export function FoodView({
   firstName,
   monday,
   targets,
+  dayTargets = {},
   meals,
   everLogged,
   readOnly,
@@ -139,6 +140,8 @@ export function FoodView({
   firstName: string;
   monday: IsoDate;
   targets: MacroTargets | null;
+  /** Days of temporary calorie weeks, with their own targets. */
+  dayTargets?: Record<IsoDate, MacroTargets>;
   meals: CoachMeal[];
   /** Whether the client has ever logged a meal (any week). */
   everLogged: boolean;
@@ -164,6 +167,7 @@ export function FoodView({
   const days = weekDays(monday);
   const byDay = mealsByDay(meals, days);
   const shownTargets = hasAnyTarget(targets) ? targets : null;
+  const targetsOn = (day: IsoDate): MacroTargets | null => dayTargets[day] ?? shownTargets;
   const atThisWeek = monday >= startOfWeek(today);
   const hasToday = days.includes(today);
   const daysWithMeals = days.filter((d) => byDay[d]!.length > 0);
@@ -194,7 +198,7 @@ export function FoodView({
     );
   }
 
-  const rows = weekRows(days, byDay, today, shownTargets?.calories ?? null);
+  const rows = weekRows(days, byDay, today, (day) => targetsOn(day)?.calories ?? null);
   // Desktop and iPad: the days other than today (shown at the top) with their meals, newest first.
   const earlierDays = [...daysWithMeals].reverse().filter((d) => d !== today);
 
@@ -202,7 +206,7 @@ export function FoodView({
     <div className={styles.page}>
       {hasToday ? (
         <div className={styles.section}>
-          <TodaySection meals={byDay[today]!} targets={shownTargets} ctx={ctx} />
+          <TodaySection meals={byDay[today]!} targets={targetsOn(today)} ctx={ctx} />
           {targetsRow}
         </div>
       ) : (
@@ -257,7 +261,7 @@ export function FoodView({
                   <tr key={d} data-testid={`food-day-${d}`} data-today={d === today ? 'true' : undefined}>
                     <th scope="row">{d === today ? 'Today' : shortDayLabel(d, today)}</th>
                     {MACRO_KEYS.map((k) => (
-                      <TotalCell key={k} macro={k} total={totals[k]} target={shownTargets?.[k] ?? null} />
+                      <TotalCell key={k} macro={k} total={totals[k]} target={targetsOn(d)?.[k] ?? null} />
                     ))}
                     <td className={styles.num}>{list.length}</td>
                   </tr>

@@ -160,3 +160,21 @@ describe('shortRange', () => {
     expect(shortRange('2026-12-28')).toBe('28 Dec – 3 Jan');
   });
 });
+
+describe('temporary calorie weeks', () => {
+  const t = (id: string, startsOn: string, endsOn: string, label: string | null) => ({ id, startsOn: d(startsOn), endsOn: d(endsOn), label, targets: { calories: 2300, protein: 150, carbs: 250, fat: 70 }, plan: { pattern: 'linear' as const } });
+  const card = (temps: EnergyData['temps'], readOnly = false) => renderToStaticMarkup(<EnergyCard clientId="c1" firstName="Sam" data={fixture({ temps })} readOnly={readOnly} onEditStretch={() => {}} />);
+  it('one line for the stretch running now, else the next one, with Edit', () => {
+    const next = t('b', '2026-12-24', '2027-01-06', 'Holiday');
+    expect(text(card([next]))).toContain('Holiday · 24 Dec – 6 Jan · 2,300 kcal Edit');
+    const both = text(card([next, t('a', '2026-12-16', '2026-12-18', 'Trip')]));
+    expect(both).toContain('Trip · 16 Dec – 18 Dec');
+    expect(both).not.toContain('Holiday');
+  });
+  it('nothing once it is over; no Edit for a past client', () => {
+    expect(card([t('a', '2026-12-10', '2026-12-16', 'Trip')])).not.toContain('energy-stretch');
+    const ro = card([t('a', '2026-12-16', '2026-12-18', 'Trip')], true);
+    expect(ro).toContain('data-testid="energy-stretch"');
+    expect(ro).not.toContain('energy-stretch-edit');
+  });
+});

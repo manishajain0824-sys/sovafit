@@ -1381,3 +1381,29 @@
 
 /* Holds the form so it can be inert while saving; it draws nothing and takes no part in the layout. */
 .saving { display: contents; }
+
+/* Edit calories > Only some weeks (artifact SmtxwtmHNofCBHsshheH7d) */
+.goalDrawer .appliesSeg { display: flex; }
+.goalDrawer .appliesSeg .pillSegBtn { flex: 1; padding-inline: var(--ct-space-2); }
+.stretchDates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.goalDrawer .stretchDates input { padding-inline: 8px; font-size: 14px; }
+.stretchLength { display: flex; flex-direction: column; gap: var(--ct-space-2); color: var(--ct-text2); font-size: 14px; white-space: nowrap; }
+.goalDrawer .stretchLength .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.stretchLength > :last-child { display: flex; align-items: center; min-height: 48px; }
+.goalDrawer .stretchBad { color: var(--ct-error); font-weight: 700; }
+.stretchClash { padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--ct-error); color: var(--ct-text); font-size: 13px; line-height: 1.45; }
+.stretchStrong { color: var(--ct-text); }
+.stretchList { list-style: none; margin: 0; padding: 4px 12px; border-radius: 14px; background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.stretchList li[data-asking] { flex-wrap: wrap; }
+.stretchList li { display: flex; align-items: center; justify-content: space-between; gap: 0 10px; padding: 4px 0; font-size: 14px; }
+.stretchText { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.stretchList li[data-asking] .stretchText { flex-basis: 100%; }
+.stretchActs { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 4px; margin-left: auto; color: var(--ct-text2); font-weight: 700; }
+.stretchActs button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--ct-text2); font: inherit; font-weight: 800; cursor: pointer; }
+.stretchActs button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.stretchFoot { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.stretchFoot > :first-child { flex: 1; }
+.stretchFoot button { min-height: 50px; border-radius: 16px; }
+.stretchClash > [aria-hidden] { display: none; }
+.goalDrawer .stretchClash { font-weight: 400; }
+.goalDrawer .stretchClash b { font-weight: 700; }

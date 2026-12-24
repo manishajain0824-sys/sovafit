@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { BMR_METHOD_NAMES, goalChangeSummary, groupNumber } from '@caltracker/shared';
+import { BMR_METHOD_NAMES, goalChangeSummary, groupNumber, planOn } from '@caltracker/shared';
 import { Button, ButtonLink, Card, Chip, ErrorText, type FieldError } from '@/components/ui';
+import { EditCaloriesDrawer } from '@/app/(coach)/nutrition/plans/edit-calories-drawer';
+import { calorieFigures, weeklyRow } from '@/lib/client-calories';
 import { reviewGoalChange } from '@/app/(coach)/calculators/macro-actions';
 import { failureCode } from '@/lib/action-errors';
 import type { GoalHistoryRow, NutritionTabData } from '@/lib/nutrition';
@@ -49,6 +51,8 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   const after = useAfterAction();
   const [pending, setPending] = useState<'keep' | 'restore' | null>(null);
   const [error, setError] = useState<FieldError | null>(null);
+  // The Energy card's Edit: the temporary calorie weeks the Edit calories drawer opens on.
+  const [stretchId, setStretchId] = useState<string | null>(null);
   const { active, coach, history, pendingChangeId } = data;
   const activeBase = active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? { calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat } : null;
   const latestCoachId = history.find((h) => h.byRole === 'coach')?.id ?? null;
@@ -145,7 +149,23 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
         </p>
       ) : null}
 
-      {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} /> : null}
+      {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} onEditStretch={setStretchId} /> : null}
+      {stretchId !== null && data.energy && !readOnly ? (
+        <EditCaloriesDrawer
+          clientId={clientId}
+          firstName={name}
+          goal={active?.calories ?? null}
+          protein={active?.protein ?? null}
+          carbs={active?.carbs ?? null}
+          fat={active?.fat ?? null}
+          figures={calorieFigures(data.energy)}
+          weekly={weeklyRow(planOn(data.energy.plans, data.energy.today))}
+          stretchId={stretchId}
+          onStretchesChanged={() => void after()}
+          onSaved={() => void after()}
+          onClose={() => setStretchId(null)}
+        />
+      ) : null}
       <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 
       {!readOnly && active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? (

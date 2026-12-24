@@ -75,6 +75,12 @@ describe('weekRows', () => {
     expect(rows[6]!.state).toBe('future');
   });
 
+  it("measures each day against that day's own target (temporary calorie weeks)", () => {
+    const own = weekRows([...days], byDay, '2026-11-13', (day) => (day === days[1] ? 5000 : 2100));
+    expect(own[1]!.over).toBeNull();
+    expect(own[1]!.fraction).toBeLessThan(1);
+    expect(own[0]).toEqual(weekRows([...days], byDay, '2026-11-13', 2100)[0]);
+  });
   it('counts a meal without calories, and has no bar without a target', () => {
     const rows = weekRows([...days], byDay, '2026-11-13', null);
     expect(rows[3]).toMatchObject({ state: 'meals', calories: 0, mealCount: 1, fraction: null, over: null });

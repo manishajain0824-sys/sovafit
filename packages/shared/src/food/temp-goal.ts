@@ -58,6 +58,11 @@ export function tempGoalOf(r: TempGoalDbRow): TempGoal | null {
   return at(r.high_days_from === 'scheduled' ? { pattern: 'zigzag', highDays, extra, highDaysFrom: 'scheduled' } : { pattern: 'zigzag', highDays, extra });
 }
 
+/** The longest stretch the database takes, both dates counted. */
+export const TEMP_GOAL_MAX_DAYS = 28;
+/** The longest label. */
+export const TEMP_GOAL_LABEL_MAX = 30;
+
 /** The stretch `day` is in, or null. The database never lets two share a day. */
 export function tempGoalOn(temps: readonly TempGoal[], day: IsoDate): TempGoal | null {
   return temps.find((t) => t.startsOn <= day && day <= t.endsOn) ?? null;
