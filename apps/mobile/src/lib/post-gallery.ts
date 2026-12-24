@@ -78,9 +78,12 @@ export function galleryPlan(card: WorkoutCard, view: SummaryView | null, photos:
   return { pages, seeAll: hasRows && inFeed, list: hasRows && !inFeed };
 }
 
-/** A long workout's stored list was cut to fit the card: it has fewer exercises than the summary counted. The only place that decides this. */
-export const listWasCut = (card: Pick<WorkoutCard, 'summary' | 'summaryExercises'>): boolean =>
-  (card.summaryExercises?.length ?? 0) < (card.summary?.total ?? 0);
+/**
+ * A long workout's stored list was cut to fit the card: fewer rows can be drawn than the summary counted. The only place
+ * that decides this. Compare the drawn rows, not the stored list: the list also holds exercises with no measurable result,
+ * which neither the rows nor `total` count, so a cut list with some of those would look whole.
+ */
+export const listWasCut = (rows: number, summary: Pick<NonNullable<WorkoutCard['summary']>, 'total'> | null | undefined): boolean => rows < (summary?.total ?? 0);
 
 /** The row's words: a cut list is never called "all" and gets no number (MJ, 24 Dec 2026). */
 export const seeAllExercises = (n: number, cut: boolean): string => (cut ? 'See exercises' : n === 1 ? 'See 1 exercise' : `See all ${n} exercises`);

@@ -51,14 +51,23 @@ it('names the row by the number of exercises', () => {
 it('gives a cut list no number, and knows one by the summary counting more exercises than it has', () => {
   expect(seeAllExercises(8, true)).toBe('See exercises');
   expect(seeAllExercises(1, true)).toBe('See exercises');
-  const tally = { exerciseId: 'e', name: 'Squat', style: 'weight' as const, perSide: false, best: null, heaviestKg: null, bestReps: 0, bestSeconds: 0, meters: 0 };
-  const card = (stored: number, total: number) => ({
-    summary: { hasPrevious: false, metric: null, current: 0, previous: null, up: 0, same: 0, total },
-    summaryExercises: Array.from({ length: stored }, () => ({ now: tally, before: null })),
-  });
-  expect(listWasCut(card(8, 11))).toBe(true);
-  expect(listWasCut(card(11, 11))).toBe(false);
-  expect(listWasCut({ summary: null })).toBe(false);
+  expect(listWasCut(8, { total: 11 })).toBe(true);
+  expect(listWasCut(11, { total: 11 })).toBe(false);
+  expect(listWasCut(0, null)).toBe(false);
+});
+
+it('decides a cut list from the drawn rows: an exercise with no measurable result counts in neither', () => {
+  const tally = (i: number, reps: number) => ({ exerciseId: String(i), name: `Exercise ${i}`, style: 'weight' as const, perSide: false, best: reps ? { weightKg: 50, reps } : null, heaviestKg: reps ? 50 : null, bestReps: reps, bestSeconds: 0, meters: 0 });
+  // 10 with a result and 2 without: the summary counts 10, the full list stores 12.
+  const all = Array.from({ length: 12 }, (_, i) => ({ now: tally(i, i === 1 || i === 3 ? 0 : 8), before: null }));
+  const summary = { hasPrevious: false, metric: 'load' as const, current: 4000, previous: null, up: 0, same: 0, total: 10 };
+  const label = (stored: number) => {
+    const rows = shareSummaryView(summary, all.slice(0, stored), { weight: 'kg', distance: 'km' }).rows.length;
+    return seeAllExercises(rows, listWasCut(rows, summary));
+  };
+  expect(label(12)).toBe('See all 10 exercises');
+  // 10 stored of 12 is as many as the summary counts, but only 8 of them have a row.
+  expect(label(10)).toBe('See exercises');
 });
 
 describe('roomCurve', () => {
