@@ -24,6 +24,7 @@ import { countText, dayState, exerciseCount, stateWord, workoutState } from '@/c
 import { cx } from '@/components/ui/cx';
 import { DayMark, Legend, StateChip, Toolbar, WeekSummary } from './parts';
 import { SelectedDay, type DragData } from './selected-day';
+import layout from '@/components/ui/layout.module.css';
 import styles from './training-calendar.module.css';
 
 const NONE: CalendarItem[] = [];
@@ -271,7 +272,10 @@ type DayProps = {
   onPick: () => void;
 };
 
-/** What a day's button has in both layouts. "Mon 21 Dec, Done", "Sat 26 Dec, Planned, 2 workouts". */
+/**
+ * What a day's button has in both layouts. Its name is the hidden `label`, first in the button: "Mon 21 Dec, Done", and
+ * where the workout's name is on screen (600 px and wider) "Mon 21 Dec, Full Body A, Done".
+ */
 function useDayButton({ date, items, today, selected, droppable, dragActive, onPick }: DayProps) {
   const { setNodeRef, isOver } = useDroppable({ id: dropId(date), disabled: !droppable });
   const state = dayState(items, date, today);
@@ -286,54 +290,66 @@ function useDayButton({ date, items, today, selected, droppable, dragActive, onP
       'data-drop': drop,
       'aria-pressed': selected,
       'aria-current': date === today ? ('date' as const) : undefined,
-      'aria-label': `${formatShortDay(date)}, ${stateWord(state)}${items.length > 1 ? `, ${countText(items.length, 'workout')}` : ''}`,
       onClick: onPick,
     },
+    label: (
+      <span className={layout.srOnly} data-day-label>
+        {formatShortDay(date)}, {items[0] ? <span className={styles.labelName}>{items[0].name}, </span> : null}
+        {stateWord(state)}
+        {items.length > 1 ? `, ${countText(items.length, 'workout')}` : ''}
+      </span>
+    ),
   };
 }
 
 /** 1 week: weekday, date and mark, and on wider screens the workout's name, its exercises and its state. */
 function DayTile(props: DayProps) {
-  const { state, className, button } = useDayButton(props);
+  const { state, className, button, label } = useDayButton(props);
   const { date, items } = props;
   const [first] = items;
   const exercises = first ? exerciseCount(first) : 0;
   return (
     <button {...button} className={cx(styles.tile, className)}>
-      <span className={styles.weekday}>{formatWeekday(date)}</span>
-      <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
-      <DayMark state={state} count={items.length} />
-      {first ? (
-        <>
-          <span className={styles.tileName}>{first.name}</span>
-          {items.length > 1 ? (
-            <span className={styles.tileNote}>{countText(items.length, 'workout')}</span>
-          ) : exercises > 0 ? (
-            <span className={styles.tileNote}>{countText(exercises, 'exercise')}</span>
-          ) : null}
-          <span className={styles.tileChip}>
-            <StateChip state={state} />
-          </span>
-        </>
-      ) : (
-        <span className={cx(styles.tileNote, styles.tileNone)}>No workouts</span>
-      )}
+      {label}
+      <span className={styles.dayContent} aria-hidden="true">
+        <span className={styles.weekday}>{formatWeekday(date)}</span>
+        <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
+        <DayMark state={state} count={items.length} />
+        {first ? (
+          <>
+            <span className={styles.tileName}>{first.name}</span>
+            {items.length > 1 ? (
+              <span className={styles.tileNote}>{countText(items.length, 'workout')}</span>
+            ) : exercises > 0 ? (
+              <span className={styles.tileNote}>{countText(exercises, 'exercise')}</span>
+            ) : null}
+            <span className={styles.tileChip}>
+              <StateChip state={state} />
+            </span>
+          </>
+        ) : (
+          <span className={cx(styles.tileNote, styles.tileNone)}>No workouts</span>
+        )}
+      </span>
     </button>
   );
 }
 
 /** 2 weeks, 4 weeks and Month: date and mark, and on wider screens the workout's name. */
 function DayCell({ otherMonth, ...props }: DayProps & { otherMonth: boolean }) {
-  const { state, className, button } = useDayButton(props);
+  const { state, className, button, label } = useDayButton(props);
   const { date, items } = props;
   return (
     <button {...button} className={cx(styles.cell, otherMonth && styles.otherMonth, className)}>
-      <span className={styles.cellTop}>
-        <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
-        <DayMark state={state} count={items.length} />
+      {label}
+      <span className={styles.dayContent} aria-hidden="true">
+        <span className={styles.cellTop}>
+          <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
+          <DayMark state={state} count={items.length} />
+        </span>
+        {items[0] ? <span className={styles.cellName}>{items[0].name}</span> : null}
+        {items.length > 1 ? <span className={styles.cellMore}>{countText(items.length, 'workout')}</span> : null}
       </span>
-      {items[0] ? <span className={styles.cellName}>{items[0].name}</span> : null}
-      {items.length > 1 ? <span className={styles.cellMore}>{countText(items.length, 'workout')}</span> : null}
     </button>
   );
 }

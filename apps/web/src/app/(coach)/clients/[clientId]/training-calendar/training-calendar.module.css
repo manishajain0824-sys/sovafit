@@ -105,6 +105,9 @@
 }
 .viewLinkOn { border-color: var(--ct-selected-edge); background: var(--ct-surface-selected); font-weight: 800; }
 
+/* A day's content is drawn for the eye; its button's name says the day and its state. */
+.dayContent { display: contents; }
+
 /* ---------- Marks: they differ in shape, not only in colour ---------- */
 .mark {
   position: relative;
@@ -198,7 +201,7 @@
 .tile .mark { z-index: 2; margin-top: 6px; }
 /* A faded day (dragging) is a layer of its own: the line goes back under the days so it doesn't cross their marks. */
 .strip:has(.dropLocked) .line { z-index: auto; }
-.tileName, .tileNote, .tileChip { display: none; }
+.tileName, .tileNote, .tileChip, .labelName { display: none; }
 
 /* ---------- 2 weeks, 4 weeks, Month ---------- */
 .grid, .gridWeek { display: flex; flex-direction: column; gap: 2px; }
@@ -261,6 +264,7 @@
 .dragging { opacity: 0.4; }
 .workoutHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .workoutName { min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; line-height: 22px; font-weight: 800; text-align: left; overflow-wrap: anywhere; }
+.workoutName.grab { margin: -11px 0; padding: 11px 0; }
 .workoutPreview { overflow: hidden; color: var(--ct-text2); font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .workoutLine { color: var(--ct-text2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: default; }
@@ -336,7 +340,7 @@
 .legendTwo .markCount { top: -6px; right: -10px; }
 
 @media (max-width: 599.98px) {
-  .cell .mark, .legend .mark { width: 16px; height: 16px; font-size: 11px; }
+  .cell .mark, .legend .mark { width: 16px; height: 16px; font-size: 12px; }
   .cell .mark svg, .legend .mark svg { width: 9px; height: 9px; }
   .cell .markLive::after, .cell .markNone::after, .legend .markLive::after, .legend .markNone::after { width: 6px; height: 6px; }
 }
@@ -359,6 +363,7 @@
   .strip { gap: 6px; }
   .line { top: 76px; }
   .tile { padding: 10px 6px 12px; }
+  .labelName { display: inline; }
   .tileName { display: block; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: anywhere; }
   .tileNote { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
   .tileNone { margin-top: 10px; }

@@ -57,6 +57,8 @@ function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = d
 const day = (date: IsoDate) => host.querySelector<HTMLButtonElement>(`[data-date="${date}"]`)!;
 const card = () => host.querySelector<HTMLElement>('[data-selected-day]')!;
 const summary = () => host.querySelector('[data-testid="week-summary"]')!;
+/** A day's name. The workout's name in it shows from 600 px, as on screen (CSS, so always here). */
+const dayLabel = (d: Element) => d.querySelector('[data-day-label]')!.textContent;
 const names = (el: Element) => [...el.querySelectorAll('a, button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
 const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
 
@@ -72,16 +74,16 @@ afterEach(() => {
 });
 
 describe('the days', () => {
-  it('names each day with its state, and how many workouts when there are two', () => {
+  it('names each day with its workout and state, and how many workouts when there are two', () => {
     show();
-    expect([...host.querySelectorAll('[data-date]')].map((d) => d.getAttribute('aria-label'))).toEqual([
-      'Mon 21 Dec, Done',
-      'Tue 22 Dec, Missed',
+    expect([...host.querySelectorAll('[data-date]')].map(dayLabel)).toEqual([
+      'Mon 21 Dec, Lower, Done',
+      'Tue 22 Dec, Push, Missed',
       'Wed 23 Dec, No workouts',
-      'Thu 24 Dec, Planned',
+      'Thu 24 Dec, Upper, Planned',
       'Fri 25 Dec, No workouts',
-      'Sat 26 Dec, Planned, 2 workouts',
-      'Sun 27 Dec, Done',
+      'Sat 26 Dec, Cardio, Planned, 2 workouts',
+      'Sun 27 Dec, Beach run, Done',
     ]);
     expect(day('2026-12-26').querySelector('[data-mark]')!.textContent).toBe('2');
     expect(day('2026-12-21').textContent).toContain('5 exercises');
@@ -99,7 +101,7 @@ describe('the days', () => {
   it.each([['2w', 14], ['4w', 28], ['month', 35]] as const)('%s shows %i days with the same names', (view, count) => {
     show({ view });
     expect(host.querySelectorAll('[data-date]')).toHaveLength(count);
-    expect(day('2026-12-26').getAttribute('aria-label')).toBe('Sat 26 Dec, Planned, 2 workouts');
+    expect(dayLabel(day('2026-12-26'))).toMatch(/^Sat 26 Dec, .+, Planned, 2 workouts$/);
   });
 
   it('has the view switch, with the one shown marked', () => {
@@ -159,7 +161,7 @@ describe('the selected day', () => {
       expect(card().querySelector(`[aria-label="${label}: Upper"]`)!.getAttribute('href')).toBe(href);
       expect(card().querySelector('[aria-label="Log session: Upper"]')).toBeNull();
       expect(card().textContent).toContain(chip);
-      expect(day(TODAY).getAttribute('aria-label')).toBe('Thu 24 Dec, In progress');
+      expect(dayLabel(day(TODAY))).toBe('Thu 24 Dec, Upper, In progress');
     },
   );
 
