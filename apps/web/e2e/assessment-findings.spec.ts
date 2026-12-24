@@ -177,7 +177,8 @@ for (const { size, use } of SIZES) {
       await expect(dns).toContainText('2 × 5 each side');
       await expect(dns).toContainText('Glute medius');
       await expect(release.getByTestId('workout-row').filter({ hasText: 'Calves' }).first()).toBeVisible();
-      await expect(release.getByTestId('workout-row').filter({ hasText: 'Upper traps' }).first()).toBeVisible();
+      // No stretch the rules can check exists for Upper traps, so none is pre-picked (safety rule, 23 Dec).
+      await expect(release.getByTestId('workout-row').filter({ hasText: 'Upper traps' })).toHaveCount(0);
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS5-exercises`);
       const swap = page.getByRole('dialog', { name: /^Swap · / });
