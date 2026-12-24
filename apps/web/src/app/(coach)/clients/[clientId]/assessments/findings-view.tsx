@@ -37,7 +37,7 @@ import { AdaptiveDialog, Button, ErrorText, PhoneActionBar, SelectField, type Ad
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import calendar from '@/components/calendar/calendar.module.css';
-import { finishAssessment, saveAssessmentReview } from './actions';
+import { saveAssessmentReview } from './actions';
 import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
 import { NewPersonChip } from './parts';
@@ -206,16 +206,6 @@ export function FindingsView({
     setMoving(true);
     try {
       if (!(await flush())) return;
-      if (paths.person) {
-        // Someone not in the app yet: no exercises to pick (they make a client's workout). Finish here.
-        const outcome = await finishAssessment(assessment.id);
-        if (!outcome.ok) {
-          setSave({ kind: 'error', code: outcome.code });
-          return;
-        }
-        window.location.replace(`${paths.base}/${assessment.id}`);
-        return;
-      }
       router.push(`${paths.base}/${assessment.id}/exercises`);
     } finally {
       setMoving(false);
@@ -378,17 +368,9 @@ export function FindingsView({
       ) : null}
       <PhoneActionBar status={status ? <span className={base.statusOk}>{status}</span> : undefined} label="Findings actions">
         <Button variant="secondary" className={styles.backButton} onClick={() => void back()} phSafe>Back</Button>
-        {paths.person ? (
-          editable ? (
-            <Button onClick={() => void next()} pending={moving} phSafe data-testid="finish-in-person">
-              Finish assessment
-            </Button>
-          ) : null
-        ) : (
-          <Button onClick={() => void next()} pending={moving} phSafe data-testid="pick-exercises">
-            {editable ? 'Pick exercises' : 'Exercises'}
-          </Button>
-        )}
+        <Button onClick={() => void next()} pending={moving} phSafe data-testid="pick-exercises">
+          {editable ? 'Pick exercises' : 'Exercises'}
+        </Button>
       </PhoneActionBar>
 
       {adding ? (

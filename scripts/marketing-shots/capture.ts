@@ -80,7 +80,10 @@ await nora.page.waitForTimeout(1500);
 const assessmentUrl = nora.page.url().replace(/\/findings$/, '');
 await nora.page.getByTestId('pick-exercises').click();
 await nora.page.getByTestId('assessment-exercises').waitFor();
-await nora.page.getByRole('button', { name: 'Finish without a workout' }).click();
+// Finished with its workout kept ("Finish without a workout" would keep no exercises); the builder it opens is not saved.
+await nora.page.getByTestId('suggested-main').click();
+await nora.page.getByRole('dialog', { name: 'Suggested workout' }).waitFor();
+await nora.page.goto(assessmentUrl);
 await nora.page.getByTestId('assessment-summary').waitFor();
 const summaryUrl = nora.page.url();
 const exercisesUrl = `${summaryUrl}/exercises`;
@@ -96,9 +99,10 @@ for (const theme of ['light', 'dark'] as const) {
   const p = nora.page;
   let a: { x: number; y: number };
   await open(p, exercisesUrl, 'Glute medius');
-  a = await anchor(p, 'Shins', 13, 33);
+  // The two group cards of the Suggested workout screen (check the crops by eye: the screen changed on 23 Dec 2026).
+  a = await anchor(p, 'Release and stretch', 15, 16);
   await save(p, 'cw-correctives', { ...a, width: 730, height: 386 }, 1400, 741, theme);
-  const gm = await anchor(p, 'Glute medius', 13, 33);
+  const gm = await anchor(p, 'Strengthen', 15, 16);
   await save(p, 'cw-correctives-phone', { ...gm, width: 345, height: 376 }, 720, 784, theme);
 
 }

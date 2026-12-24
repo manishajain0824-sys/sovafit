@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: { params: Promise<{ assessmen
   return pageTitle('Findings', a.personName, 'Assessments');
 }
 
-/** Findings (AS4) for someone not in the app yet: the same review as a client's; "Finish assessment" ends it here. */
+/** Findings (AS4) for someone not in the app yet: the same review as a client's, then the suggested workout. */
 export default async function PersonFindingsPage({ params }: { params: Promise<{ assessmentId: string }> }) {
   const { assessmentId } = await params;
   const assessment = await loadPersonAssessment(assessmentId, '/findings');

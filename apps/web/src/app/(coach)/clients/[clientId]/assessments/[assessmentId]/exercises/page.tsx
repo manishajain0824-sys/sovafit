@@ -8,6 +8,7 @@ import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadExercisePrefs } from '@/lib/workouts';
 import { ExercisesView } from '../../exercises-view';
+import { clientRunPaths } from '../../links';
 import { loadAssessment } from '../../load';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,11 +33,11 @@ async function load(clientId: string, assessmentId: string) {
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string; assessmentId: string }> }): Promise<Metadata> {
   const { clientId, assessmentId } = await params;
   const loaded = await load(clientId, assessmentId);
-  return loaded ? pageTitle('Exercises', loaded.client.name, 'Clients') : pageTitle(null);
+  return loaded ? pageTitle('Suggested workout', loaded.client.name, 'Clients') : pageTitle(null);
 }
 
 /**
- * Exercises per confirmed muscle (AS5) and the suggested workout (AS5b). Picks can change while the client is current
+ * Suggested workout (Final A), the step after Findings. Picks can change while the client is current
  * (also after finishing: they remake the workout); a removed client's are read-only.
  */
 export default async function ExercisesPage({ params }: { params: Promise<{ clientId: string; assessmentId: string }> }) {
@@ -48,6 +49,7 @@ export default async function ExercisesPage({ params }: { params: Promise<{ clie
     <ExercisesView
       key={assessment.id}
       client={{ id: client.id, name: client.name, firstName: client.firstName }}
+      paths={clientRunPaths(client.id, client.name)}
       assessment={assessment}
       marks={marks}
       savedPicks={picks.saved ? picks.picks : null}

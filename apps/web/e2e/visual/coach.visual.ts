@@ -82,12 +82,8 @@ const SCREENS: Screen[] = [
   {
     name: 'calendar-month',
     path: (ids) => `/clients/${ids.clients.ana}/training?view=month&from=2025-11-01`,
-    // A narrow calendar switches to dots after hydration (it measures its width), so wait for the layout the picture
-    // shows: the phone's dot button, or the workout card in the cell.
-    ready: (p, viewport) =>
-      viewport === 'iphone'
-        ? p.locator('[data-date="2025-11-28"]').getByRole('button', { name: /: 1 workout$/ })
-        : p.locator('[data-date="2025-11-28"]').filter({ hasText: 'Lower Body Strength' }),
+    // The day has its workout: its mark on a phone, its name too on wider screens (the name is in the page on both).
+    ready: (p) => p.locator('[data-date="2025-11-28"]').filter({ hasText: 'Lower Body Strength' }),
     viewports: ALL_VIEWPORTS,
   },
   { name: 'logger-start', path: (ids) => `/clients/${ids.clients.ana}/log/${ids.loggerWorkoutId}`, ready: (p) => p.getByRole('button', { name: 'Start session' }), viewports: ['iphone', 'ipad-portrait'] },

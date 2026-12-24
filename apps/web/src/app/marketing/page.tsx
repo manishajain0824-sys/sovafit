@@ -229,7 +229,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <StepHead n={3} name="Fix" />
                 <p className={s.say}>A suggested corrective workout from your library.</p>
                 <p className={s.body}>
-                  Correctives are grouped by confirmed muscle, with the evidence for each. Tap Make suggested workout and
+                  The workout is suggested from the muscles you confirmed: release and stretch first, then strengthen. Tap
+                  Swap to see the other exercises for a muscle and the evidence for each. Tap Choose a day for Dana and
                   Sovafit builds Corrective – Dana with sets and rest filled in.
                 </p>
                 <ul className={s.points}>

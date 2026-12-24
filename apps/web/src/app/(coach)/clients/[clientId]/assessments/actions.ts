@@ -183,7 +183,7 @@ export async function saveAssessmentPicks(assessmentId: string, picks: unknown):
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('save_assessment_picks', {
     p_assessment_id: assessmentId,
-    p_picks: p.map((x) => ({ muscle_id: x.muscleId, status: x.status, exercise_id: x.exerciseId })),
+    p_picks: p.map((x) => ({ muscle_id: x.muscleId, status: x.status, exercise_id: x.exerciseId, by_coach: x.byCoach === true })),
   });
   if (error) return failFor(error, 'assessment_save_failed', 'action:assessments.savePicks');
   return { ok: true };
