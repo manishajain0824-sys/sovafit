@@ -78,4 +78,13 @@ describe('dragging a day on the Swap page', () => {
       expect(src).toContain('restore: swapState.restore');
     }
   });
+  it('keeps the X in view at large text only', () => {
+    expect(sheet).toContain('const headerStays = window.fontScale > 1.3;');
+    expect(sheet.indexOf('{headerStays ? <View')).toBeGreaterThan(0);
+    expect(sheet.indexOf('{headerStays ? <View')).toBeLessThan(sheet.indexOf('ref={scrollRef}'));
+    expect(sheet).toContain('{headerStays ? null : header}');
+  });
+  it('shows "Add a Different Workout" once the week has loaded', () => {
+    expect(workouts).toContain('{shown !== null && logUnplannedVisible(allowSwap) ? (');
+  });
 });

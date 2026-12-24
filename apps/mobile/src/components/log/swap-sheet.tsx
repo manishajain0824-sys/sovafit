@@ -335,6 +335,9 @@ export function SwapSheet({
     } else if (chosen.kind === 'alternate') onAlternate?.(chosen.id);
     else onProgram?.(chosen.id);
   };
+  // At large text the title and its X stay above the scrolling page, in the same place.
+  const headerStays = window.fontScale > 1.3;
+  const header = <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />;
   // Build my own: first when logging a workout, last (under Other options) when swapping.
   const buildOwn = (
             <Pressable
@@ -405,16 +408,18 @@ export function SwapSheet({
             <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
           </View>
         ) : (
+          <>
+          {headerStays ? <View style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[3] }]}>{header}</View> : null}
           <View ref={inSight} collapsable={false} style={styles.flex}>
           <ScrollView
             ref={scrollRef}
             scrollEnabled={!dayDrag.lifted}
-            contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
+            contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }, headerStays && { paddingTop: 0 }]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             testID="swap-sheet"
           >
-            <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
+            {headerStays ? null : header}
             <Text style={[text('body'), styles.muted]}>{intro}</Text>
             {week.days.length > 0 ? (
               <View testID="swap-calendar" style={[{ gap: space[1] }, styles.calendar]}>
@@ -712,6 +717,7 @@ export function SwapSheet({
             {swapping && !picksOnly && !restToday ? buildOwn : null}
           </ScrollView>
           </View>
+          </>
         )}
         {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0 || swaps > 0) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>

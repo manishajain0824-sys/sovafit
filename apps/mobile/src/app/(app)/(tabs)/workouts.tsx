@@ -493,8 +493,8 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* This build: only when the coach allows swapping (older builds keep showing it). */}
-      {logUnplannedVisible(allowSwap) ? (
+      {/* Once the week is here: only then is it known what the day holds. This build: only when the coach allows swapping (older builds keep showing it). */}
+      {shown !== null && logUnplannedVisible(allowSwap) ? (
         <AddPill
           label="Add a Different Workout"
           testID="log-unplanned"
