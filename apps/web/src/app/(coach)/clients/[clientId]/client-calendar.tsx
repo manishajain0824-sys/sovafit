@@ -28,7 +28,8 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { ProgramButton } from './assignments-panel';
+import { MealPlanTile, ProgramButton } from './assignments-panel';
+import { shownProgram } from '@/lib/see-program';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
@@ -781,15 +782,8 @@ export function ClientCalendar({
             <p className={styles.caption}>Assign a program to plan weeks at once, or add a single workout to any day.</p>
           )}
         </div>
-        {readOnly ? (
-          assignments.length > 0 ? (
-            <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-              <ProgramButton assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
-            </div>
-          ) : null
-        ) : (
+        {readOnly ? null : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            <ProgramButton assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
@@ -797,6 +791,17 @@ export function ClientCalendar({
           </div>
         )}
       </header>
+
+      {/* "On now" (MJ, 24 Dec 2026): the program (opens the list of programs) and the meal plan (text only). A tile
+          with nothing to show is left out, and the row with it. */}
+      {shownProgram(assignments, today) || planBars.length > 0 ? (
+        <div className={pageStyles.onNow}>
+          <ProgramButton assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
+          {planBars.slice(0, 1).map((bar) => (
+            <MealPlanTile key={bar.name} name={bar.name} cycleLabel={bar.cycleLabel ?? null} />
+          ))}
+        </div>
+      ) : null}
 
       {/* Only with no workouts anywhere near: with one last week or next week it would say the opposite. */}
       {empty && !hasWorkouts ? (
@@ -816,15 +821,7 @@ export function ClientCalendar({
         selected={selected}
         readOnly={readOnly}
         next={next}
-        info={
-          planBars.length > 0
-            ? planBars.map((bar) => (
-                <p key={bar.name} data-testid="calendar-plan-bar">
-                  Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
-                </p>
-              ))
-            : null
-        }
+        info={null}
         status={status}
         hrefs={hrefs}
         onPickView={(v) => storeCalendarView(coachId, v)}

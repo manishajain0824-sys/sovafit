@@ -2,32 +2,36 @@
 .page { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 /* The bar: back, initials, name, Message and "⋯" in one row. */
 .sticky { display: flex; flex-direction: column; min-width: 0; background: var(--ct-bg); }
-/* Desktop: the row keeps clear of the shell's bell, fixed top right of the page (--coach-bell-room, coach.module.css),
-   as PageHeader does; without it the bell sat over "⋯". */
-.bar { display: flex; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; padding-right: var(--coach-bell-room, 0px); }
-.barBack {
+/* Client page top (MJ, 24 Dec 2026): a utility row ("‹ Clients"; on a desktop the shell's bell is fixed at its right end,
+   so the row keeps clear of it, --coach-bell-room in coach.module.css), then one card: the bar, a divider, the tabs. */
+.utility { display: flex; align-items: center; min-width: 0; min-height: var(--ct-tap-min); padding-right: var(--coach-bell-room, 0px); }
+.who.who { gap: 0; padding: 0; }
+.bar { display: flex; align-items: center; gap: var(--ct-space-1) var(--ct-space-3); min-width: 0; padding: var(--ct-space-4) var(--ct-space-4-5); }
+.barBack, .utilityBack {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 2px;
   min-width: var(--ct-tap-min);
   min-height: var(--ct-tap-min);
-  margin-left: calc(-1 * var(--ct-space-2));
   padding: 0 var(--ct-space-2) 0 var(--ct-space-1);
   border-radius: var(--ct-radius-pill);
   color: var(--ct-text);
   font-weight: var(--ct-weight-section-heading);
   text-decoration: none;
 }
-.barBack:hover { background: var(--ct-fill); }
-.barBack:focus-visible, .barIconButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.barBack:hover, .utilityBack:hover { background: var(--ct-fill); }
+/* The arrow in the card is the phone's; from 600 px the utility row has the back link. */
+.barBack { display: none; }
+.utilityBack { margin-left: calc(-1 * var(--ct-space-2)); padding-left: var(--ct-space-1); }
+.barBack:focus-visible, .utilityBack:focus-visible, .barIconButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .avatar {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: var(--ctx-avatar, var(--ct-fill));
   box-shadow: var(--ctx-avatar-ring, none);
@@ -38,25 +42,25 @@
 /* A client's own photo fills the circle. */
 .avatarPhoto { object-fit: cover; }
 .name {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
+  /* One line; a long name ends in "…" (the full name is the title). */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
-  overflow-wrap: anywhere;
 }
 .name:focus { outline: none; }
 .pastChip { flex: none; }
 /* Name + tags: a row on desktop; below it the tags go under the name (the bar's buttons leave too little width). */
-.nameBlock { display: flex; flex: 1 1 auto; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
+.nameBlock { display: flex; flex: 1 1 0; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
 @media (max-width: 1199.98px) {
   .nameBlock { flex-direction: column; align-items: flex-start; justify-content: center; }
-  .nameBlock > .name { flex: none; max-width: 100%; }
-  /* With a tag under it the name keeps to one line (full name in its title): a long name wrapping onto 2–3 lines plus
-     the tag made the sticky bar taller than the page's 104px scroll-padding, so the current day / week landed under it. */
-  .nameBlock:has(> .pastChip) > .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nameBlock > .name { max-width: 100%; }
 }
 .barActions { display: flex; flex: none; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .barIconButton {
@@ -78,7 +82,7 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)); }
+.barMessage, .barIconButton[href] { background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)), var(--ct-shadow-md); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
 /* The header bell: 8 px from Message, as beside the main button on other page headers (the row's own gap is 4 px).
@@ -88,16 +92,20 @@
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }
 .menuDanger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
 @media (min-width: 600px) {
-  .barBackText { display: inline; }
-  .barMessage { padding: 0 var(--ct-space-4); }
+  .utilityBack span { display: inline; }
+  .barMessage { padding: 0 var(--ct-space-4-5); }
   .barMessageText { display: inline; }
-  .avatar { width: 44px; height: 44px; font-size: var(--ct-size-body); }
+  .avatar { width: 48px; height: 48px; font-size: var(--ct-size-body); }
+  .barActions { gap: var(--ct-space-2); }
+  .name { font-size: 30px; }
 }
 /* iPhone: the bar is one small row (name at heading size), and it stays at the top with the tabs. A long name wraps
    onto a second line (between words first) instead of being cut off; the row stays the 44 px buttons' height. */
 @media (max-width: 599.98px) {
-  .barBackText { display: none; }
-  .avatar { width: 32px; height: 32px; }
+  .utility { display: none; }
+  .barBack { display: inline-flex; margin-left: calc(-1 * var(--ct-space-2)); padding: 0 var(--ct-space-1); min-width: 30px; }
+  .bar { gap: var(--ct-space-1); padding: var(--ct-space-3) var(--ct-space-2) var(--ct-space-3) var(--ct-space-2); }
+  .avatar { width: 38px; height: 38px; margin-right: var(--ct-space-1); }
   .name {
     font-size: var(--ct-size-section-heading);
     font-weight: var(--ct-weight-section-heading);
@@ -114,18 +122,20 @@
     z-index: 20;
     /* Edge to edge: out over .content's side padding, and up over its top padding. */
     margin: calc(-1 * var(--ct-space-4-5)) calc(-1 * var(--ct-space-4)) 0;
-    padding: var(--ct-space-1) var(--ct-space-2) 0 var(--ct-space-4);
+    padding: var(--ct-space-1) var(--ct-space-4) var(--ct-space-1);
     /* Paints the strip above it (under the notch) too, so nothing scrolls through there. */
     box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--ct-bg);
   }
   /* Anything scrolled into view (a #heading link, the current day, a focused field) lands below the bar, not under it.
      Mobile Safari ignores scroll-padding on the page for a #link, so each target also gets a scroll margin. */
-  :global(html):has(.sticky) { scroll-padding-top: calc(env(safe-area-inset-top) + 104px); }
-  .panel [id] { scroll-margin-top: calc(env(safe-area-inset-top) + 104px); }
+  :global(html):has(.sticky) { scroll-padding-top: calc(env(safe-area-inset-top) + 140px); }
+  .panel [id] { scroll-margin-top: calc(env(safe-area-inset-top) + 140px); }
 }
 
 /* Tabs: a row of links that scrolls sideways when it doesn't fit (never wraps under itself). */
-.tabs { overflow-x: auto; border-bottom: 1px solid var(--ct-divider); }
+.tabs { overflow-x: auto; }
+/* Inside the card, under a divider; the open tab's underline sits on the card's bottom edge. */
+.tabsWrap { border-top: 1px solid var(--ct-divider); }
 /* More tabs off one edge (client-tabs.tsx sets the attributes): that edge fades out, a hint that the strip scrolls. */
 .tabs[data-more-after] { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
 .tabs[data-more-before] { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
@@ -172,7 +182,7 @@
 @media (max-width: 599.98px) {
   .tabsArrow { display: none; }
   /* position: the hidden "Documents" text is placed inside the strip, so it never widens the page (six tabs scroll). */
-  .tabs { position: relative; margin-right: calc(-1 * var(--ct-space-2)); scrollbar-width: none; }
+  .tabs { position: relative; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   /* Tighter padding and "Docs" (its full name stays for screen readers). */
   .tabs .tabList { gap: 0; }
@@ -197,11 +207,11 @@
   /* The first line is for browsers without alt text in content (Safari before 17.4); the second wins where supported. */
   .tab[data-short]::before { content: attr(data-short); content: attr(data-short) / ''; }
 }
-.tabList { display: flex; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
+.tabList { display: flex; gap: var(--ct-space-1); margin: 0; padding: 0 var(--ct-space-3); list-style: none; }
 .tab {
   display: inline-flex;
   align-items: center;
-  min-height: var(--ct-tap-min);
+  min-height: 48px;
   position: relative;
   padding: 0 var(--ct-space-3);
   color: var(--ct-text2);
@@ -455,45 +465,45 @@
 .status { margin: 0; min-height: 1.25em; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .chart { min-width: 0; }
 
-/* ---------- Training tab: the buttons above the calendar ---------- */
-/* The Program button: a small label over the name, and an arrow. It opens the list of programs right under it. */
-.program { display: inline-flex; min-width: 0; max-width: 20rem; }
-.programButton {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2);
-  width: 100%; min-width: 0; min-height: var(--ct-tap-min); padding: 0 14px 0 var(--ct-space-4);
-  border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-pill);
-  background: var(--ct-surface-chip); color: var(--ct-text); font: inherit; text-align: left; cursor: pointer;
+/* ---------- Training tab: "On now" tiles under the section header (MJ, 24 Dec 2026) ---------- */
+/* Two .card-row tiles (curved accent line, soft gradient): Program (a button: its list opens right under it) and Meal
+   plan (text only). Side by side; a long name ends in "…". */
+.onNow { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); min-width: 0; }
+.onNow > * { flex: 0 1 22rem; min-width: min(18rem, 100%); }
+.program { display: flex; min-width: 0; }
+.tile, .programButton {
+  gap: var(--ct-space-3);
+  min-width: 0;
+  padding: var(--ct-space-2-5) var(--ct-space-3-5) var(--ct-space-2-5) var(--ct-space-4);
+  background: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 62%), var(--ct-card);
 }
-.programButton > svg { flex: none; }
-.programText { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.programLabel { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ct-text2); }
-.programName { overflow: hidden; font-size: 14px; line-height: 18px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.programButton { width: 100%; min-height: var(--ct-tap-min); color: var(--ct-text); font: inherit; text-align: left; cursor: pointer; }
+.programButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.programButton > svg { flex: none; z-index: 1; }
+.tileIcon { z-index: 1; color: var(--ct-accent-text); }
+.tileText { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; z-index: 1; }
+.tileValue { overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
 .programsPicker[hidden] { display: none; }
 /* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
 .programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
-/* iPad: a row of their own under the title, from the left. */
+/* The section header's buttons: iPad a row of their own under the title, from the left. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .trainingActions.trainingActions { width: 100%; margin-left: 0; }
 }
 @media (max-width: 599.98px) {
   .trainingHead.trainingHead { gap: 0; }
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The two buttons side by side, equal width. */
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
-  /* With a program, all three share the row (390 px): the two buttons keep their words, the program's name gets what is
-     left, on two lines (MJ, 23 Dec 2026: "Show more of the name"), a long word split with a hyphen. */
-  .trainingActions.trainingActions:has(> .program) { gap: 6px; }
-  .trainingActions.trainingActions:has(> .program) > * { flex: none; padding-inline: var(--ct-space-2); font-size: 14px; letter-spacing: normal; white-space: nowrap; }
-  .trainingActions.trainingActions > .program.program { flex: 1 1 0; max-width: none; padding-inline: 0; white-space: normal; }
-  .programButton { gap: var(--ct-space-1); padding: 0 6px 0 var(--ct-space-2); border-radius: 14px; }
-  .programLabel { display: none; }
-  .programName {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-    font-size: 12px; line-height: 15px; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto;
-  }
+  /* Both tiles side by side. */
+  .onNow { flex-wrap: nowrap; gap: var(--ct-space-2-5); }
+  .onNow > * { flex: 1 1 0; min-width: 0; }
+  .tile, .programButton { gap: var(--ct-space-2); padding: var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-3-5); }
+  .tileIcon { width: 34px; height: 34px; }
 }
 
 /* A list inside an AdaptiveDialog: the dialog's body is the one scroll area (UI rules §5.2), so no box of its own. */
@@ -506,7 +516,7 @@
   .tabs[data-more-before][data-more-after] {
     mask-image: linear-gradient(to right, transparent, black var(--ct-space-12), black calc(100% - var(--ct-space-12)), transparent);
   }
-  .tabList { padding-inline-end: var(--ct-space-8); }
+  .tabList { padding-inline: var(--ct-space-2) var(--ct-space-8); }
 }
 
 /* ---------- Painter G9 (P23): overview cards, the Today hero, nested figures. Style only. ---------- */
