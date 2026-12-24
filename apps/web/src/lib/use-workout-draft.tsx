@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fingerprint } from './page-draft';
 import { useDraftOwner } from './use-page-draft';
 import {
@@ -19,7 +19,8 @@ export type WorkoutDraftOffer<T> = { doc: T; savedAt: number; changedSince: bool
 /**
  * Keeps a workout's unsaved edits in localStorage (see workout-draft.ts) and offers them back when the editor opens
  * with a draft that differs from the saved copy. While an offer is open nothing is written, so it is never
- * overwritten before the coach chooses. A save (dirty turns false) removes the draft.
+ * overwritten before the coach chooses. A save (dirty turns false) removes the draft. Changes the page already put back
+ * itself (`restored`) are not offered a second time.
  */
 export function useWorkoutDraft<T>({
   workoutId,
@@ -27,6 +28,7 @@ export function useWorkoutDraft<T>({
   dirty,
   doc,
   parse,
+  restored = null,
   enabled = true,
 }: {
   workoutId: string;
@@ -35,6 +37,8 @@ export function useWorkoutDraft<T>({
   dirty: boolean;
   doc: T;
   parse: (raw: unknown) => T | null;
+  /** What a reload already put back on the page (usePageDraft's `kept`). A stored copy with other changes is still offered. */
+  restored?: T | null;
   enabled?: boolean;
 }) {
   const userId = useDraftOwner();
@@ -77,8 +81,15 @@ export function useWorkoutDraft<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, userId]);
 
+  // The page has put the same changes back after a reload: nothing to choose, so the copy is kept up to date again.
+  const same = useMemo(() => offer !== null && restored !== null && JSON.stringify(offer.doc) === JSON.stringify(restored), [offer, restored]);
+  const shown = same ? null : offer;
+  useEffect(() => {
+    if (same) holding.current = false;
+  }, [same]);
+
   // While unsaved: keep the latest copy a moment after the last edit. Saved: remove it.
-  const paused = offer !== null;
+  const paused = shown !== null;
   useEffect(() => {
     if (!key || !userId || !ready.current || paused || holding.current) return;
     if (!dirty) {
@@ -116,5 +127,5 @@ export function useWorkoutDraft<T>({
     },
     [enabled, userId],
   );
-  return { offer, restore, discard, close, saved };
+  return { offer: shown, restore, discard, close, saved };
 }
