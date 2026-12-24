@@ -111,6 +111,12 @@ export function withPacketServing<F extends LoggableFood>(food: F, foodId: strin
   return { ...food, snapshot: { ...food.snapshot, servings: [...food.snapshot.servings, p] } };
 }
 
+/** A food read for the serving box, once the saved packets are back too, so it never opens at the wrong amount. */
+export async function withPacketsRead<F extends LoggableFood>(food: Promise<F>, foodId: string, packets: Promise<Readonly<Record<string, ServingOption>>>): Promise<F> {
+  const [f, p] = await Promise.all([food, packets]);
+  return withPacketServing(f, foodId, p);
+}
+
 /** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */
 export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null {
   const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
@@ -160,15 +166,16 @@ export async function undoQuickAddSafely(
   }
 }
 
-/** Undo of several foods added at once: every one is tried, and foods already gone are fine. False text = some are still there. */
+/** Undo of several foods added at once, one after another: the database adds the meal's total up again after each delete, and
+ * deletes side by side can leave it too high. Every one is tried, and foods already gone are fine. False text = some are still there. */
 export async function undoFoodsSafely(
   deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
   mealId: string,
   keys: readonly string[],
   mealName: string,
 ): Promise<{ ok: true } | { ok: false; text: string }> {
-  const done = await Promise.allSettled(keys.map((k) => undoQuickAdd(deps, mealId, k)));
-  const left = done.filter((d) => d.status === 'rejected').length;
+  let left = 0;
+  for (const k of keys) await undoQuickAdd(deps, mealId, k).catch(() => (left += 1));
   if (left === 0) return { ok: true };
   return { ok: false, text: left === keys.length ? `Couldn't undo. Remove the foods from ${mealName} instead.` : `Couldn't undo everything. Check ${mealName} and remove what is left.` };
 }

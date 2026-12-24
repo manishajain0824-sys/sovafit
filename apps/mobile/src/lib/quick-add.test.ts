@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
-import { QuickAddTooMany, neverSent, quickAddFoods } from './quick-add';
+import type { FoodTarget } from './food-target';
+import type { NewItem } from './food-items-api';
+import type { MealBoxAt } from './serving-sheet';
+import { QuickAddTooMany, addMealFromBox, isUnsure, quickAddFoods, tryAddFoods, unsureIds, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -73,21 +76,122 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
   });
 });
 
-describe('neverSent (a meal row with no signal is queued by its numbers)', () => {
-  const lost = new Error('timed out');
-  const run = async (fail: Error[]) => {
-    const { deps, keys } = setup(fail);
-    const tries = neverSent((e) => e === offline || e === lost, (e) => e === offline);
-    const e: unknown = await quickAddFoods({ ...deps, isTransient: tries.isTransient }, target, 'logged:k', [oats], keys).catch((x: unknown) => x);
-    return tries.sure(e);
-  };
-  it('is sure when no try reached the server', async () => {
-    expect(await run([offline, offline])).toBe(true);
+// Tap + on a past meal, as Add food does it: a phone whose signal and server the test controls.
+describe('the serving box with a bad connection never logs a meal twice', () => {
+  const lostReply = new Error('The network connection was lost.');
+  const noSignal = new Error('Network request failed');
+  const numbers = { macros: { calories: 411, protein: 10, carbs: 66, fat: 11 } };
+  const at = (quantity: number, foods = true): MealBoxAt => ({ servings: 1, kcal: 411, problem: null, foods: foods ? [{ ...oats, quantity }] : [], ...(foods ? {} : numbers) });
+
+  function phone(notes = new Set<string>()) {
+    const day = new Map<string, string>(); // what the server holds: food key -> food
+    const queued: unknown[] = [];
+    const refuse = vi.fn();
+    const now: { read?: Error; before?: Error; after?: Error } = {};
+    const keys: Record<string, string> = {};
+    let n = 0;
+    const sent = vi.fn();
+    const deps = (unsure: UnsureAdd) => ({
+      workspaceId: 'ws',
+      mealRefs: () => (now.read ? Promise.reject(now.read) : Promise.resolve([])),
+      add: (_: unknown, items: NewItem | readonly NewItem[]) => {
+        sent();
+        if (now.before) return Promise.reject(now.before);
+        for (const i of [items].flat<(NewItem | readonly NewItem[])[], 2>()) day.set(i.key ?? '', i.versionId);
+        return now.after ? Promise.reject(now.after) : Promise.resolve('meal-1');
+      },
+      isTransient: () => true,
+      isNoSignal: () => true,
+      wait: () => Promise.resolve(),
+      newKey: () => `k${++n}`,
+      unsure,
+    });
+    const tap = (a: MealBoxAt, sources = ['m1', 'logged:k'], to: FoodTarget = target) => {
+      const unsure = { notes, ids: unsureIds('ws', to, sources) };
+      return addMealFromBox(
+        { isUnsure: () => isUnsure(unsure), addFoods: async () => (await tryAddFoods(deps(unsure), to, sources.at(-1)!, a.foods, keys)).kind, queue: (q) => (queued.push(q), Promise.resolve(true)), refuse },
+        a,
+        numbers,
+      );
+    };
+    return { day, queued, refuse, now, notes, tap, sent };
+  }
+
+  it('no signal before anything was sent: queued by its numbers, once', async () => {
+    const p = phone();
+    p.now.read = noSignal;
+    expect(await p.tap(at(40))).toBe(true);
+    expect(p.sent).not.toHaveBeenCalled();
+    expect(p.queued).toEqual([numbers]);
   });
-  it('is not sure when a try may have arrived, or the server refused: the foods could be in twice', async () => {
-    expect(await run([lost, offline])).toBe(false);
-    expect(await run([offline, lost])).toBe(false);
-    expect(await run([offline, refused])).toBe(false);
-    expect(await run([refused])).toBe(false);
+  it('saved but the reply was lost: not queued, and the box stays open', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    expect(await p.tap(at(40))).toBe(false);
+    expect([p.day.size, p.queued.length]).toEqual([1, 0]);
+  });
+  it('the reply was lost, then a second tap without signal: still one meal, also at another amount or from another list', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    p.now.read = noSignal;
+    expect(await p.tap(at(40))).toBe(false);
+    expect(await p.tap(at(80))).toBe(false);
+    expect(await p.tap(at(40), ['m1', 'logged:other'])).toBe(false);
+    expect(await p.tap(at(40), ['m2', 'logged:k'])).toBe(false); // the row now shows the meal just saved
+    expect([p.day.size, p.queued.length]).toEqual([1, 0]);
+  });
+  it('dropped on the way, wording like no signal: the same, because it cannot be told apart', async () => {
+    const p = phone();
+    p.now.before = noSignal;
+    expect(await p.tap(at(40))).toBe(false);
+    expect(p.queued).toEqual([]);
+  });
+  it('the row lost its foods since (list not read again): its numbers are not queued on top either', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    expect(await p.tap(at(1, false))).toBe(false);
+    expect(p.refuse).toHaveBeenCalledOnce();
+    expect(p.queued).toEqual([]);
+  });
+  it('signal back: the retry adds nothing twice and clears the note, so a later add without signal is queued', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    delete p.now.after;
+    expect(await p.tap(at(40))).toBe(true);
+    expect([p.day.size, p.notes.size]).toEqual([1, 0]);
+    p.now.read = noSignal;
+    expect(await p.tap(at(40))).toBe(true);
+    expect(p.queued).toHaveLength(1);
+  });
+  it('another day, meal or past meal is not held back', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    p.now.read = noSignal;
+    expect(await p.tap(at(40), ['m9', 'logged:z'])).toBe(true);
+    expect(await p.tap(at(40), undefined, { ...target, meal: 'Lunch' })).toBe(true);
+    expect(await p.tap(at(40), undefined, { ...target, day: '2026-12-20' })).toBe(true);
+    expect(p.queued).toHaveLength(3);
+  });
+  it('a meal with typed numbers only is queued, with or without signal', async () => {
+    const p = phone();
+    expect(await p.tap(at(1, false))).toBe(true);
+    expect(p.queued).toEqual([numbers]);
+  });
+});
+
+describe('the "Added" ticks', () => {
+  it('Undo clears only the tick of its own add', () => {
+    let t: Ticks = { at: '', rows: [] };
+    t = withTick(t, 'day|Lunch', 'row', 'add-1');
+    t = withTick(t, 'day|Lunch', 'row', 'add-2');
+    expect(withoutTick(t, 'add-1').rows).toEqual([{ key: 'row', add: 'add-2' }]);
+    expect(withoutTick(t, 'gone')).toEqual(t);
+  });
+  it('another meal or day starts without ticks', () => {
+    expect(withTick({ at: 'day|Lunch', rows: [{ key: 'row', add: 'a' }] }, 'day|Dinner', 'x', 'b')).toEqual({ at: 'day|Dinner', rows: [{ key: 'x', add: 'b' }] });
   });
 });

@@ -28,7 +28,7 @@ import { FoodCallError, addFoodToMeal, fetchMealRefs } from '@/lib/food-items-ap
 import { getFoodTarget } from '@/lib/food-target';
 import { getPickedMeal } from '@/lib/logged-meal-pick';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { QuickAddTooMany, quickAddFoods } from '@/lib/quick-add';
+import { QuickAddTooMany, quickAddFoods, unsureAdds, unsureIds } from '@/lib/quick-add';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity } from '@/theme/theme';
@@ -74,7 +74,8 @@ export default function LoggedMealScreen() {
   }
   const dayWord = target.day === today ? 'Today' : recentDayLabel(target.day, today).replace(/^./, (c) => c.toUpperCase());
   const n = total.count;
-  const rowKey = `meal:${card.mealId}`;
+  const mealKey = card.mealId;
+  const rowKey = `meal:${mealKey}`;
 
   async function add() {
     if (!me || !workspaceId || adding.current || n === 0) return;
@@ -84,7 +85,7 @@ export default function LoggedMealScreen() {
     // Each food at the version it was logged at, so the numbers shown are the numbers added.
     const chosen = rows.flatMap((r) => (r.on && r.quantity !== null && r.quantity > 0 ? [{ versionId: r.item.versionId, servingLabel: r.item.servingLabel, quantity: r.quantity }] : []));
     try {
-      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID, unsure: { notes: unsureAdds, ids: unsureIds(workspaceId, target, [mealKey]) } };
       const mealId = await quickAddFoods(deps, target, rowKey, chosen, keys.current);
       if (mealId === null) return;
       await food?.loadDay(target.day);

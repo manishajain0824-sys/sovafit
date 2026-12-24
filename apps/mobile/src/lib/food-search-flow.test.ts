@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -234,6 +234,20 @@ describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
     expect(await undoFoodsSafely(deps, 'm', ['a', 'gone', 'b'], 'Lunch')).toEqual({ ok: true });
     expect(remove.mock.calls).toEqual([['m:a'], ['m:b']]);
   });
+  it('deletes one after another, in order, and goes on after a failure: side by side the meal total can stay too high', async () => {
+    const log: string[] = [];
+    const deps = {
+      findItemId: (_: string, k: string) => Promise.resolve(k),
+      remove: async (id: string) => {
+        log.push(`start ${id}`);
+        await new Promise((r) => setTimeout(r, id === 'a' ? 5 : 0));
+        log.push(`end ${id}`);
+        if (id === 'a') throw new Error('offline');
+      },
+    };
+    expect((await undoFoodsSafely(deps, 'm', ['a', 'b', 'c'], 'Lunch')).ok).toBe(false);
+    expect(log).toEqual(['start a', 'end a', 'start b', 'end b', 'start c', 'end c']);
+  });
   it('tries every food and says when some or all are left', async () => {
     const deps = (bad: string[]) => ({ findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
     expect(await undoFoodsSafely(deps(['a']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo everything. Check Lunch and remove what is left." });
@@ -276,6 +290,19 @@ describe('favoriteMeta', () => {
   it('no saved amount: nothing to show', () => {
     expect(favoriteMeta(fav())).toBeNull();
     expect(favoriteMeta(fav({ servingLabel: 'gone', quantity: 1 }))).toBeNull();
+  });
+});
+
+describe('withPacketsRead', () => {
+  it('a food read before the packets are back waits for them, so its packet is there when the box opens', async () => {
+    const food = { versionId: 'v1', foodId: 'f', snapshot: { name: 'Bar', servings: [] } } as unknown as LoggableFood;
+    let arrive: (p: Record<string, { label: string; grams: number }>) => void = () => undefined;
+    let got: LoggableFood | null = null;
+    const p = withPacketsRead(Promise.resolve(food), 'f', new Promise((r) => (arrive = r))).then((f) => (got = f));
+    await tick();
+    expect(got).toBeNull();
+    arrive({ f: { label: 'Packet (34 g)', grams: 34 } });
+    expect((await p).snapshot.servings).toEqual([{ label: 'Packet (34 g)', grams: 34 }]);
   });
 });
 

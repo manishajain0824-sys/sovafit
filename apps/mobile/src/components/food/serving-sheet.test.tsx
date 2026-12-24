@@ -52,6 +52,8 @@ const rice = item({ position: 1 });
 const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi, Rice', kcal: 411 };
 const typedMeal: MealSearchItem = { key: 'k', source: 'own', name: 'Cafe lunch', unnamed: false, macros: { calories: 411, protein: 10, carbs: 66, fat: 11 }, coachMealId: null, count: 1, lastEatenAt: '2026-12-23T13:00:00Z', lastEatenOn: '2026-12-23', lastMealId: 'm1', lastMealType: 'lunch' };
 
+const wholeBox = pastMealBox(card, '2026-12-24', { id: 'm1', eatenOn: '2026-12-23', eatenAt: card.eatenAt, name: null, macros: { calories: 411, protein: null, carbs: null, fat: null }, hasPhoto: false, coachMealId: null })!;
+
 const open = (target: Parameters<typeof ServingSheet>[0]['target'], o: { busy?: boolean; error?: string } = {}) => {
   const on = { onAddFood: vi.fn(), onAddMeal: vi.fn<(at: MealBoxAt) => void>(), onRetry: vi.fn(), onOneByOne: vi.fn(), onClose: vi.fn() };
   return { on, els: walk(ServingSheet({ target, mealWord: 'Breakfast', dayWord: 'Today', busy: o.busy ?? false, error: o.error ?? null, ...on })) };
@@ -91,7 +93,7 @@ describe('ServingSheet: a food', () => {
 describe('ServingSheet: a meal', () => {
   it('starts at 1 serving, lists the foods and adds them all', () => {
     typed = null;
-    const { on, els } = open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') });
+    const { on, els } = open({ kind: 'meal', box: wholeBox });
     expect(words(els)).toEqual(expect.arrayContaining(['411 kcal', 'for 1 serving · Adding to Breakfast · Today', 'Kadhi', 'Rice']));
     expect(['0.5', '1', '2'].map((t) => by(els, `servings-${t}`)!.props.selected)).toEqual([false, true, false]);
     const add = by(els, 'serving-sheet-add')!;
@@ -101,14 +103,14 @@ describe('ServingSheet: a meal', () => {
   });
   it('2 servings doubles the kcal and every food', () => {
     typed = '2';
-    const { on, els } = open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') });
+    const { on, els } = open({ kind: 'meal', box: wholeBox });
     expect(words(els)).toContain('822 kcal');
     by(els, 'serving-sheet-add')!.props.onPress!();
     expect(on.onAddMeal.mock.calls[0]?.[0].foods.map((f) => f.quantity)).toEqual([400, 400]);
     typed = null;
   });
   it('"Choose foods one by one" shows only for a meal with a card', () => {
-    const { on, els } = open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') });
+    const { on, els } = open({ kind: 'meal', box: wholeBox });
     by(els, 'serving-sheet-one-by-one')!.props.onPress!();
     expect(on.onOneByOne).toHaveBeenCalled();
     const plain = open({ kind: 'meal', box: loggedMealBox(typedMeal, 'Cafe lunch', [], '2026-12-24') }).els;
@@ -116,16 +118,16 @@ describe('ServingSheet: a meal', () => {
     expect(by(plain, 'serving-sheet-add')!.props.title).toBe('Add to Breakfast');
   });
   it('while adding, "Choose foods one by one" does nothing', () => {
-    expect(by(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }, { busy: true }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(true);
-    expect(by(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(false);
+    expect(by(open({ kind: 'meal', box: wholeBox }, { busy: true }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(true);
+    expect(by(open({ kind: 'meal', box: wholeBox }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(false);
   });
   it('says the meal and day with its name, for a food too', () => {
     const names = (els: El[]) => els.map((e) => e.props.accessibilityLabel);
-    expect(names(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }).els)).toContain('Kadhi, Rice. Adding to Breakfast, Today');
+    expect(names(open({ kind: 'meal', box: wholeBox }).els)).toContain('Kadhi, Rice. Adding to Breakfast, Today');
     expect(names(open(foodTarget(yogurt)).els)).toContain('Greek yogurt. Adding to Breakfast, Today');
   });
   it('while adding the button waits; an error shows in the sheet', () => {
-    const { els } = open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }, { busy: true, error: 'Not added.' });
+    const { els } = open({ kind: 'meal', box: wholeBox }, { busy: true, error: 'Not added.' });
     expect(by(els, 'serving-sheet-add')!.props).toMatchObject({ title: 'Adding…', disabled: true });
     expect(by(els, 'serving-sheet-error')!.props.children).toBe('Not added.');
   });

@@ -8,6 +8,8 @@ import type { QuickItem } from './quick-add';
 export type MealBox = {
   /** The row's key: the "Added" tick and the add's own keys belong to it. */
   key: string;
+  /** The past meal it comes from: the same meal in another list is the same source. */
+  source: string;
   title: string;
   /** "Lunch · Yesterday" */
   sub: string;
@@ -48,17 +50,22 @@ const dayWord = (day: IsoDate, today: IsoDate) => recentDayLabel(day, today).rep
 export const isWholeMeal = (foods: readonly LoggedItem[], calories: number | null): boolean =>
   foods.length > 0 && calories !== null && Math.abs(foods.reduce((s, i) => s + i.kcal, 0) - calories) <= 1;
 
-/** "Add all N". `saved` is that meal in the client's history (undefined when it is not there: the foods are all we know). */
-export function pastMealBox(card: LoggedMealCard, today: IsoDate, saved?: HistoryMeal): MealBox {
-  const whole = !saved || isWholeMeal(card.items, saved.macros.calories);
+/**
+ * "Add all N". `saved` is that meal in the client's history. Null when it is not there: whether the foods are the whole meal
+ * is then unknown and so are its numbers, so the caller opens the list of foods instead, where each one is seen and ticked.
+ */
+export function pastMealBox(card: LoggedMealCard, today: IsoDate, saved: HistoryMeal | undefined): MealBox | null {
+  if (!saved) return null;
+  const whole = isWholeMeal(card.items, saved.macros.calories);
   return {
     key: `meal:${card.mealId}`,
+    source: card.mealId,
     title: card.contents,
     sub: `${card.slot} · ${dayWord(card.eatenOn, today)}`,
     items: whole ? card.items : [],
     card: whole ? card : null,
-    // Its own name, or the foods as its title only (never saved as a name).
-    meal: whole ? null : { ...copyItem(saved), name: saved.name?.trim() || card.contents, unnamed: !saved.name?.trim() },
+    // Its own name, or the foods as its title only (never saved as a name). Not a "copy:" key: those are logged once a day.
+    meal: whole ? null : { ...copyItem(saved), key: `again:${saved.id}`, name: saved.name?.trim() || card.contents, unnamed: !saved.name?.trim() },
   };
 }
 
@@ -71,7 +78,7 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
     first && slot
       ? { mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
       : null;
-  return { key: `logged:${meal.key}`, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal };
+  return { key: `logged:${meal.key}`, source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal };
 }
 
 export type MealNumbers = { macros: MealMacros; label?: LabelFields };

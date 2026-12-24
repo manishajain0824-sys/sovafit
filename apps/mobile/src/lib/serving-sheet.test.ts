@@ -64,13 +64,24 @@ describe('only part of the meal could be read (a recipe, a deleted food, past 40
   const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
   const saved = (o: Partial<HistoryMeal> = {}): HistoryMeal => ({ id: 'm1', eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', name: null, macros: { ...big, calories: 411 }, hasPhoto: false, coachMealId: null, ...o });
   it('"Add all N" does the same', () => {
-    const box = pastMealBox(card, today, saved({ macros: big }));
+    const box = pastMealBox(card, today, saved({ macros: big }))!;
     expect(box).toMatchObject({ key: 'meal:m1', items: [], card: null, meal: { name: 'Kadhi (no pakora), Rice', unnamed: true } });
     expect(mealBoxAt(box, '2')).toMatchObject({ kcal: 1600, foods: [], macros: { calories: 1600 } });
-    expect(pastMealBox(card, today, saved({ macros: big, name: 'Big lunch' })).meal).toMatchObject({ name: 'Big lunch', unnamed: false });
+    expect(pastMealBox(card, today, saved({ macros: big, name: 'Big lunch' }))?.meal).toMatchObject({ name: 'Big lunch', unnamed: false });
   });
   it('"Add all N" keeps the foods when they are the whole meal', () => {
     expect(pastMealBox(card, today, saved())).toMatchObject({ items: card.items, card, meal: null });
+  });
+  it('a meal that is not in the history opens no box: its foods may be only a part, and its numbers are not known', () => {
+    expect(pastMealBox(card, today, undefined)).toBeNull();
+  });
+  it('its numbers can be logged again on the same day: not a copy, which is logged once a day', () => {
+    expect(pastMealBox(card, today, saved({ macros: big }))?.meal?.key).toBe('again:m1');
+  });
+  it('the same past meal is the same source in both lists', () => {
+    expect(pastMealBox(card, today, saved())?.source).toBe('m1');
+    expect(loggedMealBox(meal({ lastMealId: 'm1' }), 'x', [], today).source).toBe('m1');
+    expect(loggedMealBox(meal({ key: 'c1', lastMealId: null }), 'x', [], today).source).toBe('c1');
   });
 });
 
@@ -107,7 +118,7 @@ describe('mealBoxAt: a meal with typed calories only', () => {
 describe('pastMealBox and the button', () => {
   const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
   it('Meals you logged opens the same box, with the card for "one by one"', () => {
-    const b = pastMealBox(card, today);
+    const b = pastMealBox(card, today, { id: 'm1', eatenOn: '2026-12-23', eatenAt: card.eatenAt, name: null, macros: { calories: 411, protein: null, carbs: null, fat: null }, hasPhoto: false, coachMealId: null })!;
     expect(b).toMatchObject({ key: 'meal:m1', title: 'Kadhi (no pakora), Rice', sub: 'Lunch · Yesterday' });
     expect(b.card).toBe(card);
   });
