@@ -114,6 +114,8 @@ export default function FoodScreen() {
     }, [rollOver, showToday]),
   );
   const visible = useIsFocused();
+  // The slot's sheet as it is on screen (set below), not the slot that was asked for.
+  const sheetOpen = useRef(false);
   // The "more" menu of Next up counts as an open sheet too.
   const menuOpen = useRef(false);
   const onMenuOpen = useCallback((open: boolean) => {
@@ -122,10 +124,10 @@ export default function FoodScreen() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') rollOver();
-      if (foodDayReset.appState(state, Date.now(), { visible, sheetOpen: sheetSlot !== null || menuOpen.current })) showToday();
+      if (foodDayReset.appState(state, Date.now(), { visible, sheetOpen: sheetOpen.current || menuOpen.current })) showToday();
     });
     return () => sub.remove();
-  }, [rollOver, showToday, visible, sheetSlot]);
+  }, [rollOver, showToday, visible]);
   useEffect(() => {
     const t = setTimeout(rollOver, msUntilMidnight());
     return () => clearTimeout(t);
@@ -156,6 +158,7 @@ export default function FoodScreen() {
   const planned = new Set(showList ? planView.slots.filter((x) => x.items.length > 0).map((x) => x.slot) : []);
   const otherGroups = showList ? mealsOutsidePlan(groups, planView.slots, planned) : groups;
   const sheet = (sheetSlot && planView?.slots.find((x) => x.slot === sheetSlot && x.open)) || null;
+  sheetOpen.current = sheet !== null;
   const closeSheet = () => setSheetSlot(null);
   const go = (to: Parameters<typeof router.push>[0]) => {
     closeSheet();

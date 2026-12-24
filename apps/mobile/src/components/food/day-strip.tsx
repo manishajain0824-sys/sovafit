@@ -10,9 +10,9 @@ import { ThinChevron } from './tab-icons';
 
 /** Day tiles stop growing here, so seven still fit across a phone at the largest text sizes. */
 const DAY_MAX_SCALE = 1.3;
-/** Phones narrower than this (points) get "7 days" (always, with or without the pill), so the row stays one line. */
+/** Phones narrower than this (points) get "7 days", so the row stays one line. */
 const NARROW = 400;
-/** The one-row header (arrows, title, switch, pill) stops growing with text here, so it fits an iPhone SE. */
+/** The one-row header (arrows, title, Goals, switch) stops growing with text here, so it fits an iPhone SE. */
 const ROW_MAX_SCALE = 1.15;
 /** A sideways swipe at least this far (points) pages a week. */
 const SWIPE = 40;
@@ -132,7 +132,6 @@ const styles = StyleSheet.create({
   right: { flexShrink: 0 },
   arrow: { minWidth: 36, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
-  // Filled slate pill (palette.primary / onPrimary), 7/12 padding (13 pt text), 44pt hit area via hitSlop; the slot keeps its width when hidden.
   strip: { flexDirection: 'row', padding: 5, gap: 0, borderRadius: 18 },
   day: { flex: 1, minHeight: tapTarget.min, paddingTop: 5, paddingBottom: 6, gap: 2, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   dow: { color: palette.text2 },

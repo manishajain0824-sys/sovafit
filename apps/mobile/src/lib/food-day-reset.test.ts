@@ -62,6 +62,61 @@ describe('Food goes back to today', () => {
   });
 });
 
+describe('a screen over Food where nothing is logged', () => {
+  const over = (segments: string[]) => {
+    const { r, away } = onWednesday();
+    r.route(segments);
+    return { r, away };
+  };
+  const PLAN = ['(app)', '(tabs)', '(food)', 'meal-plan', 'index'];
+  it('My meal plan, Goals or a recipe: Back shows today after 30 minutes, the picked day after 29', () => {
+    for (const screen of [PLAN, ['(app)', 'food', 'goals'], ['(app)', 'food', 'notes'], ['(app)', 'recipes', '[id]'], ['(app)', 'progress-detail', 'food']]) {
+      const long = over(screen);
+      expect(long.away(30, { visible: false })).toBe(false);
+      long.r.route(FOOD);
+      expect(long.r.opened()).toBe(true);
+      const short = over(screen);
+      short.away(29, { visible: false });
+      short.r.route(FOOD);
+      expect(short.r.opened()).toBe(false);
+    }
+  });
+  it('the sheets of the meal plan, and a recipe opened from Add food, still keep the day', () => {
+    for (const path of [[PLAN, [...PLAN.slice(0, 4), 'swap']], [[...PLAN.slice(0, 4), 'from-plan']], [ADD, ['(app)', 'recipes', '[id]']]]) {
+      const { r, away } = onWednesday();
+      path.forEach((s) => r.route(s));
+      away(45, { visible: false });
+      r.route(FOOD);
+      expect(r.opened()).toBe(false);
+    }
+  });
+  it('an add-food screen that was closed before does not count', () => {
+    const { r, away } = over(ADD);
+    r.route(FOOD);
+    r.opened();
+    r.route(PLAN);
+    away(45, { visible: false });
+    r.route(FOOD);
+    expect(r.opened()).toBe(true);
+  });
+});
+
+it('two Food screens open: the hidden one does not use up the reset, whichever is asked first', () => {
+  for (const hiddenFirst of [true, false]) {
+    const { r } = onWednesday();
+    r.appState('background', 0);
+    const ask = (visible: boolean) => r.appState('active', 45 * MIN, { visible, sheetOpen: false });
+    const got = hiddenFirst ? [ask(false), ask(true)] : [ask(true), ask(false)];
+    expect(got).toEqual(hiddenFirst ? [false, true] : [true, false]);
+  }
+});
+
+it('a clock moved back while away counts as a long break', () => {
+  const { r } = onWednesday();
+  r.appState('background', 60 * MIN);
+  expect(r.appState('active', 0, { visible: true, sheetOpen: false })).toBe(true);
+});
+
 describe('never while a sheet or an add-food screen is open', () => {
   it('an add-food screen keeps its day, also right after it closes; the next time Food opens it is today', () => {
     const { r, away } = onWednesday();
@@ -102,7 +157,7 @@ describe('wiring', () => {
     expect(food).not.toContain('food-jump-today');
     expect(food).toContain('foodDayReset.opened()');
     expect(food).toContain('onPick={pickDay}');
-    expect(food).toContain('sheetOpen: sheetSlot !== null || menuOpen.current');
+    expect(food).toContain('sheetOpen: sheetOpen.current || menuOpen.current');
     expect(food).toContain('onMenuOpen={onMenuOpen}');
   });
 });
