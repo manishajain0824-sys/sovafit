@@ -153,12 +153,29 @@ Deno.test('a missing number is 0 only for a plain USDA food where that is certai
   const food = (o: object, extra: object[] = []) =>
     usdaSnapshot({
       description: 'Chicken, breast, boneless, skinless, raw', dataType: 'Foundation', foodCategory: { description: 'Poultry Products' },
-      foodNutrients: [{ nutrient: { id: 1008, unitName: 'kcal' }, amount: 106 }, { nutrient: { id: 1005 }, amount: 0 }, ...extra], ...o,
+      foodNutrients: [{ nutrient: { id: 1008, unitName: 'kcal' }, amount: 106 }, { nutrient: { id: 1005 }, amount: 0.2 }, ...extra], ...o,
     })!.per100g;
-  assertEquals([food({}).fiber, food({}).sugar, food({}).satFat, food({}).sodium], [0, null, null, null]);
+  assertEquals([food({}).fiber, food({}).satFat, food({}).sodium], [0, null, null]);
   assertEquals(food({ foodCategory: 'Poultry Products', dataType: 'SR Legacy' }).fiber, 0);
   assertEquals(food({}, [{ nutrient: { id: 1079 }, amount: 0.4 }]).fiber, 0.4);
   assertEquals(food({ dataType: 'Branded' }).fiber, null);
   assertEquals(food({ foodCategory: undefined }).fiber, null);
   assertEquals(food({ description: 'Chicken, breast, breaded, fried' }).fiber, null);
+});
+
+Deno.test('no carbs or no fat in the source means none of their parts; a missing, tiny or given number is not touched', () => {
+  const off = (n: object): (number | null | undefined)[] => {
+    const p = offSnapshot({ product_name: 'Food', nutriments: { 'energy-kcal_100g': 100, ...n } })!.per100g;
+    return [p.fiber, p.sugar, p.micros.addedSugar, p.satFat, p.sodium];
+  };
+  assertEquals(off({ carbohydrates_100g: 0, fat_100g: 0 }), [0, 0, 0, 0, null]);
+  assertEquals(off({ carbohydrates_100g: 0, fat_100g: 3 }), [0, 0, 0, null, null]);
+  // Missing carbs and fat are saved as 0 by us: that says nothing about their parts.
+  assertEquals(off({}), [null, null, undefined, null, null]);
+  // Saved as 0 after rounding, but the source did not say 0.
+  assertEquals(off({ carbohydrates_100g: 0.004, fat_100g: 0.004 }), [null, null, undefined, null, null]);
+  assertEquals(off({ carbohydrates_100g: 0.4, fat_100g: 0.4 }), [null, null, undefined, null, null]);
+  assertEquals(off({ carbohydrates_100g: 0, fat_100g: 0, fiber_100g: 0.3, sugars_100g: 0.2, 'added-sugars_100g': 0.1, 'saturated-fat_100g': 0.1 }), [0.3, 0.2, 0.1, 0.1, null]);
+  const usda = usdaSnapshot({ description: 'Food', dataType: 'Branded', foodNutrients: [{ nutrientId: 1008, unitName: 'KCAL', value: 100 }, { nutrientId: 1005, value: 0 }] })!.per100g;
+  assertEquals([usda.fiber, usda.sugar, usda.micros.addedSugar, usda.satFat], [0, 0, 0, null]);
 });

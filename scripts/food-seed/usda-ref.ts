@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { certainZeros } from '../../packages/shared/src/nutrition/certain-zeros.ts';
+import { certainZeros, partsOfZero } from '../../packages/shared/src/nutrition/certain-zeros.ts';
 
 // USDA FoodData Central (public domain, CC0) -> Sovafit reference foods (foods.kind 'ref', source_id 'usda:<fdcId>',
 // food_versions.license 'usda_cc0'). Plan: sovafit-ops/plans/nutrition/regional-food-scope.md ("Data pipeline").
@@ -113,6 +113,9 @@ export function nutrients(a: Map<number, number>) {
   if (kcal === undefined || protein === undefined || fat === undefined || carbs === undefined) return null;
   const within = (v: number, hi: number) => Math.min(Math.max(v, 0), hi);
   const known = (v: number | undefined, hi: number, d: number) => (v === undefined ? null : round(within(v, hi), d));
+  // Fiber, sugar and saturated fat are 0 when USDA gives the carbs or fat as exactly 0 (the numbers here are still USDA's own).
+  const parts = partsOfZero({ carbs, fat });
+  const part = (k: 'fiber' | 'sugar' | 'satFat', v: number | undefined) => v ?? (parts.includes(k) ? 0 : undefined);
   // "Carbohydrate, by difference" can be slightly negative for raw meats (-0.48): the table wants 0 or more.
   if (kcal < 0 || kcal > 1000 || protein > 100 || fat > 100 || carbs > 100) return null;
   return {
@@ -120,9 +123,9 @@ export function nutrients(a: Map<number, number>) {
     protein: round(within(protein, 100), 2),
     carbs: round(within(carbs, 100), 2),
     fat: round(within(fat, 100), 2),
-    fiber: known(a.get(N.fiber), 100, 2),
-    sugar: known(a.get(N.sugar) ?? a.get(N.sugarAlt), 100, 2),
-    satFat: known(a.get(N.satFat), 100, 2),
+    fiber: known(part('fiber', a.get(N.fiber)), 100, 2),
+    sugar: known(part('sugar', a.get(N.sugar) ?? a.get(N.sugarAlt)), 100, 2),
+    satFat: known(part('satFat', a.get(N.satFat)), 100, 2),
     sodium: known(a.get(N.sodium), 40000, 1),
   };
 }

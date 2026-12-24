@@ -13,7 +13,10 @@ export type UsdaFood = {
   carbs: number | null;
 };
 
-type Rule = { categories: readonly string[]; plain: RegExp; carbsMax: number; zeros: readonly CertainZero[] };
+type Rule = { categories: readonly string[]; plain: RegExp; not?: RegExp; carbsMax: number; zeros: readonly CertainZero[] };
+
+// Dairy with less fat than normal, or grated, is often thickened or dusted with starch or cellulose.
+const CHANGED_DAIRY = /reduced|low[- ]?fat|non-?fat|fat[- ]free|skim|light|grated|shredded|crumbled|process|product|fruit|vanilla|thickened|gum|whipped/i;
 
 const RULES: readonly Rule[] = [
   {
@@ -30,6 +33,16 @@ const RULES: readonly Rule[] = [
   },
   { categories: ['Dairy and Egg Products'], plain: /^(egg, (whole|white|yolk)|eggs, grade a), /i, carbsMax: 3, zeros: ['fiber'] },
   { categories: ['Dairy and Egg Products'], plain: /^milk, (whole|reduced fat|lowfat|nonfat|producer|fluid|goat|sheep|buffalo)\b/i, carbsMax: 6, zeros: ['fiber'] },
+  {
+    // Natural cheeses by name. Cottage, cream and ricotta cheese are left out: they often hold gums.
+    categories: ['Dairy and Egg Products'],
+    plain: /^cheese, (blue|brick|brie|camembert|cheddar|cheshire|colby|cotija|edam|feta|fontina|goat|gouda|gruyere|limburger|monterey|mozzarella, (whole|low moisture, whole) milk|muenster|oaxaca|parmesan|port de salut|provolone|queso|romano|roquefort|swiss|tilsit|white, queso)\b/i,
+    not: CHANGED_DAIRY,
+    carbsMax: 6,
+    zeros: ['fiber'],
+  },
+  { categories: ['Dairy and Egg Products'], plain: /^yogurt, (greek, )?plain\b/i, not: CHANGED_DAIRY, carbsMax: 8, zeros: ['fiber'] },
+  { categories: ['Dairy and Egg Products'], plain: /^cream, (fluid, )?(heavy|half and half)\b/i, not: CHANGED_DAIRY, carbsMax: 6, zeros: ['fiber'] },
   { categories: ['Dairy and Egg Products', 'Fats and Oils'], plain: /^(oil|butter|lard|fat), /i, carbsMax: 1, zeros: ['fiber'] },
   { categories: ['Sweets'], plain: /^sugars?, (granulated|white|turbinado)\b/i, carbsMax: 100, zeros: ['fiber', 'satFat'] },
 ];
@@ -44,6 +57,17 @@ export function certainZeros(food: UsdaFood): readonly CertainZero[] {
   const name = food.name.trim().replace(VITAMINS, '');
   const { carbs } = food;
   if (carbs === null || NOT_PLAIN.test(name)) return [];
-  const rule = RULES.find((r) => r.categories.includes(food.category) && r.plain.test(name) && carbs <= r.carbsMax);
+  const rule = RULES.find((r) => r.categories.includes(food.category) && r.plain.test(name) && !r.not?.test(name) && carbs <= r.carbsMax);
   return rule?.zeros ?? [];
+}
+
+export type PartOfZero = 'fiber' | 'sugar' | 'addedSugar' | 'satFat';
+
+/**
+ * Arithmetic, for any food (barcode foods too): fiber and sugars are part of the carbs and saturated fat is part of the
+ * fat, so a stated 0 leaves nothing for them. Pass the numbers as the source gives them, before any rounding, clamping or
+ * filling in: null (not given), 0.4 and -0.4 all say nothing.
+ */
+export function partsOfZero(source: { carbs: number | null; fat: number | null }): readonly PartOfZero[] {
+  return [...(source.carbs === 0 ? (['fiber', 'sugar', 'addedSugar'] as const) : []), ...(source.fat === 0 ? (['satFat'] as const) : [])];
 }

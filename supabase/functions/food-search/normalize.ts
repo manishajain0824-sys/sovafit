@@ -1,4 +1,4 @@
-import { certainZeros } from '@caltracker/shared';
+import { certainZeros, partsOfZero } from '@caltracker/shared';
 import type { FoodSnapshot, Nutrients, ServingOption } from '@caltracker/shared';
 
 // Turns USDA FoodData Central and Open Food Facts records into the shared snapshot shape (per 100 g). Anything that
@@ -45,9 +45,12 @@ function build(
   const carbs = v.carbs ?? 0;
   const fat = v.fat ?? 0;
   if (!within(protein, 0, 100) || !within(carbs, 0, 100) || !within(fat, 0, 100)) return null;
+  // A part the source leaves out is 0 when the source itself gives the whole as exactly 0. A given number always wins.
+  const parts = partsOfZero(v);
+  const part = (k: 'fiber' | 'sugar' | 'addedSugar' | 'satFat', n: number | null | undefined) => n ?? (parts.includes(k) ? 0 : null);
   const opt = (n: number | null, hi: number, dp: number) => (within(n, 0, hi) ? round(n, dp) : null);
   const cleanMicros: Record<string, number> = {};
-  for (const [k, n] of Object.entries(micros)) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
+  for (const [k, n] of Object.entries({ ...micros, addedSugar: part('addedSugar', micros.addedSugar) })) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
   // Added sugars cannot exceed the total sugars (or the carbs when sugars are missing): a bad upstream value is dropped, not cached.
   if (cleanMicros.addedSugar !== undefined) {
     const cap = within(v.sugar, 0, 100) ? v.sugar : carbs;
@@ -58,9 +61,9 @@ function build(
     protein: round(protein, 2),
     carbs: round(carbs, 2),
     fat: round(fat, 2),
-    fiber: opt(v.fiber, 100, 2),
-    sugar: opt(v.sugar, 100, 2),
-    satFat: opt(v.satFat, 100, 2),
+    fiber: opt(part('fiber', v.fiber), 100, 2),
+    sugar: opt(part('sugar', v.sugar), 100, 2),
+    satFat: opt(part('satFat', v.satFat), 100, 2),
     sodium: opt(v.sodium, 40000, 1),
     micros: cleanMicros,
   };
