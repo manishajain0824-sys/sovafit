@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, LOG_CHIPS, assignedMeals, chipTapped, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays } from './log-meal-logic';
+import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
+import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
 import { pickWhen, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -186,5 +186,53 @@ describe('savedFoodRows', () => {
   });
   it('has a Foods segment in Saved', () => {
     expect(SAVED_KINDS.map((k) => k.key)).toEqual(['meals', 'recipes', 'foods']);
+  });
+});
+
+describe('Sort by on Saved > Foods', () => {
+  const rows: Record<string, FoodSortFacts> = {
+    old: { addedAt: '2026-12-01T10:00:00Z', uses: 5, kcal: 200, protein: 5 },
+    mid: { addedAt: '2026-12-10T10:00:00Z', uses: 1, kcal: 31, protein: 25 },
+    none: { addedAt: '2026-12-15T10:00:00Z', uses: 0, kcal: null, protein: null },
+    fresh: { addedAt: '2026-12-20T10:00:00Z', uses: 1, kcal: 410, protein: 12 },
+  };
+  const order = (sort: Parameters<typeof sortSavedFoods>[1]) => sortSavedFoods(Object.keys(rows), sort, (k) => rows[k]);
+  it('has the four choices as drawn, Recently added first and no A to Z', () => {
+    expect(FOOD_SORTS.map((x) => x.label)).toEqual(['Recently added', 'Most used', 'Protein (high to low)', 'Calories (low to high)']);
+  });
+  it('orders by each choice; ties are newest first; foods without numbers go last', () => {
+    expect(order('recent')).toEqual(['fresh', 'none', 'mid', 'old']);
+    expect(order('most_used')).toEqual(['old', 'fresh', 'mid', 'none']);
+    expect(order('protein')).toEqual(['mid', 'fresh', 'old', 'none']);
+    expect(order('calories')).toEqual(['mid', 'old', 'fresh', 'none']);
+  });
+  it('counts a food twice in one meal once', () => {
+    const i = (mealId: string, foodId: string) => ({ mealId, foodId }) as LoggedItem;
+    expect([...foodUses([i('m1', 'a'), i('m1', 'a'), i('m2', 'a'), i('m2', 'b')])]).toEqual([['a', 2], ['b', 1]]);
+  });
+});
+
+describe('Remove on Logged meals', () => {
+  const meal = (id: string, name: string, calories: number, eatenOn = '2026-12-20'): HistoryMeal => ({ id, name, macros: { calories, protein: 10, carbs: 10, fat: 5 }, coachMealId: null, eatenAt: `${eatenOn}T12:00:00Z`, eatenOn }) as HistoryMeal;
+  const history = [meal('1', 'Poha', 220), meal('2', 'Rusk', 315), meal('3', 'Poha', 220, '2026-12-18')];
+  const today = '2026-12-24';
+  const now = new Date('2026-12-24T09:00:00Z');
+  it('takes the row out of the list and changes no logged meal and no day total', () => {
+    const before = JSON.stringify(history);
+    const totals = dailyTotals(history.map((m) => m.macros));
+    const items = mealSearchItems(history, [], today);
+    const poha = items.find((i) => i.name === 'Poha')!;
+    const marks = [{ kind: 'logged_meal' as const, key: hiddenKey(poha.key), hiddenAt: hiddenFrom(now, poha.lastEatenAt) }];
+    expect(loggedMeals(items, '', hiddenIn(marks, 'logged_meal')).map((i) => i.name)).toEqual(['Rusk']);
+    expect(loggedMeals(items, 'poha', hiddenIn(marks, 'logged_meal'))).toEqual([]);
+    expect(JSON.stringify(history)).toBe(before);
+    expect(dailyTotals(history.map((m) => m.macros))).toEqual(totals);
+    // Undo: no marker, the row is back in its place.
+    expect(loggedMeals(items, '', hiddenIn([], 'logged_meal')).map((i) => i.name)).toEqual(loggedMeals(items, '').map((i) => i.name));
+  });
+  it('names the row in the Undo bar, a meal by its first food', () => {
+    expect(removedMessage('Masala soya chop wrap')).toBe('Masala soya chop wrap removed from list');
+    expect(removedMessage('Kadhi (no pakora), Steamed white rice')).toBe('Kadhi (no pakora) removed from list');
+    expect(removedMessage('Isopure Low Carb Protein Powder Dutch Chocolate')).toBe('Isopure Low Carb Protein Powder Dutch C… removed from list');
   });
 });

@@ -11,6 +11,8 @@ import {
   parseSearchHits,
   type FoodHit,
   type FoodVersionRow,
+  type HiddenItem,
+  type HiddenKind,
   type IsoDate,
   type LoggableFood,
   type LoggedItem,
@@ -151,7 +153,7 @@ export async function fetchCustomFoodByVersion(versionId: string): Promise<Logga
 }
 
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
-export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
+export async function fetchMyFoods(workspaceId: string): Promise<(LoggableFood & { addedAt: string })[]> {
   const { data, error } = await supabase
     .from('foods')
     .select(MY_FOODS_SELECT)
@@ -161,10 +163,10 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) throw toError(error);
-  const out: LoggableFood[] = [];
+  const out: (LoggableFood & { addedAt: string })[] = [];
   for (const row of data) {
     const v = row.food_versions as unknown as FoodVersionRow | null;
-    if (v) out.push({ ...foodFromVersionRow(v, 'custom'), ownerId: row.owner_id, barcode: row.barcode });
+    if (v) out.push({ ...foodFromVersionRow(v, 'custom'), addedAt: row.created_at, ownerId: row.owner_id, barcode: row.barcode });
   }
   return out;
 }
@@ -301,18 +303,20 @@ export async function fetchFavouriteFoods(userId: string): Promise<ListedFood[]>
   return out;
 }
 
-type ScannedRow = { foods: FavouriteRow['foods'] };
+type ScannedRow = { created_at: string; foods: FavouriteRow['foods'] };
+/** A scanned food and when it was last scanned. */
+export type ScannedFood = ListedFood & { addedAt: string };
 
 /** Foods this person scanned, newest first (Saved > Foods). Deleted foods are left out. Only I can read these rows. */
-export async function fetchScannedFoods(userId: string): Promise<ListedFood[]> {
+export async function fetchScannedFoods(userId: string): Promise<ScannedFood[]> {
   const { data, error } = await supabase.from('scanned_foods').select(SCANNED_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
   if (error) throw toError(error);
-  const out: ListedFood[] = [];
+  const out: ScannedFood[] = [];
   for (const row of data as unknown as ScannedRow[]) {
     const f = row.foods;
     const v = f?.food_versions;
     if (!f || !v || f.deleted_at) continue;
-    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id });
+    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id, addedAt: row.created_at });
   }
   return out;
 }
@@ -334,11 +338,27 @@ export async function keepScannedQuietly(userId: string, versionId: string, wait
 }
 
 /** The scanned list for Saved > Foods; any failure (offline, a missing table) reads as an empty list, never an error. */
-export const readScannedQuietly = (userId: string): Promise<ListedFood[]> => fetchScannedFoods(userId).catch(() => []);
+export const readScannedQuietly = (userId: string): Promise<ScannedFood[]> => fetchScannedFoods(userId).catch(() => []);
 
-/** Takes a food off the scanned list only; meals already logged with it are untouched. */
-export async function removeScanned(userId: string, foodId: string): Promise<void> {
-  const { error } = await supabase.from('scanned_foods').delete().eq('user_id', userId).eq('food_id', foodId);
+/** What this person removed from the Food lists (hidden_food_items); null when it could not be read (offline, a missing table). */
+export async function readHiddenQuietly(userId: string): Promise<HiddenItem[] | null> {
+  try {
+    const { data, error } = await supabase.from('hidden_food_items').select('kind, item_key, hidden_at').eq('user_id', userId).limit(1000);
+    return error ? null : data.map((r) => ({ kind: r.kind as HiddenKind, key: r.item_key, hiddenAt: r.hidden_at }));
+  } catch {
+    return null;
+  }
+}
+
+/** Remove: hides one row from one list. Meals, totals and the food itself are untouched. */
+export async function hideFoodItem(userId: string, item: HiddenItem): Promise<void> {
+  const { error } = await supabase.from('hidden_food_items').upsert({ user_id: userId, kind: item.kind, item_key: item.key, hidden_at: item.hiddenAt });
+  if (error) throw toError(error);
+}
+
+/** Undo: the row is back in its list. */
+export async function unhideFoodItem(userId: string, item: HiddenItem): Promise<void> {
+  const { error } = await supabase.from('hidden_food_items').delete().eq('user_id', userId).eq('kind', item.kind).eq('item_key', item.key);
   if (error) throw toError(error);
 }
 
