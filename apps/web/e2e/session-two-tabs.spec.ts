@@ -61,9 +61,14 @@ async function typeIn(p: Page, box: ReturnType<typeof reps>, text: string) {
 
 /** The server's reps of the squat's sets and the notes by exercise. */
 async function onServer(workoutId: string) {
-  const l = await admin.from('workout_logs').select('id, log_exercises(note, exercises!log_exercises_exercise_id_fkey(name), log_sets(position, actual_reps))').eq('workout_id', workoutId).single();
+  const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).single();
   if (l.error) throw l.error;
-  const list = l.data.log_exercises as unknown as { note: string | null; exercises: { name: string }; log_sets: { position: number; actual_reps: number | null }[] }[];
+  const rows = await admin
+    .from('log_exercises')
+    .select('note, exercises!log_exercises_exercise_id_fkey(name), log_sets(position, actual_reps)')
+    .eq('log_id', l.data.id);
+  if (rows.error) throw rows.error;
+  const list = rows.data as unknown as { note: string | null; exercises: { name: string }; log_sets: { position: number; actual_reps: number | null }[] }[];
   const squat = list.find((e) => e.exercises.name === 'Barbell Squat')!;
   return {
     reps: [...squat.log_sets].sort((x, y) => x.position - y.position).map((s) => s.actual_reps),

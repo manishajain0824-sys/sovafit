@@ -116,7 +116,7 @@ for (const s of SIZES) {
       await second.setViewportSize(s.viewport);
       await second.goto(url);
       await second.getByRole('button', { name: 'Finish session' }).waitFor();
-      for (let i = 0; i < 4 && !(await deadliftNote(second).isVisible()); i++) await second.getByRole('button', { name: /Next/ }).click();
+      for (let i = 0; i < 4 && !(await deadliftNote(second).isVisible()); i++) await second.getByRole('button', { name: 'Next →' }).click();
       await squatNote(page).fill('Tab one squat');
       await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Tab one squat');
       await deadliftNote(second).click();
