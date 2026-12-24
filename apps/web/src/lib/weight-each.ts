@@ -14,3 +14,9 @@ export async function loadEachExerciseIds(supabase: SupabaseClient<Database>, id
   if (error) return [];
   return data.filter((e) => weightIsEach(e.equipment, e.name)).map((e) => e.id);
 }
+
+/** A log exercise's own id and its substitutes' ids, so "each" is known for whichever one the client chooses. */
+export const exerciseAndOptionIds = (e: { exerciseId: string; substituteOptions?: ReadonlyArray<{ exerciseId: string }> }): string[] => [
+  e.exerciseId,
+  ...(e.substituteOptions ?? []).map((o) => o.exerciseId),
+];

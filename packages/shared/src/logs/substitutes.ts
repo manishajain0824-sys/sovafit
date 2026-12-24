@@ -87,6 +87,10 @@ export function chooseSubstitute(
       // substitute has none).
       eachSide: option.eachSide === true,
       weightPerSide: option.weightPerSide === true,
+      // The "/ leg" or "/ side" wording follows the exercise done; an option that doesn't know it shows none.
+      perSide: option.perSide ?? null,
+      // The option being left remembers its wording, so choosing it again brings it back (older logs saved none).
+      substituteOptions: ex.substituteOptions.map((o) => (o.substituteId === ex.substituteId ? { ...o, perSide: ex.perSide ?? null } : o)),
       tempo: option.tempo ?? null,
       substituteId,
       swappedFromExerciseId: substituteId === null ? null : planned.exerciseId,

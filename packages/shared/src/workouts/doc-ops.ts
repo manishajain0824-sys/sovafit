@@ -641,6 +641,8 @@ export function addSubstitute(
     exerciseName: ex.name,
     trackingType: ex.trackingType,
     note: null,
+    ...(ex.equipment !== undefined ? { equipment: ex.equipment } : {}),
+    ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
     // Substitute sets never auto-fill (the builder's auto-fill is for the planned exercise).
     sets: e.sets.map((s) => withoutLink({ ...fitSet(s, allowed), id: makeId() })),
   };

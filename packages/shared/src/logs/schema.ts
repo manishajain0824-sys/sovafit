@@ -64,6 +64,8 @@ export const LogSubstituteOption = z.object({
   eachSide: z.boolean().optional(),
   /** The plan's Weight per side ("lb / side") for that option; only the planned exercise has it. */
   weightPerSide: z.boolean().optional(),
+  /** The library's "/ leg" or "/ side" wording of that option's exercise, so choosing it moves the label (older options have none). */
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   tempo: z.string().max(40).nullable().optional(),
   sets: z
     .array(z.object({ setType: z.enum(SET_TYPES), target: LogSetTarget }))

@@ -76,6 +76,7 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
                   note: e.note,
                   eachSide: e.eachSide === true,
                   weightPerSide: planWeightPerSide(e),
+                  ...(e.perSide !== undefined ? { perSide: e.perSide } : {}),
                   tempo: e.tempo ?? null,
                   sets: e.sets,
                 },
@@ -86,7 +87,9 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
                   trackingType: sub.trackingType,
                   note: sub.note,
                   eachSide: false,
-                  weightPerSide: false,
+                  // The same rule as a planned exercise (planWeightPerSide); with no equipment known: a total weight.
+                  weightPerSide: planWeightPerSide({ exerciseName: sub.exerciseName, weightPerSide: false, ...(sub.equipment !== undefined ? { equipment: sub.equipment } : {}) }),
+                  ...(sub.perSide !== undefined ? { perSide: sub.perSide } : {}),
                   tempo: null,
                   sets: sub.sets,
                 })),

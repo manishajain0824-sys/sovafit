@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { WeightEachProvider } from '@/components/weight-each';
-import { loadEachExerciseIds } from '@/lib/weight-each';
+import { exerciseAndOptionIds, loadEachExerciseIds } from '@/lib/weight-each';
 import Link from 'next/link';
 import { ParentBackLink } from '@/components/back-link';
 import { notFound, redirect } from 'next/navigation';
@@ -96,10 +96,12 @@ export default async function SessionPage({
   const existing = state.kind === 'start' ? null : await getLog(state.logId);
   const log = existing?.log ?? null;
   const exerciseIds = (log ? log.blocks : workout.doc.blocks).flatMap((b) => b.exercises.map((e) => e.exerciseId));
+  // Each (dumbbell) wording also for the substitutes the client may choose during the session.
+  const eachCheckIds = log ? log.blocks.flatMap((b) => b.exercises.flatMap(exerciseAndOptionIds)) : exerciseIds;
   const [lastTimes, progression, eachIds] = await Promise.all([
     loadLastTimes(supabase, client.id, exerciseIds),
     loadProgression(supabase, workoutId, exerciseIds, flags),
-    loadEachExerciseIds(supabase, exerciseIds),
+    loadEachExerciseIds(supabase, eachCheckIds),
   ]);
 
   if ((state.kind === 'client_logging' || state.kind === 'other_coach_logging') && log) {
@@ -127,7 +129,7 @@ export default async function SessionPage({
     const active = pickActivePane(now.panes, [typeof query.with === 'string' ? query.with : null, log.id]);
     // Each person's screen in the host carries their own injury note, so it is right whoever the coach switches to.
     if (active) {
-      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
+      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.flatMap(exerciseAndOptionIds)));
       return (
         <WeightEachProvider ids={await loadEachExerciseIds(supabase, paneIds)}>
           <TrainingNowHost panes={now.panes} inProgressIds={now.inProgressIds} activeLogId={active} workspaceId={workspaceId} units={units} renderedAt={renderTime()} coachId={userId} />
