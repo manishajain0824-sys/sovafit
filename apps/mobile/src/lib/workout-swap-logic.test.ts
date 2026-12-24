@@ -14,6 +14,7 @@ import {
   swapSheetCopy,
   swapSheetIntro,
   swapPageFooter,
+  pickFailure,
   pickedWorkoutGone,
   storePicks,
   swapTargetId,
@@ -561,6 +562,13 @@ describe('storing picks again', () => {
     expect(pickedWorkoutGone(Object.assign(new Error("set planned swap: Your coach hasn't turned on swapping"), { code: '42501' }))).toBe(false);
     expect(pickedWorkoutGone(new Error('set planned swap: Network request failed'))).toBe(false);
     expect(pickedWorkoutGone(null)).toBe(false);
+  });
+  it('says a gone workout is gone, for a pick and its Undo; anything else is worth another try', () => {
+    const lost = new Error('Network request failed');
+    expect(pickFailure(gone, false)).toBe('That workout isn’t available any more.');
+    expect(pickFailure(gone, true)).toBe('That workout isn’t available any more.');
+    expect(pickFailure(lost, false)).toBe('Couldn’t swap. Check your connection and try again.');
+    expect(pickFailure(lost, true)).toBe('Couldn’t undo. Check your connection and try again.');
   });
   it('stores the others when one fails, and tells of a failure worth another try first', async () => {
     const lost = new Error('Network request failed');
