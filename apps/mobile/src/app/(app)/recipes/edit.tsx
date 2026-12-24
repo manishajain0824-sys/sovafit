@@ -1,18 +1,19 @@
+import { cardLevels } from '@caltracker/design-tokens';
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, Image, Keyboard, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import {
   MAX_RECIPE_CATEGORIES,
   RECIPE_LIMITS,
   amountText,
   emptyRecipeForm,
+  firstRecipeProblem,
   foodErrorMessage,
   ingredientGrams,
   parseAmount,
   recipeDraftTotals,
-  recipeFormProblems,
   recipeMetaLine,
   scaleNutrients,
   servingDisplay,
@@ -20,13 +21,17 @@ import {
   type RecipeForm,
   type RecipeFormIngredient,
   type RecipePhoto,
+  type RecipeStep,
 } from '@caltracker/shared';
 import { CategoryToggles } from '@/components/food/category-chips';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { CloseIcon } from '@/components/food/icons';
-import { Button, ErrorText, Screen, TextButton, TextField } from '@/components/ui';
+import { CameraIcon, CloseIcon, MoreIcon } from '@/components/food/icons';
+import { RecipeEditorTitle, RecipePages, RecipeStepButtons, RecipeStepper, useRecipePager } from '@/components/food/recipe-steps';
+import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
+import { MenuSheet } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
+import type { ScreenScroll } from '@/components/ui/screen';
 import { PhotoError, compressRecipePhoto, type CompressedRecipePhoto } from '@/lib/compress-photo';
 import { FoodCallError } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -39,13 +44,15 @@ import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * Build or change my own recipe: photo (shrunk on the phone to fit the 200 KB limit), name, servings it makes,
- * ingredients (each picked on Add food, then its amount), how to make it, and the per-serving numbers as they change.
+ * Recipe Editor: build or change my own recipe in three steps (MJ, 24 Dec 2026). 1 Details: photo (shrunk on the phone to
+ * fit the 200 KB limit), name, description, servings, times, categories. 2 Ingredients (each picked on Add food, then its
+ * amount) with the per-serving numbers as they change. 3 Instructions. The steps share one form, so moving between them
+ * never loses or blocks anything; Save goes to the first step with something missing and names it.
  * Saving makes a new version; meals already logged keep their numbers.
  */
 export default function RecipeEditScreen() {
   const router = useRouter();
-  const { lift } = useTheme();
+  const { lift, scheme } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -62,6 +69,20 @@ export default function RecipeEditScreen() {
   const [removePhoto, setRemovePhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const scroll = useRef<ScreenScroll>(null);
+  const pager = useRecipePager(scroll);
+  const { goTo, held } = pager;
+  // An error is drawn at the top: bring it into view from wherever Save or the photo was tapped.
+  useEffect(() => {
+    if (error) scroll.current?.toTop();
+  }, [error]);
+  // While typing, a sideways drag in a text box moves the cursor, never the page.
+  const typing: TextInputProps = {
+    onTouchStart: () => (held.current = Keyboard.isVisible()),
+    onTouchEnd: () => (held.current = false),
+    onTouchCancel: () => (held.current = false),
+  };
 
   // Open an existing recipe once: its fields, its photo and the foods behind its ingredient lines.
   const existingId = existing?.id ?? null;
@@ -121,9 +142,10 @@ export default function RecipeEditScreen() {
 
   async function save() {
     if (busy || !workspaceId) return;
-    const problems = recipeFormProblems(form);
-    if (problems[0]) {
-      setError(problems[0]);
+    const problem = firstRecipeProblem(form);
+    if (problem) {
+      setError(problem.message);
+      goTo(problem.step);
       return;
     }
     setBusy(true);
@@ -174,56 +196,90 @@ export default function RecipeEditScreen() {
   if (!me) return null;
   const shownPhoto = picked ? picked.fullUri : removePhoto ? null : storedUrl;
   const hasPhoto = picked !== null || (stored !== null && !removePhoto);
-  return (
-    <Screen
-      footer={<Button title={busy ? 'Saving…' : 'Save recipe'} onPress={() => void save()} disabled={busy || !loaded} testID="recipe-save" />}
-    >
-      <View style={styles.top}>
-        <BackButton testID="recipe-edit-back" accessibilityLabel="Back" fallback="/recipes" />
-        <Text style={foodText.title} accessibilityRole="header">
-          {params.id ? 'Edit recipe' : 'New recipe'}
-        </Text>
-      </View>
-
-      {error ? (
-        <ErrorText testID="recipe-edit-error" code="recipe_save_failed">
-          {error}
-        </ErrorText>
-      ) : null}
-
-      <View style={styles.gap}>
-        <Pressable
-          onPress={() => void pickPhoto()}
-          accessibilityRole="button"
-          accessibilityLabel={hasPhoto ? 'Change photo' : 'Add photo'}
-          testID="recipe-photo"
-          style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
-        >
-          {shownPhoto ? <Image source={{ uri: shownPhoto }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <Text style={font(700, 15)}>{hasPhoto ? 'Photo set' : 'Add photo'}</Text>}
-        </Pressable>
-        <Text style={[font(500, 13), foodText.muted]}>Compressed for you</Text>
-        {hasPhoto ? <TextButton title="Remove photo" align="start" testID="recipe-photo-remove" onPress={() => (setPicked(null), setRemovePhoto(true))} /> : null}
-      </View>
-
-      <TextField label="Name" value={form.name} onChangeText={(name) => patch({ name })} maxLength={RECIPE_LIMITS.nameMax} testID="recipe-name-input" autoCapitalize="sentences" />
-      <TextField
-        label="Servings it makes"
-        value={form.yieldServings}
-        onChangeText={(yieldServings) => patch({ yieldServings })}
-        testID="recipe-yield-input"
-        {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
-      />
-      <View style={styles.times}>
-        <View style={styles.flex}>
-          <TextField label="Prep time (optional)" value={form.prepMinutes} onChangeText={(prepMinutes) => patch({ prepMinutes })} placeholder="min" testID="recipe-prep-input" {...numericInputProps('whole', Platform.OS === 'ios' && Platform.isPad)} />
+  const pad = Platform.OS === 'ios' && Platform.isPad;
+  const details = (
+    <>
+      <Card variant="hero" style={styles.card}>
+        <View style={styles.photoRow}>
+          <Pressable
+            onPress={() => void pickPhoto()}
+            accessibilityRole="button"
+            accessibilityLabel={hasPhoto ? 'Change photo' : 'Add photo, optional'}
+            testID="recipe-photo"
+            style={({ pressed }) => [styles.photoTap, pressed && { opacity: pressedOpacity }]}
+          >
+            <View style={[styles.photo, hasPhoto ? styles.photoSet : [styles.photoEmpty, { backgroundColor: cardLevels[scheme].nest }]]}>
+              {shownPhoto ? <Image source={{ uri: shownPhoto }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CameraIcon size={22} color={palette.primary} />}
+            </View>
+            {hasPhoto ? null : (
+              <View style={styles.flex}>
+                <Text style={font(800, 15)}>Add photo</Text>
+                <Text style={[font(500, 12.5), foodText.muted]}>Optional · compressed for you</Text>
+              </View>
+            )}
+          </Pressable>
+          {hasPhoto ? (
+            <View style={styles.flex}>
+              <Pressable onPress={() => void pickPhoto()} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={({ pressed }) => [styles.change, pressed && { opacity: pressedOpacity }]}>
+                <Text style={font(800, 15)}>Change photo</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => (setPicked(null), setRemovePhoto(true))}
+                accessibilityRole="button"
+                testID="recipe-photo-remove"
+                style={({ pressed }) => [styles.remove, pressed && { opacity: pressedOpacity }]}
+              >
+                <Text style={[font(700, 14), foodText.muted, styles.underline]}>Remove photo</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
-        <View style={styles.flex}>
-          <TextField label="Cook time (optional)" value={form.cookMinutes} onChangeText={(cookMinutes) => patch({ cookMinutes })} placeholder="min" testID="recipe-cook-input" {...numericInputProps('whole', Platform.OS === 'ios' && Platform.isPad)} />
+        <Field label="Recipe name">
+          <FoodInput
+            {...typing}
+            testID="recipe-name-input"
+            accessibilityLabel="Recipe name"
+            value={form.name}
+            onChangeText={(name) => patch({ name })}
+            maxLength={RECIPE_LIMITS.nameMax}
+            autoCapitalize="sentences"
+            style={[font(500, 15), styles.input]}
+          />
+        </Field>
+        <Field label="Description" optional>
+          <FoodInput
+            {...typing}
+            testID="recipe-description-input"
+            accessibilityLabel="Description, optional"
+            value={form.description}
+            onChangeText={(description) => patch({ description })}
+            maxLength={RECIPE_LIMITS.descriptionMax}
+            autoCapitalize="sentences"
+            multiline
+            style={[font(500, 15), styles.input, styles.tall]}
+          />
+        </Field>
+        <View style={styles.three}>
+          <View style={styles.flex}>
+            <Field label="Servings">
+              <FoodInput {...typing} testID="recipe-yield-input" accessibilityLabel="Servings it makes" value={form.yieldServings} onChangeText={(yieldServings) => patch({ yieldServings })} {...numericInputProps('decimal', pad)} style={[font(500, 15), styles.input]} />
+            </Field>
+          </View>
+          <View style={styles.flex}>
+            <Field label="Prep">
+              <FoodInput {...typing} testID="recipe-prep-input" accessibilityLabel="Prep time in minutes, optional" value={form.prepMinutes} onChangeText={(prepMinutes) => patch({ prepMinutes })} placeholder="min" {...numericInputProps('whole', pad)} style={[font(500, 15), styles.input]} />
+            </Field>
+          </View>
+          <View style={styles.flex}>
+            <Field label="Cook">
+              <FoodInput {...typing} testID="recipe-cook-input" accessibilityLabel="Cook time in minutes, optional" value={form.cookMinutes} onChangeText={(cookMinutes) => patch({ cookMinutes })} placeholder="min" {...numericInputProps('whole', pad)} style={[font(500, 15), styles.input]} />
+            </Field>
+          </View>
         </View>
-      </View>
-      <View style={styles.gap}>
-        <Text style={foodText.overline} accessibilityRole="header">
-          Category
+      </Card>
+      <Card variant="l1" style={styles.card}>
+        <Text style={font(800, 16)} accessibilityRole="header">
+          Categories
         </Text>
         <CategoryToggles
           selected={form.categories}
@@ -232,8 +288,11 @@ export default function RecipeEditScreen() {
           label="Categories"
           testIDPrefix="recipe-category"
         />
-      </View>
-
+      </Card>
+    </>
+  );
+  const ingredients = (
+    <>
       <View style={styles.gap} testID="recipe-edit-ingredients">
         <Text style={foodText.overline} accessibilityRole="header">
           Ingredients
@@ -250,11 +309,12 @@ export default function RecipeEditScreen() {
                 <Text style={[font(500, 13), foodText.muted]}>{`${servingDisplay(ing.servingLabel)} · ${Math.round(grams)} g · ${kcal} kcal`}</Text>
               </View>
               <FoodInput
+                {...typing}
                 testID={`recipe-ingredient-qty-${i}`}
                 accessibilityLabel={`Amount of ${ing.snapshot.name}`}
                 defaultValue={amountText(ing.quantity)}
                 onChangeText={(t) => setQuantity(i, t)}
-                {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
+                {...numericInputProps('decimal', pad)}
                 wrapStyle={styles.qtyWrap}
                 style={[font(800, 16), styles.qty]}
               />
@@ -279,32 +339,98 @@ export default function RecipeEditScreen() {
           onPress={() => router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
         />
       </View>
-
-      <TextField label="How to make it" value={form.howTo} onChangeText={(howTo) => patch({ howTo })} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />
-
       {totals ? (
-        <View style={[styles.card, lift()]} testID="recipe-edit-totals">
+        <View style={[styles.totals, lift()]} testID="recipe-edit-totals">
           <Text style={foodText.overline}>Per serving</Text>
           <Text style={[font(800, 28), styles.num]}>{Math.round(totals.perServing.kcal)} kcal</Text>
           <Text style={[font(500, 13), foodText.muted]}>{recipeMetaLine(totals.perServing)}</Text>
         </View>
       ) : null}
+    </>
+  );
+  const instructions = <TextField {...typing} label="How to make it" value={form.howTo} onChangeText={(howTo) => patch({ howTo })} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />;
 
-      {params.id ? <TextButton title="Remove recipe" destructive testID="recipe-remove" onPress={remove} /> : null}
-    </Screen>
+  const move = (step: RecipeStep) => {
+    setError(null);
+    goTo(step);
+  };
+  return (
+    <View style={styles.flex} {...pager.handlers}>
+      {/* From step 2 a swipe to the right goes to the step before, so it must not also close the editor. */}
+      <Stack.Screen options={{ gestureEnabled: pager.step === 1 }} />
+      <Screen
+        scroll={scroll}
+        header={
+          <View style={styles.header}>
+            <View style={styles.top}>
+              <BackButton testID="recipe-edit-back" accessibilityLabel="Close the editor" fallback="/recipes" />
+              <RecipeEditorTitle />
+              {params.id ? (
+                <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="recipe-more" style={({ pressed }) => [styles.round, lift('outline'), pressed && { opacity: pressedOpacity }]}>
+                  <MoreIcon />
+                </Pressable>
+              ) : (
+                <View style={styles.roundRoom} />
+              )}
+            </View>
+            <RecipeStepper step={pager.step} onStep={move} />
+          </View>
+        }
+        footer={<RecipeStepButtons step={pager.step} busy={busy} canSave={loaded} onStep={move} onSave={() => void save()} />}
+        footerLine={false}
+      >
+        <MenuSheet
+          title={menuOpen ? '' : null}
+          items={[{ label: 'Remove recipe', icon: 'bin', testID: 'recipe-remove', destructive: true, onPress: remove }]}
+          onClose={() => setMenuOpen(false)}
+        />
+        {error ? (
+          <ErrorText testID="recipe-edit-error" code="recipe_save_failed">
+            {error}
+          </ErrorText>
+        ) : null}
+        <RecipePages pager={pager} pages={[details, ingredients, instructions]} />
+      </Screen>
+    </View>
+  );
+}
+
+/** A label over its box, as drawn ("Description (optional)"). */
+function Field({ label, optional = false, children }: { label: string; optional?: boolean; children: ReactNode }) {
+  return (
+    <View style={styles.field}>
+      <Text style={font(800, 13)}>
+        {label}
+        {optional ? <Text style={[font(500, 13), foodText.muted]}> (optional)</Text> : null}
+      </Text>
+      {children}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  header: { gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roundRoom: { width: 44, height: 44 },
   gap: { gap: 8 },
-  times: { flexDirection: 'row', gap: 12 },
-  photo: { height: 140, borderRadius: radius.card, overflow: 'hidden', backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 14, gap: 10 },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  photoTap: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  photo: { width: 56, height: 56, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  photoEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.line },
+  photoSet: { backgroundColor: palette.fill },
+  change: { minHeight: 28, justifyContent: 'flex-end', alignSelf: 'flex-start' },
+  remove: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  underline: { textDecorationLine: 'underline' },
+  field: { gap: 6 },
+  input: { minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 12, paddingVertical: 10 },
+  tall: { minHeight: 62, textAlignVertical: 'top' },
+  three: { flexDirection: 'row', gap: 10 },
   ing: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: radius.input, backgroundColor: palette.card, padding: 12 },
   qtyWrap: { width: 64 },
   qty: { textAlign: 'center', minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 4 },
+  totals: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 4 },
   num: { fontVariant: ['lining-nums', 'tabular-nums'] },
 });

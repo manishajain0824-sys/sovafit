@@ -1595,6 +1595,7 @@ export {
   RECIPE_PHOTO_BUCKET,
   emptyRecipeForm,
   filterShareClients,
+  firstRecipeProblem,
   idsToShare,
   ingredientGrams,
   minutesLine,
@@ -1617,7 +1618,7 @@ export {
 } from './nutrition/recipe-form';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
-export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, ShareClient } from './nutrition/recipe-form';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, ShareClient } from './nutrition/recipe-form';
 export {
   AMOUNT_MAX,
   AMOUNT_STEP,
