@@ -22,14 +22,14 @@ A *workspace* is one coach's business. It is the main wall in the system.
 | Person | May see | Must never see |
 |---|---|---|
 | Signed-out | App switches (`app_config`), the invite page for a valid token, public exercise pictures | Anything about a person or workspace |
-| Client | Own logs, meals, metrics, plans, awards, photos and coach conversation; documents and recipes shared with them; groups they are in | Other clients' data; the coach's private notes, flags, limitations, assessments, insights, drafts and prices |
+| Client | Own logs, meals, metrics, plans, awards, photos and coach conversation; documents and recipes shared with them; groups they are in; their own body-part flags (they can change or delete the ones they added) | Other clients' data; the coach's private notes, the coach's note on a flag, General flags, limitations, assessments, insights, drafts and prices |
 | Client as community member | Community posts, comments and reactions; authors' names and photos | Other members' health data, email, or the full member list |
 | Client paused by billing (when that lock is switched on) | Their own access status | Workspace data |
-| Coach (owner or staff) | Their own workspace, **only after the second sign-in step**; progress photos only while the client consents | Any other workspace; any workspace data after a password alone |
+| Coach (owner or staff) | Their own workspace, **only after the second sign-in step**; progress photos only while the client consents | Any other workspace; workspace data after a password alone, except their own membership row and the workspace's name, which sign-in needs |
 | Another workspace | Only the shared built-in exercises and foods | Everything else |
 | Admin, `readonly` | Overview, coaches, clients (email masked), send logs | Unmasked client email, client "view as" |
-| Admin, `support` | Also the audit list and a client "view as" snapshot (each view is recorded); may move or remove a client | Billing, admin management |
-| Admin, `owner` | Also billing, admins, adding and deleting coaches | |
+| Admin, `support` | Also their own audit entries and a client "view as" snapshot (each view is recorded); may move or remove a client, send a password-reset email or a test push, and resend or cancel invites | Other admins' audit entries, billing, admin management |
+| Admin, `owner` | Also every audit entry, billing, admins, adding and deleting coaches | |
 
 Removing a client ends the client's access. The coach keeps the training history, but the progress photo records go.
 
@@ -44,8 +44,8 @@ Removing a client ends the client's access. The coach keeps the training history
 - **`security definer` functions bypass row rules**, so each must check the caller itself. All pin `search_path`.
 - **Column grants:** some columns are readable only through a function (date of birth, sex) or by the server (referral
   billing fields).
-- **Files:** every bucket is private except `exercise-images`. Paths start with the workspace id; size and type are
-  limited. Signed links last from 2 minutes (progress photos, web) to 1 hour. Consent: `20261214400000_progress_photos.sql`.
+- **Files:** every bucket is private except `exercise-images`. Paths start with the workspace id, except `avatars`
+  (the person's id) and coaches' own `exercise-images` (`custom/<workspace id>/`); size and type are limited. Signed links last from 2 minutes (progress photos, web) to 1 hour. Consent: `20261214400000_progress_photos.sql`.
 - **Edge Functions:** `supabase/functions/`, settings in `supabase/config.toml`. Those with `verify_jwt = false` prove
   the caller another way: `accept-invite` (invite token), `award-workout` (user token or job secret), `billing-webhook`
   (signature, then facts re-fetched from the provider), `send-push`, `billing-trial`, `billing-retry`, `insights-run`
@@ -59,8 +59,8 @@ Removing a client ends the client's access. The coach keeps the training history
   coach's second step need a code from the last 10 minutes.
 - **Phone:** session encrypted with a key held in the device Keychain (`apps/mobile/src/lib/secure-storage.ts`,
   `device-secret.ts`). Signing out clears saved data (`sign-out.ts`).
-- **Analytics:** an allow-list (`packages/shared/src/analytics/sanitize.ts`). Coach web recordings mask text and inputs
-  and block photos and charts. The phone has no recordings.
+- **Analytics:** an allow-list (`packages/shared/src/analytics/sanitize.ts`). Coach web recordings are off; if
+  switched on, they mask text and inputs and block photos and charts. The phone has no recordings.
 - **Release:** `review-record.yml` (independent review), `scripts/migration-lint.ts` (stops destructive changes),
   `_deploy.yml` (keeps staging and production apart).
 
