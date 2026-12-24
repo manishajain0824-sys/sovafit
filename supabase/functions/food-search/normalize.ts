@@ -1,3 +1,4 @@
+import { certainZeros } from '@caltracker/shared';
 import type { FoodSnapshot, Nutrients, ServingOption } from '@caltracker/shared';
 
 // Turns USDA FoodData Central and Open Food Facts records into the shared snapshot shape (per 100 g). Anything that
@@ -128,19 +129,30 @@ function fdcServings(f: Record<string, unknown>): ServingOption[] {
   return out;
 }
 
+/** The food's category, from either shape (search: a string; detail: { description }). */
+function usdaCategory(f: Record<string, unknown>): string {
+  const c = isObj(f.foodCategory) ? f.foodCategory.description : f.foodCategory;
+  return typeof c === 'string' ? c : '';
+}
+
 /** A USDA food (from /food/{id} or one search hit) as a snapshot; null when it is unusable. */
 export function usdaSnapshot(f: unknown): ImportedFood | null {
   if (!isObj(f)) return null;
   const a = fdcAmounts(f.foodNutrients);
   const energy = FDC_ENERGY.map((id) => a.get(id)).find((v) => v !== undefined) ?? null;
   const g = (id: number) => a.get(id) ?? null;
+  // Only USDA's own analysed foods: a branded label (every barcode food) is never judged by its name.
+  const zeros = f.dataType === 'Foundation' || f.dataType === 'SR Legacy'
+    ? certainZeros({ category: usdaCategory(f), name: text(f.description, MAX_NAME) ?? '', carbs: g(FDC.carbs) })
+    : [];
+  const orZero = (k: 'fiber' | 'satFat', id: number) => g(id) ?? (zeros.includes(k) ? 0 : null);
   return build(
     text(f.description, MAX_NAME),
     text(f.brandName, MAX_BRAND) ?? text(f.brandOwner, MAX_BRAND),
     'usda',
     {
-      kcal: energy, protein: g(FDC.protein), carbs: g(FDC.carbs), fat: g(FDC.fat), fiber: g(FDC.fiber),
-      sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: g(FDC.satFat), sodium: g(FDC.sodium),
+      kcal: energy, protein: g(FDC.protein), carbs: g(FDC.carbs), fat: g(FDC.fat), fiber: orZero('fiber', FDC.fiber),
+      sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: orZero('satFat', FDC.satFat), sodium: g(FDC.sodium),
     },
     {
       addedSugar: g(FDC.addedSugar), potassium: g(FDC.potassium), calcium: g(FDC.calcium), iron: g(FDC.iron), vitaminC: g(FDC.vitaminC),

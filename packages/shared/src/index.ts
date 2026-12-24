@@ -1660,6 +1660,7 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { certainZeros } from './nutrition/certain-zeros';
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';

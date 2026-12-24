@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { certainZeros } from '../../packages/shared/src/nutrition/certain-zeros.ts';
 
 // USDA FoodData Central (public domain, CC0) -> Sovafit reference foods (foods.kind 'ref', source_id 'usda:<fdcId>',
 // food_versions.license 'usda_cc0'). Plan: sovafit-ops/plans/nutrition/regional-food-scope.md ("Data pipeline").
@@ -12,7 +13,7 @@ import { join } from 'node:path';
 //                 Turns the reviewed CSV into SQL migration files (foods, versions, aliases), deterministic ids, re-runnable.
 //
 // The source data and the CSV stay OUTSIDE the repo until the owner approves. Node runs this file directly (type stripping):
-// node: imports only, erasable syntax only.
+// node: imports and import-free shared files only, erasable syntax only.
 
 export type Dataset = 'foundation' | 'sr' | 'survey';
 const PRIORITY: Record<Dataset, number> = { foundation: 0, sr: 1, survey: 2 };
@@ -227,6 +228,8 @@ function loadDataset(dir: string, dataset: Dataset, dataType: string, stats: Sta
     if (name.length > 120) { stats[`${dataset}_skipped_long_name`] = (stats[`${dataset}_skipped_long_name`] ?? 0) + 1; continue; }
     const n = nutrients(amounts.get(f.fdc_id) ?? new Map<number, number>());
     if (!n) { stats[`${dataset}_skipped_no_nutrients`] = (stats[`${dataset}_skipped_no_nutrients`] ?? 0) + 1; continue; }
+    // A number USDA leaves out is 0 only where the kind of food makes that certain. Survey foods have no gaps.
+    if (dataset !== 'survey') for (const k of certainZeros({ category, name, carbs: n.carbs })) n[k] ??= 0;
     rows.push({ fdcId: f.fdc_id, dataset, name, category, ...n, servings: servingsOf(portions.get(f.fdc_id) ?? [], units), aliases: aliasesFor(name) });
   }
   return rows;

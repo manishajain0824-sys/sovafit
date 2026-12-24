@@ -148,3 +148,17 @@ Deno.test('a fiber, sugar, saturated fat or sodium the source does not give is n
   const p = cachePayload('off', '12345678', off({ fiber_100g: 3 })!, '2026-12-24T00:00:00Z');
   assertEquals([p.fiber, p.sugar, p.sat_fat, p.sodium], [3, null, null, null]);
 });
+
+Deno.test('a missing number is 0 only for a plain USDA food where that is certain; a given number and a branded food are left alone', () => {
+  const food = (o: object, extra: object[] = []) =>
+    usdaSnapshot({
+      description: 'Chicken, breast, boneless, skinless, raw', dataType: 'Foundation', foodCategory: { description: 'Poultry Products' },
+      foodNutrients: [{ nutrient: { id: 1008, unitName: 'kcal' }, amount: 106 }, { nutrient: { id: 1005 }, amount: 0 }, ...extra], ...o,
+    })!.per100g;
+  assertEquals([food({}).fiber, food({}).sugar, food({}).satFat, food({}).sodium], [0, null, null, null]);
+  assertEquals(food({ foodCategory: 'Poultry Products', dataType: 'SR Legacy' }).fiber, 0);
+  assertEquals(food({}, [{ nutrient: { id: 1079 }, amount: 0.4 }]).fiber, 0.4);
+  assertEquals(food({ dataType: 'Branded' }).fiber, null);
+  assertEquals(food({ foodCategory: undefined }).fiber, null);
+  assertEquals(food({ description: 'Chicken, breast, breaded, fried' }).fiber, null);
+});
