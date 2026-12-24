@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { amountText, foodErrorMessage, servingDisplay, moreExceedsCap, amountStepFor, stepAmountFor } from '@caltracker/shared';
+import { amountLabel, foodErrorMessage, servingDisplay, moreExceedsCap, amountStepFor, stepAmountFor } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
@@ -11,16 +11,17 @@ import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
 
 /**
- * "1.5 × 1 cup · 120 g". Grams are said once (MJ, 23 Dec): a food measured in grams reads "200 g"; a serving that already
- * names its grams ("1 pouch (26g)", even doubled as "1 pouch (26g) (26 g)") is not followed by the same grams again.
+ * "1.5 × 1 cup · 120 g", "1 bar (40 g)": the amount in the words of the other food lists (amountLabel: "×" only before a
+ * serving that starts with a number), then the grams. Grams are said once (MJ, 23 Dec): a food measured in grams reads
+ * "200 g"; a serving that already names its grams ("1 pouch (26g)") is not followed by the same grams again.
  */
 export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => {
-  const serving = servingDisplay(i.servingLabel).replace(/(\(\s*(\d+(?:\.\d+)?)\s*g\s*\))\s*\(\s*\2\s*g\s*\)$/i, '$1');
-  if (/^(g|grams?)$/i.test(serving)) return `${amountText(i.quantity)} g`;
+  const serving = servingDisplay(i.servingLabel);
+  if (/^(g|grams?)$/i.test(serving)) return amountLabel({ servingLabel: 'g', quantity: i.quantity });
+  const amount = amountLabel({ servingLabel: i.servingLabel, quantity: i.quantity });
   const inBrackets = /\(\s*(\d+(?:\.\d+)?)\s*g\s*\)$/i.exec(serving);
   const grams = Math.round(i.grams);
-  if (inBrackets && Math.round(Number(inBrackets[1]) * i.quantity) === grams) return `${amountText(i.quantity)} × ${serving}`;
-  return `${amountText(i.quantity)} × ${serving} · ${grams} g`;
+  return inBrackets && Math.round(Number(inBrackets[1]) * i.quantity) === grams ? amount : `${amount} · ${grams} g`;
 };
 
 /**
