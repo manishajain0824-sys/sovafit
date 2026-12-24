@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORM_MAX_QUESTIONS, INITIAL_INTERVIEW, deleteQuestion, duplicateQuestion, parseFormDoc, restoreQuestion, updateQuestion } from '../../src/forms';
+import { FORM_MAX_QUESTIONS, INITIAL_INTERVIEW, deleteQuestion, duplicateQuestion, parseFormDoc, restoreQuestion, updateQuestion, withQuestionHelp, withSectionHelp } from '../../src/forms';
 import type { FormDoc, FormQuestion } from '../../src/forms';
 
 const doc: FormDoc = INITIAL_INTERVIEW;
@@ -45,6 +45,15 @@ describe('restoreQuestion (Undo for deleting a question)', () => {
     expect(ids[ids.indexOf('medical') - 1]).toBe('nicotine');
     expect(ids.indexOf('medical')).toBe(doc.sections[3]!.questions.findIndex((q) => q.id === 'medical') - 1);
     expect(restoreQuestion(doc, doc, 'medical')).toBe(doc);
+  });
+
+  it('brings the question back with its help line, and keeps a section help line written since the delete', () => {
+    const before = updateQuestion(doc, withQuestionHelp(find(doc, 'sleep'), 'On a normal night.'));
+    const since = withSectionHelp(deleteQuestion(before, 'sleep'), 'health', 'Only what you want to share.');
+    const back = restoreQuestion(since, before, 'sleep');
+    expect(find(back, 'sleep').help).toBe('On a normal night.');
+    expect(back).toEqual(withSectionHelp(before, 'health', 'Only what you want to share.'));
+    expect(parseFormDoc(back)).not.toBeNull();
   });
 
   it('a question whose section is gone is left alone', () => {
