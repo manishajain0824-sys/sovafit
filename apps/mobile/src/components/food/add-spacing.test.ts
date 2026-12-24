@@ -21,7 +21,7 @@ describe('Add food sheet spacing (MJ, 19 Dec: Recent, Assigned and Saved)', () =
   });
 
   it('Saved › Logged meals rows show food names and leave empty meals out (savedMealRows)', () => {
-    expect(add).toContain('savedMealRows(loggedMeals(items, savedQuery), logged)');
-    expect(add).toContain('renderMealRow(r.item, r.meta, r.overline, r.title)');
+    expect(add).toContain("savedMealRows(loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal')), logged)");
+    expect(add).toContain("renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal'");
   });
 });

@@ -105,6 +105,17 @@ describe('sendFoodOpWith', () => {
 });
 
 describe('mealFields', () => {
+  it('sends the label numbers that were typed, under their columns, and nothing for the rest', () => {
+    const op = save() as FoodOp & { kind: 'save' };
+    const f = mealFields({ ...op, meal: { ...op.meal, label: { sugar: 18, addedSugar: 6, sodium: 480 } } });
+    expect(f).toMatchObject({ sugar_g: 18, added_sugar_g: 6, sodium_mg: 480 });
+    expect('fiber_g' in f).toBe(false);
+    expect('sat_fat_g' in f).toBe(false);
+  });
+  it('sends no label columns for a meal without a label, so an update never clears stored ones', () => {
+    const f = mealFields(save() as FoodOp & { kind: 'save' });
+    expect(Object.keys(f).filter((k) => /sugar|fiber|sat_fat|sodium/.test(k))).toEqual([]);
+  });
   it('sends the coach link', () => {
     const op = save() as FoodOp & { kind: 'save' };
     expect(mealFields({ ...op, meal: { ...op.meal, coachMealId: 'c1' } }).coach_meal_id).toBe('c1');

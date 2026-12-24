@@ -292,6 +292,7 @@ export type Database = {
       assessment_exercise_picks: {
         Row: {
           assessment_id: string
+          by_coach: boolean
           exercise_id: string
           muscle_id: string
           position: number
@@ -300,6 +301,7 @@ export type Database = {
         }
         Insert: {
           assessment_id: string
+          by_coach?: boolean
           exercise_id: string
           muscle_id: string
           position: number
@@ -308,6 +310,7 @@ export type Database = {
         }
         Update: {
           assessment_id?: string
+          by_coach?: boolean
           exercise_id?: string
           muscle_id?: string
           position?: number
@@ -578,6 +581,7 @@ export type Database = {
           note: string
           pending_invite_id: string | null
           person_name: string | null
+          picks_saved_at: string | null
           score: number | null
           slot: string
           status: string
@@ -600,6 +604,7 @@ export type Database = {
           note?: string
           pending_invite_id?: string | null
           person_name?: string | null
+          picks_saved_at?: string | null
           score?: number | null
           slot: string
           status?: string
@@ -622,6 +627,7 @@ export type Database = {
           note?: string
           pending_invite_id?: string | null
           person_name?: string | null
+          picks_saved_at?: string | null
           score?: number | null
           slot?: string
           status?: string
@@ -5024,6 +5030,27 @@ export type Database = {
         }
         Relationships: []
       }
+      hidden_food_items: {
+        Row: {
+          hidden_at: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          hidden_at?: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Update: {
+          hidden_at?: string
+          item_key?: string
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       live_sync_tombstones: {
         Row: {
           assignment_id: string
@@ -5295,13 +5322,14 @@ export type Database = {
       }
       meal_items: {
         Row: {
+          added_sugar_g: number | null
           brand: string | null
           carbs_g: number
           client_id: string
           client_key: string | null
           created_at: string
           fat_g: number
-          fiber_g: number
+          fiber_g: number | null
           food_version_id: string | null
           grams: number
           id: string
@@ -5319,13 +5347,14 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g: number
           client_id: string
           client_key?: string | null
           created_at?: string
           fat_g: number
-          fiber_g: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams: number
           id?: string
@@ -5343,13 +5372,14 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g?: number
           client_id?: string
           client_key?: string | null
           created_at?: string
           fat_g?: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams?: number
           id?: string
@@ -7228,6 +7258,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients: string[] | null
           yield_servings: number
         }
         Insert: {
@@ -7256,6 +7287,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients?: string[] | null
           yield_servings: number
         }
         Update: {
@@ -7284,6 +7316,7 @@ export type Database = {
           sugar_100g?: number
           sugar_g?: number
           total_grams?: number
+          unknown_nutrients?: string[] | null
           yield_servings?: number
         }
         Relationships: [
@@ -8209,6 +8242,7 @@ export type Database = {
           scheduled_on: string | null
           source_hash: string | null
           source_workout_id: string | null
+          swapped_from_on: string | null
           updated_at: string
           workspace_id: string
         }
@@ -8225,6 +8259,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -8241,6 +8276,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           updated_at?: string
           workspace_id?: string
         }
