@@ -8,7 +8,7 @@
 //
 // States: 'sending' retries on its own; 'failed' (the server refused, or a photo would not upload) waits for Retry or
 // Discard on the Food screen.
-import type { IsoDate, LabelFields, MealMacros, MealPhotoExt, NutrientSum } from '@caltracker/shared';
+import type { IsoDate, LabelFields, LabelKey, MealMacros, MealPhotoExt, NutrientSum } from '@caltracker/shared';
 import { OUTBOX_BACKOFF_MS, OutboxSendError, type OutboxPhoto, type SendFailure } from './outbox';
 import type { KeyValueStorage } from './log-store';
 
@@ -26,6 +26,8 @@ export type MealRecord = {
   macros: MealMacros;
   /** Optional label numbers typed on Type calories (only the typed ones); left out of the save when absent, so a stored value is never cleared. */
   label?: LabelFields;
+  /** Label numbers an edit took off because they no longer fit: sent as empty, so the stored ones are cleared too. */
+  labelOff?: LabelKey[];
   photo: StoredPhoto | null;
   /** The coach meal this was logged from (its numbers are copied, never referenced). */
   coachMealId: string | null;

@@ -17,6 +17,7 @@ import {
   parseMacroInput,
   type MacroKey,
   type MealMacros,
+  type LabelFields,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
@@ -29,6 +30,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { PhotoError } from '@/lib/compress-photo';
 import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, shownMealType, whenFromParams, whenType, type MealDraft, type PhotoChoice, type When } from '@/lib/food-logic';
+import { labelFitQuestion } from '@/lib/label-fit';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
@@ -248,17 +250,27 @@ export default function MealScreen() {
   const leave = () => (params.coachMealId ? router.dismissTo('/food') : params.minutes && !before ? router.dismissAll() : router.back());
 
 
-  function save() {
+  /** `label`: the label numbers to save with, once the client chose to leave out the ones that don't fit. */
+  function save(label?: LabelFields) {
     if (!food || itemsUnknown) return;
     const all = [...parsed.errors, ...mealProblems({ macros: parsed.macros, hasPhoto: hasPhoto || hasItems, name, note })];
     setProblems(all);
     if (all.length > 0) return;
+    // A meal of foods has its label numbers from them; only typed ones can stop fitting. Nothing is saved until the answer.
+    const misfit = label || hasItems ? null : labelFitQuestion(before?.label, parsed.macros);
+    if (misfit) {
+      Alert.alert(misfit.title, misfit.text, [
+        { text: 'Go back', style: 'cancel' },
+        { text: misfit.save, onPress: () => save(misfit.keep) },
+      ]);
+      return;
+    }
     const choice: PhotoChoice = picked ? { kind: 'new', local: picked.local, width: picked.width, height: picked.height } : stored ? { kind: 'keep' } : { kind: 'none' };
     setQueueError(null);
     setBusy(true);
     void saveOnce(
       saving,
-      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...shownMealType(before !== null, timeTouched, when), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId, ...copiedLabel(copied, parsed.macros) }, choice),
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...shownMealType(before !== null, timeTouched, when), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId, ...copiedLabel(copied, parsed.macros), ...(label ? { label } : {}) }, choice),
       // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
       () => {
         setBusy(false);
@@ -300,7 +312,7 @@ export default function MealScreen() {
       footer={
         <View style={styles.footer}>
           <Pressable
-            onPress={save}
+            onPress={() => save()}
             disabled={busy || itemsUnknown}
             accessibilityRole="button"
             accessibilityLabel="Save meal"

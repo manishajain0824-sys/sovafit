@@ -4,9 +4,9 @@
 //   inserts the meal; a meal already there (23505: an earlier try, or an edit) is updated instead, and an update that
 //   changes nothing (the meal is gone, or no longer the client's to change) is a refusal, never a silent success;
 // - old photo files the meal no longer uses, and a deleted meal's files, are removed afterwards, best effort.
-import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { CLIENT_PAUSED_MESSAGE, LABEL_KEYS, type LabelKey } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
-import type { FoodOp } from './food-queue';
+import type { FoodOp, MealRecord } from './food-queue';
 import { isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 
@@ -26,12 +26,12 @@ export type MealFields = {
   photo_width: number | null;
   photo_height: number | null;
   coach_meal_id: string | null;
-  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. */
-  sugar_g?: number | undefined;
-  added_sugar_g?: number | undefined;
-  fiber_g?: number | undefined;
-  sat_fat_g?: number | undefined;
-  sodium_mg?: number | undefined;
+  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. Null only for one the client chose to save without. */
+  sugar_g?: number | null | undefined;
+  added_sugar_g?: number | null | undefined;
+  fiber_g?: number | null | undefined;
+  sat_fat_g?: number | null | undefined;
+  sodium_mg?: number | null | undefined;
   /** Left out (not null) when unknown, so an update never clears a stored value. */
   meal_type?: string | null | undefined;
 };
@@ -63,6 +63,18 @@ const fail = (error: DbError, refusal: string): OutboxSendError => {
   return new OutboxSendError('refused', refusal);
 };
 
+const LABEL_COLUMNS = { sugar: 'sugar_g', addedSugar: 'added_sugar_g', fiber: 'fiber_g', satFat: 'sat_fat_g', sodium: 'sodium_mg' } as const satisfies Record<LabelKey, keyof MealFields>;
+
+function labelColumns(m: Pick<MealRecord, 'label' | 'labelOff'>): Partial<Record<(typeof LABEL_COLUMNS)[LabelKey], number | null>> {
+  const out: Partial<Record<(typeof LABEL_COLUMNS)[LabelKey], number | null>> = {};
+  for (const k of LABEL_KEYS) {
+    const v = m.label?.[k];
+    if (v !== undefined) out[LABEL_COLUMNS[k]] = v;
+    else if (m.labelOff?.includes(k)) out[LABEL_COLUMNS[k]] = null;
+  }
+  return out;
+}
+
 export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
   const m = op.meal;
   return {
@@ -79,11 +91,7 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
     photo_width: m.photo?.width ?? null,
     photo_height: m.photo?.height ?? null,
     coach_meal_id: m.coachMealId ?? null,
-    ...(m.label?.sugar !== undefined ? { sugar_g: m.label.sugar } : {}),
-    ...(m.label?.addedSugar !== undefined ? { added_sugar_g: m.label.addedSugar } : {}),
-    ...(m.label?.fiber !== undefined ? { fiber_g: m.label.fiber } : {}),
-    ...(m.label?.satFat !== undefined ? { sat_fat_g: m.label.satFat } : {}),
-    ...(m.label?.sodium !== undefined ? { sodium_mg: m.label.sodium } : {}),
+    ...labelColumns(m),
     ...(m.mealType !== undefined ? { meal_type: m.mealType } : {}),
   };
 }

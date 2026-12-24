@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fitLabel,
   LABEL_KEYS,
   LABEL_UNITS,
   MACRO_KEYS,
@@ -388,5 +389,27 @@ describe('label fields (Type calories, "More from the label")', () => {
   });
   it('reads typed boxes into numbers, skipping blank and unreadable ones', () => {
     expect(typedLabel({ sugar: '18', addedSugar: ' ', fiber: 'x', satFat: '', sodium: '480' })).toEqual({ sugar: 18, sodium: 480 });
+  });
+});
+
+describe('fitLabel', () => {
+  it('keeps everything that still fits, equal included', () => {
+    const label = { sugar: 8, addedSugar: 8, fiber: 40, satFat: 5, sodium: 900 };
+    expect(fitLabel(label, { carbs: 8, fat: 5 })).toEqual({ keep: label, off: [] });
+    expect(fitLabel(label, { carbs: null, fat: null }).off).toEqual([]);
+  });
+  it('without total sugars, added sugars is checked against carbs', () => {
+    expect(fitLabel({ sugar: 12, addedSugar: 6 }, { carbs: 8, fat: null }).keep).toEqual({ addedSugar: 6 });
+    expect(fitLabel({ sugar: 12, addedSugar: 9 }, { carbs: 8, fat: null }).off.map((o) => o.key)).toEqual(['sugar', 'addedSugar']);
+  });
+  it('what is left never has a problem', () => {
+    const v = [undefined, 0, 4, 9];
+    for (const sugar of v) for (const addedSugar of v) for (const satFat of v) for (const carbs of [null, 0, 5, 9]) for (const fat of [null, 0, 5]) {
+      const label = { ...(sugar === undefined ? {} : { sugar }), ...(addedSugar === undefined ? {} : { addedSugar }), ...(satFat === undefined ? {} : { satFat }), fiber: 3 };
+      const { keep, off } = fitLabel(label, { carbs, fat });
+      expect(labelProblems(keep, { carbs, fat })).toEqual([]);
+      expect(off.length > 0).toBe(labelProblems(label, { carbs, fat }).length > 0);
+      expect(keep.fiber).toBe(3);
+    }
   });
 });

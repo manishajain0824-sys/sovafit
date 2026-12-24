@@ -2,6 +2,7 @@
 // applied on top, the operations a save or delete becomes, and the meal-time picker's steps. No network, no React.
 // The macro maths (totals, targets, hints) lives in @caltracker/shared.
 import {
+  LABEL_KEYS,
   MACRO_KEYS,
   MEAL_TYPES,
   USUAL_MEAL_MINUTES,
@@ -99,6 +100,9 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   // A meal picked on purpose that differs from the stored one (a Snack chip whose usual time is the time already shown).
   const picked = before !== null && draft.mealType !== undefined && draft.mealType !== mealTypeOf(before) ? (draft.mealType.toLowerCase() as StoredMealType) : null;
   const label = draft.label ?? before?.label;
+  // An edit that saves without some of the numbers says so, also when an earlier such edit is still waiting to be sent.
+  // A meal of foods never does: the database adds its numbers up.
+  const labelOff = LABEL_KEYS.filter((k) => !before?.hasItems && label?.[k] === undefined && (before?.label?.[k] !== undefined || before?.labelOff?.includes(k)));
   return {
     opId: ids.opId,
     createdAt: ids.now,
@@ -114,13 +118,14 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       note: draft.note.trim(),
       macros: draft.macros,
       ...(label && Object.keys(label).length > 0 ? { label } : {}),
+      ...(labelOff.length > 0 ? { labelOff } : {}),
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
       ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
       ...(before?.foodKcals ? { foodKcals: before.foodKcals } : {}),
-      ...(before?.nutrients ? { nutrients: before.nutrients } : {}),
+      ...(before?.nutrients ? { nutrients: draft.label ? nutrientsOf(draft.label) : before.nutrients } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),

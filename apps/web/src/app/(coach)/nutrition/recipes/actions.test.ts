@@ -18,7 +18,8 @@ const supabase = {
   from: (table: string) => ({
     select: () => {
       const none = { eq: () => none, is: () => none, ilike: () => none, limit: () => Promise.resolve({ data: [], error: null }) };
-      const label = { in: (_c: string, ids: string[]) => (labelReads.push(ids), Promise.resolve(labelRows)) };
+      // Only the read with a time limit answers, so dropping the limit fails these tests.
+      const label = { in: (_c: string, ids: string[]) => ({ abortSignal: (limit: AbortSignal) => (labelReads.push(ids), limit.aborted ? Promise.reject(new Error('aborted')) : Promise.resolve(labelRows)) }) };
       return table === 'foods' ? none : label;
     },
   }),

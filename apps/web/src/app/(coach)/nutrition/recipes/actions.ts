@@ -186,8 +186,8 @@ export async function searchIngredients(q: string): Promise<IngredientResults> {
     if (v) own.push(foodFromVersionRow(v, 'custom'));
   }
   const found = refs.error ? [] : parseRefRows(refs.data);
-  // Without these numbers the foods still show: sugar, saturated fat and sodium then stay not known, never 0.
-  const label = found.length > 0 ? await supabase.from('food_versions').select('id, sugar_g, sat_fat_g, sodium_mg, micros').in('id', found.map((f) => f.versionId)) : null;
+  // Without these numbers (an error, or no answer in 3 seconds) the foods still show: sugar, saturated fat and sodium then stay not known, never 0.
+  const label = found.length > 0 ? await supabase.from('food_versions').select('id, sugar_g, sat_fat_g, sodium_mg, micros').in('id', found.map((f) => f.versionId)).abortSignal(AbortSignal.timeout(3000)) : null;
   return { ok: true, foods: [...own, ...withLabelNumbers(found, label?.data ?? [])], usda: usda.error ? [] : parseSearchHits(usda.data) };
 }
 

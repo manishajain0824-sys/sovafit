@@ -116,6 +116,12 @@ describe('mealFields', () => {
     const f = mealFields(save() as FoodOp & { kind: 'save' });
     expect(Object.keys(f).filter((k) => /sugar|fiber|sat_fat|sodium/.test(k))).toEqual([]);
   });
+  it('clears a stored number only when the client saved the meal without it', () => {
+    const op = save() as FoodOp & { kind: 'save' };
+    const f = mealFields({ ...op, meal: { ...op.meal, label: { fiber: 3 }, labelOff: ['sugar'] } });
+    expect(f).toMatchObject({ fiber_g: 3, sugar_g: null });
+    expect('sodium_mg' in f).toBe(false);
+  });
   it('sends the coach link', () => {
     const op = save() as FoodOp & { kind: 'save' };
     expect(mealFields({ ...op, meal: { ...op.meal, coachMealId: 'c1' } }).coach_meal_id).toBe('c1');
