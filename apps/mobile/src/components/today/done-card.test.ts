@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { space } from '@caltracker/design-tokens';
 
 // Today's done card, version B (MJ, 24 Dec 2026). The card renders natively, so its layout is pinned in the source; the
 // simulator pictures show it.
@@ -21,6 +22,15 @@ describe("Today's done card", () => {
     expect(done).toContain('stacked ? [styles.upNextStacked'); // large text: the link under the words
     expect(done).not.toContain('maxWidth');
   });
+  it('keeps the approved spacing: 18 sides, 18 top, 16 bottom; Up next 14 top, 16 bottom; gaps 10, 8 and 12', () => {
+    expect(space).toMatchObject({ 2: 8, 2.5: 10, 3: 12, 3.5: 14, 4: 16, 4.5: 18 });
+    expect(done).toContain('{ paddingHorizontal: space[4.5], paddingTop: space[4.5], paddingBottom: space[4], gap: space[2], minHeight: 64 }');
+    expect(done).toContain('style={[styles.row, styles.top, { gap: space[2.5] }]}');
+    expect(upNext).toContain('{ paddingHorizontal: space[4.5], paddingTop: space[3.5], paddingBottom: space[4], gap: stacked ? space[1] : space[3], minHeight: tapTarget.min }');
+  });
+  it('lets a long title wrap to three lines over a photo, two on the plain card', () => {
+    expect(done.match(/numberOfLines=\{[^}]*\}/g)).toEqual(['numberOfLines={photo ? 3 : 2}']);
+  });
   it('is still one button with the same label, and the divider stops short at both ends', () => {
     expect(done).toContain('accessibilityLabel={`${workout.name} done. ${line}`}');
     expect(upNext).toContain('insetEnd={space[4.5]}');
@@ -30,6 +40,10 @@ describe("Today's done card", () => {
     expect(done.match(/<CardPhoto wide /g)).toHaveLength(2);
     expect(cards.match(/<CardPhoto wide /g)).toHaveLength(2);
     expect(read('../../app/(app)/(tabs)/workouts.tsx')).not.toContain('<CardPhoto wide');
+    expect(PHOTO_SHADE_WIDE).toEqual({
+      dark: [[0, 0.8], [50, 0.72], [80, 0.65], [100, 0.63]],
+      light: [[0, 0.86], [50, 0.8], [80, 0.75], [100, 0.74]],
+    });
     for (const [wide, shared] of [[PHOTO_SHADE_WIDE.dark, PHOTO_SHADE], [PHOTO_SHADE_WIDE.light, PHOTO_SHADE_LIGHT]] as const) {
       expect(wide[0]).toEqual(shared[0]);
       for (const i of [1, 2, 3]) expect(wide[i][1]).toBeGreaterThan(shared[i][1]);
