@@ -131,7 +131,8 @@ export async function fetchPlannedSwaps(workoutIds: readonly string[]): Promise<
 /** Stores `sourceId` as the workout to do instead of `workoutId` (set_planned_swap: it checks the switch, the day and the source). */
 export async function setPlannedSwap(workoutId: string, kind: PlannedSwap['sourceKind'], sourceId: string): Promise<PlannedSwap> {
   const { data, error } = await supabase.rpc('set_planned_swap', { p_workout_id: workoutId, p_source_kind: kind, p_source_id: sourceId });
-  if (error) throw new Error(`set planned swap: ${error.message}`);
+  // Keep the server's code, so the screen can tell a workout that is gone from no connection.
+  if (error) throw Object.assign(new Error(`set planned swap: ${error.message}`), { code: error.code });
   const swap = plannedSwapFromRow(data);
   if (!swap) throw new Error('set planned swap: unexpected answer');
   const me = await myId();

@@ -80,7 +80,7 @@ describe('the added workouts a day trade is checked against', () => {
     await s.host.trade(p);
     const undo = s.undo();
     s.move([row('b', SAT)]);
-    expect(await s.host.trade({ ...p, undoing: true, before: [{ id: 'a', scheduledOn: SAT }], undo })).toBeNull();
+    expect(await s.host.trade({ ...p, undoing: true, before: [{ id: 'a', scheduledOn: SAT }], undo })).toEqual({ ok: false, message: 'Your plan changed, so nothing was moved.', days: 'before' });
     expect(s.sent).toHaveLength(1);
     const again = setup({ lose: null });
     await again.host.trade(p);

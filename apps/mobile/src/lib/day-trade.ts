@@ -2,7 +2,11 @@
 // No React here (use-day-trade.ts wires it up); the rules and words are day-swap-logic.ts's.
 import type { IsoDate } from '@caltracker/shared';
 import { daySwapFailure, daySwapRefused, dayUndoWindowMs, swapDays, tradeState, type DragWorkout } from './day-swap-logic';
-import type { PlannedSwap } from './workout-swap-logic';
+import { pickedWorkoutGone, type PlannedSwap } from './workout-swap-logic';
+
+// MJ's words, 24 Dec 2026.
+const PLAN_CHANGED = 'Your plan changed, so nothing was moved.';
+const PICK_GONE = 'That workout isn’t available any more.';
 
 export type DayUndo = {
   a: IsoDate;
@@ -12,6 +16,8 @@ export type DayUndo = {
   rows: readonly DragWorkout[];
   /** The workouts picked instead of a traded one: the server forgot them with the trade, so Undo stores them again. */
   picks: readonly PlannedSwap[];
+  /** Undone already but for the picks: the next Undo only stores those, and the days on the screen stay. */
+  daysBack?: boolean;
 };
 /** `days` after a failure: as before, traded all the same (only a pick is missing), or unknown (no answer, no read). */
 export type DayTradeResult = { ok: true } | { ok: false; message: string; days: 'before' | 'traded' | 'unknown' };
@@ -50,9 +56,9 @@ export function createDayTrade(host: {
   let timer: ReturnType<typeof setTimeout> | null = null;
   // The Undo on offer now.
   let offered: DayUndo | null = null;
-  // A trade that got no answer: it may have been made, and the same trade again would swap back. Until the days were
+  // The trades that got no answer: each may have been made, and the same trade again would swap back. Until the days were
   // read and hold what the screen shows, nothing is sent. Its picks are kept, as the server may have forgotten them.
-  let unsure: { a: IsoDate; b: IsoDate; picks: readonly PlannedSwap[] } | null = null;
+  let unsure: { a: IsoDate; b: IsoDate; picks: readonly PlannedSwap[] }[] = [];
   const stopTimer = () => {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -66,23 +72,30 @@ export function createDayTrade(host: {
     offer(null);
   };
   // Only the same two days settle it: trading others says nothing about these.
+  const samePair = (u: { a: IsoDate; b: IsoDate }, p: DayTrade) => (u.a === p.a && u.b === p.b) || (u.a === p.b && u.b === p.a);
   const settle = (p: DayTrade) => {
-    if (unsure && [unsure.a, unsure.b].sort().join() === [p.a, p.b].sort().join()) unsure = null;
+    unsure = unsure.filter((u) => !samePair(u, p));
+  };
+  const doubt = (p: DayTrade, picks: readonly PlannedSwap[]) => {
+    settle(p);
+    unsure.push({ a: p.a, b: p.b, picks });
   };
   const readDays = (p: DayTrade) => (p.a < p.b ? host.read(p.a, p.b) : host.read(p.b, p.a));
 
   /** Makes the trade, or finds it made already; 'changed': the days hold something else now, so nothing was sent. */
   const make = async (p: DayTrade, undo: DayUndo | null, picks: readonly PlannedSwap[]): Promise<'made' | 'changed'> => {
     const before = undo?.rows ?? p.before;
-    if (unsure || undo) {
+    if (unsure.length > 0 || undo) {
       const now = await readDays(p);
       const state = tradeState(before, now.rows, p.a, p.b);
       if (state === 'made') return state;
+      // Undone before but for a pick, and traded again since: not this Undo's trade any more.
+      if (undo?.daysBack) return 'changed';
       // The words of the server's own refusal.
       if (p.a < now.today || p.b < now.today) throw Object.assign(new Error('day passed'), { code: '22023' });
       // The screen shows other days than these: read again before the next trade too.
       if (state === 'changed') {
-        unsure ??= { a: p.a, b: p.b, picks };
+        doubt(p, picks);
         return state;
       }
       settle(p);
@@ -91,7 +104,7 @@ export function createDayTrade(host: {
       await host.swap(p.a, p.b);
     } catch (e) {
       if (daySwapRefused(e)) throw e;
-      unsure = { a: p.a, b: p.b, picks };
+      doubt(p, picks);
       const now = await readDays(p).catch(() => null);
       if (now && tradeState(before, now.rows, p.a, p.b) === 'made') return 'made';
       if (now) settle(p);
@@ -100,7 +113,7 @@ export function createDayTrade(host: {
     return 'made';
   };
 
-  /** Null: not made, as another trade is still on its way or the days turned out to have changed. */
+  /** Null: not made, as another trade is still on its way. */
   const trade = async (p: DayTrade): Promise<DayTradeResult | null> => {
     if (busy) return null;
     busy = true;
@@ -108,15 +121,15 @@ export function createDayTrade(host: {
     const undo = p.undoing ? (p.undo ?? null) : null;
     const moved = new Set(p.before.filter((w) => w.scheduledOn === p.a || w.scheduledOn === p.b).map((w) => w.id));
     let picks = (p.picks ?? []).filter((s) => moved.has(s.workoutId));
-    if (unsure && picks.length === 0) picks = unsure.picks.filter((s) => moved.has(s.workoutId));
-    const putBack = p.show?.();
-    let result: DayTradeResult | null = { ok: true };
+    if (picks.length === 0) picks = (unsure.find((u) => samePair(u, p))?.picks ?? []).filter((s) => moved.has(s.workoutId));
+    const putBack = undo?.daysBack ? undefined : p.show?.();
+    let result: DayTradeResult = { ok: true };
     let made = false;
     try {
       made = (await make(p, undo, picks)) === 'made';
       if (!made) {
         putBack?.();
-        result = null;
+        result = { ok: false, message: PLAN_CHANGED, days: 'before' };
       } else {
         settle(p);
         if (undo && undo.picks.length > 0) await p.restore?.(undo.picks);
@@ -136,9 +149,10 @@ export function createDayTrade(host: {
       }
     } catch (e) {
       if (!made) putBack?.();
-      // Days back but the pick not stored: "try again" stores only the pick, whatever the server said to it.
-      result = { ok: false, message: daySwapFailure(made ? null : e, p.undoing), days: made ? 'traded' : unsure && !daySwapRefused(e) ? 'unknown' : 'before' };
-      if (undo && (made || !daySwapRefused(e))) offer(undo);
+      // Days back but the pick not stored: "try again" stores only the pick, unless its workout is gone.
+      const gone = made && pickedWorkoutGone(e);
+      result = { ok: false, message: gone ? PICK_GONE : daySwapFailure(made ? null : e, p.undoing), days: made ? 'traded' : unsure.length > 0 && !daySwapRefused(e) ? 'unknown' : 'before' };
+      if (undo && !gone && (made || !daySwapRefused(e))) offer(made ? { ...undo, daysBack: true } : undo);
     }
     busy = false;
     p.after?.();

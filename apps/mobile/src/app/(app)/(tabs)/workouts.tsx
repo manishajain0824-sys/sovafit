@@ -228,6 +228,7 @@ export default function Workouts() {
   }
 
   const shown = data?.weekStart === weekStart ? data : null;
+  const weekSettled = shown !== null || (error !== null && !loading);
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
@@ -357,7 +358,8 @@ export default function Workouts() {
   // Not called a rest day until it is known whether the client put a workout on it.
   const emptyDay = noneLogged && dayAdded.length === 0 ? emptyDayView({ state: added.state, day: selected, today }) : null;
   const isRest = emptyDay === 'rest';
-  const addPlace = addWorkoutPlace({ selected, today, rest: isRest, allowSwap, canAdd: canAddTo(selected, today), onlyAdded: noneLogged && dayAdded.length > 0 });
+  const place = addWorkoutPlace({ selected, today, rest: isRest, allowSwap, canAdd: canAddTo(selected, today), onlyAdded: noneLogged && dayAdded.length > 0 });
+  const addPlace = emptyDay === 'waiting' ? null : place;
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
   const dayIds = dayWorkouts.map((w) => w.doc.id);
   const extraIds = dayExtras.map((x) => x.id);
@@ -652,10 +654,10 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* Once the week is here: only then is it known what the day holds. This build: only when the coach allows swapping
-          (older builds keep showing it), and not on a rest day whose card has the button,
-          nor a coming day the client added a workout to (as drawn). */}
-      {shown !== null && emptyDay !== 'waiting' && addPlace === 'pill' ? (
+      {/* Once the week is here, or couldn't be read. This build: only when the coach allows swapping (older builds keep
+          showing it), and not on a rest day whose card has the button, nor a coming day the client added a workout to
+          (as drawn), nor while it isn't known whether the day is a rest day. */}
+      {weekSettled && addPlace === 'pill' ? (
         <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} />
       ) : null}
 

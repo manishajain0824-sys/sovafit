@@ -19,6 +19,7 @@ import {
   setPlannedSwap,
 } from './workout-swap-api';
 import {
+  storePicks,
   swapCardView,
   swapPickAction,
   swapSourceKey as sourceKey,
@@ -284,10 +285,10 @@ export function useWorkoutSwap(
     async (picks: readonly PlannedSwap[]): Promise<void> => {
       if (!withoutStart || !begin()) throw new Error('restore swap: not now');
       try {
-        for (const s of picks) {
+        await storePicks(picks, async (s) => {
           const stored = await setPlannedSwap(s.workoutId, s.sourceKind, s.sourceId);
           if (mounted.current) put(s.workoutId, stored);
-        }
+        });
       } finally {
         end();
       }
