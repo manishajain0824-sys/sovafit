@@ -7,7 +7,7 @@ import { isLiveWorkout, type IsoDate } from '@caltracker/shared';
 import { PendingSwapStatus, calendarAddDomId, calendarItemDomId, previewSummary, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { exerciseCount, workoutState } from '@/components/calendar/item-state';
-import { Button, ButtonLink } from '@/components/ui';
+import { ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { workoutLink } from '@/lib/workout-link';
 import { pendingSwapNote } from '@/lib/workout-swaps';
@@ -65,7 +65,13 @@ export function SelectedDay({
             ) : null}
           </h3>
         </div>
-        {items.length > 0 && onAdd ? (
+        {items.length === 0 ? (
+          <p className={styles.noWorkouts}>
+            <Icon name="bed" size={20} stroke={1.8} />
+            No workouts
+          </p>
+        ) : null}
+        {onAdd ? (
           <button type="button" id={calendarAddDomId(date)} className={styles.iconButton} aria-label={`Add workout to ${day}`} title={`Add workout to ${day}`} onClick={onAdd}>
             <Icon name="plus" />
           </button>
@@ -77,28 +83,15 @@ export function SelectedDay({
             <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || item.addedByClient ? null : menuOf(item)} />
           ))}
         </ul>
-      ) : (
-        <div className={styles.noWorkouts}>
-          <span className={styles.bed}>
-            <Icon name="bed" size={30} stroke={1.8} />
+      ) : next ? (
+        <button type="button" className={styles.nextRow} onClick={() => onShowDay(next.date)}>
+          <span>
+            {/* "Sat 26", with its month only when that isn't this one. */}
+            Next: <strong>{`${formatShortDay(next.date).split(' ').slice(0, next.date.slice(0, 7) === date.slice(0, 7) ? 2 : 3).join(' ')} · ${next.name}`}</strong>
           </span>
-          <p>No workouts</p>
-          {next ? (
-            <button type="button" className={styles.nextRow} onClick={() => onShowDay(next.date)}>
-              <span>
-                {/* "Sat 26", with its month only when that isn't this one. */}
-                Next: <strong>{`${formatShortDay(next.date).split(' ').slice(0, next.date.slice(0, 7) === date.slice(0, 7) ? 2 : 3).join(' ')} · ${next.name}`}</strong>
-              </span>
-              <Icon name="right" size={14} />
-            </button>
-          ) : null}
-          {onAdd ? (
-            <Button variant="secondary" size="compact" id={calendarAddDomId(date)} className={cx(styles.button, styles.addButton)} aria-label={`Add workout to ${day}`} onClick={onAdd}>
-              + Add workout
-            </Button>
-          ) : null}
-        </div>
-      )}
+          <Icon name="right" size={14} />
+        </button>
+      ) : null}
     </section>
   );
 }

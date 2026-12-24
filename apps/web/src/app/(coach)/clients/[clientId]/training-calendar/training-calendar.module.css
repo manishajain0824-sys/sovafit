@@ -46,7 +46,6 @@
   white-space: nowrap;
 }
 .primary { border-color: var(--ct-primary); background: var(--ct-primary); box-shadow: var(--ct-shadow-md); color: var(--ct-on-primary); }
-.addButton { width: 100%; border: 2px solid var(--ct-primary); color: var(--ct-accent-text); }
 .iconButton {
   display: inline-grid;
   flex: none;
@@ -301,9 +300,8 @@
   cursor: grabbing;
 }
 
-.noWorkouts { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0 2px; }
-.noWorkouts p { color: var(--ct-text2); font-size: 16px; line-height: 22px; font-weight: 700; }
-.bed { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--ct-card-nest-bd); border-radius: 16px; background: var(--ct-card-nest); color: var(--ct-text2); }
+/* A day with nothing on it is one line (MJ, 24 Dec 2026). */
+.page .noWorkouts { display: flex; flex: none; align-items: center; gap: 8px; margin-right: 6px; color: var(--ct-text2); font-size: 15px; line-height: 20px; font-weight: 700; }
 .nextRow {
   display: flex;
   align-items: center;

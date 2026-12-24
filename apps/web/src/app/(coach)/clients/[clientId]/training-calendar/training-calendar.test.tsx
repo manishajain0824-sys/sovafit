@@ -176,11 +176,11 @@ describe('the selected day', () => {
     expect(card().textContent).toContain('Client swapped to Yoga');
   });
 
-  it('with nothing on it offers + Add workout, and on today the next workout', () => {
+  it('with nothing on it says so beside the "+", and on today the next workout', () => {
     const next = { date: '2026-12-26', name: 'Cardio' };
     show({ days: {}, next });
-    expect(names(card())).toEqual(['Next: Sat 26 · Cardio', 'Add workout to Thu 24 Dec']);
-    click(card().querySelector('button')!);
+    expect(names(card())).toEqual(['Add workout to Thu 24 Dec', 'Next: Sat 26 · Cardio']);
+    click(card().querySelectorAll('button')[1]!);
     expect(calls.showDay).toHaveBeenCalledWith('2026-12-26');
     show({ selected: '2026-12-25', next });
     expect(names(card())).toEqual(['Add workout to Fri 25 Dec']);
@@ -189,7 +189,7 @@ describe('the selected day', () => {
     expect(names(card())).toEqual([]);
     // Another month's day says so.
     show({ days: {}, next: { date: '2027-01-02', name: 'Cardio' } });
-    expect(names(card())[0]).toBe('Next: Sat 2 Jan · Cardio');
+    expect(names(card())[1]).toBe('Next: Sat 2 Jan · Cardio');
   });
 
   it('opens a workout from anywhere on it but its buttons', () => {

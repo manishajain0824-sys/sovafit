@@ -486,7 +486,7 @@
   /* With a program, all three share the row (390 px): the two buttons keep their words, the program's name gets what is
      left, on two lines (MJ, 23 Dec 2026: "Show more of the name"), a long word split with a hyphen. */
   .trainingActions.trainingActions:has(> .program) { gap: 6px; }
-  .trainingActions.trainingActions:has(> .program) > * { flex: none; padding-inline: var(--ct-space-2); font-size: 14px; white-space: nowrap; }
+  .trainingActions.trainingActions:has(> .program) > * { flex: none; padding-inline: var(--ct-space-2); font-size: 14px; letter-spacing: normal; white-space: nowrap; }
   .trainingActions.trainingActions > .program.program { flex: 1 1 0; max-width: none; padding-inline: 0; white-space: normal; }
   .programButton { gap: var(--ct-space-1); padding: 0 6px 0 var(--ct-space-2); border-radius: 14px; }
   .programLabel { display: none; }
