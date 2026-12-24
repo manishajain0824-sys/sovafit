@@ -6,7 +6,10 @@ import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { useScanSaved } from '@/lib/use-scan-saved';
+import { AddedHeroCard } from '@/components/added-workout-card';
 import { SwapSheet } from '@/components/log/swap-sheet';
+import { addedCardView, addedPreviewRoute } from '@/lib/added-workouts-logic';
+import { useAddedWorkouts } from '@/lib/use-added-workouts';
 import { startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
@@ -380,6 +383,12 @@ export default function Today() {
   const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
   const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
+  // What the client added to today, on a rest day before it (use-added-workouts.ts): today's workout until it is started.
+  const logIds = useMemo(() => new Set(extras.map((x) => x.id)), [extras]);
+  const added = useAddedWorkouts({ today, logIds, refreshKey });
+  const addedToday = added.visible.filter((a) => a.day === today);
+  // The rest day shows once it is known that there is none.
+  const restShown = added.ready && addedToday.length === 0;
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
   // The sheet's open state: swapping `planned`, or (planned null) the rest day's "+ Add a workout", which offers
@@ -582,6 +591,36 @@ export default function Today() {
     </>
   ) : null;
 
+  // Under today's planned workouts, or in place of the rest day.
+  const addedCards = addedToday.map((a) => {
+    const source = added.sourceOf(a);
+    const view = addedCardView(a, source);
+    const route = view.canView ? addedPreviewRoute(a) : null;
+    const removing = added.removing === a.id;
+    const onRemove = () => added.askRemove(a, todayIds.length + extras.length + addedToday.length - 1);
+    if (!view.canStart) {
+      return <AddedHeroCard key={a.id} added={a} view={view} heading="Today’s workout" removing={removing} onView={() => undefined} onRemove={onRemove} />;
+    }
+    return (
+      <WorkoutCard
+        key={a.id}
+        workout={{ id: a.id, name: a.name, scheduledOn: a.day, exerciseCount: view.counts.exercises ?? 0, programName: null }}
+        doc={null}
+        status={null}
+        progress={null}
+        starting={swapStart.starting === `added:${a.id}`}
+        onStart={() => void swapStart.startAdded(a, source)}
+        onView={openSummary}
+        chosen={view.counts}
+        line={view.line}
+        onPreview={route ? () => router.push(route) : null}
+        onRemove={onRemove}
+        removing={removing}
+        photo={extraPhoto(a.id, today, todayIds, [...extraIds, a.id], scheme)}
+      />
+    );
+  });
+
   // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
   const tasksTile = tile ? (
     <TasksTile
@@ -690,12 +729,15 @@ export default function Today() {
             {extras.map((x) => (
               <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds, scheme)} />
             ))}
-            <RestCard
-              next={null}
-              today={today}
-              compact={extras.length > 0}
-              onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
-            />
+            {addedCards}
+            {restShown ? (
+              <RestCard
+                next={null}
+                today={today}
+                compact={extras.length > 0}
+                onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
+              />
+            ) : null}
             <SectionLabel>Your progress</SectionLabel>
             <TodayTiles refreshKey={refreshKey} />
             {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
@@ -712,6 +754,7 @@ export default function Today() {
         {data?.kind === 'today'
           ? cards.map((card, i) => {
               if (card.kind === 'rest-next' || card.kind === 'rest-none') {
+                if (!restShown) return null;
                 return (
                   <RestCard
                     key={card.kind}
@@ -793,6 +836,7 @@ export default function Today() {
               );
             })
           : null}
+        {data?.kind === 'today' ? addedCards : null}
 
         {/* Streak and the newest sticker, side by side under the workout (TD1). */}
         {data?.kind === 'today' ? <SectionLabel>Your progress</SectionLabel> : null}

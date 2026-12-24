@@ -1,0 +1,96 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// There is no renderer in these tests: what joins the parts of "+ Add a workout" on a coming rest day is checked in the
+// source. The rules and words are added-workouts-logic.test.ts, the reads and writes added-workouts-api.test.ts.
+const SRC = join(__dirname, '..', '..');
+const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
+const sheet = read('components/log/swap-sheet.tsx');
+const card = read('components/added-workout-card.tsx');
+const hook = read('lib/use-added-workouts.ts');
+const workouts = read('app/(app)/(tabs)/workouts.tsx');
+const today = read('app/(app)/(tabs)/today.tsx');
+const plan = read('app/(app)/plan/[id].tsx');
+const between = (src: string, from: string, to: string) => {
+  const start = src.indexOf(from);
+  expect(start).toBeGreaterThan(-1);
+  return src.slice(start, src.indexOf(to, start));
+};
+
+describe('the coming rest day', () => {
+  it("today's rest day still starts at once; a coming one opens the sheet for that day", () => {
+    expect(workouts).toContain('onPress={selected === today ? openUnplanned : () => openAddTo(selected)}');
+    expect(between(workouts, 'const openUnplanned = () => {', '};')).toContain('setSheet({ planned: null, swaps: 0 })');
+    expect(today).not.toContain('forDay=');
+  });
+  it('is not called a rest day before it is known whether the client added something', () => {
+    expect(workouts).toContain('const isRest = noneLogged && added.ready && dayAdded.length === 0;');
+    expect(today).toContain('const restShown = added.ready && addedToday.length === 0;');
+  });
+  it('an added workout counts for the strip, the drag and the Swap page', () => {
+    expect(workouts).toContain('week: dayRows,');
+    expect(workouts).toContain('const putBack = added.trade(a, b);');
+    expect(read('lib/use-swap-week.ts')).toContain('added: true as const');
+    // It moves with today, but the page swaps planned workouts only.
+    expect(sheet).toContain('const onToday = allToday.filter((r) => !r.added);');
+  });
+});
+
+describe('the sheet for a coming day', () => {
+  it('a pick only selects; the button adds, and nothing starts', () => {
+    const row = between(sheet, 'const dayRow = (', 'const addError');
+    expect(row).toContain('setAddPick(pick);');
+    expect(row).not.toMatch(/onPast|onCoachPlan|onAdd/);
+    const footer = between(sheet, "{step === 'choose' && forDay && dayCopy ? (", '</BottomSheet>');
+    expect(footer).toContain('onPress={() => addPick && forDay.onAdd(addPick)}');
+    expect(footer).toContain('disabled={addPick === null}');
+    expect(footer).toContain('busy={forDay.busy}');
+  });
+  it('stays open on a refusal, with its words above the button; closed meanwhile, an alert says them', () => {
+    const add = between(workouts, 'async function addToDay(', '\n  }\n');
+    expect(add.match(/setSheet\(/g)).toHaveLength(1);
+    expect(add).toMatch(/if \(result\.ok\) \{[\s\S]*setSheet\(/);
+    expect(add).toContain('if (!sheetOpen.current) Alert.alert(result.message);');
+    // The server's day wins: read again after a refusal.
+    expect(add).toContain('void load(weekStart);');
+    expect(sheet.match(/\{addError\}/g)).toHaveLength(2);
+  });
+  it('one id per pick: every add goes through addPicker', () => {
+    expect(hook).toContain('useState(() => addPicker(addWorkoutToRestDay, randomUUID))');
+    expect(hook.match(/addWorkoutToRestDay/g)).toHaveLength(2);
+  });
+});
+
+describe('the added card', () => {
+  it('View only when there is something to view, Start only on its day', () => {
+    const hero = between(card, 'export function AddedHeroCard', 'export function AddedDayCard');
+    expect(hero).toContain('{view.canView ? <WhitePill label="View"');
+    expect(hero).toContain('label="Remove"');
+    expect(hero).not.toMatch(/onStart|added-start-/);
+    expect(workouts).toContain('return a.day > today || !view.canStart ? (');
+  });
+  it("Remove asks with the phone's own alert, Undo does not", () => {
+    expect(between(hook, 'const askRemove', 'const trade')).toContain("{ text: 'Cancel', style: 'cancel' }");
+    expect(between(hook, 'const undoAdd', 'const askRemove')).not.toContain('Alert');
+    for (const src of [workouts, today]) expect(src).toContain('added.askRemove(a, ');
+  });
+  it('one Undo bar at a time', () => {
+    expect(workouts).toContain(') : added.undo && sheet === null ? (');
+    expect(between(workouts, 'async function runTrade(', 'return dayTrade.trade(')).toContain('added.dismissUndo();');
+    expect(between(workouts, 'async function addToDay(', '\n  }\n')).toContain('dayTrade.dismissUndo();');
+  });
+  it('is on Today too, for a new client as well', () => {
+    expect(today.match(/\{addedCards\}|\? addedCards :/g)).toHaveLength(2);
+    expect(today).toContain('swapStart.startAdded(a, source)');
+  });
+});
+
+describe('the preview of an added workout', () => {
+  it('decides its footer by its own day, never as the planned workout it points at', () => {
+    expect(plan).toContain('addedAction ? (');
+    expect(plan).toContain('const anyTimeId = fromPast || swapFor || addedParam ? null');
+    expect(plan).toContain('workout && !swapFor && !anyTimeId && !addedParam');
+    expect(plan).toContain('startAdded(addedRow, addedState.sourceOf(addedRow))');
+  });
+});

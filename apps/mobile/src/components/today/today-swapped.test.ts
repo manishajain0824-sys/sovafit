@@ -37,7 +37,8 @@ describe('Today: no separate Swapped card', () => {
     expect(at).toBeGreaterThan(cards.indexOf('testID={`start-${workout.id}`}'));
     const row = cards.slice(cards.lastIndexOf('<View pointerEvents="box-none"', at), at);
     expect(row).toContain('styles.wrap');
-    expect(row).toContain('{going ? null : (');
+    // Nor for a workout with nothing to preview (one the client added without exercises).
+    expect(row).toContain('{going || noPreview ? null : (');
     expect(cards.slice(at, at + 200)).toContain('onPress={onCard}');
   });
 
