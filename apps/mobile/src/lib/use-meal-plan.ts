@@ -42,7 +42,10 @@ export function useMealPlan(day: IsoDate): MealPlanState {
   const food = useFood();
   const loadFoodDay = food?.loadDay;
   const [data, setData] = useState<PlanData | null>(null);
-  const [eaten, setEaten] = useState<EatenRow[]>([]);
+  const [read, setEaten] = useState<EatenRow[]>([]);
+  // A meal deleted here leaves the plan at once, not at the next read.
+  const hideDeleted = food?.withoutDeleted;
+  const eaten = useMemo(() => hideDeleted?.(read) ?? read, [hideDeleted, read]);
   const [status, setStatus] = useState<MealPlanState['status']>('loading');
   const [book, setBook] = useState<BookRecipe[]>([]);
   const [busy, setBusy] = useState<string | null>(null);

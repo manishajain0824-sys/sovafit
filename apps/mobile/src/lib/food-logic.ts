@@ -51,6 +51,12 @@ export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArr
   return [...byId.values()];
 }
 
+/** Today's plan reads the meals itself: the ones deleted here leave it at once, while the delete waits and once it is sent. */
+export function withoutDeleted<T extends { id: string }>(meals: readonly T[], ops: readonly FoodOp[], sent: ReadonlySet<string>): T[] {
+  const waiting = new Set(ops.flatMap((o) => (o.kind === 'delete' ? [o.mealId] : [])));
+  return meals.filter((m) => !waiting.has(m.id) && !sent.has(m.id));
+}
+
 /** The lower-case stored name of the meal a clock time falls in (the one rule: mealTypeForMinutes). */
 export const storedMealTypeOf = (minutes: number): StoredMealType => mealTypeForMinutes(minutes).toLowerCase() as StoredMealType;
 

@@ -124,7 +124,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 export default function Workouts() {
   const { text, space, lift, scheme } = useTheme();
   const push = usePushOnce();
-  const { log: active, finished, finishedLog, pending } = useActiveLog();
+  const { log: active, finished, finishedLog, listPending: pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
     useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());

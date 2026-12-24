@@ -44,6 +44,7 @@ import {
   type SetAsideOffer,
   unavailableNote,
   keepEnded,
+  keepDiscarded,
   keepFinished,
   logChange,
   rejectedNote,
@@ -139,6 +140,11 @@ export type ActiveLog = {
    * forgotten if the server's copy is no longer completed.
    */
   finishedLog: WorkoutLogDoc | null;
+  /**
+   * `pending` for the lists of workouts: with the one just discarded on this phone, also once its upload cleared it, so
+   * a list read before the discard never offers Resume for it.
+   */
+  listPending: WorkoutLogDoc[];
   /**
    * Resumes the workout in progress (whichever it is), or starts this one. Never creates a second. The plan may still
    * be on its way (a promise): the checks for a workout in progress run meanwhile, and a plan that can't be read
@@ -262,6 +268,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
+  const [discardedLog, setDiscardedLog] = useState<WorkoutLogDoc | null>(null);
   // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
   const endedRef = useRef<string | null>(null);
   const setLog = useCallback((next: WorkoutLogDoc | null) => {
@@ -297,6 +304,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const note = finishedFrom(l);
       if (note) setFinished(note);
       if (l.status === 'completed') setFinishedLog(l);
+      setDiscardedLog((d) => keepDiscarded(d, l));
     },
     [clearNotifications, remember],
   );
@@ -345,6 +353,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setSetAside(null);
     setFinished(null);
     setFinishedLog(null);
+    setDiscardedLog(null);
     heldRef.current = null;
     setHeldId(null);
     if (!userId) return;
@@ -356,6 +365,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     const replaced = (doc: WorkoutLogDoc | null) => {
       setFinished((f) => keepFinished(f, doc));
       setFinishedLog((e) => keepEnded(e, doc));
+      setDiscardedLog((d) => keepDiscarded(d, doc));
     };
     /** Housekeeping when the log changed behind the screen's back (see logChange). */
     const changedTo = (next: WorkoutLogDoc | null) => {
@@ -839,6 +849,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const inProgress = gateWorkoutState(ready, log);
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
   useEffect(() => () => getFindTodayGate().workout(null), []);
+  const listPending = useMemo(() => (discardedLog ? [discardedLog, ...pending] : pending), [discardedLog, pending]);
   const forgetFinished = useCallback(() => setFinished(null), []);
 
   const value = useMemo<ActiveLog>(
@@ -867,6 +878,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       finish,
       discard,
       finishedLog,
+      listPending,
       reopen,
       heldByOther,
       refreshFromServer,
@@ -898,6 +910,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       finish,
       discard,
       finishedLog,
+      listPending,
       reopen,
       heldByOther,
       refreshFromServer,

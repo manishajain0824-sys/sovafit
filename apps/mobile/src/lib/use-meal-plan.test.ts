@@ -35,7 +35,10 @@ vi.mock('./meal-plan-logic', () => ({
   planErrorText: (code: string | null, noSignal: boolean) => (noSignal ? 'No signal.' : `Failed ${code ?? ''}`),
 }));
 vi.mock('./session', () => ({ useSession: () => ({ session: { user: { id: 'u1' } }, workspace: { workspaceId: 'w1' } }) }));
-vi.mock('./use-food', () => ({ useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()) }) }));
+const gone = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock('./use-food', () => ({
+  useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()), withoutDeleted: (meals: { id: string }[]) => meals.filter((m) => !gone.ids.includes(m.id)) }),
+}));
 
 const { mount, unmount } = await import('./fake-hooks');
 const { useMealPlan } = await import('./use-meal-plan');
@@ -109,5 +112,19 @@ describe('false "No signal" (Luis rule): only a request that never reached the s
     await (view.result() as State).swap('Lunch', 'i1');
     await flush();
     expect((view.result() as State).error).toBe('Failed ');
+  });
+});
+
+describe('a meal deleted on the phone', () => {
+  it("leaves Today's plan at once, before the next read", async () => {
+    api.fetchEatenRows.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
+    gone.ids = [];
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m1', 'm2']);
+    gone.ids = ['m1'];
+    view.rerender();
+    expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m2']);
+    expect(api.fetchEatenRows).toHaveBeenCalledTimes(1);
   });
 });

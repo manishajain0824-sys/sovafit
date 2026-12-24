@@ -21,7 +21,7 @@ import {
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
-import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
+import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, withoutDeleted, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
@@ -76,6 +76,8 @@ type FoodState = {
   copied: ReadonlySet<string>;
   /** Undo of a copy: these meals' copies are offered again. */
   unmarkCopies: (mealIds: readonly string[]) => Promise<void>;
+  /** Leaves out the meals deleted on this phone (a list read before the delete still has them): Today's plan. */
+  withoutDeleted: <T extends { id: string }>(meals: readonly T[]) => T[];
   /** The meals of one Logged meals row (MealSearchItem.key) that still wait to be sent. */
   queuedInRow: (rowKey: string, today: IsoDate) => string[];
   /** Sends what waits; true once none of these meals waits any more. */
@@ -112,6 +114,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
   const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
   const [history, setHistory] = useState<HistoryMeal[]>([]);
   const [coachMeals, setCoachMeals] = useState<CoachMeal[]>([]);
   const coach = useCoachProfile();
@@ -169,6 +172,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       onSent: (op) => {
         // Audit 2: into the days first, in the same render the queue drops it (no flash back, no ghost on a failed read).
         setDays((d) => applySentOp(d, op));
+        if (op.kind === 'delete') setDeleted((ids) => new Set(ids).add(op.mealId));
         setHistory((h) => historyWithOps(h, [op]));
         deletePhotoFiles(localFiles(op));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
@@ -295,6 +299,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadCoachMeals,
       copied,
       unmarkCopies: (ids) => marks.removeMeals(ids),
+      withoutDeleted: (meals) => withoutDeleted(meals, ops, deleted),
       queuedInRow: (rowKey, today) => queuedInRow(ops, rowKey, today),
       async sendNow(ids) {
         const box = boxRef.current;
@@ -350,7 +355,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
+  }, [days, ops, deleted, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
