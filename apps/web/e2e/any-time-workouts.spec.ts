@@ -139,6 +139,10 @@ test('the box lists it; Give it a day plans a copy and the item stays; Take back
   await expect(give).toBeHidden();
   await expect(page.getByText(new RegExp(`^Planned ${a.name} for `))).toBeVisible();
 
+  // The calendar goes to that day, which has it.
+  const day = page.locator(`[data-selected-day="${tomorrow}"]`);
+  await expect(day.getByText(a.name)).toBeVisible();
+
   const copies = await admin.from('workouts').select('id, scheduled_on, from_any_time_id, any_time').eq('from_any_time_id', item.id);
   expect(copies.data).toHaveLength(1);
   expect(copies.data![0]).toMatchObject({ scheduled_on: tomorrow, any_time: false });
@@ -173,9 +177,28 @@ test('done sessions are counted, and Take back says they stay in the history', a
   const now = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString();
   await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3 * 86_400_000), iso(now - 3 * 86_400_000 + 1_800_000));
-  await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3_600_000 * 2), iso(now - 3_600_000));
+  const latest = await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3_600_000 * 2), iso(now - 3_600_000));
 
   const box = await boxOf(page, a.client);
+  await expect(box.getByTestId('without-a-day-row').filter({ hasText: a.name })).toContainText('Done 2 times · Last: today');
+  const card = page.locator('[data-selected-day] [data-calendar-card]').filter({ hasText: a.name });
+  await expect(card.getByText('Any time', { exact: true })).toBeVisible();
+  await expect(card.getByText(/^(\d+ exercises? · )?1 h$/)).toBeVisible();
+
+  // Its ⋯ menu: only what is about the log. Correcting the results keeps it a session of the list workout.
+  await card.getByRole('button', { name: `Options for ${a.name}`, exact: true }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Save as done to Library']);
+  await expect(page.getByRole('menuitem', { name: 'View log' })).toHaveAttribute('href', `/clients/${a.client}/logs/${latest}`);
+  await page.getByRole('menuitem', { name: 'Edit results' }).click();
+  await expect(page).toHaveURL(new RegExp(`/logs/${latest}`));
+  const save = page.getByRole('button', { name: 'Save corrections' });
+  await expect(save).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('spinbutton').or(page.locator('main input[inputmode]')).first().fill('7');
+  await save.click();
+  await expect.poll(async () => (await admin.from('workout_logs').select('corrected_at').eq('id', latest).single()).data!.corrected_at).not.toBeNull();
+  const kept = await admin.from('workout_logs').select('any_time_workout_id, status').eq('id', latest).single();
+  expect(kept.data).toEqual({ any_time_workout_id: item.id, status: 'completed' });
+  await boxOf(page, a.client);
   await expect(box.getByTestId('without-a-day-row').filter({ hasText: a.name })).toContainText('Done 2 times · Last: today');
   await box.getByRole('button', { name: `Options for ${a.name}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Take back', exact: true }).click();

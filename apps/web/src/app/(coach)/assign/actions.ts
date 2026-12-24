@@ -68,15 +68,20 @@ export async function loadAssignTargets(input: { programId?: string | null } = {
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     // What the clients already have in their Any time list: "Already has it" (a share is once per workout).
-    supabase
-      .from('workouts')
-      .select('client_id, source_workout_id')
-      .eq('workspace_id', workspaceId)
-      .eq('any_time', true)
-      .is('taken_back_at', null)
-      .not('source_workout_id', 'is', null),
+    readAll(
+      (from, to) =>
+        supabase
+          .from('workouts')
+          .select('client_id, source_workout_id')
+          .eq('workspace_id', workspaceId)
+          .eq('any_time', true)
+          .is('taken_back_at', null)
+          .not('source_workout_id', 'is', null)
+          .order('id')
+          .range(from, to),
+      'shared workouts',
+    ),
   ]);
-  if (shared.error) throw new Error(`Could not load shared workouts: ${shared.error.message}`);
   if (members.error) throw new Error(`Could not load clients: ${members.error.message}`);
   if (program.error) throw new Error(`Could not load the program: ${program.error.message}`);
 
@@ -93,7 +98,7 @@ export async function loadAssignTargets(input: { programId?: string | null } = {
     scheduled: scheduled.flatMap((w) =>
       w.client_id && w.scheduled_on && current.has(w.client_id) ? [{ clientId: w.client_id, date: w.scheduled_on, name: w.name, done: w.done_logs.length > 0 }] : [],
     ),
-    shared: shared.data.flatMap((w) => (w.client_id && w.source_workout_id && current.has(w.client_id) ? [{ clientId: w.client_id, sourceWorkoutId: w.source_workout_id }] : [])),
+    shared: shared.flatMap((w) => (w.client_id && w.source_workout_id && current.has(w.client_id) ? [{ clientId: w.client_id, sourceWorkoutId: w.source_workout_id }] : [])),
     program: program.data
       ? {
           id: program.data.id,

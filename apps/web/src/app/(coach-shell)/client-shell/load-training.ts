@@ -320,7 +320,7 @@ export async function loadTraining(
     list.flatMap((l) => {
       if (!l.finished_at || !isClientAdded(l, resolved)) return [];
       const swap = swapText(l, plannedNames);
-      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const } : {}) }];
+      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const, exercises: l.log_blocks.reduce((n, b) => n + b.log_exercises.length, 0) } : {}) }];
     });
 
   return {

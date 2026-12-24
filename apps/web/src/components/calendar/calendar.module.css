@@ -380,6 +380,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .dialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .dialogTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .dialogBody { margin: 0; }
+.dialogNote { margin: 0; color: var(--ct-text2); font-size: 13px; line-height: 18px; font-weight: 500; }
 .dialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); margin-top: var(--ct-space-2); }
 /* The assign dialog's programs: rows to tap, each with its full name and size. The dialog's body scrolls (one scroll
    area, UI rules §5.2), not the list. */

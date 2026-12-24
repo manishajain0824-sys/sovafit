@@ -84,9 +84,12 @@ export function GiveDayDialog({
     >
       <QuickDayPicker legend="Which day" today={today} value={date} onChange={setDate} workoutsOn={workoutsOn} fieldMin={today} error={error} />
       {ok ? (
-        <p className={styles.dialogBody}>
-          {name} is planned for {dayWithoutMonth(parsed.data, today)} and stays in {firstName}&apos;s “Any time” list too. The planned one counts as missed if {firstName} doesn&apos;t do it.
-        </p>
+        <>
+          <p className={styles.dialogBody}>
+            {name} is planned for {dayWithoutMonth(parsed.data, today)} and stays in {firstName}&apos;s “Any time” list too.
+          </p>
+          <p className={styles.dialogNote}>The planned one counts as missed if {firstName} doesn&apos;t do it.</p>
+        </>
       ) : null}
     </AdaptiveDialog>
   );
@@ -131,7 +134,6 @@ export function TakeBackDialog({
       describedBy={bodyId}
       title={`Take back ${name}?`}
       onClose={onClose}
-      stackFooterOnPhone
       footer={
         <>
           <Button variant="secondary" onClick={() => dialogRef.current?.requestClose()}>

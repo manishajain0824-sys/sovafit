@@ -4,7 +4,7 @@ import { formatShortDay } from '@/components/calendar/format';
 import type { AnyTimeEntry } from './any-time-data';
 
 /** A row of the "Without a day" box: its second line and what the buttons need. The words are the drawing's (24 Dec 2026). */
-export function anyTimeRow(entry: AnyTimeEntry, today: IsoDate, timeZone?: string): { meta: string; live: boolean; times: number } {
+export function anyTimeRow(entry: AnyTimeEntry, today: IsoDate, timeZone?: string): { meta: string; also: string | null; live: boolean; times: number } {
   const status = anyTimeStatus(entry.id, entry.sessions);
   const exercises = `${entry.exercises} ${entry.exercises === 1 ? 'exercise' : 'exercises'}`;
   let state: string;
@@ -18,8 +18,11 @@ export function anyTimeRow(entry: AnyTimeEntry, today: IsoDate, timeZone?: strin
     state = `Shared ${formatPlainDayMonth(localDateOf(entry.createdAt, timeZone))} · Not started`;
   }
   const also = nextPlannedDay(entry.id, entry.planned, entry.copyLogs, today);
-  const parts = [exercises, state, ...(also ? [`Also planned for ${formatShortDay(also)}`] : [])];
-  return { meta: parts.join(' · '), live: status.kind === 'in_progress', times: status.kind === 'not_started' ? 0 : status.times };
+  return {
+    meta: `${exercises} · ${state}`,
+    also: also ? `Also planned for ${formatShortDay(also)}` : null,
+    live: status.kind === 'in_progress', times: status.kind === 'not_started' ? 0 : status.times,
+  };
 }
 
 /** "9:20": the hour and minute in the time zone, 24-hour, no leading zero. */

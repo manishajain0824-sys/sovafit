@@ -74,7 +74,7 @@ export function SelectedDay({
       {items.length > 0 ? (
         <ul className={styles.workouts}>
           {items.map((item) => (
-            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || item.addedByClient ? null : menuOf(item)} />
+            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || (item.addedByClient && !item.anyTime) ? null : menuOf(item)} />
           ))}
         </ul>
       ) : (
@@ -218,6 +218,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
           </span>
         </>
       ) : null}
+      {item.doneSummary ? <span className={styles.workoutPreview}>{item.doneSummary}</span> : null}
       {item.programName ? (
         <span className={styles.workoutLine}>
           {item.programName}

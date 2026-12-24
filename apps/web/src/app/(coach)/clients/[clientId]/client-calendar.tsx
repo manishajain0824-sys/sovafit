@@ -8,7 +8,7 @@ import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_CALENDAR_VIEW, IsoDateSchema, calendarRange, lastAndNextWorkout, localDateOf, phoneCalendarDay, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
+import { doneSummary, calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
 import { ReloadButton } from '@/components/reload-button';
@@ -75,6 +75,8 @@ export type ClientLogEntry = {
   swap?: { title: string; note: string | null };
   /** Started from the client's Any time list (a workout shared without a day). */
   anyTime?: boolean;
+  /** With anyTime: how many exercises it had, for its day's card. */
+  exercises?: number;
 };
 export type PickerProgram = { id: string; name: string; weeks: number; slots: { week: number; day: number }[] };
 type LibraryWorkout = { id: string; name: string };
@@ -553,6 +555,18 @@ export function ClientCalendar({
       setReturnTo(buttonId);
       open();
     };
+    // A session from the client's Any time list: it has no planned workout of its own, so only its log's options.
+    if (item.logId && item.anyTime) {
+      return (
+        <ItemMenu
+          item={item}
+          buttonId={buttonId}
+          logHref={logHref(item.logId)}
+          resultsHref={`${logHref(item.logId)}?edit=1`}
+          onSaveDoneToLibrary={() => void saveItemToLibrary({ ...item, date }, true)}
+        />
+      );
+    }
     return item.logId ? (
       // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
       // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
@@ -618,7 +632,8 @@ export function ClientCalendar({
       if (outcome.ok) {
         setSavedOnce(true);
         say(`Planned ${entry.name} for ${formatShortDay(date)}.`);
-        if (!onScreen(date)) showDay(date);
+        // The calendar goes to that day, which now has it (drawn 24 Dec, part 3b).
+        showDay(date);
       } else say(errorMessage(outcome.code));
     } catch (e) {
       const code = failureCode(e, 'any_time_save_failed');
@@ -652,7 +667,7 @@ export function ClientCalendar({
       programName: null,
       logId: log.id,
       addedByClient: true,
-      ...(log.anyTime ? { anyTime: true } : {}),
+      ...(log.anyTime ? { anyTime: true, doneSummary: doneSummary(log.exercises, log.durationS) } : {}),
       ...(log.swap ? { swapNote: log.swap.note ?? '' } : {}),
     });
   }

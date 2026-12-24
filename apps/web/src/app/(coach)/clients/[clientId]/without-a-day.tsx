@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { IsoDate } from '@caltracker/shared';
 import { ButtonLink } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { anyTimeRow } from '@/lib/any-time-row';
 import type { AnyTimeEntry } from '@/lib/any-time-data';
 import styles from './without-a-day.module.css';
@@ -48,6 +49,7 @@ export function WithoutADay({
                   {row.live ? <span className={styles.chip}>In progress</span> : null}
                 </div>
                 <span className={styles.meta}>{row.meta}</span>
+                {row.also ? <span className={cx(styles.meta, styles.also)}>{row.also}</span> : null}
                 {watch && !readOnly ? (
                   <ButtonLink href={watch.href} variant="primary" size="compact" className={styles.watch} aria-label={`${watch.label}: ${entry.name}`}>
                     {watch.label}

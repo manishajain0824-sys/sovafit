@@ -27,8 +27,8 @@ describe('anyTimeRow', () => {
   });
   it('a copy planned from today on is "Also planned for"; a past or done one is not', () => {
     const planned = [{ id: 'c1', scheduledOn: '2026-12-25', fromAnyTimeId: 'a' }];
-    expect(anyTimeRow({ ...base, planned }, today, 'UTC').meta).toBe('4 exercises · Shared 18 Dec · Not started · Also planned for Fri 25 Dec');
-    expect(anyTimeRow({ ...base, planned, copyLogs: [{ workoutId: 'c1', status: 'completed' }] }, today, 'UTC').meta).toBe('4 exercises · Shared 18 Dec · Not started');
-    expect(anyTimeRow({ ...base, planned: [{ id: 'c0', scheduledOn: '2026-12-23', fromAnyTimeId: 'a' }] }, today, 'UTC').meta).not.toContain('Also planned');
+    expect(anyTimeRow({ ...base, planned }, today, 'UTC')).toMatchObject({ meta: '4 exercises · Shared 18 Dec · Not started', also: 'Also planned for Fri 25 Dec' });
+    expect(anyTimeRow({ ...base, planned, copyLogs: [{ workoutId: 'c1', status: 'completed' }] }, today, 'UTC').also).toBeNull();
+    expect(anyTimeRow({ ...base, planned: [{ id: 'c0', scheduledOn: '2026-12-23', fromAnyTimeId: 'a' }] }, today, 'UTC').also).toBeNull();
   });
 });
