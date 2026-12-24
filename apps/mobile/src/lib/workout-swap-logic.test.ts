@@ -14,6 +14,8 @@ import {
   swapSheetCopy,
   swapSheetIntro,
   swapPageFooter,
+  pickedWorkoutGone,
+  storePicks,
   swapTargetId,
   usableFrom,
   cardSwapState,
@@ -547,5 +549,31 @@ describe('swapPageFooter: the Swap page’s bottom button and the line under it'
   });
   it('does not promise that nothing starts while a picked workout starts at once', () => {
     expect(swapPageFooter({ ...rest, withoutStart: false }).line).toBe(coach);
+  });
+});
+
+describe('storing picks again', () => {
+  const gone = Object.assign(new Error("set planned swap: That workout isn't yours to swap in"), { code: '42501' });
+  const pick = (workoutId: string) => ({ workoutId, sourceKind: 'coach' as const, sourceId: `s-${workoutId}`, name: 'Core' });
+  it('knows the server’s answer for a workout that is gone from any other failure', () => {
+    expect(pickedWorkoutGone(gone)).toBe(true);
+    expect(pickedWorkoutGone(Object.assign(new Error("set planned swap: That workout isn't yours to swap"), { code: '42501' }))).toBe(false);
+    expect(pickedWorkoutGone(Object.assign(new Error("set planned swap: Your coach hasn't turned on swapping"), { code: '42501' }))).toBe(false);
+    expect(pickedWorkoutGone(new Error('set planned swap: Network request failed'))).toBe(false);
+    expect(pickedWorkoutGone(null)).toBe(false);
+  });
+  it('stores the others when one fails, and tells of a failure worth another try first', async () => {
+    const lost = new Error('Network request failed');
+    const stored: string[] = [];
+    const store = (s: { workoutId: string }) => {
+      if (s.workoutId === 'a') return Promise.reject(gone);
+      if (s.workoutId === 'b') return Promise.reject(lost);
+      stored.push(s.workoutId);
+      return Promise.resolve();
+    };
+    await expect(storePicks([pick('a'), pick('b'), pick('c')], store)).rejects.toBe(lost);
+    expect(stored).toEqual(['c']);
+    await expect(storePicks([pick('a'), pick('c')], store)).rejects.toBe(gone);
+    await expect(storePicks([pick('c')], store)).resolves.toBeUndefined();
   });
 });

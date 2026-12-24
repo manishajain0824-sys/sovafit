@@ -192,10 +192,11 @@ export function SwapSheet({
     const message = daySwapMessage(a, b, before, weekdayShort);
     week.hold();
     // Dropped rows trade places as the finger lifts, and a refusal puts them back; a tapped day waits for the answer.
-    if (atOnce) week.move(a, b);
+    // An Undo that only has a pick left to store leaves them: they are back already.
+    if (atOnce && !undo?.daysBack) week.move(a, b);
     const result = await dayTrade.trade({ a, b, undoing: undo !== null, message, before, undo });
     const traded = result !== null && (result.ok || result.days === 'traded');
-    if (opening.current === mine && atOnce !== traded) week.move(a, b);
+    if (opening.current === mine && !undo?.daysBack && atOnce !== traded) week.move(a, b);
     if (result && !result.ok) {
       if (here()) setDayError(result.message);
       else Alert.alert(result.message);

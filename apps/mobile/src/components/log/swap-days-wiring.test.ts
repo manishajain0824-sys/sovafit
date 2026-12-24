@@ -93,7 +93,12 @@ describe('dragging a day on the Swap page', () => {
     expect(sheet.indexOf('{headerStays ? <View')).toBeLessThan(sheet.indexOf('ref={scrollRef}'));
     expect(sheet).toContain('{headerStays ? null : header}');
   });
-  it('shows "Add a Different Workout" once the week has loaded', () => {
-    expect(workouts).toContain('{shown !== null && logUnplannedVisible(allowSwap) ? (');
+  it('leaves the days on the page alone when Undo only stores a pick', () => {
+    expect(sheet).toContain('if (opening.current === mine && !undo?.daysBack && atOnce !== traded) week.move(a, b);');
+    expect(sheet).toContain('if (atOnce && !undo?.daysBack) week.move(a, b);');
+  });
+  it('shows "Add a Different Workout" once the week has loaded, or couldn’t be', () => {
+    expect(workouts).toContain('const weekSettled = shown !== null || (error !== null && !loading);');
+    expect(workouts).toContain('{weekSettled && logUnplannedVisible(allowSwap) ? (');
   });
 });
