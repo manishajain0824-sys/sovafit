@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   AssignProgramInput,
   IsoDateSchema,
+  addedWorkoutRefusal,
   ScheduleWorkoutInput,
   WorkoutDoc,
   clientCopyName,
@@ -82,6 +83,39 @@ export async function takeBackAnyTime(input: { itemId: string }): Promise<Outcom
   const outcome = await takeBackOne(await createServerSupabase(), { itemId: input.itemId });
   if (outcome.ok) refreshCalendar();
   return outcome;
+}
+
+/** Why the server refused; one that was started or removed meanwhile is sent again, so the stale card goes. */
+function addedFailure(error: { code: string; message: string; hint?: string | null }, where: string): ActionFailure {
+  const refusal = addedWorkoutRefusal(error);
+  if (refusal === 'added_started' || refusal === 'added_removed') refreshCalendar();
+  return refusal && refusal !== 'client_paused' ? fail(refusal, where) : failFor(error, 'added_save_failed', where);
+}
+
+/** Moves a workout the client added, not started yet, to today or later. It is its own row, never a planned workout. */
+export async function moveAddedWorkout(input: { addedId: string; date: IsoDate; today: IsoDate }): Promise<Outcome> {
+  await requireCoach();
+  const date = IsoDateSchema.safeParse(input.date);
+  const today = IsoDateSchema.safeParse(input.today);
+  if (!isUuid(input.addedId) || !date.success || !today.success) return fail('schedule_input_invalid', 'action:clients.moveAddedWorkout');
+  const dateError = todayError(today.data) ?? dateCode(scheduleDateError(date.data, today.data));
+  if (dateError) return fail(dateError, 'action:clients.moveAddedWorkout');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('move_added_workout', { p_id: input.addedId, p_day: date.data });
+  if (error) return addedFailure(error, 'action:clients.moveAddedWorkout');
+  refreshCalendar();
+  return { ok: true };
+}
+
+/** Takes a workout the client added, not started yet, off their calendar. The workout it was picked from stays. */
+export async function removeAddedWorkout(input: { addedId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.addedId)) return fail('schedule_input_invalid', 'action:clients.removeAddedWorkout');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('remove_added_workout', { p_id: input.addedId });
+  if (error) return addedFailure(error, 'action:clients.removeAddedWorkout');
+  refreshCalendar();
+  return { ok: true };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { formatLogDuration, type IsoDate, type PlannedSwapNote, type WorkoutPreview } from '@caltracker/shared';
+import { formatLogDuration, type AddedWorkoutLine, type AddedWorkoutState, type IsoDate, type PlannedSwapNote, type WorkoutPreview } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import type { LiveLogRef } from '@/lib/workout-link';
 import styles from './calendar.module.css';
@@ -18,6 +18,11 @@ export type CalendarItem = {
   anyTime?: boolean;
   /** With anyTime: "4 exercises · 24 min" (doneSummary). */
   doneSummary?: string;
+  /**
+   * A workout the client added to a coming day and hasn't started (with addedByClient, never counted as planned): what
+   * can be done with it, and its exercises to read. `id` is then the added workout's own, never a planned workout's.
+   */
+  added?: { state: AddedWorkoutState; lines: readonly AddedWorkoutLine[] };
   /**
    * A client-added workout done instead of a planned one (Swap today's workout; its name is then the swap line). The
    * note ("Lower Body A was planned") or '' when there is none.

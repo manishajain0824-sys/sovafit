@@ -273,6 +273,13 @@
 .menu { position: relative; flex: none; margin-left: auto; }
 .menu button[aria-haspopup='menu'] { height: var(--ct-tap-min); border: 1.5px solid transparent; border-radius: var(--ct-radius-tile); font-size: 20px; line-height: 1; }
 .menu button[aria-haspopup='menu'][aria-expanded='true'] { border-color: var(--ct-selected-edge); background: var(--ct-surface-selected); }
+/* A workout the client added to a coming day (drawn 24 Dec 2026). With nothing to open, "Added by client" and the
+   "⋯", then in a box, share one row. */
+.addedNote { color: var(--ct-text2); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.addedLine { color: var(--ct-text); font-size: 13px; line-height: 20px; font-weight: 700; }
+.actionsAdded { min-height: var(--ct-tap-min); margin-top: 0; }
+.actionsAdded .menu button[aria-haspopup='menu'] { border: 1px solid var(--ct-line); background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
+
 .lockedTip {
   position: absolute;
   z-index: 2;

@@ -77,3 +77,17 @@ describe('ItemMenu closing', () => {
     expect(menu()).toBeNull();
   });
 });
+
+describe('a workout the client added', () => {
+  const options = () => [...host.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+  it('offers Move and Remove, or only Remove', () => {
+    const remove = vi.fn();
+    act(() => root.render(createElement(ItemMenu, { item, moveLabel: 'Move', onMove: () => undefined, onRemove: remove })));
+    expect(options()).toEqual(['Move', 'Remove']);
+    act(() => root.render(createElement(ItemMenu, { item, onRemove: remove })));
+    expect(options()).toEqual(['Remove']);
+    expect(host.querySelector('[role="separator"]')).toBeNull();
+    act(() => host.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    expect(remove).toHaveBeenCalled();
+  });
+});
