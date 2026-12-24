@@ -112,7 +112,7 @@
   .bar { gap: var(--ct-space-1); padding: var(--ct-space-3) var(--ct-space-2) var(--ct-space-3) var(--ct-space-2); }
   .avatar { width: 38px; height: 38px; margin-right: var(--ct-space-1); }
   /* The tag under the name, small as drawn, so it stays clear of the bell. */
-  .nameBlock > .pastChip { padding: 2px 8px; font-size: 11.5px; }
+  .nameBlock > .pastChip { padding: 2px 8px; font-size: 12px; }
   .name {
     font-size: var(--ct-size-section-heading);
     font-weight: var(--ct-weight-section-heading);
