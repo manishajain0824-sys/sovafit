@@ -113,3 +113,34 @@ export async function shareOne(
   }
   return { ok: true };
 }
+
+/**
+ * give_any_time_a_day: an ordinary planned copy of the item on `date` (today or later); the item stays in the client's
+ * Any time list. Refused for a taken-back item (55000 taken_back).
+ */
+export async function giveDayOne(
+  supabase: SupabaseClient<Database>,
+  i: { itemId: string; newId: string; date: IsoDate; today: IsoDate },
+): Promise<Outcome> {
+  const dateError = dateCode(scheduleDateError(i.date, i.today));
+  if (dateError) return fail(dateError, 'action:assign.giveDayOne');
+  const { error } = await supabase.rpc('give_any_time_a_day', { p_item_id: i.itemId, p_new_id: i.newId, p_date: i.date });
+  if (error) {
+    if (error.code === '42501') return fail('client_not_current', 'action:assign.giveDayOne');
+    if (error.code === '23505') return fail('schedule_conflict', 'action:assign.giveDayOne');
+    if (error.code === '55000' && error.hint === 'taken_back') return fail('any_time_taken_back', 'action:assign.giveDayOne');
+    return failFor(error, 'any_time_save_failed', 'action:assign.giveDayOne');
+  }
+  return { ok: true };
+}
+
+/** take_back_any_time: off the client's list (planned days and finished sessions stay). Refused while a session is going. */
+export async function takeBackOne(supabase: SupabaseClient<Database>, i: { itemId: string }): Promise<Outcome> {
+  const { error } = await supabase.rpc('take_back_any_time', { p_item_id: i.itemId });
+  if (error) {
+    if (error.code === '42501') return fail('client_not_current', 'action:assign.takeBackOne');
+    if (error.code === '55000' && error.hint === 'in_progress') return fail('any_time_in_progress', 'action:assign.takeBackOne');
+    return failFor(error, 'any_time_save_failed', 'action:assign.takeBackOne');
+  }
+  return { ok: true };
+}

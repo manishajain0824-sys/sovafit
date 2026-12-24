@@ -15,7 +15,7 @@ import {
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
-import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
+import { assignOne, dateCode, giveDayOne, scheduleOne, takeBackOne, todayError, type Outcome } from '@/lib/assign';
 import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -55,6 +55,31 @@ export async function scheduleWorkout(input: ScheduleWorkoutInput): Promise<Outc
   const badToday = todayError(parsed.data.today);
   if (badToday) return fail(badToday, 'action:clients.scheduleWorkout');
   const outcome = await scheduleOne(await createServerSupabase(), parsed.data);
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/**
+ * "Give it a day" on a workout shared without a day: plans a copy of it on that day (today or later); it stays in the
+ * client's Any time list too. The database checks the caller coaches the item's workspace and the client is current.
+ */
+export async function giveAnyTimeADay(input: { itemId: string; newId: string; date: IsoDate; today: IsoDate }): Promise<Outcome> {
+  await requireCoach();
+  const date = IsoDateSchema.safeParse(input.date);
+  const today = IsoDateSchema.safeParse(input.today);
+  if (!isUuid(input.itemId) || !isUuid(input.newId) || !date.success || !today.success) return fail('schedule_input_invalid', 'action:clients.giveAnyTimeADay');
+  const badToday = todayError(today.data);
+  if (badToday) return fail(badToday, 'action:clients.giveAnyTimeADay');
+  const outcome = await giveDayOne(await createServerSupabase(), { itemId: input.itemId, newId: input.newId, date: date.data, today: today.data });
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/** "Take back": the workout leaves the client's Any time list. Refused while the client is doing it. */
+export async function takeBackAnyTime(input: { itemId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.itemId)) return fail('schedule_input_invalid', 'action:clients.takeBackAnyTime');
+  const outcome = await takeBackOne(await createServerSupabase(), { itemId: input.itemId });
   if (outcome.ok) refreshCalendar();
   return outcome;
 }
