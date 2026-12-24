@@ -2,7 +2,7 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRowSwipe, type RowSwipeHost } from '@/components/log/set-table';
 import { TrashIcon } from '@/components/ui/icons';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
 
 /** The width of the red panel, the same as the logger's "Delete set". */
@@ -76,8 +76,9 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
 }
 
 const styles = StyleSheet.create({
-  box: { overflow: 'hidden', borderRadius: radius.tile },
-  behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.tile, backgroundColor: palette.error, alignItems: 'flex-end' },
+  // Square: only the list card's own corners round it (`clip` on FoodGroup).
+  box: { overflow: 'hidden' },
+  behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end' },
   remove: { width: PANEL, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 4 },
   removeText: { color: palette.onError },
   front: { backgroundColor: palette.card },

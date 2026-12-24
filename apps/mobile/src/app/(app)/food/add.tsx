@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -48,7 +48,7 @@ import { PlusMark } from '@/components/food/meal-type-icon';
 import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
-import { FoodSortButton } from '@/components/food/sort-menu';
+import { FoodSortButton, FoodSortMenu, type SortMenuPlace } from '@/components/food/sort-menu';
 import { SwipeRemoveRow, removeAction, useSwipeRemoveHost } from '@/components/food/swipe-remove-row';
 import { RowSwipeContext } from '@/components/log/set-table';
 import { groupSpace } from '@caltracker/design-tokens';
@@ -170,6 +170,9 @@ export default function AddMealScreen() {
   // Under ~390pt wide the four pills are tightened (padding, gaps) so they stay on one line; text size is untouched.
   const narrow = useWindowDimensions().width < 390;
   const [foodSort, setFoodSort] = useState<FoodSort>('recent');
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const [sortAt, setSortAt] = useState<SortMenuPlace | null>(null);
+  const closeSort = useCallback(() => setSortAt(null), []);
   const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
   const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [logged, setLogged] = useState<LoggedItem[] | null>(null);
@@ -642,7 +645,7 @@ export default function AddMealScreen() {
           {FOOD_TAG_CHIPS.map((c) => (
             <FoodChip key={c.key} compact label={c.label} selected={foodTag === c.key} onPress={() => setFoodTag(c.key)} testID={`add-foods-tag-${c.key}`} />
           ))}
-          <FoodSortButton value={foodSort} onChange={setFoodSort} />
+          <FoodSortButton value={foodSort} open={sortAt !== null} page={page} onOpen={setSortAt} />
         </View>
         {rows.length === 0 && listsFailed ? (
           listRetry('add-saved-foods-error', "Couldn't load your saved foods.")
@@ -652,7 +655,7 @@ export default function AddMealScreen() {
             <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Foods you scan are kept here automatically.'}</Text>
           </View>
         ) : (
-          <FoodGroup insetRight testID="add-saved-foods-list">
+          <FoodGroup insetRight clip testID="add-saved-foods-list">
             {rows.map((r) => {
               const f = r.food;
               const k = `sfood:${r.id}`;
@@ -696,7 +699,7 @@ export default function AddMealScreen() {
         )}
         {rows.length > 0 && !savedQuery.trim() ? (
           <Text style={[font(500, 12), foodText.muted, styles.helper]} testID="add-saved-foods-helper" maxFontSizeMultiplier={1.3}>
-            {foodTag === 'all' ? 'Every food you scan is kept here automatically, newest first. Tap a row to pick the amount; "+" adds it.' : 'The search box filters by name or brand inside this tag.'}
+            {foodTag === 'all' ? `Every food you scan is kept here automatically${foodSort === 'recent' ? ', newest first' : ''}. Tap a row to pick the amount; "+" adds it.` : 'The search box filters by name or brand inside this tag.'}
           </Text>
         ) : null}
       </>
@@ -954,7 +957,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup insetRight testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal', hiddenKey(r.item.key), r.item.lastEatenAt, r.title)))}</FoodGroup>
+                  <FoodGroup insetRight clip testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal', hiddenKey(r.item.key), r.item.lastEatenAt, r.title)))}</FoodGroup>
                 )
               ) : savedKind === 'foods' ? (
                 renderSavedFoods()
@@ -987,7 +990,7 @@ export default function AddMealScreen() {
 
         {tab === 'search' ? (
         <View style={styles.column}>
-          <FoodGroup insetRight testID="add-meal-list">
+          <FoodGroup insetRight clip testID="add-meal-list">
           {!searching && copies.length > 0 ? (
             <Pressable
               onPress={copy}
@@ -1083,7 +1086,7 @@ export default function AddMealScreen() {
           {showNew && pastMeals.length > 0 ? (
             <>
               <FoodSectionLabel style={styles.sectionHeading}>Meals you logged</FoodSectionLabel>
-              <FoodGroup insetRight testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
+              <FoodGroup insetRight clip testID="add-logged-meals">{pastMeals.map(renderPastMeal)}</FoodGroup>
             </>
           ) : null}
         </View>
@@ -1101,6 +1104,9 @@ export default function AddMealScreen() {
       <View style={[styles.column, styles.toast, { bottom: 76 + insets.bottom }]} pointerEvents="box-none">
         <UndoToast id={undo?.id ?? 0} message={undo?.message ?? null} onUndo={undoLast} onHide={() => setUndo(null)} {...(undo?.hidden ? { durationMs: REMOVE_UNDO_MS } : {})} />
       </View>
+      {/* The whole page, to place the Sort menu in. */}
+      <View ref={page} collapsable={false} style={styles.page} pointerEvents="none" />
+      {sortAt ? <FoodSortMenu at={sortAt} value={foodSort} onChange={setFoodSort} onClose={closeSort} /> : null}
     </SafeAreaView>
   );
 }
@@ -1139,6 +1145,7 @@ function BarButton({ title, label, icon, onPress, testID, ph, disabled = false }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
+  page: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   scroll: { paddingTop: 8, paddingBottom: 220 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
