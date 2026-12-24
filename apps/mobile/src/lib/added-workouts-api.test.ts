@@ -2,12 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const SOURCE = '22222222-2222-4222-8222-222222222222';
-const h = vi.hoisted(() => ({
-  store: new Map<string, string>(),
-  rpc: [] as Array<[string, unknown]>,
-  answer: { data: null as unknown, error: null as null | { code: string; message: string; hint?: string } },
-  filters: [] as unknown[],
-  detail: null as unknown,
+interface Fake {
+  store: Map<string, string>;
+  rpc: Array<[string, unknown]>;
+  answer: { data: unknown; error: null | { code: string; message: string; hint?: string } };
+  filters: unknown[];
+  detail: unknown;
+}
+const h = vi.hoisted((): Fake => ({
+  store: new Map(),
+  rpc: [],
+  answer: { data: null, error: null },
+  filters: [],
+  detail: null,
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {

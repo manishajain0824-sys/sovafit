@@ -14,14 +14,19 @@ import { SWAP_READ_WAIT_MS, swapSourceKey, type SwapSource } from './workout-swa
 
 const NONE: readonly AddedWorkout[] = [];
 
+/** `message` null: nothing was sent, the first tap is still on its way. */
+export type AddResult = { ok: true } | { ok: false; message: string | null };
+
 export function useAddedWorkouts(p: {
   today: IsoDate;
   /** The ids of the client's sessions on screen (extrasForDays): one started from an added workout shows instead of it. */
   logIds: ReadonlySet<string>;
   /** Bumped by pull to refresh to read again. */
   refreshKey?: number;
+  /** False: nothing is read (a preview of something else). */
+  on?: boolean;
 }) {
-  const { today, logIds, refreshKey = 0 } = p;
+  const { today, logIds, refreshKey = 0, on = true } = p;
   const { log, pending, finishedLog } = useActiveLog();
   // Null: neither the saved copy nor the server's has been read yet.
   const [rows, setRows] = useState<readonly AddedWorkout[] | null>(null);
@@ -80,10 +85,10 @@ export function useAddedWorkouts(p: {
   }, []);
   useFocusEffect(
     useCallback(() => {
-      void load();
+      if (on) void load();
       // refreshKey only re-runs the read.
       void refreshKey;
-    }, [load, refreshKey]),
+    }, [load, refreshKey, on]),
   );
 
   const visible = useMemo(
@@ -125,15 +130,15 @@ export function useAddedWorkouts(p: {
     });
   }, []);
 
-  /** Puts a workout on a coming rest day; true when it is there (the sheet closes). Else `addError` says why. */
+  /** Puts a workout on a coming rest day (then the sheet closes). A refusal is in `addError` too, for the open sheet. */
   const add = useCallback(
-    async (pick: AddPick): Promise<boolean> => {
+    async (pick: AddPick): Promise<AddResult> => {
       setAddError(null);
       setAdding(true);
       try {
         const row = await send(pick);
-        if (!row) return false; // the first tap is still on its way
-        if (!mounted.current) return true;
+        if (!row) return { ok: false, message: null }; // the first tap is still on its way
+        if (!mounted.current) return { ok: true };
         setAdding(false);
         change((r) => [...r.filter((x) => x.id !== row.id), row]);
         dismissUndo();
@@ -142,14 +147,15 @@ export function useAddedWorkouts(p: {
         if (screenReader) AccessibilityInfo.announceForAccessibility(`${addedUndoMessage(row.name, row.day)}. Undo is available.`);
         if (mounted.current) timer.current = setTimeout(() => setUndo((u) => (u?.id === row.id ? null : u)), dayUndoWindowMs(screenReader));
         void load();
-        return true;
+        return { ok: true };
       } catch (e) {
+        const message = addRefusalText(e);
         if (mounted.current) {
           setAdding(false);
-          setAddError(addRefusalText(e));
+          setAddError(message);
           void load(); // the server knows better what is on that day
         }
-        return false;
+        return { ok: false, message };
       }
     },
     [change, dismissUndo, load, send],
@@ -204,14 +210,19 @@ export function useAddedWorkouts(p: {
   const trade = useCallback(
     (a: IsoDate, b: IsoDate) => {
       change((r) => addedWithTrade(r, a, b));
-      return () => change((r) => addedWithTrade(r, a, b));
+      return () => {
+        change((r) => addedWithTrade(r, a, b));
+        void load();
+      };
     },
-    [change],
+    [change, load],
   );
 
   return {
     /** Whether the rows are known (the saved copy's or the server's): until then a day isn't called a rest day. */
     ready: rows !== null,
+    rows: rows ?? NONE,
+    started,
     visible,
     sourceOf,
     add,

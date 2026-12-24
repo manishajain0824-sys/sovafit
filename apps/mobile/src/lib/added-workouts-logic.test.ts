@@ -229,7 +229,7 @@ describe('which days can take one', () => {
 describe('adding once', () => {
   const pick = { day: SUN, kind: 'coach' as const, sourceId: SOURCE, name: 'Core' };
   it('a double tap sends one request', async () => {
-    let done = (_: AddedWorkout) => {};
+    let done: (a: AddedWorkout) => void = () => undefined;
     const send = vi.fn(() => new Promise<AddedWorkout>((r) => (done = r)));
     const add = addPicker(send, makeId);
     const first = add(pick);
@@ -242,10 +242,9 @@ describe('adding once', () => {
   it('a retry of the same pick keeps its id; another pick, or the same one after it worked, gets a new one', async () => {
     const ids: string[] = [];
     let fail = true;
-    const add = addPicker(async (id) => {
+    const add = addPicker((id) => {
       ids.push(id);
-      if (fail) throw new Error('offline');
-      return added({ id });
+      return fail ? Promise.reject(new Error('offline')) : Promise.resolve(added({ id }));
     }, makeId);
     await expect(add(pick)).rejects.toThrow();
     fail = false;
@@ -257,9 +256,9 @@ describe('adding once', () => {
   });
   it('an id that was added and removed meanwhile is not used again', async () => {
     const ids: string[] = [];
-    const add = addPicker(async (id) => {
+    const add = addPicker((id) => {
       ids.push(id);
-      throw Object.assign(new Error('x'), { code: '55000', hint: 'removed' });
+      return Promise.reject(Object.assign(new Error('x'), { code: '55000', hint: 'removed' }));
     }, makeId);
     await expect(add(pick)).rejects.toThrow();
     await expect(add(pick)).rejects.toThrow();

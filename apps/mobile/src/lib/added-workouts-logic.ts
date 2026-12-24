@@ -17,7 +17,7 @@ import {
 import { isPausedRefusal } from './access';
 import type { LogSource } from './active-log-logic';
 import type { LocalLogs } from './extra-logs';
-import { coachPlanStart, exerciseCountLabel, pastStart, swapCardView, type PlannedSwap, type SwapSource } from './workout-swap-logic';
+import { coachPlanStart, exerciseCountLabel, pastStart, swapCardView, type PlannedSwap, type SwapCardView, type SwapSource } from './workout-swap-logic';
 
 /** `sourceId`: the coach's planned workout or the finished log it points at; null for "Build my own". */
 export type AddedWorkout = { id: string; day: IsoDate; kind: AddedSourceKind; sourceId: string | null; name: string; logId: string | null };
@@ -64,7 +64,7 @@ export function parseStarted(raw: string | null): StartedAdded {
 
 export function nextStarted(all: StartedAdded, addedId: string, logId: string): StartedAdded {
   const rest = Object.entries(all).filter(([id]) => id !== addedId);
-  return Object.fromEntries([...rest, [addedId, logId]].slice(-STARTED_MAX));
+  return Object.fromEntries([...rest, [addedId, logId] as [string, string]].slice(-STARTED_MAX));
 }
 
 const localDocs = (local: LocalLogs): WorkoutLogDoc[] => [local.finishedLog ?? null, ...(local.pending ?? []), local.log].filter((d): d is WorkoutLogDoc => d !== null);
@@ -114,17 +114,18 @@ export function addedSourceRef(a: AddedWorkout): PlannedSwap | null {
   return { workoutId: a.id, sourceKind: a.kind, sourceId: a.sourceId, name: a.name };
 }
 
-export type AddedCardView = { name: string; line: string | null; canView: boolean; canStart: boolean; exerciseIds: string[] };
+/** `counts`: its exercises and sets once read, in the shape a chosen swap's card takes. */
+export type AddedCardView = { name: string; line: string | null; canView: boolean; canStart: boolean; counts: SwapCardView };
 
 /** `source`: what it points at; null when that is gone, undefined while not read yet (its name shows meanwhile). */
 export function addedCardView(a: AddedWorkout, source: SwapSource | null | undefined): AddedCardView {
   const state = addedWorkoutState(a.kind, source !== null);
-  const base = { name: a.name, exerciseIds: [] };
+  const base = { name: a.name, counts: { name: a.name, exercises: null, sets: null, exerciseIds: [] } };
   if (state === 'blank') return { ...base, line: 'Add exercises when you start it.', canView: false, canStart: true };
   if (state === 'deleted') return { ...base, line: 'The original workout was deleted.', canView: false, canStart: false };
   const ref = addedSourceRef(a);
-  const view = ref && source ? swapCardView(ref, source) : null;
-  return { name: a.name, line: view?.exercises != null ? exerciseCountLabel(view.exercises) : null, canView: true, canStart: true, exerciseIds: view?.exerciseIds ?? [] };
+  const counts = ref && source ? swapCardView(ref, source) : base.counts;
+  return { name: a.name, line: counts.exercises !== null ? exerciseCountLabel(counts.exercises) : null, canView: true, canStart: true, counts };
 }
 
 export type AddedPreviewRoute = { pathname: '/plan/[id]'; params: { id: string; added: string; source?: 'past' } };

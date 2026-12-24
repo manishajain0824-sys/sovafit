@@ -1,7 +1,11 @@
 // swapWorkoutDays keeps the server's error code so the screen can say why (Luis #50, review of #349).
 import { describe, expect, it, vi } from 'vitest';
 
-const { answer } = vi.hoisted(() => ({ answer: { error: null as null | { code: string; message: string }, data: null as unknown } }));
+interface Answer {
+  error: null | { code: string; message: string };
+  data: unknown;
+}
+const { answer } = vi.hoisted((): { answer: Answer } => ({ answer: { error: null, data: null } }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
 vi.mock('./me', () => ({ myUserId: () => Promise.resolve('u1') }));
 vi.mock('./log-api', () => ({ fetchLog: () => Promise.resolve(null) }));
