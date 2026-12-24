@@ -253,6 +253,14 @@ describe('New meal plan page flows', () => {
     expect(q('no-meals-caption')?.textContent).toBe('Tap a cell to add a meal.');
   });
 
+  it('look 8 M6: two clients (read-only) have no "Tap a cell" caption; one client keeps it', async () => {
+    await mount(base({ items: [], runs: [] }), [withRuns('c1', 'Priya', []), withRuns('c2', 'Sam', [])]);
+    await pickByName('Priya');
+    expect(q('no-meals-caption')).not.toBeNull();
+    await pickByName('Sam');
+    expect(q('no-meals-caption')).toBeNull();
+  });
+
   it('NM: a plan with meals has no caption', async () => {
     await mount(base(), []);
     expect(q('no-meals-caption')).toBeNull();
@@ -746,6 +754,8 @@ describe('New meal plan page flows', () => {
     await twoWeeks();
     expect(ask()?.textContent).toContain('This replaces the meals already in week 2.');
     expect(ask()?.closest('dialog')).not.toBeNull();
+    // Look 8 M8: the select shows the chosen week while the question is open.
+    expect((q('copy-week') as HTMLSelectElement).value).toBe('2');
     await click(host.ownerDocument.querySelector<HTMLElement>('[data-testid="copy-confirm"]')!);
     await click(q('week-2')!);
     const t = q('cell-1-Lunch')?.textContent ?? '';
@@ -904,6 +914,7 @@ describe('New meal plan page flows', () => {
     for (const d of [1, 2, 3, 4, 5, 6, 7]) expect(q(`mark-${d}`)).toBeNull();
     expect(host.textContent).toContain('Lower days would go below 0 kcal. Lower the extra.');
     expect(host.textContent).not.toContain('Lower days would be');
+    expect(host.textContent).not.toContain('You can still save');
     expect(host.textContent).not.toMatch(/−\d|-\d/);
     expect((q('plan-save') as HTMLButtonElement | null)?.disabled || q('plan-save')?.getAttribute('aria-disabled') === 'true').toBe(true);
     expect(host.querySelector('[role="grid"]')?.textContent ?? '').not.toMatch(/-\d|−/);
@@ -999,7 +1010,7 @@ describe('New meal plan page flows', () => {
     expect(q('differs-box')).not.toBeNull();
   });
 
-  it('look 7 M4/M12: the first Breakfast cell is quiet before a tap on a plan that already has meals, shows no quiet class on a brand-new empty plan, and the open cell is selected', async () => {
+  it('look 7 M4/M12: the first Breakfast cell is quiet before a tap on a plan that already has meals, and on a brand-new empty plan (look 8 M2), and the open cell is selected', async () => {
     await mount(base({ runs: [] }), []);
     expect(q('cell-1-Breakfast')?.className).toContain('cellQuiet');
     await click(q('cell-1-Breakfast')!);
@@ -1009,7 +1020,7 @@ describe('New meal plan page flows', () => {
     await act(async () => root.unmount());
     host.remove(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await mount(null, []);
-    expect(q('cell-1-Breakfast')?.className).not.toContain('cellQuiet');
+    expect(q('cell-1-Breakfast')?.className).toContain('cellQuiet');
   });
   describe('MUST 10: no higher days shows the goal on all 7 days', () => {
     const dayBtn = (n: string) => [...host.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((e) => new RegExp(`^${n}[a-z]* target`).test(e.getAttribute('aria-label') ?? ''))!;

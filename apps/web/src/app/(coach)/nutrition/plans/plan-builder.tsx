@@ -132,9 +132,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
   // The add / swap drawer (Addendum 4): closed until a cell is tapped.
   const [panelOpen, setPanelOpen] = useState(false);
-  // Look 7 M4: the first Breakfast cell shows its ring before any tap only on a brand-new plan with no meals; once the drawer has opened the ring follows the open cell.
-  const [panelEverOpened, setPanelEverOpened] = useState(false);
-  if (panelOpen && !panelEverOpened) setPanelEverOpened(true);
 
   const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
   const dirty = signature(name, note, cycle, items, formSig) !== baseline;
@@ -172,7 +169,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const negativeDay = (daysRaw ?? []).some((r) => r.kcal < 0);
   // Picture 18: a lower day that would go below 0 shows one red line (never a negative number) and blocks Save.
   const NEGATIVE_MSG = 'Lower days would go below 0 kcal. Lower the extra.';
-  const noNegative = (w: ReturnType<typeof planIssueWords> | null) => (w && negativeDay ? { ...w, errors: [...w.errors, NEGATIVE_MSG], belowMinimum: null, blocksSave: true } : w);
+  const noNegative = (w: ReturnType<typeof planIssueWords> | null) => (w && negativeDay ? { ...w, errors: [...w.errors, NEGATIVE_MSG], warnings: [], belowMinimum: null, blocksSave: true } : w);
   const issues = noNegative(base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null);
   // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
   // One exception (look 7 MUST 10, the approved picture): NO higher days at all shows the goal on all 7 days, none marked higher, even with an invalid extra (the extra is not used then); the errors stay and Save stays blocked. An invalid extra on its own, a day below 0 or below the minimum, or more than 3 higher days still hold.
@@ -550,7 +547,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && (planId !== null || items.length > 0 || panelEverOpened) && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
                             onClick={() => pick(cell, true)}
@@ -589,7 +586,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                   })}
                 </div>
               </div>
-              {items.length === 0 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
+              {items.length === 0 && picked_clients.length < 2 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
               <div className={styles.copyRow}>
                 <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} phSafe data-testid="copy-day">Copy day</Button>
                 {cycle > 1 ? (
@@ -597,7 +594,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     <span className={styles.label}>Copy week {shownWeek} to</span>
                     <select
                       className={cx(styles.select, styles.copyWeekBtn)}
-                      value={weekPending ?? ''}
+                      value={weekAsk !== null ? String(weekAsk) : weekPending ?? ''}
                       aria-label={`Copy week ${shownWeek} to`}
                       data-testid="copy-week"
                       onKeyDown={(e) => {

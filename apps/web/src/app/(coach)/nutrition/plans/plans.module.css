@@ -1330,6 +1330,7 @@
 /* Look 7 (23 Dec). */
 /* M1: the last-child rule for the plain hint (0,4,0) beat .intakeWarn (0,2,0), so "Below the 1,200 kcal minimum" drew grey and regular when it was the last line. */
 .goalDrawer .bmrBlock > .hint.intakeWarn:last-child { color: var(--ct-warning); font-weight: 700; font-size: var(--ct-size-caption); margin-top: 0; }
+.goalDrawer .bmrBlock > .hint.intakeWarn { color: var(--ct-warning); font-weight: 700; }
 /* M8: the drawer's "x lb in 4 weeks" is plain text; the segmented-control look of .weeks must not reach it. */
 .goalDrawer .hint .weeks { display: inline; background: transparent; border: 0; border-radius: 0; padding: 0; gap: 0; max-width: none; }
 /* M2: the week-line "i" is an 18px ring (16px on a phone); the 44px tap box is invisible and starts where the words end. An open "i" fills the ring only. */
@@ -1338,10 +1339,12 @@
 .page .weekly .wline .infoBtn[aria-expanded='true'] { background: transparent; isolation: isolate; }
 .page .weekly .wline .infoBtn[aria-expanded='true']::after { background: var(--ct-text); border-color: var(--ct-text); z-index: -1; }
 @container (max-width: 599.98px) { .page .wline .infoBtn::after { width: 16px; height: 16px; margin-top: -8px; left: 13px; } }
-/* M3: 14b chosen button is filled; the Differs text is 14px on iPad. */
-.page .differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-text); color: var(--ct-card); box-shadow: none; }
+/* Look 8 M1: the chosen 14b button is the card colour with a text-colour outline and a tick (never solid); the Differs text is 14px on iPad. */
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-card) padding-box; color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+@container (max-width: 599.98px) { .page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { border-block-width: 2.5px; } }
+@container (min-width: 600px) { .page [data-testid='changes-hers'] { font-size: 14px; } }
 @container (min-width: 600px) { .page .differsBody, .page .differs .hint { font-size: 14px; line-height: 1.45; } }
-/* M4 / M12 (iPad): no ring on the first Breakfast cell before a tap except on a new empty plan; the open cell always shows its ring. */
+/* M4 / M12 (iPad): no ring on the first Breakfast cell before a tap, on any grid (look 8 M2); the open cell always shows its ring. */
 @container (min-width: 600px) {
   .page .cell.cellQuiet, .page .cell.cellQuiet[aria-pressed='true'].cellEmpty { box-shadow: none; border-color: var(--ct-border-strong); }
   .page .cell.cellSelected:not(.cellEmpty) { box-shadow: inset 0 0 0 2px var(--ct-primary); border-color: var(--ct-primary); }
@@ -1357,3 +1360,14 @@
 .page .underRowCell { display: flex; flex-direction: column; gap: 6px; }
 /* Empty: out of the flow (absolute, height 0) so the grid's row-gap adds nothing between Day target and Breakfast; the grid is its containing block. A negative margin cannot shrink a grid track below 0. */
 @container (min-width: 600px) { .page .weekly .grid { position: relative; } .page .ipadErr[data-empty='true'] { position: absolute; left: 0; right: 0; height: 0; margin: 0; overflow: hidden; } }
+
+/* Look 8 (24 Dec). */
+/* M4 (iPad): the under-minimum line is 13px like the other warnings. */
+@media (min-width: 600px) and (min-height: 500px) { .goalDrawer .bmrBlock > .hint.intakeWarn, .goalDrawer .bmrBlock > .hint.intakeWarn:last-child { font-size: 13px; } }
+/* M5 (iPad): 48px from the field to the end of the Extra box when an error is the last line. */
+@container (min-width: 600px) { .page .macros > .msgError:last-child { margin-bottom: 16px; } }
+/* M7: the swap drawer's block under the current meal is as tight as drawn; the 44px tap areas stay. */
+.page .addDrawer .currentRow { padding-block: 7px; }
+.addDrawer .swapNote { margin-block: -8px -10px; }
+/* Look 8 SHOULD (phone): the Offer a choice line is 14px in text2 and wraps as drawn. */
+@media (max-width: 599.98px) { .page .addDrawer .nest > .meta { font-size: 14px; color: var(--ct-text2); } }

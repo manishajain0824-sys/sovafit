@@ -1,7 +1,10 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlanDetail } from '@/lib/meal-plans';
 import { PlanBuilder } from './plan-builder';
+
+const textOf = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent;
 
 vi.mock('./plans.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }), usePathname: () => '/nutrition/plans/x' }));
@@ -29,7 +32,7 @@ describe('plan builder footer (addendum 2)', () => {
   it('edit mode loads the saved Weekly plan choices', () => {
     const saved = { pattern: 'zigzag', high_days: [2, 4], extra: { protein: 30, carbs: 40, fat: 5 }, daily_kcal: null };
     const h = renderToStaticMarkup(<PlanBuilder detail={{ ...detail(1), dayTargets: saved }} clients={[]} />);
-    expect(h.replace(/<[^>]+>/g, '')).toContain('30 P · 40 C · 5 F');
+    expect(textOf(h)).toContain('30 P · 40 C · 5 F');
     expect(h).toContain('All changes saved');
   });
   it('phone parts: day strip with targets, Higher day switch, status footnote', () => {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { planDayTargets, weekTotalLine } from '@caltracker/shared';
@@ -6,6 +7,8 @@ import { differsBox } from '@caltracker/shared';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WeeklyPlanCard, type WeeklyPlanCardProps } from './weekly-plan-card';
+
+const textOf = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent;
 
 vi.mock('./plans.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }));
 
@@ -24,7 +27,7 @@ describe('Weekly plan card (Version 24)', () => {
     expect(h).toContain('Week 13,300 kcal · 2 higher days');
     expect(h).toContain('Extra on higher days');
     expect(h).toContain('+390 kcal');
-    expect(h.replace(/<[^>]+>/g, '')).toContain('25 P · 50 C · 10 F');
+    expect(textOf(h)).toContain('25 P · 50 C · 10 F');
     expect(h).not.toContain('Daily calories');
   });
   it('a template shows Daily calories in the header', () => {
