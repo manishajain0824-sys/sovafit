@@ -107,6 +107,8 @@ for (const size of SIZES) {
           const real = await open(browser, size, theme, true);
           await real.page.goto(p.path);
           await expect(real.page.locator(p.first).first()).toBeVisible({ timeout: 30_000 });
+          // Let late parts of the real page (banners that load after the list) settle before measuring.
+          await real.page.waitForLoadState('networkidle');
           const real1 = await nthDrawn(real.page, p.first, 0);
           const realCard = HAS_CARD.has(p.name) ? await cardOf(real.page, p.first) : null;
           const real2 = p.name === 'nutrition' ? null : await nthDrawn(real.page, p.first, 1);

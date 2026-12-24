@@ -59,9 +59,9 @@ function Rows({
   );
 }
 
-/** The phone header's button shape: the real header row is 48 px high with the button in it. */
-const phonePill = (w: number) => (
-  <span style={{ display: 'flex', alignItems: 'center', height: 48 }}>
+/** The phone header's button shape: the real header row is 48 px high on most pages (44 on Workouts and Exercises). */
+const phonePill = (w: number, rowH = 48) => (
+  <span style={{ display: 'flex', alignItems: 'center', height: rowH }}>
     <Shape kind="pill" w={w} h={44} />
   </span>
 );
@@ -195,13 +195,13 @@ export function WorkoutsLoading() {
           action={
             <>
               {bell}
-              {both(phonePill(84), <Shape kind="pill" w={174} h={44} />)}
+              {both(phonePill(84, 44), <Shape kind="pill" w={174} h={44} />)}
             </>
           }
         />
         {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}
         {both(<Shape kind="block" w="100%" h={48} />, <Shape kind="block" w={479} h={48} />)}
-        <Lift by={[-4, 28, 10]}>
+        <Lift by={[0, 28, 10]}>
           <Rows n={6} lead={44} leadKind="square" heights={[60, 58, 57]} inset head={[4, 4, 39]} />
         </Lift>
       </div>
@@ -218,7 +218,7 @@ export function ExercisesLoading() {
           action={
             <>
               {bell}
-              {both(phonePill(84), <Shape kind="pill" w={172} h={44} />)}
+              {both(phonePill(84, 44), <Shape kind="pill" w={172} h={44} />)}
             </>
           }
         />
@@ -231,7 +231,7 @@ export function ExercisesLoading() {
               <Shape kind="pill" w={128} h={44} />
               <Shape kind="pill" w={74} h={44} />
             </div>
-            <div style={{ marginTop: -9 }}>
+            <div style={{ marginTop: -5 }}>
               <Rows n={6} lead={44} leadKind="square" end={19} heights={[71, 71, 71]} />
             </div>
           </>,
