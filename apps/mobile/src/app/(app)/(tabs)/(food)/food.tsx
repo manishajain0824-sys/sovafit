@@ -120,6 +120,8 @@ export default function FoodScreen() {
   const addedId = useRef(0);
   const dayRef = useRef(day);
   dayRef.current = day;
+  const planReload = useRef(plan.reload);
+  planReload.current = plan.reload;
   const [undoError, setUndoError] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -139,7 +141,7 @@ export default function FoodScreen() {
     const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem, tidy: async (id) => food?.tidyMeal(id) }, line.mealId, line.key, line.meal);
     // Read again either way, so the day and its plan slot show what is really there.
     void loadDay?.(line.day);
-    void plan.reload();
+    void planReload.current(); // the day shown now: it may have changed since the tap
     if (!r.ok) setUndoError(r.text);
   }
 

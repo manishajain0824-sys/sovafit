@@ -255,6 +255,9 @@ export default function FoodDetailScreen() {
       const [to] = sentTo;
       const put = firstTry && sentTo.length === 1 && !!to && !!food?.putAddedFood(day, { mealId, target: to, food: logged });
       if (!put) await food?.loadDay(day);
+      // Closed while it said "Adding…": the food is in, and there is nothing left to close (dismissAll would close whatever
+      // was opened since) or to say on Food.
+      if (!navigation.isFocused()) return;
       // Added from Edit meal's "+ Add food": back to that screen (its typing is kept). Anything else: back to where the add
       // was started (MJ, 24 Dec), with "Added … to Lunch." and Undo when that is Food. Tapping the meal there edits it.
       if (editMealFor(type, day) === mealId) router.dismissTo({ pathname: '/food/meal', params: { id: mealId, day: day } });

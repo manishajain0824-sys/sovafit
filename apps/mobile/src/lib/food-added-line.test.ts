@@ -46,6 +46,11 @@ describe('adding a food goes back to where it was started', () => {
     expect(add).not.toContain('router.push(');
     expect(add).toContain('router.dismissAll()');
   });
+  it('closed while it said "Adding…": the food is in its day, then nothing is closed and no line is left', () => {
+    const stop = add.indexOf('if (!navigation.isFocused()) return;');
+    expect(stop).toBeGreaterThan(add.indexOf('food?.loadDay(day)'));
+    for (const later of ['router.dismissTo(', 'leaveAddedLine(', 'router.dismissAll()']) expect(add.indexOf(later), later).toBeGreaterThan(stop);
+  });
   it('the line is left before the screens close, and a failed add closes nothing', () => {
     expect(add.indexOf('leaveAddedLine(')).toBeGreaterThan(-1);
     expect(add.indexOf('leaveAddedLine(')).toBeLessThan(add.indexOf('router.dismissAll()'));
@@ -59,7 +64,9 @@ describe('adding a food goes back to where it was started', () => {
     expect(undo).toContain('undoQuickAddSafely(');
     expect(undo).toContain('line.mealId, line.key, line.meal');
     expect(undo).toContain('loadDay?.(line.day)');
-    expect(undo).toContain('plan.reload()');
+    // The latest reload: the day may have changed while Undo was on its way.
+    expect(undo).toContain('planReload.current()');
+    expect(food).toContain('planReload.current = plan.reload;');
   });
 });
 

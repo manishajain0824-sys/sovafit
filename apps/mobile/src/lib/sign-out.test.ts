@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveAddedLine, takeAddedLine } from './food-added-line';
 
 type FakeSession = { user: { id: string } } | null;
 const { calls, store, session, signOutFails } = vi.hoisted(() => {
@@ -122,6 +123,14 @@ describe('signOutAndForget', () => {
     expect(calls).toContain('notifications');
     // The session kept in memory (build 18) is dropped too, so the next account never reads the last one's.
     expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forgetMemory'));
+  });
+
+  it('drops the "Added …" line waiting for Food: the next account never sees it', async () => {
+    leaveAddedLine({ food: 'Oat Bar', mealId: 'm1', key: 'k1', meal: 'Lunch', day: '2026-12-24' });
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toBe(true);
+    expect(takeAddedLine()).toBeNull();
   });
 
   it('wipes nothing and returns false when the sign-out did not take', async () => {
