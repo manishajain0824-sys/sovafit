@@ -2,20 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { errorMessage } from '@caltracker/shared';
-import { Button } from '@/components/ui';
 import { sendInvites } from './actions';
 import { statusView, type StatusView } from './status-copy';
-import { StatusChip } from './status-chip';
-
-type Props = {
-  email: string;
-  firstName: string;
-  lastName: string;
-  /** "Resend" on pending invites, "Re-invite" on past clients. */
-  label?: string;
-  /** Names the row for screen readers, e.g. "Re-invite Sam Lee". */
-  ariaLabel?: string;
-};
 
 /** Sends an invite again; `message` is the result to show (a chip). Shared by Resend buttons and row menus. */
 export function useResendInvite({ email, firstName, lastName }: { email: string; firstName: string; lastName: string }) {
@@ -32,16 +20,4 @@ export function useResendInvite({ email, firstName, lastName }: { email: string;
     });
   }
   return { resend, pending, message };
-}
-
-export function ResendButton({ email, firstName, lastName, label = 'Resend', ariaLabel }: Props) {
-  const { resend, pending, message } = useResendInvite({ email, firstName, lastName });
-  return (
-    <>
-      <Button variant="quiet" size="compact" onClick={resend} pending={pending} aria-label={pending ? undefined : ariaLabel}>
-        {pending ? 'Sending…' : label}
-      </Button>
-      {message ? <span role="status"><StatusChip view={message} /></span> : null}
-    </>
-  );
 }
