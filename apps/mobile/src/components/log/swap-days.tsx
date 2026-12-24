@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { shadow, tapTarget } from '@caltracker/design-tokens';
 import type { IsoDate } from '@caltracker/shared';
-import { moveOptionDate, type DayMoveOption } from '@/lib/day-swap-logic';
+import { moveOptionDate, swapDayWidth, type DayMoveOption } from '@/lib/day-swap-logic';
 import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
 import { useDayDrag } from '@/lib/use-day-drag';
 import type { SwapCalendarDay } from '@/lib/workouts-plan';
@@ -112,6 +112,7 @@ export function SwapDays({
   onTrade: (from: IsoDate, to: IsoDate) => void;
 }) {
   const { text, space, radius, scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const small = { boxShadow: shadow.sm[scheme] };
   const large = { boxShadow: liftedShadow[scheme] };
   return (
@@ -124,7 +125,7 @@ export function SwapDays({
         const label = `${d.label}, ${rest ? 'rest' : d.names.join(', ')}${d.swapping && !swapped && !rest ? ', the workout you are swapping' : ''}`;
         const words = (
           <>
-            <Text style={[text('caption'), styles.bold, styles.day, up && styles.ink]}>{d.label}</Text>
+            <Text style={[text('caption'), styles.bold, styles.day, { width: swapDayWidth(fontScale) }, up && styles.ink]}>{d.label}</Text>
             <Text style={[text('body'), styles.flex, rest && !up && styles.muted, (d.swapping || (up && !rest)) && styles.bold]} numberOfLines={2}>
               {rest ? 'Rest' : d.names.join(' · ')}
             </Text>
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   pressed: { opacity: pressedOpacity },
   calendar: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider },
-  day: { width: 52, color: palette.text2 },
+  day: { color: palette.text2 },
   tag: { color: palette.copperText },
   flat: { minHeight: 36, paddingVertical: 4 },
   now: { backgroundColor: palette.fill },
