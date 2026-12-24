@@ -89,6 +89,7 @@ export function TrainingCalendar({
   hrefs,
   onPickView,
   onStep,
+  onNavigate,
   onShowDay,
   onDropItem,
   onAddToDay,
@@ -112,6 +113,8 @@ export function TrainingCalendar({
   onPickView: (view: CalendarView) => void;
   /** A sideways finger swipe across the days (1 = on, -1 = back), as › and ‹ do. */
   onStep: (step: -1 | 1) => void;
+  /** Today, ‹ › or a view tapped: opens it, or keeps it until a save on its way is done. */
+  onNavigate: (to: 'today' | 'prev' | 'next' | CalendarView) => void;
   onShowDay: (date: IsoDate) => void;
   onDropItem: (itemId: string, date: IsoDate) => void;
   onAddToDay: (date: IsoDate) => void;
@@ -178,7 +181,7 @@ export function TrainingCalendar({
         </div>
 
         <div className={cx(styles.card, styles.calendar)} {...swipe}>
-          <Toolbar view={view} title={title} phoneTitle={phoneTitle} todayHref={hrefs.today} prevHref={hrefs.prev} nextHref={hrefs.next} viewHref={hrefs.view} onPickView={onPickView} />
+          <Toolbar view={view} title={title} phoneTitle={phoneTitle} todayHref={hrefs.today} prevHref={hrefs.prev} nextHref={hrefs.next} viewHref={hrefs.view} onPickView={onPickView} onNavigate={onNavigate} />
           {oneWeek ? (
             <div className={styles.strip} role="group" aria-label={title}>
               <span className={styles.line} aria-hidden="true">

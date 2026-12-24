@@ -25,7 +25,7 @@ const days: Record<IsoDate, CalendarItem[]> = {
 
 let root: Root;
 let host: HTMLDivElement;
-const calls = { showDay: vi.fn(), add: vi.fn(), pick: vi.fn(), step: vi.fn(), drop: vi.fn() };
+const calls = { showDay: vi.fn(), add: vi.fn(), pick: vi.fn(), step: vi.fn(), navigate: vi.fn(), drop: vi.fn() };
 type Over = { view?: CalendarView; selected?: IsoDate; readOnly?: boolean; days?: Record<IsoDate, CalendarItem[]>; next?: { date: IsoDate; name: string } | null };
 
 function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = days, next = null }: Over = {}) {
@@ -45,6 +45,7 @@ function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = d
         hrefs: { today: '?t', prev: '?p', next: '?n', view: (v: CalendarView) => `?view=${v}` },
         onPickView: calls.pick,
         onStep: calls.step,
+        onNavigate: calls.navigate,
         onShowDay: calls.showDay,
         onDropItem: calls.drop,
         onAddToDay: calls.add,
@@ -110,11 +111,31 @@ describe('the days', () => {
   });
 });
 
+describe('Today, ‹ › and the views', () => {
+  const tap = (el: Element, over: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...over });
+    act(() => void el.dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  it('say where the coach wants to go and leave opening it to the page (which waits for a save on its way)', () => {
+    show();
+    const links = [...host.querySelectorAll('nav[aria-label="Calendar view"] a')];
+    const today = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Today')!;
+    for (const link of [today, host.querySelector('[aria-label="Previous week"]')!, host.querySelector('[aria-label="Next week"]')!, links[1]!]) expect(tap(link)).toBe(true);
+    expect(calls.navigate.mock.calls).toEqual([['today'], ['prev'], ['next'], ['2w']]);
+    expect(calls.pick).toHaveBeenCalledWith('2w');
+    // Opened in a new tab: this page stays where it is.
+    calls.navigate.mockClear();
+    tap(today, { metaKey: true });
+    expect(calls.navigate).not.toHaveBeenCalled();
+  });
+});
+
 describe('the selected day', () => {
   it("opens and logs today's workout, with its menu and + for another", () => {
     show();
     expect(card().dataset.selectedDay).toBe(TODAY);
-    expect(card().querySelector('h3')!.textContent).toBe('Thu 24 DecToday');
+    expect(card().querySelector('h3')!.textContent).toBe('Thu 24 Dec, Today');
     expect(names(card())).toEqual(['Add workout to Thu 24 Dec', 'Upper', 'Open: Upper', 'Log session: Upper', 'Options for Upper']);
     expect(card().querySelector('[aria-label="Log session: Upper"]')!.getAttribute('href')).toBe('/clients/c1/log/thu');
     click(card().querySelector('[aria-label="Add workout to Thu 24 Dec"]')!);

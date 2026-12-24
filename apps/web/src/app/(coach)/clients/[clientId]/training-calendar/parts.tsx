@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { CALENDAR_VIEWS, weekWorkoutCounts, type CalendarDayState, type CalendarView, type IsoDate, type WorkoutState } from '@caltracker/shared';
 import { formatSpan } from '@/components/calendar/format';
 import { countText, stateWord } from '@/components/calendar/item-state';
@@ -74,6 +74,7 @@ export function Toolbar({
   nextHref,
   viewHref,
   onPickView,
+  onNavigate,
 }: {
   view: CalendarView;
   /** "21 – 27 Dec 2026" or "December 2026". */
@@ -86,14 +87,22 @@ export function Toolbar({
   viewHref: (view: CalendarView) => string;
   /** Called when the coach picks a view, so it can be remembered. */
   onPickView: (view: CalendarView) => void;
+  /** A plain tap: opens it, or keeps it until a save on its way is done (so never the link itself: data-shell-own). */
+  onNavigate: (to: 'today' | 'prev' | 'next' | CalendarView) => void;
 }) {
+  const tap = (to: 'today' | 'prev' | 'next' | CalendarView) => (e: MouseEvent) => {
+    // Opening in a new tab or window leaves this page where it is.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onNavigate(to);
+  };
   return (
     <div className={styles.toolbar}>
       <div className={styles.nav}>
-        <Link href={todayHref} scroll={false} prefetch={false} className={styles.textButton}>
+        <Link href={todayHref} onClick={tap('today')} scroll={false} prefetch={false} data-shell-own="" className={styles.textButton}>
           Today
         </Link>
-        <Link href={prevHref} scroll={false} prefetch={false} className={styles.iconButton} aria-label={`Previous ${STEP_WORDS[view]}`}>
+        <Link href={prevHref} onClick={tap('prev')} scroll={false} prefetch={false} data-shell-own="" className={styles.iconButton} aria-label={`Previous ${STEP_WORDS[view]}`}>
           <Icon name="left" />
         </Link>
         <h2 className={styles.title} aria-live="polite">
@@ -106,7 +115,7 @@ export function Toolbar({
             </>
           )}
         </h2>
-        <Link href={nextHref} scroll={false} prefetch={false} className={styles.iconButton} aria-label={`Next ${STEP_WORDS[view]}`}>
+        <Link href={nextHref} onClick={tap('next')} scroll={false} prefetch={false} data-shell-own="" className={styles.iconButton} aria-label={`Next ${STEP_WORDS[view]}`}>
           <Icon name="right" />
         </Link>
       </div>
@@ -117,9 +126,13 @@ export function Toolbar({
             href={viewHref(v)}
             scroll={false}
             prefetch={false}
+            data-shell-own=""
             className={cx(styles.viewLink, v === view && styles.viewLinkOn)}
             aria-current={v === view ? 'page' : undefined}
-            onClick={() => onPickView(v)}
+            onClick={(e) => {
+              onPickView(v);
+              tap(v)(e);
+            }}
           >
             {VIEW_LABELS[v]}
           </Link>

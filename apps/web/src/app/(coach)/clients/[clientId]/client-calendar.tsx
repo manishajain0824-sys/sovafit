@@ -79,6 +79,8 @@ const noSubscribe = () => () => {};
 const useTimeZone = () => useSyncExternalStore(noSubscribe, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => 'UTC');
 
 const SAVE_ERROR = "Couldn't save that change, so it was undone. Please try again.";
+/** How long a tap on Today, ‹ ›, a view or another week waits for a save that doesn't answer. */
+const HOLD_MS = 10_000;
 const workoutsText = (n: number) => `${n} ${n === 1 ? 'workout' : 'workouts'}`;
 /** What the toast's Undo takes back: an add (removes it) or a "Move to…" (moves it back to its old day). */
 type Undoable = { kind: 'add'; entry: CalendarEntry } | { kind: 'move'; entry: CalendarEntry; from: IsoDate; to: IsoDate };
@@ -262,6 +264,7 @@ export function ClientCalendar({
   const savedToLibrary = (saved: { id: string }) => say('Saved to Library', null, { href: `/workouts/${saved.id}`, label: 'Open' });
   // `asDone`: what the client did (from its log), not the plan.
   async function saveItemToLibrary(entry: CalendarEntry, asDone = false) {
+    setInFlight((n) => n + 1);
     try {
       const outcome = asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId }) : await saveToLibrary({ workoutId: entry.id });
       if (outcome.ok) savedToLibrary(outcome);
@@ -270,6 +273,8 @@ export function ClientCalendar({
     } catch (e) {
       const code = failureCode(e, 'library_save_failed');
       say(code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code));
+    } finally {
+      setInFlight((n) => n - 1);
     }
   }
 
@@ -470,23 +475,29 @@ export function ClientCalendar({
   // builder, "Client picks" marks them); blank sets under a filled one fill themselves.
   const [blankAsk, setBlankAsk] = useState<{ workout: LibraryWorkout; date: IsoDate; blanks: AssignBlank[] } | null>(null);
   async function schedule(workout: LibraryWorkout, date: IsoDate, clientPicks: readonly string[] | null = null) {
-    let prep: Awaited<ReturnType<typeof prepareAssignSource>>;
+    // Part of the save: what the coach taps next waits for this too.
+    setInFlight((n) => n + 1);
     try {
-      prep = await prepareAssignSource({ kind: 'workout', id: workout.id }, clientPicks);
-    } catch (e) {
-      if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
-      else say(errorMessage('assign_offline'));
-      return;
+      let prep: Awaited<ReturnType<typeof prepareAssignSource>>;
+      try {
+        prep = await prepareAssignSource({ kind: 'workout', id: workout.id }, clientPicks);
+      } catch (e) {
+        if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
+        else say(errorMessage('assign_offline'));
+        return;
+      }
+      if (!prep.ok) {
+        say(errorMessage(prep.code));
+        return;
+      }
+      if (prep.ask) {
+        setBlankAsk({ workout, date, blanks: prep.ask });
+        return;
+      }
+      scheduleNow(workout, date, prep.note);
+    } finally {
+      setInFlight((n) => n - 1);
     }
-    if (!prep.ok) {
-      say(errorMessage(prep.code));
-      return;
-    }
-    if (prep.ask) {
-      setBlankAsk({ workout, date, blanks: prep.ask });
-      return;
-    }
-    scheduleNow(workout, date, prep.note);
   }
 
   // The last and next workout: from the days on screen as they are now (moves, adds and deletes show at once) and the
@@ -582,17 +593,39 @@ export function ClientCalendar({
     !items.some((x) => onScreen(x.date)) &&
     !clientLogs.some((l) => onScreen(localDateOf(l.finishedAt, timeZone))) &&
     !assignments.some((a) => a.endDate >= today);
+  // While a save is on its way the address waits: Next's router answers a save by loading the address again, and one
+  // that changed meanwhile makes it reload the whole page (losing the message and its Undo). So does a pop-up the save
+  // ended with ("Save to Library" asking for another name). A save that doesn't answer stops holding it after HOLD_MS.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (inFlight === 0) return;
+    const timer = setTimeout(() => setStuck(true), HOLD_MS);
+    return () => {
+      clearTimeout(timer);
+      setStuck(false);
+    };
+  }, [inFlight]);
+  const held = (inFlight > 0 && !stuck) || dialogOpen || blankAsk !== null;
+  // Where the coach asked to go meanwhile. Each tap starts from the one before, so two taps on › are two steps.
+  const [waiting, setWaiting] = useState<{ view: CalendarView; from: IsoDate; day?: IsoDate } | null>(null);
+  const aimView = waiting?.view ?? view;
+  const aimRange = waiting ? calendarRange(waiting.view, waiting.from) : range;
   // The month view's padding days belong to other months: it steps from its own 1st.
-  const shownFrom = range.month ? `${range.month}-01` : range.start;
+  const aimFrom = aimRange.month ? `${aimRange.month}-01` : aimRange.start;
+  const targets = {
+    today: { view: aimView, from: today },
+    prev: { view: aimView, from: stepCalendar(aimView, aimFrom, -1) },
+    next: { view: aimView, from: stepCalendar(aimView, aimFrom, 1) },
+    view: (v: CalendarView) => ({ view: v, from: switchAnchor(aimRange, today) }),
+  };
+  const hrefOf = (to: { view: CalendarView; from: IsoDate; day?: IsoDate }) => `${viewHref(to.view, to.from)}${to.day ? `&day=${to.day}` : ''}`;
   const hrefs = {
-    today: viewHref(view, today),
-    prev: viewHref(view, stepCalendar(view, shownFrom, -1)),
-    next: viewHref(view, stepCalendar(view, shownFrom, 1)),
-    view: (v: CalendarView) => viewHref(v, switchAnchor(range, today)),
+    today: hrefOf(targets.today),
+    prev: hrefOf(targets.prev),
+    next: hrefOf(targets.next),
+    view: (v: CalendarView) => hrefOf(targets.view(v)),
   };
   // The picked day stays in the address (?day=), so a reload or Back shows it again.
-  // While a save is on its way the address waits: Next's router answers a save by loading the address again, and one
-  // that changed meanwhile makes it reload the whole page (losing the message and its Undo).
   const addressDay = useSearchParams().get('day');
   const [picked, setPicked] = useState<IsoDate | null>(null);
   const place = `${view}|${range.start}|${addressDay ?? ''}`;
@@ -603,12 +636,33 @@ export function ClientCalendar({
     setPicked(null);
   }
   const selected = phoneCalendarDay(range, today, picked ?? IsoDateSchema.safeParse(addressDay).data ?? null);
+  const waitingHref = waiting ? hrefOf(waiting) : null;
   useEffect(() => {
-    if (picked && inFlight === 0) replaceParam('day', picked, '');
-  }, [picked, inFlight]);
+    if (held) return;
+    if (picked) replaceParam('day', picked, '');
+    if (!waitingHref) return;
+    // What waited goes once, then the address is in charge again.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWaiting(null);
+    setPicked(null);
+    navigate(router, waitingHref, { scroll: false });
+  }, [picked, held, waitingHref, router]);
+  const go = (to: { view: CalendarView; from: IsoDate; day?: IsoDate }) => {
+    if (held) setWaiting(to);
+    else navigate(router, hrefOf(to), { scroll: false });
+  };
   const showDay = (date: IsoDate) => {
-    if (date >= range.start && date <= range.end) setPicked(date);
-    else navigate(router, `${viewHref(view, date)}&day=${date}`, { scroll: false });
+    if (date >= range.start && date <= range.end) {
+      // The latest tap counts: staying on these days drops a step that was still waiting.
+      setWaiting(null);
+      setPicked(date);
+    } else go({ view, from: date, day: date });
+  };
+  /** Today, ‹ › or a view tapped. */
+  const onNavigate = (to: 'today' | 'prev' | 'next' | CalendarView) => {
+    // Today shows today at once, whatever day was picked before.
+    if (to === 'today') setPicked(held && today >= range.start && today <= range.end ? today : null);
+    go(to === 'today' || to === 'prev' || to === 'next' ? targets[to] : targets.view(to));
   };
   const planBars = planBarsForRange(mealPlanSpans, range.start, range.end);
 
@@ -676,7 +730,8 @@ export function ClientCalendar({
         hrefs={hrefs}
         onPickView={(v) => storeCalendarView(coachId, v)}
         // A sideways swipe steps like ‹ and ›, keeping the page where it is.
-        onStep={(step) => navigate(router, step < 0 ? hrefs.prev : hrefs.next, { scroll: false })}
+        onStep={(step) => go(step < 0 ? targets.prev : targets.next)}
+        onNavigate={onNavigate}
         onShowDay={showDay}
         onDropItem={move}
         onAddToDay={(date) => setPicker({ date })}

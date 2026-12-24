@@ -540,6 +540,25 @@ test('the header has Assign program and + Add workout, with a hint', async ({ pa
   await expect(page.getByText('Assign a program to plan weeks at once, or add a single workout to any day.')).toBeVisible();
 });
 
+test('+ Add workout is the copper button until a workout is planned, then an outline', async ({ page }) => {
+  const freshId = await freshClient('Copper', `Button${unique()}`);
+  try {
+    await signInAsCoach(page);
+    await page.goto(calendarUrl(undefined, freshId));
+    const today = await browserToday(page);
+    const colour = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(page.getByRole('button', { name: '+ Add workout', exact: true })).toBeVisible();
+    expect(await colour('+ Add workout')).not.toBe(await colour('Assign program'));
+    const planned = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: freshId, scheduled_on: addDays(today, 1), name: `Next ${unique()}` });
+    if (planned.error) throw planned.error;
+    await page.reload();
+    await expect(page.getByRole('button', { name: '+ Add workout', exact: true })).toBeVisible();
+    await expect.poll(async () => (await colour('+ Add workout')) === (await colour('Assign program'))).toBe(true);
+  } finally {
+    await admin.auth.admin.deleteUser(freshId);
+  }
+});
+
 test('+ Add workout: set the date, then one tap on a workout adds it (no confirm step)', async ({ page }) => {
   const workout = `Header add ${unique()}`;
   created.workouts.push(workout);
@@ -640,6 +659,15 @@ test('the selected day\'s "+" says which day it adds to; a past day has none', a
   await expect(add).toHaveText('');
   const box = (await add.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+
+  // From the keyboard it has the same name and opens that day's picker.
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const picker = page.getByRole('dialog', { name: fmt(today, true) });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(add).toBeFocused();
 
   await page.goto(calendarUrl(monthOf(tomorrow)));
   await expect((await openDay(page, tomorrow)).getByRole('button', { name: `Add workout to ${fmt(tomorrow, true)}`, exact: true })).toHaveCount(1);

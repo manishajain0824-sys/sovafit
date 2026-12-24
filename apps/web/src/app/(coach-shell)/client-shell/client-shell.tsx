@@ -46,12 +46,13 @@ import { oldLinkTarget, shellTitle } from './old-links';
 /**
  * A plain click on a link to one of this page's own addresses opens it in place (Next.js's Link sees the click was
  * handled and leaves it). The tabs replace the history entry, as their links ask (data-shell-replace). Another tab
- * starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}).
+ * starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}). A link marked
+ * data-shell-own opens its address itself (the calendar's, which wait for a save on its way).
  */
 function openInPlace(e: MouseEvent<HTMLElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.('a[href]');
-  if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+  if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-shell-own')) return;
   if (moveInPlace(a.href, { replace: a.hasAttribute('data-shell-replace') })) e.preventDefault();
 }
 

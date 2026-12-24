@@ -57,7 +57,12 @@ export function SelectedDay({
           <span className={cx('lbl', styles.dayLabel)}>Selected day</span>
           <h3 id={headingId} aria-live="polite">
             {day}
-            {date === today ? <span className={styles.todayPill}>Today</span> : null}
+            {date === today ? (
+              <>
+                <span className={styles.srOnly}>, </span>
+                <span className={styles.todayPill}>Today</span>
+              </>
+            ) : null}
           </h3>
         </div>
         {items.length > 0 && onAdd ? (
