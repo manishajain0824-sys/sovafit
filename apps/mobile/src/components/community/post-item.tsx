@@ -264,6 +264,9 @@ export function PostItem({
     <Pressable
       accessible={false}
       onPress={detail ? undefined : onOpenComments}
+      // Without this the post's own page would still take the touch, and iOS holds every scroller inside whatever took
+      // it: the gallery could not be swiped from a page that is not a button itself.
+      disabled={detail}
       style={[
         bare ? null : postCardStyle(pinned, scheme),
         bare ? { gap: space[3] } : { padding: space[3.5], gap: space[2.5] },
