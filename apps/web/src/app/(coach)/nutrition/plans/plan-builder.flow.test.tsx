@@ -1058,6 +1058,15 @@ describe('New meal plan page flows', () => {
         expect((q('higher-day-switch') as HTMLInputElement).checked).toBe(false);
       }
     });
+    it('look 9: "Check the highlighted numbers." shows only when a number is marked red', async () => {
+      await none();
+      expect(host.textContent).toContain('Pick at least 1 higher day');
+      expect(host.textContent).not.toContain('Check the highlighted numbers.');
+      await click(q('extra-toggle')!);
+      await type(q('extra-protein')!, '350');
+      await flush();
+      expect(host.textContent).toContain('Check the highlighted numbers.');
+    });
     it('recovery: tapping any day afterwards makes it the only higher day and clears the error', async () => {
       await none();
       await click(dayBtn('Wed'));

@@ -322,6 +322,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     zigzagOff: zigzagIsOff,
   });
   const targetsOk = dayTargetsValid(dayTargets);
+  // The card already says what is wrong and no number is marked red: "Check the highlighted numbers." would point at nothing.
+  const unmarkedError = (issues?.errors.length ?? 0) > 0 && extraErrorPlan(issues!.errors, viewInputs.extra).fields.size === 0;
   // "Make this ... weekly plan" is refused by the database when a day is under max(1,200, her own minimum): say so before anything is saved.
   const hersMinimum = Math.max(DAY_FLOOR_KCAL, first?.minCalories ?? 0);
   const hersBelowMinimum = willChangeHers && days !== null && days.some((d) => d.kcal < hersMinimum);
@@ -637,7 +639,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
           {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
-          {!targetsOk ? <ErrorText code="week_plan_invalid" /> : null}
+          {!targetsOk && !unmarkedError ? <ErrorText code="week_plan_invalid" /> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
           {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{(() => { const i = goalSaved.note.indexOf('. '); return i < 0 ? goalSaved.note : <><b>{goalSaved.note.slice(0, i + 1)}</b>{goalSaved.note.slice(i + 1)}</>; })()}</p> : null}

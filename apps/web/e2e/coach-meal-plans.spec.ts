@@ -149,3 +149,26 @@ test('a coach saves a Zigzag template with Daily calories (no client)', async ({
   await expect(page.getByTestId('plan-daily')).toHaveValue('2,000');
   await expect(page.getByTestId('week-line')).toContainText('2 higher days');
 });
+
+test('phone: an error while typing in Extra does not move the box, and the tap that leaves it still lands', async ({ page }) => {
+  await signInAsCoach(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/nutrition/plans/new');
+  await page.getByTestId('plan-daily').fill('2000');
+  await page.getByRole('button', { name: 'Zigzag', exact: true }).or(page.getByRole('radio', { name: 'Zigzag', exact: true })).first().click();
+  await page.getByTestId('extra-toggle').click();
+  const protein = page.getByTestId('extra-protein');
+  const top = () => protein.evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
+  await protein.fill('35');
+  const before = await top();
+  await protein.press('End');
+  await page.keyboard.type('0');
+  await expect(page.locator('p').filter({ hasText: '0 to 300 g' }).first()).toBeVisible();
+  await page.waitForTimeout(600); // longer than the 0.4 s hold
+  expect(await top()).toBe(before);
+  await expect(protein).toBeFocused();
+  // Leaving the box: the strip day that was tapped is chosen, and only then the box goes under the strip (18b).
+  await page.getByTestId('strip-1').click({ delay: 80 });
+  await expect(page.getByTestId('strip-1')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(top).toBeGreaterThan(before);
+});

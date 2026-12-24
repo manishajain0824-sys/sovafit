@@ -903,6 +903,10 @@
   .weeklyErr > .dayStrip { order: -3; }
   .weeklyErr > .msgError, .weeklyErr > .msgWarn, .weeklyErr > .minBox, .weeklyErr > .differs { order: -2; }
   .weeklyErr > .extra { order: -1; }
+  /* Look 9: while the coach is typing in Extra, an error must not move the box under their finger. It goes to its place just after
+     they leave it: at once would shift the day strip while it is being tapped, and that tap would be lost. */
+  .weeklyErr > .extra { transition: order 0s linear 0.4s !important; }
+  .weeklyErr:has(> .extra:focus-within) > .extra { order: -4; transition: none !important; }
   /* 12b: with the amber minimum box showing, Extra, the box, then the strip. */
   .belowMin > .chead, .belowMin > .wline { order: -6; }
   .belowMin > .extra { order: -5; }
@@ -1366,6 +1370,8 @@
 @media (min-width: 600px) and (min-height: 500px) { .goalDrawer .bmrBlock > .hint.intakeWarn, .goalDrawer .bmrBlock > .hint.intakeWarn:last-child { font-size: 13px; } }
 /* M5 (iPad): 48px from the field to the end of the Extra box when an error is the last line. */
 @container (min-width: 600px) { .page .macros > .msgError:last-child { margin-bottom: 16px; } }
+/* Look 9: the grey range line sits right under the red line (19px line to line). */
+@container (min-width: 600px) { .page .macros > .msgError + .hint { margin-top: -13px; } }
 /* M7: the swap drawer's block under the current meal is as tight as drawn; the 44px tap areas stay. */
 .page .addDrawer .currentRow { padding-block: 7px; }
 .addDrawer .swapNote { margin-block: -8px -10px; }
