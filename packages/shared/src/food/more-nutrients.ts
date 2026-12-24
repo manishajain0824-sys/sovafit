@@ -20,10 +20,11 @@ export function sumNutrients(parts: readonly NutrientSum[]): NutrientSum {
     const known = parts.flatMap((p) => p.values[k] ?? []);
     return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
   });
-  // Added sugars are part of total sugars. When foods that know only one of them add up to more added than total, the added
-  // number is unknown, as the database saves it (meals_added_sugar_le_sugar). The 0.05 is for adding tenths.
-  if (values.addedSugar !== null && values.sugar !== null && values.addedSugar > values.sugar + 0.05) values.addedSugar = null;
-  return { values, partial: each((k) => values[k] !== null && parts.some((p) => p.values[k] === null || p.partial[k])) };
+  const partial = each((k) => values[k] !== null && parts.some((p) => p.values[k] === null || p.partial[k]));
+  // Added sugars are part of total sugars: more added than total means a wrong number, but only when both sums are complete.
+  // A partial total can be lower than the known added sugars, and both stay true. The 0.05 is for adding tenths.
+  if (values.addedSugar !== null && values.sugar !== null && !partial.addedSugar && !partial.sugar && values.addedSugar > values.sugar + 0.05) values.addedSugar = null;
+  return { values, partial };
 }
 
 /** False when nothing is known: the line is not shown at all. */

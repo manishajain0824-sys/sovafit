@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HISTORY_COLUMNS, toCoachMeal, toHistoryMeal } from './coach-meals-map';
 
+const LABEL_COLUMNS = ['sugar_g', 'added_sugar_g', 'fiber_g', 'sat_fat_g', 'sodium_mg'];
+/** The meal's own columns, and those asked of its foods: the same names are in both lists. */
+const splitColumns = (columns: string): [string[], string[]] => {
+  const foods = /meal_items\(([^)]*)\)/.exec(columns);
+  return [columns.replace(foods?.[0] ?? '', '').split(', '), (foods?.[1] ?? '').split(', ')];
+};
+
 describe('coach meal rows', () => {
   it('maps a row with a photo', () => {
     expect(
@@ -33,7 +40,11 @@ describe('coach meal rows', () => {
     expect('label' in toHistoryMeal({ ...row, sugar_g: null, added_sugar_g: null, sodium_mg: null, meal_items: [] })).toBe(false);
   });
   it('reads every label column with the history', () => {
-    for (const c of ['sugar_g', 'added_sugar_g', 'fiber_g', 'sat_fat_g', 'sodium_mg']) expect(HISTORY_COLUMNS.split(', ')).toContain(c);
+    const [own, foods] = splitColumns(HISTORY_COLUMNS);
+    for (const c of LABEL_COLUMNS) {
+      expect(own).toContain(c);
+      expect(foods).toContain(c);
+    }
   });
   it('reads when a meal was logged, whatever day it was eaten', () => {
     expect(HISTORY_COLUMNS).toContain('created_at');

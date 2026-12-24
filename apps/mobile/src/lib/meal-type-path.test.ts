@@ -12,7 +12,7 @@ vi.mock('./outbox', () => ({}));
 vi.mock('./outbox-files', () => ({}));
 vi.mock('./food-send', () => ({}));
 
-const { toMealRecord } = await import('./food-api');
+const { MEAL_COLUMNS, toMealRecord } = await import('./food-api');
 const { toHistoryMeal } = await import('./coach-meals-map');
 const { historyOf, mealsToCopy, nutrientsOfMeals } = await import('./food-logic');
 
@@ -53,6 +53,14 @@ describe('the five label numbers through the phone', () => {
   const typed = { sugar_g: 18, added_sugar_g: 6, fiber_g: null, sat_fat_g: 2, sodium_mg: 480 };
   const food = (over: Record<string, unknown>) => ({ name: 'Oats', position: 0, kcal: 100, sugar_g: null, added_sugar_g: null, fiber_g: null, sat_fat_g: null, sodium_mg: null, ...over });
 
+  it('asks for every number twice: on the meal and on its foods', () => {
+    const foods = /meal_items\(([^)]*)\)/.exec(MEAL_COLUMNS);
+    const own = MEAL_COLUMNS.replace(foods?.[0] ?? '', '').split(', ');
+    for (const c of Object.keys(typed)) {
+      expect(own).toContain(c);
+      expect(foods?.[1]?.split(', ')).toContain(c);
+    }
+  });
   it('a typed meal shows its own numbers; what nobody typed stays unknown', () => {
     const s = nutrientsOfMeals([toMealRecord(row({ ...typed, meal_items: [] }))]);
     expect(s.values).toEqual({ sugar: 18, addedSugar: 6, fiber: null, satFat: 2, sodium: 480 });

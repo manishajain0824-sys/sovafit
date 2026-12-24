@@ -19,7 +19,7 @@ import { supabase } from './supabase';
 type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
-const MEAL_COLUMNS =
+export const MEAL_COLUMNS =
   'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_type, sugar_g, added_sugar_g, fiber_g, sat_fat_g, sodium_mg, meal_items(name, position, kcal, sugar_g, added_sugar_g, fiber_g, sat_fat_g, sodium_mg)';
 const SIGNED_URL_SECONDS = 3600;
 

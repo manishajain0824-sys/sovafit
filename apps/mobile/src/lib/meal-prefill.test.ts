@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CoachMeal, MealSearchItem } from '@caltracker/shared';
 import { copiedLabel, draftFromParams, prefillParams, presetName } from './meal-prefill';
@@ -71,5 +73,14 @@ describe('draftFromParams', () => {
     expect(prefillParams({ key: 'k', source: 'coach', name: 'Protein oats', macros: c1.macros, coachMealId: 'c1', count: 0, lastEatenAt: null, lastEatenOn: null })).toEqual({
       coachMealId: 'c1',
     });
+  });
+});
+
+describe('New meal wiring (food/meal.tsx): the copied label numbers', () => {
+  const src = readFileSync(join(__dirname, '../app/(app)/food/meal.tsx'), 'utf8');
+  it('keeps the numbers the screen was opened with, and saves them with the meal', () => {
+    expect(src).toContain('setCopied(d.macros && d.label ? { macros: d.macros, label: d.label } : null)');
+    const save = src.split('\n').find((l) => l.includes('food.save(before,'));
+    expect(save).toContain('...copiedLabel(copied, parsed.macros)');
   });
 });

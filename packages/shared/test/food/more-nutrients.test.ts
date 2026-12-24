@@ -45,10 +45,20 @@ describe('sumNutrients', () => {
 });
 
 describe('added sugars above total sugars', () => {
-  it('is unknown when two foods each know only one of the two', () => {
-    const s = sumNutrients([nutrientsOf({ addedSugar: 10 }), nutrientsOf({ sugar: 2 })]);
-    expect(s.values).toMatchObject({ sugar: 2, addedSugar: null });
+  it('is unknown when both sums are complete and still disagree', () => {
+    expect(sumNutrients([nutrientsOf({ sugar: 2, addedSugar: 10 }), nutrientsOf({ sugar: 1, addedSugar: 1 })]).values).toMatchObject({ sugar: 3, addedSugar: null });
+  });
+  it('stays on the day when the total misses a meal: 5 g of 5 g, then a meal that knows only 3 g added', () => {
+    const s = sumNutrients([nutrientsOf({ sugar: 5, addedSugar: 5 }), nutrientsOf({ addedSugar: 3 })]);
+    expect(s.values).toMatchObject({ sugar: 5, addedSugar: 8 });
     expect(s.partial).toMatchObject({ sugar: true, addedSugar: false });
+    expect(partialNote(s, 'meals')).not.toBeNull();
+  });
+  it('shows both when two foods each know only one of the two, both marked partial', () => {
+    const s = sumNutrients([nutrientsOf({ addedSugar: 10 }), nutrientsOf({ sugar: 2 })]);
+    expect(s.values).toMatchObject({ sugar: 2, addedSugar: 10 });
+    expect(s.partial).toMatchObject({ sugar: true, addedSugar: true });
+    expect(completeLabel(s)).toBeUndefined();
   });
   it('keeps equal sums, whatever adding tenths does', () => {
     expect(sumNutrients([nutrientsOf({ sugar: 0.3, addedSugar: 0.1 }), nutrientsOf({ sugar: 0, addedSugar: 0.2 })]).values.addedSugar).toBeCloseTo(0.3);
