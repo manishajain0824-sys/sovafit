@@ -1,5 +1,5 @@
 import { Image, Pressable, StyleSheet } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
+import { DarkViewer } from '@/components/ui/dark-viewer';
 import { MenuSheet, type MenuIconName } from '@/components/ui/menu-sheet';
 import { palette } from '@/theme/theme';
 
@@ -13,11 +13,11 @@ export function ChoiceSheet({ title, choices, onClose }: { title: string | null;
 /** A photo full size, on tap. */
 export function PhotoViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
   return (
-    <Modal visible={url !== null} transparent animationType="fade" onRequestClose={onClose}>
+    <DarkViewer visible={url !== null} onClose={onClose} ground={palette.onBrand}>
       <Pressable style={styles.viewer} onPress={onClose} accessibilityLabel="Close photo" testID="photo-viewer">
         {url ? <Image source={{ uri: url }} style={styles.full} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
       </Pressable>
-    </Modal>
+    </DarkViewer>
   );
 }
 

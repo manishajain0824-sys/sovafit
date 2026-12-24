@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Modal } from '@/components/ui/app-modal';
+import { DarkViewer } from '@/components/ui/dark-viewer';
 import { useReduceMotion } from '@/components/ui';
 import { enlargedArtSize, type StickerCardData } from '@/lib/sticker-card-logic';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -29,7 +29,7 @@ export function StickerViewer({ data, visible, onClose }: { data: StickerCardDat
   const reduceMotion = useReduceMotion();
   const size = enlargedArtSize(width, height);
   return (
-    <Modal visible={visible && !!data} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
+    <DarkViewer visible={visible && !!data} onClose={onClose} ground={GROUND} fade={!reduceMotion}>
       <View style={styles.ground} accessibilityViewIsModal onAccessibilityEscape={onClose} testID="sticker-viewer">
         {/* VoiceOver closes with the x; this is only the tap area. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="sticker-viewer-scrim" />
@@ -59,7 +59,7 @@ export function StickerViewer({ data, visible, onClose }: { data: StickerCardDat
           </Svg>
         </Pressable>
       </View>
-    </Modal>
+    </DarkViewer>
   );
 }
 

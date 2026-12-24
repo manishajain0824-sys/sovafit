@@ -32,6 +32,9 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('../ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('@/components/ui/dark-viewer', () => import('../ui/dark-viewer'));
+vi.mock('expo-status-bar', () => ({ StatusBar: 'StatusBar' }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', useReduceMotion: () => false }));
 vi.mock('@/components/ui/icons', () => ({ ChevronIcon: 'ChevronIcon' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto' }));
