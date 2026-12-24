@@ -22,14 +22,14 @@ import {
 } from '@caltracker/shared';
 import { AddToCard } from '@/components/food/add-to-card';
 import { CategoryChips } from '@/components/food/category-chips';
-import { recipeTimesLine } from '@caltracker/shared';
+import { recipeStepRuns, recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
-import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
+import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
+import { accentWashImage } from '@/components/ui/painter-style';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { recipeSteps } from '@/lib/coach-recipes-logic';
 import {
   FoodCallError,
   addFoodToMeal,
@@ -63,7 +63,7 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function RecipeDetailScreen() {
   const router = useRouter();
-  const { lift } = useTheme();
+  const { lift, scheme } = useTheme();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -174,7 +174,7 @@ export default function RecipeDetailScreen() {
   }
 
   const mine = recipe?.ownerRole === 'client';
-  const steps = recipe ? recipeSteps(recipe.howTo) : [];
+  const steps = recipe ? recipeStepRuns(recipe.howTo, recipe.howToMarks) : [];
   const canLog = !!recipe && servings !== null && !busy;
   return (
     <Screen
@@ -447,12 +447,23 @@ export default function RecipeDetailScreen() {
                 How to make it
               </Text>
               {steps.map((s, i) => (
-                <View key={`${i}-${s}`} style={styles.stepRow}>
+                <View key={i} style={styles.stepRow}>
                   <Text style={[font(800, 15), styles.stepNo]}>{i + 1}.</Text>
-                  <Text style={[font(500, 15), styles.flex]}>{s}</Text>
+                  <Text style={[font(500, 15), styles.flex]}>
+                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={[r.bold && font(800, 15), r.italic && styles.italic]}>{r.text}</Text> : r.text))}
+                  </Text>
                 </View>
               ))}
             </View>
+          ) : null}
+
+          {recipe.notes ? (
+            <Card variant="l1" accent style={[styles.notes, { backgroundImage: accentWashImage(scheme) }]} testID="recipe-notes">
+              <Text style={font(800, 16)} accessibilityRole="header">
+                Notes
+              </Text>
+              <Text style={[font(500, 15), styles.notesText]}>{recipe.notes}</Text>
+            </Card>
           ) : null}
 
           {mine ? (
@@ -499,6 +510,9 @@ const styles = StyleSheet.create({
     backgroundColor: palette.fill,
   },
   gap4: { gap: 6 },
+  italic: { fontStyle: 'italic' },
+  notes: { gap: 6 },
+  notesText: { lineHeight: 22 },
   sub: {
     flexDirection: 'row',
     alignItems: 'center',

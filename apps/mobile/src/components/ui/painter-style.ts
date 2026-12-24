@@ -203,6 +203,12 @@ export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: V
   };
 }
 
+/** The soft accent wash of an `l1` card with the accent line: from the line's side, fading out over the card. */
+export function accentWashImage(scheme: ThemeName): string {
+  const a = accentSmall[scheme];
+  return `linear-gradient(90deg, ${a.gradientFrom} 0%, ${a.gradientTo} ${Math.round(a.gradientEnd * 100)}%)`;
+}
+
 /** The long accent card's right-to-left gradient (the Food week card): a stronger surface at the right edge fading out, over the accent wash on the left. */
 export function longCardImage(scheme: ThemeName): string {
   const a = accentLong[scheme];

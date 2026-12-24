@@ -7,6 +7,7 @@ import { Alert, Image, Keyboard, Platform, Pressable, StyleSheet, Text, View, ty
 import {
   MAX_RECIPE_CATEGORIES,
   RECIPE_LIMITS,
+  editMarks,
   emptyRecipeForm,
   firstRecipeProblem,
   foodErrorMessage,
@@ -301,7 +302,25 @@ export default function RecipeEditScreen() {
       {totals ? <RecipeNutritionCard totals={totals} /> : null}
     </>
   );
-  const instructions = <TextField {...typing} label="How to make it" value={form.howTo} onChangeText={(howTo) => patch({ howTo })} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />;
+  const instructions = (
+    <>
+      <TextField {...typing} label="How to make it" value={form.howTo} onChangeText={(howTo) => setForm((f) => ({ ...f, howTo, howToMarks: editMarks(f.howToMarks ?? [], f.howTo, howTo) }))} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />
+      <Field label="Notes" optional size={15}>
+        <FoodInput
+          {...typing}
+          testID="recipe-notes-input"
+          accessibilityLabel="Notes, optional"
+          value={form.notes ?? ''}
+          onChangeText={(notes) => patch({ notes })}
+          placeholder="e.g., meal prep, storage, substitutions…"
+          maxLength={RECIPE_LIMITS.notesMax}
+          autoCapitalize="sentences"
+          multiline
+          style={[font(500, 15), styles.input, styles.tall]}
+        />
+      </Field>
+    </>
+  );
 
   const move = (step: RecipeStep) => {
     setError(null);
@@ -349,12 +368,12 @@ export default function RecipeEditScreen() {
 }
 
 /** A label over its box, as drawn ("Description (optional)"). */
-function Field({ label, optional = false, children }: { label: string; optional?: boolean; children: ReactNode }) {
+function Field({ label, optional = false, size = 13, children }: { label: string; optional?: boolean; size?: number; children: ReactNode }) {
   return (
     <View style={styles.field}>
-      <Text style={font(800, 13)}>
+      <Text style={font(800, size)}>
         {label}
-        {optional ? <Text style={[font(500, 13), foodText.muted]}> (optional)</Text> : null}
+        {optional ? <Text style={[font(500, size), foodText.muted]}> (optional)</Text> : null}
       </Text>
       {children}
     </View>

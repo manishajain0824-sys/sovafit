@@ -24,6 +24,8 @@ const recipe = (name: string, kcal: number): RecipeItem => ({
   gramsPerServing: 100,
   perServing: { kcal, protein: 1, carbs: 1, fat: 1, fiber: 0 },
   howTo: '',
+  howToMarks: [],
+  notes: null,
   description: null,
   cookedWeightG: null,
   categories: [],

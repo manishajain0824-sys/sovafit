@@ -1,5 +1,5 @@
 begin;
-select plan(30);
+select plan(34);
 
 -- 20261224130000_recipe_notes_marks.sql: recipe notes, and bold and italic beside the plain instructions.
 select tests.create_user('rn-coach@t.local', 'Coach') as coach \gset
@@ -72,6 +72,21 @@ select throws_ok(format($$select public.save_recipe(json_build_object('workspace
 select tests.act_as(:'b1');
 select is((select count(*)::int from public.recipes where id = :'r1' and (notes is not null or how_to_marks <> '[]')), 0, 'another workspace''s client cannot read them');
 select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'RN', 'yield_servings', 2, 'notes', 'hack')::jsonb, current_setting('app.ings')::jsonb)$$, :'ws', :'r1'), '42501', null, 'another workspace''s client cannot change them');
+
+-- A coach's recipe: its notes and styles go with it to a client it is shared with, and to nobody else.
+select tests.act_as(:'coach');
+select (public.save_recipe(json_build_object('workspace_id', :'ws', 'name', 'RN coach', 'yield_servings', 2, 'how_to', 'Mix it', 'how_to_marks', '[{"from":0,"to":3,"style":"b"}]'::jsonb, 'notes', 'Keeps 3 days.')::jsonb, current_setting('app.ings')::jsonb)) ->> 'recipe_id' as rc \gset
+select public.share_recipe(:'rc', array[:'a1']::uuid[]);
+select tests.act_as(:'a1');
+select is((select row(how_to_marks, notes)::text from public.recipes where id = :'rc'), (select row('[{"from":0,"to":3,"style":"b"}]'::jsonb, 'Keeps 3 days.'::text)::text), 'a client the recipe is shared with reads its notes and styles');
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.recipes where id = :'rc'), 0, 'a client it is not shared with reads nothing');
+select tests.act_as(:'b1');
+select is((select count(*)::int from public.recipes where id = :'rc'), 0, 'nor does a client of another workspace');
+select tests.act_as(:'coach');
+select public.unshare_recipe(:'rc', array[:'a1']::uuid[]);
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.recipes where id = :'rc'), 0, 'after unsharing the client reads them no more');
 reset role;
 select throws_ok(format('update public.recipes set how_to_marks = %L where id = %L', '{}', :'r1'), '23514', null, 'the column holds only a list');
 delete from auth.users where id = :'a1';

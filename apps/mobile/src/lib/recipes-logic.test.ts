@@ -30,6 +30,8 @@ const item = (id: string, extra: Partial<RecipeItem> = {}): RecipeItem => ({
   gramsPerServing: 349,
   perServing: { kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 },
   howTo: '',
+  howToMarks: [],
+  notes: null,
   description: null,
   cookedWeightG: null,
   categories: [],
@@ -49,6 +51,8 @@ describe('recipeFromRows', () => {
     owner_role: 'coach',
     yield_servings: 4,
     how_to: '1. Roast',
+    how_to_marks: [{ from: 3, to: 8, style: 'b' }] as unknown,
+    notes: 'Keeps 3 days.' as string | null,
     description: 'Sticky roast chicken',
     cooked_weight_g: '1397.5',
     categories: ['vegetarian', 'bogus'],
@@ -77,6 +81,10 @@ describe('recipeFromRows', () => {
   it('carries the description (null when the column is blank)', () => {
     expect(recipeFromRows(recipe, version, null)?.description).toBe('Sticky roast chicken');
     expect(recipeFromRows({ ...recipe, description: null }, version, null)?.description).toBeNull();
+  });
+  it('carries the notes and the bold and italic parts; a style that does not fit the text is left out', () => {
+    expect(recipeFromRows(recipe, version, null)).toMatchObject({ notes: 'Keeps 3 days.', howToMarks: [{ from: 3, to: 8, style: 'b' }] });
+    expect(recipeFromRows({ ...recipe, notes: null, how_to_marks: [{ from: 3, to: 99, style: 'b' }] }, version, null)).toMatchObject({ notes: null, howToMarks: [] });
   });
   it('drops a recipe with no version, or a deleted one', () => {
     expect(recipeFromRows({ ...recipe, current_version_id: null }, undefined, null)).toBeNull();
@@ -173,6 +181,11 @@ describe('formFromRecipe', () => {
     expect(formFromRecipe(item('a', { description: 'Slow and cosy' }), []).description).toBe('Slow and cosy');
     expect(f.description).toBe('');
     expect(f).toMatchObject({ name: 'Soup', yieldServings: '2.5', cookedWeightG: '900', howTo: 'Boil', categories: ['vegetarian'], prepMinutes: '10', cookMinutes: '45' });
+  });
+  it('keeps the notes and the bold and italic parts', () => {
+    const marks = [{ from: 0, to: 4, style: 'b' as const }];
+    expect(formFromRecipe(item('a', { howTo: 'Boil', howToMarks: marks, notes: 'Freeze it' }), [])).toMatchObject({ howToMarks: marks, notes: 'Freeze it' });
+    expect(formFromRecipe(item('a'), [])).toMatchObject({ howToMarks: [], notes: '' });
   });
   it('shows empty text when they were never set', () => {
     expect(formFromRecipe(item('a'), [])).toMatchObject({ cookedWeightG: '', prepMinutes: '', cookMinutes: '' });
