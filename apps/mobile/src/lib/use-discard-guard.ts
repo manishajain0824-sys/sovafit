@@ -15,6 +15,8 @@ export function useDiscardGuard(dirty: boolean, busy = false): { leave: (go: () 
   // Read when `leave` runs, not when it was made: a save starts before `busy` is set and leaves after.
   const held = useRef(false);
   held.current = (dirty || busy) && !released;
+  const typedNow = useRef(false);
+  typedNow.current = dirty && !busy;
 
   usePreventRemove(held.current, ({ data }) => {
     if (busy) return;
@@ -40,13 +42,14 @@ export function useDiscardGuard(dirty: boolean, busy = false): { leave: (go: () 
   }, [released]);
 
   const leave = useCallback((go: () => void) => {
-    if (!held.current) {
+    // Nothing was typed when this save started and something is now: going asks, so the new words aren't lost.
+    if (!held.current || (!dirty && typedNow.current)) {
       go();
       return;
     }
     after.current = go;
     setReleased(true);
-  }, []);
+  }, [dirty]);
   return { leave };
 }
 

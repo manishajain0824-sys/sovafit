@@ -340,7 +340,7 @@ export default function RecipeEditScreen() {
                 <BackButton testID="recipe-edit-back" accessibilityLabel="Close the editor" fallback="/recipes" />
                 <RecipeEditorTitle />
                 {params.id ? (
-                  <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="recipe-more" style={({ pressed }) => [styles.round, lift('outline'), pressed && { opacity: pressedOpacity }]}>
+                  <Pressable onPress={() => setMenuOpen(true)} disabled={busy} accessibilityRole="button" accessibilityLabel="More" testID="recipe-more" style={({ pressed }) => [styles.round, lift('outline'), pressed && { opacity: pressedOpacity }]}>
                     <MoreIcon />
                   </Pressable>
                 ) : (

@@ -77,4 +77,12 @@ describe('useDiscardGuard', () => {
     expect(h.held).toBe(false);
     expect(go).toHaveBeenCalledTimes(1);
   });
+  it('words typed after a save of an unchanged page started are still asked about', () => {
+    const { leave } = render(false);
+    render(true); // typed while the save runs
+    leave(wayOut);
+    expect(h.alert).toHaveBeenCalledTimes(1);
+    render(true);
+    expect(h.held).toBe(true);
+  });
 });
