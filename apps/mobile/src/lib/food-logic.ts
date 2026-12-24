@@ -35,6 +35,7 @@ export type ShownMeal = MealRecord & { pending: 'sending' | 'failed' | null; loc
 export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArray<FoodOp>): ShownMeal[] {
   const byId = new Map<string, ShownMeal>(server.map((m) => [m.id, { ...m, pending: null, localPhoto: null, opId: null }]));
   for (const op of ops) {
+    if (op.kind === 'tidy') continue; // only the server knows if anything is left
     if (op.kind === 'delete') {
       byId.delete(op.mealId);
       continue;
@@ -171,7 +172,7 @@ export function historyWithOps(server: ReadonlyArray<HistoryMeal>, ops: Readonly
   const byId = new Map(server.map((m) => [m.id, m]));
   for (const op of ops) {
     if (op.kind === 'delete') byId.delete(op.mealId);
-    else {
+    else if (op.kind === 'save') {
       const before = byId.get(op.meal.id);
       // An edit does not send label numbers it did not read, so the stored ones stay: keep showing them.
       const label = op.meal.label ?? before?.label;
@@ -560,6 +561,7 @@ export type FoodDay = { meals: MealRecord[]; status: DayStatus };
  * can't flash back while its day is read again (or stay back when that read fails), and a saved one can't vanish.
  */
 export function applySentOp(days: Readonly<Record<IsoDate, FoodDay>>, op: FoodOp): Record<IsoDate, FoodDay> {
+  if (op.kind === 'tidy') return { ...days }; // the days are read again after it
   const id = op.kind === 'delete' ? op.mealId : op.meal.id;
   const next: Record<IsoDate, FoodDay> = {};
   for (const [day, d] of Object.entries(days)) next[day] = d.meals.some((m) => m.id === id) ? { ...d, meals: d.meals.filter((m) => m.id !== id) } : d;

@@ -8,6 +8,7 @@ import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
 import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
+import { deleteMealIfEmpty } from './food-queries';
 import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { isNetworkFailure, isNoSignal } from './network-failure';
@@ -163,6 +164,7 @@ const backend: FoodBackend = {
     const { error } = await supabase.from('meals').delete().eq('id', id);
     return error;
   },
+  deleteMealIfEmpty: (id) => deleteMealIfEmpty(supabase, id),
   async insertMeal(row) {
     // client_id is filled by the database from the session (no client may set it).
     const { error } = await supabase.from('meals').insert(row);

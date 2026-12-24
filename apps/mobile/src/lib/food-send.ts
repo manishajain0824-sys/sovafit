@@ -38,6 +38,8 @@ export type MealFields = {
 
 export type FoodBackend = {
   deleteMeal(id: string): Promise<DbError | null>;
+  /** Deletes a meal with no foods, name, note, photo or numbers; a meal with any of them stays. */
+  deleteMealIfEmpty(id: string): Promise<DbError | null>;
   insertMeal(row: MealFields & { id: string; workspace_id: string }): Promise<DbError | null>;
   /** The number of rows the update changed (RLS hides rows the caller may not change). */
   updateMeal(id: string, fields: MealFields): Promise<{ error: DbError | null; rows: number }>;
@@ -94,6 +96,14 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     const error = await db.deleteMeal(op.mealId);
     if (error) throw fail(error, "Couldn't delete this meal. Please try again.");
     await db.removeQuietly(op.dropPaths);
+    return;
+  }
+
+  if (op.kind === 'tidy') {
+    const error = await db.deleteMealIfEmpty(op.mealId);
+    const failure = error && fail(error, '');
+    // A refusal is let go: nobody asked for this delete, so there is nothing to retry or discard.
+    if (failure?.kind === 'network') throw failure;
     return;
   }
 

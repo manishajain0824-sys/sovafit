@@ -645,7 +645,7 @@ export default function AddMealScreen() {
   async function undoFoods(f: AddedFoods) {
     // The row's "Added" tick goes too, so its + is back.
     setAdded((a) => withoutTick(a, f.add));
-    const r = await undoFoodsSafely({ findItemId: findItemIdByKey, remove: deleteMealItem }, f.mealId, f.keys, f.meal);
+    const r = await undoFoodsSafely({ findItemId: findItemIdByKey, remove: deleteMealItem, tidy: async (id) => food?.tidyMeal(id) }, f.mealId, f.keys, f.meal);
     // Reload either way, so the day shows what is really there.
     refreshLists(f.day);
     if (!r.ok && mounted.current) setError({ code: 'meal_item_failed', text: r.text });

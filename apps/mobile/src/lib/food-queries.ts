@@ -2,6 +2,9 @@
 // (food_versions_food_id_fkey: a version's food; foods_current_version_fk: a food's current version), so every embed
 // between them must name its key or PostgREST answers PGRST201 (ambiguous). food-queries.db.test.ts runs both against
 // a real local database (FOOD_DB_URL set).
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
+
 export const VERSION_COLUMNS = 'id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, micros, servings';
 
 /** foods -> its current version (the foods_current_version_fk side). */
@@ -31,3 +34,15 @@ export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_fo
  * logged numbers are on the item; a food's own version is read only when its row is opened.
  */
 export const LOGGED_ITEMS_SELECT = `id, meal_id, position, name, serving_label, quantity, kcal, protein_g, carbs_g, fat_g, food_version_id, created_at, meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type), food_versions(food_id, foods!food_versions_food_id_fkey(deleted_at))`;
+
+/** Deletes a meal only while it holds nothing: no name, note or photo and 0 in all four numbers, which is what taking the last
+ * food out leaves. The database adds a meal's numbers up from its foods, so a food added this moment keeps the meal. */
+export const deleteZeroMeal = (db: SupabaseClient<Database>, id: string) =>
+  db.from('meals').delete().eq('id', id).is('name', null).eq('note', '').is('photo_path', null).eq('calories', 0).eq('protein_g', 0).eq('carbs_g', 0).eq('fat_g', 0);
+
+/** The meal an Undo may have emptied. Foods are asked for first: a meal of 0 kcal foods (water, black coffee) stays. */
+export async function deleteMealIfEmpty(db: SupabaseClient<Database>, id: string) {
+  const items = await db.from('meal_items').select('id').eq('meal_id', id).limit(1);
+  if (items.error || items.data.length > 0) return items.error;
+  return (await deleteZeroMeal(db, id)).error;
+}

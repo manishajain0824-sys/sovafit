@@ -1,8 +1,9 @@
 // Runs only against a real local Supabase with the #382 migration applied (see the PR): set FOOD_DB_URL,
 // FOOD_DB_ANON_KEY and FOOD_DB_SERVICE_KEY. Skipped in the normal run.
-import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
+import { deleteMealIfEmpty, deleteZeroMeal, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
 
 const url = process.env.FOOD_DB_URL as string | undefined;
 const anon = process.env.FOOD_DB_ANON_KEY as string | undefined;
@@ -57,6 +58,39 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     const refused = await user.rpc('add_food_to_new_meal', { p_meal_id: badId, p_workspace_id: wsId, p_eaten_at: now.toISOString(), p_eaten_on: today, p_items: [] });
     expect(refused.error?.code).toBe('22023');
     expect((await user.from('meals').select('id').eq('id', badId)).data).toEqual([]);
+
+    // Undo: the meal goes with its last food, and only then.
+    const asApp = user as SupabaseClient<Database>;
+    const zeroFood = await admin.rpc('cache_external_food', { p_payload: { kind: 'usda', source_id: String(Number(fdc) + 1), name: 'Query test water', kcal: 0, protein: 0, carbs: 0, fat: 0 } });
+    const add = async (id: string, versions: string[]) =>
+      expect((await user.rpc('add_food_to_new_meal', { p_meal_id: id, p_workspace_id: wsId, p_eaten_at: now.toISOString(), p_eaten_on: today, p_items: versions.map((v) => ({ ...goodItem, food_version_id: v })) })).error).toBeNull();
+    const there = async (id: string) => ((await user.from('meals').select('id').eq('id', id)).data ?? []).length === 1;
+    const removeOne = async (id: string) => {
+      const item = await user.from('meal_items').select('id').eq('meal_id', id).limit(1).single();
+      expect((await user.rpc('delete_meal_item', { p_item_id: (item.data as { id: string }).id })).error).toBeNull();
+    };
+    const oats = cached.data as string;
+    const [one, two, water, named, noted] = Array.from({ length: 5 }, () => crypto.randomUUID()) as [string, string, string, string, string];
+    await add(one, [oats]);
+    expect((await deleteZeroMeal(asApp, one)).error).toBeNull(); // a food that came in after the first look
+    expect(await there(one)).toBe(true);
+    await removeOne(one);
+    expect(await deleteMealIfEmpty(asApp, one)).toBeNull();
+    expect(await there(one)).toBe(false);
+    await add(two, [oats, oats]);
+    await removeOne(two);
+    expect(await deleteMealIfEmpty(asApp, two)).toBeNull();
+    expect(await there(two)).toBe(true);
+    await add(water, [zeroFood.data as string]);
+    expect(await deleteMealIfEmpty(asApp, water)).toBeNull();
+    expect(await there(water)).toBe(true);
+    for (const [id, change] of [[named, { name: 'Lunch' }], [noted, { note: 'ate out' }]] as const) {
+      await add(id, [oats]);
+      expect((await user.from('meals').update(change).eq('id', id)).error).toBeNull();
+      await removeOne(id);
+      expect(await deleteMealIfEmpty(asApp, id)).toBeNull();
+      expect(await there(id)).toBe(true);
+    }
 
     // The old, ambiguous spelling is what failed.
     const ambiguous = await user.from('meal_items').select(`food_version_id, food_versions(${VERSION_COLUMNS}, foods(kind))`).limit(1);
