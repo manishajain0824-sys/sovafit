@@ -151,6 +151,9 @@ describe('customFoodFormFrom', () => {
       perUnit: 'g',
       servingLabel: '1 bar',
       servingFor: '40',
+      mode: 'piece',
+      piece: 'bar',
+      weight: '40',
     });
     // Round trip: the same per-100 numbers go back to the server.
     expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { id: 'f-v1', kcal: 400, protein: 10, carbs: 60, fat: 12, sugar: 5, sat_fat: 2, sodium: 300, servings: [{ label: '1 bar', grams: 40 }] } });

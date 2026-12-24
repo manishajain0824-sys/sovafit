@@ -27,8 +27,6 @@ import {
   moveBlock,
   moveBlockToSection,
   moveSection,
-  removeBlock,
-  removeExercise,
   removeSection,
   rememberRests,
   restOffForNewExercises,
@@ -71,6 +69,8 @@ import { Button, Chip, ErrorText, notAContact, PhoneActionBar, TextAreaField } f
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { UndoToast } from '@/components/forms/undo-toast';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { useRemovalUndo } from './removal-undo';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useWorkoutDraft } from '@/lib/use-workout-draft';
@@ -441,6 +441,9 @@ export function WorkoutBuilder({
   const [blankAsk, setBlankAsk] = useState<BlankExercise[] | null>(null);
   type FillUndo = { text: string; before: WorkoutDoc; after: WorkoutDoc; afterJson: string };
   const [fillToast, setFillToast] = useState<FillUndo | null>(null);
+  // "Removed … · Undo" for the bin, the menu and the phone's Delete: in the phone's bottom bar on a phone, else in the corner.
+  const phone = useMediaQuery('(max-width: 599.98px)');
+  const removal = useRemovalUndo(doc, () => latestDoc.current, (fn) => change(fn), phone && !embedded);
   // An Undo pressed while that save is still running waits for it to finish (the save would put the fill back).
   const saving = useRef(false);
   const queuedUndo = useRef<FillUndo | null>(null);
@@ -520,6 +523,7 @@ export function WorkoutBuilder({
     }
     // The editor shows what is saved: the filled sets (dashed, following set 1) and the marks.
     if (next !== doc) setDoc(next);
+    if (filled > 0) removal.dismiss();
     setFillToast(filled > 0 ? { text: filledToast(filled, fromSet1), before, after: next, afterJson: JSON.stringify(parsed.data) } : null);
     const snapshot = next;
     const data = parsed.data;
@@ -664,12 +668,18 @@ export function WorkoutBuilder({
   const actionsFor = (blockId: string): BlockActions => ({
     onAddOption: () => setPicker({ kind: 'addOption', blockId }),
     onMoveToSection: (sectionId) => change((d) => moveBlockToSection(d, blockId, sectionId)),
-    onRemoveBlock: () => change((d) => removeBlock(d, blockId)),
+    onRemoveBlock: () => {
+      setFillToast(null);
+      removal.removeBlock(blockId);
+    },
     onSwap: (exId) => {
       const name = doc.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.id === exId)?.exerciseName ?? '';
       setPicker({ kind: 'swap', blockId, exId, name });
     },
-    onRemoveExercise: (exId) => change((d) => removeExercise(d, blockId, exId)),
+    onRemoveExercise: (exId) => {
+      setFillToast(null);
+      removal.removeExercise(blockId, exId);
+    },
     // No doc-op for exercise notes: it is a plain field with no rules to keep.
     onExerciseNote: (exId, note) =>
       change((d) => ({
@@ -911,6 +921,9 @@ export function WorkoutBuilder({
 
   const editingAt = editing === null ? -1 : cards.findIndex((c) => c.key === editing);
   const editingItem = editingAt >= 0 ? items.find((it) => it.kind === 'card' && it.card.key === editing) : undefined;
+  // Where "Removed … · Undo" shows: on a phone inside whatever is on top (the full-screen exercise window, a sheet's
+  // bottom bar, the page's bottom bar), so it is never behind or over a bar; elsewhere in the corner.
+  const slot = !phone ? 'corner' : editingItem?.kind === 'card' ? 'editor' : embedded ? 'embedded' : 'bar';
 
   const sectionHeader = (item: Extract<(typeof items)[number], { kind: 'section' }>) => (
     <SectionHeader
@@ -1221,6 +1234,7 @@ export function WorkoutBuilder({
           className={cx(styles.addExercise, styles.barAdd)}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise"
           data-ph-safe=""
         >
@@ -1280,6 +1294,7 @@ export function WorkoutBuilder({
           (head coach, 8 Dec: never two Saves on screen). */}
       {embedded ? (
         <div className={styles.phoneBar} data-embedded="">
+        {slot === 'embedded' ? <div className={styles.barNotice}>{removal.toast}</div> : null}
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
           <Icon name="dots" size={20} />
           More
@@ -1289,6 +1304,7 @@ export function WorkoutBuilder({
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise_phone"
           data-ph-safe=""
         >
@@ -1296,7 +1312,7 @@ export function WorkoutBuilder({
         </Button>
         </div>
       ) : (
-        <PhoneActionBar className={styles.phoneBar} label="Workout actions">
+        <PhoneActionBar className={styles.phoneBar} label="Workout actions" notice={slot === 'bar' ? removal.toast : null}>
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
           <Icon name="dots" size={20} />
           More
@@ -1307,6 +1323,7 @@ export function WorkoutBuilder({
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise_phone"
           data-ph-safe=""
         >
@@ -1344,6 +1361,8 @@ export function WorkoutBuilder({
           errors={errors}
           actions={actionsFor(editingItem.card.block.id)}
           restOff={restOff}
+          notice={slot === 'editor' ? removal.toast : null}
+          announcer={removal.announcer}
           places={editingItem.siblings.map((s) => ({
             key: s.id,
             label: s.title,
@@ -1376,6 +1395,8 @@ export function WorkoutBuilder({
         />
       ) : null}
 
+      {removal.announcer}
+      {slot === 'corner' ? removal.toast : null}
       {fillToast ? (
         <UndoToast
           text={fillToast.text}
