@@ -839,12 +839,15 @@ describe('New meal plan page flows', () => {
     expect(host.textContent).not.toContain('3 higher days is the most');
   });
 
-  /** Stops the clock: Copy week tells a key's change from a pick by the 100 ms between them, which a busy computer outlasts. */
-  const stopClock = () => { const now = vi.spyOn(Date, 'now').mockReturnValue(1_000); onTestFinished(() => now.mockRestore()); };
+  /** Stops the page's timers: a key's own change is told from a pick by a 100 ms timer, which a busy test computer would outlast. */
+  const stopTimers = () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+  };
 
   it('MUST2: arrow keys on the closed Copy week select only move the choice; Enter copies; week 3 is reachable', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
-    stopClock();
+    stopTimers();
     const sel = q('copy-week') as HTMLSelectElement;
     expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2', '3']);
     await act(async () => { sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
@@ -861,7 +864,7 @@ describe('New meal plan page flows', () => {
 
   it.each(['w', 'Home', 'End', 'PageDown'])('MUST (a): key %s on the closed Copy week select only moves the choice', async (key) => {
     await mount(base({ cycleWeeks: 3 }), []);
-    stopClock();
+    stopTimers();
     await keyDown(key);
     await pickWeek('3');
     await click(q('week-3')!);
@@ -870,19 +873,29 @@ describe('New meal plan page flows', () => {
 
   it('MUST (b): a change that comes later than the key (the Mac list opened by the arrow) copies, even if keyup never came', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
-    const now = vi.spyOn(Date, 'now');
-    now.mockReturnValue(1_000);
+    stopTimers();
     await keyDown('ArrowDown');
-    now.mockReturnValue(1_600); // picked from the open list half a second later
+    vi.advanceTimersByTime(600); // picked from the open list half a second later
     await pickWeek('3');
-    now.mockRestore();
     await click(q('week-3')!);
     expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
   });
 
+  it('MUST (c): a key on a page too busy to react for half a second still only moves the choice', async () => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    stopTimers();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    onTestFinished(() => now.mockRestore());
+    await keyDown('ArrowDown');
+    now.mockReturnValue(1_500); // time passes, but a busy page runs no timer before the key's own change
+    await pickWeek('3');
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
   it('MUST: blur after arrow keys drops the pending choice and copies nothing', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
-    stopClock();
+    stopTimers();
     await keyDown('ArrowDown');
     await pickWeek('2');
     expect((q('copy-week') as HTMLSelectElement).value).toBe('2');
