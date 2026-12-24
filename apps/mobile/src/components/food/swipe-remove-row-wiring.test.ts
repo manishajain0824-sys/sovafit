@@ -19,7 +19,12 @@ describe('a food row swiped to Remove', () => {
   it('keeps the VoiceOver Remove action and gives up the hidden Remove once closed', () => {
     expect(row).toContain("accessibilityActions: [{ name: 'remove', label: 'Remove' }]");
     expect(row).toContain('{revealed ? (');
-    expect(row).toMatch(/!dragging\.current && restsClosed\(/);
+    expect(row).toContain('else if (!dragging.current) setRevealed(false)');
+  });
+  it('shows the red panel whenever it is open, and settles by itself if it stops half way', () => {
+    expect(row).toMatch(/if \(!restsClosed\(to\)\) setRevealed\(true\)/);
+    expect(row).toMatch(/onMomentumScrollEnd=\{[\s\S]{0,140}settleRef\.current\(\)/);
+    expect(row).toContain('settleSoon()');
   });
   it('closes without sliding under Reduce Motion', () => {
     expect(row).toContain('closeRow(!reduceMotion)');

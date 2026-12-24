@@ -1,11 +1,14 @@
-import { useContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent } from 'react-native';
 import { RowSwipeContext, type RowSwipeHost } from '@/components/log/set-table';
 import { useReduceMotion } from '@/components/ui/button';
 import { TrashIcon } from '@/components/ui/icons';
-import { SWIPE_PANEL, SWIPE_RESTS, restsClosed, restsOpen } from '@/lib/row-swipe';
+import { SWIPE_PANEL, SWIPE_RESTS, restsClosed, restsOpen, settlesTo } from '@/lib/row-swipe';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
+
+/** A row that has not moved for this long, with no finger on it, has stopped (ms). */
+const STOPPED_MS = 150;
 
 /** Around lists of SwipeRemoveRow: one row open at a time. Gives `closeOpen` for the page to call when it scrolls. */
 export function useSwipeRemoveHost(): { host: RowSwipeHost; closeOpen: () => void } {
@@ -59,9 +62,15 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
   const [open, setOpen] = useState(false);
   const isOpen = useRef(false);
   const dragging = useRef(false);
+  const touching = useRef(false);
+  const closing = useRef(false);
+  const at = useRef(0);
+  const stopped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(stopped.current), []);
 
   const closeRow = (animated: boolean) => {
     isOpen.current = false;
+    closing.current = true;
     setOpen(false);
     scroller.current?.scrollTo({ x: 0, animated });
     if (!animated) setRevealed(false);
@@ -70,19 +79,49 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
   const closeRef = useRef(close);
   closeRef.current = close;
 
-  const restedAt = (at: number) => {
-    const nowOpen = restsOpen(at);
+  const restedAt = (rest: number) => {
+    const nowOpen = restsOpen(rest);
     isOpen.current = nowOpen;
     setOpen(nowOpen);
-    if (nowOpen) host?.opened(closeRef);
+    if (nowOpen) {
+      closing.current = false;
+      host?.opened(closeRef);
+    }
   };
+  // iOS snaps a row that is let go, but not one stopped by a touch on its way or moved without a drag (VoiceOver).
+  const settle = () => {
+    clearTimeout(stopped.current);
+    if (dragging.current || touching.current) return;
+    const to = closing.current ? (restsClosed(at.current) ? null : 0) : settlesTo(at.current);
+    const rest = to ?? at.current;
+    if (restsOpen(rest) !== isOpen.current) restedAt(rest);
+    if (to !== null) scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
+    if (restsClosed(at.current)) {
+      closing.current = false;
+      setRevealed(false);
+    }
+  };
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+  const settleSoon = () => {
+    clearTimeout(stopped.current);
+    stopped.current = setTimeout(() => settleRef.current(), STOPPED_MS);
+  };
+  const moved = (to: number) => {
+    at.current = to;
+    if (!restsClosed(to)) setRevealed(true);
+    else if (!dragging.current) setRevealed(false);
+    settleSoon();
+  };
+  const movedRef = useRef(moved);
+  movedRef.current = moved;
   const onScroll = useMemo(
     () =>
       Animated.event<NativeScrollEvent>([{ nativeEvent: { contentOffset: { x } } }], {
         useNativeDriver: true,
         // Back at its edge with no finger on it: the red panel goes, so a screen reader can't land on a hidden Remove.
         listener: (e) => {
-          if (!dragging.current && restsClosed(e.nativeEvent.contentOffset.x)) setRevealed(false);
+          movedRef.current(e.nativeEvent.contentOffset.x);
         },
       }),
     [x],
@@ -93,7 +132,19 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
   const panelStays = x.interpolate({ inputRange: [0, 1], outputRange: [-SWIPE_PANEL, 1 - SWIPE_PANEL], extrapolateLeft: 'clamp' });
 
   return (
-    <View style={[styles.box, revealed && styles.behind]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} onTouchStart={() => host?.touched?.(isOpen.current)}>
+    <View style={[styles.box, revealed && styles.behind]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} onTouchStart={() => {
+        touching.current = true;
+        host?.touched?.(isOpen.current);
+      }}
+      onTouchEnd={() => {
+        touching.current = false;
+        settleSoon();
+      }}
+      onTouchCancel={() => {
+        touching.current = false;
+        settleSoon();
+      }}
+    >
       <Animated.ScrollView
         ref={scroller}
         horizontal
@@ -109,6 +160,7 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
         onScroll={onScroll}
         onScrollBeginDrag={() => {
           dragging.current = true;
+          closing.current = false;
           setRevealed(true);
         }}
         onScrollEndDrag={(e) => {
@@ -116,11 +168,11 @@ export function SwipeRemoveRow({ name, onRemove, testID, children }: { name: str
           const { contentOffset, targetContentOffset } = e.nativeEvent;
           restedAt(targetContentOffset?.x ?? contentOffset.x);
           if (restsClosed(contentOffset.x)) setRevealed(false);
+          settleSoon();
         }}
         onMomentumScrollEnd={(e) => {
-          const at = e.nativeEvent.contentOffset.x;
-          restedAt(at);
-          if (restsClosed(at)) setRevealed(false);
+          at.current = e.nativeEvent.contentOffset.x;
+          settleRef.current();
         }}
         contentContainerStyle={width ? { width: width + SWIPE_PANEL } : styles.full}
       >

@@ -12,5 +12,11 @@ export const restsOpen = (at: number): boolean => at > SWIPE_PANEL / 2;
 /** Whether a row at rest is fully closed, so the panel behind it can go. */
 export const restsClosed = (at: number): boolean => at < 1;
 
+/** Where a row that stopped at `at` still has to go: the nearer rest, or null when it is already at one. */
+export const settlesTo = (at: number): number | null => {
+  const to = restsOpen(at) ? SWIPE_PANEL : 0;
+  return Math.abs(at - to) < 1 ? null : to;
+};
+
 /** The logger's set row let go at `to` (0 closed, minus the width open): open past half way or on a quick flick left. */
 export const setSwipeOpens = (to: number, vx: number, width: number): boolean => to < -width / 2 || vx < -0.5;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SWIPE_PANEL, SWIPE_RESTS, restsClosed, restsOpen, setSwipeOpens } from './row-swipe';
+import { SWIPE_PANEL, SWIPE_RESTS, restsClosed, restsOpen, setSwipeOpens, settlesTo } from './row-swipe';
 
 describe('a food row swiped to Remove', () => {
   it('rests closed or with the whole panel showing, nowhere between', () => {
@@ -16,6 +16,18 @@ describe('a food row swiped to Remove', () => {
     expect(restsClosed(-3)).toBe(true);
     expect(restsClosed(1)).toBe(false);
     expect(restsClosed(40)).toBe(false);
+  });
+  it('stopped half way, still goes on to the nearer rest', () => {
+    expect(settlesTo(20)).toBe(0);
+    expect(settlesTo(SWIPE_PANEL / 2)).toBe(0);
+    expect(settlesTo(SWIPE_PANEL / 2 + 1)).toBe(SWIPE_PANEL);
+    expect(settlesTo(SWIPE_PANEL - 5)).toBe(SWIPE_PANEL);
+  });
+  it('already at a rest, stays there', () => {
+    expect(settlesTo(0)).toBeNull();
+    expect(settlesTo(0.4)).toBeNull();
+    expect(settlesTo(SWIPE_PANEL)).toBeNull();
+    expect(settlesTo(SWIPE_PANEL - 0.4)).toBeNull();
   });
 });
 
