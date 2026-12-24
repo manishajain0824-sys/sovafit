@@ -12,7 +12,6 @@ import {
   heldHintForLogExercise,
   progressionHint,
   removalHasTicks,
-  removeLogSets,
   resolveSetValues,
   setRemoval,
   showsWeightPerSide,
@@ -35,7 +34,7 @@ import {
   type UnitsLike,
   weightUnitOf,
 } from '@caltracker/shared';
-import { addRoundTap } from '@/lib/log-taps';
+import { addRoundTap, deleteSetsTap } from '@/lib/log-taps';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -171,9 +170,10 @@ export function SupersetGrid({
   const doDelete = (row: GridRow, removed: RemovedSets[]) => {
     const gone = removed.flatMap((r) => r.sets.map((s) => s.id));
     const next = neighbourRowKey(rows, row.key, gone);
-    edit((l) => removeLogSets(l, removed, nowIso()));
+    const cut = deleteSetsTap(removed, nowIso());
+    edit(cut.edit);
     const name = rowName(row);
-    onDeleted(removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`, next);
+    onDeleted(cut.removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`, next);
   };
   /** A round with ticked sets still asks first (approved board); everything else goes at once, with Undo. */
   const requestDelete = (row: GridRow) => {

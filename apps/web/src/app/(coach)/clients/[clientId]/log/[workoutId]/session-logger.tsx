@@ -40,7 +40,6 @@ import {
   pickChoice,
   planSummary,
   removeLogExercise,
-  removeLogSets,
   restoreFits,
   restoreLogSets,
   MAX_LOG_SETS,
@@ -78,7 +77,7 @@ import {
   weightUnitOf,
   type ClientFlag,
 } from '@caltracker/shared';
-import { addExerciseTap, addSetTap, switchTap } from '@/lib/log-taps';
+import { addExerciseTap, addSetTap, deleteSetsTap, switchTap } from '@/lib/log-taps';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
@@ -214,8 +213,9 @@ function ExerciseTable({
     // Focus goes to the next row's ··· (else the row before), never lost to the page.
     const end = removal.index + removal.sets.length;
     const next = exercise.sets[end]?.id ?? exercise.sets[removal.index - 1]?.id ?? null;
-    edit((l) => removeLogSets(l, [removal], nowIso()));
-    onDeleted([removal], numbers ? `${what} · ${numbers}` : what, next);
+    const cut = deleteSetsTap([removal], nowIso());
+    edit(cut.edit);
+    onDeleted(cut.removed, numbers ? `${what} · ${numbers}` : what, next);
   };
 
   return (

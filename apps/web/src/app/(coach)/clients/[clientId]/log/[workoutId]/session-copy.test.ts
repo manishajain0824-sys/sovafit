@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDropSet,
   addLogSet,
   addStraightBlock,
   completeSet,
+  completeSetWith,
   emptyWorkout,
   finishLog,
+  resolveSetValues,
+  restoreLogSets,
+  setRemoval,
   startLogFromWorkout,
+  swapLogExercise,
+  uncompleteSet,
   updateActual,
+  type ExercisePick,
   type LogEdit,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
+import { addSetTap, deleteSetsTap } from '@/lib/log-taps';
 import { mergeDrafts, type Draft } from '@/lib/session-draft';
 import { noteEdit } from './exercise-note';
 import { adopt, applyEdit, hasUnsaved, keptCopy, landed, openCopy, refused, sending, startCopy, type SessionCopy } from './session-copy';
@@ -300,5 +309,145 @@ describe('any order of typing, slow, failed and lost saves in three tabs', () =>
       const revisions = server.history.map((d) => d.revision);
       expect(new Set(revisions).size).toBe(revisions.length);
     }
+  });
+});
+
+/** The taps, built as the page builds them (session-logger.tsx, superset-grid.tsx): ids made once, when tapped. */
+const addSet = (l: WorkoutLogDoc, ex: number): LogEdit => addSetTap(exercises(l)[ex]!, makeId, T);
+const addDrop = (l: WorkoutLogDoc, i: number): LogEdit => {
+  const setId = sets(l)[i]!.id;
+  const ex = exercises(l).find((e) => e.sets.some((s) => s.id === setId))!.id;
+  const dropId = makeId();
+  return (x) => addDropSet(x, ex, setId, dropId, 'kg', [], T);
+};
+const swapTo = (l: WorkoutLogDoc, ex: number, pick: ExercisePick): LogEdit => {
+  const id = exercises(l)[ex]!.id;
+  return (x) => swapLogExercise(x, id, pick, T);
+};
+const tick = (l: WorkoutLogDoc, i: number): LogEdit => {
+  const { id, completedAt } = sets(l)[i]!;
+  return (x) => {
+    const ex = exercises(x).find((e) => e.sets.some((s) => s.id === id));
+    if (!ex) return x;
+    return completedAt !== null ? uncompleteSet(x, id, T) : completeSetWith(x, id, resolveSetValues(ex, id, []), T);
+  };
+};
+const deleteSet = (l: WorkoutLogDoc) => deleteSetsTap([setRemoval(exercises(l)[0]!, sets(l)[0]!.id)!], T);
+const PRESS: ExercisePick = { id: makeId(), name: 'Leg Press', trackingType: 'weight_reps' };
+const PLANK: ExercisePick = { id: makeId(), name: 'Plank', trackingType: 'time' };
+const pickOf = (l: WorkoutLogDoc, ex: number): ExercisePick => {
+  const e = exercises(l)[ex]!;
+  return { id: e.exerciseId, name: e.exerciseName, trackingType: e.trackingType };
+};
+/** Everything but the clock and the revision. */
+const content = (l: WorkoutLogDoc) => ({ ...l, revision: 0, lastActivityAt: '' });
+
+/** Squat with typed weights and coach's options, Row with typed weights: something for each tap to lose. */
+function filled(): WorkoutLogDoc {
+  let l = log(5);
+  sets(l).forEach((_, i) => (l = weigh(l, i, 40 + i)(l)));
+  const first = exercises(l)[0]!;
+  const options = [
+    { substituteId: null, exerciseId: first.exerciseId, exerciseName: first.exerciseName, trackingType: first.trackingType, sets: first.sets },
+    { substituteId: makeId(), exerciseId: makeId(), exerciseName: 'Hack Squat', trackingType: first.trackingType, sets: first.sets },
+  ];
+  const blocks = l.blocks.map((b) => ({
+    ...b,
+    exercises: b.exercises.map((e) => (e.id === first.id ? { ...e, eachSide: true, tempo: '3-1-1', substituteOptions: options } : e)),
+  })) as WorkoutLogDoc['blocks'];
+  return { ...l, blocks, revision: 5 };
+}
+
+const TAPS: [string, (l: WorkoutLogDoc) => LogEdit[]][] = [
+  ['add set', (l) => [addSet(l, 0)]],
+  ['add set twice', (l) => [addSet(l, 0), addSet(l, 0)]],
+  ['add drop', (l) => [addDrop(l, 0)]],
+  ['add drop twice', (l) => [addDrop(l, 0), addDrop(l, 0)]],
+  ['swap', (l) => [swapTo(l, 0, PRESS)]],
+  ['swap to an exercise with other numbers', (l) => [swapTo(l, 0, PLANK)]],
+  ['swap and back', (l) => [swapTo(l, 0, PLANK), swapTo(l, 0, pickOf(l, 0))]],
+  ['tick', (l) => [tick(l, 0)]],
+  ['tick, then untick', (l) => { const on = tick(l, 0); return [on, tick(on(l), 0)]; }],
+  ['delete a set', (l) => [deleteSet(l).edit]],
+  ['delete a set, then Undo', (l) => {
+    const cut = deleteSet(l);
+    return [cut.edit, (x) => restoreLogSets(x, cut.removed, T)];
+  }],
+];
+
+describe('a refused save with taps that change the rows', () => {
+  const run = (edits: LogEdit[], l: WorkoutLogDoc) => edits.reduce((acc, e) => e(acc), l);
+
+  it.each(TAPS)('%s: done once, and the other tab keeps its number, set and tick', (_, taps) => {
+    const start = filled();
+    const row = sets(start).length - 1; // the last Row set
+    const mine = taps(start);
+    const theirs = [weigh(start, row, 77), addSet(start, 1), tick(start, row)];
+    const server = new Server(start);
+    const a = mine.reduce(applyEdit, openCopy(server.doc));
+    sync(theirs.reduce(applyEdit, openCopy(server.doc)), server);
+    const { copy, notices } = sync(a, server);
+    expect(notices).toBe(1);
+    expect(content(server.doc!)).toEqual(content(run(theirs, run(mine, start))));
+    expect(content(copy.doc!)).toEqual(content(server.doc!));
+  });
+
+  it.each(TAPS)('%s: saved but the reply lost, then the other tab saves: not done twice', (_, taps) => {
+    const start = filled();
+    const row = (l: WorkoutLogDoc) => sets(l).length - 1;
+    const mine = taps(start);
+    const server = new Server(start);
+    const a = sending(mine.reduce(applyEdit, openCopy(server.doc)));
+    expect(server.save(a.doc!)).toBe(true);
+    const now = server.doc!;
+    const theirs = [weigh(now, row(now), 77), addSet(now, 1), tick(now, row(now))];
+    sync(theirs.reduce(applyEdit, openCopy(server.doc)), server);
+    sync(a, server);
+    expect(content(server.doc!)).toEqual(content(run(theirs, run(mine, start))));
+  });
+
+  it.each(TAPS)('%s: the other tab typed in the same set meanwhile', (name, taps) => {
+    const start = filled();
+    const server = new Server(start);
+    const a = taps(start).reduce(applyEdit, openCopy(server.doc));
+    sync(type(openCopy(server.doc), 0, '77'), server);
+    sync(a, server);
+    const set = sets(server.doc!).find((s) => s.id === sets(start)[0]!.id);
+    if (name === 'delete a set') expect(set).toBeUndefined();
+    else expect(set!.actualWeightKg).toBe(name === 'swap to an exercise with other numbers' ? null : 77);
+  });
+
+  it('both tabs swap back to the planned exercise: it is the planned exercise again, with the coach’s options', () => {
+    const start = filled();
+    const server = new Server(swapTo(start, 0, PRESS)(start));
+    const back = () => applyEdit(openCopy(server.doc), swapTo(start, 0, pickOf(start, 0)));
+    const [a, b] = [back(), type(back(), 4, '77')];
+    sync(b, server);
+    expect(sync(a, server).notices).toBe(1);
+    const [ex, planned] = [exercises(server.doc!)[0]!, exercises(start)[0]!];
+    expect(ex.substituteOptions).toEqual(planned.substituteOptions);
+    expect([ex.eachSide, ex.tempo, ex.swappedFrom ?? null, ex.swappedFromExerciseId]).toEqual([true, '3-1-1', null, null]);
+  });
+
+  it('a swap back that was saved but whose reply was lost', () => {
+    const start = filled();
+    const server = new Server(swapTo(start, 0, PRESS)(start));
+    const a = sending(applyEdit(openCopy(server.doc), swapTo(start, 0, pickOf(start, 0))));
+    server.save(a.doc!);
+    sync(type(openCopy(server.doc), 4, '77'), server);
+    sync(a, server);
+    expect(exercises(server.doc!)[0]!.tempo).toBe('3-1-1');
+    expect(exercises(server.doc!)[0]!.substituteOptions).toHaveLength(2);
+  });
+
+  it('a drop or a tick on a set the other tab deleted is left out; the added set stays', () => {
+    const start = filled();
+    const server = new Server(start);
+    const id = sets(start)[1]!.id;
+    const a = [tick(start, 1), addDrop(start, 1), addSet(start, 0)].reduce(applyEdit, openCopy(server.doc));
+    sync(applyEdit(openCopy(server.doc), deleteSetsTap([setRemoval(exercises(start)[0]!, id)!], T).edit), server);
+    sync(a, server);
+    expect(sets(server.doc!).some((s) => s.id === id || s.setType === 'drop')).toBe(false);
+    expect(exercises(server.doc!)[0]!.sets).toHaveLength(exercises(start)[0]!.sets.length);
   });
 });

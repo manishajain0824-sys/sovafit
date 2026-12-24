@@ -5,10 +5,13 @@ import {
   addLogRound,
   addLogSet,
   chooseSubstitute,
+  removeLogSets,
   replayIds,
+  setRemoval,
   type ExercisePick,
   type LogBlockDoc,
   type LogExerciseDoc,
+  type RemovedSets,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 
@@ -43,4 +46,22 @@ export function addExerciseTap(pick: ExercisePick, after: string | null, makeUui
 export function switchTap(exerciseId: string, substituteId: string | null, makeUuid: () => string, nowIso: string): Edit {
   const ids = replayIds(makeUuid);
   return (l) => chooseSubstitute(l, exerciseId, substituteId, ids(), nowIso);
+}
+
+/**
+ * Delete sets, with what its Undo puts back. When the delete runs again on a newer copy, `removed` becomes the sets as
+ * they were there, so Undo never brings back numbers older than another tab's. A set already gone keeps what it was.
+ */
+export function deleteSetsTap(removals: readonly RemovedSets[], nowIso: string): { edit: Edit; removed: RemovedSets[] } {
+  const removed = [...removals];
+  const edit: Edit = (l) => {
+    const exercises = l.blocks.flatMap((b) => b.exercises);
+    removed.forEach((r, i) => {
+      const ex = exercises.find((e) => e.id === r.logExerciseId);
+      const now = ex && r.sets[0] ? setRemoval(ex, r.sets[0].id) : null;
+      if (now) removed[i] = now;
+    });
+    return removeLogSets(l, removed, nowIso);
+  };
+  return { edit, removed };
 }
