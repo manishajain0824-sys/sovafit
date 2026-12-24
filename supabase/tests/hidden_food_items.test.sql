@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(24);
 
 -- Hidden food items (20261224040000_hidden_food_items.sql): owner-only markers; logged days never change.
 select tests.create_user('hf-coach@t.local', 'Coach') as coach \gset
@@ -38,12 +38,20 @@ select throws_ok(format($$update public.hidden_food_items set user_id = %L$$, :'
 select is((select count(*)::int from public.hidden_food_items), 2, 'A reads both');
 select results_eq(format('select * from pg_temp.hf_days(%L)', :'a'), 'select * from hf_before', 'hiding leaves A''s logged day and totals as they were');
 
+-- Plain writes, no `returning` or `where`: those also apply the select policy, which would hide a loose update or delete
+-- policy. A then reads her markers back.
+reset role;
+create temp table hf_marks as select * from public.hidden_food_items where user_id = :'a';
+grant select on hf_marks to authenticated;
 select tests.act_as(:'b');
 select is((select count(*)::int from public.hidden_food_items), 0, 'B sees none of A''s');
-with d as (delete from public.hidden_food_items returning 1)
-select is((select count(*)::int from d), 0, 'B cannot remove A''s');
-with u as (update public.hidden_food_items set hidden_at = now() returning 1)
-select is((select count(*)::int from u), 0, 'B cannot change A''s');
+update public.hidden_food_items set hidden_at = '2000-01-01';
+select tests.act_as(:'a');
+select results_eq('select * from public.hidden_food_items order by kind', 'select * from hf_marks order by kind', 'B cannot change A''s');
+select tests.act_as(:'b');
+delete from public.hidden_food_items;
+select tests.act_as(:'a');
+select results_eq('select * from public.hidden_food_items order by kind', 'select * from hf_marks order by kind', 'B cannot remove A''s');
 
 select tests.act_as(:'o');
 select is((select count(*)::int from public.hidden_food_items), 0, 'a client of another workspace sees none');
@@ -52,8 +60,14 @@ select throws_ok(format($$insert into public.hidden_food_items (user_id, kind, i
 select tests.act_as(:'coach');
 select is((select count(*)::int from public.hidden_food_items), 0, 'the coach sees none');
 select throws_ok(format($$insert into public.hidden_food_items (user_id, kind, item_key) values (%L, 'saved_food', 'k')$$, :'a'), '42501', null, 'and cannot hide for A');
-
+update public.hidden_food_items set hidden_at = '2000-01-01';
 select tests.act_as(:'a');
+select results_eq('select * from public.hidden_food_items order by kind', 'select * from hf_marks order by kind', 'the coach cannot change A''s');
+select tests.act_as(:'coach');
+delete from public.hidden_food_items;
+select tests.act_as(:'a');
+select results_eq('select * from public.hidden_food_items order by kind', 'select * from hf_marks order by kind', 'the coach cannot remove A''s');
+
 with d as (delete from public.hidden_food_items where kind = 'logged_meal' returning 1)
 select is((select count(*)::int from d), 1, 'Undo: A removes her marker');
 select results_eq(format('select * from pg_temp.hf_days(%L)', :'a'), 'select * from hf_before', 'Undo leaves the logged day as it was too');
