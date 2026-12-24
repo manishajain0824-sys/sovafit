@@ -118,3 +118,17 @@ it('Tab from a picked radio at the end goes round, and a date field at the end k
   expect(tabWrapTarget(date, date.querySelector('input'), false)).toBeNull();
   expect(tabWrapTarget(date, date.querySelector('button'), true)).toBe(date.querySelector('input'));
 });
+
+it.each(['date', 'time', 'month', 'week', 'datetime-local'])('a %s field at the end keeps its own stops', (type) => {
+  document.body.innerHTML = `<dialog><button>Close</button><input type="${type}" /></dialog>`;
+  const dialog = document.querySelector('dialog')!;
+  expect(tabWrapTarget(dialog, dialog.querySelector('input'), false)).toBeNull();
+});
+
+it.each(['<select><option>kg</option></select>', '<div contenteditable="true">Note</div>'])('Tab goes round from one stop at the end: %s', (html) => {
+  document.body.innerHTML = `<dialog><button>Close</button>${html}<div contenteditable="false">Fixed</div></dialog>`;
+  const dialog = document.querySelector('dialog')!;
+  const [close, last] = [...dialog.children] as HTMLElement[];
+  expect(tabWrapTarget(dialog, last!, false)).toBe(close);
+  expect(tabWrapTarget(dialog, close!, true)).toBe(last);
+});
