@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heightCurve, seeAllExercises, withPageHeight } from './post-gallery';
+import { GALLERY_GAP, SHADOW_ROOM, heightCurve, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
 
 /** What Animated's interpolate does with the curve, clamped at both ends. */
 const at = (c: NonNullable<ReturnType<typeof heightCurve>>, x: number) => {
@@ -45,4 +45,18 @@ describe('measuring the pages', () => {
 it('names the row by the number of exercises', () => {
   expect(seeAllExercises(8)).toBe('See all 8 exercises');
   expect(seeAllExercises(1)).toBe('See 1 exercise');
+});
+
+describe('roomCurve', () => {
+  it('gives the shadow its room on a page at rest and only the gap while swiping', () => {
+    const c = roomCurve(3, 100);
+    const at = (x: number) => c.outputRange[c.inputRange.indexOf(x)];
+    for (const x of [0, 100, 200]) expect(at(x)).toBe(SHADOW_ROOM);
+    expect(c.inputRange).toEqual([0, 6, 94, 100, 106, 194, 200]);
+    for (const x of [6, 94, 106, 194]) expect(at(x)).toBe(GALLERY_GAP);
+  });
+
+  it('is steady for a single page', () => {
+    expect(roomCurve(1, 100)).toEqual({ inputRange: [0, 100], outputRange: [SHADOW_ROOM, SHADOW_ROOM] });
+  });
 });

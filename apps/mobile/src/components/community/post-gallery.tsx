@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Animated, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { useReduceMotion } from '@/components/ui';
 import { carouselPage } from '@/lib/photo-carousel';
-import { GALLERY_GAP, heightCurve, withPageHeight } from '@/lib/post-gallery';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { GALLERY_GAP, SHADOW_ROOM, heightCurve, roomCurve, withPageHeight } from '@/lib/post-gallery';
+import { galleryDotOff, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type GalleryPage = {
@@ -44,10 +44,12 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
   }, [pageWidth]);
 
   const curve = useMemo(() => (heights.length === count ? heightCurve(heights, pageWidth) : null), [heights, count, pageWidth]);
-  const clipHeight = useMemo(
-    () => (curve ? x.interpolate({ inputRange: curve.inputRange, outputRange: curve.outputRange.map((h) => h + GALLERY_GAP), extrapolate: 'clamp' }) : undefined),
-    [curve, x],
-  );
+  // The clip is the page's height plus the room below it; the margin gives that room back but for the gap to the dots.
+  const clip = useMemo(() => {
+    if (!curve) return { marginBottom: GALLERY_GAP - SHADOW_ROOM };
+    const room = x.interpolate({ ...roomCurve(count, pageWidth), extrapolate: 'clamp' });
+    return { height: Animated.add(x.interpolate({ ...curve, extrapolate: 'clamp' }), room), marginBottom: Animated.subtract(GALLERY_GAP, room) };
+  }, [curve, x, count, pageWidth]);
   const onScroll = useMemo(
     () =>
       // Layout height cannot run on the native driver here, so it is set from the scroll event on the same frame.
@@ -73,12 +75,14 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
           key={p.key}
           onPress={p.onPress}
           disabled={!p.onPress}
+          // A swipe that starts on a photo must not dim it: the press only shows once the finger has rested.
+          unstable_pressDelay={150}
           // A card page is not itself accessible: on iOS that would group the card and hide the buttons in it.
           accessible={!!p.photoLabel}
           accessibilityRole={p.photoLabel ? 'imagebutton' : undefined}
           accessibilityLabel={p.photoLabel ? `Page ${i + 1} of ${count}. ${p.photoLabel}` : undefined}
           testID={`post-gallery-page-${i}`}
-          style={({ pressed }) => [{ width: pageWidth, paddingHorizontal: bleed }, pressed && !!p.photoLabel && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.pageBox, { width: pageWidth, paddingHorizontal: bleed }, pressed && !!p.photoLabel && { opacity: pressedOpacity }]}
         >
           <View
             ref={(v) => {
@@ -97,7 +101,7 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
 
   return (
     <View testID="post-gallery">
-      <Animated.View style={[styles.clip, { height: clipHeight, marginHorizontal: -bleed }]}>
+      <Animated.View style={[styles.clip, clip, { marginHorizontal: -bleed }]}>
         <ScrollView
           ref={scroll}
           horizontal
@@ -109,7 +113,7 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={1}
           onScroll={onScroll}
-          style={curve ? { height: Math.max(...curve.outputRange) + GALLERY_GAP } : undefined}
+          style={curve ? { height: Math.max(...curve.outputRange) + SHADOW_ROOM } : undefined}
           contentContainerStyle={styles.pages}
           testID="post-gallery-scroll"
           {...(count > 1
@@ -129,7 +133,7 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
       {count > 1 ? (
         <View style={[styles.dots, { gap: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="post-gallery-dots">
           {pages.map((p, i) => (
-            <View key={p.key} style={[styles.dot, { backgroundColor: i === page ? palette.brand : palette.divider }]} />
+            <View key={p.key} style={[styles.dot, { backgroundColor: i === page ? palette.brand : galleryDotOff }]} />
           ))}
         </View>
       ) : (
@@ -143,6 +147,8 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   pages: { alignItems: 'flex-start' },
+  // Clipped to its own page, so the next page's shadow never shows at the edge of this one.
+  pageBox: { overflow: 'hidden', paddingBottom: SHADOW_ROOM },
   page: { alignItems: 'stretch' },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 2 },
   dot: { width: 6, height: 6, borderRadius: 3 },

@@ -1,8 +1,10 @@
 // A shared workout as a swipeable gallery (approved drawing v6 + v7, 24 Dec 2026): the sticker card, the Workout Summary,
 // then each photo, every page at its own height. The post grows and shrinks with the finger. Pure, so it is unit tested.
 
-/** Room between the page and the dots; card shadows are drawn into it instead of being cut off. */
+/** Room between the page and the dots. */
 export const GALLERY_GAP = 10;
+/** Room drawn below a page for its card shadow (it reaches 26 pt), so it fades out behind the dots and is never cut. */
+export const SHADOW_ROOM = 28;
 
 export type HeightCurve = { inputRange: number[]; outputRange: number[] };
 
@@ -14,6 +16,23 @@ export function heightCurve(heights: readonly number[], pageWidth: number): Heig
   if (heights.length === 0 || !(pageWidth > 0) || heights.some((h) => !(h > 0))) return null;
   const all = heights.length === 1 ? [heights[0], heights[0]] : heights;
   return { inputRange: all.map((_, i) => i * pageWidth), outputRange: [...all] };
+}
+
+/**
+ * The room below the page at every scroll offset: the shadow's while a page is at rest, just the gap as soon as it moves,
+ * so the next page (a taller photo) never slides past behind the dots.
+ */
+export function roomCurve(count: number, pageWidth: number): HeightCurve {
+  if (count < 2) return { inputRange: [0, pageWidth], outputRange: [SHADOW_ROOM, SHADOW_ROOM] };
+  const near = Math.round(pageWidth * 0.06);
+  const points: [number, number][] = [];
+  for (let i = 0; i < count; i++) {
+    const x = i * pageWidth;
+    if (i > 0) points.push([x - near, GALLERY_GAP]);
+    points.push([x, SHADOW_ROOM]);
+    if (i < count - 1) points.push([x + near, GALLERY_GAP]);
+  }
+  return { inputRange: points.map((p) => p[0]), outputRange: points.map((p) => p[1]) };
 }
 
 /** One page's height replaced; the same array when nothing changed by half a point (no needless redraw). */
