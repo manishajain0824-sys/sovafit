@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
-import { StepCard } from '@/components/site/r7/step-card';
 import { TabSet } from '@/components/site/r7/tab-set';
 import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
@@ -16,14 +15,6 @@ export const metadata: Metadata = {
   description:
     'Coaching software that assesses how your client moves, finds what is tight or weak on each side, and keeps their pains in view in every session.',
 };
-
-const STEPS = [
-  { key: 'assess', name: 'Assess', say: 'Nine movement tests, in person.' },
-  { key: 'find', name: 'Find', say: 'Tight and weak muscles, per side.' },
-  { key: 'fix', name: 'Fix', say: 'A suggested corrective workout.' },
-  { key: 'protect', name: 'Protect', say: 'Pains follow the client everywhere.' },
-  { key: 'reassess', name: 'Re-assess', say: 'Test again and compare.' },
-] as const;
 
 /**
  * The hero's pins, in the app's own words (packages/shared/src/assessment): the overhead squat's "Feet turn out"
@@ -42,17 +33,6 @@ const CLIENTS = [
   { key: 'marco', name: 'Marco', lightOnly: false },
   { key: 'priya', name: 'Priya', lightOnly: true },
 ] as const;
-
-function StepHead({ n, name }: { n: number; name: string }) {
-  return (
-    <div className={s.stepHead}>
-      <span className={s.stepNum} aria-hidden="true">
-        {n}
-      </span>
-      <h3>{name}</h3>
-    </div>
-  );
-}
 
 function Faq({ q, children }: { q: string; children: React.ReactNode }) {
   return (
@@ -130,195 +110,6 @@ export default async function Page({ searchParams }: SitePageProps) {
 
       {/* Proof slot: a quote from Luis goes here once he gives permission for his quote and photo. */}
       <section className={s.proof} aria-hidden="true" />
-
-      {/* 2. The loop */}
-      <section className={s.sec} id="assessment">
-        <div className={s.wrap}>
-          <div className={s.head}>
-            <h2 className={s.h2}>Assess, find, fix, protect, and check again</h2>
-            <p className={s.sub}>
-              The assessment runs on the coach website, on a tablet or laptop beside your client. Each step feeds the
-              next, and the last one takes you back to the first.
-            </p>
-          </div>
-          <TabSet
-            label="The five steps"
-            className={s.loopSet}
-            listClassName={s.stepTabs}
-            tabClassName={s.stepTab}
-            panelsClassName={s.stage}
-            panelClassName={s.stepPanel}
-            tabs={STEPS.map((st, i) => ({
-              key: st.key,
-              label: (
-                <>
-                  <span className={s.stepNum}>{i + 1}</span>
-                  <b>{st.name}</b>
-                  <span>{st.say}</span>
-                </>
-              ),
-            }))}
-          >
-            <StepCard n={1} name={STEPS[0].name} say={STEPS[0].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={1} name="Assess" />
-                <p className={s.say}>Nine movement tests, done in person.</p>
-                <p className={s.body}>
-                  Front view, then side. For each checkpoint, such as heels lift or knees cave in, tap Normal, Slight or
-                  Severe for the left and right side. The movement score comes from what you see.
-                </p>
-                <ul className={s.tests} aria-label="The nine tests">
-                  <li>Overhead squat</li>
-                  <li>Single-leg squat</li>
-                  <li>Push-up</li>
-                  <li>Shoulder mobility</li>
-                  <li>Straight-leg raise</li>
-                  <li>Posture</li>
-                  <li>Side-lying hip hold</li>
-                  <li>Wall shoulder flexion</li>
-                  <li>Seated hip internal rotation</li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wScore}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-score"
-                    size={{ w: 1086, h: 817 }}
-                    phone={{ w: 1086, h: 387 }}
-                    alt="Movement score 87 out of 100 for the overhead squat, and what to work on first: calves, shins, adductors, TFL and hamstrings, left and right"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s movement score after the overhead squat.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={2} name={STEPS[1].name} say={STEPS[1].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={2} name="Find" />
-                <p className={s.say}>Tight and weak muscles, per side, on one body map.</p>
-                <p className={s.body}>
-                  Each finding suggests the muscles likely behind it. You confirm each one, left and right, and only
-                  what you confirm goes on the map.
-                </p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Two colours,</b> overactive and underactive, front and back.
-                  </li>
-                  <li>
-                    <b>Left and right</b> confirmed on their own, so one-sided problems show.
-                  </li>
-                  <li>
-                    <b>The same picture</b> for you and your client.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFind}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-findings-phone"
-                    size={{ w: 917, h: 952 }}
-                    alt="Findings: calves, adductors, TFL and hamstrings each confirmed on the left and the right"
-                  />
-                </div>
-                <figcaption className={s.cap}>Possible contributors the coach confirmed, not a diagnosis.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={3} name={STEPS[2].name} say={STEPS[2].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={3} name="Fix" />
-                <p className={s.say}>A suggested corrective workout from your library.</p>
-                <p className={s.body}>
-                  The workout is suggested from the muscles you confirmed: release and stretch first, then strengthen. Tap
-                  Swap to see the other exercises for a muscle and the evidence for each. Tap Choose a day for Dana and
-                  Sovafit builds Corrective – Dana with sets and rest filled in.
-                </p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Yours first.</b> Exercises you have tagged to a muscle are offered before the built-in ones.
-                  </li>
-                  <li>
-                    <b>Nothing is sent</b> until you change what you want and assign it to her app.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFix}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-correctives"
-                    size={{ w: 1400, h: 741 }}
-                    phone={{ w: 720, h: 784 }}
-                    alt="Corrective exercises for shins and glute medius, each with sets, reps and evidence, one picked for each muscle"
-                  />
-                </div>
-                <figcaption className={s.cap}>Picking correctives for each confirmed muscle.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={4} name={STEPS[3].name} say={STEPS[3].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={4} name="Protect" />
-                <p className={s.say}>Pains and injuries follow the client everywhere.</p>
-                <p className={s.body}>Pains, injuries and limitations go on a body map that you and your client both see.</p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Check-ins:</b> clients pin where it hurts, and it lands on this map.
-                  </li>
-                  <li>
-                    <b>Workout builder:</b> the flags sit above every workout you build for them.
-                  </li>
-                  <li>
-                    <b>Session logger:</b> they stay in view while you log a set.
-                  </li>
-                  <li>
-                    <b>Client&apos;s app:</b> Dana sees her own flags too.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFlags}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-flags"
-                    size={{ w: 873, h: 1374 }}
-                    alt="Limitations and injuries for Dana: left knee pain and right shoulder pain since 30 November, pinned on a front and back body map"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s flags: left knee, right shoulder.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={5} name={STEPS[4].name} say={STEPS[4].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={5} name="Re-assess" />
-                <p className={s.say}>Run the tests again and compare.</p>
-                <p className={s.body}>
-                  Retests are planned in a cycle. When one is due, repeat the assessment, and Compare to last time shows
-                  what changed on each side.
-                </p>
-                <p className={s.back}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
-                    <path d="M4 3.5V8h4.5" />
-                  </svg>
-                  Then back to step&nbsp;1.
-                </p>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wCycle}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-cycle"
-                    size={{ w: 1351, h: 438 }}
-                    phone={{ w: 838, h: 325 }}
-                    alt="Dana's assessment cycle: Initial done on 30 November with score 87, Retest 1 due 28 December with a Start button, Retest 2 optional"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s cycle: Retest 1 is due on 28 Dec.</figcaption>
-              </figure>
-            </StepCard>
-          </TabSet>
-        </div>
-      </section>
 
       {/* 3. Live sessions */}
       <section className={s.sec} id="sessions">
