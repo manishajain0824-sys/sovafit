@@ -242,8 +242,8 @@ select (public.add_meal_items(:'m1', jsonb_build_array(jsonb_build_object('recip
   'quantity', 1.5))))[1] as item1 \gset
 select is((select jsonb_build_object('g', grams, 'kcal', kcal, 'p', protein_g, 'c', carbs_g, 'f', fat_g, 'fiber', fiber_g, 'name', name,
     'rv', recipe_version_id, 'fv', food_version_id) from public.meal_items where id = :'item1'),
-  jsonb_build_object('g', 300, 'kcal', 383, 'p', 14.6, 'c', 60.8, 'f', 9.4, 'fiber', 8.2, 'name', 'Overnight oats', 'rv', :'r1v2', 'fv', null),
-  'a logged recipe copies the numbers of 1.5 servings (scaleNutrients of recipeSnapshot)');
+  jsonb_build_object('g', 300, 'kcal', 383, 'p', 14.6, 'c', 60.8, 'f', 9.4, 'fiber', null, 'name', 'Overnight oats', 'rv', :'r1v2', 'fv', null),
+  'a logged recipe copies the numbers of 1.5 servings (scaleNutrients of recipeSnapshot); fiber is unknown because the milk''s is');
 select is((select calories from public.meals where id = :'m1'), 383::numeric, 'the meal total follows the item');
 select throws_ok(format($$select public.add_meal_items(%L, jsonb_build_array(jsonb_build_object('recipe_version_id', %L, 'food_version_id', %L, 'serving_label', 'g', 'quantity', 1)))$$,
   :'m1', :'r1v2', :'oats'), '22023', null, 'an item cannot name a food and a recipe');

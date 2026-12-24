@@ -70,11 +70,21 @@ export {
   CORRECTIVE_REST_S,
   MAX_OPTIONS,
   MAX_PICKS,
+  addChoices,
+  addPick,
   buildSuggestedWorkout,
+  cautionText,
   checkPicks,
   defaultPicks,
   exerciseOptions,
   livePicks,
+  removePick,
+  reopenedPicks,
+  suggestedWorkoutLine,
   suggestedWorkoutName,
+  swapChoices,
+  swapPick,
+  uncheckedText,
+  workoutSections,
 } from './suggested';
-export type { CorrectiveChoice, CorrectivePick, ExerciseOption, MuscleTag, OptionGroup } from './suggested';
+export type { CorrectiveChoice, CorrectivePick, ExerciseOption, MuscleTag, OptionGroup, WorkoutRow, WorkoutSection } from './suggested';

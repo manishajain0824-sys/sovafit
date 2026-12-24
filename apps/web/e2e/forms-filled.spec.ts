@@ -98,8 +98,8 @@ for (const { size, width, use } of SIZES) {
 
       await expect(page.getByRole('heading', { level: 1, name: 'Initial client interview' })).toBeVisible();
       await expect(page.getByText('Not linked')).toBeVisible();
-      await page.getByRole('radio', { name: 'Get stronger' }).click();
-      await expect(page.getByRole('radio', { name: 'Get stronger' })).toHaveAttribute('aria-checked', 'true');
+      await page.getByRole('group', { name: 'Main goal' }).getByRole('checkbox', { name: 'Get stronger' }).click();
+      await expect(page.getByRole('group', { name: 'Main goal' }).getByRole('checkbox', { name: 'Get stronger' })).toHaveAttribute('aria-checked', 'true');
       await page.getByRole('group', { name: 'Other goals' }).getByRole('checkbox', { name: 'Feel better' }).click();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
       await page.evaluate(() => window.scrollTo(0, 0));

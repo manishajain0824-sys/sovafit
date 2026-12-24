@@ -65,7 +65,7 @@ for (const { size, use } of SIZES) {
         await expect(page).toHaveURL(/\/forms\/filled\/[0-9a-f-]{36}$/);
         const formId = page.url().split('/').pop()!;
         await expect(page.getByText(person)).toBeVisible();
-        await page.getByRole('radio', { name: 'Get stronger' }).click();
+        await page.getByRole('group', { name: 'Main goal' }).getByRole('checkbox', { name: 'Get stronger' }).click();
         await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
 
         // Back on section 1 › Keep draft: back to Filled, still there.
@@ -94,7 +94,7 @@ for (const { size, use } of SIZES) {
         await shot(page, `2-discarded-toast-${size}-${theme}`);
         await toast.getByRole('button', { name: 'Undo' }).click();
         await expect(page).toHaveURL(new RegExp(`/forms/filled/${formId}$`));
-        await expect(page.getByRole('radio', { name: 'Get stronger' })).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByRole('group', { name: 'Main goal' }).getByRole('checkbox', { name: 'Get stronger' })).toHaveAttribute('aria-checked', 'true');
         expect(await formCount(formId)).toBe(1);
 
         // Discard for real: gone once the toast is done, with its answers.

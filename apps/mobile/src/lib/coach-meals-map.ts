@@ -1,13 +1,13 @@
 // Rows from the server as the phone keeps them: the coach's shared meals and the client's meal history. Pure, so the
 // mapping is unit tested without a Supabase client.
-import { isEmptyMeal, type CoachMeal, type Database, type HistoryMeal } from '@caltracker/shared';
+import { LABEL_KEYS, isEmptyMeal, type CoachMeal, type Database, type HistoryMeal, type LabelFields } from '@caltracker/shared';
 
 type CoachMealRow = Database['public']['Tables']['coach_meals']['Row'];
 type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const COACH_MEAL_COLUMNS =
   'id, name, calories, protein_g, carbs_g, fat_g, ingredients, how_to, photo_path, photo_thumb_path, photo_width, photo_height, updated_at';
-export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, meal_type, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, coach_meal_id, meal_items(position)';
+export const HISTORY_COLUMNS = 'id, eaten_on, eaten_at, created_at, meal_type, name, note, calories, protein_g, carbs_g, fat_g, sugar_g, added_sugar_g, fiber_g, sat_fat_g, sodium_mg, photo_path, photo_thumb_path, coach_meal_id, meal_items(position)';
 
 // numeric columns can arrive as strings
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
@@ -29,9 +29,23 @@ export function toCoachMeal(
   };
 }
 
+type LabelRow = Partial<Pick<MealRow, 'sugar_g' | 'added_sugar_g' | 'fiber_g' | 'sat_fat_g' | 'sodium_mg'>>;
+
+/** The label numbers a meal was saved with; undefined when it has none. */
+function labelOf(r: LabelRow): LabelFields | undefined {
+  const all = { sugar: r.sugar_g, addedSugar: r.added_sugar_g, fiber: r.fiber_g, satFat: r.sat_fat_g, sodium: r.sodium_mg };
+  const out: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const v = num(all[k] ?? null);
+    if (v !== null) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function toHistoryMeal(
-  r: Pick<MealRow, 'id' | 'eaten_on' | 'eaten_at' | 'name' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'coach_meal_id'> & {
+  r: Pick<MealRow, 'id' | 'eaten_on' | 'eaten_at' | 'name' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'coach_meal_id'> & LabelRow & {
     note?: string;
+    created_at?: string;
     meal_type?: string | null;
     meal_items?: readonly unknown[];
   },
@@ -42,10 +56,13 @@ export function toHistoryMeal(
     r.meal_items !== undefined && r.note !== undefined
       ? isEmptyMeal({ macros, foodCount: r.meal_items.length, hasPhoto: r.photo_path !== null, name: r.name, note: r.note })
       : undefined;
+  // Only a typed meal's own numbers: with foods in it these are sums of the foods, and the copy has no foods.
+  const label = r.meal_items?.length === 0 ? labelOf(r) : undefined;
   return {
     id: r.id,
     eatenOn: r.eaten_on,
     eatenAt: r.eaten_at,
+    ...(r.created_at !== undefined ? { loggedAt: r.created_at } : {}),
     ...(r.meal_type !== undefined ? { mealType: r.meal_type } : {}),
     name: r.name,
     macros,
@@ -53,5 +70,6 @@ export function toHistoryMeal(
     coachMealId: r.coach_meal_id,
     thumbPath: r.photo_thumb_path,
     ...(empty === undefined ? {} : { empty }),
+    ...(label ? { label } : {}),
   };
 }
