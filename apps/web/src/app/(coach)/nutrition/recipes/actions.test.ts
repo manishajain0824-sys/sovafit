@@ -6,12 +6,23 @@ type Result = { data?: unknown; error?: { code?: string; message: string } | nul
 const calls: Call[] = [];
 const removed: string[][] = [];
 let respond: (call: Call) => Result = () => ({ data: null, error: null });
+let labelRows: Result = { data: [], error: null };
+const labelReads: string[][] = [];
 const supabase = {
   rpc: (fn: string, args: Record<string, unknown>) => {
     const call = { fn, args };
     calls.push(call);
     return Promise.resolve({ data: null, error: null, ...respond(call) });
   },
+  // searchIngredients: the coach's own foods (none here), then the label numbers of the regional foods found.
+  from: (table: string) => ({
+    select: () => {
+      const none = { eq: () => none, is: () => none, ilike: () => none, limit: () => Promise.resolve({ data: [], error: null }) };
+      const label = { in: (_c: string, ids: string[]) => (labelReads.push(ids), Promise.resolve(labelRows)) };
+      return table === 'foods' ? none : label;
+    },
+  }),
+  functions: { invoke: () => Promise.resolve({ data: null, error: { message: 'no USDA here' } }) },
   storage: { from: () => ({ remove: (paths: string[]) => (removed.push(paths), Promise.resolve({ data: [], error: null })) }) },
 };
 
@@ -19,7 +30,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: WS }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { deleteRecipe, saveRecipe, shareRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, saveRecipe, searchIngredients, shareRecipe, unshareRecipe } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const REC = '00000000-0000-4000-8000-000000000002';
@@ -46,6 +57,7 @@ const base = {
 beforeEach(() => {
   calls.length = 0;
   removed.length = 0;
+  labelReads.length = 0;
   respond = () => ({ data: { recipe_id: REC, version_id: 'v' }, error: null });
 });
 
@@ -153,5 +165,30 @@ describe('shareRecipe / unshareRecipe', () => {
     expect(calls[0]).toEqual({ fn: 'unshare_recipe', args: { p_recipe_id: REC, p_client_ids: [C1] } });
     respond = () => ({ error: { code: 'XX000', message: 'm' } });
     await expect(unshareRecipe(REC, [C1])).resolves.toEqual({ ok: false, code: 'recipe_unshare_failed' });
+  });
+});
+
+describe('searchIngredients', () => {
+  const found = { food_id: 'f', version_id: FV, name: 'Rice', brand: null, source_id: 'taco:1', regions: [], score: 1, kcal: 128, protein_g: 2, carbs_g: 28, fat_g: 0, fiber_g: 1, servings: [] };
+  const numbers = async () => {
+    const r = await searchIngredients('rice');
+    return r.ok ? r.foods.map((f) => f.snapshot.per100g) : null;
+  };
+  beforeEach(() => {
+    respond = () => ({ data: [found], error: null });
+  });
+  it('shows the known label numbers of regional foods', async () => {
+    labelRows = { data: [{ id: FV, sugar_g: 0.5, sat_fat_g: null, sodium_mg: 4, micros: null }], error: null };
+    expect(await numbers()).toMatchObject([{ kcal: 128, sugar: 0.5, sodium: 4, unknown: ['satFat'] }]);
+    expect(labelReads).toEqual([[FV]]);
+  });
+  it('still shows the foods when that read fails, with those numbers not known', async () => {
+    labelRows = { data: null, error: { message: 'x' } };
+    expect(await numbers()).toMatchObject([{ kcal: 128, unknown: ['sugar', 'satFat', 'sodium'] }]);
+  });
+  it('asks for no label numbers when no regional food was found', async () => {
+    respond = () => ({ data: [], error: null });
+    expect(await numbers()).toEqual([]);
+    expect(labelReads).toEqual([]);
   });
 });

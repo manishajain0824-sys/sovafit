@@ -3,7 +3,7 @@
 // quick-add.test.ts with the server calls injected.
 import { MEAL_ITEMS_MAX } from '@caltracker/shared';
 import { addFoodToDayWithRetry, type AddFoodDeps } from './add-food-flow';
-import type { FoodTarget } from './food-target';
+import { editMealFor, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 
 export type QuickItem = Omit<NewItem, 'key' | 'recipe'>;
@@ -27,13 +27,15 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, rowK
   if (list.length === 0) return null;
   if (list.length > MEAL_ITEMS_MAX) throw new QuickAddTooMany();
   const ids = list.map((i, n) => `${target.day}|${target.meal}|${rowKey}|${n}|${i.versionId}|${i.servingLabel}|${i.quantity}`);
+  // Read before the wait: closing Edit meal meanwhile must not send the food to another meal of that type.
+  const edited = editMealFor(target.meal, target.day);
   const versions = await deps.versionsToLog(list);
   const items: NewItem[] = list.map((i, n) => {
     const id = ids[n] ?? '';
     keys[id] ??= deps.newKey();
     return { versionId: versions[n] ?? i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key: keys[id] };
   });
-  const mealId = await addFoodToDayWithRetry(deps, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
+  const mealId = await addFoodToDayWithRetry({ ...deps, edited }, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
   for (const id of ids) delete keys[id];
   return mealId;
 }

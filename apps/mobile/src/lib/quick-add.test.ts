@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
+import { setEditMeal } from './food-target';
 import { QuickAddTooMany, quickAddFoods } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
@@ -58,6 +59,16 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await quickAddFoods(deps, target, 'food:oats', [oats], keys);
     expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
     expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
+  });
+  it('goes to the meal that was open in Edit meal when tapped, even if it closes while waiting or before the retry', async () => {
+    const { add, deps, keys } = setup([offline]);
+    setEditMeal({ ...target, mealId: 'edited' });
+    deps.versionsToLog.mockImplementationOnce((l) => {
+      setEditMeal(null);
+      return Promise.resolve(l.map((i) => i.versionId));
+    });
+    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
+    expect(add.mock.calls.map((c) => c[0])).toEqual([{ mealId: 'edited' }, { mealId: 'edited' }]);
   });
   it('gives another meal or day its own keys', async () => {
     const { deps, keys, sent } = setup([refused]);

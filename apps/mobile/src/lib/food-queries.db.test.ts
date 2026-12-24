@@ -43,6 +43,14 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     expect(foodRow.error).toBeNull();
     expect((foodRow.data as unknown as { food_versions: { name: string } }).food_versions.name).toBe('Query test oats');
 
+    // The two reads by version id, as the signed-in client: the newest version embeds, and an empty label number stays null.
+    const pair = await user.from('food_versions').select(NEWEST_VERSIONS_SELECT).in('id', [cached.data as string]);
+    expect(pair.error).toBeNull();
+    expect(pair.data).toMatchObject([{ id: cached.data as string, kcal: 380, foods: { food_versions: { id: cached.data as string, kcal: 380 } } }]);
+    const numbers = await user.from('food_versions').select(LABEL_NUMBERS_SELECT).in('id', [cached.data as string]);
+    expect(numbers.error).toBeNull();
+    expect(numbers.data).toMatchObject([{ id: cached.data as string, sugar_g: null, sat_fat_g: null, sodium_mg: null }]);
+
     // The atomic add used by the app: a new meal and its item in one call; a refused call leaves no meal behind.
     const me = created.data.user?.id as string;
     const ws = await admin.from('workspaces').insert({ name: 'Food query test' }).select('id').single();
