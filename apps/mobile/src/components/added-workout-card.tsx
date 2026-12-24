@@ -4,6 +4,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { Button, Card } from '@/components/ui';
+import { TrashIcon } from '@/components/ui/icons';
 import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { Overline } from '@/components/today/parts';
@@ -14,8 +15,8 @@ import { elevatedFill, onPhoto, palette, photoTextShadow, pillFill, pressedOpaci
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
-/** The white pill of the drawing (View, Remove): History's look, without an icon. */
-function WhitePill({ label, spoken, testID, onPress, disabled = false, onPhoto: overPhoto = false }: { label: string; spoken: string; testID: string; onPress: () => void; disabled?: boolean; onPhoto?: boolean }) {
+/** The white pill of the drawing (View, Remove): History's look. `trash`: Remove's icon, in the colour of its word. */
+function WhitePill({ trash = false, label, spoken, testID, onPress, disabled = false, onPhoto: overPhoto = false }: { trash?: boolean; label: string; spoken: string; testID: string; onPress: () => void; disabled?: boolean; onPhoto?: boolean }) {
   const { text, space, lift, restyled } = useTheme();
   return (
     <Pressable
@@ -30,11 +31,14 @@ function WhitePill({ label, spoken, testID, onPress, disabled = false, onPhoto: 
         restyled && styles.whitePill,
         !overPhoto && lift('button'),
         overPhoto && styles.photoPill,
-        { paddingHorizontal: space[4.5] },
+        { paddingHorizontal: space[4.5], gap: overPhoto ? 6 : space[2] },
         (pressed || disabled) && styles.pressed,
       ]}
     >
-      <Text style={[text('sectionHeading'), overPhoto && styles.onPhotoInk]}>{label}</Text>
+      {trash ? <TrashIcon size={overPhoto ? 16 : 17} color={overPhoto ? onPhoto.text : palette.ink} /> : null}
+      <Text numberOfLines={1} style={[text('sectionHeading'), styles.pillWord, overPhoto && styles.onPhotoInk]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -57,7 +61,7 @@ export function AddedHeroCard({ added, view, heading, removing, onView, onRemove
       ) : null}
       <View style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
         {view.canView ? <WhitePill label="View" spoken={`View ${view.name}`} testID={`added-view-${added.id}`} onPress={onView} /> : null}
-        <WhitePill label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing} />
+        <WhitePill trash label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing} />
       </View>
     </Card>
   );
@@ -91,7 +95,7 @@ export function AddedDayCard({ added, view, heading, removing, onView, onRemove,
       <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
         {meta !== null ? <Text style={[text('body'), styles.muted, styles.grow, p && styles.onPhotoMuted]}>{meta}</Text> : null}
         <View style={styles.right}>
-          <WhitePill onPhoto={p} label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing || starting} />
+          <WhitePill trash onPhoto={p} label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing || starting} />
         </View>
       </View>
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
@@ -122,7 +126,8 @@ const styles = StyleSheet.create({
   photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
   onPhotoMuted: { color: onPhoto.text2, ...photoTextShadow },
-  pill: { minHeight: tapTarget.min, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line, backgroundColor: elevatedFill },
+  pill: { minHeight: tapTarget.min, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line, backgroundColor: elevatedFill },
+  pillWord: { flexShrink: 1 },
   whitePill: { backgroundColor: pillFill },
   photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },
 });

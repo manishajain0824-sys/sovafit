@@ -59,7 +59,7 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
-import { SwapIcon } from '@/components/ui/icons';
+import { SwapIcon, TrashIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
@@ -230,7 +230,7 @@ export function WorkoutCard({
           ) : null}
           {onRemove && !going ? (
             plain ? (
-              <Pill testID={`today-remove-${workout.id}`} label="Remove" onPress={removing ? undefined : onRemove} accessibilityLabel={`Remove ${name}`} />
+              <Pill testID={`today-remove-${workout.id}`} label="Remove" icon={<TrashIcon size={17} color={colors.text2} />} style={[{ gap: space[2] }, removing && styles.pressed]} onPress={removing ? undefined : onRemove} accessibilityLabel={`Remove ${name}`} />
             ) : (
               <Pressable
                 testID={`today-remove-${workout.id}`}
@@ -239,8 +239,9 @@ export function WorkoutCard({
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${name}`}
                 accessibilityState={{ disabled: removing }}
-                style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3] }, hairline(), photo && styles.photoPill, (pressed || removing) && styles.pressed]}
+                style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), photo && styles.photoPill, (pressed || removing) && styles.pressed]}
               >
+                <TrashIcon size={16} color={photoCard.text} />
                 <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
                   Remove
                 </Text>

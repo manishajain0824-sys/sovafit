@@ -70,6 +70,24 @@ describe('the added card', () => {
     expect(hero).not.toMatch(/onStart|added-start-/);
     expect(workouts).toContain('return a.day > today || !view.canStart ? (');
   });
+  // MJ, 24 Dec 2026: a trash can before the word, on every Remove button of an added workout.
+  it('every Remove button has the trash can, in the colour of its word and dimmed with it', () => {
+    const cards = read('components/today/today-cards.tsx');
+    expect(card.match(/label="Remove"/g)).toHaveLength(2);
+    expect(card.match(/<WhitePill trash /g)).toHaveLength(2);
+    expect(card).toContain('<TrashIcon size={overPhoto ? 16 : 17} color={overPhoto ? onPhoto.text : palette.ink} />');
+    expect(card).toContain('gap: overPhoto ? 6 : space[2]');
+    expect(between(cards, 'testID={`today-remove-${workout.id}`} label="Remove"', '/>')).toContain('icon={<TrashIcon size={17} color={colors.text2}');
+    expect(cards.match(/label="Remove"|^ +Remove$/gm)).toHaveLength(2);
+    expect(cards.match(/<TrashIcon /g)).toHaveLength(2);
+    expect(between(cards, '<TrashIcon size={16} color={photoCard.text} />', '</Pressable>')).toContain('Remove');
+    // The icon says nothing to VoiceOver: the button reads "Remove <name>".
+    expect(between(read('components/ui/icons.tsx'), 'export function TrashIcon', '</Svg>')).toContain('{...hidden}');
+  });
+  it('Remove stays on one line and at least 44 pt high at the largest text', () => {
+    expect(between(card, 'function WhitePill', 'type Actions')).toContain('numberOfLines={1}');
+    expect(card).toContain("pill: { minHeight: tapTarget.min, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',");
+  });
   it("Remove asks with the phone's own alert, Undo does not", () => {
     expect(between(hook, 'const askRemove', 'const trade')).toContain("{ text: 'Cancel', style: 'cancel' }");
     expect(between(hook, 'const undoAdd', 'const askRemove')).not.toContain('Alert');
