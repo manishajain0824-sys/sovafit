@@ -37,7 +37,7 @@ import {
 import calendar from '@/components/calendar/calendar.module.css';
 import { SharpPhoto } from '@/components/sharp-photo';
 import { useStableSrc } from '@/components/stable-img';
-import { AdaptiveDialog, Button, ButtonLink, Card, Chip, ErrorText, TextField, errorFromText, type AdaptiveDialogHandle } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, Card, Chip, ErrorText, IconTile, PainterCard, TextField, errorFromText, type AdaptiveDialogHandle } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
 import sheet from '@/components/ui/sheet.module.css';
@@ -103,6 +103,27 @@ function BowlIcon({ size }: { size: number }) {
       <circle cx="14" cy="15" r="2.5" />
       <circle cx="21" cy="14" r="2.5" />
       <circle cx="27" cy="15.5" r="2.5" />
+    </svg>
+  );
+}
+
+/** The bowl in today's meal card (feedback/2026-12-24-food-tab-holiday, painter). */
+function BowlLineIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <path d="M3 12h18a9 9 0 0 1-18 0z" />
+      <circle cx="9" cy="8" r="1.6" />
+      <circle cx="14" cy="7" r="1.6" />
+    </svg>
+  );
+}
+
+function TargetIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
     </svg>
   );
 }
@@ -324,7 +345,7 @@ function TodaySection({ meals, targets, tag, ctx }: { meals: CoachMeal[]; target
         </h2>
         {tag ? <span className={styles.stretchTag} data-testid="food-stretch-tag">{tag}</span> : <span className={styles.muted}>so far</span>}
       </div>
-      <Card className={styles.todayCard} data-testid="food-today-totals">
+      <PainterCard variant="hero" className={styles.todayCard} data-testid="food-today-totals">
         <p className={styles.kcalLine}>
           <span className={styles.big}>{bare('calories', totals.calories)}</span>
           <span className={styles.muted}>{kcal.target !== null ? ` / ${bare('calories', kcal.target)} kcal` : ' kcal'}</span>
@@ -350,15 +371,15 @@ function TodaySection({ meals, targets, tag, ctx }: { meals: CoachMeal[]; target
             );
           })}
         </dl>
-      </Card>
+      </PainterCard>
       {meals.length === 0 ? (
         <p className={styles.muted} data-testid="food-today-empty">
           No meals logged yet today.
         </p>
       ) : (
-        <ul className={styles.meals}>
+        <ul className={styles.mealCards}>
           {meals.map((m) => (
-            <MealRow key={m.id} meal={m} ctx={ctx} />
+            <MealRow key={m.id} meal={m} ctx={ctx} card />
           ))}
         </ul>
       )}
@@ -414,7 +435,7 @@ function PhoneDay({ row, meals, ctx }: { row: ReturnType<typeof weekRows>[number
 }
 
 /** A meal: its photo (tap for the whole photo), name, time and macros, note, and the link to message about it. */
-function MealRow({ meal, ctx, small = false }: { meal: CoachMeal; ctx: MealContext; small?: boolean }) {
+function MealRow({ meal, ctx, small = false, card = false }: { meal: CoachMeal; ctx: MealContext; small?: boolean; /** Its own card (today's meals). */ card?: boolean }) {
   // Breakfast / Lunch / Dinner / Snack come from the time (the same rule as the client's app): the title when the
   // meal has no name, otherwise a tag before the time.
   const title = mealTitle(meal, ctx.mealZone);
@@ -423,11 +444,15 @@ function MealRow({ meal, ctx, small = false }: { meal: CoachMeal; ctx: MealConte
   const time = tag ? `${tag} · ${formatMealTime(meal.eatenAt, ctx.timeZone)}` : formatMealTime(meal.eatenAt, ctx.timeZone);
   const detail = small && meal.macros.calories !== null ? `${time} · ${formatMacro('calories', meal.macros.calories)}` : [time, macros].filter(Boolean).join(' · ');
   return (
-    <li className={cx(styles.meal, small && styles.mealSmall)} data-testid="coach-meal">
+    <li className={card ? cx('card-l1', styles.mealCard) : cx(styles.meal, small && styles.mealSmall)} data-testid="coach-meal">
       {meal.photo ? (
         <button type="button" className={styles.thumb} aria-label={`See ${title} photo larger`} onClick={() => ctx.onPhoto(meal)}>
           <Thumb src={meal.photo.thumb ?? meal.photo.full} />
         </button>
+      ) : card ? (
+        <IconTile>
+          <BowlLineIcon />
+        </IconTile>
       ) : (
         <span className={cx(styles.thumb, styles.thumbEmpty)}>
           <BowlIcon size={small ? 26 : 36} />
@@ -519,7 +544,10 @@ function TargetsSummary({ title, clientId, firstName, targets, readOnly }: { tit
   const [saved, setSaved] = useState(false);
   const any = hasAnyTarget(targets);
   return (
-    <div className={styles.targetsRow} data-testid="food-targets">
+    <PainterCard variant="row" className={styles.targetsRow} data-testid="food-targets">
+      <IconTile>
+        <TargetIcon />
+      </IconTile>
       <div className={styles.targetsText}>
         <span className={styles.targetsTitle}>{title}</span>
         <span className={cx(styles.caption, styles.targetsLine)} data-testid="food-targets-line">
@@ -554,7 +582,7 @@ function TargetsSummary({ title, clientId, firstName, targets, readOnly }: { tit
           onClose={() => setEditing(false)}
         />
       ) : null}
-    </div>
+    </PainterCard>
   );
 }
 

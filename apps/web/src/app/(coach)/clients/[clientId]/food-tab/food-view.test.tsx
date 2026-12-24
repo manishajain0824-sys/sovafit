@@ -39,3 +39,19 @@ describe('Food tab in a temporary calorie stretch', () => {
     expect(h).not.toContain('food-stretch-tag');
   });
 });
+
+describe('Food tab top cards (painter look)', () => {
+  const meal = { id: 'm1', eatenAt: '2026-12-24T06:38:00Z', eatenOn: '2026-12-24', name: 'Paneer bowl', note: '', macros: { calories: 2100, protein: 100, carbs: 230, fat: 70 }, photo: null };
+  const page = (photo: { full: string; thumb: undefined; width: undefined; height: undefined } | null = null) =>
+    renderToStaticMarkup(<FoodView clientId="c1" firstName="Priya" monday="2026-12-21" targets={NORMAL} meals={[{ ...meal, photo }]} everLogged readOnly={false} serverZone={null} pickedWeek />);
+  it('draws the day as the hero card, the meal as a card with a tile and the targets as an accent row', () => {
+    const h = page();
+    expect(h).toMatch(/data-testid="food-today-totals"[^>]*class="card-hero/);
+    expect(h).toMatch(/<li class="card-l1[^"]*"[^>]*data-testid="coach-meal"><span aria-hidden="true" class="icon-tile/);
+    expect(h).toMatch(/data-testid="food-targets"[^>]*class="card-row[^"]*"><span aria-hidden="true" class="icon-tile/);
+    expect(h.match(/card-hero/g)).toHaveLength(1);
+  });
+  it('keeps a meal photo in place of the tile, still tappable', () => {
+    expect(page({ full: 'https://x.test/a.jpg', thumb: undefined, width: undefined, height: undefined })).toContain('aria-label="See Paneer bowl photo larger"');
+  });
+});
