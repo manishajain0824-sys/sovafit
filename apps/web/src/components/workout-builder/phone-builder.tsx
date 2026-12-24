@@ -110,6 +110,8 @@ type EditorProps = {
   /** "Move to…": the block's places in its section and the sections it can go to. */
   places: Parameters<typeof MoveToDialog>[0]['places'];
   sectionTargets: Parameters<typeof MoveToDialog>[0]['sections'];
+  /** A line above Done inside this window (the Undo toast: the page behind a full-screen <dialog> can't show one). */
+  notice?: ReactNode;
 };
 
 /**
@@ -117,7 +119,7 @@ type EditorProps = {
  * after; Measurements are toggle chips; each set is a card with − / + beside its boxes; Tempo, each side and the note
  * are always shown. "+ Set" and Done stay at the bottom (Done alone while the keyboard is open).
  */
-export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets }: EditorProps) {
+export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets, notice }: EditorProps) {
   const [moving, setMoving] = useState(false);
   const chipsId = useId();
   // While typing in a box, the bottom bar steps aside so the rows keep the room above the keyboard.
@@ -237,6 +239,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
 
       {/* With the keyboard open only Done stays (compact, on top of the keyboard), so the rows keep the room and the
           coach never has to close the keyboard to get out. */}
+      {notice ? <div className={styles.phoneNotice}>{notice}</div> : null}
       <div className={styles.phoneEditorBar} data-keyboard={keyboard ? '' : undefined}>
         {keyboard ? null : !choice && block.kind === 'superset' ? (
           <SupersetAddSet

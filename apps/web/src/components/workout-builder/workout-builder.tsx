@@ -920,6 +920,9 @@ export function WorkoutBuilder({
 
   const editingAt = editing === null ? -1 : cards.findIndex((c) => c.key === editing);
   const editingItem = editingAt >= 0 ? items.find((it) => it.kind === 'card' && it.card.key === editing) : undefined;
+  // Where "Removed … · Undo" shows: on a phone inside whatever is on top (the full-screen exercise window, a sheet's
+  // bottom bar, the page's bottom bar), so it is never behind or over a bar; elsewhere in the corner.
+  const slot = !phone ? 'corner' : editingItem?.kind === 'card' ? 'editor' : embedded ? 'embedded' : 'bar';
 
   const sectionHeader = (item: Extract<(typeof items)[number], { kind: 'section' }>) => (
     <SectionHeader
@@ -1289,6 +1292,7 @@ export function WorkoutBuilder({
           (head coach, 8 Dec: never two Saves on screen). */}
       {embedded ? (
         <div className={styles.phoneBar} data-embedded="">
+        {slot === 'embedded' ? <div className={styles.barNotice}>{removal.toast}</div> : null}
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
           <Icon name="dots" size={20} />
           More
@@ -1305,7 +1309,7 @@ export function WorkoutBuilder({
         </Button>
         </div>
       ) : (
-        <PhoneActionBar className={styles.phoneBar} label="Workout actions" notice={phone ? removal.toast : null}>
+        <PhoneActionBar className={styles.phoneBar} label="Workout actions" notice={slot === 'bar' ? removal.toast : null}>
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
           <Icon name="dots" size={20} />
           More
@@ -1353,6 +1357,7 @@ export function WorkoutBuilder({
           errors={errors}
           actions={actionsFor(editingItem.card.block.id)}
           restOff={restOff}
+          notice={slot === 'editor' ? removal.toast : null}
           places={editingItem.siblings.map((s) => ({
             key: s.id,
             label: s.title,
@@ -1385,7 +1390,7 @@ export function WorkoutBuilder({
         />
       ) : null}
 
-      {phone && !embedded ? null : removal.toast}
+      {slot === 'corner' ? removal.toast : null}
       {fillToast ? (
         <UndoToast
           text={fillToast.text}

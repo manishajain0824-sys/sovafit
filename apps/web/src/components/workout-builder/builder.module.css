@@ -834,6 +834,10 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .phoneDetails { padding: 0 var(--ct-space-3-5); border: var(--ct-border-width-secondary-button) solid var(--ct-line); border-radius: var(--ct-radius-button); }
 .phoneDetailsSummary { display: flex; align-items: center; min-height: 48px; font-weight: var(--ct-weight-button); cursor: pointer; }
 .phoneDetailsBody { display: flex; flex-direction: column; gap: var(--ct-space-2-5); padding-bottom: var(--ct-space-3-5); }
+.phoneNotice { flex: none; padding: var(--ct-space-2) var(--ct-space-4) 0; background: var(--ct-bg); }
+/* The Undo toast above the sheet's bottom bar: the bar wraps to give it a line of its own. */
+.phoneBar[data-embedded]:has(.barNotice) { flex-wrap: wrap; }
+.barNotice { flex: 1 0 100%; min-width: 0; }
 .phoneEditorBar {
   display: flex;
   flex: none;
