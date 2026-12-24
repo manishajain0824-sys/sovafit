@@ -35,25 +35,8 @@ export const FeedStickerCard = forwardRef<ComponentRef<typeof Pressable>, { data
   const { width: windowWidth } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
   const art = measured > 0 ? measured : feedArtGuess(windowWidth);
-  return (
-    <View
-      testID={testID}
-      accessible={!onInfo}
-      accessibilityRole={onInfo ? undefined : 'image'}
-      accessibilityLabel={onInfo ? undefined : data.label}
-      style={[styles.card, bare ? styles.bare : { borderRadius: radius.card }, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
-    >
-      <Pressable
-        ref={enlargeRef}
-        testID={`${testID}-enlarge`}
-        onPress={onEnlarge}
-        disabled={!onEnlarge}
-        // A swipe in the gallery must never open it: the press only shows once the finger has rested, and a scroll cancels it.
-        unstable_pressDelay={150}
-        accessible={!!onInfo || !!onEnlarge}
-        accessibilityRole={onEnlarge ? 'button' : onInfo ? 'image' : undefined}
-        accessibilityLabel={onEnlarge ? enlargeLabel(data.label) : onInfo ? data.label : undefined}
-      >
+  const picture = (
+    <>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={BADGE_K} /> : null}
       <View style={styles.artRow}>
         <Sparks shiny={data.shiny} k={SPARK_K} />
@@ -82,7 +65,34 @@ export const FeedStickerCard = forwardRef<ComponentRef<typeof Pressable>, { data
           </Text>
         </View>
       </View>
-      </Pressable>
+    </>
+  );
+  return (
+    <View
+      testID={testID}
+      accessible={!onInfo}
+      accessibilityRole={onInfo ? undefined : 'image'}
+      accessibilityLabel={onInfo ? undefined : data.label}
+      style={[styles.card, bare ? styles.bare : { borderRadius: radius.card }, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
+    >
+      {onEnlarge ? (
+        <Pressable
+          ref={enlargeRef}
+          testID={`${testID}-enlarge`}
+          onPress={onEnlarge}
+          // A swipe in the gallery must never open it: the press only shows once the finger has rested, and a scroll cancels it.
+          unstable_pressDelay={150}
+          accessibilityRole="button"
+          accessibilityLabel={enlargeLabel(data.label)}
+        >
+          {picture}
+        </Pressable>
+      ) : (
+        // Nothing to tap (the new-post preview): a plain picture, or VoiceOver would call it "dimmed".
+        <View accessible={!!onInfo} accessibilityRole={onInfo ? 'image' : undefined} accessibilityLabel={onInfo ? data.label : undefined}>
+          {picture}
+        </View>
+      )}
       <View style={styles.rule} />
       <View style={styles.info}>
         {onInfo ? (

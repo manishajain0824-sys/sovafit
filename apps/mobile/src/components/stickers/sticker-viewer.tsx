@@ -20,7 +20,7 @@ const CLOSE = 44;
 
 /**
  * "Tap a sticker to see it bigger": the animal with its rim (gold or cream, as on the card), about 330 pt on a 390 pt
- * phone, then its name in capitals and the info sentence. A tap anywhere or the x closes it; Android back too. It
+ * phone, then its name in capitals and the info sentence. A tap anywhere or the x closes it; Android back and VoiceOver's escape too. It
  * fades like the photo viewer (no fade with Reduce Motion). No logo, no Save or Share.
  */
 export function StickerViewer({ data, visible, onClose }: { data: StickerCardData | null; visible: boolean; onClose: () => void }) {
@@ -30,7 +30,7 @@ export function StickerViewer({ data, visible, onClose }: { data: StickerCardDat
   const size = enlargedArtSize(width, height);
   return (
     <Modal visible={visible && !!data} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
-      <View style={styles.ground} accessibilityViewIsModal testID="sticker-viewer">
+      <View style={styles.ground} accessibilityViewIsModal onAccessibilityEscape={onClose} testID="sticker-viewer">
         {/* VoiceOver closes with the x; this is only the tap area. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="sticker-viewer-scrim" />
         {data ? (
