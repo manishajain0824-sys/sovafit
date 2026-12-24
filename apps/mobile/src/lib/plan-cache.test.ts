@@ -156,3 +156,23 @@ describe('extrasForWeek (extra workouts, not on the plan)', () => {
     expect(extrasForWeek(null, old, '2026-11-30')).toEqual([]);
   });
 });
+
+describe('the Any time list in the saved plan', () => {
+  const entry = { doc, createdAt: '2026-12-20T00:00:00.000Z' };
+  const session = { id: 'l1', anyTimeWorkoutId: doc.id, workoutId: null, status: 'completed', startedAt: '2026-12-24T15:00:00Z', finishedAt: '2026-12-24T15:40:00Z' };
+  it('round-trips the shared workouts and their sessions', () => {
+    const back = parseCachedPlan(JSON.stringify(plan({ anyTime: { items: [entry], sessions: [session] } } as Partial<CachedPlan>)));
+    expect(back?.anyTime?.items.map((e) => e.doc.id)).toEqual([doc.id]);
+    expect(back?.anyTime?.sessions).toEqual([session]);
+  });
+  it('an old saved copy without the list is still read, with no list', () => {
+    const back = parseCachedPlan(JSON.stringify(plan()));
+    expect(back).not.toBeNull();
+    expect(back?.anyTime).toBeUndefined();
+  });
+  it('drops a damaged entry instead of refusing the whole copy', () => {
+    const back = parseCachedPlan(JSON.stringify({ ...plan(), anyTime: { items: [{ doc: { nope: 1 }, createdAt: 'x' }, entry], sessions: [{ id: 3 }, session] } }));
+    expect(back?.anyTime?.items).toHaveLength(1);
+    expect(back?.anyTime?.sessions).toHaveLength(1);
+  });
+});

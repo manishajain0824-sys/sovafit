@@ -3,6 +3,8 @@ import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
+  anyTimeEyebrow,
+  anyTimeStatus,
   exerciseBadges,
   canStartSessionOn,
   localToday,
@@ -26,8 +28,10 @@ import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
+import { anyTimeMeta, sessionsWithLocal } from '@/lib/any-time-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
+  fetchAnyTimeSessions,
   fetchLastResults,
   fetchLog,
   fetchLogsForDays,
@@ -86,6 +90,9 @@ async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
   const plan = await readCachedPlan();
   const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
   if (hit) return hit;
+  // A shared Any time workout (no day): its saved plan, so Preview and Start work without signal.
+  const shared = plan?.anyTime?.items.find((e) => e.doc.id === id);
+  if (shared) return { doc: shared.doc, scheduledOn: '', programName: null, programDay: null, anyTime: true };
   const today = await readCachedDetail(localToday(), id);
   return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
 }
@@ -123,7 +130,9 @@ export default function PlanPreview() {
   // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
   // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
   // `source=past`: `id` is a finished log (the swap's chosen workout), previewed from its own plan.
-  const { id, swapFor: swapForParam, source } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string }>();
+  // `copy`: opened from an Any time row on a day that has its planned copy still to do (`id` is the shared workout):
+  // the copy's exercises are shown and started, so the day is ticked off.
+  const { id, swapFor: swapForParam, source, copy: copyParam } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string; copy?: string }>();
   const fromPast = source === 'past';
   // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
   const withoutStart = useSwapWithoutStart();
@@ -132,8 +141,8 @@ export default function PlanPreview() {
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
-  const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
+  const { log: active, finished, finishedLog, pending } = useActiveLog();
+  const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
@@ -145,6 +154,8 @@ export default function PlanPreview() {
   // History sheet: read when it is first opened; null until then, or when it can't be read (shown as no history).
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sessions, setSessions] = useState<Awaited<ReturnType<typeof fetchPreviewSessions>> | null>(null);
+  // The sessions of the shared workout (when this is one): the server's, else the saved ones.
+  const [anySessions, setAnySessions] = useState<Awaited<ReturnType<typeof fetchAnyTimeSessions>>>([]);
   // A copy is on screen already (coming back to the screen): the saved one is not needed again.
   const shown = useRef(false);
 
@@ -152,9 +163,12 @@ export default function PlanPreview() {
     // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
     const decorate = (w: PlannedWorkout) => {
       void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
-      void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
-        .catch(() => savedLogs(w.doc.id))
-        .then(setLogs, () => undefined);
+      // A shared workout has no day: its sessions are read by their link (below), not by a day.
+      if (w.scheduledOn) {
+        void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
+          .catch(() => savedLogs(w.doc.id))
+          .then(setLogs, () => undefined);
+      }
     };
     // Build 18 ("stale-while-revalidate"): the copy saved on the phone shows at once and its last-time lines and logs
     // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
@@ -175,7 +189,16 @@ export default function PlanPreview() {
     }
     let answered = false;
     let early: PlannedWorkout | null = null;
-    const savedRead = savedWorkout(id ?? '')
+    // With a copy named, its exercises are shown; if it is gone, the shared workout itself.
+    const wanted = copyParam ? [copyParam, id ?? ''] : [id ?? ''];
+    const savedOf = async () => {
+      for (const w of wanted) {
+        const hit = await savedWorkout(w);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const savedRead = savedOf()
       .catch(() => null)
       .then((saved) => {
         if (!saved || answered || shown.current) return;
@@ -185,7 +208,8 @@ export default function PlanPreview() {
         decorate(saved);
       });
     try {
-      const got = await loadWorkout(id ?? '');
+      let got = await loadWorkout(wanted[0] ?? '');
+      if (!got && wanted[1] !== undefined) got = await loadWorkout(wanted[1]);
       answered = true;
       if (!got) {
         setLoaded({ kind: 'missing' });
@@ -201,7 +225,7 @@ export default function PlanPreview() {
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
-  }, [id, fromPast]);
+  }, [id, fromPast, copyParam]);
 
   useFocusEffect(
     useCallback(() => {
@@ -221,6 +245,23 @@ export default function PlanPreview() {
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
+  // A shared Any time workout (no day): the route's `id` when a copy is named, else the workout itself if it is one. What
+  // is shown is then the copy (`copyId`) or the workout; Start links the session to the item either way.
+  const anyTimeId = fromPast || swapFor ? null : copyParam ? (id ?? null) : workout?.anyTime ? workout.doc.id : null;
+  const copyId = anyTimeId && workout && workout.doc.id !== anyTimeId ? workout.doc.id : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!anyTimeId) return;
+      let live = true;
+      fetchAnyTimeSessions([anyTimeId])
+        .catch(async () => (await readCachedPlan())?.anyTime?.sessions.filter((x) => x.anyTimeWorkoutId === anyTimeId) ?? [])
+        .then((x) => live && setAnySessions(x), () => undefined);
+      return () => {
+        live = false;
+      };
+    }, [anyTimeId]),
+  );
+  const anyStatus = anyTimeId ? anyTimeStatus(anyTimeId, sessionsWithLocal(anySessions, { log: active, pending, finishedLog })) : null;
   const statuses = workoutStatuses(logs, active, finished, pending);
   const status = workout ? (statuses[workout.doc.id] ?? null) : null;
   const swapAction =
@@ -234,7 +275,7 @@ export default function PlanPreview() {
       : null;
 
   const own =
-    workout && !swapFor
+    workout && !swapFor && !anyTimeId
       ? plannedPreviewAction({
           status,
           swapLog: swapState.swaps[workout.doc.id] ?? null,
@@ -260,6 +301,20 @@ export default function PlanPreview() {
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
     ) : swapAction?.kind === 'continue' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
+    ) : anyTimeId && anyStatus ? (
+      // A shared workout can be done as often as the client likes: Continue while one is going, else Start (never a
+      // "start on that day" note: it has no day).
+      anyStatus.kind === 'in_progress' ? (
+        <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(anyStatus.logId)} />
+      ) : (
+        <Button
+          title="Start workout"
+          testID="plan-start"
+          ph-label="log_start_workout"
+          onPress={() => void startAnyTime(anyTimeId, workout.doc, copyId)}
+          busy={starting === anyTimeId}
+        />
+      )
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
     // workout is never started as itself (no swap recorded).
     swapFor || !own ? null : own.kind === 'summary' ? (
@@ -322,6 +377,11 @@ export default function PlanPreview() {
         // exercises fit on a screen.
         <View style={{ gap: space[2] }}>
           <Card variant="hero" testID="plan-hero" style={{ gap: 2 }}>
+            {anyTimeId ? (
+              <Text testID="plan-any-time" style={[text('caption'), styles.eyebrow]}>
+                {anyTimeEyebrow(anyStatus?.kind === 'not_started' ? null : (anyStatus?.lastAt ?? null), localToday(), deviceTimeZone())}
+              </Text>
+            ) : null}
             {/* "Updating…" only while it shows: kept in place when hidden it took a line of its own under the title. */}
             <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
               {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
@@ -332,7 +392,7 @@ export default function PlanPreview() {
             </OfflineTitle>
             {/* The date and the totals on one line under the title. */}
             <Text testID="plan-meta" style={[text('caption'), styles.bold, styles.muted]}>
-              {previewMetaLine(workout.scheduledOn, workout.programName, workout.programDay, planTotals(workout.doc))}
+              {anyTimeId ? anyTimeMeta(workout.doc) : previewMetaLine(workout.scheduledOn, workout.programName, workout.programDay, planTotals(workout.doc))}
             </Text>
             {/* The usual rest, once: rows name only a rest that differs. */}
             {usualRest(workout.doc.blocks) ? (
@@ -603,6 +663,7 @@ const styles = StyleSheet.create({
   note: { backgroundColor: palette.infoBg },
   noteLabel: { color: palette.magentaDeep, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
   noteBody: { fontSize: 16, lineHeight: 22 },
+  eyebrow: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 1.1 },
   overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
   exercise: { borderWidth: borderWidth.card, borderColor: palette.border },
   // The standard card (head coach review, 8 Dec: the grey group nearly vanished on cream in Light).

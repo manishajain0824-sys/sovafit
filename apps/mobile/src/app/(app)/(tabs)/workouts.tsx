@@ -3,7 +3,8 @@ import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { addDays, canStartSessionOn, formatLogDuration, localToday, plannedCopyForStart, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { AnyTimeList } from '@/components/any-time-list';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
@@ -11,15 +12,16 @@ import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
+import { NO_ANY_TIME, anyTimeRows, sessionsWithLocal, visibleExtras, type AnyTimeData, type AnyTimeRowView } from '@/lib/any-time-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
-import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
-import { extrasForWeek, logsForWeek } from '@/lib/plan-cache';
+import { fetchAnyTimeSessions, fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
+import { anyTimeFor, extrasForWeek, logsForWeek } from '@/lib/plan-cache';
 import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
-import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
+import { LOAD_FAILED, cachePlan, fetchAnyTimeItems, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
 import { fetchAlternateWorkout, swapWorkoutDays } from '@/lib/workout-swap-api';
 import {
   dayAt,
@@ -75,6 +77,8 @@ type WeekData = {
   logs: LogForDay[];
   /** The week's extra workouts (not on the plan), on the day they finished (extra-logs.ts). */
   extras: ExtraLog[];
+  /** The Any time list: workouts shared with no day, and their sessions (any-time-logic.ts). */
+  anyTime: AnyTimeData;
   comingUp: PlannedWorkout[];
   /** Shown from the copy saved on the phone (no signal). */
   offline: boolean;
@@ -82,23 +86,35 @@ type WeekData = {
   saved?: boolean;
 };
 
+/** The Any time list from the server, or null when it can't be read (then the saved one is used). */
+async function readAnyTime(): Promise<AnyTimeData | null> {
+  try {
+    const items = await fetchAnyTimeItems();
+    return { items, sessions: await fetchAnyTimeSessions(items.map((i) => i.doc.id)) };
+  } catch {
+    return null;
+  }
+}
+
 /** Everything the tab shows for one week: its plan, its logs (for ✓) and the next workouts after today. */
 async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
   const to = addDays(from, 6);
   const thisWeek = from === startOfWeek(today);
   try {
-    const [week, freshLogs, freshExtras, comingUp] = await Promise.all([
+    const [week, freshLogs, freshExtras, comingUp, freshAnyTime] = await Promise.all([
       fetchPlannedBetween(from, to),
       // The ✓ marks must survive a failed read: then the logs saved with the plan are used (null = not read).
       fetchLogsForDays(from, to).catch(() => null),
       fetchExtraLogs(from, to).catch(() => null),
       fetchComingUp(today),
+      readAnyTime(),
     ]);
-    const cached = freshLogs === null || freshExtras === null ? await readCachedPlan() : null;
+    const cached = freshLogs === null || freshExtras === null || freshAnyTime === null ? await readCachedPlan() : null;
     const logs = logsForWeek(freshLogs, cached, from);
     const extras = extrasForWeek(freshExtras, cached, from);
-    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs, extras });
-    return { weekStart: from, week, logs, extras, comingUp, offline: false };
+    const anyTime = anyTimeFor(freshAnyTime, cached);
+    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs, extras, anyTime });
+    return { weekStart: from, week, logs, extras, anyTime, comingUp, offline: false };
   } catch (e) {
     const cached = await readCachedPlan();
     if (!cached || cached.weekStart !== from) throw e;
@@ -108,6 +124,7 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
       week: cached.week,
       logs: cached.logs,
       extras: cached.extras ?? [],
+      anyTime: anyTimeFor(null, cached),
       comingUp: cached.comingUp.filter((w) => w.scheduledOn > today),
       offline: true,
     };
@@ -118,7 +135,7 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
 async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null> {
   const cached = await readCachedPlan();
   if (!cached || cached.weekStart !== from) return null;
-  return { weekStart: from, week: cached.week, logs: cached.logs, extras: cached.extras ?? [], comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
+  return { weekStart: from, week: cached.week, logs: cached.logs, extras: cached.extras ?? [], anyTime: anyTimeFor(null, cached), comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
 }
 
 export default function Workouts() {
@@ -212,11 +229,29 @@ export default function Workouts() {
   // The week's extra workouts, with this phone's own copies over the server's (one just finished shows at once).
   const extras = useMemo(
     () =>
-      [...extrasForDays(shown?.extras ?? [], { log: active, pending, finishedLog }, weekStart, addDays(weekStart, 6)), ...placed.extras].sort(
-        (a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id),
-      ),
+      [
+        // A list session the server matched to a planned day shows on that day (its log is in `shown.logs`), never also here.
+        ...extrasForDays(shown?.extras ?? [], { log: active, pending, finishedLog }, weekStart, addDays(weekStart, 6), undefined, new Set((shown?.logs ?? []).map((l) => l.id))),
+        ...placed.extras,
+      ].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id)),
     [shown, active, pending, finishedLog, weekStart, placed.extras],
   );
+  // The Any time list: its sessions with this phone's own copies over the server's. Today's planned copy of an item (made
+  // by "Give it a day") that is still to do is the one Preview and Start use, so the day is ticked and never missed.
+  const anyTime = useMemo<AnyTimeData>(
+    () => ({ items: shown?.anyTime.items ?? NO_ANY_TIME.items, sessions: sessionsWithLocal(shown?.anyTime.sessions ?? [], { log: active, pending, finishedLog }) }),
+    [shown, active, pending, finishedLog],
+  );
+  const anyTimeRowViews = useMemo(() => {
+    const copies = [...week, ...(shown?.comingUp ?? [])].map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn, fromAnyTimeId: w.fromAnyTimeId ?? null }));
+    const logs = Object.entries(statuses).map(([workoutId, s]) => ({ workoutId, status: s.kind === 'done' ? ('completed' as const) : ('in_progress' as const) }));
+    return anyTimeRows(anyTime, (itemId) => plannedCopyForStart(itemId, copies, logs, swaps, today), today);
+  }, [anyTime, week, shown, statuses, swaps, today]);
+  function openAnyTime(row: AnyTimeRowView) {
+    // In progress: back into it (a tap on the row, as on the Resume bar). Else the usual Preview, where Start is.
+    if (row.logId) void resumeLog(row.logId);
+    else push({ pathname: '/plan/[id]', params: row.copyId ? { id: row.id, copy: row.copyId } : { id: row.id } });
+  }
   const strip = useMemo(
     () =>
       weekStrip(
@@ -284,7 +319,7 @@ export default function Workouts() {
   const resumeOnCard =
     inProgress !== null &&
     shown !== null &&
-    (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || dayExtras.some((x) => x.id === inProgress.id));
+    (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || visibleExtras(dayExtras).some((x) => x.id === inProgress.id));
   // What each of the day's cards shows: its own workout, or (swapped, not started yet) the one chosen instead.
   const chosenFor = (w: PlannedWorkout): PlannedSwap | null =>
     cardSwapState({
@@ -462,7 +497,7 @@ export default function Workouts() {
       })}
 
       {shown !== null
-        ? dayExtras.map((x) => (
+        ? visibleExtras(dayExtras).map((x) => (
             <ExtraDayCard
               key={x.id}
               extra={x}
@@ -473,6 +508,8 @@ export default function Workouts() {
             />
           ))
         : null}
+
+      {shown !== null ? <AnyTimeList rows={anyTimeRowViews} onOpen={openAnyTime} /> : null}
 
       {shown && shown.comingUp.length > 0 ? (
         <View style={{ gap: space[2] }}>
@@ -899,7 +936,7 @@ function ExtraDayCard({
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
         <View style={[styles.weekChip, p && styles.photoChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>Not on the plan</Text>
+          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{extra.anyTimeWorkoutId ? 'Any time' : 'Not on the plan'}</Text>
         </View>
       </View>
       {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}

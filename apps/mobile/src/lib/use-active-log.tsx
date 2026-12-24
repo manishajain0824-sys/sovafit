@@ -54,6 +54,7 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
+import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
@@ -160,6 +161,12 @@ export type ActiveLog = {
    * plan may still be on its way (a promise), as for `start`.
    */
   startCoachPlan: (plan: WorkoutDoc | Promise<WorkoutDoc>, replacesWorkoutId: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for a shared "Any time" workout `itemId`, done from the list. `plan` is today's planned copy's exercises when
+   * `copyId` names one still to do (the day is ticked), else the shared workout's own. The log keeps the link to the item;
+   * the item is never stored as its planned workout.
+   */
+  startAnyTime: (plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -753,6 +760,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       ),
     );
   }, [begin]);
+  const startAnyTime = useCallback((plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => {
+    // Timed from when the plan is in hand, as for `start`.
+    return trackStart(
+      begin(
+        Promise.resolve(plan).then((doc) => {
+          workoutTask.started();
+          return anyTimeStart(itemId, doc, copyId);
+        }),
+      ),
+    );
+  }, [begin]);
   const takeOver = useCallback(async () => {
     const before = endedRef.current;
     try {
@@ -857,6 +875,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       startCoachPlan,
+      startAnyTime,
       resume,
       takeOver,
       op,
@@ -888,6 +907,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       startCoachPlan,
+      startAnyTime,
       resume,
       takeOver,
       op,

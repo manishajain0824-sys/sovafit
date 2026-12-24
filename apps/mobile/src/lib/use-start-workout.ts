@@ -30,7 +30,7 @@ export function startFailed(e: unknown, generic: string = START_FAILED): void {
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, takeOver } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, startAnyTime: beginAnyTime, takeOver } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -95,6 +95,35 @@ export function useStartWorkout() {
       }
     },
     [inProgress, isFree, openLog, start],
+  );
+
+  /**
+   * "Start workout" on a shared "Any time" workout `itemId`, from its Preview. `plan` is what the Preview showed: today's
+   * planned copy (`copyId`) when one is still to do (its exercises are used and the day is ticked off, never missed), else
+   * the shared workout itself. The newest copy is read within DETAIL_WAIT_MS, else the one in hand, so Start works with
+   * poor signal and offline. A session of this item already going is opened instead.
+   */
+  const startAnyTime = useCallback(
+    async (itemId: string, plan: WorkoutDoc, copyId: string | null) => {
+      if (startingRef.current) return;
+      if (inProgress && (inProgress.anyTimeWorkoutId === itemId || (copyId !== null && inProgress.workoutId === copyId))) {
+        openLog(inProgress.id);
+        return;
+      }
+      if (!isFree()) return;
+      startingRef.current = true;
+      setStarting(itemId);
+      try {
+        const log = await beginAnyTime(within(fetchWorkoutDetail(plan.id), DETAIL_WAIT_MS).then((fresh) => fresh?.doc ?? plan), itemId, copyId);
+        openLog(log.id);
+      } catch (e) {
+        startFailed(e);
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginAnyTime, inProgress, isFree, openLog],
   );
 
   /**
@@ -267,5 +296,5 @@ export function useStartWorkout() {
     [inProgress, isFree, openLog, openSummary, takeOver],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog };
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startAnyTime, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog };
 }
