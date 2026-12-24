@@ -5,7 +5,14 @@ import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet,
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
+  LABEL_KEYS,
   addDays,
+  labelNaturalSugar,
+  labelProblems,
+  parseLabelInput,
+  typedLabel,
+  type LabelFields,
+  type LabelKey,
   amountLabel,
   compactMacroLine,
   foodErrorMessage,
@@ -48,6 +55,7 @@ import { loggedMealBox, pastMealBox, type MealBox, type MealBoxAt } from '@/lib/
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
 import { CreateMenu } from '@/components/food/create-menu';
+import { ManualLabelFields } from '@/components/food/manual-label-fields';
 import { LogWhenTitle } from '@/components/food/log-when-sheet';
 import { ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -131,6 +139,9 @@ export default function AddMealScreen() {
   const [manualName, setManualName] = useState('');
   const [manualText, setManualText] = useState<Record<MacroKey, string>>({ calories: '', protein: '', carbs: '', fat: '' });
   const [manualProblems, setManualProblems] = useState<string[]>([]);
+  const noLabel: Record<LabelKey, string> = { sugar: '', addedSugar: '', fiber: '', satFat: '', sodium: '' };
+  const [labelText, setLabelText] = useState<Record<LabelKey, string>>(noLabel);
+  const [labelOpen, setLabelOpen] = useState(false);
   const recipesState = useRecipes();
   const [undo, setUndo] = useState<Undo | null>(null);
   const [error, setError] = useState<ShownError | null>(null);
@@ -434,7 +445,16 @@ export default function AddMealScreen() {
       if ('error' in r) errors.push(r.error);
       else macros[k] = r.value;
     }
-    const all = [...errors, ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
+    const label: LabelFields = {};
+    const labelErrors: string[] = [];
+    for (const k of LABEL_KEYS) {
+      const r = parseLabelInput(k, labelText[k]);
+      if ('error' in r) labelErrors.push(r.error);
+      else if (r.value !== null) label[k] = r.value;
+    }
+    labelErrors.push(...labelProblems(label, macros));
+    if (labelErrors.length > 0) setLabelOpen(true); // and it stays open while the number is retyped
+    const all = [...errors, ...labelErrors, ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
     setManualProblems(all);
     if (all.length > 0) return;
     logging.current = true;
@@ -443,10 +463,12 @@ export default function AddMealScreen() {
     const touched = picked !== null;
     const name = manualName.trim();
     void food
-      .save(null, { ...savedTime({ isNew: true, touched, day: when.day, minutes: when.minutes, openedOn: today }), name, note: '', macros, coachMealId: null }, { kind: 'none' })
+      .save(null, { ...savedTime({ isNew: true, touched, day: when.day, minutes: when.minutes, openedOn: today }), name, note: '', macros, coachMealId: null, label }, { kind: 'none' })
       .then(() => {
         setManualName('');
         setManualText({ calories: '', protein: '', carbs: '', fat: '' });
+        setLabelText(noLabel);
+        setLabelOpen(false);
         router.back();
       })
       .catch(() => setManualProblems(["Couldn't keep that meal on your phone. Free up some space and try again."]))
@@ -893,6 +915,16 @@ export default function AddMealScreen() {
                   </View>
                 ))}
               </View>
+              <ManualLabelFields
+                text={labelText}
+                onChange={(k, v) => {
+                  setLabelText((t) => ({ ...t, [k]: v }));
+                  if (manualProblems.length > 0) setManualProblems([]);
+                }}
+                open={labelOpen}
+                onToggle={() => setLabelOpen((o) => !o)}
+                natural={labelNaturalSugar(typedLabel(labelText))}
+              />
               {manualProblems.map((p) => (
                 <ErrorText key={p} testID="add-manual-problem" code="meal_details_invalid">
                   {p}
