@@ -143,7 +143,7 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
       if (p.kind === 'card') return [{ key: 'card', node: <CardTop card={card} units={units} authorName={authorName} />, onPress: open }];
       if (p.kind === 'summary') {
         if (!view) return [];
-        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow label={seeAllExercises(view.rows.length, listWasCut(card))} onPress={open} /> : null}</SummaryCards> }];
+        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow label={seeAllExercises(view.rows.length, listWasCut(view.rows.length, card.summary))} onPress={open} /> : null}</SummaryCards> }];
       }
       const img = images[p.photo];
       return [
