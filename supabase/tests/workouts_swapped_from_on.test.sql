@@ -1,9 +1,9 @@
--- workouts.swapped_from_on (20261224100000_workouts_swapped_from_on.sql): the day the CLIENT first swapped a workout from.
+-- workouts.swapped_from_on (20261224065500_workouts_swapped_from_on.sql): the day the CLIENT first swapped a workout from.
 --   * Set by the first swap, kept by later ones, cleared when the workout is back on that day (Undo).
 --   * Cleared by any other move; never carried by a new row (copies); nobody can write it directly.
 --   * Live Sync, customised_at and planned_on behave as before.
 begin;
-select plan(46);
+select plan(50);
 
 -- Live Sync runs at commit (a deferred trigger): fire the queued syncs now.
 create function tests.sf_flush() returns void language plpgsql as $$
@@ -178,6 +178,27 @@ select tests.act_as(:'cleo');
 select public.swap_workout_days(:'p2', :'p1');
 reset role;
 select is((select swapped_from_on from public.workouts where id = :'copy1'), null::date, 'swapping back clears a program copy too');
+-- A day with two workouts trades with a day with one, and back.
+select tests.create_workout(:'ws', 'AM', :'cleo', :'today'::date + 90, :'ex') as w_am \gset
+select tests.create_workout(:'ws', 'PM', :'cleo', :'today'::date + 90, :'ex') as w_pm \gset
+select tests.create_workout(:'ws', 'Solo', :'cleo', :'today'::date + 91, :'ex') as w_solo \gset
+select array[:'w_am', :'w_pm', :'w_solo']::uuid[] as two \gset
+select tests.act_as(:'cleo');
+select public.swap_workout_days(:'today'::date + 90, :'today'::date + 91);
+reset role;
+select is(tests.sf_state(:'today'::date + 90, :'two'), 'AM 1 0, PM 1 0, Solo 0 1', 'both workouts of a day remember it');
+
+-- An upsert of a swapped workout: its insert half has no value, and its update half keeps the old one.
+insert into public.workouts (id, workspace_id, client_id, scheduled_on, name) values (:'w_am', :'ws', :'cleo', :'today'::date + 91, 'AM')
+  on conflict (id) do update set name = excluded.name, swapped_from_on = excluded.swapped_from_on;
+select is(tests.sf_state(:'today'::date + 90, :'two'), 'AM 1 0, PM 1 0, Solo 0 1', 'an upsert that leaves the day alone keeps the value');
+insert into public.workouts (id, workspace_id, client_id, scheduled_on, name) values (:'w_pm', :'ws', :'cleo', :'today'::date + 92, 'PM')
+  on conflict (id) do update set scheduled_on = excluded.scheduled_on, swapped_from_on = :'today'::date;
+select is(tests.sf_state(:'today'::date + 90, :'two'), 'AM 1 0, PM 2 -, Solo 0 1', 'an upsert that moves it clears the value, whatever it asks for');
+select tests.act_as(:'cleo');
+select public.swap_workout_days(:'today'::date + 91, :'today'::date + 90);
+reset role;
+select is(tests.sf_state(:'today'::date + 90, :'two'), 'AM 0 -, PM 2 -, Solo 1 -', 'swapping back clears them');
 select is((select count(*)::int from public.workouts where swapped_from_on is not null and client_id in (:'cleo', :'dev', :'bea')), 0, 'nothing is left marked');
 
 select * from finish();
