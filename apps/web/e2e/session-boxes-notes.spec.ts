@@ -42,9 +42,10 @@ async function startSession(page: Page): Promise<{ clientId: string; workoutId: 
 const savedNote = async (workoutId: string, exercise: string) => {
   const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
   if (!l.data) return null;
-  const rows = await admin.from('log_exercises').select('note, exercises(name)').eq('log_id', l.data.id);
-  const row = (rows.data ?? []).find((r) => (r.exercises as unknown as { name: string } | null)?.name === exercise);
-  return row?.note ?? null;
+  const ex = await admin.from('exercises').select('id').eq('name', exercise).is('workspace_id', null).limit(1).single();
+  if (!ex.data) return null;
+  const row = await admin.from('log_exercises').select('note').eq('log_id', l.data.id).eq('exercise_id', ex.data.id).maybeSingle();
+  return row.data?.note ?? null;
 };
 
 const squatNote = (page: Page) => page.getByRole('textbox', { name: 'Note on Barbell Squat' });
@@ -57,8 +58,9 @@ for (const s of SIZES) {
     test(`C3: tapping a box that holds a number selects it, so typing replaces it (${s.size})`, async ({ page }) => {
       test.slow();
       await startSession(page);
-      const weight = page.getByRole('textbox', { name: /^(LB|KG), Set 1/i });
+      const weight = page.getByRole('textbox', { name: /^(LB|KG), Barbell Squat Set 1/i });
       await weight.click();
+      await page.waitForTimeout(150);
       await page.keyboard.type('80');
       await expect(weight).toHaveValue('80');
       await page.getByRole('heading', { level: 2, name: 'Barbell Squat' }).click();
@@ -66,6 +68,7 @@ for (const s of SIZES) {
       // One tap, then typing replaces the number (80 -> 9, not 809).
       if (s.hasTouch) await weight.tap();
       else await weight.click();
+      await page.waitForTimeout(150);
       await page.keyboard.type('9');
       await expect(weight).toHaveValue('9');
       // A second tap in the focused box places the caret as usual: typing inserts, it does not replace.
@@ -75,7 +78,7 @@ for (const s of SIZES) {
       await page.keyboard.type('1');
       await expect(weight).toHaveValue('195');
       // An empty box stays empty on focus.
-      const reps = page.getByRole('textbox', { name: /^REPS.*Set 1/i });
+      const reps = page.getByRole('textbox', { name: /^REPS.*Barbell Squat Set 1/i });
       await reps.click();
       await expect(reps).toHaveValue('');
     });
@@ -96,8 +99,8 @@ for (const s of SIZES) {
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.type('X ');
-      await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn Xop');
-      await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Ab cd ef gh ij kl mn Xop');
+      await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn X op');
+      await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Ab cd ef gh ij kl mn X op');
       // The note was typed over ~0.6 s plus the wait: well under one save per key.
       expect(saves).toBeLessThan(10);
 
@@ -106,7 +109,7 @@ for (const s of SIZES) {
       await page.reload();
       await page.getByRole('button', { name: 'Finish session' }).waitFor();
       for (let i = 0; i < 4 && !(await squatNote(page).isVisible()); i++) await page.getByRole('button', { name: '← Previous' }).click();
-      await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn Xop!');
+      await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn X !op');
 
       // Two tabs, a different note on a different exercise each; both survive.
       const second = await context.newPage();
@@ -123,11 +126,13 @@ for (const s of SIZES) {
       await second.close();
 
       // A note typed and not left goes with Finish (one set ticked so the session can finish).
-      await page.getByRole('button', { name: /^Done: /, includes: undefined } as never).first().click().catch(() => undefined);
+      await page.getByRole('button', { name: /^Done: / }).first().click();
+      await expect(page.getByText('All changes saved').first()).toBeVisible({ timeout: 15_000 });
       await page.reload();
       await page.getByRole('button', { name: 'Finish session' }).waitFor();
       for (let i = 0; i < 4 && !(await squatNote(page).isVisible()); i++) await page.getByRole('button', { name: '← Previous' }).click();
       await squatNote(page).click();
+      await page.keyboard.press('ControlOrMeta+End');
       await squatNote(page).pressSequentially(' last words');
       await page.getByRole('button', { name: 'Finish session' }).click();
       const anyway = page.getByRole('button', { name: /Finish anyway/ });

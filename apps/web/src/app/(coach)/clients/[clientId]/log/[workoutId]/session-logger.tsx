@@ -107,7 +107,7 @@ import { useWeightEach } from '@/components/weight-each';
 import { swipeBlockedBy, swipeDirection, swipePath, type TouchPoint } from '@/lib/swipe';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
-import { dropSuperseded, useExerciseNote } from './exercise-note';
+import { dropSuperseded, noteRevision, useExerciseNote } from './exercise-note';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
@@ -702,6 +702,8 @@ export function SessionLogger({
   // The edits since the last saved revision, so a refused (stale) save can re-apply them on the server's copy.
   const unsaved = useRef<{ edit: Op; revision: number }[]>([]);
   const savedRevision = useRef(initialLog?.revision ?? 0);
+  // The highest revision handed to a save so far (it may still be on its way): a note edit after it needs a newer one.
+  const sentRevision = useRef(initialLog?.revision ?? 0);
   // The server's copy as last saved (or loaded): what this page's kept copy on the device grew from.
   const savedDoc = useRef<WorkoutLogDoc | null>(initialLog);
   // The copy Start session is sending. Until the server confirms it, it is the base edits are kept on the device
@@ -744,6 +746,7 @@ export function SessionLogger({
       if (!doc || stopped.current) return false;
       if (doc.revision <= savedRevision.current) return true;
       setSave({ kind: 'saving' });
+      sentRevision.current = Math.max(sentRevision.current, doc.revision);
       try {
         const outcome = await saveSession({ clientId: client.id, doc });
         if (!outcome.ok) {
@@ -958,8 +961,11 @@ export function SessionLogger({
   const applyLocal = useCallback((fn: Op): boolean => {
     const current = logRef.current;
     if (!current) return false;
-    const next = fn(current);
+    let next = fn(current);
     if (next === current) return false;
+    // A burst of typing in a note counts as one revision (see noteRevision).
+    const revision = noteRevision(unsaved.current, fn, { current: current.revision, next: next.revision, sent: sentRevision.current });
+    if (revision !== next.revision) next = { ...next, revision };
     logRef.current = next;
     // One edit per note is enough: typing in a note would otherwise pile up one per key to replay on a stale save.
     unsaved.current = dropSuperseded(unsaved.current, fn);

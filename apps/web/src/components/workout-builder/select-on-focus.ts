@@ -1,7 +1,9 @@
 import { useRef, type FocusEvent, type PointerEvent } from 'react';
 
 /** Selects the whole box, so the next key replaces the number (10 → 8, not 108). */
-export function selectAll(el: HTMLInputElement) {
+export function selectAll(el: HTMLInputElement, onlyIfStill?: string) {
+  // `onlyIfStill`: the text when the box got focus; a key typed since is not wiped by a late selection.
+  if (onlyIfStill !== undefined && el.value !== onlyIfStill) return;
   if (document.activeElement === el) el.setSelectionRange(0, el.value.length);
 }
 
@@ -33,7 +35,8 @@ export function useSelectOnFocus(own: Handlers = {}) {
     onFocus: (e: FocusEvent<HTMLInputElement>) => {
       own.onFocus?.(e);
       const el = e.currentTarget;
-      setTimeout(() => selectAll(el), 0);
+      const at = el.value;
+      setTimeout(() => selectAll(el, at), 0);
     },
     onPointerDown: (e: PointerEvent<HTMLInputElement>) => {
       own.onPointerDown?.(e);
@@ -47,7 +50,8 @@ export function useSelectOnFocus(own: Handlers = {}) {
       const start = down.current;
       if (start && !isTap(start, { x: e.clientX, y: e.clientY })) return;
       const el = e.currentTarget;
-      requestAnimationFrame(() => selectAll(el));
+      const at = el.value;
+      requestAnimationFrame(() => selectAll(el, at));
     },
   };
 }
