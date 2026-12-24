@@ -66,7 +66,7 @@ test.describe('phone', () => {
     await expect(dayTile(page, today)).toHaveAccessibleName(/, Planned$/);
     const day = selectedDay(page, today);
     await expect(day.getByText(name, { exact: true })).toBeVisible();
-    await expect(summary(page)).toContainText('0 of 1 workouts done');
+    await expect(summary(page)).toContainText('0 of 1 workout done');
     // The bar and the two cards of before are gone.
     await expect(page.getByRole('button', { name: /(Show|Hide) calendar$/ })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Last and next workout' })).toHaveCount(0);
@@ -145,7 +145,7 @@ test.describe('phone', () => {
     await expect(page.getByText(`Added ${name} to`)).toBeVisible();
     await expect(selectedDay(page, today).getByText(name, { exact: true })).toBeVisible();
     await expect(dayTile(page, today)).toHaveAccessibleName(/, Planned$/);
-    await expect(summary(page)).toContainText('0 of 1 workouts done');
+    await expect(summary(page)).toContainText('0 of 1 workout done');
   });
 
   test('today with nothing on it offers the next workout; a client with no workouts sees how to start', async ({ page }) => {

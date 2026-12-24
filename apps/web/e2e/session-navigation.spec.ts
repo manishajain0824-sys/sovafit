@@ -192,8 +192,9 @@ test.describe('kept copies on the device', () => {
     // save of the typed weight is lost too.
     let reopened = false;
     let first = true;
+    // Only the page's own saves: the app's background reads (unread counts) are POSTs to the database.
     await page.route('**/*', async (route) => {
-      if (reopened || route.request().method() !== 'POST') return route.continue();
+      if (reopened || route.request().method() !== 'POST' || !route.request().url().includes(url)) return route.continue();
       if (!first) return route.abort();
       first = false;
       await route.fetch();
