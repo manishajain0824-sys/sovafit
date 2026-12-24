@@ -47,7 +47,8 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await page.goto('/nutrition/plans');
   await page.getByRole('link', { name: 'New meal plan' }).click();
   await page.getByTestId('plan-name').fill(name);
-  await page.getByLabel('Day target in kcal').fill('800');
+  // A template (no client yet) has Daily calories; the day targets and ticks work from it.
+  await page.getByTestId('plan-daily').fill('800');
 
   // Monday lunch: a quick line, then a second option offered as a choice.
   await page.getByTestId('cell-1-Lunch').click();
@@ -61,11 +62,12 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await add.getByTestId('line-kcal').fill('600');
   await add.getByTestId('line-add').click();
   await expect(page.getByTestId('cell-1-Lunch')).toContainText('Choose 1');
+  await page.getByRole('dialog').getByLabel('Close').click();
 
   // Only the first option counts: 780 against 800 fits (a tick, no words).
   await expect(page.getByTestId('total-1')).toContainText('780');
-  await expect(page.getByTestId('total-1').getByTestId('day-chip')).toHaveAttribute('data-fit', 'tick');
-  await expect(page.getByTestId('total-2').getByTestId('day-chip')).toHaveAttribute('aria-label', 'Free day');
+  await expect(page.getByTestId('mark-1')).toBeVisible();
+  await expect(page.getByTestId('total-2')).toHaveText('–');
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();
@@ -73,8 +75,12 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await book.getByTestId('book-toggle').check();
   await book.getByTestId('book-kcal').fill('250');
   await book.getByTestId('book-add').click();
+  await page.getByRole('dialog').getByLabel('Close').click();
   await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
 
+  // For: pick the client, so Save saves the plan and assigns it in one go (Save and assign to Pia).
+  await page.getByTestId('plan-for').fill(client.last);
+  await page.getByTestId('plan-for-match').first().click();
   await page.getByTestId('plan-save').click();
   await expect(page).toHaveURL(/\/nutrition\/plans$/);
   const saved = await admin.from('meal_plans').select('id, current_version_id').eq('workspace_id', workspaceId).eq('name', name).single();
@@ -84,16 +90,13 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   expect(items.data?.filter((i) => i.alt_group !== null)).toHaveLength(2);
   expect(items.data?.map((i) => i.kind).sort()).toEqual(['pick', 'quick', 'quick']);
 
-  // Assign from the plan: the below-minimum warning never blocks, and the plan lands on the client.
-  await page.goto(`/nutrition/plans/${saved.data.id}`);
-  await page.getByTestId('assign-open').click();
-  const dialog = page.getByRole('dialog', { name: 'Assign to clients' });
-  await dialog.getByRole('checkbox', { name: new RegExp(client.last) }).check();
-  await dialog.getByTestId('assign-confirm').click();
-  await expect(dialog.getByTestId('assign-result')).toContainText('Assigned to 1 client');
+  // The plan landed on the client (Save and assign ran S1 then S2).
   const assigned = await admin.from('client_meal_plans').select('client_id, status').eq('plan_id', saved.data.id);
   expect(assigned.data).toEqual([{ client_id: client.id, status: 'active' }]);
-  await dialog.getByTestId('assign-done').click();
+
+  // Edit mode: the client is in For again and the status reads "All changes saved".
+  await page.goto(`/nutrition/plans/${saved.data.id}`);
+  await expect(page.getByTestId('plan-status')).toHaveText('All changes saved');
 
   // The client's Nutrition tab: the plan card, the grid and the key.
   await page.goto(`/clients/${client.id}/nutrition`);
@@ -119,4 +122,53 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   // The Training calendar names the plan over the days on screen.
   await page.goto(`/clients/${client.id}/training`);
   await expect(page.getByTestId('calendar-plan-bar').first()).toContainText(name);
+});
+
+test('a coach saves a Zigzag template with Daily calories (no client)', async ({ page }) => {
+  const name = `E2E Template ${unique()}`;
+  created.planNames.push(name);
+  await signInAsCoach(page);
+  await page.goto('/nutrition/plans/new');
+  await page.getByTestId('plan-name').fill(name);
+  await page.getByTestId('plan-daily').fill('2000');
+  await page.getByTestId('cell-1-Lunch').click();
+  const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+  await add.getByRole('tab', { name: 'Quick line' }).click();
+  await add.getByTestId('line-name').fill('Dal and rice');
+  await add.getByTestId('line-kcal').fill('640');
+  await add.getByTestId('line-add').click();
+  await page.getByRole('dialog').getByLabel('Close').click();
+  await expect(page.getByTestId('plan-save')).toHaveText('Save plan');
+  await page.getByTestId('plan-save').click();
+  await expect(page).toHaveURL(/\/nutrition\/plans$/);
+
+  // Opened again, it still has the Daily calories and the two higher days.
+  const saved = await admin.from('meal_plans').select('id').eq('workspace_id', workspaceId).eq('name', name).single();
+  if (saved.error) throw saved.error;
+  await page.goto(`/nutrition/plans/${saved.data.id}`);
+  await expect(page.getByTestId('plan-daily')).toHaveValue('2,000');
+  await expect(page.getByTestId('week-line')).toContainText('2 higher days');
+});
+
+test('phone: an error while typing in Extra does not move the box, and the tap that leaves it still lands', async ({ page }) => {
+  await signInAsCoach(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/nutrition/plans/new');
+  await page.getByTestId('plan-daily').fill('2000');
+  await page.getByRole('button', { name: 'Zigzag', exact: true }).or(page.getByRole('radio', { name: 'Zigzag', exact: true })).first().click();
+  await page.getByTestId('extra-toggle').click();
+  const protein = page.getByTestId('extra-protein');
+  const top = () => protein.evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
+  await protein.fill('35');
+  const before = await top();
+  await protein.press('End');
+  await page.keyboard.type('0');
+  await expect(page.locator('p').filter({ hasText: '0 to 300 g' }).first()).toBeVisible();
+  await page.waitForTimeout(600); // longer than the 0.4 s hold
+  expect(await top()).toBe(before);
+  await expect(protein).toBeFocused();
+  // Leaving the box: the strip day that was tapped is chosen, and only then the box goes under the strip (18b).
+  await page.getByTestId('strip-1').click({ delay: 80 });
+  await expect(page.getByTestId('strip-1')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(top).toBeGreaterThan(before);
 });
