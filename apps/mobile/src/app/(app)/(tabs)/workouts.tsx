@@ -8,6 +8,7 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { AddPill } from '@/components/ui/kit-parts';
+import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
@@ -58,7 +59,7 @@ import { UndoBar } from '@/components/today/tasks-tile';
 import {
   cardSwapState,
   chosenPreviewRoute,
-  logUnplannedVisible,
+  addWorkoutPlace,
   pickerExcludeId,
   swapButtonVisible,
   hasSwapChoice,
@@ -123,7 +124,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 }
 
 export default function Workouts() {
-  const { text, space, lift, scheme } = useTheme();
+  const { text, space, lift, scheme, colors } = useTheme();
   const push = usePushOnce();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
@@ -279,6 +280,8 @@ export default function Workouts() {
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
+  const isRest = shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0;
+  const addPlace = addWorkoutPlace({ selected, today, rest: isRest, allowSwap });
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
   const dayIds = dayWorkouts.map((w) => w.doc.id);
   const extraIds = dayExtras.map((x) => x.id);
@@ -376,6 +379,10 @@ export default function Workouts() {
     if (route) push(route);
   }
 
+  const openUnplanned = () => {
+    if (isFree()) setSheet({ planned: null, swaps: 0 });
+  };
+
   return (
     <Screen
       inTabs
@@ -429,12 +436,21 @@ export default function Workouts() {
 
       {shown === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
-      {shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0 ? (
-        <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
-          <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
-          <Text style={text('screenTitle')}>Rest day</Text>
-          <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
-        </View>
+      {isRest ? (
+        selected === today ? (
+          <Card variant="hero" testID="selected-rest" style={{ padding: space[4.5], gap: space[2] }}>
+            <Overline color={colors.copperText}>{selectedHeading(selected, today)}</Overline>
+            <Text style={text('screenTitle')}>Rest day</Text>
+            <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
+            {addPlace === 'card' ? <AddPill label="Add a workout" testID="rest-add-workout" onPress={openUnplanned} style={{ marginTop: space[2] }} /> : null}
+          </Card>
+        ) : (
+          <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
+            <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
+            <Text style={text('screenTitle')}>Rest day</Text>
+            <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
+          </View>
+        )
       ) : null}
 
       {doneLast(dayWorkouts, (w) => statuses[w.doc.id]?.kind === 'done').map((w) => {
@@ -497,14 +513,9 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* This build: only when the coach allows swapping (older builds keep showing it). */}
-      {logUnplannedVisible(allowSwap) ? (
-        <AddPill
-          label="Add a Different Workout"
-          testID="log-unplanned"
-          onPress={() => isFree() && setSheet({ planned: null, swaps: 0 })}
-        />
-      ) : null}
+      {/* This build: only when the coach allows swapping (older builds keep showing it), and not on today's rest day,
+          whose card has the button. */}
+      {addPlace === 'pill' ? <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} /> : null}
 
       <SwapSheet
         visible={sheet !== null}

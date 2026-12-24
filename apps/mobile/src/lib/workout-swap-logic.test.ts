@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkoutDoc, canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
 import { startOrResume } from './active-log-logic';
 import {
+  addWorkoutPlace,
   coachPlanStart,
   allowSwapFrom,
   logUnplannedVisible,
@@ -167,7 +168,7 @@ describe('usableFrom: only exercises the save accepts', () => {
   });
 });
 
-describe('rest day: "Log a workout anyway" offers the swap choices without swapping', () => {
+describe('rest day: "+ Add a workout" offers the swap choices without swapping', () => {
   const X = '00000000-0000-4000-8000-0000000000cc';
   const past: WorkoutLogDoc = {
     ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
@@ -547,5 +548,20 @@ describe('swapPageFooter: the Swap page’s bottom button and the line under it'
   });
   it('does not promise that nothing starts while a picked workout starts at once', () => {
     expect(swapPageFooter({ ...rest, withoutStart: false }).line).toBe(coach);
+  });
+});
+
+describe('where the Workouts tab offers "+ Add a workout" (24 Dec 2026)', () => {
+  const today = '2026-12-24';
+  const place = (selected: string, rest: boolean, allowSwap = true) => addWorkoutPlace({ selected, today, rest, allowSwap });
+  it("on today's rest day it is on the day's card, and only there", () => expect(place(today, true)).toBe('card'));
+  it('on a workout day, or once something is logged today, it is the pill lower down', () => expect(place(today, false)).toBe('pill'));
+  it('on another rest day, past or coming, the card has no button and the pill stays', () => {
+    expect(place('2026-12-22', true)).toBe('pill');
+    expect(place('2026-12-27', true)).toBe('pill');
+  });
+  it('nowhere when the coach does not allow swapping', () => {
+    expect(place(today, true, false)).toBeNull();
+    expect(place(today, false, false)).toBeNull();
   });
 });

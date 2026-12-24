@@ -1,6 +1,6 @@
 // "Swap today's workout" (approved swap mockup, 2026-11-29): Build my own (a blank workout, named first, in the same
 // sheet: no sheet opens another) or one done before. The planned workout stays on today as "Swapped". Without a
-// planned workout (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on the plan") it is "Log a
+// planned workout (a rest day's "+ Add a workout", Workouts' "+ Log a workout not on the plan") it is "Log a
 // workout": the same choices, logged as an extra workout with nothing swapped.
 // Past-workout picker (approved mock-up, 2026-11-30): the choices come in two groups. "From your coach": the coach's
 // planned workouts as written (this week up to today and the two before), started as a fresh copy. "Repeat what you did": the

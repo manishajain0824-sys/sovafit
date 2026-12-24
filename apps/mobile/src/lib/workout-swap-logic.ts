@@ -117,10 +117,20 @@ export function withoutAlternates(program: readonly ProgramChoice[], alternates:
 export const exerciseCountLabel = (n: number): string => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
 
 /**
- * "+ Log a workout not on the plan" (Workouts) and "Log a workout anyway" (Today's rest day): this build shows them only
+ * "+ Log a workout not on the plan" (Workouts) and "+ Add a workout" (today's rest day): this build shows them only
  * when the coach allows swapping. Older builds keep showing them (the server never blocks them).
  */
 export const logUnplannedVisible = (allowSwap: boolean): boolean => allowSwap;
+
+/**
+ * Where the Workouts tab offers a workout that isn't planned (approved 24 Dec 2026): on today's rest day, "+ Add a
+ * workout" on the day's card; on every other day the "Add a Different Workout" pill lower down. Never both, and neither
+ * when the coach doesn't allow swapping. `rest`: the day is loaded and has nothing planned and nothing logged.
+ */
+export function addWorkoutPlace(day: { selected: string; today: string; rest: boolean; allowSwap: boolean }): 'card' | 'pill' | null {
+  if (!logUnplannedVisible(day.allowSwap)) return null;
+  return day.rest && day.selected === day.today ? 'card' : 'pill';
+}
 
 /** A log done instead of a planned workout, as the phone knows it. */
 export type SwapLog = { logId: string; name: string; kind: LogSwap['kind']; status: Exclude<LogStatus, 'discarded'> };
@@ -169,8 +179,8 @@ export function swapSheetIntro(plannedName: string, withoutStart = true): string
 }
 
 /**
- * The sheet's title and line under it. With a planned workout it swaps that one; with none (null: a rest day's "Log a
- * workout anyway", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
+ * The sheet's title and line under it. With a planned workout it swaps that one; with none (null: a rest day's "+ Add a
+ * workout", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
  * marked "Swapped".
  */
 export function swapSheetCopy(

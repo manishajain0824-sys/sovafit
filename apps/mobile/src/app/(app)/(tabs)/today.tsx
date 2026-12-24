@@ -373,7 +373,7 @@ export default function Today() {
   const swapStart = useStartWorkout();
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
-  // The sheet's open state: swapping `planned`, or (planned null) the rest day's "Log a workout anyway", which offers
+  // The sheet's open state: swapping `planned`, or (planned null) the rest day's "+ Add a workout", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
   const [sheet, setSheet] = useState<{ planned: WorkoutSummary | null; swaps: number } | null>(null);
   const sheetOpen = useRef(false);
