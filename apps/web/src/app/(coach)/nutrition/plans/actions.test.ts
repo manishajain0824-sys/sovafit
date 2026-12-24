@@ -39,6 +39,19 @@ describe('saveMealPlan', () => {
     expect(calls[0]?.fn).toBe('save_meal_plan');
     expect(calls[0]?.args.p_plan).toMatchObject({ workspace_id: WS, name: 'Steady week', cycle_weeks: 1 });
   });
+  it('sends day_targets only when given: absent keeps, {} clears, inputs save', async () => {
+    await saveMealPlan(form);
+    expect(calls[0]?.args.p_plan).not.toHaveProperty('day_targets');
+    await saveMealPlan({ ...form, dayTargets: {} });
+    expect(calls[1]?.args.p_plan).toMatchObject({ day_targets: {} });
+    const inputs = { pattern: 'zigzag' as const, high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: 2000 };
+    await saveMealPlan({ ...form, dayTargets: inputs });
+    expect(calls[2]?.args.p_plan).toMatchObject({ day_targets: inputs });
+  });
+  it('refuses bad day_targets before calling the database', async () => {
+    await expect(saveMealPlan({ ...form, dayTargets: { pattern: 'zigzag', high_days: [1, 2, 3, 4], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: null } })).resolves.toEqual({ ok: false, code: 'meal_plan_invalid' });
+    expect(calls).toHaveLength(0);
+  });
   it('refuses a bad plan before calling the database (empty name, banned word, bad id)', async () => {
     await expect(saveMealPlan({ ...form, name: ' ' })).resolves.toEqual({ ok: false, code: 'meal_plan_invalid' });
     await expect(saveMealPlan({ ...form, name: 'Fasting plan' })).resolves.toEqual({ ok: false, code: 'meal_plan_word_not_allowed' });
