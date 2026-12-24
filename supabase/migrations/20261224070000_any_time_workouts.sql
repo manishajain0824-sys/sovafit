@@ -211,6 +211,38 @@ begin
 end;
 $$;
 
+-- schedule_workout (latest: 20261105000400) with one change: given an Any time item's id it raised nothing and planned
+-- nothing, because the item matches a retry's workspace, client and source. Now it is an id in use.
+create or replace function public.schedule_workout(p_new_id uuid, p_workout_id uuid, p_client_id uuid, p_date date)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_workspace_id uuid;
+  v_existing public.workouts%rowtype;
+begin
+  select w.workspace_id into v_workspace_id from public.workouts w where w.id = p_workout_id and w.client_id is null;
+  if not found or not public.is_coach_of(v_workspace_id) or not public.is_client_in(v_workspace_id, p_client_id) then
+    raise exception 'Only a coach of this workspace can schedule its library workouts for its clients'
+      using errcode = '42501';
+  end if;
+  if p_new_id is null or p_date is null then
+    raise exception 'A workout id and a date are required' using errcode = '22004';
+  end if;
+
+  if public.copy_workout(p_workout_id, p_client_id, p_date, null, p_new_id) is not null then
+    return p_new_id;
+  end if;
+
+  select * into v_existing from public.workouts w where w.id = p_new_id;
+  if v_existing.workspace_id = v_workspace_id and v_existing.client_id = p_client_id
+     and v_existing.source_workout_id = p_workout_id and v_existing.assignment_id is null
+     and not v_existing.any_time then
+    return p_new_id;
+  end if;
+  raise exception 'This workout id is already used for a different workout' using errcode = '23505';
+end;
+$$;
+
 -- 4. Give it a day, take it back -----------------------------------------------------------------------------------------
 
 -- Plan a copy of an item, as it is now, on one of the same client's days. The copy is an ordinary single workout, like

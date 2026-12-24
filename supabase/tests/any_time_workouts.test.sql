@@ -1,7 +1,7 @@
 -- "Share without a day" (20261224070000_any_time_workouts.sql): an undated client workout (any_time) that waits in the
 -- client's Any time list, sessions linked to it by workout_logs.any_time_workout_id, "Give it a day" and "Take back".
 begin;
-select plan(153);
+select plan(169);
 
 -- ---------- Fixtures ----------
 select tests.create_user('at-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -212,6 +212,40 @@ select is(tests.at_err(format('select public.share_new_workout_any_time(%L, %L, 
 select is(tests.at_err(format('select public.give_any_time_a_day(%L, gen_random_uuid(), current_date)', :'gone_item')),
   '42501', 'nor plan one for them');
 
+-- A client who moved to another coach, with an item and a finished session of it left at the old one.
+savepoint moved;
+reset role;
+select tests.add_client(:'ws_a', :'gone');
+select tests.act_as(:'gone');
+select public.save_workout_log(tests.at_doc('6d000000-0000-4000-8000-000000000001', null, 'completed', 1, :'ex', tests.at_link(:'gone_item')));
+reset role;
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'gone';
+select tests.add_client(:'ws_b', :'gone');
+select gen_random_uuid() as moved_item \gset
+select tests.act_as(:'coach_b');
+select is(public.share_workout_any_time(:'moved_item', :'lib_b', :'gone'), :'moved_item'::uuid, 'moved client: the new coach can share with them');
+select is((select count(*)::int from public.workouts where id = :'gone_item'), 0, 'moved client: the new coach can''t read the old coach''s item');
+select is(tests.at_err(format('select public.give_any_time_a_day(%L, gen_random_uuid(), current_date)', :'gone_item')), '42501', 'nor plan it');
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'gone_item')), '42501', 'nor take it back');
+select tests.act_as(:'gone');
+select public.save_workout_log(tests.at_doc('6d000000-0000-4000-8000-000000000002', null, 'completed', 1, :'ex', tests.at_link(:'moved_item')));
+select results_eq('select id from public.workouts where any_time', format('select %L::uuid', :'moved_item'), 'moved client: sees the new coach''s item only');
+select tests.act_as(:'coach_a');
+select is(tests.at_err(format('select public.share_workout_any_time(gen_random_uuid(), %L, %L)', :'lib2', :'gone')), '42501', 'moved client: the old coach can''t share');
+select is(tests.at_err(format('select public.share_new_workout_any_time(%L, %L, tests.at_workout(gen_random_uuid(), ''x'', %L))', :'ws_a', :'gone', :'ex')), '42501', 'nor share a new workout');
+select is(tests.at_err(format('select public.share_new_workout_any_time(%L, %L, tests.at_workout(gen_random_uuid(), ''x'', %L))', :'ws_b', :'gone', :'ex')), '42501', 'nor through the new coach''s workspace');
+select is(tests.at_err(format('select public.give_any_time_a_day(%L, gen_random_uuid(), current_date)', :'gone_item')), '42501', 'nor give the old item a day');
+select is(tests.at_err(format('select public.give_any_time_a_day(%L, gen_random_uuid(), current_date)', :'moved_item')), '42501', 'nor the new coach''s item');
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'moved_item')), '42501', 'nor take back the new coach''s item');
+select results_eq(format('select id from public.workouts where any_time and client_id = %L', :'gone'), format('select %L::uuid', :'gone_item'),
+  'the old coach still reads the item they shared, not the new coach''s');
+select results_eq(format('select id from public.workout_logs where client_id = %L', :'gone'), $$values ('6d000000-0000-4000-8000-000000000001'::uuid)$$,
+  'and the sessions logged with them, not the new ones');
+-- Their own old item only: like deleting a former client's workouts today. The client can't see it either way.
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'gone_item')), 'ok', 'the old coach can still take back their own old item');
+select ok((select taken_back_at is not null from public.workouts where id = :'gone_item'), 'which marks that item only');
+rollback to savepoint moved;
+
 -- ---------- Direct API writes ----------
 select is(tests.at_err(format('insert into public.workouts (workspace_id, client_id, any_time, name) values (%L, %L, true, ''x'')', :'ws_a', :'john')),
   '42501', 'the coach can''t insert an item directly');
@@ -344,6 +378,8 @@ select is(tests.at_err(format('select public.save_workout(%L, tests.at_workout(%
 select is(tests.at_err(format('select public.save_workout(%L, tests.at_workout(%L, ''x'', %L))', :'ws_a', :'c1', :'ex')), '23514', 'the planned copy still locks once done');
 select is(tests.at_err(format('select public.create_client_workout(%L, %L, current_date, tests.at_workout(%L, ''Overwritten'', %L))', :'ws_a', :'john', :'item', :'ex')),
   '23505', 'a new planned workout can''t reuse an item''s id and overwrite it');
+select is(tests.at_err(format('select public.schedule_workout(%L, %L, %L, current_date)', :'item', :'lib', :'john')),
+  '23505', 'scheduling the same library workout with an item''s id is refused, not reported as planned');
 reset role;
 select ok((select any_time and name = 'Hip and core v2' and scheduled_on is null from public.workouts where id = :'item'), 'the edit is saved and it is still an item');
 
