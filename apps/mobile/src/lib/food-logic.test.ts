@@ -70,6 +70,14 @@ describe('buildSaveOp', () => {
     expect(minutesOf(op.meal.eatenAt)).toBe(8 * 60 + 15);
     expect(op.dropPaths).toEqual([]);
   });
+  it('carries the typed label numbers into the saved meal, and none when there are none', () => {
+    const withLabel = buildSaveOp(null, { ...draft, label: { fiber: 4 } }, { kind: 'none' }, ids);
+    expect(withLabel.kind === 'save' && withLabel.meal.label).toEqual({ fiber: 4 });
+    const without = buildSaveOp(null, draft, { kind: 'none' }, ids);
+    expect(without.kind === 'save' && 'label' in without.meal).toBe(false);
+    const empty = buildSaveOp(null, { ...draft, label: {} }, { kind: 'none' }, ids);
+    expect(empty.kind === 'save' && 'label' in empty.meal).toBe(false);
+  });
   it('treats a blank name as no name', () => {
     const op = buildSaveOp(null, { ...draft, name: '   ' }, { kind: 'none' }, ids);
     expect(op.kind === 'save' && op.meal.name).toBeNull();

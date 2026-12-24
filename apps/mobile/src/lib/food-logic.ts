@@ -18,6 +18,7 @@ import {
   type CoachMeal,
   type HistoryMeal,
   type IsoDate,
+  type LabelFields,
   type LoggableFood,
   type MacroTargets,
   type MealMacros,
@@ -64,7 +65,7 @@ function mealTypeField(before: MealRecord | null, movedToMinutes: number | null,
 
 /** `coachMealId` left out keeps the edited meal's link (none for a new meal); null clears it. */
 /** `mealType` is the meal the form showed when saving; an edit whose shown meal differs from the stored one saves the shown one, even when the time did not move. */
-export type MealDraft = { day: IsoDate; minutes: number; mealType?: MealType; name: string; note: string; macros: MealMacros; coachMealId?: string | null };
+export type MealDraft = { day: IsoDate; minutes: number; mealType?: MealType; name: string; note: string; macros: MealMacros; coachMealId?: string | null; label?: LabelFields };
 export type PhotoChoice = { kind: 'keep' } | { kind: 'none' } | { kind: 'new'; local: LocalMealPhoto; width: number; height: number };
 export type OpIds = { opId: string; mealId: string; userId: string; workspaceId: string; now: string };
 
@@ -106,6 +107,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       name: name === '' ? null : name,
       note: draft.note.trim(),
       macros: draft.macros,
+      ...(draft.label && Object.keys(draft.label).length > 0 ? { label: draft.label } : {}),
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.

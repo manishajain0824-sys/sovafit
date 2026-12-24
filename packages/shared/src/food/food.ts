@@ -277,3 +277,42 @@ export function dayStrip(today: IsoDate, mealDays: ReadonlySet<IsoDate>, weeksBa
     };
   });
 }
+
+/** The optional label numbers on Type calories ("More from the label"), in the order the picture draws them. */
+export const LABEL_KEYS = ['sugar', 'addedSugar', 'fiber', 'satFat', 'sodium'] as const;
+export type LabelKey = (typeof LABEL_KEYS)[number];
+/** Only the numbers the client typed; a blank field is left out (never a stored 0). */
+export type LabelFields = Partial<Record<LabelKey, number>>;
+export const LABEL_NAMES: Record<LabelKey, string> = { sugar: 'Total sugars', addedSugar: 'Added sugars', fiber: 'Fiber', satFat: 'Saturated fat', sodium: 'Sodium' };
+export const LABEL_UNITS: Record<LabelKey, 'g' | 'mg'> = { sugar: 'g', addedSugar: 'g', fiber: 'g', satFat: 'g', sodium: 'mg' };
+export const LABEL_LIMITS: Record<LabelKey, number> = { sugar: 1000, addedSugar: 1000, fiber: 1000, satFat: 1000, sodium: 100000 };
+
+export function parseLabelInput(key: LabelKey, text: string): { value: number | null } | { error: string } {
+  const trimmed = typedNumberText(text);
+  if (trimmed === '') return { value: null };
+  const n = /^\d+(\.\d*)?$|^\.\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  const unit = LABEL_UNITS[key];
+  if (!Number.isFinite(n)) return { error: `Enter ${LABEL_NAMES[key].toLowerCase()} as a number of ${unit === 'g' ? 'grams' : unit}.` };
+  if (n > LABEL_LIMITS[key]) return { error: `${LABEL_NAMES[key]} can be at most ${group(LABEL_LIMITS[key])} ${unit}.` };
+  return { value: key === 'sodium' ? Math.round(n) : round1(n) };
+}
+
+/** Added sugars are part of total sugars, so they can never be more. */
+export function labelProblems(label: LabelFields): string[] {
+  return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar > label.sugar ? ['Added sugars cannot be more than total sugars.'] : [];
+}
+
+/** Total minus added, shown under the fields; null unless both are typed. */
+export function labelNaturalSugar(label: LabelFields): number | null {
+  return label.sugar !== undefined && label.addedSugar !== undefined ? round1(label.sugar - label.addedSugar) : null;
+}
+
+/** The boxes read as numbers; blank and unreadable ones are left out (the Log button names the unreadable ones). */
+export function typedLabel(text: Record<LabelKey, string>): LabelFields {
+  const out: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const r = parseLabelInput(k, text[k]);
+    if ('value' in r && r.value !== null) out[k] = r.value;
+  }
+  return out;
+}

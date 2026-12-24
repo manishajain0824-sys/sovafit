@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LABEL_KEYS,
+  LABEL_UNITS,
   MACRO_KEYS,
+  labelProblems,
+  typedLabel,
+  labelNaturalSugar,
+  parseLabelInput,
   MEAL_NAME_MAX,
   MEAL_NOTE_MAX,
   dailyTotals,
@@ -339,5 +345,36 @@ describe('isEmptyMeal (MJ 19 Dec; Manager: no foods, no numbers, no name, no not
     expect(isEmptyMeal({ ...bare, macros: { ...none, calories: 120 } })).toBe(false);
     expect(isEmptyMeal({ ...bare, macros: none, name: 'Lunch' })).toBe(false);
     expect(isEmptyMeal({ ...bare, macros: none, note: 'ate out' })).toBe(false);
+  });
+});
+
+describe('label fields (Type calories, "More from the label")', () => {
+  it('has the five fields in the drawn order, with their units', () => {
+    expect(LABEL_KEYS).toEqual(['sugar', 'addedSugar', 'fiber', 'satFat', 'sodium']);
+    expect(LABEL_UNITS).toEqual({ sugar: 'g', addedSugar: 'g', fiber: 'g', satFat: 'g', sodium: 'mg' });
+  });
+  it('reads blank as nothing and a number to one decimal (sodium whole mg)', () => {
+    expect(parseLabelInput('fiber', '')).toEqual({ value: null });
+    expect(parseLabelInput('fiber', ' 3.46 ')).toEqual({ value: 3.5 });
+    expect(parseLabelInput('sodium', '480.6')).toEqual({ value: 481 });
+  });
+  it('refuses text and numbers over the limit, naming the field', () => {
+    expect(parseLabelInput('sugar', 'abc')).toEqual({ error: 'Enter total sugars as a number of grams.' });
+    expect(parseLabelInput('sodium', 'x')).toEqual({ error: 'Enter sodium as a number of mg.' });
+    expect(parseLabelInput('satFat', '1001')).toEqual({ error: 'Saturated fat can be at most 1,000 g.' });
+    expect(parseLabelInput('sodium', '100001')).toEqual({ error: 'Sodium can be at most 100,000 mg.' });
+  });
+  it('refuses added sugars above total sugars when both are given', () => {
+    expect(labelProblems({ sugar: 5, addedSugar: 6 })).toEqual(['Added sugars cannot be more than total sugars.']);
+    expect(labelProblems({ sugar: 18, addedSugar: 6 })).toEqual([]);
+    expect(labelProblems({ addedSugar: 6 })).toEqual([]);
+  });
+  it('shows natural sugar only when both numbers are there', () => {
+    expect(labelNaturalSugar({ sugar: 18, addedSugar: 6 })).toBe(12);
+    expect(labelNaturalSugar({ sugar: 18 })).toBeNull();
+    expect(labelNaturalSugar({ sugar: 5.5, addedSugar: 0.2 })).toBe(5.3);
+  });
+  it('reads typed boxes into numbers, skipping blank and unreadable ones', () => {
+    expect(typedLabel({ sugar: '18', addedSugar: ' ', fiber: 'x', satFat: '', sodium: '480' })).toEqual({ sugar: 18, sodium: 480 });
   });
 });
