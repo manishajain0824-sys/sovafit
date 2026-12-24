@@ -1942,3 +1942,5 @@ export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEnt
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
+export { parseLabel } from './nutrition/label';
+export type { LabelNutrient, LabelPass, LabelPoint, LabelQuad, LabelResult, LabelTextLine, LabelWord } from './nutrition/label';
