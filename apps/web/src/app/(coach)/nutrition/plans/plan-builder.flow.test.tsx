@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- test doubles: mocked server actions return untyped promises and act() callbacks are async by contract */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { addDays, localToday } from '@caltracker/shared';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 
@@ -839,8 +839,12 @@ describe('New meal plan page flows', () => {
     expect(host.textContent).not.toContain('3 higher days is the most');
   });
 
+  /** Stops the clock: Copy week tells a key's change from a pick by the 100 ms between them, which a busy computer outlasts. */
+  const stopClock = () => { const now = vi.spyOn(Date, 'now').mockReturnValue(1_000); onTestFinished(() => now.mockRestore()); };
+
   it('MUST2: arrow keys on the closed Copy week select only move the choice; Enter copies; week 3 is reachable', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopClock();
     const sel = q('copy-week') as HTMLSelectElement;
     expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2', '3']);
     await act(async () => { sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
@@ -857,6 +861,7 @@ describe('New meal plan page flows', () => {
 
   it.each(['w', 'Home', 'End', 'PageDown'])('MUST (a): key %s on the closed Copy week select only moves the choice', async (key) => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopClock();
     await keyDown(key);
     await pickWeek('3');
     await click(q('week-3')!);
@@ -877,6 +882,7 @@ describe('New meal plan page flows', () => {
 
   it('MUST: blur after arrow keys drops the pending choice and copies nothing', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopClock();
     await keyDown('ArrowDown');
     await pickWeek('2');
     expect((q('copy-week') as HTMLSelectElement).value).toBe('2');
