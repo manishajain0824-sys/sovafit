@@ -12,6 +12,7 @@ import {
   isEmptyMeal,
   localDateOf,
   mealPhotoPaths,
+  mealSearchItems,
   mealTypeForMinutes,
   mealTypeOf,
   storedMealType,
@@ -171,12 +172,20 @@ export function historyWithOps(server: ReadonlyArray<HistoryMeal>, ops: Readonly
   for (const op of ops) {
     if (op.kind === 'delete') byId.delete(op.mealId);
     else {
+      const before = byId.get(op.meal.id);
       // An edit does not send label numbers it did not read, so the stored ones stay: keep showing them.
-      const label = op.meal.label ?? byId.get(op.meal.id)?.label;
-      byId.set(op.meal.id, { ...historyOf(op.meal), ...(label ? { label } : {}) });
+      const label = op.meal.label ?? before?.label;
+      // Logged when it was queued; an edit keeps the time the meal was first logged.
+      const loggedAt = before ? before.loggedAt : op.createdAt;
+      byId.set(op.meal.id, { ...historyOf(op.meal), ...(label ? { label } : {}), ...(loggedAt === undefined ? {} : { loggedAt }) });
     }
   }
   return [...byId.values()];
+}
+
+/** The meals of one Logged meals row that still wait to be sent (the server will give them a later logged time). */
+export function queuedInRow(ops: ReadonlyArray<FoodOp>, rowKey: string, today: IsoDate): string[] {
+  return ops.flatMap((op) => (op.kind === 'save' && op.state === 'sending' && mealSearchItems([historyOf(op.meal)], [], today).some((i) => i.key === rowKey) ? [op.meal.id] : []));
 }
 
 /** The days with at least one meal (the strip's dots). */

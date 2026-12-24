@@ -123,6 +123,10 @@ describe('loggedFoodsFrom (Recent & frequent foods and Meals you logged)', () =>
       { id: 'i1', versionId: 'old-f1', mealId: 'm1', position: 0, foodId: 'f1', name: 'Logged f1', servingLabel: 'g', quantity: 40, kcal: 150, protein: 5.3, carbs: 27, fat: 2.6, eatenOn: '2026-12-16', eatenAt: '2026-12-16T08:00:00Z', mealType: 'lunch' },
     ]);
   });
+  it('reads when each was logged, not only when the meal was eaten (a removed row comes back by it)', () => {
+    expect(LOGGED_ITEMS_SELECT).toMatch(/food_version_id, created_at,/);
+    expect(loggedFoodsFrom([{ ...row('i1', 'f1'), created_at: '2026-12-24T12:55:00Z' }] as never)[0].loggedAt).toBe('2026-12-24T12:55:00Z');
+  });
   it('leaves out deleted foods and items without a meal', () => {
     expect(loggedFoodsFrom([row('i1', 'f1', { deleted: true }), row('i2', 'f2', { meal: null })] as never)).toEqual([]);
   });

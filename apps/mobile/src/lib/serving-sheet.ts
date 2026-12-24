@@ -1,8 +1,9 @@
 // The serving box a "+" opens on Add food (MJ, 24 Dec): a meal at ½, 1, 2 or any number of servings. What the box shows is
 // worked out from the same amounts it adds. Unit tested in serving-sheet.test.ts.
-import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, itemTooLarge, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type LoggedMealCard, type MealMacros, type MealSearchItem } from '@caltracker/shared';
+import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, itemTooLarge, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type MealMacros, type MealSearchItem } from '@caltracker/shared';
 import { copyItem } from './food-logic';
 import { mealSlot } from './log-meal-logic';
+import type { PickedMeal } from './logged-meal-pick';
 import type { QuickItem } from './quick-add';
 
 export type MealBox = {
@@ -16,7 +17,7 @@ export type MealBox = {
   /** In meal order; empty for a meal whose calories were typed. */
   items: LoggedItem[];
   /** Set when "Choose foods one by one" can open. */
-  card: LoggedMealCard | null;
+  card: PickedMeal | null;
   /** The logged or assigned meal, logged again by its numbers when it has no foods, or when there is no signal. */
   meal: MealSearchItem | null;
 };
@@ -54,7 +55,7 @@ export const isWholeMeal = (foods: readonly LoggedItem[], calories: number | nul
  * "Add all N". `saved` is that meal in the client's history. Null when it is not there: whether the foods are the whole meal
  * is then unknown and so are its numbers, so the caller opens the list of foods instead, where each one is seen and ticked.
  */
-export function pastMealBox(card: LoggedMealCard, today: IsoDate, saved: HistoryMeal | undefined): MealBox | null {
+export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal | undefined): MealBox | null {
   if (!saved) return null;
   const whole = isWholeMeal(card.items, saved.macros.calories);
   return {
@@ -74,7 +75,7 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
   const items = (isWholeMeal(foods, meal.macros.calories) ? [...foods] : []).sort((a, b) => a.position - b.position);
   const slot = mealSlot(meal);
   const first = items[0];
-  const card: LoggedMealCard | null =
+  const card: PickedMeal | null =
     first && slot
       ? { mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
       : null;
