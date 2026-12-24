@@ -211,6 +211,41 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   await expect((await day(today)).getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
+test('picking another day while a move is still saving does not reload the page', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  const name = `Move held ${unique()}`;
+  await libraryWorkout(name);
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=2w`);
+  const today = await browserToday(page);
+  const later = addDays(today, 2);
+  await addToday(page, name);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/training**', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  await page.evaluate(() => document.documentElement.setAttribute('data-same-page', ''));
+  const card = await openDay(page, today);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Move to…' }).click();
+  const move = page.getByRole('dialog', { name: `Move ${name}` });
+  await (await dateField(move)).fill(later);
+  await moveButton(move).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saving…' })).toBeVisible();
+  await openDay(page, later);
+  release();
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  // The address follows once the save is done, for a reload or Back.
+  await expect(page).toHaveURL(new RegExp(`day=${later}`));
+  await expect(page.locator(`[data-selected-day="${later}"]`).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(page.locator('html[data-same-page]')).toHaveCount(1);
+});
+
 test('switching the calendar view keeps the page where it is', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -220,6 +255,9 @@ test('switching the calendar view keeps the page where it is', async ({ page }) 
   await signInAsCoach(page);
   await page.goto(`/clients/${client}/training?view=2w`);
   await addToday(page, name);
+  // The first workout takes away what the empty calendar shows above it, so the view links move up: wait for that, or
+  // the click misses them and Playwright scrolls the page itself to try again.
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   const views = page.getByRole('navigation', { name: 'Calendar view' });
   await expect(views.getByRole('link')).toHaveText(['1 week', '2 weeks', '4 weeks', 'Month']);
   await views.scrollIntoViewIfNeeded();

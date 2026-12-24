@@ -591,10 +591,23 @@ export function ClientCalendar({
     view: (v: CalendarView) => viewHref(v, switchAnchor(range, today)),
   };
   // The picked day stays in the address (?day=), so a reload or Back shows it again.
-  const pickedDay = useSearchParams().get('day');
-  const selected = phoneCalendarDay(range, today, IsoDateSchema.safeParse(pickedDay).data ?? null);
+  // While a save is on its way the address waits: Next's router answers a save by loading the address again, and one
+  // that changed meanwhile makes it reload the whole page (losing the message and its Undo).
+  const addressDay = useSearchParams().get('day');
+  const [picked, setPicked] = useState<IsoDate | null>(null);
+  const place = `${view}|${range.start}|${addressDay ?? ''}`;
+  const [pickedAt, setPickedAt] = useState(place);
+  if (pickedAt !== place) {
+    // The address caught up, or other days are shown: it says which day is picked again.
+    setPickedAt(place);
+    setPicked(null);
+  }
+  const selected = phoneCalendarDay(range, today, picked ?? IsoDateSchema.safeParse(addressDay).data ?? null);
+  useEffect(() => {
+    if (picked && inFlight === 0) replaceParam('day', picked, '');
+  }, [picked, inFlight]);
   const showDay = (date: IsoDate) => {
-    if (date >= range.start && date <= range.end) replaceParam('day', date, '');
+    if (date >= range.start && date <= range.end) setPicked(date);
     else navigate(router, `${viewHref(view, date)}&day=${date}`, { scroll: false });
   };
   const planBars = planBarsForRange(mealPlanSpans, range.start, range.end);
