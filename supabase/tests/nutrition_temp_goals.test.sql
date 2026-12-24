@@ -1,5 +1,5 @@
 begin;
-select plan(101);
+select plan(103);
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).
 create function tests.ntg_err(p_sql text) returns text language plpgsql as $$
@@ -328,6 +328,8 @@ select tests.act_as(:'a1');
 select is((select count(*)::int from public.nutrition_temp_goals), 0, 'a former client reads nothing');
 select tests.act_as(:'coach_a');
 select is(tests.ntg(:'ws_a', :'a1', :'today'::date + 60, :'today'::date + 61, 1700), '42501:', 'and gets no new stretch');
+select is(tests.ntg_end((select id from public.nutrition_temp_goals where client_id = :'a1')), '42501:', 'nor is their old one ended');
+select is((select count(*)::int from public.nutrition_temp_goals where client_id = :'a1'), 1, 'it is still there');
 select pg_temp.as_owner();
 delete from public.nutrition_targets where client_id = :'a2';
 select is((select count(*)::int from public.nutrition_temp_goals where client_id = :'a2'), 0, 'a deleted normal goal takes its stretches with it');

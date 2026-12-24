@@ -19,7 +19,8 @@
 
 set local lock_timeout = '5s';
 
--- For the "never two on one day" rule: uuid = inside a gist index.
+-- For the "never two on one day" rule: uuid = inside a gist index. The rule names no operator class (it is the
+-- default one for uuid), so it also works where the extension was already installed in another schema.
 create extension if not exists btree_gist with schema extensions;
 
 -- 1. Table -------------------------------------------------------------------------------------------------------------
@@ -54,7 +55,7 @@ create table public.nutrition_temp_goals (
   constraint nutrition_temp_goals_base_fk foreign key (workspace_id, client_id)
     references public.nutrition_targets (workspace_id, client_id) on delete cascade,
   constraint nutrition_temp_goals_no_overlap exclude using gist (
-    workspace_id extensions.gist_uuid_ops with =, client_id extensions.gist_uuid_ops with =,
+    workspace_id with =, client_id with =,
     daterange(starts_on, ends_on, '[]') with &&),
   constraint nutrition_temp_goals_shape check (
     case pattern
