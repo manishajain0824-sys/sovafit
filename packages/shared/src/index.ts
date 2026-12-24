@@ -1671,6 +1671,9 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
+export { pieceWord } from './nutrition/piece-word';
+export type { FoodMode, PieceChoice } from './nutrition/piece-word';
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
