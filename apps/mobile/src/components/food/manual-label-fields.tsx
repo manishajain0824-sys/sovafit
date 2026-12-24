@@ -62,6 +62,8 @@ export function ManualLabelFields({ text, onChange, open, onToggle, natural, pro
               </View>
             </View>
           ))}
+          {/* An odd number of boxes: an empty cell keeps the last one half wide, as drawn. */}
+          {LABEL_KEYS.length % 2 === 1 ? <View style={styles.cell} testID="add-manual-more-spacer" /> : null}
         </View>
       ) : null}
       {shown && natural !== null ? (
@@ -74,8 +76,8 @@ export function ManualLabelFields({ text, onChange, open, onToggle, natural, pro
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.divider, paddingBottom: 4 },
-  head: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wrap: { gap: 12 },
+  head: { minHeight: 48, borderTopWidth: 1, borderBottomWidth: 1, borderColor: palette.divider, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   cell: { width: '47%', flexGrow: 1, gap: 6 },
   flex: { flex: 1 },

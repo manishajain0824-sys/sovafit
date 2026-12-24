@@ -31,7 +31,7 @@ describe('ManualLabelFields', () => {
     expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: false, disabled: false });
   });
   it('opens with the five fields in the drawn order', () => {
-    expect(ids(tree({ open: true }))).toEqual(['add-manual-more', 'add-manual-more-toggle', 'add-manual-sugar', 'add-manual-addedSugar', 'add-manual-fiber', 'add-manual-satFat', 'add-manual-sodium']);
+    expect(ids(tree({ open: true }))).toEqual(['add-manual-more', 'add-manual-more-toggle', 'add-manual-sugar', 'add-manual-addedSugar', 'add-manual-fiber', 'add-manual-satFat', 'add-manual-sodium', 'add-manual-more-spacer']); // spacer: Sodium stays half wide
   });
   it('reports the tap and the typing', () => {
     const onToggle = vi.fn();
