@@ -340,7 +340,7 @@ export function PostItem({
       ) : null}
 
       {/* The same Slack-style row on workout and sticker posts: chips, "+", and Comment on the right (not on the page of a post without a card). */}
-      {bare ? reactions.row() : reactions.row({ count: post.commentCount, onOpen: onOpenComments })}
+      {bare ? reactions.row() : reactions.row({ count: post.commentCount, onOpen: onOpenComments, toWriteBox: detail })}
       {preview.length > 0 || viewAll ? (
         <View style={{ gap: 6 }} testID="comment-preview">
           {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}

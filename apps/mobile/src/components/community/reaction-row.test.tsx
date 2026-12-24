@@ -90,6 +90,11 @@ describe('ReactionRow', () => {
     expect(open).toHaveBeenCalled();
   });
 
+  it('says it goes to the write box on the opened post, which is already open', () => {
+    const c = tree([], { commentCount: 3, toWriteBox: true }).find((e) => e.props.testID === 'comments-button')!;
+    expect(c.props.accessibilityLabel).toBe('3 comments. Write a comment.');
+  });
+
   it('leaves the Comment chip out on the post page', () => {
     expect(tree([], { commentCount: undefined }).find((e) => e.props.testID === 'comments-button')).toBeUndefined();
   });
