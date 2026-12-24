@@ -15,6 +15,8 @@ import {
   canStartSessionOn,
   completeAllOpenSets,
   completeAllSets,
+  markedSets,
+  undoMarked,
   completeSetWith,
   completedSetCount,
   discardLog,
@@ -70,6 +72,7 @@ import {
   type LogExerciseDoc,
   type LogSetDoc,
   type ProgressionHistory,
+  type MarkedSet,
   type RemovedSets,
   type WorkoutDoc,
   type WorkoutLogDoc,
@@ -128,6 +131,8 @@ const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 
 /** Sets were deleted: the Undo toast's words, and the row whose ··· gets focus (null: the toast's Undo). */
+/** Mark all ticked these sets: what each was and now is, with the words for the Undo bar. */
+export type OnMarked = (marked: MarkedSet[], text: string) => void;
 export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
 /** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
@@ -418,10 +423,12 @@ function BlockPage({
   edit,
   workspaceId,
   onDeleted,
+  onMarked,
   onAddExercise,
   onRemoveExercise,
 }: {
   onDeleted: OnDeleted;
+  onMarked: OnMarked;
   /** The whole session: whether an exercise counts as added (a planned session) and the picker's "after …" line. */
   log: WorkoutLogDoc;
   /** A library exercise for this session only, right after this page. */
@@ -477,7 +484,16 @@ function BlockPage({
           </div>
         )}
         {needsPick(block) ? null : (
-          <Button variant="secondary" className={styles.big} onClick={() => edit((l) => completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso()))}>
+          <Button variant="secondary" className={styles.big} onClick={() => {
+              // Undo needs what each set was: taken from the log this edit is applied to.
+              let marked: MarkedSet[] = [];
+              edit((l) => {
+                const next = completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso());
+                marked = markedSets(l, next);
+                return next;
+              });
+              if (marked.length > 0) onMarked(marked, marked.length === 1 ? 'Marked 1 set done' : `Marked ${marked.length} sets done`);
+            }}>
             Mark all
           </Button>
         )}
@@ -964,7 +980,7 @@ export function SessionLogger({
   );
 
   // Deleting a set asks nothing; this Undo toast puts it back (approved logger board). A newer delete replaces it.
-  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[]; blocked: boolean } | null>(null);
+  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[]; marked?: MarkedSet[]; blocked: boolean } | null>(null);
   // The one permanent live region's words (UndoAnnouncer): only its text changes.
   const [announce, setAnnounce] = useState('');
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -974,6 +990,11 @@ export function SessionLogger({
     setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed, blocked: false }));
     setAnnounce(`${text}. Undo is in the bar at the bottom.`);
     focusAfter.current = focusRowId ?? UNDO_FOCUS;
+  }, []);
+  const onMarked = useCallback<OnMarked>((marked, text) => {
+    setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed: [], marked, blocked: false }));
+    setAnnounce(`${text}. Undo is in the bar at the bottom.`);
+    focusAfter.current = UNDO_FOCUS;
   }, []);
   useEffect(() => {
     const id = focusAfter.current;
@@ -985,6 +1006,14 @@ export function SessionLogger({
   const undoDelete = () => {
     const current = logRef.current;
     if (!undo || !current) return;
+    if (undo.marked) {
+      // Mark all: the sets it ticked go back as they were; later edits to other sets stay.
+      const marked = undo.marked;
+      edit((l) => undoMarked(l, marked));
+      setUndo(null);
+      setAnnounce('Undone: the sets are as they were.');
+      return;
+    }
     const removed = undo.removed;
     const fits = restoreFits(current, removed);
     if (!fits.ok) {
@@ -1240,6 +1269,7 @@ export function SessionLogger({
               edit={edit}
               workspaceId={workspaceId}
               onDeleted={onDeleted}
+              onMarked={onMarked}
               onAddExercise={addExerciseAfter}
               onRemoveExercise={removeAddedExercise}
             />

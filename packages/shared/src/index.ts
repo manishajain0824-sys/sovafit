@@ -731,6 +731,8 @@ export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, super
 export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';
 export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreFits, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
 export type { RemovedSets } from './logs/set-removal';
+export { markedSets, undoMarked } from './logs/mark-all-undo';
+export type { MarkedSet } from './logs/mark-all-undo';
 export {
   COMMON_EXERCISES,
   EQUIPMENT_CHIPS,
