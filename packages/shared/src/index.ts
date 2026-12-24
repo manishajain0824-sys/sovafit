@@ -1065,6 +1065,8 @@ export {
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
+export type { HiddenItem, HiddenKind } from './food/hidden-items';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1639,6 +1641,7 @@ export {
   parsePerAmount,
   perValueText,
   foodErrorMessage,
+  foodRemoveErrorMessage,
   foodLoadErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
@@ -1928,7 +1931,7 @@ export { searchEveryday, searchWords } from './food/everyday-search';
 export type { EverydayGroup, EverydayGroupKind, EverydaySearchResult } from './food/everyday-search';
 export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './food/food-result-line';
 export type { ResultLineInput, UnitSystem } from './food/food-result-line';
-export { PLAN_DAY_WORDS, dayTotalMark, differsBox, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
+export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';

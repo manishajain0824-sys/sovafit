@@ -1,4 +1,4 @@
-/* ---------- Findings (AS4) and Exercises (AS5) ---------- */
+/* ---------- Findings (AS4); the page, note and empty box are shared with Suggested workout ---------- */
 .page { container: findings / inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; max-width: 1280px; }
 .lockedNote { margin: 0; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 
@@ -122,49 +122,9 @@
   .backButton { display: none; }
 }
 
-/* ---------- Exercises per confirmed muscle (AS5) ---------- */
-.exGroups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; margin: 0; padding: 0; list-style: none; }
-@container findings (min-width: 640px) { .exGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container findings (min-width: 1100px) { .exGroups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.exGroup { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; padding: var(--ct-space-3); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
-.exGroupHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
-.exGroupName { font-weight: var(--ct-weight-section-heading); font-size: var(--ct-size-section-heading); }
-.exCount { margin-left: auto; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
-.exToggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); width: 100%; min-height: var(--ct-tap-min); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.exChevron { display: inline-flex; transition: transform 150ms ease-out; }
-.exToggle[aria-expanded='true'] .exChevron { transform: rotate(180deg); }
-.options { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
-.option {
-  display: flex;
-  align-items: center;
-  gap: var(--ct-space-3);
-  width: 100%;
-  min-height: 64px;
-  padding: var(--ct-space-2) var(--ct-space-3);
-  border: var(--ct-border-width-card) solid var(--ct-border);
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.option[aria-pressed='true'] { border: var(--ct-border-width-secondary-button) solid var(--ctx-selected-edge, var(--ct-ink)); }
-.option:disabled { cursor: default; }
-.thumb { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; overflow: hidden; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink-muted); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
-.optionText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.optionName { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); }
-.optionMeta { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
-.yours { padding: 1px var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-surface); box-shadow: inset 0 0 0 1px var(--ct-border-strong); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.tick { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--ct-radius-pill); border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong); color: var(--ct-bg); }
-.option[aria-pressed='true'] .tick { border-color: var(--ct-ink); background: var(--ct-ink); }
 .moreHead { margin-top: var(--ct-space-2); }
 .empty { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-surface); }
-.footerExtra { display: flex; justify-content: flex-end; }
 
-/* ---------- Painter G10 (P24): muscle group cards, nested options and menus. Style only. ---------- */
+/* ---------- Painter G10 (P24): tabs, notes and menus. Style only. ---------- */
 .tabs, .lockedNote, .changeMenu, .statusChoices, .empty { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
-.exGroup { background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
-.option { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .picker { box-shadow: var(--ct-shadow-lg); }

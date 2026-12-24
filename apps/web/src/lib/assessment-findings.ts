@@ -49,18 +49,22 @@ export async function loadMarks(supabase: Supabase, workspaceId: string, assessm
   };
 }
 
-/** The picked exercises, in order. */
+/** The picked exercises, in order. `saved`: also when the coach removed every one (a draft remembers it was saved). */
 export async function loadPicks(supabase: Supabase, workspaceId: string, assessmentId: string): Promise<{ picks: CorrectivePick[]; saved: boolean }> {
-  const { data, error } = await supabase
-    .from('assessment_exercise_picks')
-    .select('muscle_id, status, exercise_id, position')
-    .eq('workspace_id', workspaceId)
-    .eq('assessment_id', assessmentId)
-    .order('position');
+  const [{ data, error }, own] = await Promise.all([
+    supabase
+      .from('assessment_exercise_picks')
+      .select('muscle_id, status, exercise_id, position, by_coach')
+      .eq('workspace_id', workspaceId)
+      .eq('assessment_id', assessmentId)
+      .order('position'),
+    supabase.from('assessments').select('picks_saved_at').eq('workspace_id', workspaceId).eq('id', assessmentId).maybeSingle(),
+  ]);
   if (error) throw new Error(`Could not load the picks: ${error.message}`);
+  if (own.error) throw new Error(`Could not load the picks: ${own.error.message}`);
   return {
-    picks: data.flatMap((p) => (isMuscleId(p.muscle_id) ? [{ muscleId: p.muscle_id, status: p.status as 'over' | 'under', exerciseId: p.exercise_id }] : [])),
-    saved: data.length > 0,
+    picks: data.flatMap((p) => (isMuscleId(p.muscle_id) ? [{ muscleId: p.muscle_id, status: p.status as 'over' | 'under', exerciseId: p.exercise_id, byCoach: p.by_coach }] : [])),
+    saved: data.length > 0 || (own.data?.picks_saved_at ?? null) !== null,
   };
 }
 

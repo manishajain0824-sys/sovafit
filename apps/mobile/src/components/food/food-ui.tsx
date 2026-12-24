@@ -31,6 +31,9 @@ export function FoodChip({ label, selected, onPress, testID, accessibilityLabel,
   );
 }
 
+/** The radius just inside a card's border. */
+const insideRadius = (card: ViewStyle) => Math.max(0, Number(card.borderRadius ?? 0) - Number(card.borderWidth ?? 0));
+
 /** Section label (rule 26) with the rule-29 hairline after it. */
 export function FoodSectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { scheme } = useTheme();
@@ -50,18 +53,19 @@ export function FoodSectionLabel({ children, style }: { children: ReactNode; sty
 
 /** A grouped list: one card, the rows inside it separated by hairlines (rules 14, 26). */
 /** `insetRight` stops the row dividers short of the card's right edge too (the add sheet, board 3). */
-export function FoodGroup({ children, style, testID, insetRight = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; insetRight?: boolean }) {
+export function FoodGroup({ children, style, testID, insetRight = false, clip = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; insetRight?: boolean; clip?: boolean }) {
   const { scheme } = useTheme();
   const g = groupListStyle(scheme);
-  const rows = Children.toArray(children);
+  const rows = Children.toArray(children).map((r, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
+      {r}
+    </Fragment>
+  ));
   return (
     <View style={[g.card, style]} testID={testID}>
-      {rows.map((r, i) => (
-        <Fragment key={i}>
-          {i > 0 ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
-          {r}
-        </Fragment>
-      ))}
+      {/* `clip` (rows that swipe): the card's own corners cut the first and last row. Inside, so the shadow stays. */}
+      {clip ? <View style={{ borderRadius: insideRadius(g.card), overflow: 'hidden' }}>{rows}</View> : rows}
     </View>
   );
 }

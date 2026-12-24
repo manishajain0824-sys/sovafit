@@ -292,6 +292,7 @@ export type Database = {
       assessment_exercise_picks: {
         Row: {
           assessment_id: string
+          by_coach: boolean
           exercise_id: string
           muscle_id: string
           position: number
@@ -300,6 +301,7 @@ export type Database = {
         }
         Insert: {
           assessment_id: string
+          by_coach?: boolean
           exercise_id: string
           muscle_id: string
           position: number
@@ -308,6 +310,7 @@ export type Database = {
         }
         Update: {
           assessment_id?: string
+          by_coach?: boolean
           exercise_id?: string
           muscle_id?: string
           position?: number
@@ -578,6 +581,7 @@ export type Database = {
           note: string
           pending_invite_id: string | null
           person_name: string | null
+          picks_saved_at: string | null
           score: number | null
           slot: string
           status: string
@@ -600,6 +604,7 @@ export type Database = {
           note?: string
           pending_invite_id?: string | null
           person_name?: string | null
+          picks_saved_at?: string | null
           score?: number | null
           slot: string
           status?: string
@@ -622,6 +627,7 @@ export type Database = {
           note?: string
           pending_invite_id?: string | null
           person_name?: string | null
+          picks_saved_at?: string | null
           score?: number | null
           slot?: string
           status?: string
@@ -5021,6 +5027,27 @@ export type Database = {
           run_at?: string
           status?: string
           value?: number | null
+        }
+        Relationships: []
+      }
+      hidden_food_items: {
+        Row: {
+          hidden_at: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          hidden_at?: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Update: {
+          hidden_at?: string
+          item_key?: string
+          kind?: string
+          user_id?: string
         }
         Relationships: []
       }

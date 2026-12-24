@@ -48,6 +48,33 @@ const seq = () => {
 const doc = INITIAL_INTERVIEW;
 const q = (id: string): FormQuestion => doc.sections.flatMap((s) => s.questions).find((x) => x.id === id)!;
 
+const MIGRATIONS = join(__dirname, '../../../../supabase/migrations');
+const MAIN_GOAL_MIGRATION = '20261224010000_forms_main_goal_pick_several.sql';
+const migrations = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
+const migration = (f: string) => readFileSync(join(MIGRATIONS, f), 'utf8');
+const dollarQuoted = (sql: string, tag: string): unknown => {
+  const m = new RegExp(String.raw`\$${tag}\$(.*?)\$${tag}\$`, 's').exec(sql);
+  expect(m).not.toBeNull();
+  return JSON.parse(m![1]!);
+};
+/** "Main goal" as the first seed (20261121011000_forms.sql) wrote it: pick one. */
+const ORIGINAL_MAIN_GOAL: FormQuestion = {
+  id: 'main_goal',
+  title: 'Main goal',
+  type: 'single',
+  required: true,
+  options: ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Move without pain', 'Sport', 'Feel better'].map((label) => ({
+    id: label.toLowerCase().replace(/ /g, '_'),
+    label,
+  })),
+  other: true,
+};
+/** The interview as it was first seeded, and as forms already sent from it keep it. */
+const OLD_DOC: FormDoc = {
+  ...doc,
+  sections: doc.sections.map((s) => ({ ...s, questions: s.questions.map((x) => (x.id === 'main_goal' ? ORIGINAL_MAIN_GOAL : x)) })),
+};
+
 describe('the ready-made interview (QN4)', () => {
   it('has 4 sections and 33 questions, about 10 minutes', () => {
     expect(doc.sections.map((s) => [s.title, s.questions.length])).toEqual([
@@ -70,13 +97,65 @@ describe('the ready-made interview (QN4)', () => {
     expect(flagged).toEqual(['medical', 'medication', 'pain']);
   });
 
-  it('is seeded by the migration exactly as written here', () => {
-    const dir = join(__dirname, '../../../../supabase/migrations');
-    const file = readdirSync(dir).find((f) => f.endsWith('_forms.sql'))!;
-    const sql = readFileSync(join(dir, file), 'utf8');
-    const m = /\$ready\$(.*?)\$ready\$/s.exec(sql);
-    expect(m).not.toBeNull();
-    expect(JSON.parse(m![1]!)).toEqual(doc);
+  it('is seeded by the newest migration that writes it, exactly as written here', () => {
+    const file = migrations().filter((f) => /\$ready\$/.test(migration(f))).at(-1)!;
+    expect(file).toBe(MAIN_GOAL_MIGRATION);
+    expect(dollarQuoted(migration(file), 'ready')).toEqual(doc);
+  });
+
+  it('asks "Main goal" as pick-several, with the same options, still required', () => {
+    const goal = q('main_goal');
+    expect(goal).toEqual({ ...ORIGINAL_MAIN_GOAL, type: 'multi' });
+    expect(goal.options?.map((o) => o.label)).toEqual(['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Move without pain', 'Sport', 'Feel better']);
+  });
+
+  it('changes nothing else from the first seed', () => {
+    const first = dollarQuoted(migration(migrations().find((f) => f.endsWith('_forms.sql'))!), 'ready') as FormDoc;
+    expect(first).toEqual(OLD_DOC);
+  });
+});
+
+describe('forms sent before "Main goal" became pick-several', () => {
+  const oldGoal = OLD_DOC.sections[0]!.questions[0]!;
+  const newGoal = q('main_goal');
+  const full: FormAnswers = {
+    main_goal: { choices: ['sport'] },
+    in_months: { text: 'Run 5 km' },
+    importance: { n: 8 },
+    confidence: { n: 6 },
+    gym_experience: { choices: ['new_to_it'] },
+    recent_training: { choices: ['rarely'] },
+    days: { choices: ['3'] },
+    want_from_coach: { choices: ['a_plan'] },
+    coaching_style: { choices: ['balanced'] },
+    work_activity: { choices: ['mixed'] },
+    medical: { yes: false },
+    medication: { yes: false },
+    surgeries: { yes: false },
+    pain: { yes: false },
+  };
+
+  it('show an old one-choice answer under the new question', () => {
+    expect(parseFormAnswer({ choices: ['sport'] })).toEqual({ choices: ['sport'] });
+    expect(isAnswered(newGoal, { choices: ['sport'] })).toBe(true);
+    expect(formatAnswer(newGoal, { choices: ['sport'] })).toBe('Sport');
+    expect(formatAnswer(oldGoal, { choices: ['sport'] })).toBe('Sport');
+  });
+
+  it('let a client add a second goal to an old answer', () => {
+    expect(toggleChoice(newGoal, { choices: ['sport'] }, 'feel_better')).toEqual({ choices: ['sport', 'feel_better'] });
+    expect(formatAnswer(newGoal, { choices: ['sport', 'feel_better'] })).toBe('Sport · Feel better');
+  });
+
+  it('still open, resume and submit with their own one-choice copy', () => {
+    expect(parseFormDoc(OLD_DOC)).toEqual(OLD_DOC);
+    // Half filled: resumes where it stopped, and Next still asks for the missing answers.
+    expect(firstMissingInForm(OLD_DOC, { main_goal: { choices: ['sport'] } })?.question.id).toBe('in_months');
+    expect(toggleChoice(oldGoal, { choices: ['sport'] }, 'feel_better')).toEqual({ choices: ['feel_better'] });
+    expect(firstMissingInForm(OLD_DOC, full)).toBeNull();
+    expect(firstMissingInForm(doc, full)).toBeNull();
+    expect(firstMissingInForm(doc, { ...full, main_goal: { choices: ['sport', 'feel_better'] } })).toBeNull();
+    expect(firstMissingInForm(doc, { ...full, main_goal: { choices: [] } })?.question.id).toBe('main_goal');
   });
 });
 
@@ -119,9 +198,9 @@ describe('answers', () => {
   });
 
   it('single replaces and clears, multi toggles, Other keeps its text', () => {
-    const single = q('main_goal');
-    expect(toggleChoice(single, { choices: ['sport'] }, 'feel_better')).toEqual({ choices: ['feel_better'] });
-    expect(toggleChoice(single, { choices: ['sport'] }, 'sport')).toEqual({ choices: [] });
+    const single = q('gym_experience');
+    expect(toggleChoice(single, { choices: ['new_to_it'] }, '3plus_years')).toEqual({ choices: ['3plus_years'] });
+    expect(toggleChoice(single, { choices: ['new_to_it'] }, 'new_to_it')).toEqual({ choices: [] });
     const multi = q('outside_gym');
     expect(toggleChoice(multi, { choices: [OTHER_CHOICE], other: 'Climbing' }, 'yoga')).toEqual({ choices: [OTHER_CHOICE, 'yoga'], other: 'Climbing' });
     expect(toggleChoice(multi, { choices: [OTHER_CHOICE, 'yoga'], other: 'Climbing' }, OTHER_CHOICE)).toEqual({ choices: ['yoga'] });

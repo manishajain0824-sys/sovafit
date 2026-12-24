@@ -33,4 +33,9 @@ describe('coach meal rows', () => {
   it('reads every label column with the history', () => {
     for (const c of ['sugar_g', 'added_sugar_g', 'fiber_g', 'sat_fat_g', 'sodium_mg']) expect(HISTORY_COLUMNS.split(', ')).toContain(c);
   });
+  it('reads when a meal was logged, whatever day it was eaten', () => {
+    expect(HISTORY_COLUMNS).toContain('created_at');
+    const row = { id: 'm', eaten_on: '2026-12-10', eaten_at: 't', name: null, calories: 300, protein_g: null, carbs_g: null, fat_g: null, photo_path: null, photo_thumb_path: null, coach_meal_id: null };
+    expect(toHistoryMeal({ ...row, created_at: '2026-12-24T12:55:00Z' }).loggedAt).toBe('2026-12-24T12:55:00Z');
+  });
 });
