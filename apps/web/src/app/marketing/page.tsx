@@ -3,6 +3,10 @@ import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
+import { FollowClient } from '@/components/site/r7/follow-client';
+import f from '@/components/site/r7/follow.module.css';
+import { Moves } from '@/components/site/r7/moves';
+import { ProgressCards } from '@/components/site/r7/progress-cards';
 import { TabSet } from '@/components/site/r7/tab-set';
 import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
@@ -55,6 +59,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.hero}>
         <div className={`${s.wrap} ${s.heroGrid}`}>
           <div className={s.heroCopy}>
+            <p className={f.whoFor}>Coaching software for personal trainers who assess first.</p>
             <h1 className={s.h1}>Any app can log a workout. Sovafit knows the body doing it.</h1>
             <p className={s.lede}>
               Assess how your client moves, see which muscles are tight or weak on each side, and give them the
@@ -64,7 +69,9 @@ export default async function Page({ searchParams }: SitePageProps) {
               <a className={s.btn} href={href('/signup')}>
                 {site.cta}
               </a>
-              <small>{site.trialOpen ? 'No card needed' : 'We will email you to set up your account'}</small>
+              <small>
+                {site.trialOpen ? 'No card needed' : 'Free for up to 5 clients. We will email you to set up your account.'}
+              </small>
             </div>
           </div>
           {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
@@ -110,6 +117,13 @@ export default async function Page({ searchParams }: SitePageProps) {
 
       {/* Proof slot: a quote from Luis goes here once he gives permission for his quote and photo. */}
       <section className={s.proof} aria-hidden="true" />
+
+      {/* 2. Follow one client (approved 24 Dec 2026): five steps on one phone; all of it is in the server HTML. */}
+      <section className={s.sec} id="assessment">
+        <div className={s.wrap}>
+          <FollowClient ctaHref={href('/signup')} ctaLabel={site.cta} />
+        </div>
+      </section>
 
       {/* 3. Live sessions */}
       <section className={s.sec} id="sessions">
@@ -195,19 +209,8 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.sec} id="progress">
         <div className={`${s.wrap} ${s.split} ${s.flip}`}>
           <div className={s.measureVis}>
-            <Screen
-              className={`${s.shot} ${s.mStrength}`}
-              name="cw-strength"
-              size={{ w: 1512, h: 528 }}
-              alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
-            />
-            <Screen
-              className={s.shot}
-              name="cw-weight"
-              size={{ w: 725, h: 247 }}
-              alt="Weight card: 178.5 lb, down 1.5 lb over a year, logged by Dana"
-            />
-            <p className={s.cap}>From Dana&apos;s Metrics tab on the coach website.</p>
+            <ProgressCards />
+            <p className={s.cap}>Sample numbers, as they appear in a client&apos;s Metrics tab.</p>
           </div>
           <div className={s.measureCopy}>
             <div className={s.head}>
@@ -293,14 +296,14 @@ export default async function Page({ searchParams }: SitePageProps) {
                 className={s.shot}
                 name="cw-intake"
                 size={{ w: 1226, h: 822 }}
-                phone={{ w: 873, h: 621 }}
+                phone={{ w: 860, h: 466 }}
                 alt="The ready-made Initial client interview: 33 questions in four sections, Goals and Motivation, Exercise History, Barriers and Health and Lifestyle"
               />
               <figcaption className={s.cap}>The ready-made intake: 33 questions in four sections.</figcaption>
             </figure>
           </div>
           <div className={`${s.split} ${s.flip} ${s.appRow}`}>
-            <div className={s.phones}>
+            <div className={`${s.phones} ${f.phonesWrap}`} data-move="phones">
               <figure>
                 <Screen
                   className={s.phone}
@@ -390,8 +393,10 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <h3>Stickers</h3>
                 <p>Collected for finished workouts, from the Golden Gate to the Taj Mahal.</p>
               </div>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small static sticker, sized in the markup */}
-              <img src="/site/home/sticker-golden-gate.webp" width={88} height={88} loading="lazy" alt="Golden Gate Bridge sticker" />
+              <span className={f.stWrap} data-move="drop">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small static sticker, sized in the markup */}
+                <img src="/site/home/sticker-golden-gate.webp" width={88} height={88} loading="lazy" alt="Golden Gate Bridge sticker" />
+              </span>
             </div>
           </div>
           <div className={s.alsoFoot}>
@@ -411,6 +416,9 @@ export default async function Page({ searchParams }: SitePageProps) {
               <p className={s.sub}>
                 {site.trialOpen ? `Free for ${TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.` : 'Free for up to 5 clients. Request access and we will email you to set up your account.'}
               </p>
+              {!site.trialOpen && !claims.checkoutLive ? (
+                <p className={`${s.sub} ${f.plansNote}`}>Paid plans are not open yet. Everyone starts on Free.</p>
+              ) : null}
             </div>
             <a className={s.link} href={href('/pricing')}>
               See all plans
@@ -525,6 +533,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
         </div>
       </section>
+      <Moves />
     </SiteShell>
   );
 }

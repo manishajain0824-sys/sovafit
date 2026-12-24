@@ -155,3 +155,180 @@ test.describe('no serious accessibility problems', () => {
     });
   }
 });
+
+// The home page's "Follow one client" (approved 24 Dec 2026): five steps on one phone.
+const FOLLOW_STEPS = [
+  { name: 'Assess', say: /Dana’s knees cave in when she squats/ },
+  { name: 'Program', say: /Those muscles become her corrective workout/ },
+  { name: 'Track', say: /Tick off each set as she trains/ },
+  { name: 'Adapt', say: /Her left knee starts to hurt/ },
+  { name: 'Grow', say: /Her movement score went from 63 to 87/ },
+];
+
+test.describe('home: Follow one client', () => {
+  test('every step and its words are in the page without JavaScript', async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const page = await ctx.newPage();
+    await preview(page);
+    await expect(page.getByRole('heading', { name: 'Follow one client' })).toBeVisible();
+    for (const st of FOLLOW_STEPS) await expect(page.getByText(st.say), st.name).toBeVisible();
+    // Each step's picture is there and visible (Light), not just in the markup.
+    const pics = page.locator('[data-follow] img:visible');
+    await expect(pics).toHaveCount(FOLLOW_STEPS.length);
+    await ctx.close();
+  });
+
+  test('taps, undo, keys, Next and Start again', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await preview(page);
+    const follow = page.locator('[data-follow]');
+    await follow.scrollIntoViewIfNeeded();
+    const tabs = follow.getByRole('tab');
+    await expect(tabs).toHaveCount(5);
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(follow.getByText(FOLLOW_STEPS[0]!.say)).toBeVisible();
+    // Tap a step, then the arrow, Home and End keys (wrapping), with focus following.
+    await tabs.nth(2).click();
+    await expect(follow.getByText(FOLLOW_STEPS[2]!.say)).toBeVisible();
+    await tabs.nth(2).press('ArrowRight');
+    await expect(tabs.nth(3)).toBeFocused();
+    await tabs.nth(3).press('End');
+    await expect(tabs.nth(4)).toBeFocused();
+    await tabs.nth(4).press('ArrowRight');
+    await expect(tabs.nth(0)).toBeFocused();
+    await tabs.nth(0).press('ArrowLeft');
+    await expect(tabs.nth(4)).toBeFocused();
+    await tabs.nth(4).press('Home');
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    // Next names the next step.
+    await follow.getByRole('button', { name: 'Next: Program' }).click();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    // Track: tick set 3, then undo.
+    await tabs.nth(2).click();
+    await expect(follow.getByText('Try it: tap ✓ on set 3')).toBeVisible();
+    await follow.getByRole('button', { name: 'Tick set 3' }).click();
+    await expect(follow.getByText('7 of 10 sets done')).toBeVisible();
+    await follow.getByRole('button', { name: 'Untick set 3' }).click();
+    await expect(follow.getByText('Try it: tap ✓ on set 3')).toBeVisible();
+    // Adapt: swap, then Start again clears it and goes back to step 1.
+    await tabs.nth(3).click();
+    await follow.getByRole('button', { name: 'Swap Step-Down' }).click();
+    await expect(follow.getByText('Step-Down is now Glute Bridge')).toBeVisible();
+    await tabs.nth(4).click();
+    await expect(follow.getByRole('link', { name: /Request access|Start free trial/ })).toBeVisible();
+    await follow.getByRole('button', { name: 'Start again' }).click();
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await tabs.nth(3).click();
+    await expect(follow.getByRole('button', { name: 'Swap Step-Down' })).toBeVisible();
+  });
+
+  test('a sideways swipe changes step, a small nudge stays and a vertical drag scrolls the page', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await preview(page);
+    const follow = page.locator('[data-follow]');
+    await follow.scrollIntoViewIfNeeded();
+    const tabs = follow.getByRole('tab');
+    const box = (await follow.locator('[class*="phone"]').first().boundingBox())!;
+    const y = box.y + box.height / 2;
+    const x = box.x + box.width / 2;
+    const drag = async (dx: number, dy = 0) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+      await page.mouse.move(x + dx, y + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(-12);
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await drag(-200);
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await drag(200);
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await drag(200); // at the first step it pulls back and stays
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+    // The frame never takes vertical drags from the page.
+    expect(await follow.locator('[class*="phone"]').first().evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+  });
+
+  test('no sideways scroll from 320 to 1280, 44 px targets and 12 px text', async ({ page }) => {
+    await preview(page);
+    for (const width of [320, 360, 390, 640, 820, 1100, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${SITE}/`);
+      const follow = page.locator('[data-follow]');
+      await follow.scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width}`).toBe(true);
+      const small = await follow.evaluate((root) => {
+        const bad: string[] = [];
+        for (const el of root.querySelectorAll<HTMLElement>('p, b, span, button, a')) {
+          if (!el.textContent?.trim() || el.closest('[aria-hidden="true"]')) continue;
+          if (parseFloat(getComputedStyle(el).fontSize) < 12) bad.push(`${el.tagName}:${el.textContent.slice(0, 20)}`);
+        }
+        return bad;
+      });
+      expect(small, `${width} text under 12px`).toEqual([]);
+      for (const b of await follow.locator('button:visible, a:visible').all()) {
+        const r = (await b.boundingBox())!;
+        const name = (await b.textContent()) || (await b.getAttribute('aria-label')) || '';
+        // The two marked taps in the picture are measured on their own, in the next test.
+        if (/set 3|Step-Down/.test(name)) continue;
+        expect(r.height, `${width} ${name}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+  test('the page does not move while it loads, at 390 and 1280', async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await preview(page);
+      await page.addInitScript(() => {
+        const w = window as unknown as { __shift: number };
+        w.__shift = 0;
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean; sources?: { node?: Node | null }[] }[]) {
+            if (e.hadRecentInput) continue;
+            const root = document.querySelector('[data-follow]');
+            if (e.sources?.some((s) => s.node && root?.contains(s.node))) w.__shift += e.value;
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await page.goto(`${SITE}/`);
+      await page.locator('[data-follow]').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1500);
+      const shift = await page.evaluate(() => (window as unknown as { __shift: number }).__shift);
+      expect(shift, `layout shift in Follow one client at ${width}`).toBeLessThan(0.01);
+    }
+  });
+
+  test('the two taps in the picture have a real touch area (reported in px each way from the centre)', async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await preview(page);
+      const follow = page.locator('[data-follow]');
+      await follow.scrollIntoViewIfNeeded();
+      for (const [step, label] of [[2, 'Tick set 3'], [3, 'Swap Step-Down']] as const) {
+        await follow.getByRole('tab').nth(step).click();
+        const btn = follow.getByRole('button', { name: label });
+        await expect(btn).toBeVisible();
+        const reach = await btn.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const cx = r.x + r.width / 2;
+          const cy = r.y + r.height / 2;
+          const hits = (x: number, y: number) => {
+            const t = document.elementFromPoint(x, y);
+            return !!t && (t === el || el.contains(t));
+          };
+          const run = (dx: number, dy: number) => {
+            let d = 0;
+            while (d < 60 && hits(cx + dx * (d + 1), cy + dy * (d + 1))) d++;
+            return d;
+          };
+          return { left: run(-1, 0), right: run(1, 0), up: run(0, -1), down: run(0, 1) };
+        });
+        test.info().annotations.push({ type: 'touch-area', description: `${width}px ${label}: ${JSON.stringify(reach)}` });
+        console.log(`touch area ${width}px ${label}: ${JSON.stringify(reach)}`);
+        // The tap itself is small on purpose (it sits on the picture's own button); its padded area must reach 22 px each way.
+        for (const d of Object.values(reach)) expect(d, `${width} ${label}`).toBeGreaterThanOrEqual(22);
+      }
+    }
+  });
+});
