@@ -19,6 +19,7 @@ import {
   setPlannedSwap,
 } from './workout-swap-api';
 import {
+  pickFailure,
   storePicks,
   swapCardView,
   swapPickAction,
@@ -246,8 +247,8 @@ export function useWorkoutSwap(
         try {
           if (swapPickAction(workoutId, pick) === 'clear') await clearPlannedSwap(workoutId);
           else next = await setPlannedSwap(workoutId, pick.kind, pick.id);
-        } catch {
-          Alert.alert('Couldn’t swap. Check your connection and try again.');
+        } catch (e) {
+          Alert.alert(pickFailure(e, false));
           return false;
         }
         if (!mounted.current) return true;
@@ -273,8 +274,8 @@ export function useWorkoutSwap(
     try {
       if (target.kind === 'set') await setPlannedSwap(w.workoutId, target.swap.sourceKind, target.swap.sourceId);
       else await clearPlannedSwap(w.workoutId);
-    } catch {
-      Alert.alert('Couldn’t undo. Check your connection and try again.');
+    } catch (e) {
+      Alert.alert(pickFailure(e, true));
       if (mounted.current) readPlanned(key ? key.split(',') : []);
     } finally {
       end();

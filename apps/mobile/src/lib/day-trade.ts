@@ -2,11 +2,10 @@
 // No React here (use-day-trade.ts wires it up); the rules and words are day-swap-logic.ts's.
 import type { IsoDate } from '@caltracker/shared';
 import { daySwapFailure, daySwapRefused, dayUndoWindowMs, swapDays, tradeState, type DragWorkout } from './day-swap-logic';
-import { pickedWorkoutGone, type PlannedSwap } from './workout-swap-logic';
+import { PICK_GONE, pickedWorkoutGone, type PlannedSwap } from './workout-swap-logic';
 
 // MJ's words, 24 Dec 2026.
 const PLAN_CHANGED = 'Your plan changed, so nothing was moved.';
-const PICK_GONE = 'That workout isn’t available any more.';
 
 export type DayUndo = {
   a: IsoDate;
