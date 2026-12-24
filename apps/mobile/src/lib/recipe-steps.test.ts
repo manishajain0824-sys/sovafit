@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MIN_MS, STEP_MS } from './logger-v2-transition';
-import { dragShift, mainButtonTitle, moveMs, releasedStep, stepShift, stepSpoken } from './recipe-steps';
+import { dragShift, howToCount, mainButtonTitle, moveMs, releasedStep, stepShift, stepSpoken } from './recipe-steps';
 
 describe('the Recipe Editor steps', () => {
   it('names the step the main button goes to, and saves on the last', () => {
@@ -35,5 +35,13 @@ describe('the Recipe Editor steps', () => {
     expect(moveMs(-350, -390, 390)).toBe(STEP_MIN_MS);
     expect(moveMs(0, -780, 390)).toBe(STEP_MS);
     expect(moveMs(0, 0, 0)).toBe(STEP_MIN_MS);
+  });
+});
+
+describe('the Instructions count', () => {
+  it('shows what is used of 4,000', () => {
+    expect(howToCount('')).toEqual({ shown: '0/4,000', spoken: '0 of 4,000 characters used' });
+    expect(howToCount('x'.repeat(176)).shown).toBe('176/4,000');
+    expect(howToCount('x'.repeat(4000)).shown).toBe('4,000/4,000');
   });
 });

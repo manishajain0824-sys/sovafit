@@ -1,6 +1,6 @@
 // The Recipe Editor's three steps (MJ, 24 Dec 2026): their names, what the main button says, and where the pages sit
 // while a finger or a tap moves between them. Pure, so tested; components/food/recipe-steps.tsx draws it.
-import type { RecipeStep } from '@caltracker/shared';
+import { RECIPE_LIMITS, type RecipeStep } from '@caltracker/shared';
 import { swipeStep } from './logger-v2-swipe';
 import { STEP_MIN_MS, STEP_MS, dragOffset } from './logger-v2-transition';
 
@@ -42,4 +42,12 @@ export function releasedStep(step: RecipeStep, dx: number, dy: number, vx: numbe
 export function moveMs(from: number, to: number, width: number): number {
   if (width <= 0) return STEP_MIN_MS;
   return Math.round(Math.max(STEP_MIN_MS, Math.min(1, Math.abs(to - from) / width) * STEP_MS));
+}
+
+const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** How much of the Instructions box is used: "176/4,000", counted as the box's own limit counts. */
+export function howToCount(text: string): { shown: string; spoken: string } {
+  const [used, max] = [thousands(text.length), thousands(RECIPE_LIMITS.howToMax)];
+  return { shown: `${used}/${max}`, spoken: `${used} of ${max} characters used` };
 }

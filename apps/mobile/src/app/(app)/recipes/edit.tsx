@@ -19,20 +19,23 @@ import {
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { CameraIcon, MoreIcon } from '@/components/food/icons';
+import { InstructionsCard } from '@/components/food/recipe-instructions';
 import { RecipeIngredients, RecipeNutritionCard } from '@/components/food/recipe-ingredients';
 import { CategoryRows, PickerBox, RecipePickerSheet, type RecipePicker } from '@/components/food/recipe-pickers';
 import { RecipeEditorTitle, RecipePages, RecipeStepButtons, RecipeStepper, useRecipePager } from '@/components/food/recipe-steps';
-import { Card, ErrorText, Screen, TextField } from '@/components/ui';
+import { Card, ErrorText, Screen } from '@/components/ui';
 import { MenuSheet } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
 import type { ScreenScroll } from '@/components/ui/screen';
 import { PhotoError, compressRecipePhoto, type CompressedRecipePhoto } from '@/lib/compress-photo';
 import { FoodCallError } from '@/lib/food-items-api';
 import { setPendingIngredient, takePendingIngredient, withIngredient } from '@/lib/recipe-draft';
+import { recipeChanged } from '@/lib/recipe-changed';
 import { keyedLines, moveLine, type EditorLine } from '@/lib/recipe-ingredients';
 import { minutesText } from '@/lib/recipe-pickers';
 import { deleteMyRecipe, fetchIngredientFoods, fetchRecipeIngredients, recipePhotoUrls, saveMyRecipe, uploadRecipePhoto } from '@/lib/recipes-api';
 import { formFromRecipe } from '@/lib/recipes-logic';
+import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -60,6 +63,8 @@ export default function RecipeEditScreen() {
   const [recipeId] = useState(() => params.id ?? randomUUID());
 
   const [form, setForm] = useState<EditorForm>(() => ({ ...emptyRecipeForm(), ingredients: [] }));
+  /** The form as it was opened: leaving asks first once it differs. */
+  const [start, setStart] = useState(form);
   const [loaded, setLoaded] = useState(!params.id);
   const [stored, setStored] = useState<RecipePhoto | null>(null);
   const [storedUrl, setStoredUrl] = useState<string | null>(null);
@@ -67,6 +72,7 @@ export default function RecipeEditScreen() {
   const [removePhoto, setRemovePhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const guard = useDiscardGuard(loaded && (recipeChanged(start, form) || picked !== null || (removePhoto && stored !== null)), busy);
   const [menuOpen, setMenuOpen] = useState(false);
   const [picker, setPicker] = useState<RecipePicker | null>(null);
   const open = (p: RecipePicker) => {
@@ -101,7 +107,9 @@ export default function RecipeEditScreen() {
           return f ? [{ foodVersionId: r.foodVersionId, snapshot: f.snapshot, servingLabel: r.servingLabel, quantity: r.quantity }] : [];
         });
         if (!alive) return;
-        setForm({ ...formFromRecipe(existing, ingredients), ingredients: keyedLines(ingredients, randomUUID) });
+        const opened = { ...formFromRecipe(existing, ingredients), ingredients: keyedLines(ingredients, randomUUID) };
+        setForm(opened);
+        setStart(opened);
         setStored(existing.photo);
         setLoaded(true);
         if (existing.photo) void recipePhotoUrls([existing.photo.path]).then((u) => alive && setStoredUrl(u[existing.photo!.path] ?? null));
@@ -148,6 +156,7 @@ export default function RecipeEditScreen() {
       goTo(problem.step);
       return;
     }
+    Keyboard.dismiss();
     setBusy(true);
     setError(null);
     try {
@@ -162,7 +171,7 @@ export default function RecipeEditScreen() {
         photo,
         dropPaths: before.filter((p) => !keep.has(p)),
       });
-      router.back();
+      guard.leave(() => router.back());
     } catch (e) {
       if (e instanceof PhotoError) setError(e.message);
       else if (e instanceof FoodCallError) setError(e.code === '54000' ? 'You have reached the most recipes you can keep. Remove one to add another.' : foodErrorMessage(e.code, e.noSignal));
@@ -182,7 +191,7 @@ export default function RecipeEditScreen() {
         onPress: () => {
           setBusy(true);
           deleteMyRecipe(workspaceId, recipeId).then(
-            () => router.dismissTo('/recipes'),
+            () => guard.leave(() => router.dismissTo('/recipes')),
             () => {
               setBusy(false);
               setError("Couldn't remove the recipe. Please try again.");
@@ -289,14 +298,14 @@ export default function RecipeEditScreen() {
         onUnit={(key) => open({ kind: 'unit', key })}
         onRemove={(key) => setLines((l) => l.filter((i) => i.key !== key))}
         onMove={(from, to) => setLines((l) => moveLine(l, from, to))}
-        onAdd={() => router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
+        onAdd={() => !busy && router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
       />
       {totals ? <RecipeNutritionCard totals={totals} /> : null}
     </>
   );
   const instructions = (
     <>
-      <TextField {...typing} label="How to make it" value={form.howTo} onChangeText={(howTo) => setForm((f) => ({ ...f, howTo, howToMarks: editMarks(f.howToMarks ?? [], f.howTo, howTo) }))} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />
+      <InstructionsCard typing={typing} value={form.howTo} onChange={(howTo) => setForm((f) => ({ ...f, howTo, howToMarks: editMarks(f.howToMarks ?? [], f.howTo, howTo) }))} />
       <Field label="Notes" optional size={15}>
         <FoodInput
           {...typing}
@@ -354,7 +363,10 @@ export default function RecipeEditScreen() {
               {error}
             </ErrorText>
           ) : null}
-          <RecipePages pager={pager} pages={[details, ingredients, instructions]} />
+          {/* While it saves, nothing here takes a tap: a change made now would not be in the saved recipe. */}
+          <View pointerEvents={busy ? 'none' : 'auto'}>
+            <RecipePages pager={pager} pages={[details, ingredients, instructions]} />
+          </View>
         </Screen>
       </View>
       {/* Outside the pages, so a finger moving on a sheet never swipes them. */}

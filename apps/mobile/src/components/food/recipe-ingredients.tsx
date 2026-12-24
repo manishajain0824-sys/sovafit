@@ -255,7 +255,7 @@ function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onB
           hitSlop={{ top: 4, bottom: 4 }}
           style={({ pressed }) => [styles.box, styles.unit, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[font(800, 13), styles.unitText]} numberOfLines={1}>
+          <Text style={[font(800, 13), styles.unitText]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
             {servingDisplay(line.servingLabel)}
           </Text>
           <CaretIcon size={12} />
@@ -284,6 +284,7 @@ function AmountBox({ line, index, onQuantity, typing }: { line: EditorLine; inde
         onQuantity(line.key, parseAmount(t) ?? 0);
       }}
       selectTextOnFocus
+      maxFontSizeMultiplier={1.4}
       hitSlop={{ top: 4, bottom: 4 }}
       {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
       style={[font(800, 13), styles.box, styles.amount]}

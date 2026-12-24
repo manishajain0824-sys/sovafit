@@ -5,14 +5,19 @@ import { Alert } from 'react-native';
 /**
  * "Discard changes?" for a sheet or page with typing in it (Patterns board). While `dirty`, every way out asks first:
  * the × (which just goes back), iOS swipe-down on a sheet, swipe-back and Android Back. With nothing typed it closes at
- * once. After a save, leave through `leave(go)`, which skips the question.
+ * once. After a save, leave through `leave(go)`, which skips the question. While `busy` (a save is running) nothing
+ * closes the page and nothing is asked: the save closes it, or says what went wrong.
  */
-export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => void } {
+export function useDiscardGuard(dirty: boolean, busy = false): { leave: (go: () => void) => void } {
   const navigation = useNavigation();
   const [released, setReleased] = useState(false);
   const after = useRef<(() => void) | null>(null);
+  // Read when `leave` runs, not when it was made: a save starts before `busy` is set and leaves after.
+  const held = useRef(false);
+  held.current = (dirty || busy) && !released;
 
-  usePreventRemove(dirty && !released, ({ data }) => {
+  usePreventRemove(held.current, ({ data }) => {
+    if (busy) return;
     Alert.alert('Discard changes?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
       {
@@ -34,17 +39,14 @@ export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => vo
     go();
   }, [released]);
 
-  const leave = useCallback(
-    (go: () => void) => {
-      if (!dirty || released) {
-        go();
-        return;
-      }
-      after.current = go;
-      setReleased(true);
-    },
-    [dirty, released],
-  );
+  const leave = useCallback((go: () => void) => {
+    if (!held.current) {
+      go();
+      return;
+    }
+    after.current = go;
+    setReleased(true);
+  }, []);
   return { leave };
 }
 
