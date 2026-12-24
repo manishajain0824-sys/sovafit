@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  swapDayWidth,
   dayUndoWindowMs,
   dayAt,
   daySwapFailure,
@@ -197,5 +198,13 @@ describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
   it('the line under the title', () => {
     expect(swapPageIntro('Zone 2 Cardio')).toBe('Hold a day and drag it onto another to swap them, or pick a workout to do instead of Zone 2 Cardio.');
     expect(swapPageIntro(null)).toBe('Hold a day and drag it onto another to swap them.');
+  });
+});
+
+describe('swapDayWidth', () => {
+  it('is 52 at the usual sizes and grows with large text ("Today" in bold caption needs about 38 pt at size 1)', () => {
+    expect(swapDayWidth(1)).toBe(52);
+    expect(swapDayWidth(1.3)).toBe(52);
+    for (const scale of [1.64, 1.95, 2.35, 3.12]) expect(swapDayWidth(scale)).toBeGreaterThanOrEqual(38 * scale);
   });
 });

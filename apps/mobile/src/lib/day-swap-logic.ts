@@ -167,3 +167,6 @@ export function dayTradeWords(
 /** The line under the title while days can be moved; with null (today is a rest day now) only its first half. */
 export const swapPageIntro = (todayName: string | null): string =>
   `Hold a day and drag it onto another to swap them${todayName === null ? '' : `, or pick a workout to do instead of ${todayName}`}.`;
+
+/** The Swap page's day column: 52 pt, and wider at large text so "Today" never breaks in the middle of the word. */
+export const swapDayWidth = (fontScale: number): number => Math.max(52, Math.ceil(40 * fontScale));
