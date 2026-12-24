@@ -211,7 +211,9 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   await expect((await day(today)).getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
-test('picking another day while a move is still saving does not reload the page', async ({ page }) => {
+// Late saves and late page reads on purpose. An address that changes during a save makes Next's router read the page
+// again; a second change while that read is still on its way makes it reload the whole page.
+test('picking another day while a move, then its Undo, is still saving does not reload the page', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 1280, height: 900 });
   const client = await newClient();
@@ -223,10 +225,10 @@ test('picking another day while a move is still saving does not reload the page'
   const later = addDays(today, 2);
   await addToday(page, name);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
-  let release = () => {};
-  const held = new Promise<void>((done) => (release = done));
   await page.route('**/training**', async (route) => {
-    if (route.request().method() === 'POST') await held;
+    const request = route.request();
+    const late = request.method() === 'POST' ? 400 : request.headers()['rsc'] ? 1_500 : 0;
+    if (late) await new Promise((done) => setTimeout(done, late));
     await route.continue();
   });
   await page.evaluate(() => document.documentElement.setAttribute('data-same-page', ''));
@@ -238,12 +240,21 @@ test('picking another day while a move is still saving does not reload the page'
   await moveButton(move).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saving…' })).toBeVisible();
   await openDay(page, later);
-  release();
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   // The address follows once the save is done, for a reload or Back.
   await expect(page).toHaveURL(new RegExp(`day=${later}`));
   await expect(page.locator(`[data-selected-day="${later}"]`).getByRole('button', { name, exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saving…' })).toBeVisible();
+  await openDay(page, today);
+  await expect(page.getByText(`Moved ${name} back to ${shortDay(today)}.`)).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`day=${today}`));
+  // A reload would come once the late page reads are in.
+  await page.waitForTimeout(4_000);
   await expect(page.locator('html[data-same-page]')).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 });
 
 test('switching the calendar view keeps the page where it is', async ({ page }) => {
