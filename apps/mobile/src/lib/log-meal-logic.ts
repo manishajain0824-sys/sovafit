@@ -55,7 +55,8 @@ export const SAVED_KINDS: readonly { key: SavedKind; label: string }[] = [
   { key: 'foods', label: 'Foods' },
 ];
 
-const SAVED_LIMIT = 50;
+/** The most rows Saved shows. */
+export const SAVED_LIMIT = 50;
 
 /** What the coach assigned: the coach's meals, in the order they were given. */
 export const assignedMeals = (items: readonly MealSearchItem[]): MealSearchItem[] => items.filter((i) => i.source === 'coach');
@@ -102,10 +103,10 @@ export function mealsOnce(own: readonly MealSearchItem[], sizes: ReadonlyMap<str
  * The client's own logged meals, newest first, each once, optionally narrowed by a typed name. `hidden`: rows removed from
  * this list; a meal removed at one size is gone at every size until it is logged again.
  */
-export function loggedMeals(items: readonly MealSearchItem[], query: string, hidden: (key: string, at: string | null) => boolean = () => false, sizes: ReadonlyMap<string, MealSize> = new Map()): OnceMeal[] {
+export function loggedMeals(items: readonly MealSearchItem[], query: string, hidden: (key: string, at: string | null) => boolean = () => false, sizes: ReadonlyMap<string, MealSize> = new Map(), limit = SAVED_LIMIT): OnceMeal[] {
   const own = mealsOnce(items.filter((i) => i.source === 'own'), sizes).filter((m) => !m.keys.some((k) => hidden(hiddenKey(k), m.lastLoggedAt ?? m.lastEatenAt)));
-  if (query.trim() !== '') return searchMeals(own, query, SAVED_LIMIT);
-  return own.slice(0, SAVED_LIMIT);
+  if (query.trim() !== '') return searchMeals(own, query, limit);
+  return own.slice(0, limit);
 }
 
 /** Recipes the client can see (shared by the coach, or their own), narrowed by a typed name. */

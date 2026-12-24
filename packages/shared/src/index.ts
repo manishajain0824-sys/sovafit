@@ -1062,7 +1062,7 @@ export {
   frequentMeals,
   mealSearchItems,
   mealSearchMeta,
-  recentAndFrequentMeals,
+  mostLoggedFirst, recentAndFrequentMeals,
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';

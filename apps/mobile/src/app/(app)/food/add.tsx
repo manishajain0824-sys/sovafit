@@ -36,10 +36,8 @@ import {
   mealSearchItems,
   parseMacroInput,
   mealSearchMeta,
-  recentAndFrequentMeals,
   regionServingHint,
   titleCaseIfShouting,
-  searchMeals,
   type LoggableFood,
   type ServingOption,
   type MacroKey,
@@ -79,6 +77,7 @@ import { randomUUID } from 'expo-crypto';
 import { createHiddenMarks, type HiddenMarksState } from '@/lib/hidden-marks';
 import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, readHiddenQuietly, hideFoodItem, unhideFoodItem, removeFavourite, saveFavourite, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
+import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -90,7 +89,7 @@ import { tidyBrand } from '@/lib/food-brand';
 import { takeCreatedNote } from '@/lib/food-pick';
 import { favoriteMeta, lastNutrients, myFoodQuickAdd, recentQuickAdd, undoFoodsSafely, withPacketServing, withPacketsRead } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -175,9 +174,11 @@ export default function AddMealScreen() {
   const [coachUrls, setCoachUrls] = useState<Record<string, string>>({});
 
   const items = useMemo(() => (food ? mealSearchItems(food.history, food.coachMeals, today) : []), [food, today]);
-  const recent = useMemo(() => (food ? recentAndFrequentMeals(food.history, food.coachMeals, today) : []), [food, today]);
+  // The lists keep the order they opened with (list-order.ts): what the first read after opening held, for the order only.
+  const [firstItems, setFirstItems] = useState<MealSearchItem[] | null>(null);
+  if (firstItems === null && items.length > 0) setFirstItems(items);
   const searching = query.trim() !== '';
-  const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
+  const list = useMemo(() => mealListInOrder(items, firstItems ?? [], query), [items, firstItems, query]);
   const assigned = useMemo(() => assignedMeals(items), [items]);
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
@@ -196,7 +197,9 @@ export default function AddMealScreen() {
   const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
   const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [loggedItems, setLogged] = useState<LoggedItem[] | null>(null);
+  const [firstLogged, setFirstLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
+  const [startRead] = useState(latestOnly);
   // Rows removed from a list (hidden_food_items). They only leave that list; logged days are untouched.
   const [{ items: hiddenMarks, ready: marksReady }, setMarks] = useState<HiddenMarksState>({ items: [], ready: false });
   // The four lists wait for the marks, so a removed row never flashes up when the sheet opens.
@@ -204,14 +207,22 @@ export default function AddMealScreen() {
   // Which logged meals are the same meal at another size: the kept answer first, then the database's (meal-sizes.ts).
   const [amounts, setAmounts] = useState<LoggedAmount[] | null>(null);
   const sizes = useMemo(() => sizesOfMeals(amounts, logged, food?.history ?? []), [amounts, logged, food?.history]);
-  const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal'), sizes), logged), [items, savedQuery, logged, hiddenMarks, sizes]);
+  const savedMealList = useMemo(() => {
+    const rows = loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal'), sizes, Infinity);
+    return savedMealRows(keepOrder(rows, loggedMeals(firstItems ?? [], savedQuery, undefined, undefined, Infinity), mealRowKeys, SAVED_LIMIT), logged);
+  }, [items, firstItems, savedQuery, logged, hiddenMarks, sizes]);
   const savedMeals = useMemo(() => savedMealList.map((r) => r.item), [savedMealList]);
-  const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged, today, { hidden: hiddenIn(hiddenMarks, 'recent_food') }) : []), [logged, today, hiddenMarks]);
-  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today, { hidden: hiddenIn(hiddenMarks, 'past_meal'), sizes }) : []), [logged, today, hiddenMarks, sizes]);
+  const recentFoods = useMemo(() => (logged ? foodRowsInOrder(logged, firstLogged ?? [], today, hiddenIn(hiddenMarks, 'recent_food')) : []), [logged, firstLogged, today, hiddenMarks]);
+  const pastMeals = useMemo(() => (logged ? pastMealsInOrder(logged, firstLogged ?? [], today, { hidden: hiddenIn(hiddenMarks, 'past_meal'), sizes }) : []), [logged, firstLogged, today, hiddenMarks, sizes]);
   const hasLogged = useMemo(() => !!logged && (recentFrequentFoods(logged, today, { limit: 1 }).length > 0 || mealsYouLogged(logged, today, { limit: 1 }).length > 0), [logged, today]);
   // Foods logged lately replace the old meal list; a client who only types calories keeps that list.
   // (Removing every row must not bring that old list back.)
-  const showNew = !searching && hasLogged;
+  // Chosen once per opening, after the first read; until then grey rows, so no list is swapped under the finger.
+  const [listKind, setListKind] = useState<RecentListKind | null>(null);
+  const settled = firstListKind({ read: logged !== null, failed: loggedFailed, hasLogged });
+  if (listKind === null && settled !== null) setListKind(settled);
+  const showNew = !searching && listKind === 'foods';
+  const waiting = !searching && listKind === null;
   // "Added" ticks belong to the meal and day they went to: choosing another meal or day clears them.
   const [added, setAdded] = useState<Ticks>({ at: '', rows: [] });
   const [addingKey, setAddingKey] = useState<string | null>(null);
@@ -226,13 +237,23 @@ export default function AddMealScreen() {
     async (alive: () => boolean = () => true): Promise<void> => {
       if (!me || !workspaceId) return;
       setLoggedFailed(false);
+      // An add and Undo can each start a read before the last one is back: an older answer must not come over a newer one.
+      const newest = startRead();
       await fetchLoggedFoods(me, workspaceId, addDays(localToday(), -89)).then(
-        (l) => alive() && setLogged(l),
-        () => alive() && setLoggedFailed(true),
+        (l) => {
+          if (!alive() || !newest()) return;
+          setLogged(l);
+          setFirstLogged((f) => f ?? l);
+        },
+        () => alive() && newest() && setLoggedFailed(true),
       );
     },
-    [me, workspaceId],
+    [me, workspaceId, startRead],
   );
+  const retryLogged = () => {
+    if (loggedItems === null) setListKind(null); // asked for: the list may change now
+    void loadLogged();
+  };
   // Asked again after every read of the logged foods, so a meal just logged, edited or deleted counts.
   const ask = useMemo(() => mealsToAsk(items, loggedItems, today).join(), [items, loggedItems, today]);
   useEffect(() => {
@@ -321,7 +342,7 @@ export default function AddMealScreen() {
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when, food.copied) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
-  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? savedMeals : showNew ? [] : list;
+  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? savedMeals : showNew || waiting ? [] : list;
   const missingOwn = shownRows.flatMap((m) => (m.source === 'own' && m.thumbPath && !ownUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   const missingCoach = shownRows.flatMap((m) => (m.source === 'coach' && m.thumbPath && !coachUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   useEffect(() => {
@@ -765,7 +786,7 @@ export default function AddMealScreen() {
     const hidden = hiddenIn(hiddenMarks, 'saved_food');
     const loggedAt = lastLoggedByFood(logged ?? []);
     const shown = <F extends { id: string; food: { addedAt: string } }>(l: F[]) => l.filter((r) => !hidden(r.id, laterOf(r.food.addedAt, loggedAt.get(r.id))));
-    const uses = foodUses(logged ?? []);
+    const uses = foodUses(firstLogged ?? []); // for the order only
     const rows = sortSavedFoods(
       savedFoodRows(
         shown(scanned.map((f) => ({ id: f.dbFoodId, food: f }))),
@@ -982,7 +1003,7 @@ export default function AddMealScreen() {
           ) : null}
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
-          {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : showNew ? 'Recent & frequent foods' : 'Recent & frequent'}</FoodSectionLabel> : null}
+          {tab === 'search' ? <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : showNew || waiting ? 'Recent & frequent foods' : 'Recent & frequent'}</FoodSectionLabel> : null}
         </View>
 
         {tab !== 'search' ? <View style={styles.column}>
@@ -1164,7 +1185,13 @@ export default function AddMealScreen() {
               <Text style={font(700, 16)}>{copyLabel(when, today)}</Text>
             </Pressable>
           ) : null}
-          {showNew ? (
+          {waiting ? (
+            <View style={styles.more}>
+              <View style={styles.flex}>
+                <FoodSkeleton rows={6} testID="add-recent-loading" />
+              </View>
+            </View>
+          ) : showNew ? (
             recentFoods.map(renderRecentFood)
           ) : list.length === 0 && !searching ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
@@ -1233,7 +1260,7 @@ export default function AddMealScreen() {
           {!searching && loggedFailed ? (
             <View style={styles.more} testID="add-recent-error">
               <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load your recent foods.</Text>
-              <Pressable onPress={() => void loadLogged()} accessibilityRole="button" accessibilityLabel="Retry recent foods" testID="add-recent-retry" style={styles.retryBtn}>
+              <Pressable onPress={retryLogged} accessibilityRole="button" accessibilityLabel="Retry recent foods" testID="add-recent-retry" style={styles.retryBtn}>
                 <Text style={font(700, 14)}>Retry</Text>
               </Pressable>
             </View>

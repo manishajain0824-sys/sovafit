@@ -205,8 +205,11 @@ export function recentAndFrequentMeals(
   today: IsoDate,
   limit = 8,
 ): MealSearchItem[] {
-  return mealSearchItems(history, coach, today).sort(compareItems).slice(0, limit);
+  return mostLoggedFirst(mealSearchItems(history, coach, today)).slice(0, limit);
 }
+
+/** The order of that list, uncut. */
+export const mostLoggedFirst = (items: readonly MealSearchItem[]): MealSearchItem[] => [...items].sort(compareItems);
 
 /** Log a meal's results: nothing until something is typed, best match tier first, then compareItems. */
 export function searchMeals<T extends MealSearchItem>(items: readonly T[], query: string, limit = 8): T[] {
