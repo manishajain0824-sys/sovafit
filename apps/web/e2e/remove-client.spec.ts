@@ -85,6 +85,30 @@ async function makePendingInvite() {
   return { email, token };
 }
 
+// The client page's card once cut its own ⋯ menu off, with "Remove client…" out of sight. A click scrolls to a hidden item
+// first, so this looks before any click: all of it is on screen, and nothing is painted over its corners.
+for (const size of [{ width: 1280, height: 900 }, { width: 820, height: 1180 }, { width: 375, height: 667 }]) {
+  test(`the client page's ⋯ menu shows every item in full at ${size.width} px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const client = await makeClient('Mena', 'Menu');
+    await signInAsCoach(page);
+    await page.goto(`/clients/${client.id}`);
+    await page.getByRole('button', { name: 'More for this client' }).click();
+    for (const name of ['Client settings', 'Send form', 'Remove client…']) {
+      const item = page.getByRole('menuitem', { name });
+      await expect(item).toBeInViewport({ ratio: 1 });
+      const shown = () =>
+        item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [[r.left + 14, r.top + 8], [r.right - 14, r.top + 8], [r.left + 14, r.bottom - 8], [r.right - 14, r.bottom - 8]].every(([x, y]) =>
+            el.contains(document.elementFromPoint(x!, y!)),
+          );
+        });
+      await expect.poll(shown, { message: `${name} is covered or cut off` }).toBe(true);
+    }
+  });
+}
+
 test('remove a client: confirm, they move to Past clients, then re-invite them', async ({ page }) => {
   const client = await makeClient('Remy', 'Removable');
   await signInAsCoach(page);

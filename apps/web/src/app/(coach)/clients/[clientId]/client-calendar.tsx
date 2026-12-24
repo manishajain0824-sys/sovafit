@@ -28,8 +28,7 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { MealPlanTile, ProgramButton } from './assignments-panel';
-import { shownProgram } from '@/lib/see-program';
+import { OnNow } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
@@ -792,16 +791,7 @@ export function ClientCalendar({
         )}
       </header>
 
-      {/* "On now" (MJ, 24 Dec 2026): the program (opens the list of programs) and the meal plan (text only). A tile
-          with nothing to show is left out, and the row with it. Days with two meal plans get a tile for each. */}
-      {shownProgram(assignments, today) || planBars.length > 0 ? (
-        <div className={pageStyles.onNow}>
-          <ProgramButton assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
-          {planBars.map((bar) => (
-            <MealPlanTile key={bar.name} name={bar.name} cycleLabel={bar.cycleLabel ?? null} />
-          ))}
-        </div>
-      ) : null}
+      <OnNow assignments={assignments} today={today} readOnly={readOnly} mealPlans={planBars} onMessage={(m) => say(m)} />
 
       {/* Only with no workouts anywhere near: with one last week or next week it would say the opposite. */}
       {empty && !hasWorkouts ? (

@@ -121,6 +121,26 @@ export function ProgramButton({
   );
 }
 
+/**
+ * "On now" (MJ, 24 Dec 2026): the program (opens the list of programs) and the meal plan (text only). A tile with nothing
+ * to show is left out, and the row with it (:empty in client-page.module.css). Days with two meal plans get a tile for
+ * each. The row stays mounted while empty: a refresh that takes the last program away must not close an open "Remove from
+ * calendar?".
+ */
+export function OnNow({
+  mealPlans,
+  ...program
+}: Parameters<typeof ProgramButton>[0] & { mealPlans: { name: string; cycleLabel?: string | null | undefined }[] }) {
+  return (
+    <div className={pageStyles.onNow}>
+      <ProgramButton {...program} />
+      {mealPlans.map((plan) => (
+        <MealPlanTile key={plan.name} name={plan.name} cycleLabel={plan.cycleLabel ?? null} />
+      ))}
+    </div>
+  );
+}
+
 function BarbellIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">

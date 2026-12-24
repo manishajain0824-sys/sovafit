@@ -2,16 +2,16 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MealPlanTile, ProgramButton } from './assignments-panel';
+import { MealPlanTile, OnNow, ProgramButton } from './assignments-panel';
 import type { AssignmentSummary } from './client-calendar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('@/lib/open-layer', () => ({ useBackLayer: () => undefined, openLayer: () => undefined }));
+vi.mock('@/lib/open-layer', () => ({ useBackLayer: () => undefined, openLayer: (d: HTMLDialogElement) => d.setAttribute('open', '') }));
 vi.mock('./actions', () => ({ unassignProgram: vi.fn() }));
 
 const program = (id: string, startDate: string, endDate: string, programId: string | null = `p-${id}`) =>
-  ({ id, programId, programName: `Program ${id}`, startDate, endDate }) as unknown as AssignmentSummary;
+  ({ id, programId, programName: `Program ${id}`, startDate, endDate, dates: [] }) as unknown as AssignmentSummary;
 const running = program('now', '2026-12-07', '2027-01-03');
 const next = program('next', '2027-01-04', '2027-01-31');
 
@@ -103,5 +103,31 @@ describe('On now tiles', () => {
     act(() => root.render(createElement(MealPlanTile, { name: 'Steady loss', cycleLabel: null })));
     expect(host.textContent).toContain('Steady loss');
     expect(host.textContent).not.toContain('·');
+  });
+});
+
+describe('OnNow', () => {
+  const row = (assignments: AssignmentSummary[], plans: string[] = []) =>
+    act(() =>
+      root.render(
+        createElement(OnNow, { assignments, today: '2026-12-24', readOnly: false, onMessage: () => undefined, mealPlans: plans.map((name) => ({ name })) }),
+      ),
+    );
+
+  it('nothing to show: the row is empty, so the page leaves it out', () => {
+    row([]);
+    expect(host.firstElementChild!.childNodes).toHaveLength(0);
+  });
+
+  it('a refresh that takes the last program away keeps an open "Remove from calendar?" (no meal plan)', () => {
+    row([running]);
+    act(() => button()!.click());
+    act(() => list().querySelector<HTMLButtonElement>('[aria-label^="Options for"]')!.click());
+    act(() => list().querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+    const dialog = host.querySelector('dialog');
+    expect(dialog).not.toBeNull();
+    row([]);
+    expect(host.querySelector('dialog')).toBe(dialog);
+    expect(button()).toBeNull();
   });
 });

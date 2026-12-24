@@ -5,7 +5,8 @@
 /* Client page top (MJ, 24 Dec 2026): a utility row ("‹ Clients"; on a desktop the shell's bell is fixed at its right end,
    so the row keeps clear of it, --coach-bell-room in coach.module.css), then one card: the bar, a divider, the tabs. */
 .utility { display: flex; align-items: center; min-width: 0; min-height: var(--ct-tap-min); padding-right: var(--coach-bell-room, 0px); }
-.who.who { gap: 0; padding: 0; }
+/* overflow: the "⋯" menu opens past the card's edge. The tab strip rounds its own bottom corners instead (.tabsWrap). */
+.who.who { gap: 0; padding: 0; overflow: visible; }
 .bar { display: flex; align-items: center; gap: var(--ct-space-1) var(--ct-space-3); min-width: 0; padding: var(--ct-space-4) var(--ct-space-4-5); }
 .barBack, .utilityBack {
   display: inline-flex;
@@ -142,7 +143,8 @@
 /* Tabs: a row of links that scrolls sideways when it doesn't fit (never wraps under itself). */
 .tabs { overflow-x: auto; }
 /* Inside the card, under a divider; the open tab's underline sits on the card's bottom edge. */
-.tabsWrap { border-top: 1px solid var(--ct-divider); }
+/* The card's inner corner radius (its 1px border taken off), so the open tab's line follows the card's corners. */
+.tabsWrap { border-top: 1px solid var(--ct-divider); border-radius: 0 0 calc(var(--ct-radius-card) - 1px) calc(var(--ct-radius-card) - 1px); overflow: hidden; }
 /* More tabs off one edge (client-tabs.tsx sets the attributes): that edge fades out, a hint that the strip scrolls. */
 .tabs[data-more-after] { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
 .tabs[data-more-before] { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
@@ -476,6 +478,7 @@
 /* Two .card-row tiles (curved accent line, soft gradient): Program (a button: its list opens right under it) and Meal
    plan (text only). Side by side; a long name ends in "…". */
 .onNow { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); min-width: 0; }
+.onNow:empty { display: none; }
 .onNow > * { flex: 1 1 14rem; min-width: 0; max-width: 22rem; }
 .program { display: flex; min-width: 0; }
 .tile, .programButton {
