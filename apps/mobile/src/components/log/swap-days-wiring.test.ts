@@ -94,6 +94,6 @@ describe('dragging a day on the Swap page', () => {
     expect(sheet).toContain('{headerStays ? null : header}');
   });
   it('shows "Add a Different Workout" once the week has loaded', () => {
-    expect(workouts).toContain('{shown !== null && logUnplannedVisible(allowSwap) ? (');
+    expect(workouts).toContain("{shown !== null && addPlace === 'pill' ? (");
   });
 });
