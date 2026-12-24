@@ -21,7 +21,7 @@ const walk = (n: unknown, out: El[] = []): El[] => {
 };
 const none = { sugar: '', addedSugar: '', fiber: '', satFat: '', sodium: '' };
 const tree = (over: Partial<Parameters<typeof ManualLabelFields>[0]> = {}) =>
-  walk(ManualLabelFields({ text: none, onChange: () => undefined, open: false, onToggle: () => undefined, natural: null, problem: false, ...over }));
+  walk(ManualLabelFields({ text: none, onChange: () => undefined, open: false, onToggle: () => undefined, natural: null, ...over }));
 const ids = (els: El[]) => els.map((e) => e.props.testID).filter(Boolean);
 
 describe('ManualLabelFields', () => {
@@ -42,12 +42,15 @@ describe('ManualLabelFields', () => {
     expect(onToggle).toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledWith('fiber', '4');
   });
-  it('stays open, and cannot be folded, while a number is typed or a problem is shown', () => {
-    for (const over of [{ text: { ...none, sodium: '480' } }, { problem: true }]) {
-      const els = tree(over);
-      expect(ids(els)).toContain('add-manual-sodium');
-      expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: true });
-    }
+  it('stays open, and cannot be folded, while a number is typed', () => {
+    const els = tree({ text: { ...none, sodium: '480' } });
+    expect(ids(els)).toContain('add-manual-sodium');
+    expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: true });
+  });
+  it('stays open when the last box is cleared after Log opened it for a label problem', () => {
+    const els = tree({ open: true, text: none });
+    expect(ids(els)).toContain('add-manual-sodium');
+    expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: false });
   });
   it('shows the natural sugar note only when open and worked out', () => {
     expect(ids(tree({ open: true, natural: 12 }))).toContain('add-manual-natural-sugar');

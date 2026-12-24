@@ -365,13 +365,25 @@ describe('label fields (Type calories, "More from the label")', () => {
     expect(parseLabelInput('sodium', '100001')).toEqual({ error: 'Sodium can be at most 100,000 mg.' });
   });
   it('refuses added sugars above total sugars when both are given', () => {
-    expect(labelProblems({ sugar: 5, addedSugar: 6 })).toEqual(['Added sugars cannot be more than total sugars.']);
-    expect(labelProblems({ sugar: 18, addedSugar: 6 })).toEqual([]);
-    expect(labelProblems({ addedSugar: 6 })).toEqual([]);
+    const blank = { carbs: null, fat: null };
+    expect(labelProblems({ sugar: 5, addedSugar: 6 }, blank)).toEqual(['Added sugars cannot be more than total sugars.']);
+    expect(labelProblems({ sugar: 18, addedSugar: 6 }, blank)).toEqual([]);
+    expect(labelProblems({ addedSugar: 6 }, blank)).toEqual([]);
+  });
+  it('refuses a part above its whole, only when both numbers are typed (same words as Create a food)', () => {
+    expect(labelProblems({ satFat: 9 }, { carbs: null, fat: 8 })).toEqual(['Saturated fat cannot be more than total fat.']);
+    expect(labelProblems({ satFat: 8 }, { carbs: null, fat: 8 })).toEqual([]);
+    expect(labelProblems({ satFat: 1 }, { carbs: null, fat: 0 })).toEqual(['Saturated fat cannot be more than total fat.']);
+    expect(labelProblems({ sugar: 21 }, { carbs: 20, fat: null })).toEqual(['Total sugars cannot be more than carbs.']);
+    expect(labelProblems({ sugar: 20 }, { carbs: 20, fat: null })).toEqual([]);
+    expect(labelProblems({ addedSugar: 21 }, { carbs: 20, fat: null })).toEqual(['Added sugars cannot be more than carbs.']);
+    expect(labelProblems({ satFat: 9, sugar: 21 }, { carbs: null, fat: null })).toEqual([]);
   });
   it('shows natural sugar only when both numbers are there', () => {
     expect(labelNaturalSugar({ sugar: 18, addedSugar: 6 })).toBe(12);
     expect(labelNaturalSugar({ sugar: 18 })).toBeNull();
+    expect(labelNaturalSugar({ sugar: 5, addedSugar: 6 })).toBeNull(); // never negative
+    expect(labelNaturalSugar({ sugar: 6, addedSugar: 6 })).toBe(0);
     expect(labelNaturalSugar({ sugar: 5.5, addedSugar: 0.2 })).toBe(5.3);
   });
   it('reads typed boxes into numbers, skipping blank and unreadable ones', () => {

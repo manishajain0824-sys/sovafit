@@ -411,12 +411,15 @@ export default function AddMealScreen() {
       else macros[k] = r.value;
     }
     const label: LabelFields = {};
+    const labelErrors: string[] = [];
     for (const k of LABEL_KEYS) {
       const r = parseLabelInput(k, labelText[k]);
-      if ('error' in r) errors.push(r.error);
+      if ('error' in r) labelErrors.push(r.error);
       else if (r.value !== null) label[k] = r.value;
     }
-    const all = [...errors, ...labelProblems(label), ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
+    labelErrors.push(...labelProblems(label, macros));
+    if (labelErrors.length > 0) setLabelOpen(true); // and it stays open while the number is retyped
+    const all = [...errors, ...labelErrors, ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
     setManualProblems(all);
     if (all.length > 0) return;
     logging.current = true;
@@ -886,7 +889,6 @@ export default function AddMealScreen() {
                 open={labelOpen}
                 onToggle={() => setLabelOpen((o) => !o)}
                 natural={labelNaturalSugar(typedLabel(labelText))}
-                problem={manualProblems.length > 0}
               />
               {manualProblems.map((p) => (
                 <ErrorText key={p} testID="add-manual-problem" code="meal_details_invalid">

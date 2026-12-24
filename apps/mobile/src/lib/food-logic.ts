@@ -93,6 +93,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   const eatenAt = timeUnchanged ? before.eatenAt : mealInstant(draft.day, draft.minutes);
   // A meal picked on purpose that differs from the stored one (a Snack chip whose usual time is the time already shown).
   const picked = before !== null && draft.mealType !== undefined && draft.mealType !== mealTypeOf(before) ? (draft.mealType.toLowerCase() as StoredMealType) : null;
+  const label = draft.label ?? before?.label;
   return {
     opId: ids.opId,
     createdAt: ids.now,
@@ -107,7 +108,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       name: name === '' ? null : name,
       note: draft.note.trim(),
       macros: draft.macros,
-      ...(draft.label && Object.keys(draft.label).length > 0 ? { label: draft.label } : {}),
+      ...(label && Object.keys(label).length > 0 ? { label } : {}),
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
@@ -133,7 +134,7 @@ export function historySince(today: IsoDate): IsoDate {
   return addDays(today, -(HISTORY_DAYS - 1));
 }
 
-/** "Log again in one tap" (and Add a meal's +): a new meal on `today` at `now`, with the name, numbers and coach link. No photo, no note. */
+/** "Log again in one tap" (and Add a meal's +): a new meal on `today` at `now`, with the name, numbers (typed label numbers too) and coach link. No photo, no note. */
 export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now: Date): FoodOp & { kind: 'save' } {
   return {
     opId: ids.opId,
@@ -149,6 +150,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       name: item.unnamed || item.name.trim() === '' ? null : item.name,
       note: '',
       macros: item.macros,
+      ...(item.label ? { label: item.label } : {}),
       photo: null,
       coachMealId: item.coachMealId,
       hasItems: false,
@@ -160,7 +162,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
 
 /** A meal as search and "log again" see it. */
 export function historyOf(m: MealRecord): HistoryMeal {
-  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId };
+  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId, ...(m.label ? { label: m.label } : {}) };
 }
 
 /** The server's history with the queued saves and deletes applied (a queued meal counts at once). */
@@ -168,7 +170,11 @@ export function historyWithOps(server: ReadonlyArray<HistoryMeal>, ops: Readonly
   const byId = new Map(server.map((m) => [m.id, m]));
   for (const op of ops) {
     if (op.kind === 'delete') byId.delete(op.mealId);
-    else byId.set(op.meal.id, historyOf(op.meal));
+    else {
+      // An edit does not send label numbers it did not read, so the stored ones stay: keep showing them.
+      const label = op.meal.label ?? byId.get(op.meal.id)?.label;
+      byId.set(op.meal.id, { ...historyOf(op.meal), ...(label ? { label } : {}) });
+    }
   }
   return [...byId.values()];
 }
@@ -438,6 +444,7 @@ export function copyItem(m: HistoryMeal): MealSearchItem {
     count: 1,
     lastEatenAt: m.eatenAt,
     lastEatenOn: m.eatenOn,
+    ...(m.label ? { label: m.label } : {}),
   };
 }
 

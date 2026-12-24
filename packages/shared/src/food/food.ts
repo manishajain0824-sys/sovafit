@@ -297,14 +297,21 @@ export function parseLabelInput(key: LabelKey, text: string): { value: number | 
   return { value: key === 'sodium' ? Math.round(n) : round1(n) };
 }
 
-/** Added sugars are part of total sugars, so they can never be more. */
-export function labelProblems(label: LabelFields): string[] {
-  return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar > label.sugar ? ['Added sugars cannot be more than total sugars.'] : [];
+/** Parts cannot outweigh the whole: the same rules and words as Create a food (customFoodPayload). Only typed numbers are compared. */
+export function labelProblems(label: LabelFields, macros: Pick<MealMacros, 'carbs' | 'fat'>): string[] {
+  const { sugar, addedSugar: added, satFat } = label;
+  const { carbs, fat } = macros;
+  const out: string[] = [];
+  if (fat !== null && satFat !== undefined && satFat > fat) out.push('Saturated fat cannot be more than total fat.');
+  if (carbs !== null && sugar !== undefined && sugar > carbs) out.push('Total sugars cannot be more than carbs.');
+  if (sugar !== undefined && added !== undefined && added > sugar) out.push('Added sugars cannot be more than total sugars.');
+  else if (sugar === undefined && carbs !== null && added !== undefined && added > carbs) out.push('Added sugars cannot be more than carbs.');
+  return out;
 }
 
-/** Total minus added, shown under the fields; null unless both are typed. */
+/** Total minus added, shown under the fields; null unless both are typed, and while added is above total (never a negative number). */
 export function labelNaturalSugar(label: LabelFields): number | null {
-  return label.sugar !== undefined && label.addedSugar !== undefined ? round1(label.sugar - label.addedSugar) : null;
+  return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar <= label.sugar ? round1(label.sugar - label.addedSugar) : null;
 }
 
 /** The boxes read as numbers; blank and unreadable ones are left out (the Log button names the unreadable ones). */

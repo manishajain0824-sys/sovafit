@@ -14,18 +14,17 @@ const Chevron = ({ up }: { up: boolean }) => (
 
 /**
  * Type calories, under the four numbers: "More from the label (optional)", folded away by default (picture v2, 21 Dec).
- * Blank boxes (no "0"), the same box and unit look as Calories. Never hides a number that was typed or a problem with one.
+ * Blank boxes (no "0"), the same box and unit look as Calories. Never hides a number that was typed.
  */
-export function ManualLabelFields({ text, onChange, open, onToggle, natural, problem }: {
+export function ManualLabelFields({ text, onChange, open, onToggle, natural }: {
   text: Record<LabelKey, string>;
   onChange: (key: LabelKey, value: string) => void;
   open: boolean;
   onToggle: () => void;
   /** Total minus added sugars; shown under the boxes when both are typed. */
   natural: number | null;
-  problem: boolean;
 }) {
-  const used = LABEL_KEYS.some((k) => text[k].trim() !== '') || problem;
+  const used = LABEL_KEYS.some((k) => text[k].trim() !== '');
   const shown = open || used;
   return (
     <View style={styles.wrap} testID="add-manual-more">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayStrip } from '@caltracker/shared';
-import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { addDays, dayStrip, mealSearchItems } from '@caltracker/shared';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, copyItem, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { mealFields } from './food-send';
 
@@ -77,6 +77,11 @@ describe('buildSaveOp', () => {
     expect(without.kind === 'save' && 'label' in without.meal).toBe(false);
     const empty = buildSaveOp(null, { ...draft, label: {} }, { kind: 'none' }, ids);
     expect(empty.kind === 'save' && 'label' in empty.meal).toBe(false);
+  });
+  it('an edit that does not touch the label keeps the numbers the meal has', () => {
+    const before = meal('a', { label: { sugar: 18 } });
+    expect(buildSaveOp(before, draft, { kind: 'keep' }, ids).meal.label).toEqual({ sugar: 18 });
+    expect(buildSaveOp(before, { ...draft, label: { sugar: 5 } }, { kind: 'keep' }, ids).meal.label).toEqual({ sugar: 5 });
   });
   it('treats a blank name as no name', () => {
     const op = buildSaveOp(null, { ...draft, name: '   ' }, { kind: 'none' }, ids);
@@ -213,6 +218,30 @@ describe('coach meal link', () => {
     expect(op.meal.eatenAt).toBe(now.toISOString());
     expect(op.localPhoto).toBeNull();
     expect(op.dropPaths).toEqual([]);
+  });
+});
+
+describe('logging a typed meal again keeps its label numbers', () => {
+  const ids = { opId: 'o', mealId: 'new', userId: 'u', workspaceId: 'ws', now: '2026-11-09T12:00:00.000Z' };
+  const label = { sugar: 18, addedSugar: 6, fiber: 4, satFat: 2, sodium: 480 };
+  const typed = { id: 'm', eatenOn: '2026-11-08', eatenAt: '2026-11-08T12:00:00.000Z', name: 'Bar', macros: { ...none, calories: 200 }, hasPhoto: false, coachMealId: null, label };
+  const again = (item: Parameters<typeof logAgainOp>[0]) => logAgainOp(item, ids, '2026-11-09', new Date(2026, 10, 9, 8, 30)).meal;
+  it('from the search list, and from Copy', () => {
+    const found = mealSearchItems([typed], [], '2026-11-09')[0];
+    expect(found && again(found).label).toEqual(label);
+    expect(again(copyItem(typed)).label).toEqual(label);
+  });
+  it('takes the latest meal of the kind, and none when that one had none', () => {
+    const later = { ...typed, id: 'n', eatenOn: '2026-11-09', eatenAt: '2026-11-09T07:00:00.000Z' };
+    const newest = mealSearchItems([typed, { ...later, label: { fiber: 1 } }], [], '2026-11-09')[0];
+    expect(newest?.label).toEqual({ fiber: 1 });
+    const bare = { ...typed, id: 'n', eatenOn: later.eatenOn, eatenAt: later.eatenAt, label: undefined };
+    const noneLeft = mealSearchItems([typed, bare], [], '2026-11-09')[0];
+    expect(noneLeft && 'label' in again(noneLeft)).toBe(false);
+  });
+  it('from a meal still waiting to be sent, and after an edit that did not read them', () => {
+    expect(historyWithOps([], [save(meal('q', { label }), 'o1')])[0]?.label).toEqual(label);
+    expect(historyWithOps([typed], [save(meal('m'), 'o2')])[0]?.label).toEqual(label);
   });
 });
 
