@@ -2,6 +2,7 @@ import type { Database, FormAnswer } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { FormRefusedError, type FormOp } from './form-queue';
 import type { FormRow } from './forms-logic';
+import { isDefiniteRefusal } from './form-send-error';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -70,7 +71,8 @@ export async function fetchForm(formId: string): Promise<FormWithAnswers | null>
 }
 
 /**
- * No signal stays a plain error (the queue retries); any other answer from the server is a refusal (dropped), except
+ * Only a definite refusal (form-send-error.ts: permission, constraint, not found) is dropped. No signal, timeouts, 5xx,
+ * 429, an expired sign-in and anything unknown stay a plain error, so the queue keeps the answer and retries. Also
  * client_paused (coach billing): the coach paused this account, so the answer waits and is sent once they are active.
  */
 function sendError(error: { code?: string; message: string; hint?: string }): Error {
@@ -79,7 +81,8 @@ function sendError(error: { code?: string; message: string; hint?: string }): Er
     reportPausedRefusal();
     return new Error('client_paused');
   }
-  return new FormRefusedError(error.code || 'refused');
+  if (isDefiniteRefusal(error)) return new FormRefusedError(error.code || 'refused');
+  return new Error('temporary');
 }
 
 async function saveAnswer(formId: string, questionId: string, value: FormAnswer): Promise<void> {
