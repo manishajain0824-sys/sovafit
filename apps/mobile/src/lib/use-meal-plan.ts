@@ -100,7 +100,10 @@ export function useMealPlan(day: IsoDate): MealPlanState {
     async (key: string, call: (mealId: string) => Promise<void>, logs: boolean): Promise<boolean> => {
       // "Log this" never logs ahead of its day (the buttons say so; this is the backstop). Swap, Pick and Undo work on any day.
       if (busy || (logs && logBlockReason(day, today))) return false;
-      const mealId = ids.current.get(key) ?? randomUUID();
+      // Try again repeats the first try's meal id, so a save that did land is not made twice. Not once that meal was deleted
+      // here: under its old id the plan would go on hiding the new one, and "Log this" would be offered again.
+      const kept = ids.current.get(key);
+      const mealId = kept && (hideDeleted?.([{ id: kept }]).length ?? 1) > 0 ? kept : randomUUID();
       ids.current.set(key, mealId);
       setBusy(key);
       setError(null);
@@ -116,7 +119,7 @@ export function useMealPlan(day: IsoDate): MealPlanState {
         if (alive.current) setBusy(null);
       }
     },
-    [busy, reload, loadFoodDay, day, today],
+    [busy, reload, loadFoodDay, hideDeleted, day, today],
   );
 
   const log = useCallback(

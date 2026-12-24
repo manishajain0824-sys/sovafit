@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The real useMealPlan, rendered with the fake hook runtime: a failed save's error must not go stale (PR 714 review).
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'meal-1' }));
+const made = vi.hoisted(() => ({ n: 0 }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => `meal-${++made.n}` }));
 vi.mock('expo-router', async () => {
   const { hooks } = await import('./fake-hooks');
   // Focused the whole test: re-runs when the callback changes, as React Navigation does.
@@ -60,6 +61,8 @@ async function failedSwap() {
 
 beforeEach(() => {
   day = '2026-12-16';
+  made.n = 0;
+  gone.ids = [];
   Object.values(api).forEach((f) => f.mockReset());
   api.fetchPlanData.mockResolvedValue(PLAN);
   api.fetchEatenRows.mockResolvedValue([]);
@@ -126,5 +129,25 @@ describe('a meal deleted on the phone', () => {
     view.rerender();
     expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m2']);
     expect(api.fetchEatenRows).toHaveBeenCalledTimes(1);
+  });
+  it('"Log this" again after a failed try keeps the meal id, but takes a new one once that meal was deleted', async () => {
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    const log = async () => {
+      await (view.result() as State).log('Lunch', 'i1');
+      await flush();
+    };
+    const lastId = () => (api.logPlannedItem.mock.lastCall?.[0] as { mealId: string }).mealId;
+    api.logPlannedItem.mockRejectedValue(new FoodCallError(null, true));
+    await log();
+    expect(lastId()).toBe('meal-1');
+    await log();
+    expect(lastId()).toBe('meal-1');
+    gone.ids = ['meal-1']; // the save had landed, and the person deleted that meal
+    view.rerender();
+    await log();
+    expect(lastId()).toBe('meal-2');
+    await log();
+    expect(lastId()).toBe('meal-2');
   });
 });
