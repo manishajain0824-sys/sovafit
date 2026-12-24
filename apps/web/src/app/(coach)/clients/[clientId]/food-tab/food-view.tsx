@@ -202,7 +202,7 @@ export function FoodView({
   const ctx: MealContext = { clientId, firstName, today, timeZone, mealZone, readOnly, onPhoto: setPhoto };
 
   // Only while this week is open and today is in a stretch: a past week stays as it was.
-  const tag = everLogged && hasToday ? stretchTag(tempGoalOn(stretches, today)) : null;
+  const tag = hasToday ? stretchTag(tempGoalOn(stretches, today)) : null;
 
   const targetsRow = <TargetsSummary title={tag ? 'Normal targets' : 'Targets'} clientId={clientId} firstName={firstName} targets={targets} readOnly={readOnly} />;
   const photoDialog = photo?.photo ? <PhotoDialog meal={photo} timeZone={mealZone} onClose={() => setPhoto(null)} /> : null;

@@ -33,6 +33,11 @@ describe('Food tab in a temporary calorie stretch', () => {
       expect(h).not.toContain('food-stretch-tag');
     }
   });
+  it('calls the usual numbers normal for a client who never logged food too', () => {
+    const never = (stretches: TempGoal[]) => renderToStaticMarkup(<FoodView clientId="c1" firstName="Priya" monday="2026-12-21" targets={NORMAL} stretches={stretches} meals={[]} everLogged={false} readOnly={false} serverZone={null} pickedWeek />);
+    expect(never([HOLIDAY])).toContain('>Normal targets<');
+    expect(never([])).toContain('>Targets<');
+  });
   it('leaves a past week as it was', () => {
     const h = html([{ ...HOLIDAY, startsOn: '2026-12-14' }], '2026-12-14');
     expect(h).toContain('>Targets<');

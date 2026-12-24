@@ -64,5 +64,5 @@
 
 /* Temporary calorie weeks running or coming up (artifact SmtxwtmHNofCBHsshheH7d) */
 .stretch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding: 0 10px; min-height: 44px; border-radius: 10px; background: var(--ct-warning-bg); font-size: 14px; }
-.stretch button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--ct-text2); font: inherit; font-weight: 800; cursor: pointer; }
+.stretch button { margin-right: -4px; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--ct-text2); font: inherit; font-weight: 800; cursor: pointer; }
 .stretch button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
