@@ -460,7 +460,8 @@ function MealRow({ meal, ctx, small = false, card = false }: { meal: CoachMeal; 
       )}
       <div className={styles.mealBody}>
         <p className={styles.mealTitle}>{title}</p>
-        <p className={styles.caption}>{detail}</p>
+        {/* A line breaks after a dot, never before it. */}
+        <p className={styles.caption}>{detail.replaceAll(' · ', '\u00a0· ')}</p>
         {meal.note && !small ? <p className={styles.note}>{meal.note}</p> : null}
       </div>
       {ctx.readOnly ? null : (

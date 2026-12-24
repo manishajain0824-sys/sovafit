@@ -51,6 +51,11 @@ describe('Food tab top cards (painter look)', () => {
     expect(h).toMatch(/data-testid="food-targets"[^>]*class="card-row[^"]*"><span aria-hidden="true" class="icon-tile/);
     expect(h.match(/card-hero/g)).toHaveLength(1);
   });
+  it('breaks the meal line after a dot, never before it', () => {
+    const line = /<p class="[^"]*">([^<]*2,100 kcal[^<]*)</.exec(page())?.[1] ?? '';
+    expect(line).toContain('P 100 g\u00a0· C 230 g');
+    expect(line).not.toContain(' ·');
+  });
   it('keeps a meal photo in place of the tile, still tappable', () => {
     expect(page({ full: 'https://x.test/a.jpg', thumb: undefined, width: undefined, height: undefined })).toContain('aria-label="See Paneer bowl photo larger"');
   });
