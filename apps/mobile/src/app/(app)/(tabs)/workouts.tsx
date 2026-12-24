@@ -9,6 +9,7 @@ import { AnyTimeList } from '@/components/any-time-list';
 import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { buttonPair } from '@/components/ui/button-pair';
 import { AddPill } from '@/components/ui/kit-parts';
 import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
@@ -917,11 +918,11 @@ function DayCard({
         <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
-        <View style={[styles.row, { gap: space[2.5] }]}>
-          <View style={styles.flex}>
+        <View style={[buttonPair.row, { gap: space[2.5] }]}>
+          <View style={buttonPair.main}>
             <Button variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           </View>
-          <View>
+          <View style={buttonPair.second}>
             <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         </View>
@@ -953,8 +954,8 @@ function DayCard({
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
-        <View style={styles.flex}>
+      <View style={[buttonPair.row, { gap: space[2.5], marginTop: space[1] }]}>
+        <View style={buttonPair.main}>
           {swap && !status ? (
             swap.status === 'in_progress' ? (
               <Button onPhoto={p} title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
@@ -970,7 +971,7 @@ function DayCard({
           )}
         </View>
         {status?.kind === 'in_progress' || canStart || swap ? (
-          <View>
+          <View style={buttonPair.second}>
             <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
