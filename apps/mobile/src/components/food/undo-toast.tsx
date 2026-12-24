@@ -24,6 +24,8 @@ export function UndoToast({
   durationMs = UNDO_MS,
   focusUndo = false,
   paused = false,
+  action = 'Undo',
+  stays = false,
 }: {
   id: number;
   message: string | null;
@@ -41,6 +43,10 @@ export function UndoToast({
   focusUndo?: boolean;
   /** The bar is out of sight (the logger's keypad is over it): the wait stops, and starts again once it shows. */
   paused?: boolean;
+  /** The button's word. */
+  action?: string;
+  /** No time limit and no swiping away: only the button or the screen takes it down (Food's "Couldn't add …"). */
+  stays?: boolean;
 }) {
   const { scheme } = useTheme();
   const inv = undoBarStyle(scheme);
@@ -64,7 +70,7 @@ export function UndoToast({
     if (!message) return;
     // Moving the focus would cut a separate announcement short: then Undo itself says what happened (its label).
     if (!focusUndo || !screenReader) {
-      AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
+      AccessibilityInfo.announceForAccessibility(`${message}. ${action} available.`);
       return;
     }
     // After the announcement has started and the bar is laid out.
@@ -73,36 +79,36 @@ export function UndoToast({
       if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
     }, 300);
     return () => clearTimeout(t);
-  }, [message, id, focusUndo, screenReader]);
+  }, [message, id, focusUndo, screenReader, action]);
   useEffect(() => {
-    if (!message || screenReader || held || paused) return;
+    if (!message || screenReader || held || paused || stays) return;
     const t = setTimeout(() => hide.current(), durationMs);
     return () => clearTimeout(t);
-  }, [message, id, screenReader, held, paused, durationMs]);
+  }, [message, id, screenReader, held, paused, durationMs, stays]);
   // The live region stays mounted (empty between messages), so screen readers keep watching it.
   if (!message) return <View accessibilityLiveRegion="polite" />;
   return (
     <View accessibilityLiveRegion="polite">
     <Animated.View
       style={[styles.bar, inv.bar, swipe.style]}
-      {...swipe.handlers}
+      {...(stays ? {} : swipe.handlers)}
       testID={testID}
       onTouchStart={() => setHeld(true)}
       onTouchEnd={() => setHeld(false)}
       onTouchCancel={() => setHeld(false)}
     >
-      <Text style={[font(500, 15), styles.text, inv.text]} numberOfLines={2}>
+      <Text style={[font(500, 15), styles.text, inv.text]} numberOfLines={stays ? undefined : 2}>
         {message}
       </Text>
       <Pressable
         ref={undoRef}
         onPress={onUndo}
         accessibilityRole="button"
-        accessibilityLabel={focusUndo ? `Undo: ${message}` : 'Undo'}
+        accessibilityLabel={focusUndo ? `${action}: ${message}` : action}
         testID={undoTestID}
         style={({ pressed }) => [styles.undo, inv.button, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[font(800, 15), inv.buttonText]}>Undo</Text>
+        <Text style={[font(800, 15), inv.buttonText]}>{action}</Text>
       </Pressable>
     </Animated.View>
     </View>

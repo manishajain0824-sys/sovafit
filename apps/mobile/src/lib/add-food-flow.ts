@@ -2,17 +2,14 @@
 // an existing meal of that type on the day that already holds items takes the food; otherwise a new meal is made at the
 // time that type is read back from (whenFor), so the meal chosen is the meal shown.
 import { mealTypeForTime, pickTargetMeal, type DefaultMeal, type IsoDate, type MealRef } from '@caltracker/shared';
-import type { NewItem } from './food-items-api';
+import type { AddTarget, NewItem } from './food-items-api';
 import { mealInstant, whenFor } from './food-logic';
 import { editMealFor } from './food-target';
 
 export type AddFoodDeps = {
   workspaceId: string;
   mealRefs: (day: IsoDate) => Promise<MealRef[]>;
-  add: (
-    target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
-    item: NewItem | readonly NewItem[],
-  ) => Promise<string>;
+  add: (target: AddTarget, item: NewItem | readonly NewItem[]) => Promise<string>;
 };
 
 /** Adds the item (or several, in one call) to `type` on `day`; returns the id of the meal it went to. */
@@ -47,5 +44,45 @@ export async function addFoodToDayWithRetry(
     if (!opts.isTransient(e)) throw e;
     await (opts.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(ADD_RETRY_MS);
     return addFoodToDay(deps, type, day, item);
+  }
+}
+
+/** One add of one food, as it was asked for. `sentTo`: where the first try sent it, null while nothing was sent. */
+export type FoodAdd = { food: string; item: NewItem & { key: string }; meal: DefaultMeal; day: IsoDate; sentTo: AddTarget | null };
+
+/**
+ * Sends the add, or sends it again (Try again), so the food is in the day once: the database knows a repeat by its key only
+ * within one meal, so every try goes to the very meal the first one went to, also a new one, whatever else was logged since.
+ * Only when that meal is gone (`isGone`: deleted, the food with it) is the meal looked up afresh.
+ */
+export async function sendFoodAdd(
+  deps: AddFoodDeps & { isTransient: (e: unknown) => boolean; isGone: (e: unknown) => boolean; newId: () => string; wait?: (ms: number) => Promise<void> },
+  add: FoodAdd,
+): Promise<string> {
+  const send = () =>
+    addFoodToDayWithRetry(
+      {
+        workspaceId: deps.workspaceId,
+        mealRefs: (day) => (add.sentTo ? Promise.resolve([]) : deps.mealRefs(day)),
+        add: (to, item) => {
+          add.sentTo ??= 'mealId' in to ? to : { ...to, newMealId: deps.newId() };
+          return deps.add(add.sentTo, item);
+        },
+      },
+      add.meal,
+      add.day,
+      add.item,
+      { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) },
+    );
+  // Edit meal can be closed before Try again: its meal is kept from the start.
+  const edited = editMealFor(add.meal, add.day);
+  if (!add.sentTo && edited) add.sentTo = { mealId: edited };
+  const again = add.sentTo !== null && 'mealId' in add.sentTo;
+  try {
+    return await send();
+  } catch (e) {
+    if (!again || !deps.isGone(e)) throw e;
+    add.sentTo = null;
+    return send();
   }
 }

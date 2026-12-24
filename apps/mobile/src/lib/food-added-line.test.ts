@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { IsoDate } from '@caltracker/shared';
-import { addedMessage, landsOnFood, leaveAddedLine, takeAddedLine } from './food-added-line';
+import { addedMessage, failedMessage, landsOnFood, leaveAddedLine, leaveFailedLine, lineTicket, onFoodLine, takeAddedLine } from './food-added-line';
 
 const line = { food: 'Oat Bar', mealId: 'm1', key: 'k1', meal: 'Lunch' as const, day: '2026-12-24' as IsoDate };
 const over = [{ name: 'food/add' }, { name: 'food/search' }, { name: 'food/detail' }];
@@ -32,6 +32,28 @@ describe('the "Added …" line on Food', () => {
     expect(landsOnFood(tabs(2, { index: 1, routes: [{ name: 'food' }, { name: 'meal-plan/index' }] }))).toBe(false);
     expect(landsOnFood({ index: 0, routes: [{ name: '(tabs)' }] })).toBe(false);
     expect(landsOnFood(undefined)).toBe(false);
+  });
+});
+
+describe('the "Couldn\'t add …" line on Food (MJ, 24 Dec)', () => {
+  const failed = { food: 'Oat Bar', item: { versionId: 'v', servingLabel: 'g', quantity: 1, key: 'k1' }, meal: 'Lunch' as const, day: '2026-12-24' as IsoDate, sentTo: null };
+  it('names the meal and day only when Food shows another day', () => {
+    const today = '2026-12-24' as IsoDate;
+    expect(failedMessage(failed, today, today)).toBe("Couldn't add Oat Bar.");
+    expect(failedMessage(failed, '2026-12-23', today)).toBe("Couldn't add Oat Bar to Lunch · Today.");
+    expect(failedMessage({ ...failed, day: '2026-12-23' }, today, today)).toBe("Couldn't add Oat Bar to Lunch · Yesterday.");
+  });
+  it('reaches Food at once when it is in front, else waits for it; the newest line wins', () => {
+    const got: unknown[] = [];
+    const stop = onFoodLine(() => got.push(takeAddedLine()));
+    leaveFailedLine({ failed, userId: 'u1', workspaceId: 'w1' }, lineTicket());
+    expect(got).toEqual([{ failed, userId: 'u1', workspaceId: 'w1' }]);
+    stop();
+    leaveFailedLine({ failed, userId: 'u1', workspaceId: 'w1' }, lineTicket());
+    expect(got).toHaveLength(1);
+    leaveAddedLine(line);
+    expect(takeAddedLine()).toEqual(line);
+    expect(takeAddedLine()).toBeNull();
   });
 });
 
@@ -67,6 +89,30 @@ describe('adding a food goes back to where it was started', () => {
     // The latest reload: the day may have changed while Undo was on its way.
     expect(undo).toContain('planReload.current()');
     expect(food).toContain('planReload.current = plan.reload;');
+  });
+});
+
+describe('an add that fails after its food screen was closed', () => {
+  const detail = src('food/detail.tsx');
+  const add = detail.slice(detail.indexOf('async function add('), detail.indexOf('const title = item?.snapshot.name'));
+  const food = src('(tabs)/(food)/food.tsx');
+  const again = food.slice(food.indexOf('async function tryAgain('), food.indexOf('async function undoAdded('));
+  it('only with the screen gone and the add started from Food; read before the add starts', () => {
+    expect(add.indexOf('const fromFood = landsOnFood(')).toBeLessThan(add.indexOf('await sendFoodAdd('));
+    expect(add.slice(add.indexOf('} catch (e)'))).toContain('if (!open && fromFood) leaveFailedLine(');
+  });
+  it('Try again sends the very same add, then shows the Added line, or the bar again', () => {
+    expect(again).toContain('const { failed: add, workspaceId } = line;');
+    expect(again).toContain('loadDay?.(add.day)');
+    expect(again).toContain('if (shown.current === line) showAdded(');
+    expect(again).toContain('if (inFront.current) showFailed(line);');
+  });
+  it('the bar stays: no time limit, no swiping away; and only for the person who added', () => {
+    expect(food).toMatch(/action="Try again"\s+stays/);
+    expect(food).toContain('line.userId === userId');
+    const bar = readFileSync(join(__dirname, '../components/food/undo-toast.tsx'), 'utf8');
+    expect(bar).toContain('held || paused || stays) return;');
+    expect(bar).toContain('{...(stays ? {} : swipe.handlers)}');
   });
 });
 

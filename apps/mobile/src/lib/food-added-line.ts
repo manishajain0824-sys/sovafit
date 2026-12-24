@@ -1,4 +1,5 @@
 import { foodDayLabel, type DefaultMeal, type IsoDate } from '@caltracker/shared';
+import type { FoodAdd } from './add-food-flow';
 
 /** "Added Oat Bar to Lunch." + Undo on Food after an add (MJ, 24 Dec 2026): what Undo needs to take exactly that food out. */
 export type FoodAddedLine = { food: string; mealId: string; key: string; meal: DefaultMeal; day: IsoDate };
@@ -7,16 +8,46 @@ export type FoodAddedLine = { food: string; mealId: string; key: string; meal: D
 export const addedMessage = (line: FoodAddedLine, shown: IsoDate, today: IsoDate): string =>
   `Added ${line.food} to ${line.meal}${line.day === shown ? '' : ` · ${foodDayLabel(line.day, today)}`}.`;
 
-let waiting: FoodAddedLine | null = null;
+/** An add that failed after its food screen was closed (MJ, 24 Dec 2026): Food says so, with Try again. */
+export type FoodFailedLine = { failed: FoodAdd; userId: string; workspaceId: string };
+
+/** The day (and meal) only when Food shows another day, like the Added line. */
+export const failedMessage = (add: Pick<FoodAdd, 'food' | 'meal' | 'day'>, shown: IsoDate, today: IsoDate): string =>
+  `Couldn't add ${add.food}${add.day === shown ? '' : ` to ${add.meal} · ${foodDayLabel(add.day, today)}`}.`;
+
+type Line = FoodAddedLine | FoodFailedLine;
+let waiting: Line | null = null;
+let listener: (() => void) | null = null;
+let signOuts = 0;
 
 /** Left by the food screen just before the add screens close; Food takes it, once, when it is in front again. */
 export const leaveAddedLine = (line: FoodAddedLine): void => {
   waiting = line;
 };
-export const takeAddedLine = (): FoodAddedLine | null => {
+/** Changes at each sign-out: an add started before it leaves no line after it. */
+export const lineTicket = (): number => signOuts;
+/** Left whenever the add fails: Food shows it at once when it is in front, otherwise when it next is. */
+export const leaveFailedLine = (line: FoodFailedLine, ticket: number): void => {
+  if (ticket !== signOuts) return;
+  waiting = line;
+  listener?.();
+};
+export const takeAddedLine = (): Line | null => {
   const line = waiting;
   waiting = null;
   return line;
+};
+/** Food, while it is in front: `show` is called when a line arrives. Returns the way to stop. */
+export const onFoodLine = (show: () => void): (() => void) => {
+  listener = show;
+  return () => {
+    if (listener === show) listener = null;
+  };
+};
+/** Sign-out: nothing of this account is said to the next one. */
+export const forgetFoodLines = (): void => {
+  waiting = null;
+  signOuts += 1;
 };
 
 type NavState = { index?: number; routes: readonly { name: string; state?: NavState }[] };
