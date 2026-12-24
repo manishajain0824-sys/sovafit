@@ -1,11 +1,12 @@
 import { cardLinesShown } from '@/lib/community-share';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, type ColorValue, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, AppState, type ColorValue, Linking, Pressable, findNodeHandle, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import Svg, { Path } from 'react-native-svg';
 import { cardText, photoDisplaySize, shareSummaryView, splitLinks, summaryOnly, type CommunityCard, type Units } from '@caltracker/shared';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeroCard } from '@/components/log/summary-cards';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
+import { StickerViewer } from '@/components/stickers/sticker-viewer';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { Button, Card } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
@@ -224,10 +225,21 @@ export function cardFill(card: CommunityCard, units: Units, authorName: string):
 function StickerWithInfo({ data, bare }: { data: NonNullable<ReturnType<typeof feedStickerCard>>; bare?: boolean }) {
   const { text, space, radius } = useTheme();
   const [open, setOpen] = useState(false);
+  const [big, setBig] = useState(false);
+  const picture = useRef<ComponentRef<typeof Pressable>>(null);
   const info = cardInfoSheet(data);
+  const closeBig = () => {
+    setBig(false);
+    // VoiceOver focus goes back to the sticker once the full-screen view has gone.
+    setTimeout(() => {
+      const node = findNodeHandle(picture.current);
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 400);
+  };
   return (
     <>
-      <FeedStickerCard data={data} bare={bare} onInfo={() => setOpen((o) => infoSheetNext(o, 'open'))} />
+      <FeedStickerCard ref={picture} data={data} bare={bare} onInfo={() => setOpen((o) => infoSheetNext(o, 'open'))} onEnlarge={() => setBig(true)} />
+      <StickerViewer data={data} visible={big} onClose={closeBig} />
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen((o) => infoSheetNext(o, 'dismiss'))}>
         <Pressable style={styles.scrim} onPress={() => setOpen((o) => infoSheetNext(o, 'dismiss'))} accessibilityRole="button" accessibilityLabel="Close" testID="card-info-scrim">
           <View
