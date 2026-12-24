@@ -85,6 +85,49 @@ async function onSaves(p: Page, how: (route: import('@playwright/test').Route) =
   });
 }
 
+test("typing while Start's save is still on its way: nothing typed is lost, and the saves stop when typing does", async ({ page }) => {
+  const clientId = await freshClient(admin, workspaceId, 'Maya', 'Starts');
+  created.users.push(clientId);
+  const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
+  const workoutId = await seedLoggerWorkout(admin, { workspaceId, clientId, scheduledOn: today });
+  created.workouts.push(workoutId);
+  await signInAsCoach(page);
+  await page.goto(`/clients/${clientId}/log/${workoutId}`);
+  // Start's save reaches the server, but its reply is held here until the test lets it go.
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  let saves = 0;
+  await onSaves(page, async (route) => {
+    saves += 1;
+    if (saves > 1) return route.continue();
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect.poll(async () => (await admin.from('workout_logs').select('status').eq('workout_id', workoutId).maybeSingle()).data?.status, { timeout: 30_000 }).toBe('in_progress');
+
+  await typeIn(page, reps(page, 1), '100');
+  await typeIn(page, note(page, 'Barbell Squat'), 'Knees ');
+  // Longer than the pause before a save (0.4 s): the reply is still out, so nothing typed has been sent.
+  await page.waitForTimeout(1000);
+  expect(saves).toBe(1);
+  expect(await onServer(workoutId)).toEqual({ reps: [null, null, null], notes: {} });
+  release();
+  await page.keyboard.type('out', { delay: 30 });
+
+  await expect.poll(() => onServer(workoutId), { timeout: 20_000 }).toEqual({ reps: [100, null, null], notes: { 'Barbell Squat': 'Knees out' } });
+  await saved(page);
+  await expect(reps(page, 1)).toHaveValue('100');
+  await expect(note(page, 'Barbell Squat')).toHaveValue('Knees out');
+  // Typing has stopped, so the saves have too: none in 4 s, longer than the pause (0.4 s) and a retry (3 s).
+  const settled = saves;
+  await page.waitForTimeout(4000);
+  expect(saves).toBe(settled);
+  expect(await onServer(workoutId)).toEqual({ reps: [100, null, null], notes: { 'Barbell Squat': 'Knees out' } });
+  await expect(changed(page)).toHaveCount(0);
+});
+
 test('one tab types "100" while behind: the other tab\'s save survives and both show', async ({ page, context }) => {
   const { a, b, workoutId } = await twoTabs(page, context);
   await typeIn(b, reps(b, 2), '6');
