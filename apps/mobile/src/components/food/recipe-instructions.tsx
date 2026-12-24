@@ -47,6 +47,9 @@ export function InstructionsCard({ start, onChange, typing }: { start: Doc; onCh
     return () => clearTimeout(timer);
   }, [hold]);
 
+  // iPhone sends the cursor of a typed change after we moved it on (past a new "2. "): that one late report is ignored.
+  const late = useRef<number | null>(null);
+
   const show = (next: TextEditor) => {
     const changed = next.doc !== live.current.editor.doc;
     live.current.editor = next;
@@ -70,6 +73,23 @@ export function InstructionsCard({ start, onChange, typing }: { start: Doc; onCh
     return { start: Math.min(s.start, end), end: Math.min(s.end, end) };
   };
 
+  const typed = (next: string) => {
+    const before = selected();
+    const typedTo = next.length - (live.current.editor.doc.text.length - before.end);
+    const step = typeText(live.current.editor, next, before);
+    // A cursor still held from the change before would pull this one back.
+    setHold(undefined);
+    late.current = step.selection && step.selection.start !== typedTo ? typedTo : null;
+    run(step);
+  };
+  const cursorAt = (to: TextSelection) => {
+    const old = late.current;
+    late.current = null;
+    if (old !== null && to.start === old && to.end === old) return;
+    moveTo(to);
+    show(cursorMoved(live.current.editor, to));
+  };
+
   const { text, marks } = editor.doc;
   const count = howToCount(text);
   const canUndo = editor.past.length > 0;
@@ -90,10 +110,10 @@ export function InstructionsCard({ start, onChange, typing }: { start: Doc; onCh
           <Tool label="Numbered list" testID="recipe-howto-list" onPress={() => run(tapNumbers(live.current.editor, selected()))}>
             <NumberedListIcon />
           </Tool>
-          <Tool label="Undo" testID="recipe-howto-undo" off={!canUndo} onPress={() => show(undoText(live.current.editor))}>
+          <Tool label="Undo" testID="recipe-howto-undo" off={!canUndo} onPress={() => run(undoText(live.current.editor, selected()))}>
             <UndoIcon />
           </Tool>
-          <Tool label="Redo" testID="recipe-howto-redo" off={!canRedo} onPress={() => show(redoText(live.current.editor))}>
+          <Tool label="Redo" testID="recipe-howto-redo" off={!canRedo} onPress={() => run(redoText(live.current.editor, selected()))}>
             <RedoIcon />
           </Tool>
           <Divider />
@@ -104,12 +124,8 @@ export function InstructionsCard({ start, onChange, typing }: { start: Doc; onCh
           testID="recipe-howto-input"
           accessibilityLabel="Instructions"
           selection={hold}
-          onSelectionChange={(e) => {
-            const to = e.nativeEvent.selection;
-            moveTo(to);
-            show(cursorMoved(live.current.editor, to));
-          }}
-          onChangeText={(next) => run(typeText(live.current.editor, next, live.current.selection))}
+          onSelectionChange={(e) => cursorAt(e.nativeEvent.selection)}
+          onChangeText={typed}
           maxLength={RECIPE_LIMITS.howToMax}
           autoCapitalize="sentences"
           multiline

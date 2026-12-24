@@ -8,6 +8,10 @@ const i = (from: number, to: number): TextMark => ({ from, to, style: 'i' });
 const at = (n: number) => ({ start: n, end: n });
 const open = (text = '', marks: TextMark[] = [], max = 4000) => startTextEditor({ text, marks }, max);
 
+const end = (e: TextEditor) => at(e.doc.text.length);
+const undo = (e: TextEditor) => undoText(e, end(e)).editor;
+const redo = (e: TextEditor) => redoText(e, end(e)).editor;
+
 /** Types letter by letter, as a keyboard does. */
 function type(e: TextEditor, words: string, from = e.doc.text.length): TextEditor {
   let cursor = from;
@@ -23,29 +27,40 @@ function type(e: TextEditor, words: string, from = e.doc.text.length): TextEdito
 describe('undo and redo', () => {
   it('takes back a word at a time, and redo puts it back', () => {
     let e = type(open(), 'Mix the oats');
-    e = undoText(e);
+    e = undo(e);
     expect(e.doc.text).toBe('Mix the ');
-    e = undoText(e);
+    e = undo(e);
     expect(e.doc.text).toBe('Mix ');
-    expect(redoText(redoText(e)).doc.text).toBe('Mix the oats');
+    expect(redo(redo(e)).doc.text).toBe('Mix the oats');
   });
   it('takes back a run of deleting at once', () => {
     let e = open('Mix the oats');
     for (let n = 11; n >= 8; n -= 1) e = typeText(e, 'Mix the oats'.slice(0, n), at(n + 1)).editor;
     expect(e.doc.text).toBe('Mix the ');
-    expect(undoText(e).doc.text).toBe('Mix the oats');
+    expect(undo(e).doc.text).toBe('Mix the oats');
   });
   it('brings styles back too, and typing after an undo ends redo', () => {
     const bold = tapStyle(open('Mix'), 'b', { start: 0, end: 3 }).editor;
-    const back = undoText(bold);
+    const back = undo(bold);
     expect(back.doc.marks).toEqual([]);
-    expect(redoText(back).doc.marks).toEqual([b(0, 3)]);
+    expect(redo(back).doc.marks).toEqual([b(0, 3)]);
     expect(type(back, '!').next).toEqual([]);
   });
   it('with nothing to take back, stays the same', () => {
     const e = open('Mix');
-    expect(undoText(e)).toBe(e);
-    expect(redoText(e)).toBe(e);
+    expect(undoText(e, at(0))).toEqual({ editor: e, selection: null });
+    expect(redoText(e, at(0))).toEqual({ editor: e, selection: null });
+  });
+  it('puts the cursor or selection back where it was before the change, and redo where it was at the undo', () => {
+    const bold = tapStyle(open('Mix the oats'), 'b', { start: 4, end: 7 }).editor;
+    const back = undoText(bold, at(12));
+    expect(back.selection).toEqual({ start: 4, end: 7 });
+    expect(redoText(back.editor, at(0)).selection).toEqual(at(12));
+    const list = tapNumbers(open('Mix'), at(1)).editor;
+    expect(undoText(list, at(4)).selection).toEqual(at(1));
+  });
+  it('a word taken back puts the cursor where the word began', () => {
+    expect(undoText(type(open('Mix '), 'the'), at(7)).selection).toEqual(at(4));
   });
   it('keeps the last 100 steps', () => {
     expect(type(open(), 'a '.repeat(150)).past).toHaveLength(100);
@@ -96,7 +111,7 @@ describe('the numbered list', () => {
     const two = type(on.editor, '\n');
     expect(two.doc.text).toBe('1. Mix\n2. ');
     expect(type(two, '\n').doc.text).toBe('1. Mix\n');
-    expect(undoText(two).doc.text).toBe('1. Mix');
+    expect(undo(two).doc.text).toBe('1. Mix');
   });
   it('never goes over the limit', () => {
     const full = open('Mix it', [], 8);

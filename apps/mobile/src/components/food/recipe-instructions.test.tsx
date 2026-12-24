@@ -94,6 +94,50 @@ describe('the Instructions box', () => {
     expect(draw().get('input').selection).toEqual({ start: 6, end: 6 });
   });
 
+  it('a second Return ends the list although iPhone reports the old cursor late', () => {
+    const at = (n: number) => draw().select(n, n);
+    draw('1. Mix').get('input').onChangeText?.('1. Mix\n');
+    expect(onChange).toHaveBeenLastCalledWith({ text: '1. Mix\n2. ', marks: [] });
+    at(7); // late: before "2. " was added
+    draw().get('input').onChangeText?.('1. Mix\n2. \n');
+    expect(onChange).toHaveBeenLastCalledWith({ text: '1. Mix\n', marks: [] });
+  });
+
+  it('Bold on a new number counts for what is typed there, although iPhone reports the old cursor late', () => {
+    draw('1. Mix').get('input').onChangeText?.('1. Mix\n');
+    draw().select(7, 7);
+    draw().get('bold').onPress?.();
+    draw().get('input').onChangeText?.('1. Mix\n2. A');
+    expect(onChange).toHaveBeenLastCalledWith({ text: '1. Mix\n2. A', marks: [{ from: 10, to: 11, style: 'b' }] });
+  });
+
+  it('only one late report is ignored: a later tap on the same place counts', () => {
+    draw('1. Mix').get('input').onChangeText?.('1. Mix\n');
+    draw().select(7, 7);
+    draw().select(7, 7);
+    draw().get('input').onChangeText?.('1. Mix\nA2. ');
+    draw().get('undo').onPress?.();
+    expect(draw().get('input').selection).toEqual({ start: 7, end: 7 });
+  });
+
+  it('typing on lets go of the cursor a button or a new number held', () => {
+    draw('1. Mix').get('input').onChangeText?.('1. Mix\n');
+    expect(draw().get('input').selection).toEqual({ start: 10, end: 10 });
+    draw().get('input').onChangeText?.('1. Mix\n2. A');
+    expect(draw().get('input').selection).toBeUndefined();
+  });
+
+  it('Undo and Redo put the selection back', () => {
+    draw('Mix the oats').select(4, 7);
+    draw().get('bold').onPress?.();
+    draw().select(0, 0);
+    draw().get('undo').onPress?.();
+    expect(draw().get('input').selection).toEqual({ start: 4, end: 7 });
+    draw().select(12, 12);
+    draw().get('redo').onPress?.();
+    expect(draw().get('input').selection).toEqual({ start: 0, end: 0 });
+  });
+
   it('Undo and Redo read as unavailable with nothing to do, but keep taking the tap', () => {
     const box = draw('Mix');
     for (const id of ['undo', 'redo']) {
