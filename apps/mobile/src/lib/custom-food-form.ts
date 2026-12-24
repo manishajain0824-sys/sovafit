@@ -8,12 +8,15 @@ export function errorsFromSave(r: CustomFoodPayloadResult): { problems: string[]
   return 'errors' in r ? { problems: r.errors, fields: r.fields } : { problems: [], fields: {} };
 }
 
+/** What the numbers are for: changing one of these changes every limit and message. */
+const WHAT_FOR: readonly CustomFoodField[] = ['per', 'perUnit', 'mode', 'piece', 'ownWord', 'weight'];
+
 /**
- * Field messages after typing in `key`: its own message goes. A new amount or g / ml clears them all, because the
+ * Field messages after typing in `key`: its own message goes. A new amount, unit or piece clears them all, because the
  * "more than N per 100 g" limits were worked out for the old amount (Save checks again).
  */
 export function errorsAfterChange(errors: FieldErrors, key: CustomFoodField): FieldErrors {
-  if (key === 'per' || key === 'perUnit') return Object.keys(errors).length === 0 ? errors : {};
+  if (WHAT_FOR.includes(key)) return Object.keys(errors).length === 0 ? errors : {};
   if (!errors[key]) return errors;
   const next = { ...errors };
   delete next[key];

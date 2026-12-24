@@ -22,11 +22,14 @@ function DebouncedText({
   numeric = false,
   autoFocus = false,
   placeholder,
+  describedBy,
   unit,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  /** The help line's id (and the missing note's), read out after the label. */
+  describedBy?: string | undefined;
   numeric?: boolean;
   autoFocus?: boolean;
   placeholder?: string | undefined;
@@ -43,6 +46,7 @@ function DebouncedText({
     <input
       className={numeric ? `${styles.text} ${styles.number}` : styles.text}
       aria-label={label}
+      aria-describedby={describedBy}
       value={text}
       maxLength={FORM_TEXT_ANSWER_MAX}
       inputMode={numeric ? 'decimal' : undefined}
@@ -90,8 +94,7 @@ export const PICK_SEVERAL = 'You can choose multiple.';
  * a pick-several question. Empty for a pick-one question without a help line, so there is no line or gap.
  */
 function helpLine(q: FormQuestion): string {
-  // The help field lands in the schema with the help-line branch; until then it is read when present.
-  const coach = (q as FormQuestion & { help?: string }).help?.trim() ?? '';
+  const coach = q.help?.trim() ?? '';
   return [coach, q.type === 'multi' ? PICK_SEVERAL : ''].filter(Boolean).join(' ');
 }
 
@@ -180,13 +183,14 @@ export function QuestionInput({ q, answer, onChange, missing }: { q: FormQuestio
         </>
       ) : null}
 
-      {q.type === 'slider' ? <SliderInput q={q} answer={answer} titleId={titleId} onChange={onChange} /> : null}
+      {q.type === 'slider' ? <SliderInput q={q} answer={answer} titleId={titleId} describedBy={describedBy} onChange={onChange} /> : null}
 
-      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} placeholder="Type your answer" onChange={(text) => onChange({ text })} /> : null}
+      {q.type === 'text' ? <DebouncedText value={answer?.text ?? ''} label={q.title} describedBy={describedBy} placeholder="Type your answer" onChange={(text) => onChange({ text })} /> : null}
       {q.type === 'number' ? (
         <DebouncedText
           value={typeof answer?.n === 'number' ? String(answer.n) : ''}
           label={q.title}
+          describedBy={describedBy}
           numeric
           placeholder={q.unit}
           unit={q.unit}
@@ -215,7 +219,19 @@ const THUMB = 24;
  * Slider: the track fills up to the thumb; the value sits at the right ("7.5 h"). Until it is answered the line and the
  * circle are only outlined, with "–" at the right (drawing 1798050007-5225).
  */
-function SliderInput({ q, answer, titleId, onChange }: { q: FormQuestion; answer: FormAnswer | undefined; titleId: string; onChange: (a: FormAnswer) => void }) {
+function SliderInput({
+  q,
+  answer,
+  titleId,
+  describedBy,
+  onChange,
+}: {
+  q: FormQuestion;
+  answer: FormAnswer | undefined;
+  titleId: string;
+  describedBy: string | undefined;
+  onChange: (a: FormAnswer) => void;
+}) {
   const min = q.min ?? 0;
   const max = q.max ?? 10;
   const value = answer?.n ?? (min + max) / 2;
@@ -227,6 +243,7 @@ function SliderInput({ q, answer, titleId, onChange }: { q: FormQuestion; answer
       <input
         type="range"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         min={min}
         max={max}
         step={q.step ?? 1}
