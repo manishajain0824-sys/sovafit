@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
+  MAX_RECIPE_CATEGORIES,
   RECIPE_LIMITS,
   amountText,
   emptyRecipeForm,
@@ -15,6 +16,7 @@ import {
   recipeMetaLine,
   scaleNutrients,
   servingDisplay,
+  toggleRecipeCategory,
   type RecipeForm,
   type RecipeFormIngredient,
   type RecipePhoto,
@@ -225,7 +227,8 @@ export default function RecipeEditScreen() {
         </Text>
         <CategoryToggles
           selected={form.categories}
-          onToggle={(c) => patch({ categories: form.categories.includes(c) ? form.categories.filter((x) => x !== c) : [...form.categories, c] })}
+          onToggle={(c) => patch({ categories: toggleRecipeCategory(form.categories, c) })}
+          max={MAX_RECIPE_CATEGORIES}
           label="Categories"
           testIDPrefix="recipe-category"
         />

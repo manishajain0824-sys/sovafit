@@ -112,6 +112,12 @@ export function normalizeRecipeCategories(values: readonly unknown[] | null | un
   return out.slice(0, MAX_RECIPE_CATEGORIES);
 }
 
+/** The editor's picker: takes a category off, or adds it unless the recipe already has MAX_RECIPE_CATEGORIES. */
+export function toggleRecipeCategory(selected: readonly RecipeCategory[], c: RecipeCategory): RecipeCategory[] {
+  if (selected.includes(c)) return selected.filter((x) => x !== c);
+  return selected.length >= MAX_RECIPE_CATEGORIES ? [...selected] : [...selected, c];
+}
+
 export function isValidRecipeMinutes(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_RECIPE_MINUTES;
 }

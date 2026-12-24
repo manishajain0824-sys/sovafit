@@ -15,6 +15,7 @@ import {
   normalizeRecipeDescription,
   normalizeRecipeCategories,
   recipeCategoryGroup,
+  toggleRecipeCategory,
 } from '../../src/nutrition/recipe-categories';
 
 describe('recipe categories', () => {
@@ -89,5 +90,18 @@ describe('recipe description', () => {
   });
   it('counts characters like Postgres, not UTF-16 units', () => {
     expect(isRecipeDescriptionValid('🥣'.repeat(500))).toBe(true);
+  });
+});
+
+describe('toggleRecipeCategory (the editor)', () => {
+  const twelve = RECIPE_CATEGORIES.slice(0, MAX_RECIPE_CATEGORIES);
+  it('adds and takes off', () => {
+    expect(toggleRecipeCategory(['soup'], 'vegan')).toEqual(['soup', 'vegan']);
+    expect(toggleRecipeCategory(['soup', 'vegan'], 'soup')).toEqual(['vegan']);
+  });
+  it('does not take a 13th, but still takes one off a full recipe', () => {
+    const next = RECIPE_CATEGORIES[MAX_RECIPE_CATEGORIES];
+    expect(toggleRecipeCategory(twelve, next)).toEqual(twelve);
+    expect(toggleRecipeCategory(twelve, twelve[0]!)).toEqual(twelve.slice(1));
   });
 });

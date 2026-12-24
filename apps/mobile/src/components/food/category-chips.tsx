@@ -21,11 +21,14 @@ export function CategoryChips({ categories }: { categories: readonly RecipeCateg
 export function CategoryToggles({
   selected,
   onToggle,
+  max,
   label,
   testIDPrefix,
 }: {
   selected: readonly RecipeCategory[];
   onToggle: (c: RecipeCategory) => void;
+  /** With this many picked, the others stop answering taps (as on the coach website). */
+  max?: number;
   label: string;
   testIDPrefix: string;
 }) {
@@ -33,12 +36,14 @@ export function CategoryToggles({
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {RECIPE_CATEGORIES.map((c) => {
         const on = selected.includes(c);
+        const full = !on && max !== undefined && selected.length >= max;
         return (
           <Pressable
             key={c}
             onPress={() => onToggle(c)}
+            disabled={full}
             accessibilityRole="button"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on, disabled: full }}
             accessibilityLabel={RECIPE_CATEGORY_LABELS[c]}
             testID={`${testIDPrefix}-${c}`}
             style={({ pressed }) => [styles.toggle, on && styles.toggleOn, pressed && { opacity: pressedOpacity }]}
