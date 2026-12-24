@@ -93,7 +93,7 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
           <strong>{assignment.planName}</strong> · {shortDate(assignment.startsOn)} to {shortDate(assignment.endsOn)}
           {assignment.cycleWeeks > 1 ? ` · repeats every ${assignment.cycleWeeks} weeks` : ''}
         </p>
-        {!readOnly ? <p className={styles.muted} data-testid="meal-plan-edit-note">Saving in Edit plan changes it for everyone on this plan. To change one day only for {firstName || 'the client'}, use Edit a day.</p> : null}
+        {!readOnly ? <p className={styles.muted} data-testid="meal-plan-edit-note">Edits reach {name} when you assign the plan again. For one meal, use Edit a day.</p> : null}
       </Card>
 
       <Card className={styles.card} data-testid="plan-vs-eaten">
