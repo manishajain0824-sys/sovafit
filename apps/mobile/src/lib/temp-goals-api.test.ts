@@ -21,7 +21,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 const { fetchTempGoals, writePlanCache } = await import('./week-plan-api');
-const { fetchFoodRange } = await import('./progress-hub-api');
+const { fetchFoodRange, readCachedFoodRange } = await import('./progress-hub-api');
 const { foodRangeStatus } = await import('./progress-hub-logic');
 const { EMPTY_PLAN_STATE } = await import('./week-plan-logic');
 
@@ -65,6 +65,14 @@ describe('Progress > Food with unread stretches', () => {
     const r = await fetchFoodRange('u', 'w', '2026-12-17');
     expect(r).toMatchObject({ temps: [saved], tempsFailed: true });
     expect(foodRangeStatus('ready', r)).toBe('offline');
+  });
+  it('and leaves the last full copy as it was', async () => {
+    answers[T] = [good];
+    const full = await fetchFoodRange('u', 'w', '2026-12-17');
+    answers[T] = [boom];
+    await fetchFoodRange('u', 'w', '2026-12-17');
+    expect((await readCachedFoodRange('u', 'w'))?.temps).toEqual(full.temps);
+    expect(full.temps).toHaveLength(1);
   });
   it('a good read, or a table that is not there yet, has no mark', async () => {
     for (const a of [good, { data: null, error: { code: 'PGRST205', message: 'x' } }]) {

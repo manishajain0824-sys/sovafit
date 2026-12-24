@@ -206,7 +206,8 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
     // Unreadable: the copy the Food tab keeps, marked offline, rather than no Food numbers at all.
     ...(temps ? { temps } : { temps: (await readPlanCache(userId, workspaceId)).temps, tempsFailed: true as const }),
   };
-  save(foodRangeCacheKey(userId, workspaceId), { ...range, tempsFailed: undefined }); // the mark is about this read only
+  // Not saved without the stretches: the last full copy stays, rather than one that may have lost them.
+  if (!range.tempsFailed) save(foodRangeCacheKey(userId, workspaceId), range);
   return range;
 }
 

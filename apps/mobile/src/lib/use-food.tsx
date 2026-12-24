@@ -193,17 +193,18 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     },
     [me, workspaceId],
   );
-  useEffect(() => {
-    let alive = true;
-    void readPlanCache(me, workspaceId).then((c) => {
-      if (!alive || planRef.current !== EMPTY_PLAN_STATE) return;
-      planRef.current = c;
-      setPlan(c);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [me, workspaceId]);
+  // Read once, by whichever asks first (a screen's loadDay can run before the effect below). Nothing is written before it
+  // is in, so a failed read at launch can't save an empty plan over the copy.
+  const savedPlan = useRef<Promise<void> | null>(null);
+  const loadSavedPlan = useCallback(
+    () =>
+      (savedPlan.current ??= readPlanCache(me, workspaceId).then((c) => {
+        planRef.current = c;
+        setPlan(c);
+      })),
+    [me, workspaceId],
+  );
+  useEffect(() => void loadSavedPlan(), [loadSavedPlan]);
   const refreshPlan = useCallback(
     async (day: IsoDate) => {
       try {
@@ -212,8 +213,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         const [got, temps] = await Promise.all([
           fetchWeekPlans(me, workspaceId).catch(() => null),
           fetchTempGoals(me, workspaceId, historySince(localToday())).catch(() => null),
+          loadSavedPlan(),
         ]);
-        putPlan((s) => withPlanRead(s, got, temps));
+        if (got || temps) putPlan((s) => withPlanRead(s, got, temps));
         setTempsFailed(temps === null);
         if (!got) return; // offline: the saved copy stays
         // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
@@ -226,7 +228,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // offline: the saved copy stays
       }
     },
-    [me, workspaceId, putPlan],
+    [me, workspaceId, putPlan, loadSavedPlan],
   );
 
   // The saved copy first, so the tab works with no signal.
