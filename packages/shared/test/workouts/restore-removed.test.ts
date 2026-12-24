@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addChoice,
+  addChoiceOption,
   addExerciseToSuperset,
   addSection,
   addStraightBlock,
@@ -151,5 +152,35 @@ describe('removedLabel', () => {
     expect(removedLabel(d, sup!.id, null)).toBe('Removed superset');
     expect(removedLabel(d, sup!.id, sup!.exercises[1]!.id)).toBe('Removed Exercise 3');
     expect(removedLabel(d, ch!.id, null)).toBe('Removed pick-one group');
+  });
+});
+
+describe('restoreRemoved never passes a limit', () => {
+  it('a full workout (30 blocks) takes no block back: the same document', () => {
+    let d = emptyWorkout(makeId, 'Full');
+    for (let i = 0; i < 30; i++) d = addStraightBlock(d, pick(100 + i), makeId);
+    d = valid(d);
+    const gone = removeBlock(d, d.blocks[5]!.id);
+    const refill = addStraightBlock(gone, pick(200), makeId);
+    expect(refill.blocks).toHaveLength(30);
+    expect(restoreRemoved(refill, d, d.blocks[5]!.id, null)).toBe(refill);
+  });
+
+  it('a pick-one group already at 5 options takes no sixth back', () => {
+    let d = emptyWorkout(makeId, 'X');
+    d = valid(addChoice(d, [pick(1), pick(2), pick(3), pick(4), pick(5)], makeId));
+    const cb = d.blocks[0]!;
+    const gone = removeExercise(d, cb.id, cb.exercises[4]!.id);
+    const refilled = valid(addChoiceOption(gone, cb.id, pick(6), makeId));
+    expect(restoreRemoved(refilled, d, cb.id, cb.exercises[4]!.id)).toBe(refilled);
+  });
+
+  it('whatever it restores still parses with the workout schema', () => {
+    const d = base();
+    const sb = d.blocks[1]!;
+    for (const out of [
+      restoreRemoved(removeBlock(d, sb.id), d, sb.id, null),
+      restoreRemoved(removeExercise(d, sb.id, sb.exercises[1]!.id), d, sb.id, sb.exercises[1]!.id),
+    ]) expect(WorkoutDoc.safeParse(out).success).toBe(true);
   });
 });

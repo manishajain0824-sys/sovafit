@@ -1,4 +1,6 @@
-import { removeExercise } from './doc-ops';
+import { MAX_BLOCKS, removeExercise } from './doc-ops';
+import { MAX_CHOICE_OPTIONS } from './sections';
+import { MAX_SUPERSET_EXERCISES } from './superset-marks';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 
 /** "Removed Back Squat" / "Removed superset" / "Removed pick-one group": the Undo toast's text. */
@@ -10,6 +12,15 @@ export function removedLabel(before: WorkoutDoc, blockId: string, exerciseId: st
   if (block.exercises.length === 1) return `Removed ${block.exercises[0]!.exerciseName}`;
   return block.kind === 'choice' ? 'Removed pick-one group' : 'Removed superset';
 }
+
+const MAX_SECTIONS = 10;
+const MAX_EXERCISES_PER_BLOCK = 10;
+
+/** Undo never makes a workout the builder can't save: a restore that would pass a limit changes nothing. */
+const withinLimits = (d: WorkoutDoc) =>
+  d.blocks.length <= MAX_BLOCKS &&
+  d.sections.length <= MAX_SECTIONS &&
+  d.blocks.every((b) => b.exercises.length <= (b.kind === 'choice' ? MAX_CHOICE_OPTIONS : b.kind === 'superset' ? MAX_SUPERSET_EXERCISES : MAX_EXERCISES_PER_BLOCK));
 
 /** Places a block where it was: after the nearest earlier block still here (else before the nearest later one). */
 function insertBlock(doc: WorkoutDoc, before: WorkoutDoc, block: WorkoutBlockDoc): WorkoutDoc {
@@ -82,12 +93,17 @@ export function restoreRemoved(current: WorkoutDoc, before: WorkoutDoc, blockId:
 
   // The whole block (also the lone exercise of a block, which removes the block).
   if (removedEx === undefined || was.exercises.length === 1) {
-    return here ? current : insertBlock(current, before, was);
+    if (here) return current;
+    const back = insertBlock(current, before, was);
+    return withinLimits(back) ? back : current;
   }
   // Already back.
   if (here?.exercises.some((e) => e.id === removedEx.id)) return current;
   // Its block is gone too: it comes back on its own.
-  if (!here) return insertBlock(current, before, { ...was, kind: 'straight', exercises: [removedEx] });
+  if (!here) {
+    const alone = insertBlock(current, before, { ...was, kind: 'straight', exercises: [removedEx] });
+    return withinLimits(alone) ? alone : current;
+  }
 
   const handedOver = removeExercise(before, blockId, removedEx.id).blocks.find((b) => b.id === blockId);
   const index = Math.min(was.exercises.indexOf(removedEx), here.exercises.length);
@@ -97,5 +113,6 @@ export function restoreRemoved(current: WorkoutDoc, before: WorkoutDoc, blockId:
   const exercises = [...kept.slice(0, index), removedEx, ...kept.slice(index)];
   // Two or more exercises again: a straight block that the removal had narrowed goes back to its group kind.
   const kind = here.kind === 'straight' && was.kind !== 'straight' ? was.kind : here.kind;
-  return { ...current, blocks: current.blocks.map((b) => (b.id === blockId ? { ...b, kind, exercises } : b)) };
+  const out = { ...current, blocks: current.blocks.map((b) => (b.id === blockId ? { ...b, kind, exercises } : b)) };
+  return withinLimits(out) ? out : current;
 }

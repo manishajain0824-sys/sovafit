@@ -1,3 +1,4 @@
+import { FORM_MAX_QUESTIONS } from './schema';
 import type { FormDoc, FormOption, FormQuestion, FormQuestionType, FormSection } from './schema';
 
 /**
@@ -287,6 +288,8 @@ export function restoreQuestion(current: FormDoc, before: FormDoc, questionId: s
   const question = was?.questions.find((q) => q.id === questionId);
   const into = current.sections.find((s) => s.id === was?.id);
   if (!was || !question || !into) return current;
+  // Undo never makes a form that can't be saved: at the question limit it changes nothing.
+  if (current.sections.reduce((n, s) => n + s.questions.length, 0) >= FORM_MAX_QUESTIONS) return current;
   const present = new Set(into.questions.map((q) => q.id));
   let at = 0;
   for (let i = was.questions.indexOf(question) - 1; i >= 0; i--) {
@@ -314,6 +317,9 @@ export function restoreQuestion(current: FormDoc, before: FormDoc, questionId: s
     sections: placed.sections.map((s) => ({
       ...s,
       questions: s.questions.map((q) => {
+        // The restored question keeps its own rule only while its parent is still earlier in the form.
+        if (q.id === questionId && q.showIf && order.indexOf(q.showIf.questionId) !== -1 && order.indexOf(q.showIf.questionId) < order.indexOf(q.id)) return q;
+        if (q.id === questionId) return without(q, 'showIf');
         const rule = rules.get(q.id);
         return rule && !q.showIf && order.indexOf(questionId) < order.indexOf(q.id) ? { ...q, showIf: rule } : q;
       }),

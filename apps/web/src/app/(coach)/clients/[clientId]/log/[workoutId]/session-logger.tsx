@@ -130,9 +130,9 @@ const UNDO_FOCUS = '\u0000undo';
 const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 
-/** Sets were deleted: the Undo toast's words, and the row whose ··· gets focus (null: the toast's Undo). */
 /** Mark all ticked these sets: what each was and now is, with the words for the Undo bar. */
 export type OnMarked = (marked: MarkedSet[], text: string) => void;
+/** Sets were deleted: the Undo toast's words, and the row whose ··· gets focus (null: the toast's Undo). */
 export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
 /** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
@@ -485,15 +485,15 @@ function BlockPage({
         )}
         {needsPick(block) ? null : (
           <Button variant="secondary" className={styles.big} onClick={() => {
-              // Undo needs what each set was: taken from the log this edit is applied to.
-              let marked: MarkedSet[] = [];
-              edit((l) => {
-                const next = completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso());
-                marked = markedSets(l, next);
-                return next;
-              });
-              if (marked.length > 0) onMarked(marked, marked.length === 1 ? 'Marked 1 set done' : `Marked ${marked.length} sets done`);
-            }}>
+            // Undo needs what each set was: taken from the log this edit is applied to.
+            let marked: MarkedSet[] = [];
+            edit((l) => {
+              const next = completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso());
+              marked = markedSets(l, next);
+              return next;
+            });
+            if (marked.length > 0) onMarked(marked, marked.length === 1 ? 'Marked 1 set done' : `Marked ${marked.length} sets done`);
+          }}>
             Mark all
           </Button>
         )}
@@ -993,8 +993,8 @@ export function SessionLogger({
   }, []);
   const onMarked = useCallback<OnMarked>((marked, text) => {
     setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed: [], marked, blocked: false }));
+    // Focus stays on Mark all: the button is still there, and the live region says where Undo is.
     setAnnounce(`${text}. Undo is in the bar at the bottom.`);
-    focusAfter.current = UNDO_FOCUS;
   }, []);
   useEffect(() => {
     const id = focusAfter.current;

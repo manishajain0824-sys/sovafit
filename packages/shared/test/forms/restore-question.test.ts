@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_INTERVIEW, deleteQuestion, parseFormDoc, restoreQuestion, updateQuestion } from '../../src/forms';
+import { FORM_MAX_QUESTIONS, INITIAL_INTERVIEW, deleteQuestion, duplicateQuestion, parseFormDoc, restoreQuestion, updateQuestion } from '../../src/forms';
 import type { FormDoc, FormQuestion } from '../../src/forms';
 
 const doc: FormDoc = INITIAL_INTERVIEW;
@@ -50,5 +50,27 @@ describe('restoreQuestion (Undo for deleting a question)', () => {
   it('a question whose section is gone is left alone', () => {
     const noSection = { ...doc, sections: doc.sections.filter((s) => s.id !== 'health') };
     expect(restoreQuestion(noSection, doc, 'sleep')).toBe(noSection);
+  });
+});
+
+describe('restoreQuestion keeps the form saveable', () => {
+  it('drops the rule when its parent was deleted meanwhile', () => {
+    const gone = deleteQuestion(doc, 'medical_which');
+    const noParent = deleteQuestion(gone, 'medical');
+    const back = restoreQuestion(noParent, doc, 'medical_which');
+    expect(find(back, 'medical_which')).toBeDefined();
+    expect(find(back, 'medical_which').showIf).toBeUndefined();
+    expect(parseFormDoc(back)).not.toBeNull();
+  });
+
+  it('refuses at the question limit: the same document, still valid', () => {
+    const gone = deleteQuestion(doc, 'sleep');
+    let d = gone;
+    let n = 0;
+    while (all(d).length < FORM_MAX_QUESTIONS && n++ < 200) d = duplicateQuestion(d, 'occupation').doc;
+    expect(all(d)).toHaveLength(FORM_MAX_QUESTIONS);
+    const out = restoreQuestion(d, doc, 'sleep');
+    expect(out).toBe(d);
+    expect(parseFormDoc(out)).not.toBeNull();
   });
 });
