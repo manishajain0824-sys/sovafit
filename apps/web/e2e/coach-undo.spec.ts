@@ -321,6 +321,43 @@ test.describe('form builder with a keyboard, and a second tab', () => {
     expect(await row.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   });
 
+  const deleteByKeyboard = async (page: Page, title: string) => {
+    await page.getByRole('button', { name: `More for ${title}`, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' })).toBeFocused();
+  };
+  /** The title of the question row that has the focus, or what else has it. */
+  const focusedRow = (page: Page) =>
+    page.evaluate(() => document.activeElement?.closest('[data-testid="builder-question"]')?.textContent ?? document.activeElement?.tagName);
+
+  test('C2: Escape closes the bar and leaves focus on a row, never on the page', async ({ page }) => {
+    const id = await seed();
+    await signInAsCoach(page);
+    await page.goto(`/assessments/forms/${id}`);
+    await deleteByKeyboard(page, 'Any pain today?');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+    await expect.poll(() => focusedRow(page)).toContain('Where does it hurt?');
+  });
+
+  test("C2: an Undo that can't work leaves focus on the nearest question", async ({ page }) => {
+    const questions = Array.from({ length: 80 }, (_, i) => ({ id: `q${i}`, title: `Question ${i}`, type: 'text', required: false }));
+    const t = await admin.from('form_templates').insert({ workspace_id: workspaceId, name: `Undo full keys ${unique()}`, doc: { v: 1, sections: [{ id: 's1', title: 'Long', questions }] } } as never).select('id').single();
+    if (t.error) throw t.error;
+    created.forms.push(t.data.id);
+    await signInAsCoach(page);
+    await page.goto(`/assessments/forms/${t.data.id}`);
+    await deleteByKeyboard(page, 'Question 5');
+    // The bar waits while Undo has the focus; a pointer elsewhere fills the free place again.
+    await page.getByRole('button', { name: 'Duplicate Question 0', exact: true }).dispatchEvent('click');
+    await expect(page.getByTestId('builder-question')).toHaveCount(80);
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('undo-toast')).toContainText("Can't undo");
+    await expect.poll(() => focusedRow(page)).toContain('Question 6');
+  });
+
   test("C2: Undo never saves over another tab's change: the server keeps it and the page says so", async ({ page }) => {
     const id = await seed();
     await signInAsCoach(page);

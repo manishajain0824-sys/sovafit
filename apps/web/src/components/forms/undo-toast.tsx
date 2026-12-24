@@ -10,9 +10,11 @@ import styles from './forms.module.css';
  * pointer is over it or it has focus, then 3 seconds more.
  *
  * `announced`: the page reads the words out itself through a permanent live region (useUndoNotice), so this is not
- * one. `takeFocus`: focus goes to Undo (what was removed from the keyboard; Escape gives it back and closes).
+ * one. `takeFocus`: focus goes to Undo (what was removed from the keyboard). `onEscape`: closes the toast, given where
+ * the focus came from. Without it Escape does nothing, because closing can carry out what Undo would have stopped
+ * (discarding a form).
  */
-export function UndoToast({ text, onUndo, onDone, undoLabel = 'Undo', inline = false, announced = false, takeFocus = false }: { text: string; onUndo?: (() => void) | undefined; onDone: () => void; undoLabel?: string; inline?: boolean; announced?: boolean; takeFocus?: boolean }) {
+export function UndoToast({ text, onUndo, onDone, undoLabel = 'Undo', inline = false, announced = false, takeFocus = false, onEscape }: { text: string; onUndo?: (() => void) | undefined; onDone: () => void; undoLabel?: string; inline?: boolean; announced?: boolean; takeFocus?: boolean; onEscape?: ((cameFrom: HTMLElement | null) => void) | undefined }) {
   // The latest onDone, so a re-render of the page doesn't restart the 5 seconds.
   const done = useRef(onDone);
   useEffect(() => {
@@ -51,11 +53,10 @@ export function UndoToast({ text, onUndo, onDone, undoLabel = 'Undo', inline = f
       onFocus={() => setHeld(true)}
       onBlur={release}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || !onEscape) return;
         e.preventDefault();
         e.stopPropagation();
-        cameFrom.current?.focus();
-        onDone();
+        onEscape(cameFrom.current);
       }}
     >
       <span>{text}</span>
@@ -77,7 +78,13 @@ export function UndoToast({ text, onUndo, onDone, undoLabel = 'Undo', inline = f
   );
 }
 
-type Notice = { key: number; text: string; undo: (() => string | null) | null; target: string; keyboard: boolean };
+type Notice = { key: number; text: string; undo: (() => string | null) | null; targets: UndoTargets; keyboard: boolean };
+
+/** Selectors for focus once the Undo button is gone: what came back, then the nearest rows, nearest first. */
+export type UndoTargets = { item: string; near: readonly string[] };
+
+/** Where to go when no row is left: the page's Add buttons carry this attribute. */
+const ADD = '[data-undo-fallback]';
 
 /** Whether what is focused now was reached with the keyboard. */
 function usingKeyboard(): boolean {
@@ -91,7 +98,7 @@ function usingKeyboard(): boolean {
 /**
  * "Removed … · Undo" for a page that edits its own document. One at a time: a newer one replaces it (own key, so its
  * time restarts). `undo` puts the thing back and returns null, or says why it can't, which then shows in place of the
- * toast's words. `target` finds what came back (a selector), for focus after an Undo from the keyboard.
+ * toast's words. Whenever the toast goes while it has the focus, the focus goes to `targets`, never to the page body.
  * The page renders `announcer` at all times: a live region that appears together with its words is often not read.
  */
 export function useUndoNotice(inline: boolean) {
@@ -99,24 +106,36 @@ export function useUndoNotice(inline: boolean) {
   const [said, setSaid] = useState({ n: 0, text: '' });
   // The same words twice in a row are still a change to read (an invisible space).
   const say = (text: string) => setSaid((s) => ({ n: s.n + 1, text: text === '' ? '' : `${text}${s.n % 2 ? '\u00a0' : ''}` }));
-  const dismiss = () => setNotice(null);
+  /** Changes the toast; if that takes away the button that has the focus, the focus moves on first to what is left. */
+  const change = (n: Notice | null, to: Notice | null, first: HTMLElement | null = null) => {
+    const active = document.activeElement;
+    const mine = n !== null && active instanceof HTMLElement && active.closest('[data-testid="undo-toast"]') !== null;
+    const keyboard = usingKeyboard();
+    const dialog = mine ? active.closest<HTMLElement>('dialog, [role="dialog"]') : null;
+    setNotice(to);
+    if (mine) requestAnimationFrame(() => focusNext(n.targets, first, dialog, keyboard));
+  };
+  const dismiss = () => change(notice, null);
   const undo = (n: Notice) => {
     const why = n.undo!();
-    const keyboard = usingKeyboard();
-    if (why !== null) {
-      setNotice({ ...n, key: n.key + 1, text: why, undo: null, keyboard: false });
-      return say(why);
-    }
-    setNotice(null);
-    say('Undone.');
-    if (keyboard) requestAnimationFrame(() => focusIn(n.target));
+    change(n, why === null ? null : { ...n, key: n.key + 1, text: why, undo: null, keyboard: false });
+    say(why ?? 'Undone.');
   };
   const toast: ReactNode = notice ? (
-    <UndoToast key={notice.key} text={notice.text} inline={inline} announced takeFocus={notice.keyboard} onDone={dismiss} onUndo={notice.undo ? () => undo(notice) : undefined} />
+    <UndoToast
+      key={notice.key}
+      text={notice.text}
+      inline={inline}
+      announced
+      takeFocus={notice.keyboard}
+      onDone={dismiss}
+      onEscape={(cameFrom) => change(notice, null, cameFrom)}
+      onUndo={notice.undo ? () => undo(notice) : undefined}
+    />
   ) : null;
   return {
-    show: (text: string, target: string, undoIt: () => string | null) => {
-      setNotice((n) => ({ key: (n?.key ?? 0) + 1, text, undo: undoIt, target, keyboard: usingKeyboard() }));
+    show: (text: string, targets: UndoTargets, undoIt: () => string | null) => {
+      setNotice((n) => ({ key: (n?.key ?? 0) + 1, text, undo: undoIt, targets, keyboard: usingKeyboard() }));
       say(`${text}. Undo is at the bottom.`);
     },
     dismiss,
@@ -129,13 +148,33 @@ export function useUndoNotice(inline: boolean) {
   };
 }
 
-/** Focuses the first shown match: itself when it can take focus, else its first button. */
-function focusIn(selector: string) {
-  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
-    if (el.getClientRects().length === 0) continue;
-    const to = el.matches('button, [tabindex]') ? el : el.querySelector<HTMLElement>('button:not(:disabled)');
-    if (to) return to.focus();
+/**
+ * Focus after the Undo button went: where it came from (Escape), what came back, the nearest row, the Add button, and
+ * in a window whose page behind can't take focus, that window's first button. The page scrolls to it only for a
+ * keyboard user.
+ */
+function focusNext(targets: UndoTargets, first: HTMLElement | null, dialog: HTMLElement | null, keyboard: boolean) {
+  const take = (el: HTMLElement | null | undefined): boolean => {
+    if (!el || !el.isConnected || el === document.body || el.getClientRects().length === 0) return false;
+    el.focus({ preventScroll: !keyboard });
+    return document.activeElement === el;
+  };
+  if (take(first)) return;
+  for (const selector of [targets.item, ...targets.near, ADD]) {
+    for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+      if (take(el.matches('button, [tabindex]') ? el : el.querySelector<HTMLElement>('button:not(:disabled)'))) return;
+    }
   }
+  for (const el of dialog?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []) if (take(el)) return;
+}
+
+/** The others of a list, nearest to `index` first (the next one before the previous one). */
+export function nearestFirst<T>(list: readonly T[], index: number): T[] {
+  return list
+    .map((x, i) => ({ x, i }))
+    .filter(({ i }) => i !== index)
+    .sort((a, b) => Math.abs(a.i - index) - Math.abs(b.i - index) || b.i - a.i)
+    .map(({ x }) => x);
 }
 
 /**

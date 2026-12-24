@@ -1,7 +1,7 @@
 'use client';
 
 import { deleteQuestion, FORM_MAX_QUESTIONS, questionRestoreProblem, restoreQuestion, type FormDoc } from '@caltracker/shared';
-import { useUndoNotice } from '@/components/forms/undo-toast';
+import { nearestFirst, useUndoNotice } from '@/components/forms/undo-toast';
 
 const WHY = {
   full: `Can't undo: a form holds at most ${FORM_MAX_QUESTIONS} questions.`,
@@ -18,10 +18,13 @@ export function useQuestionUndo(doc: FormDoc, latest: () => FormDoc, apply: (doc
   const notice = useUndoNotice(inline);
   return {
     deleteQuestion: (questionId: string) => {
-      const title = doc.sections.flatMap((s) => s.questions).find((q) => q.id === questionId)?.title;
-      if (title === undefined) return;
+      const questions = doc.sections.flatMap((s) => s.questions);
+      const at = questions.findIndex((q) => q.id === questionId);
+      if (at === -1) return;
+      const title = questions[at]!.title;
+      const row = (id: string) => `[data-question-id="${id}"]`;
       const words = `Deleted “${title.length > 40 ? `${title.slice(0, 39)}…` : title}”`;
-      notice.show(words, `[data-question-id="${questionId}"]`, () => {
+      notice.show(words, { item: row(questionId), near: nearestFirst(questions, at).map((q) => row(q.id)) }, () => {
         const problem = questionRestoreProblem(latest(), doc, questionId);
         if (problem !== null) return WHY[problem];
         apply(restoreQuestion(latest(), doc, questionId));

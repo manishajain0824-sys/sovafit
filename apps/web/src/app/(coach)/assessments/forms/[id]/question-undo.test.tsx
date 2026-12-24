@@ -16,6 +16,8 @@ let api: ReturnType<typeof useQuestionUndo>;
 let current: FormDoc;
 let saved: FormDoc[];
 let edit: (d: FormDoc) => void;
+/** Rows not on screen (another section is open). */
+let hidden: Set<string>;
 
 // `apply` stands for the builder's change(): it sets the doc and queues the autosave (here: records what is saved).
 function Harness({ inline = false }: { inline?: boolean }) {
@@ -35,6 +37,16 @@ function Harness({ inline = false }: { inline?: boolean }) {
   return (
     <div>
       {hook.announcer}
+      {all(doc)
+        .filter((q) => !hidden.has(q.id))
+        .map((q) => (
+          <div key={q.id} data-question-id={q.id}>
+            <button type="button">{q.id}</button>
+          </div>
+        ))}
+      <button type="button" data-undo-fallback="">
+        Add
+      </button>
       {hook.toast}
     </div>
   );
@@ -42,6 +54,9 @@ function Harness({ inline = false }: { inline?: boolean }) {
 
 beforeEach(() => {
   saved = [];
+  hidden = new Set();
+  // jsdom has no layout: everything counts as shown.
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -128,5 +143,53 @@ describe('deleting a form question', () => {
     act(() => api.deleteQuestion('sleep'));
     await frame();
     expect(document.activeElement).toBe(undo());
+  });
+
+  const focused = () => document.activeElement?.textContent;
+  const order = all(INITIAL_INTERVIEW).map((q) => q.id);
+  const after = order[order.indexOf('sleep') + 1]!;
+
+  it("focus when the Undo button goes: the question that came back; the nearest row if that one isn't shown", async () => {
+    act(() => api.deleteQuestion('sleep'));
+    undo().focus();
+    act(() => undo().click());
+    await frame();
+    expect(focused()).toBe('sleep');
+
+    hidden.add('sleep');
+    act(() => api.deleteQuestion('sleep'));
+    undo().focus();
+    act(() => undo().click());
+    await frame();
+    expect(focused()).toBe(after);
+  });
+
+  it("focus after an Undo that can't work: the nearest row, else the Add button", async () => {
+    const section = INITIAL_INTERVIEW.sections.find((x) => x.questions.some((q) => q.id === 'sleep'))!;
+    const without = { ...INITIAL_INTERVIEW, sections: INITIAL_INTERVIEW.sections.filter((x) => x.id !== section.id) };
+    act(() => api.deleteQuestion('sleep'));
+    act(() => edit(without));
+    undo().focus();
+    act(() => undo().click());
+    await frame();
+    expect(toast()?.textContent).toContain("Can't undo");
+    expect(document.activeElement?.closest('[data-question-id]')).not.toBeNull();
+
+    act(() => edit(INITIAL_INTERVIEW));
+    act(() => api.deleteQuestion('sleep'));
+    act(() => edit({ ...INITIAL_INTERVIEW, sections: [] }));
+    undo().focus();
+    act(() => undo().click());
+    await frame();
+    expect(focused()).toBe('Add');
+  });
+
+  it('focus after Escape: the nearest row when there is nowhere to go back to', async () => {
+    act(() => api.deleteQuestion('sleep'));
+    undo().focus();
+    act(() => void undo().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await frame();
+    expect(toast()).toBeNull();
+    expect(focused()).toBe(after);
   });
 });
