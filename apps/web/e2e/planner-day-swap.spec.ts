@@ -53,13 +53,14 @@ test('trade two days: pending in the Save bar, nothing written until Save, Save 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('searchbox', { name: 'Search workouts' })).toBeVisible();
   // Tab never reaches the page behind the dialog. After its last button a native modal hands focus to the browser itself
-  // (the active element is then the body), and the next Tab comes back in; how soon depends on how many workouts it lists.
+  // (the active element is then the body), and the next Tab comes back in. Once round, however many workouts it lists.
   const focusAt = () => dialog.evaluate((d) => {
     const el = document.activeElement;
     if (d.contains(el)) return 'dialog';
     return !el || el === document.body ? 'browser' : `behind the dialog: ${el.outerHTML.slice(0, 120)}`;
   });
-  for (let i = 0; i < 12; i++) {
+  const stops = await dialog.locator('button, input, a[href]').count();
+  for (let i = 0; i < stops + 2; i++) {
     await page.keyboard.press('Tab');
     expect(await focusAt()).toMatch(/^(dialog|browser)$/);
   }
