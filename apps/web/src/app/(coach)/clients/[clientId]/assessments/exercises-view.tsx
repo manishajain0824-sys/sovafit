@@ -53,7 +53,8 @@ type OpenSheet = { kind: 'swap'; current: CorrectivePick } | { kind: 'add'; stat
 /**
  * Suggested workout (Final A), the step after Findings, for a client and for a person not in the app yet: already made
  * from the default picks (the coach's own exercises, or the top built-in; never a cautioned one), "Release and stretch"
- * then "Strengthen". Swap, "+ Add exercise" and "Remove from workout" change only the saved picks (autosaved).
+ * then "Strengthen". Swap, "+ Add exercise" and "Remove from workout" change only the saved picks (autosaved). Untouched
+ * default picks are saved only by the main button, so a flag opened later still changes them.
  *
  * A person: "Finish" finishes the assessment and keeps the picks with it. A client: "Choose a day for John" finishes it
  * (if still a draft) and opens the picks in the normal workout builder (AS5b), where "Assign to client" picks the day.
@@ -98,7 +99,10 @@ export function ExercisesView({
   const draftRules = groups.some((g) => g.sources.some(isDraftRule) || g.options.some((o) => !o.yours && o.builtinKey !== null && isDraftCorrective(o.builtinKey)));
   const [picks, setPicksState] = useState<CorrectivePick[]>(() => livePicks(groups, savedPicks ?? defaultPicks(groups)));
   const latest = useRef(picks);
-  const dirty = useRef(savedPicks === null && picks.length > 0);
+  /** A change by the coach that is not saved yet. */
+  const dirty = useRef(false);
+  /** This workout is stored. Untouched default picks are not: they are worked out again each time, from today's flags. */
+  const stored = useRef(savedPicks !== null);
   const [save, setSave] = useState<SaveState>({ kind: savedPicks === null ? 'idle' : 'saved' });
   const [choosing, setChoosing] = useState<OpenSheet | null>(null);
   const [busy, setBusy] = useState<'main' | 'without' | null>(null);
@@ -119,6 +123,7 @@ export function ExercisesView({
           setSave({ kind: 'error', code: outcome.code });
           return false;
         }
+        stored.current = true;
         setSave({ kind: 'saved' });
         return true;
       } catch (e) {
@@ -139,13 +144,6 @@ export function ExercisesView({
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
-
-  // The workout is ready on arrival, so a draft's default picks are saved straight away. A finished one is not changed by
-  // only opening it: its picks are saved by a change or the main button.
-  const draft = assessment.status !== 'done';
-  useEffect(() => {
-    if (draft && dirty.current) void persist();
-  }, [draft, persist]);
 
   function change(next: CorrectivePick[]) {
     if (!current) return;
@@ -176,6 +174,8 @@ export function ExercisesView({
   async function next() {
     if (busy || count === 0 || !current) return;
     setBusy('main');
+    // The default picks, kept as they are: the main button is the coach's yes to them.
+    if (!stored.current) dirty.current = true;
     try {
       if (!(await flush())) return;
       if (!(await finishIfDraft())) return;
@@ -197,6 +197,8 @@ export function ExercisesView({
     if (busy) return;
     setBusy('without');
     const kept = latest.current;
+    const wasStored = stored.current;
+    const unsaved = dirty.current;
     let finished = false;
     try {
       // No workout: no picks stay with the assessment, so its report lists none.
@@ -210,9 +212,10 @@ export function ExercisesView({
       setSave({ kind: 'error', code: failureCode(e, 'assessment_finish_failed') });
     } finally {
       if (!finished) {
-        // Not finished: the workout on screen is still the one to save.
+        // Not finished: the workout on screen is still the one to save (untouched default picks only by the main button).
         latest.current = kept;
-        dirty.current = true;
+        stored.current = wasStored;
+        dirty.current = wasStored || unsaved;
       }
       setBusy(null);
     }

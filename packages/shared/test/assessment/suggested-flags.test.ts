@@ -58,11 +58,11 @@ describe('correctives and flags', () => {
     expect(unknown).toBeGreaterThan(0);
   });
 
-  it('holds Thoracic Extension on Foam Roller back while a neck, lower back or shoulder flag is open, and still offers it', () => {
+  it('holds Thoracic Extension on Foam Roller back while a neck, lower back, shoulder or rotator cuff flag is open, and still offers it', () => {
     const roller: CorrectiveChoice = { ...builtin('thoracic_extension_foam_roller', 'Thoracic Extension on Foam Roller'), direction: 'over', muscles: [{ muscleId: 'chest', side: 'L' }] };
     const chest = [{ muscleId: 'chest' as const, status: 'over' as const, sides: ['L' as const], sources: [] }];
     const at = (flags: Parameters<typeof exerciseOptions>[4]) => exerciseOptions(chest, [], [roller], {}, flags);
-    for (const region of ['neck', 'lower_back', 'shoulders'] as const) {
+    for (const region of ['neck', 'lower_back', 'shoulders', 'rotator_cuff'] as const) {
       for (const type of ['pain', 'injury', 'limitation'] as const) {
         const flag = { region, side: 'L', type, status: 'open', note: '' } as const;
         // Not only the first flag: the knee flag before it must not hide it.

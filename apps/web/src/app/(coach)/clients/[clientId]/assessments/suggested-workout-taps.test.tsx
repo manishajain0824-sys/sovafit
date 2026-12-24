@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CorrectiveChoice, CorrectivePick, MuscleId, StoredMark } from '@caltracker/shared';
+import type { ClientFlag, CorrectiveChoice, CorrectivePick, MuscleId, StoredMark } from '@caltracker/shared';
 import type { AssessmentDetail } from './load';
 import { PERSON_RUN_PATHS, clientRunPaths } from './links';
 
@@ -41,6 +41,7 @@ const choice = (exerciseId: string, name: string, direction: 'over' | 'under', m
 const builtins = [choice('roll', 'Calf Raise', 'over', 'calves'), choice('side', 'Side Lying Leg Raise', 'under', 'glute_medius'), choice('step', 'Step-Down', 'under', 'glute_medius')];
 const mark = (muscleId: MuscleId, status: 'over' | 'under') => ({ muscleId, side: 'L', status, review: 'confirmed', sources: [] }) as unknown as StoredMark;
 const marks = [mark('glute_medius', 'under'), mark('calves', 'over')];
+const knee = { id: 'f1', region: 'knee', side: 'L', type: 'pain', status: 'open', note: '', since: '2026-12-01', clientChange: null, coachSeen: true } as unknown as ClientFlag;
 const assessment = (status: 'draft' | 'done') => ({ id: 'a1', slot: 'initial', status, tests: [] }) as unknown as AssessmentDetail;
 type ViewProps = Parameters<typeof ExercisesView>[0];
 
@@ -115,11 +116,29 @@ afterEach(() => {
 });
 
 describe('Suggested workout, tapped', () => {
-  it('a draft saves its default picks on arrival, without finishing', async () => {
+  it('only opening a draft saves nothing, nor does leaving it; the main button saves the default picks', async () => {
     await show();
-    await eventually(() => expect(savePicks).toHaveBeenCalledTimes(1));
+    expect(rows()).toHaveLength(2);
+    await tap('[aria-label="Close"]');
+    await tap('button', 'Back');
+    await new Promise((r) => setTimeout(r, 600)); // longer than the autosave
+    expect(savePicks).not.toHaveBeenCalled();
+    await tap('[data-testid="suggested-main"]');
+    await eventually(() => expect(replace).toHaveBeenCalledWith('/assessments/run/a1'));
     expect(ids(0)).toEqual(['roll', 'side']);
-    expect(finish).not.toHaveBeenCalled();
+    expect(savePicks).toHaveBeenCalledTimes(1);
+  });
+
+  it('an untouched draft reopened after a new flag: the exercise that now conflicts is gone, and nothing was saved', async () => {
+    const both = [choice('step', 'Step-Down', 'under', 'glute_medius'), choice('side', 'Side Lying Leg Raise', 'under', 'glute_medius')];
+    await show({ builtins: both });
+    expect(rows().join()).toContain('Step-Down');
+    act(() => root.unmount());
+    expect(savePicks).not.toHaveBeenCalled();
+    root = createRoot(host);
+    await show({ builtins: both, flags: [knee] });
+    expect(rows().join()).not.toContain('Step-Down');
+    expect(rows().join()).toContain('Side Lying Leg Raise');
   });
 
   it('only opening a finished assessment with no workout saves nothing', async () => {
@@ -152,7 +171,7 @@ describe('Suggested workout, tapped', () => {
     savePicks.mockResolvedValue({ ok: false, code: 'assessment_save_failed' });
     await show();
     await tap('[data-testid="suggested-main"]');
-    await eventually(() => expect(savePicks).toHaveBeenCalledTimes(2)); // on arrival, then again on Finish
+    await eventually(() => expect(savePicks).toHaveBeenCalledTimes(1));
     await settle();
     expect(finish).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();

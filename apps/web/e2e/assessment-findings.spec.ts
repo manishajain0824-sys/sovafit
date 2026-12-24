@@ -79,6 +79,9 @@ const rating = (page: Page, checkpoint: string, side?: 'left' | 'right') =>
 
 const region = (page: Page, key: string) => page.locator(`[data-testid="findings-map"] [data-region="${key}"]:visible`).first();
 
+/** The step's close button can be clicked: nothing (on desktop, the fixed notification bell) lies over it. */
+const closeIsClear = (page: Page) => page.getByRole('button', { name: /^Close/ }).first().click({ trial: true, timeout: 5_000 });
+
 const SIZES = [
   { size: 'phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   { size: 'ipad', use: { viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true } },
@@ -113,6 +116,7 @@ for (const { size, use } of SIZES) {
 
       // ---------- Findings (AS4) ----------
       await expect(page.getByTestId('assessment-findings')).toBeVisible();
+      await closeIsClear(page);
       await expect(page).toHaveURL(/\/findings$/);
       await expect(page.getByRole('list', { name: 'Observed' })).toContainText('Knees cave in');
       const gluteMed = page.getByTestId('mark-glute_medius-under');
@@ -177,6 +181,7 @@ for (const { size, use } of SIZES) {
       // ---------- Suggested workout (after Findings) ----------
       await page.getByTestId('pick-exercises').click();
       await expect(page.getByTestId('assessment-exercises')).toBeVisible();
+      await closeIsClear(page);
       const release = page.getByTestId('workout-over');
       const strengthen = page.getByTestId('workout-under');
       const rows = page.getByTestId('workout-row');
@@ -225,13 +230,12 @@ for (const { size, use } of SIZES) {
         }
         await expect(swap).toBeHidden();
       }
-      // Remove it and add it again: each change is saved by itself.
+      // Remove it and add it again: each change is saved by itself (only opening the screen saves nothing).
       const dnsSaved = async () => {
         const a = await admin.from('assessments').select('id, status').eq('client_id', client.id).single();
         const picks = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', a.data!.id);
         return `${a.data!.status} ${(picks.data ?? []).some((p) => p.exercise_id === createdExercises[0])}`;
       };
-      await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
       await dns.getByTestId('swap-exercise').click();
       await swap.getByTestId('remove-from-workout').click();
       await expect(dns).toHaveCount(0);

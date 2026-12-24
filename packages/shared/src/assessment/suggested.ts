@@ -61,7 +61,7 @@ export const MAX_OPTIONS = 4;
  * these open flags: treated as not checked. A hold until the head coach signs off the stretch rules (24 Dec 2026).
  */
 const HELD_FOR: Readonly<Record<string, readonly CautionFlag['region'][]>> = {
-  thoracic_extension_foam_roller: ['neck', 'lower_back', 'shoulders'],
+  thoracic_extension_foam_roller: ['neck', 'lower_back', 'shoulders', 'rotator_cuff'],
 };
 
 const lowerFirst = (s: string) => (/^[A-Z]{2,}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));

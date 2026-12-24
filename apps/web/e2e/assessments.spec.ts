@@ -81,11 +81,16 @@ async function savedWorkout(clientId: string): Promise<{ status: string; picks: 
 /** After the last test: Findings (step 2), then Suggested workout, then "Finish without a workout" → the summary. */
 async function finishWithoutWorkout(page: Page, confirmedFor?: string) {
   await expect(page.getByTestId('assessment-findings')).toBeVisible();
-  // With a confirmed muscle there is a workout, saved on arrival: finishing without one must take it away again.
+  // With a confirmed muscle there is a workout, saved once the coach changes it: finishing without one must take it away.
   if (confirmedFor) await page.getByTestId('mark-glute_medius-under').getByRole('button', { name: 'Confirm left Glute medius' }).click();
   await page.getByTestId('pick-exercises').click();
   await expect(page.getByTestId('assessment-exercises')).toBeVisible();
-  if (confirmedFor) await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBeGreaterThan(0);
+  if (confirmedFor) {
+    expect((await savedWorkout(confirmedFor)).picks).toBe(0);
+    await page.getByTestId('add-exercise-under').click();
+    await page.getByRole('dialog', { name: /^Add · Strengthen/ }).getByTestId('ex-option').first().click();
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBeGreaterThan(0);
+  }
   await page.getByTestId('finish-without-workout').click();
 }
 

@@ -177,17 +177,19 @@ for (const { size, use } of SIZES) {
       const workout = page.getByTestId('assessment-exercises');
       await expect(workout.getByRole('heading', { level: 1, name: 'Suggested workout' })).toBeVisible();
       await expect(workout.getByTestId('workout-under').getByTestId('workout-row').first()).toContainText('Glute medius');
-      await expect(workout.getByText('Saved', { exact: true })).toBeVisible();
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS4-suggested-workout`);
-      const kept = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', runId);
-      expect(kept.data?.length).toBeGreaterThan(0);
+      // Untouched, it is not saved yet: "Finish" saves it with the assessment.
+      const listed = await workout.getByTestId('workout-row').count();
+      const before = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', runId);
+      expect(before.error).toBeNull();
+      expect(before.data).toEqual([]);
       await page.getByTestId('suggested-main').click();
       await expect(page.getByTestId('assessment-summary')).toBeVisible();
       const finished = await admin.from('assessments').select('status, assessment_exercise_picks (exercise_id)').eq('id', runId).single();
       expect(finished.error).toBeNull();
       expect(finished.data!.status).toBe('done');
-      expect(finished.data!.assessment_exercise_picks.map((p) => p.exercise_id).sort()).toEqual(kept.data!.map((p) => p.exercise_id).sort());
+      expect(new Set(finished.data!.assessment_exercise_picks.map((p) => p.exercise_id)).size).toBe(listed);
       await expect(page.getByText(/Not linked yet/)).toBeVisible();
       await expect(page.getByTestId('flags-card')).toContainText('Old ACL repair');
       // Not in the app: nothing about what they see, and the workout is kept with the assessment.
