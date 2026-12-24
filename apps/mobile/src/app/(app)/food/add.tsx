@@ -77,7 +77,7 @@ import { randomUUID } from 'expo-crypto';
 import { createHiddenMarks, type HiddenMarksState } from '@/lib/hidden-marks';
 import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, readHiddenQuietly, hideFoodItem, unhideFoodItem, removeFavourite, saveFavourite, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
-import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, type RecentListKind } from '@/lib/list-order';
+import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -176,7 +176,6 @@ export default function AddMealScreen() {
   const items = useMemo(() => (food ? mealSearchItems(food.history, food.coachMeals, today) : []), [food, today]);
   // The lists keep the order they opened with (list-order.ts): what the first read after opening held, for the order only.
   const [firstItems, setFirstItems] = useState<MealSearchItem[] | null>(null);
-  if (firstItems === null && items.length > 0) setFirstItems(items);
   const searching = query.trim() !== '';
   const list = useMemo(() => mealListInOrder(items, firstItems ?? [], query), [items, firstItems, query]);
   const assigned = useMemo(() => assignedMeals(items), [items]);
@@ -209,7 +208,7 @@ export default function AddMealScreen() {
   const sizes = useMemo(() => sizesOfMeals(amounts, logged, food?.history ?? []), [amounts, logged, food?.history]);
   const savedMealList = useMemo(() => {
     const rows = loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal'), sizes, Infinity);
-    return savedMealRows(keepOrder(rows, loggedMeals(firstItems ?? [], savedQuery, undefined, undefined, Infinity), mealRowKeys, SAVED_LIMIT), logged);
+    return savedMealRows(keepOrder(rows, loggedMeals(firstItems ?? [], savedQuery, undefined, undefined, Infinity), mealRowKeys, { limit: SAVED_LIMIT, fresh: savedQuery.trim() !== '' ? 'ranked' : 'last' }), logged);
   }, [items, firstItems, savedQuery, logged, hiddenMarks, sizes]);
   const savedMeals = useMemo(() => savedMealList.map((r) => r.item), [savedMealList]);
   const recentFoods = useMemo(() => (logged ? foodRowsInOrder(logged, firstLogged ?? [], today, hiddenIn(hiddenMarks, 'recent_food')) : []), [logged, firstLogged, today, hiddenMarks]);
@@ -219,8 +218,16 @@ export default function AddMealScreen() {
   // (Removing every row must not bring that old list back.)
   // Chosen once per opening, after the first read; until then grey rows, so no list is swapped under the finger.
   const [listKind, setListKind] = useState<RecentListKind | null>(null);
-  const settled = firstListKind({ read: logged !== null, failed: loggedFailed, hasLogged });
+  const [slowRead, setSlowRead] = useState(false);
+  const settled = firstListKind({ read: logged !== null, failed: loggedFailed, hasLogged, slow: slowRead, hasSaved: items.some((i) => i.source === 'own') });
   if (listKind === null && settled !== null) setListKind(settled);
+  // Not before that: coach meals can arrive first, and would keep their place above the client's own.
+  if (firstItems === null && listKind !== null && items.length > 0) setFirstItems(items);
+  useEffect(() => {
+    if (listKind !== null) return;
+    const t = setTimeout(() => setSlowRead(true), SLOW_READ_MS);
+    return () => clearTimeout(t);
+  }, [listKind]);
   const showNew = !searching && listKind === 'foods';
   const waiting = !searching && listKind === null;
   // "Added" ticks belong to the meal and day they went to: choosing another meal or day clears them.
@@ -251,7 +258,10 @@ export default function AddMealScreen() {
     [me, workspaceId, startRead],
   );
   const retryLogged = () => {
-    if (loggedItems === null) setListKind(null); // asked for: the list may change now
+    if (loggedItems === null) {
+      setSlowRead(false);
+      setListKind(null); // asked for: the list may change now
+    }
     void loadLogged();
   };
   // Asked again after every read of the logged foods, so a meal just logged, edited or deleted counts.

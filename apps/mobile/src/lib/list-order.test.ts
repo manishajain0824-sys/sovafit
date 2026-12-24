@@ -12,9 +12,21 @@ describe('keepOrder', () => {
   it('keeps the first order whatever order the rows come back in', () => {
     expect(ids(keepOrder([row('c'), row('a'), row('d'), row('b')], first, keys))).toBe('abcd');
   });
-  it('puts a row that was not there at the opening last, and cuts after ordering', () => {
+  it('puts a row that was not there at the opening last', () => {
     expect(ids(keepOrder([row('x'), row('c'), row('a'), row('b'), row('d')], first, keys))).toBe('abcdx');
-    expect(ids(keepOrder([row('x'), row('c'), row('a'), row('b'), row('d')], first, keys, 4))).toBe('abcd');
+  });
+  it('a new row stays visible in a full list: the last row makes room, the others do not move', () => {
+    expect(ids(keepOrder([row('x'), row('c'), row('a'), row('b'), row('d')], first, keys, { limit: 4 }))).toBe('abcx');
+    expect(ids(keepOrder([row('c'), row('a'), row('b'), row('d'), row('x')], first, keys, { limit: 4 }))).toBe('abcx');
+    expect(ids(keepOrder([row('x'), row('y'), row('c'), row('a'), row('b'), row('d')], first, keys, { limit: 4 }))).toBe('abxy');
+  });
+  it('a row below the cut comes in last when it belongs in the list now, not while nothing changed', () => {
+    expect(ids(keepOrder(first, first, keys, { limit: 2 }))).toBe('ab');
+    expect(ids(keepOrder([row('d'), row('a'), row('b'), row('c')], first, keys, { limit: 3 }))).toBe('abd');
+    expect(ids(keepOrder([row('b'), row('c'), row('d')], first, keys, { limit: 3 }))).toBe('bcd'); // a was removed
+  });
+  it('typed matches: a new row ranks where it belongs, the others keep their order around it', () => {
+    expect(ids(keepOrder([row('d'), row('x'), row('a'), row('c'), row('b')], first, keys, { limit: 4, fresh: 'ranked' }))).toBe('axbc');
   });
   it('a removed row leaves, the others stay in order', () => {
     expect(ids(keepOrder([row('d'), row('a'), row('c')], first, keys))).toBe('acd');
@@ -47,10 +59,10 @@ describe('Recent & frequent foods', () => {
     expect(foodRowsInOrder(now, open, T).find((r) => r.foodId === 'corn')?.count).toBe(4);
     expect(foodRowsInOrder(now, now, T).map((r) => r.foodId)[0]).toBe('corn');
   });
-  it('the list keeps its ten foods when an eleventh becomes frequent', () => {
+  it('a full list: an eleventh food just logged shows last, the nine above it do not move', () => {
     const many = Array.from({ length: 11 }, (_, i) => item(`n${i}`, `food${String(i).padStart(2, '0')}`, `2026-12-${20 - i}T08:00`));
     const now = [...many, item('p1', 'food10', '2026-12-24T08:00'), item('p2', 'food10', '2026-12-24T09:00')];
-    expect(foodRowsInOrder(now, many, T).map((r) => r.foodId)).toEqual(many.slice(0, 10).map((m) => m.foodId));
+    expect(foodRowsInOrder(now, many, T).map((r) => r.foodId)).toEqual([...many.slice(0, 9).map((m) => m.foodId), 'food10']);
   });
   it('a removed food makes room for the next one', () => {
     expect(names(open, (id) => id === 'apple')).toBe('bread corn');
@@ -104,11 +116,32 @@ describe('the older Recent list and the matches of a typed name', () => {
   });
 });
 
+describe('a new meal in a full list', () => {
+  const own = (name: string, count: number): MealSearchItem =>
+    ({ key: `own:${name}`, source: 'own', name, macros: { calories: 100, protein: null, carbs: null, fat: null }, coachMealId: null, count, lastEatenAt: '2026-12-20T08:00:00Z', lastEatenOn: '2026-12-20', lastMealId: `id-${name}` });
+  const open = Array.from({ length: 12 }, (_, i) => own(`Egg ${String.fromCharCode(97 + i)}`, 20 - i));
+  const now = [...open, own('Egg', 1)];
+  it('shows first when its whole name is typed', () => {
+    expect(mealListInOrder(now, open, 'egg').map((m) => m.name)[0]).toBe('Egg');
+    expect(mealListInOrder(now, open, 'egg')).toHaveLength(8);
+  });
+  it('is the last row when nothing is typed', () => {
+    const names = mealListInOrder(now, open, '').map((m) => m.name);
+    expect(names).toEqual([...open.slice(0, 7).map((m) => m.name), 'Egg']);
+  });
+});
+
 describe('firstListKind (which Recent list this opening shows)', () => {
   it('waits for the first read, then shows the foods, or the old list when there are none', () => {
     expect(firstListKind({ read: false, failed: false, hasLogged: false })).toBeNull();
     expect(firstListKind({ read: true, failed: false, hasLogged: true })).toBe('foods');
     expect(firstListKind({ read: true, failed: false, hasLogged: false })).toBe('meals');
+  });
+  it('a slow read: the saved list, and grey rows only while there is none', () => {
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: true })).toBe('meals');
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: false })).toBeNull();
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: false, hasSaved: true })).toBeNull();
+    expect(firstListKind({ read: true, failed: false, hasLogged: true, slow: true, hasSaved: true })).toBe('foods');
   });
   it('the old list when the read failed, never when an earlier read is there', () => {
     expect(firstListKind({ read: false, failed: true, hasLogged: false })).toBe('meals');
