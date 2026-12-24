@@ -59,9 +59,13 @@ export type WeekTargets = {
 const WEEKDAYS: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
 const tenths = (g: number) => Math.round(g * 10);
 
-/** Kcal of a set of grams, whole kcal. */
+/**
+ * Kcal of a set of grams, whole kcal, an exact half rounded up like private.week_plan_kcal in the database. The inner
+ * rounding removes the floating-point error first (38.4 P + 13.7 C + 2.9 F is 234.5, which JS adds up to just under it).
+ */
 export function gramsKcal(g: MacroGrams): number {
-  return Math.round(g.protein * KCAL_PER_GRAM.protein + g.carbs * KCAL_PER_GRAM.carbs + g.fat * KCAL_PER_GRAM.fat);
+  const kcal = g.protein * KCAL_PER_GRAM.protein + g.carbs * KCAL_PER_GRAM.carbs + g.fat * KCAL_PER_GRAM.fat;
+  return Math.round(Math.round(kcal * 1e6) / 1e6);
 }
 
 /** Valid, sorted, de-duplicated ISO weekdays (1 = Mon ... 7 = Sun). */
