@@ -4,8 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 let calendarOpen = false;
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [typeof v === 'boolean' ? calendarOpen : v, () => undefined] }));
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
-vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
-vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet' }));
 vi.mock('@/lib/food-logic', () => import('../../lib/food-logic'));
 vi.mock('@/lib/log-meal-logic', () => import('../../lib/log-meal-logic'));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, contentMaxWidth: 600, sheetFill: 'x' }));
@@ -17,7 +16,7 @@ vi.mock('./icons', () => ({ CalendarIcon: 'CalendarIcon', CaretIcon: 'CaretIcon'
 const { LogWhenSheet, LogWhenTitle } = await import('./log-when-sheet');
 const { whenFor } = await import('@/lib/food-logic');
 
-type P = { testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean; expanded?: boolean }; accessibilityViewIsModal?: boolean; animationType?: string; label?: string; onPress?: () => void; children?: unknown };
+type P = { testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean; expanded?: boolean }; accessibilityViewIsModal?: boolean; visible?: boolean; dragToDismiss?: boolean | 'handle'; sheetTestID?: string; scrimTestID?: string; bottomPad?: object; onClose?: () => void; label?: string; onPress?: () => void; children?: unknown };
 type El = { type: unknown; props: P };
 const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
@@ -36,12 +35,14 @@ const when = whenFor('Dinner', '2026-12-18', now);
 const sheet = (onChange = vi.fn(), onClose = vi.fn()) => walk(LogWhenSheet({ visible: true, when, today, onChange, onClose }));
 
 describe('LogWhenSheet', () => {
-  it('fades in with the scrim beside the sheet', () => {
-    const els = sheet();
-    expect(els.find((e) => e.type === 'Modal')?.props.animationType).toBe('fade');
-    const backdrop = els.find((e) => e.props.testID === 'when-backdrop');
-    expect(backdrop?.props.children).toBeUndefined();
-    expect(els.find((e) => e.props.accessibilityViewIsModal)).toBeDefined();
+  it('is the shared sheet: slides up, and a pull on its handle or a tap outside closes it without changing anything', () => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const shell = sheet(onChange, onClose).find((e) => e.type === 'BottomSheet');
+    expect(shell?.props).toMatchObject({ visible: true, dragToDismiss: 'handle', sheetTestID: 'when-sheet', scrimTestID: 'when-backdrop', bottomPad: { extra: 16 } });
+    shell?.props.onClose?.();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('shows four days and marks the chosen one (Yesterday) and meal (Dinner)', () => {
