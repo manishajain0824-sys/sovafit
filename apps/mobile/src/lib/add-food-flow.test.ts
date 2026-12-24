@@ -157,6 +157,44 @@ describe('sendFoodAdd: Try again puts the food in the day once', () => {
     setEditMeal(null);
     await expect(sendFoodAdd(s.deps, add)).resolves.toBe('edited');
   });
+  const other = (): FoodAdd => ({ ...asked(), food: 'Banana', item: { ...item, key: 'k2' } });
+  it('two foods failed and nothing arrived: both Try agains end in one Lunch', async () => {
+    const s = server();
+    const [a, b] = [asked(), other()];
+    s.next('down', 'down', 'down', 'down');
+    await expect(sendFoodAdd(s.deps, a)).rejects.toThrow('offline');
+    await expect(sendFoodAdd(s.deps, b)).rejects.toThrow('offline');
+    await sendFoodAdd(s.deps, a);
+    await sendFoodAdd(s.deps, b);
+    expect(s.meals.map((m) => m.keys)).toEqual([['k1', 'k2']]);
+  });
+  it('A failed, then B made Lunch: Try again puts A in that Lunch', async () => {
+    const s = server();
+    const a = asked();
+    s.next('down', 'down');
+    await expect(sendFoodAdd(s.deps, a)).rejects.toThrow('offline');
+    await sendFoodAdd(s.deps, other());
+    await sendFoodAdd(s.deps, a);
+    expect(s.meals.map((m) => m.keys)).toEqual([['k2', 'k1']]);
+  });
+  it('the day cannot be read on Try again: nothing is sent, and the next try still adds it once', async () => {
+    const s = server();
+    const a = asked();
+    s.next('lost', 'down');
+    await expect(sendFoodAdd(s.deps, a)).rejects.toThrow('offline');
+    const add = vi.spyOn(s.deps, 'add');
+    s.deps.mealRefs.mockRejectedValueOnce(new Error('offline'));
+    await expect(sendFoodAdd(s.deps, a)).rejects.toThrow('offline');
+    expect(add).not.toHaveBeenCalled();
+    await expect(sendFoodAdd(s.deps, a)).resolves.toBe('new-1');
+    expect(s.count()).toBe(1);
+  });
+  it('the automatic second try does not read the day again', async () => {
+    const s = server();
+    s.next('down');
+    await sendFoodAdd(s.deps, asked());
+    expect(s.deps.mealRefs).toHaveBeenCalledTimes(1);
+  });
   it('that meal deleted since: looked up afresh', async () => {
     const s = server([lunch('m1')]);
     const add = asked();

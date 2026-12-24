@@ -52,8 +52,10 @@ export type FoodAdd = { food: string; item: NewItem & { key: string }; meal: Def
 
 /**
  * Sends the add, or sends it again (Try again), so the food is in the day once: the database knows a repeat by its key only
- * within one meal, so every try goes to the very meal the first one went to, also a new one, whatever else was logged since.
- * Only when that meal is gone (`isGone`: deleted, the food with it) is the meal looked up afresh.
+ * within one meal, so every try goes to the very meal the first one went to, whatever else was logged since. Only when that
+ * meal is gone (`isGone`: deleted, the food with it) is the meal looked up afresh. A new meal may never have been made: Try
+ * again reads the day first, and when it is not there the food joins the meal a fresh add would (the same new one if none).
+ * A day that can't be read fails the try: nothing is sent.
  */
 export async function sendFoodAdd(
   deps: AddFoodDeps & { isTransient: (e: unknown) => boolean; isGone: (e: unknown) => boolean; newId: () => string; wait?: (ms: number) => Promise<void> },
@@ -77,6 +79,12 @@ export async function sendFoodAdd(
   // Edit meal can be closed before Try again: its meal is kept from the start.
   const edited = editMealFor(add.meal, add.day);
   if (!add.sentTo && edited) add.sentTo = { mealId: edited };
+  if (add.sentTo && !('mealId' in add.sentTo)) {
+    const { newMealId } = add.sentTo;
+    const refs = await deps.mealRefs(add.day);
+    const to = refs.find((m) => m.id === newMealId) ?? pickTargetMeal(add.meal, refs, (at) => mealTypeForTime(at));
+    if (to) add.sentTo = { mealId: to.id };
+  }
   const again = add.sentTo !== null && 'mealId' in add.sentTo;
   try {
     return await send();
