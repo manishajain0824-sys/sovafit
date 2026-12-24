@@ -7,6 +7,7 @@ import { isLiveWorkout, type IsoDate } from '@caltracker/shared';
 import { PendingSwapStatus, calendarAddDomId, calendarItemDomId, previewSummary, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { exerciseCount, workoutState } from '@/components/calendar/item-state';
+import { startNavProgress } from '@/components/nav-progress';
 import { ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { workoutLink } from '@/lib/workout-link';
@@ -160,7 +161,10 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
     const to = target(event);
     if (!to) return;
     if (event.metaKey || event.ctrlKey) window.open(to, '_blank', 'noopener');
-    else router.push(to);
+    else {
+      startNavProgress(to);
+      router.push(to);
+    }
   };
   // Middle-click opens it in a new tab, like a link.
   const openInTab = (event: MouseEvent<HTMLLIElement>) => {
