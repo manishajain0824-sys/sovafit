@@ -20,7 +20,7 @@ import { useTheme } from '@/theme/use-theme';
 
 const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] = [
   { key: 'name', label: 'Name', placeholder: 'e.g. Peanut crunch bar' },
-  { key: 'brand', label: 'Brand' },
+  { key: 'brand', label: 'Brand (optional)' },
 ];
 
 /**
