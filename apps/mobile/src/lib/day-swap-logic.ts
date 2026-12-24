@@ -7,7 +7,7 @@
 //   * the day dragged needs a workout, none of them started, done or swapped, and not before today;
 //   * the target is any other day from today on, a rest day too (the workout just moves there), none of its workouts
 //     started, done or swapped.
-import { addDays, type IsoDate } from '@caltracker/shared';
+import { addDays, startOfWeek, type IsoDate } from '@caltracker/shared';
 
 export type DragWorkout = { id: string; scheduledOn: IsoDate };
 
@@ -89,12 +89,14 @@ export type DayMoveOption = { date: IsoDate; name: string; label: string };
 
 /** The non-drag choices for `from` ("Swap with Fri" when that day has a workout, else "Move to Sat"); empty when it can't move. */
 export function dayMoveOptions(from: IsoDate, weekStart: IsoDate, c: DayDragContext, dow: (d: IsoDate) => string): DayMoveOption[] {
-  return dropTargets(from, weekStart, c).map((date) => ({
-    date,
-    name: `swap:${date}`,
-    label: c.week.some((w) => w.scheduledOn === date) ? `Swap with ${dow(date)}` : `Move to ${dow(date)}`,
-  }));
+  return dropTargets(from, weekStart, c).map((date) => moveOption(date, c.week, dow));
 }
+
+const moveOption = (date: IsoDate, week: readonly { scheduledOn: IsoDate }[], dow: (d: IsoDate) => string): DayMoveOption => ({
+  date,
+  name: `swap:${date}`,
+  label: week.some((w) => w.scheduledOn === date) ? `Swap with ${dow(date)}` : `Move to ${dow(date)}`,
+});
 
 /** The day a screen-reader action name points at (null for any other action). */
 export const moveOptionDate = (name: string): IsoDate | null => (name.startsWith('swap:') ? name.slice(5) : null);
@@ -116,3 +118,48 @@ export function daySwapFailure(e: unknown, undoing: boolean): string {
   }
   return undoing ? 'Couldn’t undo. Check your connection and try again.' : 'Couldn’t swap the days. Check your connection and try again.';
 }
+
+// ---- The Swap page (MJ, 24 Dec 2026): pick a day to trade with today, or drag any raised day onto another ------------
+
+/**
+ * Why two days can't trade, whichever of them was picked up, or null. dropBlock wants a workout on the day dragged, so a
+ * rest day is asked from the other side: the same trade.
+ */
+export function tradeBlock(a: IsoDate, b: IsoDate, c: DayDragContext): DragBlock | null {
+  return c.week.some((w) => w.scheduledOn === a) ? dropBlock(a, b, c) : dropBlock(b, a, c);
+}
+
+/** The Swap page's days of this Mon–Sun week: `pickable` may trade with today; `raised` are those and today itself. */
+export function swapPageDays(c: DayDragContext): { raised: IsoDate[]; pickable: IsoDate[] } {
+  const pickable = dropTargets(c.today, startOfWeek(c.today), c);
+  return { raised: pickable.length > 0 ? [c.today, ...pickable] : [], pickable };
+}
+
+/** A raised row's screen-reader actions: every raised day it may trade with, worded as on the week strip. */
+export function dayTradeOptions(from: IsoDate, c: DayDragContext, dow: (d: IsoDate) => string): DayMoveOption[] {
+  return swapPageDays(c)
+    .raised.filter((d) => tradeBlock(from, d, c) === null)
+    .map((d) => moveOption(d, c.week, dow));
+}
+
+const andList = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The bottom button and the line under it while `day` is picked: every workout of both days moves, so all are named. */
+export function dayTradeWords(
+  day: IsoDate,
+  today: IsoDate,
+  week: readonly { name: string; scheduledOn: IsoDate }[],
+  dow: (d: IsoDate) => string,
+): { button: string; line: string } {
+  const names = (d: IsoDate) => week.filter((w) => w.scheduledOn === d).map((w) => w.name);
+  const moves = (list: string[], to: string) => `${andList(list)} ${list.length === 1 ? 'moves' : 'move'} to ${to}.`;
+  const theirs = names(day);
+  return {
+    button: moveOption(day, week, dow).label,
+    line: `${moves(names(today), dow(day))} ${theirs.length > 0 ? moves(theirs, 'today') : 'Today becomes a rest day.'}`,
+  };
+}
+
+/** The line under the title while days can be moved. */
+export const swapPageIntro = (plannedName: string): string =>
+  `Hold a day and drag it onto another to swap them, or pick a workout to do instead of ${plannedName}.`;

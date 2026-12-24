@@ -12,6 +12,8 @@ import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { cardSwapState, chosenPreviewRoute, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
+import type { DayTradeResult, DayUndo } from '@/lib/day-trade';
+import { useDayTrade } from '@/lib/use-day-trade';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
 import { DobCard } from '@/components/today/dob-card';
@@ -388,6 +390,23 @@ export default function Today() {
     setPicking(null);
     if (ok) setSheet(null);
   }
+  // Trading today with another day of the week from the Swap page (MJ, 24 Dec 2026).
+  const dayTrade = useDayTrade();
+  const dayUndo = dayTrade.undo;
+  async function reloadDays() {
+    setRefreshKey((k) => k + 1);
+    await load();
+  }
+  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
+    // Today's card must be the new one before the page closes onto it.
+    const result = await dayTrade.trade({ a, b, undoing, message, settle: reloadDays });
+    if (result && !result.ok) void reloadDays();
+    return result;
+  }
+  async function undoDays(u: DayUndo) {
+    const result = await tradeDays(u.a, u.b, true, '');
+    if (result && !result.ok) Alert.alert(result.message);
+  }
   async function buildOwn(name: string) {
     if (!sheet) return;
     const plannedId = sheet.planned?.id ?? null;
@@ -561,7 +580,16 @@ export default function Today() {
       // After Send to Luca: a short "Sent to Luca" floating above the tab bar (b11 review; audit D1).
       toast={<Toast message={formNotice.notice} onHide={formNotice.clear} testID="today-form-sent" />}
       footer={
-        swapState.undoVisible ? (
+        dayUndo && sheet === null ? (
+          <UndoBar
+            message={dayUndo.message}
+            onUndo={() => void undoDays(dayUndo)}
+            onDismiss={dayTrade.dismissUndo}
+            testID="day-swap-undo-bar"
+            undoTestID="day-swap-undo"
+            undoLabel="Undo day swap"
+          />
+        ) : swapState.undoVisible ? (
           <UndoBar
             message={`Swapped to ${swapState.undoName ?? ''}`}
             onUndo={() => void swapState.undo()}
@@ -795,6 +823,7 @@ export default function Today() {
         allowAll={!sheet?.planned || allowSwap}
         onAlternate={(id) => void doAlternate(id)}
         onProgram={(id) => void doProgram(id)}
+        dayTrade={{ trade: tradeDays, undo: dayUndo, dismissUndo: dayTrade.dismissUndo }}
       />
 
       <InBodyScanSheet

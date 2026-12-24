@@ -12,12 +12,12 @@
 // alternates the coach added for that program day) come first. With the coach's switch on, "From your program" (every
 // other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
+import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { addDays, didItLabel, localToday, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
+import { didItLabel, localToday, planChangesLine, planChangesParts, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { Button, Divider, ErrorText } from '@/components/ui';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { SearchIcon } from '@/components/food/icons';
@@ -25,8 +25,9 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
-import { fetchPlannedBetween } from '@/lib/workouts-api';
-import { swapCalendarDays, type SwapCalendarDay } from '@/lib/workouts-plan';
+import { daySwapMessage, swapPageDays, tradeBlock } from '@/lib/day-swap-logic';
+import type { DayTradeResult, DayUndo } from '@/lib/day-trade';
+import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { exerciseCountLabel, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
@@ -34,12 +35,26 @@ import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearc
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
+import { UndoBar } from '@/components/today/tasks-tile';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
+import { SwapDays, useSwapDaysDrag } from './swap-days';
 
 const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
 
 type Past = { state: 'loading' } | { state: 'error' } | ({ state: 'ready' } & PickerData);
 const NOTHING: PickerData = { coachFirstName: null, coach: [], repeat: [] };
+
+const NO_DAYS: ReturnType<typeof swapPageDays> = { raised: [], pickable: [] };
+
+/** Room above the sheet, under the status bar (as the iOS page sheet it replaced). */
+const TOP_GAP = 10;
+
+/** Trading two days of the week from this page (MJ, 24 Dec 2026): the screen's trade call and its Undo (use-day-trade.ts). */
+export type SwapSheetDays = {
+  trade: (a: IsoDate, b: IsoDate, undoing: boolean, message: string) => Promise<DayTradeResult | null>;
+  undo: DayUndo | null;
+  dismissUndo: () => void;
+};
 
 export function SwapSheet({
   visible,
@@ -55,6 +70,7 @@ export function SwapSheet({
   allowAll = true,
   onAlternate,
   onProgram,
+  dayTrade,
 }: {
   visible: boolean;
   /** Today's planned workout being swapped, or null when nothing is planned (Log a workout: no swap). */
@@ -79,8 +95,11 @@ export function SwapSheet({
   onAlternate?: (id: string) => void;
   /** A workout from "From your program" (the client's own copy of it). */
   onProgram?: (id: string) => void;
+  dayTrade: SwapSheetDays;
 }) {
   const { text, space, radius, colors, lift, caret } = useTheme();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const [step, setStep] = useState<'choose' | 'name'>('choose');
   const [draft, setDraft] = useState(DEFAULT_UNPLANNED_NAME);
   const [past, setPast] = useState<Past>({ state: 'loading' });
@@ -89,8 +108,6 @@ export function SwapSheet({
   const [query, setQuery] = useState('');
   const [program, setProgram] = useState<ProgramChoice[]>([]);
   // Tapping a pick or a program workout selects it; "Swap to X" confirms (mockup).
-  // The next 7 days with their workouts (Luis #49); best effort, empty until read.
-  const [calendar, setCalendar] = useState<SwapCalendarDay[]>([]);
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -120,23 +137,64 @@ export function SwapSheet({
     setHistoryOpen(false);
   }, [visible]);
 
+  // The coming days (Luis #49), and which of them may trade places: hold one and drag it onto another.
+  const week = useSwapWeek({ on: visible && plannedName !== null, swappingId, allowSwap: allowAll });
+  const { ctx } = week;
+  const { raised } = useMemo(() => (ctx ? swapPageDays(ctx) : NO_DAYS), [ctx]);
+  const canTrade = (a: IsoDate, b: IsoDate) => ctx !== null && raised.includes(a) && raised.includes(b) && tradeBlock(a, b, ctx) === null;
+  // One trade at a time. After one that changes today the page closes, and nothing more is taken until it opens again.
+  const [trading, setTrading] = useState(false);
+  const tradingRef = useRef(false);
+  const [dayError, setDayError] = useState<string | null>(null);
+  // Counts the page's openings, so an answer that comes after it was closed doesn't close (or write on) the next one.
+  const opening = useRef(0);
+  const isOpen = useRef(visible);
+  isOpen.current = visible;
   useEffect(() => {
-    if (!visible || plannedName === null) {
-      setCalendar([]);
+    if (!visible) return;
+    opening.current++;
+    tradingRef.current = false;
+    setTrading(false);
+    setDayError(null);
+  }, [visible]);
+
+  async function tradeDays(a: IsoDate, b: IsoDate, { undoing = false }: { undoing?: boolean } = {}) {
+    if (tradingRef.current || starting !== null || (!undoing && !canTrade(a, b))) return;
+    const today = ctx?.today ?? localToday();
+    const mine = opening.current;
+    const here = () => isOpen.current && opening.current === mine;
+    tradingRef.current = true;
+    setTrading(true);
+    setDayError(null);
+    const message = daySwapMessage(a, b, ctx?.week ?? [], weekdayShort);
+    // The rows trade places as the finger lifts; a refusal puts them back.
+    week.move(a, b);
+    const result = await dayTrade.trade(a, b, undoing, message);
+    if (!result?.ok && opening.current === mine) week.move(a, b);
+    if (result && !result.ok) {
+      if (here()) setDayError(result.message);
+      else Alert.alert(result.message);
+    }
+    if (opening.current !== mine) return;
+    // Today changed: back to the screen, which shows the Undo bar.
+    if (result?.ok && (a === today || b === today)) {
+      if (here()) onClose();
       return;
     }
-    let alive = true;
-    const today = localToday();
-    void fetchPlannedBetween(today, addDays(today, 6)).then(
-      (rows) =>
-        alive &&
-        setCalendar(swapCalendarDays(today, rows.map((w) => ({ id: w.doc.id, name: w.doc.name, scheduledOn: w.scheduledOn })), swappingId, weekdayShort)),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [visible, plannedName, swappingId]);
+    tradingRef.current = false;
+    setTrading(false);
+    if (result?.ok) week.reload();
+  }
+  const inSight = useRef<ComponentRef<typeof View>>(null);
+  const dayDrag = useSwapDaysDrag({
+    open: visible,
+    days: week.days,
+    bounds: inSight,
+    canLift: (d) => !tradingRef.current && starting === null && raised.includes(d),
+    canDrop: canTrade,
+    onTrade: (a, b) => void tradeDays(a, b),
+    checkOn: ctx,
+  });
 
   useEffect(() => {
     if (!visible) return;
@@ -251,8 +309,15 @@ export function SwapSheet({
   );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
-      <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+    // The shared BottomSheet, not the iOS page sheet: the system's own swipe-to-close takes a downward drag away from the
+    // app once scrolling is off (the recipe slider, #672), so a lifted day would be lost. Here the swipe is ours, from the
+    // strip at the top, and it is off while a day is lifted or a typed name would be lost.
+    <BottomSheet
+      visible={visible}
+      onClose={close}
+      dragToDismiss={dirty || dayDrag.lifted ? false : 'handle'}
+      sheetStyle={[styles.sheet, { height: window.height - insets.top - TOP_GAP, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}
+    >
         <View style={[styles.flex, { paddingBottom: keyboardPad }]}>
         {step === 'name' ? (
           <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
@@ -265,8 +330,10 @@ export function SwapSheet({
             <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
           </View>
         ) : (
+          <View ref={inSight} collapsable={false} style={styles.flex}>
           <ScrollView
             ref={scrollRef}
+            scrollEnabled={!dayDrag.lifted}
             contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
@@ -274,26 +341,10 @@ export function SwapSheet({
           >
             <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
             <Text style={[text('body'), styles.muted]}>{picksOnly ? `Your coach added these for today. Pick one to do instead of ${plannedName}.` : copy.intro}</Text>
-            {calendar.length > 0 ? (
-              <View testID="swap-calendar" style={{ gap: space[1] }}>
+            {week.days.length > 0 ? (
+              <View testID="swap-calendar" style={[{ gap: space[1] }, styles.calendar]}>
                 {groupHeader('swap-calendar-header', 'Your coming days')}
-                <View style={[styles.calendar, { borderRadius: radius.input, padding: space[2], gap: space[1] }]}>
-                  {calendar.map((d) => (
-                    <View
-                      key={d.date}
-                      testID={`swap-day-${d.date}`}
-                      accessible
-                      accessibilityLabel={`${d.label}, ${d.names.length > 0 ? d.names.join(', ') : 'rest'}${d.swapping ? ', the workout you are swapping' : ''}`}
-                      style={[styles.row, styles.calendarRow, d.swapping && styles.calendarNow, { borderRadius: radius.input, paddingHorizontal: space[2], gap: space[2] }]}
-                    >
-                      <Text style={[text('caption'), styles.bold, styles.calendarDay]}>{d.label}</Text>
-                      <Text style={[text('body'), styles.flex, d.names.length === 0 && styles.muted, d.swapping && styles.bold]} numberOfLines={2}>
-                        {d.names.length > 0 ? d.names.join(' · ') : 'Rest'}
-                      </Text>
-                      {d.swapping ? <Text style={[text('caption'), styles.bold, styles.calendarTag]}>Swapping</Text> : null}
-                    </View>
-                  ))}
-                </View>
+                <SwapDays days={week.days} raised={raised} busy={trading || starting !== null} drag={dayDrag} />
               </View>
             ) : null}
             {picks.length > 0 ? groupHeader('picker-picks-header', 'Your coach’s picks for today') : null}
@@ -574,10 +625,26 @@ export function SwapSheet({
               : null}
             {swapping && !picksOnly ? buildOwn : null}
           </ScrollView>
+          </View>
         )}
-        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0) ? (
+        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
             <Divider edge="top" />
+            {dayError ? (
+              <ErrorText testID="swap-day-error" code="swap_save_failed">
+                {dayError}
+              </ErrorText>
+            ) : null}
+            {dayTrade.undo ? (
+              <UndoBar
+                message={dayTrade.undo.message}
+                onUndo={() => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true })}
+                onDismiss={dayTrade.dismissUndo}
+                testID="day-swap-undo-bar"
+                undoTestID="day-swap-undo"
+                undoLabel="Undo day swap"
+              />
+            ) : null}
             <Button
               testID="swap-confirm"
               title={selected ? `Swap to ${selected.name}` : 'Pick a workout above'}
@@ -591,13 +658,14 @@ export function SwapSheet({
           </View>
         ) : null}
         </View>
-      </SafeAreaView>
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: sheetFill },
+  sheet: { backgroundColor: sheetFill, overflow: 'hidden' },
+  // A lifted day is drawn over the choices below it.
+  calendar: { zIndex: 1 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
@@ -638,11 +706,6 @@ const styles = StyleSheet.create({
   choiceLabel: { textAlign: 'center' },
   more: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   moreDots: { color: palette.text2, letterSpacing: 2 },
-  calendar: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider },
-  calendarRow: { minHeight: 36, paddingVertical: 4 },
-  calendarNow: { backgroundColor: palette.fill },
-  calendarDay: { width: 52, color: palette.text2 },
-  calendarTag: { color: palette.copperText },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
   search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },

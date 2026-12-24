@@ -9,6 +9,11 @@ import {
   dragBlock,
   dropBlock,
   dropTargets,
+  dayTradeOptions,
+  dayTradeWords,
+  swapPageDays,
+  swapPageIntro,
+  tradeBlock,
   lockedWorkoutIds,
   swapDays,
   undoDaySwap,
@@ -118,5 +123,67 @@ describe('day drag swap (#50)', () => {
     expect(daySwapFailure(new Error('Network request failed'), false)).toMatch(/Check your connection/);
     expect(daySwapFailure(new Error('x'), true)).toBe('Couldn’t undo. Check your connection and try again.');
     expect(daySwapFailure(null, false)).toMatch(/Check your connection/);
+  });
+});
+
+describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
+  const dow = (d: string) => ({ '08': 'Tue', '09': 'Wed', '10': 'Thu', '11': 'Fri', '12': 'Sat', '13': 'Sun' })[d.slice(8)] ?? d;
+
+  it('a rest day can be picked up too: the same trade as dragging the workout onto it', () => {
+    expect(tradeBlock('2026-12-12', '2026-12-10', ctx())).toBeNull();
+    expect(tradeBlock('2026-12-10', '2026-12-12', ctx())).toBeNull();
+  });
+  it('rest on rest, the same day, a done day, a past day and the switch off trade nothing', () => {
+    expect(tradeBlock('2026-12-12', '2026-12-13', ctx())).toBe('empty');
+    expect(tradeBlock('2026-12-12', '2026-12-12', ctx())).not.toBeNull();
+    expect(tradeBlock('2026-12-10', '2026-12-10', ctx())).toBe('same-day');
+    expect(tradeBlock('2026-12-12', '2026-12-11', ctx({ locked: new Set(['fri']) }))).toBe('done');
+    expect(tradeBlock('2026-12-11', '2026-12-12', ctx({ locked: new Set(['fri']) }))).toBe('done');
+    expect(tradeBlock('2026-12-12', '2026-12-07', ctx())).toBe('past');
+    expect(tradeBlock('2026-12-12', '2026-12-10', ctx({ allowSwap: false }))).toBe('switch-off');
+  });
+
+  it('raises today and every later day of this week that may trade with it, never next week', () => {
+    expect(swapPageDays(ctx({ week: [...week, { id: 'next', scheduledOn: '2026-12-14' }] }))).toEqual({
+      raised: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'],
+      pickable: ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'],
+    });
+  });
+  it('leaves a done day flat', () => {
+    expect(swapPageDays(ctx({ locked: new Set(['fri']) })).pickable).not.toContain('2026-12-11');
+  });
+  it('raises nothing on Sunday, with the switch off, or when today was started', () => {
+    const none = { raised: [], pickable: [] };
+    expect(swapPageDays(ctx({ today: '2026-12-13', week: [{ id: 'sun', scheduledOn: '2026-12-13' }] }))).toEqual(none);
+    expect(swapPageDays(ctx({ allowSwap: false }))).toEqual(none);
+    expect(swapPageDays(ctx({ locked: new Set(['tue']) }))).toEqual(none);
+  });
+
+  it('gives each raised row its screen-reader actions, a rest row only the days with a workout', () => {
+    expect(dayTradeOptions('2026-12-08', ctx(), dow).map((o) => o.label)).toEqual(['Move to Wed', 'Swap with Thu', 'Swap with Fri', 'Move to Sat', 'Move to Sun']);
+    expect(dayTradeOptions('2026-12-12', ctx(), dow).map((o) => o.label)).toEqual(['Swap with Tue', 'Swap with Thu', 'Swap with Fri']);
+    expect(dayTradeOptions('2026-12-08', ctx(), dow)[1].name).toBe('swap:2026-12-10');
+  });
+
+  const named = [
+    { name: 'Zone 2 Cardio', scheduledOn: '2026-12-08' as const },
+    { name: 'Lower', scheduledOn: '2026-12-11' as const },
+    { name: 'Pull', scheduledOn: '2026-12-12' as const },
+    { name: 'Core', scheduledOn: '2026-12-12' as const },
+  ];
+  it('says what a picked day does', () => {
+    expect(dayTradeWords('2026-12-11', '2026-12-08', named, dow)).toEqual({ button: 'Swap with Fri', line: 'Zone 2 Cardio moves to Fri. Lower moves to today.' });
+    expect(dayTradeWords('2026-12-13', '2026-12-08', named, dow)).toEqual({ button: 'Move to Sun', line: 'Zone 2 Cardio moves to Sun. Today becomes a rest day.' });
+  });
+  it('names every workout of a day with two, on either side', () => {
+    expect(dayTradeWords('2026-12-12', '2026-12-08', named, dow).line).toBe('Zone 2 Cardio moves to Sat. Pull and Core move to today.');
+    const two = [{ name: 'Mobility', scheduledOn: '2026-12-08' as const }, ...named];
+    expect(dayTradeWords('2026-12-11', '2026-12-08', two, dow).line).toBe('Mobility and Zone 2 Cardio move to Fri. Lower moves to today.');
+    expect(dayTradeWords('2026-12-13', '2026-12-08', [{ name: 'Abs', scheduledOn: '2026-12-08' as const }, ...two], dow).line).toBe(
+      'Abs, Mobility and Zone 2 Cardio move to Sun. Today becomes a rest day.',
+    );
+  });
+  it('the line under the title', () => {
+    expect(swapPageIntro('Zone 2 Cardio')).toBe('Hold a day and drag it onto another to swap them, or pick a workout to do instead of Zone 2 Cardio.');
   });
 });

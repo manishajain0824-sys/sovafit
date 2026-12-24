@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// There is no renderer in these tests: what holds the page still while a day is lifted is checked in the source. The
+// gesture itself is day-drag.test.ts, the trade day-trade.test.ts, the rules day-swap-logic.test.ts.
+const SRC = join(__dirname, '..', '..');
+const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
+const sheet = read('components/log/swap-sheet.tsx');
+const rows = read('components/log/swap-days.tsx');
+const workouts = read('app/(app)/(tabs)/workouts.tsx');
+const today = read('app/(app)/(tabs)/today.tsx');
+
+describe('dragging a day on the Swap page', () => {
+  it('neither scrolls nor closes while a day is lifted', () => {
+    expect(sheet).toContain('scrollEnabled={!dayDrag.lifted}');
+    expect(sheet).toContain("dragToDismiss={dirty || dayDrag.lifted ? false : 'handle'}");
+  });
+  it('is not the iOS page sheet: its own swipe-to-close takes a downward drag away', () => {
+    expect(sheet).not.toMatch(/presentationStyle=|allowSwipeDismissal=/);
+  });
+  it('ends the drag when the page closes, and checks it when the days are read again', () => {
+    expect(rows).toContain('if (!open) cancel();');
+    expect(rows).toContain('useEffect(refresh, [checkOn, refresh]);');
+  });
+  it('shares one gesture and one trade with the week strip', () => {
+    for (const src of [rows, workouts]) {
+      expect(src).toContain('useDayDrag({');
+      expect(src).not.toContain('PanResponder.create');
+    }
+    for (const src of [today, workouts]) {
+      expect(src).toContain('useDayTrade()');
+      expect(src).toContain('dayTrade={{');
+      expect(src).not.toContain('swapWorkoutDays');
+    }
+  });
+  it('slides back without moving when Reduce Motion is on', () => {
+    expect(rows).toContain('if (reduceMotion) return offset.setValue({ x: 0, y: 0 });');
+  });
+  it('shows one Undo bar: on the page while it is open, else on the screen', () => {
+    for (const src of [today, workouts]) expect(src).toContain('dayUndo && sheet === null ?');
+    expect(sheet).toContain('testID="day-swap-undo-bar"');
+  });
+});

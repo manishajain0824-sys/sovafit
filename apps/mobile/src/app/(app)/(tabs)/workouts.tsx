@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
@@ -20,19 +20,19 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
 import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
-import { fetchAlternateWorkout, swapWorkoutDays } from '@/lib/workout-swap-api';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
+import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
+import { useDayDrag } from '@/lib/use-day-drag';
+import type { DayTradeResult } from '@/lib/day-trade';
+import { useDayTrade } from '@/lib/use-day-trade';
 import {
-  dayAt,
   dayMoveOptions,
-  daySwapFailure,
   daySwapMessage,
   moveOptionDate,
   dragBlock,
-  dayUndoWindowMs,
   dropBlock,
   lockedWorkoutIds,
   swapDays,
-  type DayBox,
   type DayDragContext,
 } from '@/lib/day-swap-logic';
 import {
@@ -245,36 +245,33 @@ export default function Workouts() {
     }),
     [today, allowSwap, week, statuses, swaps],
   );
-  const [dayUndo, setDayUndo] = useState<{ a: IsoDate; b: IsoDate; message: string } | null>(null);
-  const dayUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dayBusy = useRef(false);
-  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
+  const dayTrade = useDayTrade();
+  const dayUndo = dayTrade.undo;
+  async function runTrade(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
     const before = data;
-    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
-    if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
-    dayBusy.current = true;
-    const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
-    if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
-    setDayUndo(null);
-    // Shown at once; the server's answer (or the reload below) is the truth.
-    setData({ ...before, week: swapDays(before.week, a, b) });
-    try {
-      await swapWorkoutDays(a, b);
-      if (!undoing) {
-        setDayUndo({ a, b, message });
-        const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
-        dayUndoTimer.current = setTimeout(() => setDayUndo(null), dayUndoWindowMs(screenReader));
-        if (screenReader) AccessibilityInfo.announceForAccessibility(`${message}. Undo is available.`);
-      }
-    } catch (e) {
-      setData(before);
-      Alert.alert(daySwapFailure(e, undoing));
-    } finally {
-      dayBusy.current = false;
+    if (!before) return null;
+    return dayTrade.trade({
+      a,
+      b,
+      undoing,
+      message,
+      // Shown at once; the server's answer (or the reload below) is the truth.
+      show: () => {
+        setData({ ...before, week: swapDays(before.week, a, b) });
+        return () => setData(before);
+      },
       // A stored swap on a moved workout is gone on the server: read them again with the week.
-      setRefreshKey((k) => k + 1);
-      void load(weekStart);
-    }
+      after: () => {
+        setRefreshKey((k) => k + 1);
+        void load(weekStart);
+      },
+    });
+  }
+  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
+    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
+    if (!undoing && dropBlock(a, b, dragCtx) !== null) return;
+    const result = await runTrade(a, b, undoing, daySwapMessage(a, b, dragCtx.week, weekdayShort));
+    if (result && !result.ok) Alert.alert(result.message);
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
@@ -358,14 +355,11 @@ export default function Workouts() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={
-        dayUndo ? (
+        dayUndo && sheet === null ? (
           <UndoBar
             message={dayUndo.message}
             onUndo={() => void tradeDays(dayUndo.a, dayUndo.b, true)}
-            onDismiss={() => {
-              if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
-              setDayUndo(null);
-            }}
+            onDismiss={dayTrade.dismissUndo}
             testID="day-swap-undo-bar"
             undoTestID="day-swap-undo"
             undoLabel="Undo day swap"
@@ -508,6 +502,7 @@ export default function Workouts() {
         allowAll={!sheet?.planned || allowSwap}
         onAlternate={(id) => void doAlternate(id)}
         onProgram={(id) => void doProgram(id)}
+        dayTrade={{ trade: runTrade, undo: dayUndo, dismissUndo: dayTrade.dismissUndo }}
       />
     </Screen>
   );
@@ -559,12 +554,6 @@ const DAY_MAX_SCALE = 1.4;
  * on the card colour; a small copper dot marks days with a workout (✓ once done) and today's date is bold copper-free
  * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
-/** What a chip's ref gives: its place in the window (View.measureInWindow). */
-type Measurable = { measureInWindow: (cb: (x: number, y: number, width: number, height: number) => void) => void };
-
-/** Touch and hold this long on a day with a workout to pick it up. */
-const DRAG_HOLD_MS = 350;
-
 /**
  * The seven day chips. Touch and hold a day with a workout to pick it up (day-swap-logic.ts: only when the coach allows
  * swapping, and never a past or done day), drag it onto another day (outlined while it can take it) and let go: the two
@@ -582,79 +571,17 @@ function DayStrip({
   onDrop: (a: IsoDate, b: IsoDate) => void;
 }) {
   const { space } = useTheme();
-  const [from, setFrom] = useState<IsoDate | null>(null);
-  const [over, setOver] = useState<IsoDate | null>(null);
-  const fromRef = useRef<IsoDate | null>(null);
-  const overRef = useRef<IsoDate | null>(null);
-  const panning = useRef(false);
-  const boxes = useRef<DayBox[]>([]);
-  const chips = useRef<Record<string, Measurable | null>>({});
-  const live = useRef({ ctx, onDrop });
-  live.current = { ctx, onDrop };
-
-  const end = useCallback(() => {
-    fromRef.current = null;
-    overRef.current = null;
-    panning.current = false;
-    setFrom(null);
-    setOver(null);
-  }, []);
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      // Once a day is picked up, the finger moves the drag (the chip's own press responder lets go).
-      onMoveShouldSetPanResponderCapture: () => fromRef.current !== null,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        panning.current = true;
-      },
-      onPanResponderMove: (_, g) => {
-        const f = fromRef.current;
-        const d = f ? dayAt(g.moveX, g.moveY, boxes.current) : null;
-        const next = f && d && dropBlock(f, d, live.current.ctx) === null ? d : null;
-        if (next !== overRef.current) {
-          overRef.current = next;
-          setOver(next);
-        }
-      },
-      onPanResponderRelease: () => {
-        const f = fromRef.current;
-        const t = overRef.current;
-        end();
-        if (f && t) live.current.onDrop(f, t);
-      },
-      onPanResponderTerminate: end,
-    }),
-  ).current;
-
-  function pickUp(date: IsoDate) {
-    if (dragBlock(date, live.current.ctx) !== null) return;
-    const measured: DayBox[] = [];
-    let pending = 0;
-    for (const d of days) {
-      const ref = chips.current[d.date];
-      if (!ref) continue;
-      pending++;
-      ref.measureInWindow((x, y, width, height) => {
-        measured.push({ date: d.date, x, y, width, height });
-        if (--pending === 0) boxes.current = measured;
-      });
-    }
-    fromRef.current = date;
-    setFrom(date);
-  }
-
-  // A hold released without moving never starts the pan: the chip's press end ends the drag (after a pan has begun it is
-  // the pan's release that does).
-  const letGo = () => {
-    setTimeout(() => {
-      if (fromRef.current !== null && !panning.current) end();
-    }, 60);
-  };
+  const { from, over, panHandlers, chipRef, pickUp, letGo, refresh } = useDayDrag({
+    days: () => days.map((d) => d.date),
+    canLift: (d) => dragBlock(d, ctx) === null,
+    canDrop: (a, b) => dropBlock(a, b, ctx) === null,
+    onDrop,
+  });
+  // The week reloaded under a lifted day: check it (and the day under the finger) again.
+  useEffect(refresh, [ctx, refresh]);
 
   return (
-    <View style={[styles.row, { gap: space[1] }]} {...pan.panHandlers}>
+    <View style={[styles.row, { gap: space[1] }]} {...panHandlers}>
       {days.map((d) => (
         <DayButton
           key={d.date}
@@ -667,9 +594,7 @@ function DayStrip({
             const to = moveOptionDate(name);
             if (to) onDrop(d.date, to);
           }}
-          chipRef={(v) => {
-            chips.current[d.date] = v;
-          }}
+          chipRef={chipRef(d.date)}
           dragging={from === d.date}
           target={over === d.date}
         />
