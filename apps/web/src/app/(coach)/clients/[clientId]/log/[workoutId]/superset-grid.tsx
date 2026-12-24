@@ -363,7 +363,6 @@ function SupersetExerciseCard({
         placeholder="Note"
         maxLength={500}
         value={note.value}
-        onFocus={note.onFocus}
         onChange={(e) => note.onChange(e.target.value)}
         onBlur={note.onBlur}
       />
