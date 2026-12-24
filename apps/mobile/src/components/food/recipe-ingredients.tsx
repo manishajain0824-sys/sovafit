@@ -12,7 +12,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { FoodInput } from './food-input';
 import { font, foodText } from './food-type';
-import { CloseIcon, SearchIcon } from './icons';
+import { CaretIcon, CloseIcon, SearchIcon } from './icons';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
@@ -22,6 +22,7 @@ export function RecipeIngredients({
   onQuantity,
   onRemove,
   onMove,
+  onUnit,
   onAdd,
   held,
   typing,
@@ -31,6 +32,8 @@ export function RecipeIngredients({
   onQuantity: (key: string, quantity: number) => void;
   onRemove: (key: string) => void;
   onMove: (from: number, to: number) => void;
+  /** Opens the unit sheet of a line. */
+  onUnit: (key: string) => void;
   onAdd: () => void;
   /** True while a handle has the finger, so the page swipe stays off. */
   held: RefObject<boolean>;
@@ -124,6 +127,7 @@ export function RecipeIngredients({
               onDragEnd={dragEnd}
               onMove={onMove}
               onQuantity={onQuantity}
+              onUnit={onUnit}
               onRemove={onRemove}
               held={held}
               typing={typing}
@@ -160,12 +164,13 @@ type RowProps = {
   onDragEnd: () => void;
   onMove: (from: number, to: number) => void;
   onQuantity: (key: string, quantity: number) => void;
+  onUnit: (key: string) => void;
   onRemove: (key: string) => void;
   held: RefObject<boolean>;
   typing: TextInputProps;
 };
 
-function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onBox, onDragStart, onDragMove, onDragEnd, onMove, onQuantity, onRemove, held, typing }: RowProps) {
+function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onBox, onDragStart, onDragMove, onDragEnd, onMove, onQuantity, onUnit, onRemove, held, typing }: RowProps) {
   const { lift } = useTheme();
   const lockScroll = useScrollLock();
   const latest = useRef({ index, onDragStart, onDragMove, onDragEnd, lockScroll });
@@ -242,11 +247,19 @@ function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onB
           ) : null}
         </View>
         <AmountBox line={line} index={index} onQuantity={onQuantity} typing={typing} />
-        <View style={[styles.box, styles.unit]}>
-          <Text style={font(800, 13)} numberOfLines={1} testID={`recipe-ingredient-unit-${index}`}>
+        <Pressable
+          onPress={() => onUnit(line.key)}
+          accessibilityRole="button"
+          accessibilityLabel={`Unit of ${name}, ${servingDisplay(line.servingLabel)}`}
+          testID={`recipe-ingredient-unit-${index}`}
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={({ pressed }) => [styles.box, styles.unit, pressed && { opacity: pressedOpacity }]}
+        >
+          <Text style={[font(800, 13), styles.unitText]} numberOfLines={1}>
             {servingDisplay(line.servingLabel)}
           </Text>
-        </View>
+          <CaretIcon size={12} />
+        </Pressable>
         <Pressable onPress={() => onRemove(line.key)} accessibilityRole="button" accessibilityLabel={`Remove ${name}`} testID={`recipe-ingredient-remove-${index}`} hitSlop={{ top: 4, bottom: 4, left: 4, right: 12 }} style={({ pressed }) => [styles.x, pressed && { opacity: pressedOpacity }]}>
           <CloseIcon size={12} />
         </Pressable>
@@ -335,7 +348,8 @@ const styles = StyleSheet.create({
   kcal: { color: palette.copperText },
   box: { minHeight: 36, borderRadius: 10, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 4, paddingVertical: 0, alignItems: 'center', justifyContent: 'center' },
   amount: { width: 48, textAlign: 'center' },
-  unit: { width: 62 },
+  unit: { width: 62, flexDirection: 'row', gap: 3 },
+  unitText: { flexShrink: 1 },
   x: { width: 20, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   add: { minHeight: 46, borderRadius: 14, borderWidth: 1.5, borderColor: palette.primary, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
   addText: { color: palette.copperText },

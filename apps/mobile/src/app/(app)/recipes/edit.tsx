@@ -3,26 +3,24 @@ import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Image, Keyboard, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { Alert, Image, Keyboard, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import {
-  MAX_RECIPE_CATEGORIES,
   RECIPE_LIMITS,
   editMarks,
   emptyRecipeForm,
   firstRecipeProblem,
   foodErrorMessage,
   recipeDraftTotals,
-  toggleRecipeCategory,
   type RecipeForm,
   type RecipeFormIngredient,
   type RecipePhoto,
   type RecipeStep,
 } from '@caltracker/shared';
-import { CategoryToggles } from '@/components/food/category-chips';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { CameraIcon, MoreIcon } from '@/components/food/icons';
 import { RecipeIngredients, RecipeNutritionCard } from '@/components/food/recipe-ingredients';
+import { CategoryRows, PickerBox, RecipePickerSheet, type RecipePicker } from '@/components/food/recipe-pickers';
 import { RecipeEditorTitle, RecipePages, RecipeStepButtons, RecipeStepper, useRecipePager } from '@/components/food/recipe-steps';
 import { Card, ErrorText, Screen, TextField } from '@/components/ui';
 import { MenuSheet } from '@/components/ui/menu-sheet';
@@ -30,9 +28,9 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import type { ScreenScroll } from '@/components/ui/screen';
 import { PhotoError, compressRecipePhoto, type CompressedRecipePhoto } from '@/lib/compress-photo';
 import { FoodCallError } from '@/lib/food-items-api';
-import { numericInputProps } from '@/lib/numeric-keyboard';
 import { setPendingIngredient, takePendingIngredient, withIngredient } from '@/lib/recipe-draft';
 import { keyedLines, moveLine, type EditorLine } from '@/lib/recipe-ingredients';
+import { minutesText } from '@/lib/recipe-pickers';
 import { deleteMyRecipe, fetchIngredientFoods, fetchRecipeIngredients, recipePhotoUrls, saveMyRecipe, uploadRecipePhoto } from '@/lib/recipes-api';
 import { formFromRecipe } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
@@ -70,6 +68,11 @@ export default function RecipeEditScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [picker, setPicker] = useState<RecipePicker | null>(null);
+  const open = (p: RecipePicker) => {
+    Keyboard.dismiss();
+    setPicker(p);
+  };
   const scroll = useRef<ScreenScroll>(null);
   const pager = useRecipePager(scroll);
   const { goTo, held } = pager;
@@ -193,7 +196,6 @@ export default function RecipeEditScreen() {
   if (!me) return null;
   const shownPhoto = picked ? picked.fullUri : removePhoto ? null : storedUrl;
   const hasPhoto = picked !== null || (stored !== null && !removePhoto);
-  const pad = Platform.OS === 'ios' && Platform.isPad;
   const details = (
     <>
       <Card variant="hero" style={styles.card}>
@@ -259,33 +261,22 @@ export default function RecipeEditScreen() {
         <View style={styles.three}>
           <View style={styles.flex}>
             <Field label="Servings">
-              <FoodInput {...typing} testID="recipe-yield-input" accessibilityLabel="Servings it makes" value={form.yieldServings} onChangeText={(yieldServings) => patch({ yieldServings })} {...numericInputProps('decimal', pad)} style={[font(500, 15), styles.input]} />
+              <PickerBox value={form.yieldServings} spoken="Servings it makes" onPress={() => open({ kind: 'servings' })} testID="recipe-yield" />
             </Field>
           </View>
           <View style={styles.flex}>
             <Field label="Prep">
-              <FoodInput {...typing} testID="recipe-prep-input" accessibilityLabel="Prep time in minutes, optional" value={form.prepMinutes} onChangeText={(prepMinutes) => patch({ prepMinutes })} placeholder="min" {...numericInputProps('whole', pad)} style={[font(500, 15), styles.input]} />
+              <PickerBox value={minutesText(form.prepMinutes)} spoken="Prep time" onPress={() => open({ kind: 'prep' })} testID="recipe-prep" />
             </Field>
           </View>
           <View style={styles.flex}>
             <Field label="Cook">
-              <FoodInput {...typing} testID="recipe-cook-input" accessibilityLabel="Cook time in minutes, optional" value={form.cookMinutes} onChangeText={(cookMinutes) => patch({ cookMinutes })} placeholder="min" {...numericInputProps('whole', pad)} style={[font(500, 15), styles.input]} />
+              <PickerBox value={minutesText(form.cookMinutes)} spoken="Cook time" onPress={() => open({ kind: 'cook' })} testID="recipe-cook" />
             </Field>
           </View>
         </View>
       </Card>
-      <Card variant="l1" style={styles.card}>
-        <Text style={font(800, 16)} accessibilityRole="header">
-          Categories
-        </Text>
-        <CategoryToggles
-          selected={form.categories}
-          onToggle={(c) => patch({ categories: toggleRecipeCategory(form.categories, c) })}
-          max={MAX_RECIPE_CATEGORIES}
-          label="Categories"
-          testIDPrefix="recipe-category"
-        />
-      </Card>
+      <CategoryRows picked={form.categories} onOpen={(group) => open({ kind: 'category', group })} />
     </>
   );
   const ingredients = (
@@ -295,6 +286,7 @@ export default function RecipeEditScreen() {
         held={held}
         typing={typing}
         onQuantity={(key, quantity) => setLines((l) => l.map((i) => (i.key === key ? { ...i, quantity } : i)))}
+        onUnit={(key) => open({ kind: 'unit', key })}
         onRemove={(key) => setLines((l) => l.filter((i) => i.key !== key))}
         onMove={(from, to) => setLines((l) => moveLine(l, from, to))}
         onAdd={() => router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
@@ -327,43 +319,54 @@ export default function RecipeEditScreen() {
     goTo(step);
   };
   return (
-    <View style={styles.flex} {...pager.handlers}>
-      {/* From step 2 a swipe to the right goes to the step before, so it must not also close the editor. */}
-      <Stack.Screen options={{ gestureEnabled: pager.step === 1 }} />
-      <Screen
-        scroll={scroll}
-        header={
-          <View style={styles.header}>
-            <View style={styles.top}>
-              <BackButton testID="recipe-edit-back" accessibilityLabel="Close the editor" fallback="/recipes" />
-              <RecipeEditorTitle />
-              {params.id ? (
-                <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="recipe-more" style={({ pressed }) => [styles.round, lift('outline'), pressed && { opacity: pressedOpacity }]}>
-                  <MoreIcon />
-                </Pressable>
-              ) : (
-                <View style={styles.roundRoom} />
-              )}
+    <>
+      <View style={styles.flex} {...pager.handlers}>
+        {/* From step 2 a swipe to the right goes to the step before, so it must not also close the editor. */}
+        <Stack.Screen options={{ gestureEnabled: pager.step === 1 }} />
+        <Screen
+          scroll={scroll}
+          header={
+            <View style={styles.header}>
+              <View style={styles.top}>
+                <BackButton testID="recipe-edit-back" accessibilityLabel="Close the editor" fallback="/recipes" />
+                <RecipeEditorTitle />
+                {params.id ? (
+                  <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="recipe-more" style={({ pressed }) => [styles.round, lift('outline'), pressed && { opacity: pressedOpacity }]}>
+                    <MoreIcon />
+                  </Pressable>
+                ) : (
+                  <View style={styles.roundRoom} />
+                )}
+              </View>
+              <RecipeStepper step={pager.step} onStep={move} />
             </View>
-            <RecipeStepper step={pager.step} onStep={move} />
-          </View>
-        }
-        footer={<RecipeStepButtons step={pager.step} busy={busy} canSave={loaded} onStep={move} onSave={() => void save()} />}
-        footerLine={false}
-      >
-        <MenuSheet
-          title={menuOpen ? '' : null}
-          items={[{ label: 'Remove recipe', icon: 'bin', testID: 'recipe-remove', destructive: true, onPress: remove }]}
-          onClose={() => setMenuOpen(false)}
-        />
-        {error ? (
-          <ErrorText testID="recipe-edit-error" code="recipe_save_failed">
-            {error}
-          </ErrorText>
-        ) : null}
-        <RecipePages pager={pager} pages={[details, ingredients, instructions]} />
-      </Screen>
-    </View>
+          }
+          footer={<RecipeStepButtons step={pager.step} busy={busy} canSave={loaded} onStep={move} onSave={() => void save()} />}
+          footerLine={false}
+        >
+          <MenuSheet
+            title={menuOpen ? '' : null}
+            items={[{ label: 'Remove recipe', icon: 'bin', testID: 'recipe-remove', destructive: true, onPress: remove }]}
+            onClose={() => setMenuOpen(false)}
+          />
+          {error ? (
+            <ErrorText testID="recipe-edit-error" code="recipe_save_failed">
+              {error}
+            </ErrorText>
+          ) : null}
+          <RecipePages pager={pager} pages={[details, ingredients, instructions]} />
+        </Screen>
+      </View>
+      {/* Outside the pages, so a finger moving on a sheet never swipes them. */}
+      <RecipePickerSheet
+        picker={picker}
+        fields={form}
+        lines={form.ingredients}
+        onChange={patch}
+        onUnit={(key, servingLabel) => setLines((l) => l.map((i) => (i.key === key ? { ...i, servingLabel } : i)))}
+        onClose={() => setPicker(null)}
+      />
+    </>
   );
 }
 
