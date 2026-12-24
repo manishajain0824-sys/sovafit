@@ -196,3 +196,13 @@ export function baselineSeenAt(times: readonly string[], seenAt: string | null, 
   if (seenAt !== null) return null;
   return times.length === 0 ? now : times.reduce((a, b) => (b > a ? b : a));
 }
+
+/**
+ * Width of the servings box between − and + on the recipe page (picture: 14 px from the number to each round button).
+ * The box is at least a 44 pt tap target; digits of the 22 px number are about 13 px wide, a point or comma about 6.
+ */
+export function servingsBoxWidth(text: string, fontScale: number = 1): number {
+  let w = 0;
+  for (const c of text) w += c >= '0' && c <= '9' ? 13 : 6;
+  return Math.max(44, Math.ceil(w * Math.max(1, fontScale)) + 28);
+}

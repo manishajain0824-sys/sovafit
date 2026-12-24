@@ -234,3 +234,15 @@ describe('recipesEmptyText (never says "nothing shared" about a list that did no
     expect(recipesEmptyText('coach', 'ready', true)).toBe('No recipes match that search.');
   });
 });
+
+describe('servingsBoxWidth (recipe page stepper)', () => {
+  it('keeps the number 14 px from each button and never drops under a 44 pt tap target', async () => {
+    const { servingsBoxWidth } = await import('./recipes-logic');
+    expect(servingsBoxWidth('1')).toBe(44);
+    expect(servingsBoxWidth('')).toBe(44);
+    expect(servingsBoxWidth('1.5')).toBe(60);
+    expect(servingsBoxWidth('12.25')).toBe(86);
+    expect(servingsBoxWidth('1.5', 2)).toBe(92);
+    expect(servingsBoxWidth('1.5', 0.8)).toBe(60);
+  });
+});

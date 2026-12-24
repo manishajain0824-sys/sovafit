@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import {
   IsoDateSchema,
@@ -45,6 +46,7 @@ import {
   logLabel,
   makesLine,
   scaledNumbers,
+  servingsBoxWidth,
   servingLine,
   stepServings,
   totalLine,
@@ -64,6 +66,7 @@ import { useTheme } from '@/theme/use-theme';
 export default function RecipeDetailScreen() {
   const router = useRouter();
   const { scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -356,7 +359,7 @@ export default function RecipeDetailScreen() {
                     'decimal',
                     Platform.OS === 'ios' && Platform.isPad,
                   )}
-                  wrapStyle={styles.amountWrap}
+                  wrapStyle={{ width: servingsBoxWidth(servingsText, fontScale) }}
                   style={[font(800, 22), styles.amount]}
                 />
                 <Pressable
@@ -406,7 +409,7 @@ export default function RecipeDetailScreen() {
                 style={styles.macro}
                 testID={`recipe-macro-${label.toLowerCase()}`}
               >
-                <Text style={[font(800, 20), styles.num]}>
+                <Text style={[font(800, 19), styles.num]}>
                   {v === undefined ? '—' : `${v} g`}
                 </Text>
                 <Text style={[font(500, 13), foodText.muted]}>{label}</Text>
@@ -457,7 +460,7 @@ export default function RecipeDetailScreen() {
                     <Text style={[font(800, 13), styles.num]}>{i + 1}</Text>
                   </View>
                   <Text style={[font(500, 16), styles.stepText]}>
-                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 15)}>{r.text}</Text> : r.text))}
+                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 16)}>{r.text}</Text> : r.text))}
                   </Text>
                 </View>
               ))}
@@ -536,12 +539,13 @@ const styles = StyleSheet.create({
   kcal: { gap: 4 },
   kcalNum: { lineHeight: 36, fontVariant: ['lining-nums', 'tabular-nums'] },
   // The accent line sits in the first 16 px: the words start clear of it.
-  servRow: { gap: 12, paddingLeft: 18 },
+  servRow: { gap: 12, padding: 14, paddingLeft: 18 },
   group: { gap: 8 },
   label: { marginHorizontal: 4 },
   list: { gap: 0, paddingVertical: 4 },
   steps: { gap: 10 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // No gap: the servings box itself keeps the number 14 px from each button (servingsBoxWidth).
+  stepper: { flexDirection: 'row', alignItems: 'center' },
   step: {
     width: 44,
     height: 44,
@@ -552,7 +556,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  amountWrap: { width: 64 },
   amount: { textAlign: 'center', minHeight: 44, padding: 0 },
   // Sans, lining digits (owner v43): numbers never use the serif.
   num: { fontVariant: ['lining-nums', 'tabular-nums'] },

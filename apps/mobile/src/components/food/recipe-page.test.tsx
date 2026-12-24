@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RecipeItem } from '../../lib/recipes-logic';
+
+// The recipe page, called as a function (no renderer). Painter look, MJ 24 Dec 2026: what the picture does not draw
+// (no tags, no times, no notes, no steps; a coach recipe) leaves that line or card out, nothing else moves.
+let slots: unknown[] = [];
+let slot = 0;
+const next = (init: () => unknown): number => {
+  if (slot >= slots.length) slots.push(init());
+  return slot++;
+};
+vi.mock('react', async (orig) => ({
+  ...(await orig<typeof import('react')>()),
+  useState: (v: unknown) => {
+    const n = next(() => (typeof v === 'function' ? (v as () => unknown)() : v));
+    return [slots[n], (to: unknown) => void (slots[n] = to)];
+  },
+  useRef: (v: unknown) => slots[next(() => ({ current: v }))],
+  useEffect: () => undefined,
+}));
+let recipe: RecipeItem;
+vi.mock('react-native', () => ({
+  StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Platform: { OS: 'ios', isPad: false },
+  useWindowDimensions: () => ({ fontScale: 1 }), ActivityIndicator: 'ActivityIndicator', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
+}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'k' }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => undefined, dismissAll: () => undefined }), useLocalSearchParams: () => ({ id: 'r1' }) }));
+vi.mock('@/components/food/add-to-card', () => ({ AddToCard: 'AddToCard' }));
+vi.mock('@/components/food/category-chips', () => import('./category-chips'));
+vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
+vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }), foodText: { title: {}, muted: {}, overline: {} }, runFont: (_r: unknown, size: number) => ({ size }) }));
+vi.mock('@/components/food/food-type', () => import('./food-type'));
+vi.mock('@/components/food/icons', () => ({ StarIcon: 'StarIcon' }));
+vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', Screen: 'Screen', TextButton: 'TextButton' }));
+vi.mock('@/components/ui/painter-style', () => ({ accentWashImage: () => 'wash' }));
+vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton' }));
+vi.mock('@/lib/add-food-flow', () => ({ addFoodToDayWithRetry: () => undefined }));
+vi.mock('@/lib/food-items-api', () => ({ FoodCallError: class extends Error {}, addFoodToMeal: () => undefined, fetchMealRefs: () => undefined }));
+vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({}) }));
+vi.mock('@/lib/recipes-api', () => ({ fetchRecipeIngredients: () => Promise.resolve([]), recipePhotoUrls: () => Promise.resolve({}) }));
+vi.mock('@/lib/recipes-logic', () => import('../../lib/recipes-logic'));
+vi.mock('@/lib/use-recipes', () => ({ useRecipes: () => ({ recipes: [recipe], favourites: new Set<string>(), status: 'ready', reload: () => undefined, toggleStar: () => undefined }) }));
+vi.mock('@/lib/session', () => ({ useSession: () => ({ session: { user: { id: 'me' } }, workspace: { workspaceId: 'w' } }) }));
+vi.mock('@/lib/use-food', () => ({ useFood: () => null }));
+vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: { card: 20 } }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
+
+const { default: RecipeDetailScreen } = await import('../../app/(app)/recipes/[id]');
+
+type El = { type: unknown; props: { testID?: string; variant?: string; title?: string; children?: unknown; style?: unknown; categories?: unknown[] } };
+/** Every element of the page; function components (the tag chips) are called, so what they draw is in the list too. */
+const walk = (n: unknown, out: El[] = []): El[] => {
+  if (Array.isArray(n)) n.forEach((c) => walk(c, out));
+  else if (n && typeof n === 'object' && 'props' in n) {
+    const el = n as El;
+    if (typeof el.type === 'function') walk((el.type as (p: unknown) => unknown)(el.props), out);
+    else {
+      out.push(el);
+      walk(el.props.children, out);
+    }
+  }
+  return out;
+};
+const text = (n: unknown): string =>
+  Array.isArray(n) ? n.map(text).join('') : typeof n === 'string' || typeof n === 'number' ? String(n) : n && typeof n === 'object' && 'props' in n ? text((n as El).props.children) : '';
+const page = () => {
+  slot = 0;
+  return walk(RecipeDetailScreen());
+};
+const ids = (els: El[]) => els.map((e) => e.props.testID).filter(Boolean);
+const flat = (s: unknown): Record<string, unknown> => Object.assign({}, ...([s].flat(3).filter(Boolean) as object[])) as Record<string, unknown>;
+
+const full: RecipeItem = {
+  id: 'r1', name: 'Banana toast', ownerRole: 'client', ownerId: 'me', versionId: 'v1', yieldServings: 2, gramsPerServing: 164,
+  perServing: { kcal: 284, protein: 9, carbs: 45, fat: 8, fiber: 5 }, howTo: 'Toast the bread.\nSlice the banana.', howToMarks: [{ from: 0, to: 5, style: 'b' }],
+  notes: 'Best warm.', description: null, cookedWeightG: null, categories: ['breakfast'] as RecipeItem['categories'], prepMinutes: 5, cookMinutes: 3, photo: null,
+  updatedAt: '2026-12-24T00:00:00Z', sharedAt: null,
+};
+
+describe('the recipe page', () => {
+  beforeEach(() => {
+    slots = [];
+    recipe = full;
+  });
+
+  it('a full recipe of mine: hero with tags and times, servings row, tiles, steps, notes and Edit recipe', () => {
+    const els = page();
+    expect(ids(els)).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-category-breakfast', 'recipe-times', 'recipe-servings-card', 'recipe-kcal-card', 'recipe-macro-protein', 'recipe-macro-carbs', 'recipe-macro-fat', 'recipe-how-to', 'recipe-notes', 'recipe-edit']));
+    expect(els.filter((e) => e.props.variant === 'hero')).toHaveLength(1);
+    expect(text(els.find((e) => e.props.testID === 'recipe-hero'))).toContain('Mine');
+  });
+
+  it('bold and italic words in a step are the size of the step text (16)', () => {
+    const how = els16(page());
+    expect(how.plain).toBe(16);
+    expect(how.runs.length).toBeGreaterThan(0);
+    for (const size of how.runs) expect(size).toBe(16);
+  });
+
+  it('the picture numbers: number 14 from each stepper button, macro numbers 19, servings row padded 14 with 18 on the line side', () => {
+    const els = page();
+    const row = flat(els.find((e) => e.props.testID === 'recipe-servings-card')!.props.style);
+    expect([row.padding, row.paddingLeft]).toEqual([14, 18]);
+    // "1" is about 13 px wide: a 44 px box between the buttons leaves the picture's 14 px on each side (no extra gap).
+    const box = els.find((e) => e.props.testID === 'recipe-servings')!.props as { wrapStyle?: unknown };
+    expect(flat(box.wrapStyle).width).toBe(44);
+    const less = els.findIndex((e) => e.props.testID === 'recipe-less');
+    const stepper = els.slice(0, less).reverse().find((e) => e.type === 'View')!;
+    expect(flat(stepper.props.style).gap).toBeUndefined();
+    const tile = els.find((e) => e.props.testID === 'recipe-macro-protein')!;
+    expect(flat(walk(tile.props.children)[0].props.style).size).toBe(19);
+  });
+
+  it('no tags, no times, no notes, no steps: those lines and cards are absent, the rest stays', () => {
+    recipe = { ...full, categories: [], prepMinutes: null, cookMinutes: null, notes: null, howTo: '', howToMarks: [] };
+    const got = ids(page());
+    for (const id of ['recipe-category-breakfast', 'recipe-times', 'recipe-notes', 'recipe-how-to']) expect(got).not.toContain(id);
+    expect(got).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-servings-card', 'recipe-kcal-card', 'recipe-macro-fat', 'recipe-edit']));
+  });
+
+  it('a coach recipe: "From your coach", no Mine and no Edit recipe', () => {
+    recipe = { ...full, ownerRole: 'coach', ownerId: 'coach', sharedAt: '2026-12-20T00:00:00Z' };
+    const els = page();
+    const hero = text(els.find((e) => e.props.testID === 'recipe-hero'));
+    expect(hero).toContain('From your coach');
+    expect(hero).not.toContain('Mine');
+    expect(ids(els)).not.toContain('recipe-edit');
+  });
+
+  it('ingredients show in their card once loaded, and not before', () => {
+    expect(ids(page())).not.toContain('recipe-ingredients');
+    slots[2] = [{ id: 'i1', name: 'Bread', brand: null, grams: 60 }];
+    expect(ids(page())).toContain('recipe-ingredients');
+  });
+});
+
+function els16(els: El[]): { plain: unknown; runs: unknown[] } {
+  const how = els.find((e) => e.props.testID === 'recipe-how-to')!;
+  const texts = walk(how.props.children).filter((e) => e.type === 'Text');
+  const step = texts.find((e) => Array.isArray(e.props.children) && text(e).startsWith('Toast'))!;
+  const runs = (step.props.children as unknown[]).filter((c): c is El => !!c && typeof c === 'object' && 'props' in c);
+  return { plain: flat(step.props.style).size, runs: runs.map((r) => flat(r.props.style).size) };
+}
