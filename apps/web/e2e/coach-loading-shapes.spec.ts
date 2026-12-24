@@ -199,7 +199,7 @@ for (const p of PAGES) {
 
 // The inbox is one layout for every Messages route: opening a conversation must not rebuild it.
 test('opening a conversation keeps the inbox: Unread only, list scroll, focus, no shapes', async ({ browser }) => {
-  const { context, page } = await open(browser, { ...SIZES[2], height: 420 } as unknown as (typeof SIZES)[number], 'light', true);
+  const { context, page } = await open(browser, { ...SIZES[2], height: 240 } as unknown as (typeof SIZES)[number], 'light', true);
   await page.goto('/messages');
   const toggle = page.getByRole('button', { name: /^Unread/ });
   await expect(toggle).toBeVisible({ timeout: 30_000 });
@@ -216,6 +216,9 @@ test('opening a conversation keeps the inbox: Unread only, list scroll, focus, n
     (document.querySelector('#inbox-heading') as unknown as { __kept?: number }).__kept = 1;
     return { scrollable: !!el, top: el ? el.scrollTop : 0 };
   });
+  // A short window, so the list has to scroll: a check that skipped when it did not would prove nothing.
+  expect(scroller.scrollable, 'the inbox list must scroll in this window').toBe(true);
+  expect(scroller.top, 'the list must have scrolled').toBeGreaterThan(0);
   await page.evaluate((to) => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push(to), href as string);
   await page.waitForURL((u) => u.pathname === href);
   const after = await page.evaluate(() => ({
@@ -228,6 +231,6 @@ test('opening a conversation keeps the inbox: Unread only, list scroll, focus, n
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect(after.focused, 'focus was lost').toBe(true);
   expect(after.shapes).toBe(0);
-  if (scroller.scrollable) expect(after.top).toBe(scroller.top);
+  expect(after.top).toBe(scroller.top);
   await context.close();
 });
