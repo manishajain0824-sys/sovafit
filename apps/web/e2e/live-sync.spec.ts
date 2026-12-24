@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProgram, createWorkout, programCell, serviceClient, signInAsCoach, dateField, openProgramSettings } from './helpers';
+import { createProgram, createWorkout, programCell, serviceClient, signInAsCoach, dateField, openDay, openProgramSettings } from './helpers';
 
 // Program Live Sync (spec: docs/superpowers/specs/2026-11-06-live-sync-design.md): with the switch on, program edits
 // reach the calendars of clients already on the program.
@@ -57,7 +57,7 @@ async function addSlot(page: Page, week: number, day: number, workoutName: strin
 /** The calendar item for `name` on `date` (opening that date's month). */
 async function calendarItem(page: Page, client: string, date: string, name: string) {
   await page.goto(`/clients/${client}/training?month=${date.slice(0, 7)}`);
-  return page.locator(`[data-date="${date}"]`).locator('li').filter({ hasText: name });
+  return (await openDay(page, date)).locator('li').filter({ hasText: name });
 }
 
 test('Live Sync on: program edits reach the client calendar, tagged Live; off: they do not', async ({ page }) => {

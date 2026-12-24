@@ -191,6 +191,8 @@ export {
 export type { CalendarRange, CalendarView } from './dates/calendar-range';
 export { SWIPE_MIN_PX, calendarSwipeStep, phoneCalendarDay } from './dates/calendar-phone';
 export { lastAndNextWorkout, type DatedWorkout } from './dates/last-next-workout';
+export { calendarDayState, weekWorkoutCounts } from './dates/week-summary';
+export type { CalendarDayState, WeekWorkoutCounts, WorkoutState } from './dates/week-summary';
 export { busyLabel, planStatus, plannedLabel, quickDays, type PlanStatus } from './dates/quick-days';
 export type { QuickDay, QuickDayOptions } from './dates/quick-days';
 export {
@@ -253,6 +255,8 @@ export {
   countsWeightTimesReps,
 } from './workouts/targets';
 export { workoutPreview } from './workouts/preview';
+export { anyTimeEyebrow, anyTimeStatus, anyTimeStatusText, canShare, canTakeBack, nextPlannedDay, plannedCopyForStart, sortAnyTime } from './workouts/any-time';
+export type { AnyTimeItem, AnyTimePlannedCopy, AnyTimeSession, AnyTimeStatus } from './workouts/any-time';
 export {
   MAX_INCLINE_PCT,
   MAX_LEVEL,
@@ -396,6 +400,7 @@ export {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from './programs/assign-targets';
 export { PICKER_HINT_SIZE, pickerSections, workoutHints } from './programs/picker-hints';

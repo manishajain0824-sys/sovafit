@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { IsoDateSchema, quickDays, scheduleDateError } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, calendarItemDomId, calendarMoreDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
+import { calendarAddDomId, calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { placeMenu } from '@/components/calendar/menu-placement';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
@@ -41,6 +41,11 @@ export function ItemMenu({
   inLibrary = false,
   onSaveDoneToLibrary,
   onDelete,
+  copyLabel = 'Copy to…',
+  watchHref,
+  onGiveDay,
+  onTakeBack,
+  takeBackNote,
   buttonId,
 }: {
   item: CalendarItem;
@@ -70,7 +75,18 @@ export function ItemMenu({
    * 27b). With it, the plan's item reads "Save plan to Library", so the two are told apart.
    */
   onSaveDoneToLibrary?: (() => void) | undefined;
-  onDelete: () => void;
+  /** Not for a workout shared without a day: it has "Take back" instead (onTakeBack). */
+  onDelete?: (() => void) | undefined;
+  /** "Copy" for a workout shared without a day (it has no day to copy from). */
+  copyLabel?: string;
+  /** "Watch live": the client's session is going now (first in the menu). */
+  watchHref?: string | undefined;
+  /** "Give it a day": plan a copy of a workout shared without a day. */
+  onGiveDay?: (() => void) | undefined;
+  /** "Take back" (red) for a workout shared without a day, in place of Delete. */
+  onTakeBack?: (() => void) | undefined;
+  /** Greys "Take back" out, with this line under it ("When Anika has finished"): the client is doing it now. */
+  takeBackNote?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -160,9 +176,23 @@ export function ItemMenu({
           ref={menuRef}
           role="menu"
           aria-label={`Options for ${item.name}`}
-          className={styles.menu}
+          className={cx(styles.menu, styles.itemMenu)}
           onKeyDown={onMenuKey}
         >
+          {watchHref ? (
+            <li role="none">
+              <Link
+                href={watchHref}
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[10] = el;
+                }}
+                className={styles.menuItem}
+              >
+                Watch live
+              </Link>
+            </li>
+          ) : null}
           {sessionHref ? (
             <li role="none">
               <Link
@@ -219,6 +249,24 @@ export function ItemMenu({
               </Link>
             </li>
           ) : null}
+          {onGiveDay ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[11] = el;
+                }}
+                className={styles.menuItem}
+                onClick={() => {
+                  setOpen(false);
+                  onGiveDay();
+                }}
+              >
+                Give it a day
+              </button>
+            </li>
+          ) : null}
           {onMove ? (
             <li role="none">
               <button
@@ -270,7 +318,7 @@ export function ItemMenu({
                   onCopy();
                 }}
               >
-                Copy to…
+                {copyLabel}
               </button>
             </li>
           ) : null}
@@ -329,24 +377,61 @@ export function ItemMenu({
               </button>
             </li>
           ) : null}
-          {/* Delete: set apart by a line, in the error colour (it can't be undone from here). */}
-          <li role="separator" className={styles.menuSeparator} />
-          <li role="none">
-            <button
-              type="button"
-              role="menuitem"
-              ref={(el) => {
-                itemsRef.current[9] = el;
-              }}
-              className={cx(styles.menuItem, styles.menuItemDanger)}
-              onClick={() => {
-                setOpen(false);
-                onDelete();
-              }}
-            >
-              Delete
-            </button>
-          </li>
+          {/* Delete (or Take back): set apart by a line, in the error colour (it can't be undone from here). */}
+          {onDelete || onTakeBack ? <li role="separator" className={styles.menuSeparator} /> : null}
+          {onDelete ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[9] = el;
+                }}
+                className={cx(styles.menuItem, styles.menuItemDanger)}
+                onClick={() => {
+                  setOpen(false);
+                  onDelete();
+                }}
+              >
+                Delete
+              </button>
+            </li>
+          ) : null}
+          {onTakeBack ? (
+            <li role="none">
+              {takeBackNote ? (
+                // Shown but not usable while the client is doing it (still reachable with the arrow keys, so it is read out).
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-disabled="true"
+                  ref={(el) => {
+                    itemsRef.current[12] = el;
+                  }}
+                  className={cx(styles.menuItem, styles.menuItemDone, styles.menuItemStacked)}
+                  onClick={(e) => e.preventDefault()}
+                >
+                  <span>Take back</span>
+                  <span className={styles.menuItemNote}>{takeBackNote}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  ref={(el) => {
+                    itemsRef.current[12] = el;
+                  }}
+                  className={cx(styles.menuItem, styles.menuItemDanger)}
+                  onClick={() => {
+                    setOpen(false);
+                    onTakeBack();
+                  }}
+                >
+                  Take back
+                </button>
+              )}
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>
@@ -452,13 +537,12 @@ export function DeleteDialog({
   const dialogRef = useRef<AdaptiveDialogHandle>(null);
   const bodyId = useId();
   const done = useRef(false);
-  // The menu that opened this is gone: back to the item if it is still there (or its day's "+N more" when it is folded),
-  // else to its day's "+N more" (it was deleted from a busy day's pop-up), else to its day's "+".
+  // The menu that opened this is gone: back to the item if it is still there, else to its day's "+".
   useEffect(
     () => () => {
       requestAnimationFrame(() => {
         if (document.getElementById(calendarItemDomId(entry.id))) focusCalendarItem(entry.id);
-        else (document.getElementById(calendarMoreDomId(entry.date)) ?? document.getElementById(calendarAddDomId(entry.date)))?.focus();
+        else document.getElementById(calendarAddDomId(entry.date))?.focus();
       });
     },
     [entry.id, entry.date],

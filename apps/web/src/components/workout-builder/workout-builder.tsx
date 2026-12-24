@@ -90,7 +90,8 @@ import { restoreTop } from './keep-in-place';
 import { useKeyboardOffset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 
-export type BuilderMode = 'library' | { clientName: string; date: IsoDate };
+/** `date: null`: a workout shared with the client without a day ("Any time"). */
+export type BuilderMode = 'library' | { clientName: string; date: IsoDate | null };
 
 type Props = {
   initial: WorkoutDoc;
@@ -1040,7 +1041,7 @@ export function WorkoutBuilder({
       ) : null}
       {mode !== 'library' ? (
         <p className={styles.modeBanner}>
-          {mode.clientName}&apos;s workout for {formatDay(mode.date)}. Changes here don&apos;t touch your library.
+          {mode.date ? `${mode.clientName}'s workout for ${formatDay(mode.date)}.` : `${mode.clientName}'s “Any time” workout.`} Changes here don&apos;t touch your library.
         </p>
       ) : null}
 

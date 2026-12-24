@@ -23,7 +23,7 @@ const byPosition = (a: { position: number }, b: { position: number }) => a.posit
  * How many exercises the log did: those with a done set, added and swapped ones included (the Last workout card's
  * "N exercises"; coach report 2026-12-08: it counted the plan's 3 when the client logged many more).
  */
-export function loggedExerciseCount(log: PlanChangeLogRow): number {
+export function loggedExerciseCount(log: PlanChangeLogRow | { log_blocks: ReadonlyArray<{ log_exercises: ReadonlyArray<{ log_sets: ReadonlyArray<{ completed_at: string | null }> }> }> }): number {
   return log.log_blocks.reduce((n, b) => n + b.log_exercises.filter((e) => e.log_sets.some((s) => s.completed_at !== null)).length, 0);
 }
 

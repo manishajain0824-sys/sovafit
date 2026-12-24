@@ -75,6 +75,9 @@ export async function loadLogPage(
   // "From your coach"). No link: no tag. Never worth an error page.
   const readPlan = async (): Promise<{ data: unknown }> => {
     if (log.status !== 'completed') return { data: null };
+    // A workout shared without a day changes under its old sessions (the coach edits it in place), so comparing one with
+    // it now would call the coach's own edit a swap the client made.
+    if (!log.workoutId && log.anyTimeWorkoutId) return { data: null };
     let workoutId = log.workoutId;
     const link = linkedPlanExerciseIds(log)[0];
     if (!workoutId && link) {
@@ -109,7 +112,8 @@ export async function loadLogPage(
     log,
     correctedAt: loaded.correctedAt,
     loggedBy: loaded.loggedBy,
-    plannedWorkoutId: loaded.plannedWorkoutId,
+    // A session from the Any time list has no planned workout: its session page is the shared workout's.
+    plannedWorkoutId: loaded.plannedWorkoutId ?? log.anyTimeWorkoutId ?? null,
     comments: comments.data.map((c) => ({
       id: c.id,
       body: c.body,
