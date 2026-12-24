@@ -181,6 +181,8 @@ test('a metric address that is malformed or not this workspace’s is not found 
 });
 
 test('a weight of the coach’s own converts to his units; rename, delete with a confirm, discard, reset', async ({ page }) => {
+  // About 23 s on a normal CI machine, over 30 s on a slow one.
+  test.slow();
   const c = await newCoach();
   try {
     const lb = await admin.from('profiles').update({ units: 'lb' }).eq('id', c.coachId);
