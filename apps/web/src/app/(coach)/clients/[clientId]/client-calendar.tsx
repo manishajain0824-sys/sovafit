@@ -11,6 +11,7 @@ import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } fro
 import { calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
+import { startNavProgress } from '@/components/nav-progress';
 import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
 import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercises-prompt';
@@ -803,6 +804,7 @@ export function ClientCalendar({
           onAddValues={() => {
             const id = blankAsk.workout.id;
             setBlankAsk(null);
+            startNavProgress(`/workouts/${id}`);
             router.push(`/workouts/${id}`);
           }}
           onClientPicks={() => {
