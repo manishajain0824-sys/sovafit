@@ -51,7 +51,6 @@ import {
   heldHintForLogExercise,
   progressionHint,
   resolveSetValues,
-  setExerciseNote,
   setLogNotes,
   startLogFromWorkout,
   suggestionForLogExercise,
@@ -108,6 +107,7 @@ import { useWeightEach } from '@/components/weight-each';
 import { swipeBlockedBy, swipeDirection, swipePath, type TouchPoint } from '@/lib/swipe';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
+import { dropSuperseded, useExerciseNote } from './exercise-note';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
@@ -193,7 +193,7 @@ function ExerciseTable({
   const prefillLast = withSuggestion(lastTime ?? [], suggestion, weightUnitOf(units));
   const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
   const name = exercise.exerciseName;
-  const [note, setNote] = useState(exercise.note ?? '');
+  const note = useExerciseNote(exercise, edit);
   const coarse = useCoarsePointer();
   const { root, focusNext } = useFocusNewDrop<HTMLElement>(exercise.sets);
   const drop = dropButtonState(exercise, weightUnitOf(units), prefillLast);
@@ -299,9 +299,10 @@ function ExerciseTable({
           className={styles.note}
           rows={2}
           maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => edit((l) => setExerciseNote(l, exercise.id, note.trim() ? note : null, nowIso()))}
+          value={note.value}
+          onFocus={note.onFocus}
+          onChange={(e) => note.onChange(e.target.value)}
+          onBlur={note.onBlur}
         />
       </label>
     </section>
@@ -960,6 +961,8 @@ export function SessionLogger({
     const next = fn(current);
     if (next === current) return false;
     logRef.current = next;
+    // One edit per note is enough: typing in a note would otherwise pile up one per key to replay on a stale save.
+    unsaved.current = dropSuperseded(unsaved.current, fn);
     unsaved.current.push({ edit: fn, revision: next.revision });
     // On the device at once (synchronously), before the save's short wait.
     if (next.status === 'in_progress') keepOnDevice(next);

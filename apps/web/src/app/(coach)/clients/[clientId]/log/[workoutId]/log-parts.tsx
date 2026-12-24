@@ -34,6 +34,7 @@ import {
 } from '@caltracker/shared';
 import { switchTap } from '@/lib/log-taps';
 import { Button, Chip } from '@/components/ui';
+import { useSelectOnFocus } from '@/components/workout-builder/select-on-focus';
 import { MoreMenu } from '@/components/more-menu';
 import styles from './session.module.css';
 
@@ -204,6 +205,8 @@ export function NumberCell({
   const [draft, setDraft] = useState<string | null>(null);
   // The stored value when the box got focus: what an unreadable draft falls back to.
   const atFocus = useRef<number | null>(value);
+  // Tapping a filled box selects its number, so typing replaces it (the workout builder's own behaviour).
+  const selecting = useSelectOnFocus();
   const text = draft ?? toText(field, value, units);
   const invalid = draft !== null && fromText(field, draft, units) === undefined;
   return (
@@ -215,10 +218,12 @@ export function NumberCell({
       inputMode={field === 'reps' || field === 'level' ? 'numeric' : field === 'time' ? 'text' : 'decimal'}
       value={text}
       placeholder={toText(field, prefill, units)}
-      onFocus={() => {
+      {...selecting}
+      onFocus={(e) => {
         atFocus.current = value;
         // Keep an invalid draft from the last blur on screen; otherwise start from the stored value.
         if (!invalid) setDraft(toText(field, value, units));
+        selecting.onFocus(e);
       }}
       onChange={(e) => {
         setDraft(e.target.value);
