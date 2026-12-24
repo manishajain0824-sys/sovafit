@@ -333,3 +333,46 @@ describe('Undo on the Swap page', () => {
     expect(p.undo()).toBeNull();
   });
 });
+
+describe('Undo on the week strip: as on the Swap page, but for a while', () => {
+  const strip = { keepUndo: false };
+  it('brings the pick back, and offers a failed Undo again for its full time, then no longer', async () => {
+    const p = page();
+    p.server.picks = [CORE];
+    await p.trade(undefined, strip);
+    await vi.advanceTimersByTimeAsync(5000);
+    p.server.offline = true;
+    expect(await p.tapUndo(strip)).toMatchObject(NO_UNDO);
+    await vi.advanceTimersByTimeAsync(5900);
+    expect(p.undo()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(p.undo()).toBeNull();
+  });
+  it('a retry in time finishes the Undo, and its old timer ends nothing later', async () => {
+    const p = page();
+    p.server.picks = [CORE];
+    await p.trade(undefined, strip);
+    p.server.storeFails = true;
+    await p.tapUndo(strip);
+    p.server.storeFails = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await p.tapUndo(strip)).toEqual({ ok: true });
+    expect(p.server.picks).toEqual([CORE]);
+    await p.trade(undefined, strip);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(p.undo()).not.toBeNull();
+  });
+  it('doesn’t flip days that a reload already shows back', async () => {
+    const p = page();
+    const START = p.server.rows;
+    await p.trade(undefined, strip);
+    p.server.loseReply = true;
+    await p.tapUndo(strip);
+    p.online();
+    const show = vi.fn(() => () => undefined);
+    expect(await p.tapUndo({ ...strip, before: START, show })).toEqual({ ok: true });
+    expect(show).not.toHaveBeenCalled();
+    expect(p.day(THU)).toEqual(['zone2']);
+    expect(p.swap).toHaveBeenCalledTimes(2);
+  });
+});

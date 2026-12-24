@@ -70,6 +70,17 @@ export function createDayTrade(host: {
     stopTimer();
     offer(null);
   };
+  /** A kept Undo has no timer. `words`: what a screen reader hears, if anything. */
+  const startTimer = (undo: DayUndo, keep: boolean | undefined, words: string | null) =>
+    void host
+      .screenReader()
+      .catch(() => false)
+      .then((on) => {
+        // Undone, dismissed or traded again meanwhile: a newer Undo must not end with this one.
+        if (offered !== undo) return;
+        if (!keep) timer = setTimeout(dismissUndo, dayUndoWindowMs(on));
+        if (on && words) host.announce(words);
+      });
   // Only the same two days settle it: trading others says nothing about these.
   const samePair = (u: { a: IsoDate; b: IsoDate }, p: DayTrade) => (u.a === p.a && u.b === p.b) || (u.a === p.b && u.b === p.a);
   const settle = (p: DayTrade) => {
@@ -121,7 +132,9 @@ export function createDayTrade(host: {
     const moved = new Set(p.before.filter((w) => w.scheduledOn === p.a || w.scheduledOn === p.b).map((w) => w.id));
     let picks = (p.picks ?? []).filter((s) => moved.has(s.workoutId));
     if (picks.length === 0) picks = (unsure.find((u) => samePair(u, p))?.picks ?? []).filter((s) => moved.has(s.workoutId));
-    const putBack = undo?.daysBack ? undefined : p.show?.();
+    // Days the screen already shows back (a pick was left to store, or a reload after a lost answer) don't flip.
+    const back = undo !== null && (undo.daysBack || tradeState(undo.rows, p.before, p.a, p.b) === 'made');
+    const putBack = back ? undefined : p.show?.();
     let result: DayTradeResult = { ok: true };
     let made = false;
     try {
@@ -136,22 +149,18 @@ export function createDayTrade(host: {
       if (made && !p.undoing) {
         const next: DayUndo = { a: p.a, b: p.b, message: p.message, rows: swapDays(p.before, p.a, p.b), picks };
         offer(next);
-        void host
-          .screenReader()
-          .catch(() => false)
-          .then((on) => {
-            // Undone, dismissed or traded again meanwhile: a newer Undo must not end with this one.
-            if (offered !== next) return;
-            if (!p.keepUndo) timer = setTimeout(dismissUndo, dayUndoWindowMs(on));
-            if (on) host.announce(`${p.message}. Undo is available.`);
-          });
+        startTimer(next, p.keepUndo, `${p.message}. Undo is available.`);
       }
     } catch (e) {
       if (!made) putBack?.();
       // Days back but the pick not stored: "try again" stores only the pick, unless its workout is gone.
       const gone = made && pickedWorkoutGone(e);
       result = { ok: false, message: gone ? PICK_GONE : daySwapFailure(made ? null : e, p.undoing), days: made ? 'traded' : unsure.length > 0 && !daySwapRefused(e) ? 'unknown' : 'before' };
-      if (undo && !gone && (made || !daySwapRefused(e))) offer(made ? { ...undo, daysBack: true } : undo);
+      if (undo && !gone && (made || !daySwapRefused(e))) {
+        const again = made ? { ...undo, daysBack: true } : undo;
+        offer(again);
+        startTimer(again, p.keepUndo, null);
+      }
     }
     busy = false;
     p.after?.();

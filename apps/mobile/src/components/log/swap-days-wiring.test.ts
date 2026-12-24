@@ -101,4 +101,11 @@ describe('dragging a day on the Swap page', () => {
     expect(workouts).toContain('const weekSettled = shown !== null || (error !== null && !loading);');
     expect(workouts).toContain("{weekSettled && addPlace === 'pill' ? (");
   });
+  it('gives the week strip’s Undo the same guarantees: the days as traded, the picks and a way to store them', () => {
+    const strip = workouts.slice(workouts.indexOf('async function tradeDays('), workouts.indexOf('const dayWorkouts ='));
+    expect(strip).toContain('undo: undoing ? dayUndo : null');
+    expect(strip).toContain('picks: Object.values(planned)');
+    expect(strip).toContain('restore: swapState.restore');
+    expect(strip).not.toContain('keepUndo');
+  });
 });

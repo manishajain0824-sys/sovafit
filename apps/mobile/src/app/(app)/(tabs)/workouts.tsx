@@ -272,7 +272,16 @@ export default function Workouts() {
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
     if (!undoing && dropBlock(a, b, dragCtx) !== null) return;
-    const result = await runTrade({ a, b, undoing, message: daySwapMessage(a, b, dragCtx.week, weekdayShort), before: dragCtx.week });
+    const result = await runTrade({
+      a,
+      b,
+      undoing,
+      message: daySwapMessage(a, b, dragCtx.week, weekdayShort),
+      before: dragCtx.week,
+      undo: undoing ? dayUndo : null,
+      picks: Object.values(planned),
+      restore: swapState.restore,
+    });
     if (result && !result.ok) Alert.alert(result.message);
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
