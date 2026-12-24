@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +31,8 @@ export function StickerViewer({ data, visible, onClose }: { data: StickerCardDat
   const size = enlargedArtSize(width, height);
   return (
     <Modal visible={visible && !!data} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
+      {/* The clock and icons are white on the dark ground in Light mode too; closing puts the app's own back. */}
+      {visible && data ? <StatusBar style="light" /> : null}
       <View style={styles.ground} accessibilityViewIsModal testID="sticker-viewer">
         {/* VoiceOver closes with the x; this is only the tap area. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="sticker-viewer-scrim" />
