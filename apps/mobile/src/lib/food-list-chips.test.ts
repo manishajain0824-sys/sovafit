@@ -62,6 +62,12 @@ describe('Add food screen wiring', () => {
     expect(src.match(/picking/g)).toHaveLength(3);
   });
 
+  it("the food page's own heart is waited for by the lists too", () => {
+    const detail = readFileSync(join(__dirname, '..', 'app/(app)/food/detail.tsx'), 'utf8');
+    expect(detail.match(/listWrites\.track\((remove|save)Favourite\(/g)).toHaveLength(2);
+    expect(detail.match(/(remove|save)Favourite\(/g)).toHaveLength(2);
+  });
+
   it('says Favorites, not Favourites', () => {
     expect(src).toContain("searching ? 'Favorite matches' : 'Favorites'");
     expect(readFileSync(join(__dirname, '..', 'app/(app)/food/detail.tsx'), 'utf8')).toContain("'Remove from favorites' : 'Add to favorites'");

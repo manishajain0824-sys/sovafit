@@ -222,7 +222,7 @@ export default function AddMealScreen() {
   // Chosen once per opening, after the first read; until then grey rows, so no list is swapped under the finger.
   const [listKind, setListKind] = useState<RecentListKind | null>(null);
   const [slowRead, setSlowRead] = useState(false);
-  const settled = firstListKind({ read: logged !== null, failed: loggedFailed, hasLogged, slow: slowRead, hasSaved: items.some((i) => i.source === 'own') });
+  const settled = firstListKind({ read: logged !== null, failed: loggedFailed, hasLogged, slow: slowRead, hasSaved: items.some((i) => i.source === 'own'), marksReady });
   if (listKind === null && settled !== null) setListKind(settled);
   // Not before that: coach meals can arrive first, and would keep their place above the client's own.
   if (firstItems === null && listKind !== null && items.length > 0) setFirstItems(items);

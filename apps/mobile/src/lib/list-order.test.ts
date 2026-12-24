@@ -1,7 +1,8 @@
 import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { firstListKind, SLOW_READ_MS, foodRowsInOrder, latestOnly, mealListInOrder, mealRowKeys, keepOrder, pastMealsInOrder } from './list-order';
-import { MARKS_WAIT_MS } from './hidden-marks';
+import { createHiddenMarks, MARKS_WAIT_MS } from './hidden-marks';
+import { LIST_WRITES_WAIT_MS } from './list-writes';
 import { loggedMeals } from './log-meal-logic';
 
 const keys = (r: { id: string; also?: string[] }) => ({ same: [r.id], also: r.also ?? [] });
@@ -142,23 +143,54 @@ describe('a new meal in a full list', () => {
 
 describe('firstListKind (which Recent list this opening shows)', () => {
   it('waits for the first read, then shows the foods, or the old list when there are none', () => {
-    expect(firstListKind({ read: false, failed: false, hasLogged: false })).toBeNull();
-    expect(firstListKind({ read: true, failed: false, hasLogged: true })).toBe('foods');
-    expect(firstListKind({ read: true, failed: false, hasLogged: false })).toBe('meals');
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, marksReady: true })).toBeNull();
+    expect(firstListKind({ read: true, failed: false, hasLogged: true, marksReady: true })).toBe('foods');
+    expect(firstListKind({ read: true, failed: false, hasLogged: false, marksReady: true })).toBe('meals');
   });
   it('a slow read: the saved list, and grey rows only while there is none', () => {
-    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: true })).toBe('meals');
-    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: false })).toBeNull();
-    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: false, hasSaved: true })).toBeNull();
-    expect(firstListKind({ read: true, failed: false, hasLogged: true, slow: true, hasSaved: true })).toBe('foods');
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: true, marksReady: true })).toBe('meals');
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: true, hasSaved: false, marksReady: true })).toBeNull();
+    expect(firstListKind({ read: false, failed: false, hasLogged: false, slow: false, hasSaved: true, marksReady: true })).toBeNull();
+    expect(firstListKind({ read: true, failed: false, hasLogged: true, slow: true, hasSaved: true, marksReady: true })).toBe('foods');
   });
   it('the old list when the read failed, never when an earlier read is there', () => {
-    expect(firstListKind({ read: false, failed: true, hasLogged: false })).toBe('meals');
-    expect(firstListKind({ read: true, failed: true, hasLogged: true })).toBe('foods');
+    expect(firstListKind({ read: false, failed: true, hasLogged: false, marksReady: true })).toBe('meals');
+    expect(firstListKind({ read: true, failed: true, hasLogged: true, marksReady: true })).toBe('foods');
   });
 });
 
-it('the wait for the first read outlasts the wait for the removed-rows marks', () => {
+describe('a slow signal while a Remove, Undo or heart is still saving: the marks land after SLOW_READ_MS', () => {
+  afterEach(() => vi.useRealTimers());
+  /** What the page has chosen `ms` after opening. The marks wait for the open saves, then never arrive. */
+  const chosenAt = async (ms: number, loggedRead: boolean) => {
+    vi.useFakeTimers();
+    let marksReady = false;
+    const marks = createHiddenMarks({
+      before: () => new Promise((r) => setTimeout(r, LIST_WRITES_WAIT_MS)),
+      read: () => new Promise(() => undefined),
+      hide: () => Promise.resolve(),
+      show: () => Promise.resolve(),
+      onChange: (s) => (marksReady = s.ready),
+    });
+    void marks.load();
+    await vi.advanceTimersByTimeAsync(ms);
+    // As in add.tsx: the foods read is only used once the marks are ready.
+    return firstListKind({ read: marksReady && loggedRead, failed: false, hasLogged: marksReady && loggedRead, slow: ms >= SLOW_READ_MS, hasSaved: true, marksReady });
+  };
+  const end = LIST_WRITES_WAIT_MS + MARKS_WAIT_MS;
+
+  it('the foods are back: grey rows until the marks are there, then the foods, never the old meals list', async () => {
+    expect(end).toBeGreaterThan(SLOW_READ_MS);
+    expect(await chosenAt(SLOW_READ_MS + 100, true)).toBeNull();
+    expect(await chosenAt(end + 1, true)).toBe('foods');
+  });
+  it('the foods are not back either: the saved meals once the wait for the marks is over', async () => {
+    expect(await chosenAt(end - 100, false)).toBeNull();
+    expect(await chosenAt(end + 1, false)).toBe('meals');
+  });
+});
+
+it('with nothing being saved, the wait for the first read still outlasts the wait for the marks', () => {
   expect(SLOW_READ_MS).toBeGreaterThan(MARKS_WAIT_MS);
 });
 

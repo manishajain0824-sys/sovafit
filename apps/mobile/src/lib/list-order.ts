@@ -68,16 +68,18 @@ export const pastMealsInOrder = (
 ): LoggedMealCard[] =>
   keepOrder(mealsYouLogged(now, today, { ...opts, limit: Infinity }), mealsYouLogged(first, today, { limit: Infinity }), (m) => ({ same: [m.hideKey], also: m.mealIds }), { limit: PAST_MEALS });
 
+/** Longer than MARKS_WAIT_MS (4 s): with nothing being saved, slow marks with a fast read still give the foods. */
+export const SLOW_READ_MS = 4500;
 /**
  * Which list Recent shows, chosen once per opening so it is never swapped under a finger: `foods` (Recent & frequent foods),
  * `meals` (the older list: nothing logged as foods, the read failed, or it takes longer than SLOW_READ_MS and the phone has
  * saved meals to show). Null = still reading, grey rows are shown.
+ * `marksReady`: the removed rows are known, or their wait is over (always within 7 s, hidden-marks.ts). Until then a read
+ * that is already back cannot be shown, so it does not count as slow.
  */
-/** Longer than MARKS_WAIT_MS (4 s): slow marks with a fast read must still give the foods. */
-export const SLOW_READ_MS = 4500;
 export type RecentListKind = 'foods' | 'meals';
-export const firstListKind = (r: { read: boolean; failed: boolean; hasLogged: boolean; slow?: boolean; hasSaved?: boolean }): RecentListKind | null =>
-  r.read ? (r.hasLogged ? 'foods' : 'meals') : r.failed || (r.slow && r.hasSaved) ? 'meals' : null;
+export const firstListKind = (r: { read: boolean; failed: boolean; hasLogged: boolean; slow?: boolean; hasSaved?: boolean; marksReady: boolean }): RecentListKind | null =>
+  r.read ? (r.hasLogged ? 'foods' : 'meals') : r.failed || (r.slow && r.marksReady && r.hasSaved) ? 'meals' : null;
 
 /** Of overlapping reads only the newest may answer. Each start returns whether that read is still the newest. */
 export function latestOnly(): () => () => boolean {
