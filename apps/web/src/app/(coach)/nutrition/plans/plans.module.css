@@ -27,7 +27,7 @@
 /* ---------- Builder page: full width as in the mockup (the 1100 px cap would squeeze the grid beside the panel) ---------- */
 .page { container-type: inline-size; }
 /* Name, cycle and note are not in the mockup (it shows a named plan): one compact row, clear of the bell */
-.page .details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); align-items: start; max-width: 880px; padding: var(--ct-space-3) var(--ct-space-4); }
+.page .details { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; max-width: 880px; padding: var(--ct-space-3) var(--ct-space-4); }
 .details .label { font-size: 12.5px; }
 .details .input, .details .select, .details .textarea { min-height: 44px; padding-block: var(--ct-space-2); }
 .details .textarea { height: 44px; }
@@ -46,7 +46,7 @@
   font-size: var(--ct-size-body); font-weight: 600; color: var(--ct-text); cursor: text;
 }
 .targetField b { font-weight: 800; }
-.targetInput { box-sizing: content-box; width: 9ch; min-height: 44px; margin: 0 calc(var(--ct-space-1) * -1); padding: 0 var(--ct-space-1); border: 0; border-bottom: 1.5px solid var(--ct-border-strong); border-radius: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 800; text-align: right; }
+.targetInput { box-sizing: content-box; width: 9ch; min-height: 44px; margin: 0 calc(var(--ct-space-1) * -1); padding: 0 var(--ct-space-1); border: 0; border-bottom: 1.5px solid var(--ct-border-strong); border-radius: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 500; text-align: left; }
 .targetInput::placeholder { color: var(--ct-text2); font-weight: 500; }
 .targetInput:not(:placeholder-shown) { border-bottom-color: transparent; }
 .targetField:focus-within { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
@@ -74,13 +74,12 @@
   border-radius: 10px; background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd);
   text-align: left; color: var(--ct-text); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.25; cursor: pointer;
 }
-.cell:focus-visible, .swapBtn:focus-visible, .popRow:focus-visible, .irow:focus-visible, .quietLink:focus-visible, .chipTap:focus-visible, .chipBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.cell:focus-visible, .irow:focus-visible, .quietLink:focus-visible, .chipTap:focus-visible, .chipBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .cellEmpty { background: transparent; border-style: dashed; color: var(--ct-text2); align-items: center; justify-content: center; }
 .cellEmpty > span { opacity: 0.55; }
 .cellSelected { border: 1.5px solid var(--ct-primary); background: var(--ct-selected-tint); }
 .cellEmpty.cellSelected { background: transparent; border-style: dashed; }
 .cellEmpty.cellSelected > span { opacity: 1; color: var(--ct-text); }
-.cellHasSwap { padding-top: 28px; } /* the 44 px swap button overhangs the top right corner; the text starts under it, full width */
 .cellSwap { box-shadow: inset 0 0 0 2px var(--ct-primary), 0 4px 12px color-mix(in srgb, var(--ct-primary) 25%, transparent); }
 .item { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .itemName { overflow-wrap: anywhere; font-size: 12.5px; font-weight: 800; color: var(--ct-text); }
@@ -93,9 +92,6 @@
 .book { border: 1.5px dashed color-mix(in srgb, var(--ct-primary) 55%, transparent); background: color-mix(in srgb, var(--ct-primary) 6%, transparent); }
 .book .itemName { color: var(--ct-copper-text); }
 /* The button is 44 px (MJ 19 Dec); the round primary disc is still drawn 24 px as in the mockup */
-.swapBtn { position: absolute; z-index: 2; top: -8px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--ct-on-primary); cursor: pointer; }
-.swapBtn::before { content: ''; position: absolute; top: 14px; left: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--ct-primary); }
-.swapBtn svg { position: relative; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Day total: a nest tile with a primary top line; the number, then the chip */
 .totals {
@@ -135,8 +131,6 @@
 }
 .popEnd { left: auto; right: 0; }
 .pop > .panelTitle { margin-bottom: 6px; }
-.popRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); min-width: 0; min-height: 44px; width: 100%; padding: var(--ct-space-2) 0; border: 0; border-top: 1px solid var(--ct-divider); background: transparent; color: var(--ct-text); font: inherit; font-size: 13px; text-align: left; }
-button.popRow { cursor: pointer; }
 .popFoot { display: flex; justify-content: space-between; align-items: center; gap: var(--ct-space-2); padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); font-size: 12px; }
 .rowText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .rowText b { font-weight: 700; overflow-wrap: anywhere; }
@@ -202,7 +196,7 @@ button.popRow { cursor: pointer; }
 @container (max-width: 599.98px) {
   .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel .row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .page .details { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .page .details { grid-template-columns: minmax(0, 1fr); }
   .noteField { grid-column: 1 / -1; }
   .targetField { margin-left: 0; }
   /* The day card: the small accent card (curved primary line on the left, wash under it) */
@@ -222,3 +216,1168 @@ button.popRow { cursor: pointer; }
   .totalNum { align-self: flex-end; min-height: 20px; font-size: 14px; font-weight: 700; line-height: 20px; }
   .totalUnit { display: inline; }
 }
+
+/* ---------- New meal plan (Version 24): settings card, Weekly plan card, day targets, messages. Theme tokens only. ---------- */
+.fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; }
+.fields4 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); }
+.optional { font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.forBox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); min-height: 44px; padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.forChip { display: inline-flex; align-items: center; gap: var(--ct-space-1); min-height: 32px; padding: 0 var(--ct-space-2-5); border-radius: 999px; background: var(--ct-card); border: 1px solid var(--ct-card-edge); font-weight: 700; }
+.forX { min-width: 44px; min-height: 44px; margin-right: -14px; border: 0; background: transparent; color: var(--ct-text2); font: inherit; cursor: pointer; }
+.forInput { flex: 1 1 140px; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--ct-text); font: inherit; }
+.forInput:focus-visible, .forX:focus-visible, .forRow:focus-visible, .link:focus-visible, .infoBtn:focus-visible, .pillSegBtn:focus-visible, .tg:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.forList { margin: 0; padding: var(--ct-space-1); list-style: none; display: flex; flex-direction: column; border-radius: var(--ct-radius-input); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md); }
+.forRow { display: flex; justify-content: space-between; gap: var(--ct-space-3); width: 100%; min-height: 44px; padding: 0 var(--ct-space-2-5); border: 0; background: transparent; color: var(--ct-text); font: inherit; text-align: left; cursor: pointer; align-items: center; }
+.helpRow { display: flex; justify-content: space-between; align-items: center; gap: var(--ct-space-3); }
+.link { min-height: 44px; padding: 0 var(--ct-space-2); border: 0; background: transparent; color: var(--ct-copper-text); font: inherit; font-weight: 700; cursor: pointer; }
+
+.weekly { gap: var(--ct-space-3); }
+.chead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
+.ctitle { margin: 0; margin-right: auto; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
+.daily { display: flex; align-items: center; gap: var(--ct-space-2); }
+.dailyBox { display: inline-flex; align-items: center; gap: var(--ct-space-1); box-sizing: border-box; width: 140px; justify-content: space-between; min-height: 44px; padding: 0 var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd); }
+.dailyInput { flex: 1; min-width: 0; width: 0; align-self: stretch; min-height: 44px; border: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: 500; text-align: left; }
+.tail { color: var(--ct-text3, var(--ct-text2)); font-size: 13px; font-weight: 400; margin-left: auto; }
+.pillSeg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.pillSegBtn { min-width: 44px; min-height: 44px; padding: 0 var(--ct-space-3-5); border: 0; border-radius: 9px; background: transparent; color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.pillSegBtn[aria-pressed='true'], .pillSegBtn[data-on='true'] { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
+.pillSegBtn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.segDim { opacity: 0.6; }
+/* The drawer's Weekly plan row: drawn like the control, but plain text (answer 6), dimmed to 50%. */
+.segText { opacity: 0.5; }
+.segTextItem { display: inline-flex; align-items: center; justify-content: center; }
+.wline { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: 700; color: var(--ct-text); font-variant-numeric: lining-nums tabular-nums; }
+.infoBtn { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ct-copper-text); font: inherit; font-weight: 800; cursor: pointer; }
+.msg { display: flex; align-items: flex-start; gap: var(--ct-space-2); margin: 0; padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); font-size: var(--ct-size-caption); }
+.msgNote { color: var(--ct-text2); padding-inline: 0; }
+.msgError { color: var(--ct-error); background: var(--ct-error-bg); }
+.msgWarn { color: var(--ct-ink); background: var(--ct-warning-bg); }
+.msgIcon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.minBox { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-warning-bg); border: 1px solid var(--ct-warning); color: var(--ct-ink); }
+.minHead { display: flex; gap: var(--ct-space-2); margin: 0; font-weight: 800; }
+.minBody { margin: 0; }
+.minList { margin: 0; padding-left: var(--ct-space-4); display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.extra { display: flex; flex-direction: column; gap: var(--ct-space-2-5); padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.erow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
+.elab { font-weight: 800; }
+.eval { font-weight: 800; color: var(--ct-copper-text); }
+.emac { margin-right: auto; color: var(--ct-text2); }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.macros .hint { grid-column: 1 / -1; }
+.tipIpad { display: inline; }
+.tipPhone { display: none; }
+@container (max-width: 599.98px) { .tipIpad { display: none; } .tipPhone { display: inline; } .fields, .fields4 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.tgCell { display: flex; justify-content: center; min-width: 0; }
+.tg { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; width: 100%; padding: 0 var(--ct-space-1); border-radius: 10px; border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); color: var(--ct-text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.tgFlat { cursor: default; background: transparent; }
+.tgDash { color: var(--ct-text2); }
+.tgUp { position: relative; background: var(--ct-selected-tint); border-color: var(--ct-primary); }
+.arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mark { font-size: 12px; font-weight: 800; color: var(--ct-text2); }
+.differs { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.differsTitle { margin: 0; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
+.differsBody { margin: 0; color: var(--ct-text); }
+.differsActs { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.differsActs .pillSegBtn { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card); }
+.differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-primary); color: var(--ct-on-primary); }
+.calCard { gap: var(--ct-space-3); }
+.showing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
+.goalRow { display: flex; align-items: baseline; gap: var(--ct-space-2); }
+.goalBig { font-size: 28px; font-weight: 800; color: var(--ct-text); }
+.copyWeek { display: flex; flex-direction: column; gap: var(--ct-space-2); max-width: 240px; }
+
+.copyRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ct-space-3); }
+.archiveRow { display: flex; justify-content: flex-start; }
+
+.bmrBlock { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ct-space-3); }
+.trio > div { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.dchip { margin-left: var(--ct-space-2); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.stats { display: flex; flex-wrap: wrap; gap: var(--ct-space-4); align-items: baseline; }
+.stat { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.savedNote { margin: 0; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); font-size: var(--ct-size-body); }
+
+.notesRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); }
+.noteVal { margin: 0; font-size: var(--ct-size-body); overflow-wrap: anywhere; }
+.noteList { margin: 0; display: flex; flex-direction: column; }
+.noteRow { display: grid; grid-template-columns: minmax(110px, 190px) 1fr; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
+
+.runsShort, .runsToPhone, .statusPhone { display: none; }
+@container (max-width: 599.98px) {
+  .runsFull, .runsToIpad, .statusIpad { display: none; }
+  .runsShort { display: block; }
+  .runsToPhone, .statusPhone { display: block; }
+  .statusPhone { order: -1; flex-basis: 100%; }
+}
+
+.dayStrip, .dayHeadPhone { display: none; }
+.dn { font-size: 12px; font-weight: 700; color: var(--ct-text2); }
+.dv { font-size: 12.5px; font-weight: 700; }
+.dbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; min-width: 0; flex: 1 1 0; padding: var(--ct-space-1) 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ct-text); cursor: pointer; }
+.dbtn[aria-selected='true'] { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm); }
+.dbtnUp { background: color-mix(in srgb, var(--ct-primary) 14%, transparent); }
+.higherSwitch { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; font-size: var(--ct-size-body); }
+@container (max-width: 599.98px) {
+  .dayStrip { display: flex; width: 100%; box-sizing: border-box; gap: 0; }
+  .dayHeadPhone { display: flex; align-items: center; justify-content: space-between; }
+  .tgRowIpad { display: none; }
+}
+
+/* Dark only: the soft copper glow of Version 24 (ui-rules 8). The tokens are `none` in Light. It sits on a pseudo layer so it never replaces the control's own shadow. */
+.glowPat, .glowEdit, .glowSave { position: relative; }
+.glowPat::after, .glowEdit::after, .glowSave::after, .tgUp::after, .dbtn::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.glowPat[aria-pressed='true']::after, .glowEdit::after { box-shadow: var(--ct-glow-control); }
+.tgUp::after, .dbtn[aria-selected='true']::after { box-shadow: var(--ct-glow-day); }
+.glowSave::after { box-shadow: var(--ct-glow-save); }
+.glowSave:disabled::after, .glowSave[aria-disabled='true']::after { box-shadow: none; }
+
+/* Version 24 look: every higher day glows (Dark), the initials circle in For, the accent icons on the settings labels. */
+.dbtnUp::after { box-shadow: var(--ct-glow-day); }
+.forChip { padding-left: var(--ct-space-1); }
+.forAv { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--ct-selected-tint); color: var(--ct-text); font-size: 12px; font-weight: 800; letter-spacing: 0.02em; }
+.labRow { display: flex; align-items: center; gap: 6px; }
+.labIcon { width: 16px; height: 16px; flex: none; color: var(--ct-primary); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@container (max-width: 599.98px) { .labIconIpad { display: none; } }
+.bmrInfoRow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-2); }
+.bmrNote { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
+.calcLink { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700; color: var(--ct-primary); text-decoration: none; }
+@container (max-width: 599.98px) { .nmCaption { display: none; } }
+
+/* ---------- Look pass (22 Dec): the week table, bands, segmented control and card chrome as drawn in Version 24. Later rules win. ---------- */
+.dayHead { background: transparent; border-radius: 0; padding: 10px 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ct-text2); }
+.slotName, .totalsLabel { gap: var(--ct-space-2); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ct-text2); }
+.totalsLabel { color: var(--ct-text); font-weight: 700; }
+.rowIcon { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cell { border: 1px solid var(--ct-border-strong); border-radius: 12px; background: var(--ct-card); }
+.cellEmpty { border-style: solid; background: var(--ct-card); }
+.cellEmpty > span { font-size: 18px; font-weight: 400; opacity: 0.45; }
+.cellEmpty.cellSelected { border-style: solid; }
+.totals { margin-top: 0; min-height: 58px; justify-content: center; gap: 2px; padding: var(--ct-space-1); background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; }
+.totalDash { font-size: 16px; font-weight: 800; color: var(--ct-text2); }
+.pillSegBtn[aria-pressed='true'], .pillSegBtn[data-on='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); font-weight: 800; }
+.glowPat::after { display: none; }
+.pillSeg { background: var(--ct-card-nest); border-color: transparent; }
+.tgLow, .tgUp { border-color: var(--ct-border-strong); }
+@container (min-width: 600px) {
+  .tgRowIpad, .totalRow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 6px; background: var(--ct-card-nest); border-radius: 14px; }
+  .tgRowIpad > .totalsLabel, .totalRow > .totalsLabel { padding-left: var(--ct-space-2-5); }
+}
+@container (max-width: 599.98px) {
+  .totals { align-items: flex-start; min-height: 0; padding: var(--ct-space-2-5) 0 0; background: transparent; border: 0; border-radius: 0; }
+  .totalDash { align-self: flex-end; }
+  .cell { border-radius: 10px; }
+  .totalsFree { padding-top: calc(var(--ct-space-2-5) + 20px + var(--ct-space-2-5)); }
+}
+
+/* ---------- Look pass step 2: footer as drawn (iPad: buttons left, notes right; phone: note above, Save full width, no Cancel); quiet Copy day inside the card; quiet Archive link ---------- */
+.copyRow { justify-content: flex-start; margin-top: var(--ct-space-2); }
+.copyRow .pill { min-height: 44px; font-size: 13px; font-weight: 700; box-shadow: none; }
+.acts { justify-content: flex-start; gap: var(--ct-space-4); }
+.acts > .hint:last-child { max-width: 250px; margin-left: auto; text-align: right; font-size: 13px; line-height: 1.4; }
+.archiveRow { display: flex; justify-content: flex-start; margin-top: var(--ct-space-1); }
+.archiveRow button { text-decoration: underline; font-weight: 600; color: var(--ct-text2); }
+@container (max-width: 599.98px) {
+  .acts { flex-direction: column-reverse; align-items: stretch; gap: var(--ct-space-3); }
+  .acts > .hint:last-child { max-width: none; margin-left: 0; text-align: left; }
+  .acts [data-testid='plan-save'] { width: 100%; min-height: 50px; }
+  .acts [data-testid='plan-discard'] { display: none; }
+}
+
+/* ---------- Look pass step 3: field row widths, field boxes, stats trio and notes row as drawn in Version 24 ---------- */
+.fields { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 12px; }
+.fields4 { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+.input, .select, .forBox { min-height: 48px; border-radius: 12px; border: 1px solid var(--ct-border-strong); background: var(--ct-card); box-shadow: none; }
+.stats { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1.2fr; gap: var(--ct-space-4); align-items: start; }
+.notesRow { justify-content: space-between; font-size: 14.5px; }
+@container (max-width: 599.98px) {
+  .fields, .fields4 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+  .fields > :first-child { grid-column: 1 / -1; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Look pass step 4: title icons, circled info, Extra row, Edit pill, notes under For, search icon, date text, phone title row ---------- */
+.titleIcon { flex: none; width: 22px; height: 22px; margin-right: var(--ct-space-2); vertical-align: -4px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ctitle { font-size: 20px; font-weight: 800; display: inline-flex; align-items: center; }
+.infoBtn { min-width: 44px; min-height: 44px; background: transparent; color: var(--ct-text2); font-size: 13px; font-weight: 700; }
+.infoBtn::before { content: ''; position: absolute; }
+.wline .infoBtn { position: relative; }
+.wline .infoBtn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid var(--ct-text2); border-radius: 50%; pointer-events: none; }
+.eIcon { flex: none; width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: var(--ct-primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.eval { color: var(--ct-text); }
+.pill.pill, .page .pill { color: var(--ct-primary); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; font-weight: 800; }
+.editShort { display: none; }
+.noteTight { margin-top: calc(-1 * var(--ct-space-1)); }
+.noteOk { color: var(--ct-success-text, var(--ct-text2)); }
+.forBox { position: relative; padding-left: 38px; }
+.forSearch { position: absolute; left: 12px; top: 14px; width: 20px; height: 20px; fill: none; stroke: var(--ct-text2); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.tgUp { background: var(--ct-selected-tint); color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); border-color: transparent; }
+:global(:root[data-theme='light']) .tgUp { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: none; }
+@media (prefers-color-scheme: light) {
+  :global(:root[data-theme='system']) .tgUp { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: none; }
+}
+.segDim .pillSegBtn:last-child:not([aria-pressed='true']) { box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+@container (max-width: 599.98px) {
+  .editFull { display: none; }
+  .editShort { display: inline; }
+  .editNoGoal .editFull { display: inline; }
+  .editNoGoal .editShort { display: none; }
+  .chead > .daily { order: 3; flex-basis: 100%; }
+  .chead > .pillSeg { margin-left: auto; }
+}
+.dateWrap { position: relative; display: block; }
+.dateInput { width: 100%; color: transparent; }
+.dateInput::-webkit-datetime-edit { color: transparent; }
+.dateText { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
+.field { position: relative; }
+.runsToIpad { position: absolute; right: 40px; bottom: 15px; pointer-events: none; }
+.goalDrawer input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; min-height: 48px; }
+@container (max-width: 599.98px) {
+  .dateDow { display: none; }
+}
+
+/* ---------- Addendum 4: the add / swap panel is the same solid right drawer as Edit calories; no dim layer ---------- */
+.cols { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.addDrawer::backdrop { background: transparent; }
+.addDrawer .panel { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.addDrawer .sources { display: flex; gap: var(--ct-space-2); background: transparent; border: 0; padding: 0; }
+.addDrawer .sources > button { flex: 1 1 0; min-height: 40px; padding-inline: var(--ct-space-2); border-radius: var(--ct-radius-pill); box-shadow: inset 0 0 0 1px var(--ct-border-strong); font-size: 13px; }
+.addDrawer .sources > button[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); background: var(--ct-card); color: var(--ct-text); }
+.currentMeal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.currentRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 44px; padding: 0 var(--ct-space-3); border-radius: 12px; border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
+.currentRow .rowText { flex: 1 1 auto; min-width: 0; }
+.cell[aria-pressed='true'].cellEmpty { box-shadow: inset 0 0 0 2px var(--ct-primary); border-color: var(--ct-primary); }
+
+@container (max-width: 599.98px) { .copyRow .pill { min-height: 44px; } }
+
+/* Look fix after shots: wider Runs for column so the "to Mon 18 Jan" note no longer covers the value */
+@container (min-width: 600px) {
+  .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+}
+.runsToIpad { font-size: 12px; right: 36px; }
+
+/* Phone look fix: the short date and "4 wk" fit their boxes beside the native icon / chevron */
+@container (max-width: 599.98px) {
+  .dateText { left: 12px; font-size: 16px; }
+  .dateInput::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .fields4 { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 0.95fr); }
+}
+
+/* Look fix after g4 compare: current-meal row shows kcal under the name; Remove and Cancel read as underlined links */
+.currentRow { min-height: 56px; padding-block: var(--ct-space-2); }
+.currentRow .rowText { display: flex; flex-direction: column; }
+.addDrawer .quietLink { text-decoration: underline; color: var(--ct-text); }
+/* Look fix after g4/g4b compare: drawer titles in the site serif; the four sources sit in one rounded tray, only the chosen one outlined */
+.addDrawer h2, .goalDrawer h2 { font-family: var(--ct-family-screen-title); }
+.addDrawer .sources { padding: 4px; gap: 2px; border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.addDrawer .sources > button { box-shadow: none; min-height: 44px; padding-inline: var(--ct-space-1); font-size: 13px; white-space: nowrap; }
+.addDrawer .sources > button[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+/* Look fix after d1 compare: Cancel is neutral, Archive plan is plain underlined text, the footer note stays on one line */
+.page .acts [data-testid='plan-discard'] { color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+.page .archiveRow button { background: transparent; box-shadow: none; border: 0; padding-inline: 0; min-height: 44px; }
+.acts > .hint:last-child { max-width: 320px; }
+/* Look fix after e1 compare (phone): each meal is one row, slot name left, meal name and kcal on the cell row (name left, kcal right), "+" at the right */
+@container (max-width: 599.98px) {
+  .page .gridRow { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; column-gap: var(--ct-space-2); margin-top: 0; }
+  .page .gridRow .slotName { margin: 0; padding: 0; border: 0; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ct-text2); }
+  .page .gridRow .cellWrap > .cell { flex-direction: row; align-items: center; justify-content: space-between; min-height: 48px; padding-inline: var(--ct-space-3); }
+  .page .gridRow .cell .item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; gap: var(--ct-space-2); }
+  .page .gridRow .cellEmpty { justify-content: flex-end; }
+}
+
+/* ---------- Look 2, components copied from the approved picture (v24f vb variant). Values from v24f.css, colours mapped to tokens. ---------- */
+/* Inputs: picture `.v24.vb .inp` = 48px, 12px radius, 1px line border, nest fill, small shadow */
+.input, .select, .forBox, .dailyBox { background: var(--ct-card-nest); border: 1px solid var(--ct-border-strong); box-shadow: var(--ct-shadow-sm); }
+.dateInput::-webkit-calendar-picker-indicator { opacity: 0; }
+/* Pills (Edit calories, Copy day): picture `.v24 .pill` = tint fill, primary text, 1.5px primary outline, small shadow */
+.pill.pill, .page .pill { color: var(--ct-primary); background: var(--ct-selected-tint); box-shadow: inset 0 0 0 1.5px var(--ct-primary), var(--ct-shadow-sm); border-color: transparent; font-weight: 700; border-radius: 999px; }
+/* Linear | Zigzag: picture `.seg` is a full pill */
+.pillSeg { border-radius: 999px; }
+.pillSegBtn { border-radius: 999px; }
+/* Filled cells: picture `.cal .bx` centres the meal name and the kcal */
+.cell { align-items: center; justify-content: center; text-align: center; }
+.cell .item, .cell .itemName, .cell .itemSub { text-align: center; align-items: center; }
+/* Day total status: red for Under/Over, green for Fits (picture `.mk.ok` / `.mk.bad`) */
+.mark[data-tone='ok'] { color: var(--ct-success-text, var(--ct-text2)); }
+.mark[data-tone='bad'] { color: var(--ct-error); }
+
+/* Look 2, settings card (picture v24f .lab, .i24, .inp, .chip, .forinp, .chev) */
+.labIcon { width: 18px; height: 18px; }
+.forBox { padding-left: 7px; gap: var(--ct-space-3); }
+.forSearch { position: static; flex: none; width: 18px; height: 18px; margin: 0 -4px 0 0; stroke: var(--ct-text2); }
+.forInput { min-height: 40px; }
+.forChip { min-height: 34px; background: var(--ct-card-nest); border: 0; box-shadow: var(--ct-shadow-sm); font-size: 14px; }
+.forX { min-width: 44px; margin-right: -16px; }
+.select { appearance: none; -webkit-appearance: none; padding-right: 40px; background-repeat: no-repeat; background-size: 7px 7px, 7px 7px; background-position: right 21px center, right 15px center;
+  background-image: linear-gradient(to top right, transparent 42%, var(--ct-text2) 42% 58%, transparent 58%), linear-gradient(to bottom right, transparent 42%, var(--ct-text2) 42% 58%, transparent 58%); }
+.forBox { min-height: 48px; padding-block: 0; }
+
+/* Look 2, calories card (picture v24f .stats, .stat, .lab, .val, .big, .unit, .notes, .nlab, .cant, .link) */
+.calCard .stats { grid-template-columns: 1.25fr 1fr 1fr 1.2fr; gap: 16px; align-items: stretch; }
+.calCard .stat { position: relative; gap: 0; }
+.calCard .stat + .stat::before { content: ''; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 1px; background: var(--ct-divider); }
+.statLabel { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.statIcon { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ct-text2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.calCard .stat > :last-child { display: flex; align-items: baseline; min-height: 34px; font-size: 17px; font-weight: 700; }
+.calCard .stat > :last-child::before { content: ''; display: inline-block; height: 30px; }
+.calCard .stat > :last-child > .goalBig { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.01em; }
+.calCard .stat .tail { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.calCard .stat > [data-testid='at-this-intake'] { font-size: 15px; }
+.nlab { display: flex; align-items: center; gap: 6px; flex: none; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.notesRow { align-items: baseline; gap: 14px; padding-top: 16px; flex-wrap: nowrap; }
+.noteVals { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.noteCant { display: inline-flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--ct-warning); }
+.noteCant .msgIcon { width: 15px; height: 15px; margin-top: 2px; }
+.seeAll { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; }
+.chevR { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@container (max-width: 599.98px) {
+  .calCard .chead { flex-wrap: nowrap; }
+  .calCard .ctitle { font-size: 18px; margin-right: auto; }
+  .calCard .stats { display: flex; flex-wrap: wrap; gap: 6px 0; }
+  .calCard .stat { flex-direction: row; align-items: baseline; gap: 6px; }
+  .calCard .stat:first-child { flex: 1 0 100%; }
+  .calCard .stat:first-child .statLabel { display: none; }
+  .calCard .stat:first-child .tail::after { content: ' goal'; }
+  .calCard .stat .statIcon { display: none; }
+  .calCard .stat .statLabel { margin: 0; }
+  .calCard .stat > :last-child { min-height: 0; font-size: 14px; }
+  .calCard .stat > :last-child::before { display: none; }
+  .calCard .stat + .stat::before { display: none; }
+  .calCard .stat:nth-child(3)::before { display: inline-block; position: static; width: 3px; height: 3px; border-radius: 50%; background: var(--ct-text2); margin: 0 9px; align-self: center; }
+  .calCard .stat:last-child { flex: 1 0 100%; }
+  .calCard .stat:last-child .statLabel { display: none; }
+  .notesRow { flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+  .noteVals { order: 3; flex: 1 0 100%; flex-direction: column; }
+}
+
+/* Look 2, pill size (picture .pill: 36px, 14px/700, 16px padding; the 44px hit area is kept with a slop layer) */
+.pill.pill, .page .pill { position: relative; min-height: 36px; height: 36px; padding-inline: 16px; font-size: 14px; }
+.pill.pill::before, .page .pill::before { content: ''; position: absolute; inset: -4px 0; }
+@container (max-width: 599.98px) {
+  .calCard .stat:not(:first-child) .tail { display: none; }
+  .calCard .noteVal { font-weight: 700; }
+  .notesRow { align-items: center; }
+}
+
+/* Look 2, weekly card on the phone (picture v24f .strip, .dbtn, .mlist .mrow, .mrow.tot; P1 to P5) */
+@container (max-width: 599.98px) {
+  .page .gridCard { background: var(--ct-card); box-shadow: var(--ct-shadow-md); }
+  .page .gridCard::before { display: none; }
+  .page .gridRow.headRow, .page .gridRow.tgRowIpad { display: none; }
+  .dayStrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .dbtn { height: 58px; min-height: 58px; padding: 0; border: 0; border-radius: 12px; background: var(--ct-card); box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); justify-content: center; }
+  .dbtn::after { display: none; }
+  .dbtnUp { background: var(--ct-selected-tint); }
+  .dbtn[aria-selected='true'] { background: var(--ct-primary); box-shadow: none; }
+  .dbtn[aria-selected='true'] .dn, .dbtn[aria-selected='true'] .dv { color: var(--ct-on-primary); }
+  .dayHeadPhone > b { font-size: 16px; font-weight: 800; }
+  .higherSwitch { gap: 12px; font-size: 14px; font-weight: 600; }
+  .higherSwitch input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: var(--ct-card-nest); box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+  .higherSwitch input::before { content: ''; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--ct-text); transition: transform 0.15s; }
+  .higherSwitch input:checked { background: var(--ct-primary); }
+  .higherSwitch input:checked::before { transform: translateX(18px); background: var(--ct-on-primary); }
+  .higherSwitch input:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: 2px; }
+  .page .gridRow:not(.totalRow) { grid-template-columns: 84px minmax(0, 1fr); padding: 0 12px; margin-top: 6px; border-radius: 10px; background: var(--ct-card); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+  .page .gridRow .slotName { gap: 8px; }
+  .weekly .labIconIpad { display: block; }
+  .page .gridRow .cellWrap > .cell { border: 0; background: transparent; box-shadow: none; border-radius: 0; padding-inline: 0; }
+  .page .gridRow .cell[aria-pressed='true'] { box-shadow: none; }
+  .page .gridRow:has(.cell[aria-pressed='true']) { box-shadow: inset 0 0 0 2px var(--ct-primary); }
+  .page .gridRow .cell .item { align-items: center; }
+  .page .gridRow .cell .itemName { text-align: left; font-size: 14.5px; }
+  .page .gridRow .cell .itemSub { text-align: right; font-weight: 500; }
+  .page .gridRow.totalRow { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; min-height: 48px; margin-top: 6px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--ct-card-nest); }
+  .page .totalRow .totalsLabel { position: static; padding: 0; font-size: 13px; font-weight: 700; color: var(--ct-text); }
+  .page .totalRow .totals { flex-direction: row-reverse; justify-content: flex-start; align-items: center; align-self: center; gap: 10px; min-height: 0; margin: 0; padding: 0; background: transparent; border: 0; justify-self: end; }
+  .page .totalRow .totalsFree { padding: 0; }
+  .page .totalRow .totalNum { align-self: center; font-size: 16px; font-weight: 800; }
+  .page .totalRow .totalUnit { font-weight: 800; }
+  .page .totalRow .mark { font-size: 12px; }
+}
+
+/* Look 2, week line, helper line and Extra row (picture .wline, .extra, .erow) */
+.wline { font-size: 14px; font-weight: 500; color: var(--ct-text2); }
+.weekly .msgNote { font-size: 14px; }
+.page .weekly .roNote { font-size: 13px; color: var(--ct-text3, var(--ct-text2)); }
+.extra { padding: 0 16px; gap: 0; border: 0; border-radius: 14px; }
+.erow { min-height: 50px; gap: 12px; font-size: 14.5px; }
+.elab { font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.elab .eIcon { width: 18px; height: 18px; }
+.eval { font-weight: 700; }
+.emac { margin-right: 0; font-size: 14px; }
+.erow .link { margin-left: auto; }
+@container (max-width: 599.98px) {
+  .erow { gap: 2px 10px; padding: 11px 0; }
+  .elab { flex: 1 0 100%; font-size: 13.5px; }
+}
+
+@container (max-width: 599.98px) {
+  .page .gridRow .cellWrap > .cell { width: 100%; justify-content: space-between; }
+  .page .gridRow .cellWrap > .cell.cellEmpty { justify-content: flex-end; }
+  .page .gridRow .cell.cellEmpty > span { font-size: 18px; }
+  .page .gridRow:has(.cell[aria-pressed='true']) { box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+  .page .gridRow:has(.cellSelected) { box-shadow: inset 0 0 0 2px var(--ct-primary); }
+}
+@container (max-width: 599.98px) { .dbtnUp[aria-selected="false"] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); } }
+
+/* Look 2, per frame: Differs box (picture .box.info), Servings field (g2/g3), week pills (b/e2) */
+.differs { padding: 16px 18px; gap: 8px; border: 0; border-radius: 14px; background: var(--ct-info-bg); font-size: 14.5px; line-height: 1.45; }
+.differsTitle { font-size: 15px; font-weight: 700; }
+.differsActs { margin-top: 4px; align-items: center; }
+.differsActs .pillSegBtn { min-height: 36px; padding-inline: 16px; font-size: 14px; font-weight: 700; color: var(--ct-primary); background: var(--ct-selected-tint); border: 0; box-shadow: inset 0 0 0 1.5px var(--ct-primary), var(--ct-shadow-sm); }
+.differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-primary); color: var(--ct-on-primary); }
+.servings { justify-content: flex-start; }
+.servings .input { flex: 1; width: auto; max-width: none; text-align: left; padding-inline: 14px; }
+.weekly > .pillSeg[aria-label='Week of the plan'] { align-self: flex-start; width: auto; }
+
+/* Look 2, measured against the picture (weekly-measure.md): card spacing, header, week line, cells */
+.itemUnit, .totalUnit { display: none; }
+.page .gridCard.weekly { padding: 22px 24px 24px; gap: 18px; }
+.weekly .chead { gap: 12px; }
+.weekly .pillSeg { min-height: 40px; padding: 3px; }
+.weekly .pillSegBtn { min-height: 34px; padding-inline: 16px; font-size: 14px; font-weight: 600; position: relative; }
+.weekly .pillSegBtn::after { content: ''; position: absolute; inset: -5px 0; }
+.wline { margin-top: -8px; gap: 2px 12px; line-height: 19px; }
+.wline .infoBtn { width: 18px; height: 18px; min-width: 18px; min-height: 18px; padding: 0; flex: none; }
+.wline .infoBtn::before { inset: -13px; }
+.wline .infoBtn::after { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+.erow .link { position: relative; min-height: 0; padding: 0; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; }
+.erow .link::before { content: ''; position: absolute; inset: -13px -8px; }
+.tgRowIpad .tg { font-size: 15px; font-weight: 700; padding: 0; gap: 4px; }
+.tgRowIpad .tgLow { background: var(--ct-card); }
+.cell { min-height: 50px; padding: 3px 2px; gap: 1px; background: var(--ct-card-nest); font-size: 15px; font-weight: 500; }
+.cellEmpty { background: var(--ct-card-nest); }
+.cell .itemName { font-size: 13px; font-weight: 600; }
+.cell .itemSub { font-size: 12.5px; font-weight: 500; }
+.totals { min-height: 46px; padding: 3px 2px; gap: 1px; background: var(--ct-card); }
+
+.weekly .pillSeg { height: 40px; min-height: 40px; box-sizing: border-box; padding: 3px; gap: 0; font-size: 14px; font-weight: 600; color: var(--ct-text2); }
+.tgRowIpad .tg { font-weight: 800; }
+.totals > * { line-height: 1.2; }
+.totals { height: 46px; box-sizing: border-box; }
+.page .tgRowIpad { padding-block: 7px; padding-inline: 0; }
+.weekly .grid { row-gap: 10px; }
+.weekly .dayHead { padding: 9px 0 6px; line-height: 18px; }
+
+.dbtn, .tg, .infoBtn, .pillSegBtn, .link, .higherSwitch { font-family: inherit; }
+.dn { font-weight: 600; }
+.dv { font-weight: 800; letter-spacing: -0.01em; }
+@container (max-width: 599.98px) {
+  .page .gridCard.weekly { padding: 18px 16px 20px; gap: 16px; }
+  .page .gridRow:not(.totalRow) { background: var(--ct-card-nest); }
+  .dbtn { font-size: 15px; font-weight: 500; }
+}
+
+@container (max-width: 599.98px) {
+  .higherSwitch { position: relative; min-height: 26px; }
+  .higherSwitch::after { content: ''; position: absolute; inset: -9px 0; }
+  .dayHeadPhone { min-height: 26px; }
+  .page .gridRow .cellWrap > .cell { min-height: 48px; padding-block: 0; }
+  .page .gridRow:not(.totalRow) { min-height: 48px; font-size: 14.5px; }
+  .page .gridRow.totalRow { font-size: 14.5px; }
+}
+
+@container (max-width: 599.98px) {
+  .weekly .grid { row-gap: 0; }
+  .page .gridRow:not(.totalRow), .page .gridRow.totalRow { grid-template-columns: 100px minmax(0, 1fr); }
+  .page .totalRow .totalUnit { display: inline; }
+}
+@container (max-width: 599.98px) { .dayHeadPhone { height: 26px; min-height: 26px; } .erow { padding: 9.5px 0; } }
+@container (max-width: 599.98px) { .weekly .grid { margin-top: -7px; } }
+.tgRowIpad, .page .gridRow.totalRow, .page .tgRowIpad { background: var(--ct-fill); }
+
+/* Look 2, settings and calories cards set from measured picture values (settings-measure.md, calories-measure.md) */
+.page :global(.card-l1) { padding: 22px 24px 24px; gap: 18px; }
+.field { gap: 7px; }
+.field > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.field .input, .field .select { height: 48px; min-height: 48px; padding-block: 0; font-weight: 500; }
+.forField, .forBox { gap: 8px; }
+.forBox { padding-right: 14px; }
+.forChip { background: var(--ct-fill); gap: 8px; }
+.calCard .ctitle, .weekly .ctitle, .ctitle { font-weight: 700; }
+.seeAll { min-height: 0; padding: 0; position: relative; }
+.seeAll::before { content: ''; position: absolute; inset: -13px -8px; }
+.notesRow { padding-top: 16px; }
+@container (max-width: 599.98px) {
+  .page :global(.card-l1) { padding: 18px 16px 20px; gap: 16px; }
+}
+.forChip { min-height: 34px; height: 34px; }
+.forX { margin-block: -5px; }
+.calCard .stat > :last-child { height: 34px; overflow: visible; }
+.statLabel { height: 18px; line-height: 18px; }
+.pill.pill, .page .pill { padding-block: 0; }
+@container (max-width: 599.98px) {
+  .calCard .stat > :last-child { height: auto; }
+  .calCard .stat:last-child > :last-child { font-weight: 500; color: var(--ct-text2); font-size: 14px; }
+}
+
+/* Look 2 (frame 1 / NM / 10b): a template has only Name and Repeats; Repeats keeps the picture's quarter width instead of stretching. */
+@container (min-width: 600px) {
+  .fields:not(.fields4) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+}
+@container (max-width: 599.98px) {
+  .fields:not(.fields4) { grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Look 2 (frame 2 / 10a): footer Cancel is a plain card-filled pill with a strong outline, as drawn. */
+.acts .pill { background: var(--ct-card); box-shadow: inset 0 0 0 1.5px var(--ct-border-strong), var(--ct-shadow-sm); color: var(--ct-text); font-weight: 700; }
+
+/* Look 2 (frame 15 Linear): the Linear note sits closer to the week line; an empty phone Day total dash centres in its row. */
+.page .msgNote { margin-top: -7px; }
+@container (max-width: 599.98px) {
+  .page .totalRow .totals, .page .totalRow .totals > * { align-self: center; margin-block: 0; line-height: 20px; }
+}
+
+/* Look 2 (11c / 11g): the "has not sent food notes yet" line is plain weight. */
+.page .noteNone { font-weight: 500; }
+
+/* Look 2 (frame 12 / 12b): the below-minimum box has no outline, a red heading, indented body and a rule above round bullets. */
+.page .minBox { gap: 0; padding: 16px 18px; border: 0; border-radius: 14px; font-size: 14.5px; line-height: 1.45; }
+.page .minHead { gap: 10px; align-items: flex-start; color: var(--ct-error); font-size: 15px; line-height: 1.35; }
+.page .minBody { margin: 8px 0 0 28px; }
+.page .minList { margin: 10px 0 0 28px; padding: 10px 0 0; list-style: none; gap: 5px; border-top: 1px solid color-mix(in srgb, var(--ct-warning) 28%, transparent); }
+.page .minList li { position: relative; padding-left: 16px; }
+.page .minList li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: var(--ct-warning); }
+@container (max-width: 599.98px) {
+  .page .minBox { padding: 14px; font-size: 14px; }
+  .page .minBody, .page .minList { margin-left: 0; }
+}
+
+/* Look 2 (12 / 12b): while the below-minimum box shows, the lower days are drawn in the error colour. */
+.page .belowMin .tgLow, .page .belowMin .tgLow * { color: var(--ct-error); }
+.page .belowMin .dbtn:not(.dbtnUp):not([aria-selected='true']) .dv { color: var(--ct-error); }
+
+/* Look 2 (17b): "Zigzag is off" is an amber warning line with the link underneath, as drawn. */
+.page .zOff { display: flex; flex-direction: column; gap: 2px; }
+.page .zOffMsg { display: flex; gap: 8px; align-items: flex-start; padding: 0; background: transparent; color: var(--ct-warning); font-size: 14px; font-weight: 700; line-height: 1.4; }
+.page .zOffMsg .msgIcon { margin-top: 2px; }
+.page .zOffLink { align-self: flex-start; margin-left: 24px; min-height: 0; padding: 0; font-size: 14px; font-weight: 700; }
+
+/* Look 2 (13 / 13b / 11d): the Showing switcher is compact with a divider below; a read-only Day target row is drawn like the tappable one. */
+.page .showing { gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--ct-divider); }
+.page .showing > .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.page .showing .pillSegBtn { min-height: 36px; font-size: 14px; }
+.page .tgStatic { cursor: default; }
+
+/* Look 2 (14 / 14b): Differs box buttons are 42px tall as drawn. */
+.page .differsActs .pillSegBtn { min-height: 42px; }
+
+/* Look 2 (4 / 10e / B / E): the Edit calories drawer's BMR block as drawn: icon labels, goal chip under the value, circled info button, full-width Save. */
+.goalDrawer .bmrBlock { gap: 12px; padding: 16px 16px 14px; border-radius: 16px; background: var(--ct-fill); position: relative; }
+.goalDrawer .trio { display: grid; grid-template-columns: 1fr 1.25fr 1.5fr; gap: 8px; padding-right: 30px; }
+.goalDrawer .trio > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.goalDrawer .trio .num { font-size: 18px; font-weight: 800; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--ct-text); }
+.goalDrawer .dchip { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ct-card); color: var(--ct-text2); white-space: nowrap; }
+.goalDrawer .bmrInfoRow .infoBtn { width: 24px; height: 24px; min-height: 24px; border-radius: 50%; border: 1.5px solid var(--ct-text2); color: var(--ct-text2); font-size: 13px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.goalDrawer [data-testid='at-this-intake'] { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0; padding-top: 11px; border-top: 1px solid var(--ct-divider); font-size: 14px; color: var(--ct-text); }
+.goalDrawer [data-testid='at-this-intake'] .label { width: 100%; font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer [data-testid='goal-save'] { width: 100%; min-height: 48px; }
+.goalDrawer .trio { grid-template-columns: auto auto 1fr; gap: 14px; }
+.goalDrawer .bmrInfoRow .infoBtn { min-width: 24px; max-width: 24px; flex: none; }
+
+/* Look 2 (blind pass, to be checked in the harness): 16 notes open as two columns, 17a/17c pattern pill, 18 plain error lines, E stale scan line, 5x inputs. */
+@container (min-width: 600px) {
+  .page .noteList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0; }
+  .page .noteList .noteRow:nth-child(2) .noteVal { color: var(--ct-warning); font-weight: 700; }
+}
+.segDim { opacity: 1; }
+.segDim .pillSegBtn { opacity: 0.6; }
+.segDim .pillSegBtn[aria-pressed='true'], .segDim .pillSegBtn:last-child:not([aria-pressed='true']) { opacity: 1; }
+.page .weekly .msgError { background: transparent; padding: 0; color: var(--ct-error); font-weight: 700; font-size: 14px; }
+.goalDrawer [data-testid='scan-old'] { color: var(--ct-warning); font-weight: 600; font-size: 13.5px; }
+.goalDrawer .infoBtn[aria-expanded='true'] { background: transparent; color: var(--ct-text2); }
+.page .macros .input { background: var(--ct-card-nest); }
+
+/* Look 2 (19 / 19c): picker rows have a tick box, the initials circle, a bold name and the goal on the right on one line; a paused row is greyed. */
+.forRow { gap: 12px; min-height: 56px; padding: 0 12px; border-radius: 12px; font-size: 15px; }
+.forRow .forTick { flex: none; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); background: var(--ct-card); }
+.forRow .forName { font-weight: 700; white-space: nowrap; }
+.forRow .forMeta { margin-left: auto; font-size: 13.5px; color: var(--ct-text2); white-space: nowrap; }
+.forRow:hover:not(:disabled) { background: var(--ct-fill); }
+.forRow:disabled { cursor: default; }
+.forRow:disabled .forName, .forRow:disabled .forAv, .forRow:disabled .forTick { opacity: 0.5; }
+.forRow:disabled .forMeta { color: var(--ct-text); }
+
+/* Look 2 (b / e2): the Copy week select is wide enough for "Week 2". */
+.copyWeek .select { min-width: 160px; }
+.forRow .forName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.forRow .forMeta { flex: none; }
+
+/* Look 2 (16): notes rows read as small grey labels with the answer beside, a rule under each row. */
+.page .noteList .noteRow { padding: 12px 0; border-bottom: 1px solid var(--ct-divider); align-items: baseline; }
+.page .noteList .noteRow .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.page .noteList .noteRow .noteVal { font-size: 15px; }
+
+/* Look 2 (g2 / g3 / g4 / g4b): result rows are bordered cards with an outlined Add pill; the current meal box is grey. */
+.addDrawer .results { gap: 8px; max-height: none; }
+.addDrawer .irow { border: 1px solid var(--ct-border-strong); border-radius: 14px; padding: 8px 12px; min-height: 64px; background: var(--ct-card); }
+.addDrawer .results > li:first-child .irow { border-top: 1px solid var(--ct-border-strong); }
+.addDrawer .thumb { border: 0; background: var(--ct-fill); border-radius: 12px; }
+.addDrawer .chipTap::before { background: transparent; border: 1.5px solid var(--ct-border-strong); box-shadow: none; }
+.addDrawer .chipAdded::before { background: var(--ct-primary); border-color: var(--ct-primary); }
+.addDrawer .currentRow { background: var(--ct-fill); }
+
+/* Look 2 (g4): the tapped cell stays outlined while its swap panel is open. */
+.page .cell.cellSwap { box-shadow: none; border: 2px solid var(--ct-primary); }
+
+/* Look 2 (b / e2): the Copy week control shows the next week; the coach confirms (and can change the week) in the dialog. */
+.copyWeekBtn { display: flex; align-items: center; text-align: left; cursor: pointer; font: inherit; color: var(--ct-text); }
+
+/* Look 2 (17a / 17c): read-only day targets are plain numbers, and the Nutrition tab line is a link. */
+.page .tg.tgPlain { background: transparent; border-color: transparent; box-shadow: none; font-weight: 800; }
+.page .noteLink { color: var(--ct-text2); font-weight: 700; text-decoration: none; }
+.page .noteLink:hover { text-decoration: underline; }
+
+/* Look 2 round 28 (g2 to g5b, Add.4): drawer and sheet measured against the picture: no header rule, bigger title,
+   grey result rows with a white thumb and an outlined Add pill, narrow right-hand Servings box, plain Offer-a-choice box. */
+.addDrawer > div:first-child, .goalDrawer > div:first-child { border-bottom: 0; padding: 22px 20px 6px 24px; }
+.addDrawer h2, .goalDrawer h2 { font-size: 22px; font-weight: 700; }
+.addDrawer .panel { gap: 12px; }
+.addDrawer .meta { font-size: 13.5px; font-weight: 500; }
+.addDrawer .rowText b { font-size: 15px; }
+.addDrawer .irow { background: var(--ct-fill); border: 0; box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .results > li:first-child .irow { border-top: 0; }
+.addDrawer .thumb { background: var(--ct-card); color: var(--ct-text2); border-radius: 10px; }
+.addDrawer .irow .chip { height: 34px; padding: 0 16px; font-size: 14px; font-weight: 700; background: var(--ct-card); border: 0; box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+.addDrawer .irow .chip.chipAdded { background: var(--ct-primary); box-shadow: none; color: var(--ct-on-primary); }
+.addDrawer .servings { justify-content: space-between; }
+.addDrawer .servings .input { flex: none; width: 96px; text-align: left; padding-inline: 14px; font-weight: 700; }
+.addDrawer .currentRow { padding: 10px 14px; border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .quietLink { font-size: 14px; }
+.addDrawer .nest { gap: 6px; padding: 14px; border: 0; border-radius: 14px; background: var(--ct-fill); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
+.addDrawer .check { gap: 12px; min-height: 28px; font-size: 15px; }
+@media (max-width: 599.98px) { .addDrawer > div:first-child, .goalDrawer > div:first-child { padding: 18px 12px 6px 16px; } }
+.goalDrawer .dchip { margin-left: 0; }
+.goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.goalDrawer [data-testid='goal-save'], .acts [data-testid='plan-save'], .acts [data-testid='plan-discard'] { border-radius: 16px; min-height: 50px; }
+.goalDrawer .segText { opacity: 1; align-self: flex-start; }
+.goalDrawer .segText [data-on='true'] { font-weight: 800; }
+
+/* Look 2 (18 / 18b): error and warning lines are plain bold lines with a warning icon, no filled banner. */
+.weekly .msgError, .weekly .msgWarn { background: transparent; padding: 0; font-size: 14px; font-weight: 700; }
+.weekly .msgWarn { color: var(--ct-warning); }
+
+/* Look 2 (d1, phone): status line, then the goal note, then the full-width Save. iPad status is bold too. */
+.statusIpad, .statusPhone { font-size: 14px; font-weight: 700; color: var(--ct-text); }
+@media (max-width: 599.98px) {
+  .acts { flex-direction: column; }
+  .statusPhone { order: 1; margin-bottom: -8px; }
+  .acts > .hint:last-child { order: 2; }
+  .acts [data-testid='plan-save'] { order: 3; }
+}
+
+/* Look 2 (11f, E): Food notes sheet stacks label over answer with an amber Can't eat line; stale-scan line sits at the foot of the block with a warning icon; open info button is filled. */
+.notesDialog h2 { font-family: var(--ct-family-screen-title); font-size: 22px; font-weight: 700; }
+.notesDialog > div:first-child { border-bottom: 0; }
+@media (max-width: 599.98px) {
+  .notesDialog .noteRow { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; align-items: start; }
+  .notesDialog .noteVal { font-size: 15px; font-weight: 500; }
+  .notesDialog .noteRow:nth-child(2) .noteVal { color: var(--ct-warning); font-weight: 700; }
+  .notesDialog .noteRow:nth-child(2) .noteVal .hint { font-weight: 500; color: var(--ct-text2); }
+}
+.noteWarnIcon { display: inline-block; vertical-align: -2px; margin-right: 6px; width: 15px; height: 15px; }
+.goalDrawer .infoBtn[aria-expanded='true'] { background: var(--ct-text); color: var(--ct-card); border-color: var(--ct-text); }
+.goalDrawer [data-testid='bmr-source'] .bmrNote { font-size: 13.5px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer [data-testid='scan-old'] { display: flex; gap: 8px; align-items: flex-start; }
+.goalDrawer [data-testid='scan-old'] .msgIcon { width: 16px; height: 16px; margin-top: 2px; }
+
+/* Look 2 (c1/c2): the partial-save line above the footer is plain bold red text, no filled banner. */
+.msgError[data-testid='save-step-error'] { background: transparent; padding: 0; font-size: 14px; font-weight: 700; }
+
+/* Look 2 (d3): the Archive confirm keeps Cancel and Archive side by side on phone. */
+@media (max-width: 599.98px) {
+  .note .acts { flex-direction: row; justify-content: flex-start; }
+}
+
+/* Look 2 (18b): on phone the day strip comes first, then the error lines, then Extra on higher days, then the selected day's rows. */
+@media (max-width: 599.98px) {
+  .weekly > .chead, .weekly > .wline { order: -4; }
+  /* No error (10g): Extra on higher days, then the day strip. */
+  .weekly > .extra, .weekly > .msgNote { order: -3; }
+  .weekly > .pillSeg { order: -2; }
+  .weekly > .dayStrip { order: -2; }
+  .weekly > .msgError, .weekly > .msgWarn { order: -1; }
+  /* 12b / 14c: the amber minimum box and the Differs box come right under Extra, before the day strip. */
+  .weekly > .minBox, .weekly > .differs { order: -3; }
+  /* Error showing (18b): strip, the error lines, then Extra. */
+  .weeklyErr > .dayStrip { order: -3; }
+  .weeklyErr > .msgError, .weeklyErr > .msgWarn, .weeklyErr > .minBox, .weeklyErr > .differs { order: -2; }
+  .weeklyErr > .extra { order: -1; }
+  /* Look 9: while the coach is typing in Extra, an error must not move the box under their finger. It goes to its place just after
+     they leave it: at once would shift the day strip while it is being tapped, and that tap would be lost. */
+  .weeklyErr > .extra { transition: order 0s linear 0.4s !important; }
+  .weeklyErr:has(> .extra:focus-within) > .extra { order: -4; transition: none !important; }
+  /* 12b: with the amber minimum box showing, Extra, the box, then the strip. */
+  .belowMin > .chead, .belowMin > .wline { order: -6; }
+  .belowMin > .extra { order: -5; }
+  .belowMin > .minBox { order: -4; }
+  .belowMin > .dayStrip { order: -3; }
+  .belowMin > .msgError, .belowMin > .msgWarn, .belowMin > .differs { order: -2; }
+}
+
+/* Look 2 (c1/c2): while the partial-save error shows, the status line stays for screen readers but is not drawn. */
+.statusSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 599.98px) { .statusSr { margin-bottom: 0; } }
+
+/* Look 2 scale (iPad, measured against v24f at the same width): subtitle 14, hints 13, own words 14.5/400, Cancel 16/800, selected Zigzag 800, info dot 11. Phone unchanged. */
+@container (min-width: 600px) {
+  .page .hdr p { font-size: 14px; }
+  .page .leaveHint { font-size: 13px; }
+  .page .ownWords { font-size: 14.5px; font-weight: 400; }
+  .page .acts [data-testid='plan-discard'] { font-size: 16px; font-weight: 800; }
+  .page .weekly .pillSegBtn[aria-pressed='true'] { font-weight: 800; }
+  .page .weekly .infoBtn:not([aria-label='About the BMR']) { font-size: 11px; }
+  .page .noteVal { font-size: 14.5px; }
+}
+
+/* Look 2 (IA/IP): the higher-days tip is a small raised bubble and its info dot is filled while open. */
+.weekly .msgNote.infoTip { align-self: flex-start; max-width: 440px; background: var(--ct-card); border: 1px solid var(--ct-divider); border-radius: 12px; padding: 10px 14px; box-shadow: var(--ct-shadow-md); color: var(--ct-text); font-weight: 500; }
+.weekly .wline .infoBtn[aria-expanded='true'] > * , .weekly .wline .infoBtn[aria-expanded='true'] { color: var(--ct-card); }
+.weekly .wline .infoBtn[aria-expanded='true'] { background: var(--ct-text); border-color: var(--ct-text); border-radius: 50%; }
+
+/* Look 2 (18b): phone lists every day with its Higher day switch (as drawn); the selected day's own switch is then redundant. */
+.higherList { display: none; }
+@media (max-width: 599.98px) {
+  .higherList { display: flex; flex-direction: column; }
+  .higherRow { display: flex; align-items: center; justify-content: space-between; min-height: 56px; border-top: 1px solid var(--ct-divider); }
+  .higherRow > b { font-size: 16px; font-weight: 800; }
+  .higherList + .dayHeadPhone .higherSwitch { display: none; }
+}
+
+/* Look 2 (18b): the "0 to 300 g" line sits under the three fields on one line. */
+.weekly .macros .gramsMsg { grid-column: 1 / -1; width: 100%; white-space: nowrap; }
+
+/* Look 3 (NB, 11c, NM): on iPad an empty meal cell is white with a dark "+", like the filled cells. */
+/* Look fix 17c: Training / rest pills are normal (not greyed), "Read only" bold, Nutrition tab link in the link colour. */
+.segNormal .pillSegBtn[aria-disabled='true'] { opacity: 1; cursor: default; }
+.page .roLead { font-weight: inherit; color: inherit; }
+.page .noteLink { color: var(--ct-primary); }
+.goalDrawer .recalcBox, .recalcBox { padding: 12px 14px; border-radius: 12px; background: var(--ct-info-bg); color: var(--ct-text); font-size: 14px; line-height: 1.45; }
+
+/* Look fix 16: "Updated ... opened by you now" sits right after "Food notes"; Hide stays at the right. */
+@container (min-width: 600px) {
+  .page .notesRow .nlab + .hint { margin-right: auto; margin-left: 16px; }
+}
+
+/* Look fix 19: focus ring on the whole For field (no black box round the typed text); the chosen client is ticked in the list; the list is a raised card. */
+.forBox:focus-within { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.forInput:focus-visible { outline: none; }
+.page .forList { padding: 6px; border-radius: 16px; box-shadow: var(--ct-shadow-lg); gap: 2px; }
+.forRow .forTick { display: inline-grid; place-items: center; }
+.forRow .forTick svg { width: 14px; height: 14px; fill: none; stroke: var(--ct-on-primary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.forRow.forRowOn { background: var(--ct-fill); }
+.forRow.forRowOn .forTick { background: var(--ct-primary); box-shadow: none; }
+
+/* 18b: a 4th higher day is refused: that day's switch is greyed and the reason shows under its row. */
+.higherRow.higherBlocked { flex-wrap: wrap; }
+.higherRow.higherBlocked .higherSwitch input { opacity: 0.45; }
+/* The refused row keeps the 15px a normal row has above its switch (the switch's -9px margins shrink its box to 26px). */
+.higherRow.higherBlocked { align-content: flex-start; padding-top: 15px; }
+.higherErr { flex: 0 0 100%; color: var(--ct-error); font-weight: 700; font-size: 13.5px; }
+
+/* Look 4: 17c Training / rest pill bright with the orange outline, link inline in the link colour. */
+.segNormal .pillSegBtn[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--ct-primary); color: var(--ct-text); }
+.page .msgNote .noteLink { display: inline; color: var(--ct-primary); }
+
+/* Look 4 (Edit calories): chip under the Goal number, small grey Goal label, bold value in a pale filled field, No BMR card text sizes. */
+.goalDrawer .trio .num { flex-direction: column; align-items: flex-start; gap: 4px; }
+.goalDrawer label > span:first-child { font-size: 13px; font-weight: 500; color: var(--ct-text2); }
+.goalDrawer input[data-testid='goal-input'] { font-weight: 800; background: var(--ct-fill); border-color: transparent; }
+.goalDrawer [data-testid='no-bmr'] .ctitle { font-size: 14px; font-weight: 800; }
+.goalDrawer [data-testid='no-bmr'] .hint { font-size: 15px; font-weight: 600; color: var(--ct-text); }
+.goalDrawer [data-testid='no-bmr'] { gap: 6px; }
+.goalDrawer [data-testid='open-calculator']::after { content: ' \2197'; }
+
+/* Look 4 (compare-1/2/3): Recipes search + Servings bordered, archive confirm card, drawer caption, picker states, 14c pill, Linear plain numbers */
+.addDrawer .searchField { background: var(--ct-card); border: 1px solid var(--ct-border-strong); box-shadow: none; }
+.addDrawer .searchField:focus-within { border-color: var(--ct-border-strong); }
+.addDrawer .searchField input:focus-visible { outline: none; }
+.addDrawer .servings .input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); }
+.page .note[data-testid='archive-note'] { max-width: 460px; background: var(--ct-card); border: 1px solid var(--ct-border-strong); }
+.page .note[data-testid='archive-note'] .acts { flex-direction: row; justify-content: flex-start; gap: var(--ct-space-2); }
+.page .archiveRow button { border-radius: 0; background: transparent; }
+/* d3 Cancel / Archive: rounded rectangles, like 20b (picture: about 14 px corners). */
+.page .note[data-testid='archive-note'] .acts button { border-radius: 14px; }
+.goalDrawer .bmrBlock > .hint:last-child { font-size: 12px; font-weight: 500; color: var(--ct-text2); margin-top: calc(var(--ct-space-1) * -1); }
+.page .forList > li.hint { padding: 16px 14px; font-size: 14.5px; min-height: 0; }
+.page .forList .forRow:disabled { opacity: 0.55; }
+.page .differsActs .pillSegBtn[aria-pressed='true']::after { content: '\2713'; position: static; inset: auto; margin-left: 6px; }
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: transparent; color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+.page .noteTight { font-weight: 600; color: var(--ct-text2); }
+@container (min-width: 600px) { .page .tgFlat { border: 0; background: transparent; box-shadow: none; font-weight: 800; } }
+.page .inputBad { border-color: var(--ct-error); }
+.ipadErr { display: none; }
+@container (min-width: 600px) {
+  .page .ipadErr { display: block; grid-column: 1 / -1; margin: -4px 0 0; }
+  .page .higherErrIpad { display: flex; align-items: center; gap: 8px; padding: 0; background: transparent; color: var(--ct-error); font-size: 13.5px; font-weight: 700; }
+}
+.page .stripErr { display: none; }
+@media (max-width: 599.98px) {
+  .page .stripErr { display: flex; }
+  .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 6px; }
+  .goalDrawer .trio { grid-template-columns: auto auto auto; gap: 12px; }
+}
+.goalDrawer input[data-testid='goal-input'] { border: 1px solid var(--ct-border-strong); background: var(--ct-card); }
+.goalDrawer .bmrBlock > .hint { font-weight: 500; }
+.addDrawer .searchField:focus-within, .addDrawer .searchField input, .addDrawer .searchField input:focus, .addDrawer .searchField input:focus-visible { outline: none; box-shadow: none; }
+.page .forSearchGroup { display: flex; align-items: center; gap: var(--ct-space-2); flex: 1 1 160px; min-width: 0; }
+.page .forSearchGroup .forInput { flex: 1 1 auto; }
+.notesFoot { display: none; }
+@media (max-width: 599.98px) {
+  .notesDialog { min-height: calc(100dvh - 8px); }
+  .notesDialog .notesFoot { display: block; margin-top: var(--ct-space-4); }
+}
+/* The recalculates note shows as soon as the goal is edited (picture 20a) and stays in the discard question (20b). */
+
+/* Look 2 (19c): a paused row shows the whole name with the reason under it. */
+.forRow .forStack { margin-right: auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
+.forRow .forStack .forName { overflow: visible; white-space: normal; }
+.forRow .forStack .forMeta { margin-left: 0; white-space: normal; }
+
+/* Look 2 (d3): the Archive plan link shows no fill while the pointer rests on it after a tap. */
+.page .archiveRow button:hover, .page .archiveRow button:active, .page .archiveRow button:focus { background: transparent; }
+
+/* Look 2 (5 / 10f): the goal-saved line is a green banner above Save and assign. */
+.savedGreen { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--ct-success-bg); color: var(--ct-text); font-size: 14px; line-height: 1.45; }
+.savedGreen b { color: var(--ct-success-text); font-weight: 700; }
+
+/* Look 2 (17a / 13): read-only or no-goal pattern pills are both muted. */
+.segMuted .pillSegBtn, .segMuted .pillSegBtn[aria-pressed='true'], .segMuted .pillSegBtn:last-child:not([aria-pressed='true']) { opacity: 0.6; }
+
+/* Look 2 (1 / 10b): Daily calories is a small grey label; on a phone it sits left with the box on the right of its own row. */
+.daily .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+@media (max-width: 599.98px) {
+  .chead > .daily { justify-content: space-between; }
+  .chead > .daily .dailyBox { flex: none; margin-left: auto; }
+}
+
+/* Look 2 (e2, phone): Copy day, then the left-aligned "Copy week N to" label, then a full-width select. */
+@media (max-width: 599.98px) {
+  .copyRow { flex-direction: column; align-items: stretch; }
+  .copyRow .pill { align-self: flex-start; }
+  .copyRow .copyWeek { max-width: none; align-items: flex-start; text-align: left; }
+  .copyRow .copyWeek .select { width: 100%; }
+}
+
+/* Look 2 (14c): the check trails the label on the same line. */
+.page .differsActs .pillSegBtn[aria-pressed='true'] { display: inline-flex; align-items: center; white-space: nowrap; }
+
+/* Look 2 (17a): the no-goal line is body size and dark, as drawn. */
+.page [data-testid='no-goal'] { font-size: 14px; color: var(--ct-text); margin-top: 0; }
+
+/* Final round: green tick note (21), paused reason at the right on iPad (19), keyboard focus on the drawer search (M3), 44px hit areas (drawn size unchanged). */
+.page .noteOk, .page .noteOk span { color: var(--ct-success-text); }
+@container (min-width: 600px) {
+  .page .forRow .forStack { flex: 1; flex-direction: row; align-items: center; justify-content: space-between; margin-right: 0; gap: var(--ct-space-3); }
+  .page .forRow .forStack .forMeta { margin-left: auto; white-space: nowrap; }
+}
+.addDrawer .searchField:has(input:focus-visible) { border-color: var(--ct-ink); box-shadow: 0 0 0 1px var(--ct-ink); }
+.addDrawer .check { position: relative; }
+.addDrawer .check::before { content: ''; position: absolute; inset: -8px 0; }
+.goalDrawer .bmrInfoRow .infoBtn { position: relative; }
+.goalDrawer .bmrInfoRow .infoBtn::after { content: ''; position: absolute; inset: -11.5px; }
+.page .zOffLink { position: relative; }
+.page .zOffLink::after { content: ''; position: absolute; inset: -14px 0; }
+
+/* ---------- Look 5, shared parts by number (picture v24f computed styles; see ~/sovafit-ops/checks/b2-d/style-diff.md) ---------- */
+/* Card titles: icon 26 px, drawn in the accent (the flame's inner shape took the text colour), stroke 2, 9 px before the title. */
+.page .titleIcon { width: 26px; height: 26px; margin-right: 9px; color: var(--ct-primary); stroke-width: 2; }
+/* Gap between the cards: 16 px on iPad, 12 px on the phone. */
+.page [role='group'][aria-labelledby='plan-title'] { gap: 16px; }
+@media (max-width: 599.98px) {
+  .page [role='group'][aria-labelledby='plan-title'] { gap: 12px; }
+  .page .weekly .ctitle { font-size: 18px; }
+  .page .weekly .pillSegBtn[aria-pressed='true'] { font-weight: 800; }
+}
+/* Select chevron: a thin 7 x 3.5 px V, 22 px from the right edge (picture: 14 px svg, path 7 x 3.5, stroke 2.2). */
+.page .select { background-size: 4px 6px, 4px 6px; background-position: right 22px center, right 18px center;
+  background-image: linear-gradient(to top right, transparent 41%, var(--ct-text2) 41% 59%, transparent 59%), linear-gradient(to bottom right, transparent 41%, var(--ct-text2) 41% 59%, transparent 59%); }
+/* Starts value is medium, like the selects beside it. */
+.page .dateText { font-weight: 500; }
+/* Row under For: tight under the field; the "+ Note" hit area stays 44 px (margin only moves the layout). */
+.page .forBox { gap: 12px; }
+.page .leaveHint { color: var(--ct-text3, var(--ct-text2)); }
+.page .helpRow { min-height: 19px; }
+.page .helpRow .link { margin-block: -9px -16px; font-size: 14px; }
+/* Extra bar: 1 px ring and soft shadow, value 800, "Edit" with a drawn chevron. */
+.page .extra { box-shadow: 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+.page .eval { font-weight: 800; }
+.page .linkChev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* Pill tracks: unselected label in the secondary text colour, 18 px side padding, ring and soft shadow on the track. */
+.page .weekly .pillSegBtn { padding-inline: 18px; }
+.page .weekly .pillSegBtn:not([aria-pressed='true']):not([data-on='true']):not(.differsActs .pillSegBtn) { color: var(--ct-text2); }
+.page .weekly .pillSeg { box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+/* Day target cells: 12 px corners. Edit calories pill: no letter spacing. */
+.page .tg { border-radius: 12px; }
+.page [data-testid='edit-calories'] { letter-spacing: normal; }
+
+/* Look 5, Edit calories drawer by number (picture 20a: 392 px wide, square edge, no dimming of the page, 24 px side padding). */
+@media (min-width: 600px) and (min-height: 500px) { .goalDrawer { width: min(392px, 100vw); } }
+.goalDrawer { border-radius: 0; }
+.goalDrawer::backdrop { background: transparent; }
+.goalDrawer > div:first-child p { font-size: 13px; font-weight: 600; }
+.goalDrawer [data-testid='at-this-intake'], .goalDrawer [data-testid='at-this-intake'] b { font-size: 14px; }
+.goalDrawer [data-testid='at-this-intake'] b { color: var(--ct-text); font-weight: 700; }
+.goalDrawer label > span:first-child { font-weight: 600; }
+.goalDrawer input[data-testid='goal-input'] { background: var(--ct-card-nest); font-weight: 500; box-shadow: var(--ct-shadow-sm); }
+.goalDrawer [data-testid='weekly-readonly'] { min-height: 40px; height: 40px; padding: 3px; gap: 0; font-size: 14px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); }
+.goalDrawer [data-testid='weekly-readonly'] > * { min-height: 34px; height: 34px; padding-inline: 18px; font-weight: 600; }
+.goalDrawer [data-testid='weekly-readonly'] > :not([data-on='true']):not([aria-pressed='true']) { color: var(--ct-text2); }
+.goalDrawer [data-testid='weekly-readonly'] + span { font-size: 13px; color: var(--ct-text3, var(--ct-text2)); }
+.goalDrawer [data-testid='goal-save'] { letter-spacing: normal; }
+.goalDrawer .bmrInfoRow .infoBtn { width: 26px; height: 26px; min-width: 26px; max-width: 26px; min-height: 26px; border: 0; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); }
+
+.goalDrawer .recalcBox, .recalcBox { padding: 16px 18px; border-radius: 14px; }
+/* Buttons on this page and its dialogs carry no letter spacing (picture: normal). */
+.page button { letter-spacing: normal; }
+
+/* Look 5, round 2 by number (frames 1/10b to 17c, NB, IA/IP, 16/11f). */
+.page [data-testid='plan-runs-to'], .page [data-testid='plan-runs-to-phone'] { font-size: 13px; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+.page [data-testid='plan-for']:placeholder-shown { font-weight: 400; color: var(--ct-text2); }
+/* The placeholder text is the ::placeholder pseudo (the browser default grey beats a colour on the input itself). */
+.page [data-testid='plan-for']::placeholder { color: var(--ct-text3, var(--ct-text2)); opacity: 1; }
+.page .eIcon { color: var(--ct-primary); }
+.page .weekly .dayHead { padding: 8px 0; }
+.page .cellEmpty { border-radius: 10px; color: var(--ct-text3, var(--ct-text2)); }
+@container (min-width: 600px) { .page .totalsLabel { background: var(--ct-fill); border-radius: 12px; padding-left: 12px; } }
+
+@media (max-width: 599.98px) { .page .footTemplate { display: none; } }
+
+/* Round 3: real 44px hit boxes, drawn size kept (transparent border + background-clip; negative margin keeps the layout) */
+.page .weekly .pillSegBtn { min-height: 44px; border: 5px solid transparent; border-inline-width: 0; background-clip: padding-box; margin-block: -5px; }
+.page .weekly .pillSegBtn::after { content: none; }
+.page .pill { min-height: 44px; height: 44px; border-block-width: 4px; border-block-style: solid; border-block-color: transparent; background-clip: padding-box; margin-block: -4px; }
+.page .pill::before { content: none; }
+.page .wline .infoBtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: -13px; font-size: 12px; }
+.page .wline .infoBtn::before { content: none; }
+.page .wline .infoBtn::after { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+.page .erow .link { min-height: 44px; margin-block: -12px; }
+.page [data-testid='plan-for'] { min-height: 44px; margin-block: -2px; }
+@container (min-width: 600px) { .page .weekly .infoBtn:not([aria-label='About the BMR']) { font-size: 12px; } }
+@container (max-width: 599.98px) { .page .higherSwitch { min-height: 44px; margin-block: -9px; } .page .higherSwitch::after { content: none; } }
+.page .addDrawer .check { min-height: 44px; margin-block: -8px; }
+.page .addDrawer .check::before { content: none; }
+/* 14/14b/14c box buttons: plain text, grey outline, no tint; the chosen one has a text-colour outline */
+.page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-border-strong); font-weight: 700; min-height: 44px; border: 2px solid transparent; border-inline-width: 0; background-clip: padding-box; margin-block: -2px; }
+.page .differsActs .pillSegBtn[aria-pressed='true'] { color: var(--ct-text); background: transparent; box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+/* b / e2 Copy week select: 13px grey label, 260px wide on iPad */
+.page .copyWeek .label { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+@container (min-width: 600px) { .page .copyWeek .select, .page .copyWeek .copyWeekBtn { width: 260px; } }
+/* iPad Food notes: label, text and See all on ONE line (label was ~5px higher) */
+@container (min-width: 600px) { .page .notesRow { align-items: baseline; flex-wrap: nowrap; } .page .notesRow .nlab { display: flex; align-items: center; line-height: 1.3; } .page .notesRow .noteVals { min-width: 0; } }
+/* Round 4: phone title icons 22px (picture), week-line info ring in the border colour (picture 126,138,150) */
+@container (max-width: 599.98px) { .page .titleIcon { width: 22px; height: 22px; margin-right: 8px; } }
+.page .wline .infoBtn::after { border-color: var(--ct-border-strong); }
+/* Edit calories drawer (measured vs picture): x is 15px, unselected Weekly plan label is the quieter grey */
+.goalDrawer [aria-label='Close'], .goalDrawer [aria-label='Close'] span { font-size: 15px; }
+.goalDrawer .pillSegBtn:not([aria-pressed='true']) { color: var(--ct-text2); }
+/* Look-5 M18/M19 (picture .dl rules): single 1px lines between rows only (none above the first or below the last); "(own words)" on its own line */
+.page .noteList .noteRow, .notesDialog .noteRow { border-bottom: 0; border-top: 1px solid var(--ct-divider); padding-block: 11px; }
+.page .noteList .noteRow:first-child, .notesDialog .noteRow:first-child { border-top: 0; }
+@container (min-width: 600px) { .page .noteList .noteRow:nth-child(2) { border-top: 0; } }
+.page .ownWords, .notesDialog .ownWords { display: block; white-space: nowrap; font-weight: 400; color: var(--ct-text3, var(--ct-text2)); }
+/* ---- Round 5: unmeasured MUSTs coded from Luis's sizes + the picture's own CSS (v24f.html), not measured in a browser ---- */
+/* iPad M9 / phone M10: "At this intake" result 14px, bold, full-strength text (picture .pace2) */
+.goalDrawer [data-testid='at-this-intake'] { font-size: 14px; font-weight: 400; color: var(--ct-text); }
+.goalDrawer [data-testid='at-this-intake'] b { font-weight: 700; color: var(--ct-text); }
+/* phone M9: clear gap between Maintenance and Goal */
+@container (max-width: 599.98px) { .goalDrawer .trio { grid-template-columns: auto auto 1fr; column-gap: 18px; } }
+/* phone M11: Search and Servings pale filled in Light (Dark was already close) */
+.addDrawer .searchField, .addDrawer .servings .input { background: var(--ct-fill); }
+/* phone M12: Weekly plan pill 40px, slim, outline inset */
+.goalDrawer .pillSeg { min-height: 40px; padding: 3px; box-sizing: border-box; }
+.goalDrawer .pillSegBtn { min-height: 34px; }
+/* phone M14: chips evenly padded in the For field (picture 6px top and bottom) */
+@container (max-width: 599.98px) { .page .forBox { padding-block: 6px; } }
+/* M14 (iPad 5x) / M15 (phone): space under "0 to 300 g each" and the "0 to 300 g" message */
+.page .macros > .hint { margin-bottom: 16px; }
+@container (max-width: 599.98px) { .page .macros .gramsMsg { margin-bottom: 16px; } }
+/* phone M17: only the name fades on a paused client, the reason stays readable */
+.page .forList .forRow:disabled { opacity: 1; }
+/* phone M22: error under the refused Higher day row: icon, 14px semibold, normal row padding (picture .msg.e) */
+.higherErr { display: flex; align-items: flex-start; gap: 8px; padding: 0 0 12px; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.higherErr svg { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+
+/* ---- Addendum 6 (v4, pick/a6/add25.py): no Dark copper glow; accentSmall painter line on SMALL cards only ---- */
+/* (b) the soft shadow stays, only the glow layer goes */
+.page :is(.glowPat, .glowEdit, .glowSave, .tgUp, .dbtn, .dbtnUp)::after { box-shadow: none; }
+/* (a) 3.5px primary curved line along the corner radius + a wash fading by 62% of the width */
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest),
+.page .gridRow:not(.totalRow) { position: relative; }
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest) {
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%);
+}
+.page :is(.extra:not(.extraOpen), .notesRow, .bmrBlock, .addDrawer .currentRow, .addDrawer .nest)::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none;
+}
+/* (c) Food notes / Extra: label in full text colour; Food notes is a card aligned with the Extra row, content inset like it */
+.page :is(.notesRow .nlab, .extra .elab) { color: var(--ct-text); }
+.page .notesRow { background-color: var(--ct-card-nest); box-shadow: 0 0 0 1px var(--ct-card-nest-bd), var(--ct-shadow-sm); border-radius: 14px; border-top: 0; padding: 14px 16px; }
+@container (max-width: 599.98px) {
+  /* phone meal rows: wash + line, label and icon in full text colour, weight 700, clearer edge */
+  .page .gridRow:not(.totalRow) { background-color: var(--ct-card-nest); background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%); box-shadow: 0 0 0 1px var(--ct-card-nest-bd), inset 0 0 0 1px var(--ct-border-strong), var(--ct-shadow-sm); }
+  .page .gridRow:not(.totalRow)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
+  .page .gridRow:not(.totalRow):has(.cellSelected) { box-shadow: 0 0 0 1px var(--ct-card-nest-bd), inset 0 0 0 2px var(--ct-primary), var(--ct-shadow-sm); }
+  .page .gridRow:not(.totalRow) .slotName { color: var(--ct-text); font-weight: 700; }
+  .page .gridRow:not(.totalRow) .slotName svg { color: var(--ct-text); }
+}
+/* Addendum 6: the drawer recipe rows (picture .arow, already 14px cards) get the same line and wash */
+.page .addDrawer .irow { position: relative; background-image: linear-gradient(90deg, color-mix(in srgb, var(--ct-primary) 15%, transparent), transparent 62%); }
+.page .addDrawer .irow::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border-left: 3.5px solid var(--ct-primary); pointer-events: none; }
+
+/* ---- Fix after judge (23 Dec) ---- */
+.page .emac .dot { display: inline-block; font-size: 12px; line-height: 3px; overflow: hidden; text-indent: -40px; white-space: nowrap; width: 3px; height: 3px; margin: 0 9px; border-radius: 50%; background: var(--ct-text3, var(--ct-text2)); vertical-align: middle; }
+.page .erow .elab { font-weight: 500; }
+/* The picture's base weight is 500 for the whole screen: the macro line is medium too. */
+.page .emac { font-weight: 500; }
+.page .macros > .hint { color: var(--ct-text3, var(--ct-text2)); }
+.page .macros { margin-top: 6px; }
+.page .macros > .hint { font-size: 13px; }
+.page .macros .field .input { font-weight: 500; }
+@container (max-width: 599.98px) { .page .elab { font-size: 13px; } }
+.goalDrawer [data-testid='at-this-intake'] .weeks { font-size: 14px; font-weight: 400; color: var(--ct-text2); }
+.page .noteList .noteRow:nth-child(2) .ownWords { margin-left: 21px; } /* warning icon 15px + its 6px margin: lines up with the words */
+.page .forList { margin-top: 20px; }
+.page .showing .pillSegBtn:not([aria-pressed='true']) { color: var(--ct-text2); }
+@container (max-width: 599.98px) {
+  .page .runsToPhone { margin-top: -8px; }
+  .page .emac .dot { margin: 0 6px; }
+  .page .ownWords, .notesDialog .ownWords { display: inline; white-space: normal; }
+}
+@media (max-width: 599.98px) { .weekly > .zOff { order: -3; } }
+
+/* Phone: Repeats / Starts / Runs for values are semibold (picture base weight 500 plus the field value weight 600). */
+@container (max-width: 599.98px) { .page .field .input, .page .field .select, .page .dateText { font-weight: 550; }
+  /* The chevron ink ends 26px from the edge: 30px of padding gives "2 weeks" the room it was losing to the arrow. */
+  .page .select { padding-right: 30px; }
+}
+
+/* Fix after judge 3 */
+.goalDrawer .field { margin-top: 6px; }
+.goalDrawer .recalcBox { margin-top: 8px; }
+@container (max-width: 599.98px) {
+  .editNoGoal { white-space: nowrap; flex: none; }
+  .editNoGoal .editFull { font-size: 13px; }
+  .page .noteList .noteRow:nth-child(2) .ownWords, .page .ownWords, .notesDialog .ownWords { margin-left: 0; font-size: 14px; }
+}
+
+/* Opened Food notes is the plain v24f layout (Luis, 23 Dec): line + wash belong to the closed small card only. */
+.page .notesRow.notesRowOpen { background-color: transparent; background-image: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--ct-divider); padding: 16px 0 0; }
+.page .notesRow.notesRowOpen::before { content: none; }
+
+/* Judge 4 fixes (c6078ce8f). */
+/* Phone, 18b: the Tue error starts 14px under the switch (was 4px). */
+@container (max-width: 599.98px) { .page .higherRow.higherBlocked .higherErr { margin-top: 10px; } }
+/* Phone, closed Food notes: "See all" sits 5px lower, between the label and the values. */
+@container (max-width: 599.98px) { .page .notesRow:not(.notesRowOpen) .seeAll { margin-top: 5px; } }
+/* Opened Food notes: header 18px under the divider, rows tighter, "Updated" line 14px in the quiet text colour, 16px after the label. */
+.page .notesRow.notesRowOpen { padding-top: 8px; gap: 16px; }
+.page .notesRow.notesRowOpen .hint { margin-left: 0; font-size: 14px; color: var(--ct-text3); }
+.page .noteList .noteRow { padding-block: 6px; }
+/* Drawer source tabs (g2): bar 40px, pills drawn 32px; a real 44px box (6px transparent block borders, clipped to the padding box) keeps the touch target. */
+.addDrawer .sources { padding: 3px; }
+.addDrawer .sources > button { min-height: 44px; border-block: 6px solid transparent; background-clip: padding-box; margin-block: -6px; }
+.addDrawer .sources > button[aria-selected='true'] { box-shadow: none; }
+.addDrawer .sources > button[aria-selected='true']::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ct-primary); pointer-events: none; }
+/* 17a: "has no goal yet" line 8px higher and in the softer text colour. */
+.page .msgNote[data-testid='no-goal'] { margin-top: -15px; color: var(--ct-text2); }
+
+/* Look 6 (23 Dec). */
+/* M1: Cancel 101 x 50 and Save 240 wide on iPad. */
+@container (min-width: 600px) {
+  .page .acts [data-testid='plan-discard'] { min-width: 101px; min-height: 50px; height: 50px; border-block-width: 0; margin-block: 0; }
+  .page .acts [data-testid='plan-save'] { min-width: 124px; }
+  .page .acts [data-testid='plan-save'][data-assign='true'] { min-width: 240px; }
+  /* M2: the empty-cell plus is the quiet text colour at full strength and larger. Dark uses the strong line colour. */
+  .page .cellEmpty > span { opacity: 1; color: var(--ct-text3); font-size: 26px; line-height: 1; }
+  :global(:root[data-theme='dark']) .page .cellEmpty > span { color: var(--ct-border-strong); }
+  /* iT11: a selected empty cell is a grey fill, not white. */
+  .page .cellEmpty.cellSelected { background: var(--ct-card-nest); }
+}
+@media (prefers-color-scheme: dark) { @container (min-width: 600px) { :global(:root[data-theme='system']) .page .cellEmpty > span { color: var(--ct-border-strong); } } }
+/* M3 and iT14: the 17c read-only line is 14px in text2 with "Read only" bold. */
+.page .weekly .roNote.roNoteTrain { font-size: 14px; color: var(--ct-text2); }
+.page .weekly .roNote.roNoteTrain .roLead { font-weight: 700; }
+.page .weekly .roNote.roNoteTrain .noteLink { font-size: 14px; }
+.noteLink .linkChev { vertical-align: -2px; }
+/* M4: the warning lines under the intake are amber, bold, with a triangle. */
+.goalDrawer .intakeWarn { display: flex; align-items: flex-start; gap: 6px; color: var(--ct-warning); font-weight: 700; }
+.goalDrawer .intakeWarn .msgIcon { margin-top: 2px; }
+/* iT1: the chip x sits next to the name and is smaller; iT2: "+ Note" flush right and 3px higher. */
+.page .forX { font-size: 13px; text-align: left; padding-left: 6px; }
+.page .noteAdd { margin-right: -8px; margin-top: -3px; }
+/* iT3: the arrows match the picture (11px, stroke 2.6). */
+.page .arrow { width: 11px; height: 11px; stroke-width: 2.6; }
+/* iT6: "Now showing" line 14px, 17px lower. */
+.page [data-testid='added-note'] { font-size: 14px; margin-top: 12px; }
+/* iT8: the Add / Swap drawer is 392px like the calories drawer. */
+@media (min-width: 600px) and (min-height: 500px) { .addDrawer { width: min(392px, 100vw); } }
+/* iT9 and pT9: the no-BMR drawer text is 14px, the link not larger. */
+.goalDrawer [data-testid='no-bmr'] .hint, .goalDrawer [data-testid='no-bmr'] .calcLink { font-size: 14px; }
+@container (max-width: 599.98px) { .goalDrawer [data-testid='no-bmr'] .ctitle { font-size: 15px; } }
+/* iT10: "No clients match" is semibold. */
+.page .noMatch { font-weight: 600; }
+/* iT15: the info ring in the calories drawer is 24px. */
+.goalDrawer .bmrInfoRow .infoBtn { width: 24px; height: 24px; min-width: 24px; max-width: 24px; min-height: 24px; }
+/* pT2: "Higher day" label 13px on the phone (73 px wide became 66). */
+@container (max-width: 599.98px) { .page .higherSwitch { font-size: 13px; } }
+/* pT7: opened Food notes in the phone sheet: values and footer semibold, "(own words)" in the quiet colour. */
+.notesDialog .noteVal, .notesDialog .notesFoot { font-weight: 600; }
+.notesDialog .notesFoot { color: var(--ct-text2); }
+.notesDialog .ownWords { color: var(--ct-text3); }
+
+/* Look 6 Opus: errors inside the Extra box span all three columns; the 392px drawers are for iPad only. */
+.weekly .macros .msgError { grid-column: 1 / -1; width: 100%; }
+/* BMR "i": outlined while closed, filled while open (frames 51 and 59). */
+.goalDrawer .bmrInfoRow .infoBtn[aria-expanded='true'] { background: var(--ct-text); color: var(--ct-card); box-shadow: none; }
+
+/* Look 7 (23 Dec). */
+/* M1: the last-child rule for the plain hint (0,4,0) beat .intakeWarn (0,2,0), so "Below the 1,200 kcal minimum" drew grey and regular when it was the last line. */
+.goalDrawer .bmrBlock > .hint.intakeWarn:last-child { color: var(--ct-warning); font-weight: 700; font-size: var(--ct-size-caption); margin-top: 0; }
+.goalDrawer .bmrBlock > .hint.intakeWarn { color: var(--ct-warning); font-weight: 700; }
+/* M8: the drawer's "x lb in 4 weeks" is plain text; the segmented-control look of .weeks must not reach it. */
+.goalDrawer .hint .weeks { display: inline; background: transparent; border: 0; border-radius: 0; padding: 0; gap: 0; max-width: none; }
+/* M2: the week-line "i" is an 18px ring (16px on a phone); the 44px tap box is invisible and starts where the words end. An open "i" fills the ring only. */
+.page .wline .infoBtn { margin: -13px -14px -13px -12px; padding: 0 2px 0 0; }
+.page .wline .infoBtn::after { left: 12px; top: 50%; margin: -9px 0 0 0; }
+.page .weekly .wline .infoBtn[aria-expanded='true'] { background: transparent; isolation: isolate; }
+.page .weekly .wline .infoBtn[aria-expanded='true']::after { background: var(--ct-text); border-color: var(--ct-text); z-index: -1; }
+@container (max-width: 599.98px) { .page .wline .infoBtn::after { width: 16px; height: 16px; margin-top: -8px; left: 13px; } }
+/* Look 8 M1: the chosen 14b button is the card colour with a text-colour outline and a tick (never solid); the Differs text is 14px on iPad. */
+.page .differsActs .pillSegBtn[aria-pressed='true'] { background: var(--ct-card) padding-box; color: var(--ct-text); box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+@container (max-width: 599.98px) { .page .differsActs .pillSegBtn, .page .differsActs .pillSegBtn[aria-pressed='false'] { border-block-width: 2.5px; } }
+@container (min-width: 600px) { .page [data-testid='changes-hers'] { font-size: 14px; } }
+@container (min-width: 600px) { .page .differsBody, .page .differs .hint { font-size: 14px; line-height: 1.45; } }
+/* M4 / M12 (iPad): no ring on the first Breakfast cell before a tap, on any grid (look 8 M2); the open cell always shows its ring. */
+@container (min-width: 600px) {
+  .page .cell.cellQuiet, .page .cell.cellQuiet[aria-pressed='true'].cellEmpty { box-shadow: none; border-color: var(--ct-border-strong); }
+  .page .cell.cellSelected:not(.cellEmpty) { box-shadow: inset 0 0 0 2px var(--ct-primary); border-color: var(--ct-primary); }
+}
+/* M11: the add/swap drawer tabs keep 30px between the words and never touch. */
+/* Look 7 M11 (picture add24e): each drawer tab is as wide as its words (flex none overrides the equal-width flex: 1 1 0 above, which is why padding alone changed nothing), 10px side padding, space-between */
+.addDrawer .sources { gap: 0; justify-content: space-between; } .addDrawer .sources > button { flex: none; padding-inline: 10px; }
+@media (max-width: 359.98px) { .addDrawer .sources > button { padding-inline: 6px; } }
+/* Look 7 M10 (iPad): the error and warning lines under the Day target row replace the card's copy. */
+.page .higherErrIpad.warnIpad { color: var(--ct-warning); }
+@container (min-width: 600px) { .page .weekly .movedIpad { display: none; } }
+/* M10: the live row stays rendered when empty (so the region exists before text arrives) but takes no space. */
+.page .underRowCell { display: flex; flex-direction: column; gap: 6px; }
+/* Empty: out of the flow (absolute, height 0) so the grid's row-gap adds nothing between Day target and Breakfast; the grid is its containing block. A negative margin cannot shrink a grid track below 0. */
+@container (min-width: 600px) { .page .weekly .grid { position: relative; } .page .ipadErr[data-empty='true'] { position: absolute; left: 0; right: 0; height: 0; margin: 0; overflow: hidden; } }
+
+/* Look 8 (24 Dec). */
+/* M4 (iPad): the under-minimum line is 13px like the other warnings. */
+@media (min-width: 600px) and (min-height: 500px) { .goalDrawer .bmrBlock > .hint.intakeWarn, .goalDrawer .bmrBlock > .hint.intakeWarn:last-child { font-size: 13px; } }
+/* M5 (iPad): 48px from the field to the end of the Extra box when an error is the last line. */
+@container (min-width: 600px) { .page .macros > .msgError:last-child { margin-bottom: 16px; } }
+/* Look 9 + 10: the grey range line sits right under the red line (line to line: 18px on a phone, 19px on iPad). */
+.page .macros > .msgError + .hint { margin-top: -14px; }
+@container (min-width: 600px) { .page .macros > .msgError + .hint { margin-top: -13px; } }
+/* M7: the swap drawer's block under the current meal is as tight as drawn; the 44px tap areas stay. */
+.page .addDrawer .currentRow { padding-block: 7px; }
+.addDrawer .swapNote { margin-block: -8px -10px; }
+/* Look 8 SHOULD (phone): the Offer a choice line is 14px in text2 and wraps as drawn. */
+@media (max-width: 599.98px) { .page .addDrawer .nest > .meta { font-size: 14px; color: var(--ct-text2); } }
+
+/* Holds the form so it can be inert while saving; it draws nothing and takes no part in the layout. */
+.saving { display: contents; }

@@ -185,11 +185,15 @@ export function inlineFoodRows(term: string, used: readonly LoggableFood[], refH
   return rows;
 }
 
+/** The numbers at the food's last serving and amount (what a saved row shows); null when that serving is gone. */
+export function lastNutrients(food: LoggableFood): ReturnType<typeof nutrientsForServings> | null {
+  const choice = food.last ? servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase()) : undefined;
+  return choice && food.last ? nutrientsForServings(food.snapshot, choice, food.last.quantity) : null;
+}
+
 /** A favorite's line under its name: the saved amount, then the numbers at that amount ("2 × 1 medium · 210 kcal · 2.6 P ..."). Null when its amount is not known or its serving is gone. */
 export function favoriteMeta(food: LoggableFood): string | null {
-  if (!food.last) return null;
-  const choice = servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase());
-  if (!choice) return null;
-  const n = nutrientsForServings(food.snapshot, choice, food.last.quantity);
+  const n = lastNutrients(food);
+  if (!n || !food.last) return null;
   return [amountLabel(food.last), compactMacroLine({ calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat })].filter(Boolean).join(' · ');
 }
