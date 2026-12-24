@@ -135,8 +135,8 @@ for (const s of SIZES) {
       await page.keyboard.press('ControlOrMeta+End');
       await squatNote(page).pressSequentially(' last words');
       await page.getByRole('button', { name: 'Finish session' }).click();
-      const anyway = page.getByRole('button', { name: /Finish anyway/ });
-      if (await anyway.isVisible().catch(() => false)) await anyway.click();
+      // Sets are still open, so it always asks first.
+      await page.getByRole('button', { name: /Finish anyway/ }).click();
       await expect(page).toHaveURL(/\/logs\//, { timeout: 20_000 });
       expect(await savedNote(workoutId, 'Barbell Squat')).toBe('Tab one squat last words');
     });
