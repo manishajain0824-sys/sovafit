@@ -297,15 +297,16 @@ grant execute on function public.give_any_time_a_day(uuid, uuid, date) to authen
 -- Take an item back: off the client's list, its sessions and planned copies stay. Refused (55000, hint 'in_progress')
 -- while the client is in a session of it. "for update" against the "for key share" of a session's first save: either
 -- the session is saved first and this is refused, or this goes first and the session still saves. Already taken back:
--- nothing to do. 42501 unless the caller coaches the item's workspace.
+-- nothing to do. 42501 unless the caller coaches the item's workspace and its client is still a client there.
 create function public.take_back_any_time(p_item_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   v_item public.workouts%rowtype;
 begin
   select * into v_item from public.workouts w where w.id = p_item_id and w.any_time;
-  if not found or not public.is_coach_of(v_item.workspace_id) then
-    raise exception 'Only a coach of this workspace can take back its workouts' using errcode = '42501';
+  if not found or not public.is_coach_of(v_item.workspace_id)
+     or not public.is_client_in(v_item.workspace_id, v_item.client_id) then
+    raise exception 'Only a coach of this workspace can take back its clients'' workouts' using errcode = '42501';
   end if;
   perform 1 from public.workouts w where w.id = p_item_id for update;
   if exists (select 1 from public.workout_logs l where l.any_time_workout_id = p_item_id and l.status = 'in_progress') then

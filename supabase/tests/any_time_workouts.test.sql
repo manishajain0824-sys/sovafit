@@ -1,7 +1,7 @@
 -- "Share without a day" (20261224070000_any_time_workouts.sql): an undated client workout (any_time) that waits in the
 -- client's Any time list, sessions linked to it by workout_logs.any_time_workout_id, "Give it a day" and "Take back".
 begin;
-select plan(169);
+select plan(171);
 
 -- ---------- Fixtures ----------
 select tests.create_user('at-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -211,6 +211,7 @@ select is(tests.at_err(format('select public.share_new_workout_any_time(%L, %L, 
   '42501', 'nor share a new workout with them');
 select is(tests.at_err(format('select public.give_any_time_a_day(%L, gen_random_uuid(), current_date)', :'gone_item')),
   '42501', 'nor plan one for them');
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'gone_item')), '42501', 'nor take one back from them');
 
 -- A client who moved to another coach, with an item and a finished session of it left at the old one.
 savepoint moved;
@@ -241,9 +242,10 @@ select results_eq(format('select id from public.workouts where any_time and clie
   'the old coach still reads the item they shared, not the new coach''s');
 select results_eq(format('select id from public.workout_logs where client_id = %L', :'gone'), $$values ('6d000000-0000-4000-8000-000000000001'::uuid)$$,
   'and the sessions logged with them, not the new ones');
--- Their own old item only: like deleting a former client's workouts today. The client can't see it either way.
-select is(tests.at_err(format('select public.take_back_any_time(%L)', :'gone_item')), 'ok', 'the old coach can still take back their own old item');
-select ok((select taken_back_at is not null from public.workouts where id = :'gone_item'), 'which marks that item only');
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'gone_item')), '42501', 'moved client: the old coach can''t take back their own old item either');
+select ok((select taken_back_at is null from public.workouts where id = :'gone_item'), 'which stays as it was');
+select tests.act_as(:'coach_b');
+select is(tests.at_err(format('select public.take_back_any_time(%L)', :'moved_item')), 'ok', 'the coach of an active client still can');
 rollback to savepoint moved;
 
 -- ---------- Direct API writes ----------
