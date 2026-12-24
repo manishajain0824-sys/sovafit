@@ -1,11 +1,13 @@
 -- More nutrients: a meal made of foods keeps what each food knows about fiber and added sugars.
 --   * An unknown fiber stays unknown (null) on the meal item; it was saved as 0.
 --   * A logged recipe also saves total sugars, saturated fat and sodium. A number one ingredient does not know is unknown (null),
---     never a part sum.
+--     not a part sum. (USDA and barcode foods still store an unknown as 0, so for them it counts as 0 until the import is fixed.)
 --   * Added sugars (food_versions.micros.addedSugar) are copied to the meal item and added up on the meal; they were dropped.
 -- Every way of logging goes through these functions: add_meal_items (log, edit, plan, swap), update_meal_item (edit) and
 -- meal_plan_build_item (plan, swap). Rows already saved are not touched and nothing is guessed.
 -- Installed apps never read fiber or added sugars of a meal item, so a null there is safe. Deploy before the screen that shows them.
+
+set local lock_timeout = '5s';
 
 alter table public.meal_items alter column fiber_g drop not null;
 alter table public.meal_items add column added_sugar_g numeric(5,1) check (added_sugar_g between 0 and 1000);
