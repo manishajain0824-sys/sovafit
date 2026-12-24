@@ -102,14 +102,16 @@ export function useMealPlan(day: IsoDate): MealPlanState {
       if (busy || (logs && logBlockReason(day, today))) return false;
       // Try again repeats the first try's meal id, so a save that did land is not made twice. Not once that meal was deleted
       // here: under its old id the plan would go on hiding the new one, and "Log this" would be offered again.
-      const kept = ids.current.get(key);
+      // Per plan and day: the same meal can be in the plan on another day too, and that one is a meal of its own.
+      const idKey = `${assignmentId}:${day}:${key}`;
+      const kept = ids.current.get(idKey);
       const mealId = kept && (hideDeleted?.([{ id: kept }]).length ?? 1) > 0 ? kept : randomUUID();
-      ids.current.set(key, mealId);
+      ids.current.set(idKey, mealId);
       setBusy(key);
       setError(null);
       try {
         await call(mealId);
-        ids.current.delete(key);
+        ids.current.delete(idKey);
         await Promise.all([reload(), logs ? loadFoodDay?.(day) : undefined]);
         return true;
       } catch (e) {
@@ -119,7 +121,7 @@ export function useMealPlan(day: IsoDate): MealPlanState {
         if (alive.current) setBusy(null);
       }
     },
-    [busy, reload, loadFoodDay, hideDeleted, day, today],
+    [busy, reload, loadFoodDay, hideDeleted, assignmentId, day, today],
   );
 
   const log = useCallback(

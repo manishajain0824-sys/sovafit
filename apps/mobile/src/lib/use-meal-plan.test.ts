@@ -130,6 +130,29 @@ describe('a meal deleted on the phone', () => {
     expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m2']);
     expect(api.fetchEatenRows).toHaveBeenCalledTimes(1);
   });
+  it('"Log this" that failed on one day never shares its meal with the same item on another day', async () => {
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    const logOn = async (d: string) => {
+      day = d;
+      view.rerender();
+      await flush();
+      await (view.result() as State).log('Lunch', 'i1');
+      await flush();
+      return api.logPlannedItem.mock.lastCall?.[0] as { mealId: string; day: string };
+    };
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true)).mockResolvedValue(undefined);
+    expect(await logOn('2026-12-16')).toMatchObject({ mealId: 'meal-1', day: '2026-12-16' });
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-2', day: '2026-12-17' });
+    expect(await logOn('2026-12-16')).toMatchObject({ mealId: 'meal-1', day: '2026-12-16' });
+    // Another plan with the same slot and item is another meal too.
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true));
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-3' });
+    api.fetchPlanData.mockResolvedValue({ ...PLAN, assignment: { id: 'a2' } });
+    await (view.result() as State).reload();
+    await flush();
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-4' });
+  });
   it('"Log this" again after a failed try keeps the meal id, but takes a new one once that meal was deleted', async () => {
     const view = mount(() => useMealPlan(day));
     await flush();
