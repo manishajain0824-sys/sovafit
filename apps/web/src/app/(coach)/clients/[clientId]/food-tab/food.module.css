@@ -36,6 +36,7 @@
 /* The day's temporary calorie stretch, in place of "so far" (feedback/2026-12-24-food-tab-holiday, A) */
 .stretchTag { flex: 0 1 auto; padding: 5px 12px; border-radius: var(--ct-radius-pill); background: var(--ct-warning-bg); color: var(--ct-text); font-size: 13px; line-height: 18px; font-weight: 800; box-shadow: var(--ct-shadow-sm); overflow-wrap: anywhere; }
 .todayCard { display: flex; flex-direction: column; gap: var(--ct-space-3); font-variant-numeric: tabular-nums; }
+.todayCard .track { background: var(--ct-track); }
 .kcalLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ct-space-1); margin: 0; }
 /* The kcal number (rule 27 type ladder): Playfair 700 in Light and Dark, lining figures so a 0 never reads as an o. */
 .big { font-size: 28px; font-family: var(--ct-family-screen-title); font-weight: 700; line-height: 1.1; font-variant-numeric: lining-nums tabular-nums; }
@@ -90,7 +91,7 @@
 .targetsText { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .targetsTitle { font-weight: 800; }
 .targetsLine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editButton { flex: none; background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
+.editButton { flex: none; background: var(--ct-card); }
 .targetsForm { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .targetFields { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--ct-space-3); }
 

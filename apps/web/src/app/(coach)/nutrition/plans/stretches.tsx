@@ -76,7 +76,8 @@ export function useStretches({ clientId, firstName, goal, figures, openId, onCha
     if (!out.ok) return setLoadError(out.code);
     setData(out.data);
     const row = open === null ? undefined : out.data.rows.find((r) => r.id === open);
-    if (row) setEdited(formOf(row, out.data.today));
+    // A late answer never puts back what the coach already changed.
+    if (row) setEdited((now) => (now?.touched ? now : formOf(row, out.data.today)));
     // The stretch it was opened on is gone: the list shows what is left, not an empty new form.
     else if (open !== null) setSome(false);
   }, [clientId]);

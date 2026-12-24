@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TempGoalRow, TempGoalsData } from '@/lib/temp-goals';
@@ -149,7 +149,7 @@ describe('warnings and refusals', () => {
 describe('Coming up', () => {
   it('Edit opens that stretch and saves over it', async () => {
     await mount(data({ rows: [row()] }));
-    expect(el('stretch-row')!.textContent).toContain('Holiday\u00a0· 28 Dec – 10 Jan\u00a0· 2,300 kcal');
+    expect(el('stretch-row')!.textContent).toContain('Holiday\u00a0· 28\u00a0Dec\u00a0– 10\u00a0Jan\u00a0· 2,300\u00a0kcal');
     await click('stretch-edit');
     expect([val('stretch-from'), val('stretch-label'), val('stretch-goal')]).toEqual(['2026-12-28', 'Holiday', '2,300']);
     type('stretch-goal', '2400');
@@ -238,5 +238,27 @@ describe('Coming up', () => {
     await mount(data(), 'gone');
     expect(el('stretch-from')).toBeNull();
     expect(el('goal-input')).not.toBeNull();
+  });
+});
+
+describe('a late second answer', () => {
+  it('never puts back what the coach already changed', async () => {
+    const answers: ((d: TempGoalsData) => void)[] = [];
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    vi.mocked(loadTempGoals).mockImplementation(() => new Promise((done) => { answers.push((d) => done({ ok: true, data: d })); }));
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const started = data({ rows: [row({ startsOn: '2026-12-20', endsOn: '2026-12-28' })] });
+    await act(async () => {
+      root!.render(<StrictMode><EditCaloriesDrawer clientId="c1" firstName="Priya" goal={1900} protein={120} carbs={200} fat={60} figures={null} weekly={{ pattern: 'Linear', caption: null }} stretchId="h" onStretchesChanged={changed} onSaved={() => {}} onClose={() => {}} /></StrictMode>);
+      await Promise.resolve();
+    });
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[0]!(started); await Promise.resolve(); });
+    type('stretch-to', '2026-12-24');
+    await act(async () => { answers[1]!(started); await Promise.resolve(); });
+    expect(val('stretch-to')).toBe('2026-12-24');
+    expect(off('stretch-save')).toBe(false);
   });
 });

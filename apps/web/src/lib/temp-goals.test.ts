@@ -20,8 +20,8 @@ const ok = (data: unknown): Result => ({ data, error: null });
 
 describe('words', () => {
   it('names a stretch: label, dates, calories; without a label only dates and calories; one day once', () => {
-    expect(stretchLine(row('a', '2026-12-24', '2027-01-06', 'Holiday'))).toBe('Holiday\u00a0· 24 Dec – 6 Jan\u00a0· 2,300 kcal'); // breaks after a dot, never before it
-    expect(stretchLine(row('a', '2026-12-24', '2027-01-06'))).toBe('24 Dec – 6 Jan\u00a0· 2,300 kcal');
+    expect(stretchLine(row('a', '2026-12-24', '2027-01-06', 'Holiday'))).toBe('Holiday\u00a0· 24\u00a0Dec\u00a0– 6\u00a0Jan\u00a0· 2,300\u00a0kcal'); // breaks after a dot or the dash, never inside a date
+    expect(stretchLine(row('a', '2026-12-24', '2027-01-06'))).toBe('24\u00a0Dec\u00a0– 6\u00a0Jan\u00a0· 2,300\u00a0kcal');
     expect(stretchRange({ startsOn: '2026-12-24', endsOn: '2026-12-24' })).toBe('24 Dec');
   });
   it('says how long: weeks when whole, else days', () => {

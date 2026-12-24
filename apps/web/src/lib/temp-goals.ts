@@ -101,8 +101,8 @@ export async function readTempGoals(supabase: Db, workspaceId: string, clientId:
 export const dayMonth = (iso: IsoDate): string => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** "24 Dec – 6 Jan"; one day is only "24 Dec". */
 export const stretchRange = (s: { startsOn: IsoDate; endsOn: IsoDate }): string => (s.startsOn === s.endsOn ? dayMonth(s.startsOn) : `${dayMonth(s.startsOn)} – ${dayMonth(s.endsOn)}`);
-/** "Holiday · 24 Dec – 6 Jan · 2,300 kcal" (the drawer's list and the Energy card). A line breaks after a dot, never before it. */
-export const stretchLine = (s: TempGoal): string => [s.label, stretchRange(s), `${groupNumber(s.targets.calories ?? 0)} kcal`].filter(Boolean).join('\u00a0· ');
+/** "Holiday · 24 Dec – 6 Jan · 2,300 kcal" (the drawer's list and the Energy card). A line breaks after a dot or the dates' dash, never inside a date. */
+export const stretchLine = (s: TempGoal): string => [s.label, stretchRange(s).replace(/(\d) /g, '$1\u00a0').replace(' –', '\u00a0–'), `${groupNumber(s.targets.calories ?? 0)}\u00a0kcal`].filter(Boolean).join('\u00a0· ');
 /** What a question calls it: its label, else its dates. */
 export const stretchName = (s: Pick<TempGoal, 'label' | 'startsOn' | 'endsOn'>): string => s.label ?? stretchRange(s);
 /** "these 2 weeks", "this week", "these 10 days", "this day". */
