@@ -15,6 +15,7 @@ import {
   livePicks,
   regionSideLabel,
   removePick,
+  reopenedPicks,
   suggestedWorkoutLine,
   suggestedWorkoutName,
   swapPick,
@@ -97,7 +98,10 @@ export function ExercisesView({
   const report = `${paths.base}/${assessment.id}`;
   const groups: OptionGroup[] = useMemo(() => assessmentOptionGroups(assessment, marks, { coach, builtins }, labels, flags), [assessment, marks, coach, builtins, labels, flags]);
   const draftRules = groups.some((g) => g.sources.some(isDraftRule) || g.options.some((o) => !o.yours && o.builtinKey !== null && isDraftCorrective(o.builtinKey)));
-  const [picks, setPicksState] = useState<CorrectivePick[]>(() => livePicks(groups, savedPicks ?? defaultPicks(groups)));
+  const [picks, setPicksState] = useState<CorrectivePick[]>(() => {
+    if (savedPicks === null) return livePicks(groups, defaultPicks(groups));
+    return assessment.status === 'done' ? livePicks(groups, savedPicks) : reopenedPicks(groups, savedPicks);
+  });
   const latest = useRef(picks);
   /** A change by the coach that is not saved yet. */
   const dirty = useRef(false);
@@ -174,8 +178,8 @@ export function ExercisesView({
   async function next() {
     if (busy || count === 0 || !current) return;
     setBusy('main');
-    // The default picks, kept as they are: the main button is the coach's yes to them.
-    if (!stored.current) dirty.current = true;
+    // What is on screen is what is kept: untouched default picks, or a draft whose saved ones lost one to a new flag.
+    if (!done || !stored.current) dirty.current = true;
     try {
       if (!(await flush())) return;
       if (!(await finishIfDraft())) return;
@@ -197,7 +201,6 @@ export function ExercisesView({
     if (busy) return;
     setBusy('without');
     const kept = latest.current;
-    const wasStored = stored.current;
     const unsaved = dirty.current;
     let finished = false;
     try {
@@ -212,10 +215,9 @@ export function ExercisesView({
       setSave({ kind: 'error', code: failureCode(e, 'assessment_finish_failed') });
     } finally {
       if (!finished) {
-        // Not finished: the workout on screen is still the one to save (untouched default picks only by the main button).
+        // Not finished: the workout on screen is still the one to save, if the empty one was stored in its place.
         latest.current = kept;
-        stored.current = wasStored;
-        dirty.current = wasStored || unsaved;
+        dirty.current = unsaved || stored.current;
       }
       setBusy(null);
     }

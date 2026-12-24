@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_CORRECTIVES } from '../../src/assessment/correctives';
 import { CONTRAINDICATIONS, exerciseCautions } from '../../src/safety/contraindications';
-import { defaultPicks, exerciseOptions, type CorrectiveChoice } from '../../src/assessment/suggested';
+import { addPick, checkPicks, defaultPicks, exerciseOptions, reopenedPicks, swapPick, type CorrectiveChoice, type CorrectivePick } from '../../src/assessment/suggested';
 
 const builtin = (key: string, name: string): CorrectiveChoice => ({
   exerciseId: key,
@@ -31,6 +31,49 @@ describe('correctives and flags', () => {
     expect(out[0]!.options.map((o) => o.exerciseId)).toEqual(['side_lying', 'step_down']);
     expect(out[0]!.options[1]!.caution).toEqual(knee);
     expect(defaultPicks(out)[0]!.exerciseId).toBe('side_lying');
+  });
+
+  describe('a draft opened again after a new flag', () => {
+    const pick = (exerciseId: string, byCoach?: boolean): CorrectivePick => ({ muscleId: 'glute_medius', status: 'under', exerciseId, ...(byCoach === undefined ? {} : { byCoach }) });
+    const ids = (picks: CorrectivePick[]) => picks.map((p) => p.exerciseId);
+
+    it('drops what the app picked and now conflicts; an old draft that does not say who picked counts as the app', () => {
+      for (const saved of [[pick('step_down'), pick('side_lying')], [pick('step_down', false), pick('side_lying', false)]]) {
+        expect(ids(reopenedPicks(options([]), saved))).toEqual(['step_down', 'side_lying']);
+        expect(ids(reopenedPicks(options([knee]), saved))).toEqual(['side_lying']);
+      }
+    });
+
+    it('keeps what the coach added or swapped in, with its caution', () => {
+      const added = addPick([], pick('step_down'));
+      const swapped = swapPick([pick('side_lying')], pick('side_lying'), 'step_down');
+      for (const saved of [added, swapped]) expect(ids(reopenedPicks(options([knee]), saved))).toEqual(['step_down']);
+      expect(options([knee])[0]!.options.find((o) => o.exerciseId === 'step_down')!.caution).toEqual(knee);
+    });
+
+    it('drops an app-picked built-in the rules cannot check, flag or not, and one held for the flag', () => {
+      const over = (key: string, name: string): CorrectiveChoice => ({ ...builtin(key, name), direction: 'over', muscles: [{ muscleId: 'chest', side: 'L' }] });
+      const chest = [{ muscleId: 'chest' as const, status: 'over' as const, sides: ['L' as const], sources: [] }];
+      const at = (c: CorrectiveChoice, flags: Parameters<typeof exerciseOptions>[4]) =>
+        ids(reopenedPicks(exerciseOptions(chest, [], [c], {}, flags), [{ muscleId: 'chest', status: 'over', exerciseId: c.exerciseId }]));
+      expect(at(over('mystery', 'Mystery Drill'), [])).toEqual([]);
+      const roller = over('thoracic_extension_foam_roller', 'Thoracic Extension on Foam Roller');
+      expect(at(roller, [])).toEqual(['thoracic_extension_foam_roller']);
+      expect(at(roller, [{ ...knee, region: 'rotator_cuff' }])).toEqual([]);
+    });
+
+    it("keeps the coach's own exercise the rules do not know, and an emptied workout stays empty", () => {
+      const own = exerciseOptions(groups, [{ ...builtin('mine', 'My Drill'), builtinKey: null, correctiveId: 'c1' }], choices, {}, [knee]);
+      expect(ids(reopenedPicks(own, [pick('mine')]))).toEqual(['mine']);
+      expect(reopenedPicks(options([]), [])).toEqual([]);
+    });
+
+    it('a save keeps who picked it, and takes only true or false', () => {
+      const id = '00000000-0000-4000-8000-000000000001';
+      expect(checkPicks([pick(id, true)])).toEqual([pick(id, true)]);
+      expect(checkPicks([pick(id, false)])).toEqual([pick(id)]);
+      expect(checkPicks([{ ...pick(id), byCoach: 'yes' }])).toBeNull();
+    });
   });
 
   it('offers Side Neck Stretch for Upper traps but never pre-picks it, flags or not', () => {

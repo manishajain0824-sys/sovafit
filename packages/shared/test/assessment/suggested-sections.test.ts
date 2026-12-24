@@ -99,7 +99,7 @@ describe('swap', () => {
 
   it('takes the old exercise out under every muscle it was picked for, so it does not come back', () => {
     const both = [pick('glute_medius', 'under', 'bridge'), pick('glute_max', 'under', 'bridge')];
-    expect(swapPick(both, both[0]!, 'clam')).toEqual([pick('glute_medius', 'under', 'clam')]);
+    expect(swapPick(both, both[0]!, 'clam')).toEqual([{ ...pick('glute_medius', 'under', 'clam'), byCoach: true }]);
   });
 
   it('keeps the picks as they are when the same exercise is chosen', () => {
@@ -131,7 +131,7 @@ describe('add and remove', () => {
 
   it('adds once, and removing takes the exercise out under every muscle', () => {
     const extra = pick('calves', 'over', 'stretch');
-    expect(addPick(addPick(picks, extra), extra)).toEqual([...picks, extra]);
+    expect(addPick(addPick(picks, extra), extra)).toEqual([...picks, { ...extra, byCoach: true }]);
     const both = [pick('glute_medius', 'under', 'bridge'), pick('glute_max', 'under', 'bridge'), pick('calves', 'over', 'roll')];
     expect(removePick(both, 'bridge')).toEqual([pick('calves', 'over', 'roll')]);
   });

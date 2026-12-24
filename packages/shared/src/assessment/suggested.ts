@@ -123,8 +123,14 @@ export function exerciseOptions(
   });
 }
 
-/** A pick: an exercise chosen for one muscle and status, in the order picked within the group. */
-export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exerciseId: string };
+/**
+ * A pick: an exercise chosen for one muscle and status, in the order picked within the group. `byCoach`: the coach added
+ * it or swapped it in; otherwise the app picked it (also one saved before this was kept).
+ */
+export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exerciseId: string; byCoach?: boolean };
+
+/** The app may pick it by itself: never a cautioned one, nor a built-in the safety rules cannot check. */
+const pickable = (o: ExerciseOption) => o.caution === null && (o.yours || (o.unchecked === null && o.known));
 
 /**
  * Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, nor a
@@ -132,8 +138,8 @@ export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exe
  */
 export function defaultPicks(groups: readonly OptionGroup[]): CorrectivePick[] {
   return groups.flatMap((g) => {
-    const yours = g.options.filter((o) => o.yours && o.caution === null);
-    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null && o.known).slice(0, 1);
+    const yours = g.options.filter((o) => o.yours && pickable(o));
+    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && pickable(o)).slice(0, 1);
     return chosen.map((o) => ({ muscleId: g.muscleId, status: g.status, exerciseId: o.exerciseId }));
   });
 }
@@ -142,6 +148,16 @@ export function defaultPicks(groups: readonly OptionGroup[]): CorrectivePick[] {
 export function livePicks(groups: readonly OptionGroup[], picks: readonly CorrectivePick[]): CorrectivePick[] {
   return groups.flatMap((g) =>
     picks.filter((p) => p.muscleId === g.muscleId && p.status === g.status && g.options.some((o) => o.exerciseId === p.exerciseId)),
+  );
+}
+
+/**
+ * A draft's saved picks, opened again: what the coach chose stays (with its caution line); what the app picked goes when
+ * it may no longer pick it, such as after a new flag. Not for a finished assessment.
+ */
+export function reopenedPicks(groups: readonly OptionGroup[], saved: readonly CorrectivePick[]): CorrectivePick[] {
+  return livePicks(groups, saved).filter(
+    (p) => p.byCoach || groups.some((g) => g.muscleId === p.muscleId && g.status === p.status && g.options.some((o) => o.exerciseId === p.exerciseId && pickable(o))),
   );
 }
 
@@ -157,10 +173,11 @@ export function checkPicks(input: unknown): CorrectivePick[] | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const p = raw as Record<string, unknown>;
     if (!isMuscleId(p.muscleId) || (p.status !== 'over' && p.status !== 'under') || typeof p.exerciseId !== 'string' || !UUID.test(p.exerciseId)) return null;
+    if (p.byCoach !== undefined && typeof p.byCoach !== 'boolean') return null;
     const key = `${p.muscleId}|${p.status}|${p.exerciseId}`;
     if (seen.has(key)) return null;
     seen.add(key);
-    out.push({ muscleId: p.muscleId, status: p.status, exerciseId: p.exerciseId });
+    out.push({ muscleId: p.muscleId, status: p.status, exerciseId: p.exerciseId, ...(p.byCoach ? { byCoach: true } : {}) });
   }
   return out;
 }
@@ -256,17 +273,17 @@ export function removePick(picks: readonly CorrectivePick[], exerciseId: string)
   return picks.filter((p) => p.exerciseId !== exerciseId);
 }
 
-/** Puts another exercise in the place of the current one, for the same muscle. */
+/** Puts another exercise, the coach's choice, in the place of the current one, for the same muscle. */
 export function swapPick(picks: readonly CorrectivePick[], current: CorrectivePick, exerciseId: string): CorrectivePick[] {
   if (exerciseId === current.exerciseId) return [...picks];
   const isCurrent = (p: CorrectivePick) => p.muscleId === current.muscleId && p.status === current.status && p.exerciseId === current.exerciseId;
-  return picks.flatMap((p) => (isCurrent(p) ? [{ ...p, exerciseId }] : p.exerciseId === current.exerciseId ? [] : [p]));
+  return picks.flatMap((p) => (isCurrent(p) ? [{ ...p, exerciseId, byCoach: true }] : p.exerciseId === current.exerciseId ? [] : [p]));
 }
 
-/** Adds an exercise for a muscle, once. */
+/** Adds an exercise the coach chose for a muscle, once. */
 export function addPick(picks: readonly CorrectivePick[], pick: CorrectivePick): CorrectivePick[] {
   const has = picks.some((p) => p.muscleId === pick.muscleId && p.status === pick.status && p.exerciseId === pick.exerciseId);
-  return has ? [...picks] : [...picks, pick];
+  return has ? [...picks] : [...picks, { ...pick, byCoach: true }];
 }
 
 /** "Open Left knee pain: check this exercise with John" (a cautioned exercise, wherever it is listed). */

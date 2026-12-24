@@ -90,6 +90,21 @@ async function finishWithoutWorkout(page: Page, confirmedFor?: string) {
     await page.getByTestId('add-exercise-under').click();
     await page.getByRole('dialog', { name: /^Add · Strengthen/ }).getByTestId('ex-option').first().click();
     await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBeGreaterThan(0);
+    // Every exercise removed: opened again, it is still empty.
+    const rows = page.getByTestId('workout-row');
+    for (let n = await rows.count(); n > 0; n -= 1) {
+      await rows.first().getByTestId('swap-exercise').click();
+      await page.getByTestId('remove-from-workout').click();
+      await expect(rows).toHaveCount(n - 1);
+      await expect(page.getByRole('dialog', { name: /^Swap · / })).toBeHidden();
+    }
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBe(0);
+    await page.reload();
+    await expect(page.getByText('Pick at least one exercise to make the workout.')).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await page.getByTestId('add-exercise-under').click();
+    await page.getByRole('dialog', { name: /^Add · Strengthen/ }).getByTestId('ex-option').first().click();
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBe(1);
   }
   await page.getByTestId('finish-without-workout').click();
 }

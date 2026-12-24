@@ -79,6 +79,7 @@ export {
   exerciseOptions,
   livePicks,
   removePick,
+  reopenedPicks,
   suggestedWorkoutLine,
   suggestedWorkoutName,
   swapChoices,

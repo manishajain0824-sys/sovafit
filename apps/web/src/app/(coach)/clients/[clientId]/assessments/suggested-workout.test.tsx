@@ -81,7 +81,7 @@ describe('Suggested workout (after Findings)', () => {
 
   it('never pre-picks a cautioned exercise; once picked, its row shows the amber caution', () => {
     expect(view()).not.toContain('Step-Down');
-    const picks: CorrectivePick[] = [{ muscleId: 'glute_medius', status: 'under', exerciseId: 'step' }];
+    const picks: CorrectivePick[] = [{ muscleId: 'glute_medius', status: 'under', exerciseId: 'step', byCoach: true }];
     const html = view({ savedPicks: picks });
     expect(html).toContain('Step-Down');
     expect(html).toContain(caution);

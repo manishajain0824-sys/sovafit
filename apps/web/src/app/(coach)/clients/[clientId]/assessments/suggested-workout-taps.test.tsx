@@ -141,6 +141,48 @@ describe('Suggested workout, tapped', () => {
     expect(rows().join()).toContain('Side Lying Leg Raise');
   });
 
+  it('a changed draft reopened after a new flag: the app\'s conflicting pick is gone, the coach\'s stays; the main button keeps that', async () => {
+    const saved = (byCoach: boolean): CorrectivePick[] => [
+      { muscleId: 'glute_medius', status: 'under', exerciseId: 'side', byCoach: true },
+      { muscleId: 'glute_medius', status: 'under', exerciseId: 'step', byCoach },
+    ];
+    await show({ savedPicks: saved(true), flags: [knee] });
+    expect(rows().join()).toContain('Step-Down');
+    expect(rows().join()).toContain('Open Left knee pain');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await show({ savedPicks: saved(false), flags: [knee] });
+    expect(rows()).toHaveLength(1);
+    expect(rows().join()).not.toContain('Step-Down');
+    expect(savePicks).not.toHaveBeenCalled();
+    await tap('[data-testid="suggested-main"]');
+    await eventually(() => expect(finish).toHaveBeenCalledTimes(1));
+    expect(ids(-1)).toEqual(['side']);
+  });
+
+  it('a finished assessment keeps its saved exercises, new flag or not', async () => {
+    await show({ assessment: assessment('done'), savedPicks: [{ muscleId: 'glute_medius', status: 'under', exerciseId: 'step' }], flags: [knee] });
+    expect(rows().join()).toContain('Step-Down');
+    expect(savePicks).not.toHaveBeenCalled();
+  });
+
+  it('a draft whose every exercise was removed opens empty, not refilled', async () => {
+    await show({ savedPicks: [] });
+    expect(rows()).toHaveLength(0);
+    expect(savePicks).not.toHaveBeenCalled();
+  });
+
+  it('Finish without a workout that fails leaves untouched picks saved in place of the empty ones', async () => {
+    await show();
+    finish.mockResolvedValueOnce({ ok: false, code: 'assessment_finish_failed' });
+    await tap('[data-testid="finish-without-workout"]');
+    await eventually(() => expect(document.querySelector('[data-error-code="assessment_finish_failed"]')).not.toBeNull());
+    expect(ids(-1)).toEqual([]);
+    await tap('[aria-label="Close"]');
+    await eventually(() => expect(savePicks).toHaveBeenCalledTimes(2));
+    expect(ids(-1)).toEqual(['roll', 'side']);
+  });
+
   it('only opening a finished assessment with no workout saves nothing', async () => {
     await show({ assessment: assessment('done') });
     await settle();
