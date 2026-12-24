@@ -160,7 +160,7 @@ export function ItemMenu({
           ref={menuRef}
           role="menu"
           aria-label={`Options for ${item.name}`}
-          className={styles.menu}
+          className={cx(styles.menu, styles.itemMenu)}
           onKeyDown={onMenuKey}
         >
           {sessionHref ? (

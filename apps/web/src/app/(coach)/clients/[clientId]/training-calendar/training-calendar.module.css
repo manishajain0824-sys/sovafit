@@ -338,6 +338,8 @@
 .legendTwo .markCount { top: -6px; right: -10px; }
 
 @media (max-width: 599.98px) {
+  /* The four views share out the width that is left, so they fit inside their box on every phone and in every font. */
+  .viewLink { flex: 1 1 auto; padding: 0 4px; }
   .cell .mark, .legend .mark { width: 16px; height: 16px; font-size: 12px; }
   .cell .mark svg, .legend .mark svg { width: 9px; height: 9px; }
   .cell .markLive::after, .cell .markNone::after, .legend .markLive::after, .legend .markNone::after { width: 6px; height: 6px; }
