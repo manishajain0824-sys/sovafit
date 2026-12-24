@@ -97,6 +97,8 @@ export function useWorkoutDraft<T>({
   useEffect(() => {
     if (!key || !userId || !ready.current || paused || holding.current) return;
     if (!dirty) {
+      // The copy is gone, so typing the same changes again must store them again.
+      edited.current = true;
       removeWorkoutDraft(key);
       return;
     }

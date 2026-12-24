@@ -115,6 +115,26 @@ describe('useWorkoutDraft', () => {
     }
   });
 
+  it('changes put back by a reload, then discarded, then typed again are kept', () => {
+    vi.useFakeTimers();
+    try {
+      const rerender = () => act(() => root!.render(createElement(DraftOwner as FC<{ userId: string }>, { userId: 'u1' }, createElement(Probe))));
+      mount();
+      restored = { blocks: [], name: 'Edited' };
+      page = { dirty: true, doc: restored };
+      rerender();
+      page = { dirty: false, doc: saved };
+      rerender();
+      expect(readWorkoutDraft(key)).toBeNull();
+      page = { dirty: true, doc: { blocks: [], name: 'Edited' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('"Edited"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the stored copy holds other changes than the page put back: still offered, not overwritten', () => {
     vi.useFakeTimers();
     try {
