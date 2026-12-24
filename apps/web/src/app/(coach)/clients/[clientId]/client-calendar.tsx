@@ -836,7 +836,7 @@ export function ClientCalendar({
         onDropItem={move}
         onAddToDay={(date) => setPicker({ date })}
         menuOf={itemMenu}
-        below={<WithoutADay entries={anyTime} clientId={client.id} firstName={firstName} today={today} timeZone={timeZone} readOnly={readOnly} menuOf={anyTimeMenu} />}
+        below={anyTime.length > 0 ? <WithoutADay entries={anyTime} clientId={client.id} firstName={firstName} today={today} timeZone={timeZone} readOnly={readOnly} menuOf={anyTimeMenu} /> : null}
       />
 
       {assigning ? (
