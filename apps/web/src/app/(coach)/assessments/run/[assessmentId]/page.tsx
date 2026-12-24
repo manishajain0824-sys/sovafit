@@ -7,7 +7,7 @@ import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { PERSON_RUN_PATHS } from '../../../clients/[clientId]/assessments/links';
 import { RunView } from '../../../clients/[clientId]/assessments/run-view';
-import { ReportBodyMap, ReportPriorities } from '../../../clients/[clientId]/assessments/step2-slots';
+import { ReportBodyMap, ReportPriorities, ReportSuggestedWorkout } from '../../../clients/[clientId]/assessments/step2-slots';
 import { SummaryView } from '../../../clients/[clientId]/assessments/summary-view';
 import { PersonLimitationsCard } from '../../person-limitations-card';
 import { AddToClientButton } from '../../in-person/add-to-client';
@@ -47,6 +47,7 @@ export default async function PersonAssessmentPage({
         slots={{
           priorities: <ReportPriorities {...slot} />,
           bodyMap: <ReportBodyMap {...slot} />,
+          suggestedWorkout: <ReportSuggestedWorkout {...slot} />,
           limitations: <PersonLimitationsCard assessmentId={assessment.id} personName={assessment.personName} flags={flags} />,
           actions: (
             <AddToClientButton

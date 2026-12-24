@@ -146,6 +146,12 @@ describe('planIssueWords', () => {
     expect(planIssueWords({ calories: 1900 }, z([1, 2, 3], { protein: 0, carbs: 0, fat: 100 }), {}).errors).toEqual([]);
   });
 
+  it('a Zigzag template with Daily calories can be saved: the skipped grams check never blocks Save', () => {
+    const r = planIssueWords({ calories: 2000 }, z([6, 7]), {});
+    expect(r.errors).toEqual([]);
+    expect(r.blocksSave).toBe(false);
+  });
+
   it('the 1,200 minimum box (2 higher days, +1,940 kcal) with its three fixes', () => {
     const plan = z([6, 7], extra1940);
     const r = w(plan, { clientName: 'Priya' });
