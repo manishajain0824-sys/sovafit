@@ -94,6 +94,7 @@ select is(
     'group_chat_reads(user_id)>auth.users:c', 'group_chat_reads(workspace_id,user_id)>workspace_members:c',
     'group_chats(created_by)>auth.users:n',
     'group_messages(deleted_by)>auth.users:n', 'group_messages(sender_id)>auth.users:c',
+    'hidden_food_items(user_id)>auth.users:c',
     'meal_items(client_id)>auth.users:c', 'meal_plan_versions(created_by)>auth.users:n',
     'meal_plans(created_by)>auth.users:n', 'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
@@ -351,6 +352,7 @@ insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
 insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.scanned_foods (user_id, food_id) values (:'vic', :'dr_fav_food');
+insert into public.hidden_food_items (user_id, kind, item_key) values (:'vic', 'saved_food', 'dr-hidden');
 insert into public.user_food_servings (user_id, food_id, label, grams) values (:'vic', :'dr_fav_food', 'Packet (34 g)', 34);
 -- A shopping list with an item, Vic's own.
 insert into public.shopping_lists (workspace_id, client_id, kind, name) values (:'ws', :'vic', 'own', 'DR list') returning id as dr_sl \gset

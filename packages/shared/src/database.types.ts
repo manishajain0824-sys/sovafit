@@ -5030,6 +5030,27 @@ export type Database = {
         }
         Relationships: []
       }
+      hidden_food_items: {
+        Row: {
+          hidden_at: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          hidden_at?: string
+          item_key: string
+          kind: string
+          user_id: string
+        }
+        Update: {
+          hidden_at?: string
+          item_key?: string
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       live_sync_tombstones: {
         Row: {
           assignment_id: string
