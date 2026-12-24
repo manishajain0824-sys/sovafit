@@ -188,8 +188,7 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
       .gte('eaten_on', since)
       .lte('eaten_on', addDays(startOfWeek(today), 6)),
     fetchTargets(userId, workspaceId),
-    // Unreadable: the copy the Food tab keeps, rather than no Food numbers at all.
-    fetchTempGoals(userId, workspaceId, since).catch(async () => (await readPlanCache(userId, workspaceId)).temps),
+    fetchTempGoals(userId, workspaceId, since).catch(() => null),
   ]);
   if (meals.error) throw new Error(`meals: ${meals.error.message}`);
   const num = (v: number | string | null) => (v === null ? null : Number(v));
@@ -204,9 +203,10 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
       return isEmptyMeal({ macros: meal.macros, foodCount: m.meal_items.length, hasPhoto: meal.hasPhoto, name: m.name, note: m.note }) ? [] : [meal];
     }),
     targets,
-    temps,
+    // Unreadable: the copy the Food tab keeps, marked offline, rather than no Food numbers at all.
+    ...(temps ? { temps } : { temps: (await readPlanCache(userId, workspaceId)).temps, tempsFailed: true as const }),
   };
-  save(foodRangeCacheKey(userId, workspaceId), range);
+  save(foodRangeCacheKey(userId, workspaceId), { ...range, tempsFailed: undefined }); // the mark is about this read only
   return range;
 }
 

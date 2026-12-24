@@ -42,17 +42,29 @@ export async function fetchWeekPlans(userId: string, workspaceId: string): Promi
   return { records, minCalories: min === null ? null : Number(min) };
 }
 
-/** The client's temporary calorie weeks from `since` on (their own rows only, by RLS). Throws when offline. */
+/** The table is not in this database yet (the app is ahead of its migration): then no stretch can exist. */
+const tableMissing = (e: { code?: string }): boolean => e.code === 'PGRST205' || e.code === '42P01';
+
+/**
+ * The client's temporary calorie weeks from `since` on (their own rows only, by RLS). A failed read is tried once more,
+ * then throws: the caller keeps its saved copy and must mark it offline, or a stretch would be missing with no sign.
+ */
 export async function fetchTempGoals(userId: string, workspaceId: string, since: IsoDate): Promise<TempGoal[]> {
-  const { data, error } = await supabase
-    .from('nutrition_temp_goals')
-    .select(TEMP_GOAL_DB_COLUMNS)
-    .eq('client_id', userId)
-    .eq('workspace_id', workspaceId)
-    .gte('ends_on', since)
-    .order('starts_on')
-    .limit(500);
-  if (error) throw new Error(error.message);
+  const read = () =>
+    supabase
+      .from('nutrition_temp_goals')
+      .select(TEMP_GOAL_DB_COLUMNS)
+      .eq('client_id', userId)
+      .eq('workspace_id', workspaceId)
+      .gte('ends_on', since)
+      .order('starts_on')
+      .limit(500);
+  let { data, error } = await read();
+  if (error && !tableMissing(error)) ({ data, error } = await read());
+  if (error) {
+    if (tableMissing(error)) return [];
+    throw new Error(error.message);
+  }
   return (data as TempGoalDbRow[]).flatMap((r) => tempGoalOf(r) ?? []);
 }
 

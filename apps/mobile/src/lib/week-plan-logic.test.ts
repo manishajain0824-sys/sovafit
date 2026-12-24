@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, groupNumber, kcalCard } from '@caltracker/shared';
 import { applyFoodOps, logAgainOp } from './food-logic';
-import { EMPTY_FEEDBACK, weekPlanSubtitle, EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, parsePlanCache, trainingSetFor, needsCalendar, stretchTag, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { EMPTY_FEEDBACK, weekPlanSubtitle, EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodOffline, foodWeekOf, goalSourceOn, parsePlanCache, trainingSetFor, needsCalendar, stretchTag, weekFeedbackOf, withPlanRead, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 const zig = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag' as const, highDays: [5, 6], extra: { protein: 0, carbs: 60, fat: 10 } } };
 const hol = { startsOn: '2026-12-09', endsOn: '2027-01-06', label: 'Holiday', targets: { calories: 2600, protein: 150, carbs: null, fat: null }, plan: { pattern: 'linear' as const } };
@@ -167,5 +167,24 @@ describe('a temporary calorie week', () => {
     expect(foodWeekOf({ ...args, plan })).toBeNull();
     const week = foodWeekOf({ ...args, plan: withTrainingWeek({ ...plan, temps: [zz] }, '2026-12-14', ['2026-12-15']) })!;
     expect(week.rows.map((r) => r.kind)).toEqual(['lower', 'higher', 'lower', 'lower', 'lower', 'lower', 'lower']);
+  });
+});
+
+describe('temporary weeks: who set the goal, and a failed read', () => {
+  const targets = { calories: 1900, protein: 150, carbs: 180, fat: 60 };
+  const s: PlanState = { ...EMPTY_PLAN_STATE, records: [zig], temps: [hol], minCalories: 1300 };
+  it('"Changed by you" never stands under a stretch number', () => {
+    const mine = { byClient: true, coachCalories: 1850 };
+    expect(goalSourceOn(foodDayTarget(targets, s, '2026-12-10'), mine)).toBeNull();
+    expect(goalSourceOn(foodDayTarget(targets, s, '2026-12-08'), mine)).toBe(mine);
+  });
+  it('each failed read keeps its own copy; an ended stretch goes once the read works', () => {
+    expect(withPlanRead(s, { records: [], minCalories: null }, null)).toEqual({ ...s, records: [], minCalories: null });
+    expect(withPlanRead(s, null, [])).toEqual({ ...s, temps: [] });
+    expect(withPlanRead(s, null, null)).toEqual(s);
+  });
+  it('the offline mark shows for unread meals or unread temporary weeks', () => {
+    expect([foodOffline('ready', false), foodOffline('loading', false)]).toEqual([false, false]);
+    expect([foodOffline('ready', true), foodOffline('offline', false), foodOffline('failed', false)]).toEqual([true, true, true]);
   });
 });

@@ -27,7 +27,7 @@ import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
 import { fetchFeedbackState, fetchTempGoals, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
-import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodOffline, foodWeekOf, needsCalendar, weekFeedbackOf, withPlanRead, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
 type DayState = FoodDay;
@@ -52,6 +52,8 @@ type FoodState = {
   /** Shown meals of a day (server + queue), earliest first. Empty until loaded. */
   mealsOn: (day: IsoDate) => ShownMeal[];
   statusOf: (day: IsoDate) => DayState['status'];
+  /** The offline mark: the day's meals or the temporary calorie weeks could not be read. */
+  offlineOn: (day: IsoDate) => boolean;
   /** Loads a day (and the targets) from the server; the saved copy shows meanwhile. */
   loadDay: (day: IsoDate) => Promise<void>;
   findMeal: (id: string) => ShownMeal | null;
@@ -106,6 +108,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
   const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
   const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
+  const [tempsFailed, setTempsFailed] = useState(false);
   const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
   const [history, setHistory] = useState<HistoryMeal[]>([]);
@@ -204,13 +207,15 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const refreshPlan = useCallback(
     async (day: IsoDate) => {
       try {
-        // Read together and shown together, so the day never flashes the normal goal. A failed read of the temporary
-        // weeks keeps their saved copy and the plan still lands.
+        // Read together and shown together, so the day never flashes the normal goal. A failed read of either keeps its
+        // saved copy and the other still lands; failed temporary weeks also show the offline mark.
         const [got, temps] = await Promise.all([
-          fetchWeekPlans(me, workspaceId),
+          fetchWeekPlans(me, workspaceId).catch(() => null),
           fetchTempGoals(me, workspaceId, historySince(localToday())).catch(() => null),
         ]);
-        putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories, temps: temps ?? s.temps }));
+        putPlan((s) => withPlanRead(s, got, temps));
+        setTempsFailed(temps === null);
+        if (!got) return; // offline: the saved copy stays
         // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
         await fetchFeedbackState(me, workspaceId).then((feedback) => putPlan((s) => ({ ...s, feedback })), () => undefined);
         if (!needsCalendar(planRef.current)) return;
@@ -312,6 +317,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setGoalNotice,
       mealsOn: (day) => sortByTime(counted.filter((m) => m.eatenOn === day)),
       statusOf: (day) => days[day]?.status ?? 'loading',
+      offlineOn: (day) => foodOffline(days[day]?.status ?? 'loading', tempsFailed),
       loadDay,
       findMeal: (id) => byId.get(id) ?? null,
       failed: ops.filter((o) => o.state === 'failed'),

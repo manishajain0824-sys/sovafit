@@ -7,6 +7,7 @@ import { fetchMyProgress, readCachedProgress } from './body-api';
 import { fetchMyMetrics, fetchMyMetricsBundle, readCachedMetrics, readCachedMetricsBundle } from './metrics-api';
 import { fetchMyFlags } from './my-flags-api';
 import { fetchFoodRange, fetchHub, readCachedFoodRange, readCachedHub } from './progress-hub-api';
+import { foodRangeStatus } from './progress-hub-logic';
 import { useSession } from './session';
 import { useCachedLoad } from './use-cached-load';
 
@@ -76,12 +77,13 @@ export function useMyFlags(refreshKey: number) {
 /** Meals over the last 4 weeks and this week, and the coach's targets. */
 export function useFoodRange(refreshKey: number) {
   const { userId, workspaceId, key } = useIds();
-  return useCachedLoad(
+  const load = useCachedLoad(
     key,
     () => (userId && workspaceId ? readCachedFoodRange(userId, workspaceId) : Promise.resolve(null)),
     () => fetchFoodRange(userId!, workspaceId!, localToday()),
     refreshKey,
   );
+  return { ...load, status: foodRangeStatus(load.status, load.data) };
 }
 
 /** Pull to refresh for a Progress screen: bumps the key the loads above reload on, and shows the spinner briefly. */

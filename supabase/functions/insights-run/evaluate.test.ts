@@ -89,6 +89,22 @@ Deno.test('logging dropped and weight not-enough note', () => {
   assert(items[1]?.summary.startsWith('Not enough data yet: 1 weigh-ins'));
 });
 
+Deno.test('weight vs plan: skipped once planned temporary weeks fill a quarter of the 21 days', () => {
+  // today 2026-12-17 in meta(): the rule reads 26 Nov to 16 Dec.
+  const span = days(addDays(meta({}).today, -21), 21);
+  const flat = { ...empty, meals: span.map((d) => ({ d, kcal: 2000, p: 100 })), goal: { direction: 'lose' as const, rate_lb_week: 1 }, weights: span.filter((_, i) => i % 3 === 0 || i === 20).map((d) => ({ d, kg: 80 })) };
+  const run = (temp_goals?: ClientInputs['temp_goals']) => evaluateClient(meta({ weight_vs_plan: { share_pct: 25 } }), { ...flat, temp_goals }).map((i) => [i.rule_key, i.sufficiency]);
+  const holiday = (from: string, to: string) => ({ starts_on: from, ends_on: to, calories: 2600, protein_g: null, carbs_g: null, fat_g: null, pattern: 'linear', high_days: null,
+    high_days_from: 'weekdays', extra_protein_g: null, extra_carbs_g: null, extra_fat_g: null });
+  const at = (i: number) => span[i] as string;
+  const raised = [['weight_vs_plan', 'enough']];
+  assertEquals(run(), raised);
+  assertEquals(run([holiday(at(5), at(9))]), raised); // 5 days
+  assertEquals(run([holiday(at(5), at(10))]), []); // 6 days
+  assertEquals(run([holiday(at(0), at(2)), holiday(at(18), at(20))]), []); // 3 + 3
+  assertEquals(run([holiday(addDays(at(0), -20), at(4))]), raised); // only the 5 days inside count
+});
+
 Deno.test('new scan: keyed by scan date, only when recent', () => {
   assertEquals(evaluateClient(meta({ new_scan: {} }), { ...empty, last_scan: '2026-12-16' })[0]?.period_key, 'scan:2026-12-16');
   assertEquals(evaluateClient(meta({ new_scan: {} }), { ...empty, last_scan: '2026-12-01' }), []);

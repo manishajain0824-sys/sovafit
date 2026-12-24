@@ -251,8 +251,13 @@ export function weekView(a: {
     return { date, dow: formatPlainWeekday(date), kind: v.kind ?? 'standard', target, eaten, status };
   });
   const pivot = a.day < monday ? monday : a.day;
-  const temp = tempGoalOn(temps, pivot);
-  const rec = temp ? { effectiveFrom: temp.startsOn, plan: temp.plan } : (recordOn(a.records, pivot) ?? recordOn(a.records, dates[6]!));
+  const asRecord = (t: TempGoal | null | undefined) => (t ? { effectiveFrom: t.startsOn, plan: t.plan } : null);
+  // No plan on the selected day or by Sunday: the week card shows because of a stretch, so the latest one that is not Linear names it.
+  const rec =
+    asRecord(tempGoalOn(temps, pivot)) ??
+    recordOn(a.records, pivot) ??
+    recordOn(a.records, dates[6]!) ??
+    asRecord([...dates].reverse().map((d) => tempGoalOn(temps, d)).find((t) => t && t.plan.pattern !== 'linear'));
   const pattern = (rec?.plan.pattern ?? 'linear');
   const sofar = rows.filter((r) => r.date <= a.today);
   const logged = sofar.filter((r) => a.kcalByDay.has(r.date));

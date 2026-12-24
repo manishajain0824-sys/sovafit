@@ -90,4 +90,17 @@ describe('the week view with a stretch', () => {
     expect(w.rows.map((r) => r.target)).toEqual([2140, 1860, 1860, 2300, 2300, 2300, 2300]);
     expect(w).toMatchObject({ pattern: 'zigzag', planFrom: '2026-12-01' });
   });
+  it('a zigzag stretch from Thursday and no weekly plan: Mon to Wed name it too, never "Linear"', () => {
+    const t = [of(zz({ starts_on: addDays(MON, 3), ends_on: addDays(MON, 9) }))];
+    for (const d of [0, 2, 3, 6]) expect(view(t, { day: addDays(MON, d) })).toMatchObject({ pattern: 'zigzag', planFrom: addDays(MON, 3) });
+  });
+  it('two stretches in one week: each day has its own goal, and the selected day names its own stretch', () => {
+    const t = [of(zz({ ends_on: addDays(MON, 1) })), of(row({ starts_on: addDays(MON, 4), ends_on: addDays(MON, 6), calories: 2500 }))];
+    const w = view(t)!;
+    expect(w.rows.slice(2).map((r) => r.target)).toEqual([base.calories, base.calories, 2500, 2500, 2500]);
+    expect(w).toMatchObject({ pattern: 'zigzag', planFrom: MON });
+    // Between the two (no plan of its own) the zigzag one is why the card shows; on the Linear one, that one.
+    expect(view(t, { day: addDays(MON, 2) })).toMatchObject({ pattern: 'zigzag', planFrom: MON });
+    expect(view(t, { day: addDays(MON, 5) })).toMatchObject({ pattern: 'linear', planFrom: addDays(MON, 4) });
+  });
 });

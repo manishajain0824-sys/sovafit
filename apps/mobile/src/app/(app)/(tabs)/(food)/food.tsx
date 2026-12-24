@@ -12,7 +12,7 @@ import { MealsCard } from '@/components/food/meals-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { FoodNotesPrompt } from '@/components/food/food-note-parts';
-import { stretchTag } from '@/lib/week-plan-logic';
+import { goalSourceOn, stretchTag } from '@/lib/week-plan-logic';
 import { useFoodNotesSent } from '@/lib/food-notes-api';
 import { showFoodNotesPrompt } from '@/lib/food-notes-screen';
 import { useSession } from '@/lib/session';
@@ -160,7 +160,7 @@ export default function FoodScreen() {
       <View style={styles.top}>
       <View style={[styles.titlePad, styles.titleRow]}>
         <View style={styles.titleBox}>
-          <OfflineTitle offline={status === 'offline' || status === 'failed'}>
+          <OfflineTitle offline={food.offlineOn(day)}>
             <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Food
             </Text>
@@ -238,7 +238,7 @@ export default function FoodScreen() {
           <WeekPlanCard week={week} />
         </>
       ) : (
-        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} tag={stretchTag(dayTarget.stretch)} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={goalSourceOn(dayTarget, food.goalSource)} kind={dayTarget.kind} tag={stretchTag(dayTarget.stretch)} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
         </KcalCard>
       )}

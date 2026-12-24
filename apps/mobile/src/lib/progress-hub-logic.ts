@@ -140,7 +140,16 @@ export function parseHubCache(raw: string | null): HubData | null {
 }
 
 /** `temps`: temporary calorie weeks in the range; absent in a copy saved before them. */
-export type FoodRange = { meals: FoodMealLite[]; targets: MacroTargets | null; temps?: TempGoal[] };
+export type FoodRange = {
+  meals: FoodMealLite[];
+  targets: MacroTargets | null;
+  temps?: TempGoal[];
+  /** The temporary weeks could not be read: `temps` is the phone's copy and may be old. */
+  tempsFailed?: true;
+};
+
+/** Fresh meals over an old copy of the temporary weeks still get the offline mark. */
+export const foodRangeStatus = <S extends string>(status: S, data: FoodRange | null): S | 'offline' => (data?.tempsFailed ? 'offline' : status);
 
 export function parseFoodRangeCache(raw: string | null): FoodRange | null {
   if (!raw) return null;

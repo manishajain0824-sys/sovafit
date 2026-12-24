@@ -20,6 +20,7 @@ import {
   type WeekPlanRecord,
   type WeekView,
 } from '@caltracker/shared';
+import type { FoodDay } from './food-logic';
 
 /** The coach's switches for the client from a date on (nutrition_week_plans.hints_on / positive_on). */
 export type FeedbackSwitch = { effectiveFrom: IsoDate; hintsOn: boolean; positiveOn: boolean };
@@ -146,6 +147,19 @@ export function trainingSetFor(s: PlanState, day: IsoDate): Set<IsoDate> | null 
 /** True when any saved plan or stretch is Training / rest or a zigzag that follows workouts (E8): only then are workout dates needed. */
 export const needsCalendar = (s: PlanState): boolean =>
   [...s.records, ...s.temps].some(({ plan: p }) => p.pattern === 'training_rest' || (p.pattern === 'zigzag' && (p.highDaysFrom === 'scheduled' || p.highDaysFrom === 'manual')));
+
+/**
+ * The state after reading the plans and the temporary weeks. A failed read of either (null) keeps its saved copy.
+ */
+export function withPlanRead(s: PlanState, got: Pick<PlanState, 'records' | 'minCalories'> | null, temps: TempGoal[] | null): PlanState {
+  return { ...s, ...(got ? { records: got.records, minCalories: got.minCalories } : {}), temps: temps ?? s.temps };
+}
+
+/** The Food tab's offline mark: the day's meals or its temporary weeks could not be read, so what shows may be old. */
+export const foodOffline = (status: FoodDay['status'], tempsFailed: boolean): boolean => status === 'offline' || status === 'failed' || tempsFailed;
+
+/** Who set the goal on the card. On a stretch day the number is the coach's stretch, so "Changed by you" would be false. */
+export const goalSourceOn = <T>(view: DayTargetView, source: T | null): T | null => (view.stretch ? null : source);
 
 type Meal = { id: string; eatenOn: IsoDate; macros: MealMacros };
 
