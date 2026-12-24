@@ -5,17 +5,18 @@ import { pieceServingLabel, pieceWord, type FoodMode } from './piece-word';
 /**
  * Switches what the numbers are for; the numbers themselves never change. A typed amount in g becomes the weight (the
  * untouched 100 does not), and the weight becomes the amount. With no weight the amount is left empty, to be filled in:
- * 100 g would silently make the food wrong. A drink's ml amount is no weight, so it waits as typed.
+ * 100 g would silently make the food wrong. A drink's ml amount is no weight, so it waits as typed. An older food's
+ * serving name stays in the form, so switching back finds it; customFoodPayload uses it only in the mode it belongs to.
  */
 export function switchFoodMode(form: CustomFoodForm, mode: FoodMode): CustomFoodForm {
   if (form.mode === mode) return form;
   if (mode === 'piece') {
     const per = form.per.trim();
     const typed = form.perUnit === 'g' && per !== '100' ? per : parsePerAmount(form.weight) === 100 && form.perUnit === 'g' ? form.weight : '';
-    return { ...form, mode, weight: typed, servingLabel: '', servingFor: '' };
+    return { ...form, mode, weight: typed };
   }
   if (form.perUnit === 'ml' && form.weight.trim() === '') return { ...form, mode };
-  return { ...form, mode, per: form.weight.trim(), perUnit: 'g', servingLabel: '', servingFor: '' };
+  return { ...form, mode, per: form.weight.trim(), perUnit: 'g' };
 }
 
 /** What the numbers are for: "1 bar", "100 g", "250 ml". */

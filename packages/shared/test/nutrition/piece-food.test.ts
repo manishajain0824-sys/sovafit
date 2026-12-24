@@ -45,6 +45,9 @@ describe('Create a food as 1 piece: saving', () => {
     // A bad word left in the box does not matter once a ready-made one is chosen.
     expect(saved({ piece: 'slice', ownWord: '2 slices' }).servings).toEqual([{ label: 'slice (40 g)', grams: 40 }]);
   });
+  it('a very long own word is one problem, not a second one on a box that is not shown', () => {
+    expect(Object.keys(refused({ piece: 'own', ownWord: 'x'.repeat(60) }).fields)).toEqual(['ownWord']);
+  });
   it('needs the weight, by name', () => {
     expect(refused({ weight: '' }).fields).toEqual({ weight: 'Enter the weight of 1 bar in grams.' });
     for (const w of ['0', '-4', 'abc', '5001']) expect(refused({ weight: w }).fields.weight, w).toBe('Type a weight from 1 to 5000 g.');
@@ -117,6 +120,17 @@ describe('Create a food as 1 piece: editing', () => {
     expect(customFoodPayload(old, 'ws', 'f')).toMatchObject({ food: { servings: [{ label: '1 bar', grams: 40 }] } });
     expect(customFoodPayload({ ...old, piece: 'slice' }, 'ws', 'f')).toMatchObject({ food: { servings: [{ label: 'slice (40 g)' }] } });
     expect(customFoodPayload(switchFoodMode(old, 'amount'), 'ws', 'f')).toMatchObject({ food: { servings: [{ label: '1 serving (40 g)' }] } });
+  });
+  it('an older serving name survives switching there and back, until the weight changes', () => {
+    const there = (f: CustomFoodForm, a: 'amount' | 'piece', b: 'amount' | 'piece') => switchFoodMode(switchFoodMode(f, a), b);
+    const servings = (f: CustomFoodForm) => customFoodPayload(f, 'ws', 'f');
+    const slices = reopen({ ...saved(), servings: [{ label: '2 slices', grams: 60 }] });
+    expect(slices.mode).toBe('amount');
+    expect(servings(there(slices, 'piece', 'amount'))).toMatchObject({ food: { servings: [{ label: '2 slices', grams: 60 }] } });
+    expect(servings(switchFoodMode(slices, 'piece'))).toMatchObject({ food: { servings: [{ label: 'piece (60 g)', grams: 60 }] } });
+    expect(servings(switchFoodMode({ ...switchFoodMode(slices, 'piece'), weight: '50' }, 'amount'))).toMatchObject({ food: { servings: [{ label: '1 serving (50 g)', grams: 50 }] } });
+    const old = reopen({ ...saved(), servings: [{ label: '1 bar', grams: 40 }] });
+    expect(servings(there(old, 'amount', 'piece'))).toMatchObject({ food: { servings: [{ label: '1 bar', grams: 40 }] } });
   });
   it('amounts, drinks and names with a count stay in the amount mode', () => {
     for (const [label, grams] of [['1 serving (40 g)', 40], ['1 serving', 40], ['1 serving (250 ml)', 250], ['2 slices', 60], ['1 cup (240 ml)', 240], ['30 g', 30]] as const) {

@@ -423,9 +423,12 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   if (addedPer100 !== null) food.micros = { addedSugar: addedPer100 };
   if (per !== null) {
     const kept = { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN };
-    const serving = word === null ? defaultServing(per, unit, kept) : pieceServing(word, per, kept);
-    if (serving && serving.label.length > 40) fields.per = 'Keep the serving name to 40 characters.';
-    else if (serving) food.servings = [serving];
+    // A piece's name ("1 bar") does not name an amount: such a food opens as a piece, so here it was switched.
+    const serving = word === null ? defaultServing(per, unit, pieceFromServing(kept) === null ? kept : null) : pieceServing(word, per, kept);
+    // A too long own word already has its message; the amount box is not on screen then.
+    if (serving && serving.label.length > 40) {
+      if (!fields.ownWord) fields.per = 'Keep the serving name to 40 characters.';
+    } else if (serving) food.servings = [serving];
   }
   // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
