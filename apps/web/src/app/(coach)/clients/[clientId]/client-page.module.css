@@ -103,7 +103,8 @@
    onto a second line (between words first) instead of being cut off; the row stays the 44 px buttons' height. */
 @media (max-width: 599.98px) {
   .utility { display: none; }
-  .barBack { display: inline-flex; margin-left: calc(-1 * var(--ct-space-2)); padding: 0 var(--ct-space-1); min-width: 30px; }
+  /* A full 44 px to tap; the empty part of it lies behind the avatar, so the arrow and avatar sit as drawn. */
+  .barBack { display: inline-flex; margin-left: calc(-1 * var(--ct-space-2)); margin-right: calc(30px - var(--ct-tap-min)); padding: 0 var(--ct-space-1); }
   .bar { gap: var(--ct-space-1); padding: var(--ct-space-3) var(--ct-space-2) var(--ct-space-3) var(--ct-space-2); }
   .avatar { width: 38px; height: 38px; margin-right: var(--ct-space-1); }
   .name {
@@ -469,7 +470,7 @@
 /* Two .card-row tiles (curved accent line, soft gradient): Program (a button: its list opens right under it) and Meal
    plan (text only). Side by side; a long name ends in "…". */
 .onNow { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); min-width: 0; }
-.onNow > * { flex: 0 1 22rem; min-width: min(18rem, 100%); }
+.onNow > * { flex: 1 1 14rem; min-width: 0; max-width: 22rem; }
 .program { display: flex; min-width: 0; }
 .tile, .programButton {
   gap: var(--ct-space-3);
@@ -504,9 +505,16 @@
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
   /* Both tiles side by side. */
   .onNow { gap: var(--ct-space-2-5); }
-  .onNow > * { flex: 1 1 calc(50% - var(--ct-space-2-5)); min-width: 0; }
+  .onNow > * { flex: 1 1 calc(50% - var(--ct-space-2-5)); max-width: none; }
   .tile, .programButton { gap: var(--ct-space-2); padding: var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-3-5); }
   .tileIcon { width: 34px; height: 34px; }
+}
+/* The smallest phones (320 px): the avatar's room goes to the name and its chip, which wraps instead of running under the
+   buttons, and each tile gets a row of its own. */
+@media (max-width: 359.98px) {
+  .bar .avatar { display: none; }
+  .nameBlock > .pastChip { flex: 0 1 auto; max-width: 100%; height: auto; white-space: normal; }
+  .onNow > * { flex-basis: 100%; }
 }
 
 /* A list inside an AdaptiveDialog: the dialog's body is the one scroll area (UI rules §5.2), so no box of its own. */
