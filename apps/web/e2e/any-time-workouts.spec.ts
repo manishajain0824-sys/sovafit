@@ -135,6 +135,11 @@ test('the box lists it; Give it a day plans a copy and the item stays; Take back
   await expect(give.getByText(`Anika ${a.last} · in the “Any time” list`)).toBeVisible();
   await expect(give.getByText(/is planned for .* and stays in Anika's “Any time” list too\./)).toBeVisible();
   await expect(give.getByText("The planned one counts as missed if Anika doesn't do it.")).toBeVisible();
+  // Drawn two by two on every screen, one line each.
+  const chips = await give.getByRole('group', { name: 'Which day' }).locator('button:has(small)').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: Math.round(r.left), height: r.height })));
+  expect(chips).toHaveLength(4);
+  expect(new Set(chips.map((c) => c.left)).size).toBe(2);
+  for (const c of chips) expect(c.height).toBeLessThan(70);
   await give.getByRole('button', { name: /^Plan for / }).click();
   await expect(give).toBeHidden();
   await expect(page.getByText(new RegExp(`^Planned ${a.name} for `))).toBeVisible();
@@ -233,6 +238,8 @@ test('in progress: chip, Watch live, Take back greyed; a take back that races a 
   const take = page.getByRole('menuitem', { name: /^Take back/ });
   await expect(take).toHaveAttribute('aria-disabled', 'true');
   await expect(take).toContainText('When Anika has finished');
+  // One line: the menu is as wide as its longest words.
+  expect((await take.getByText('When Anika has finished').boundingBox())!.height).toBeLessThanOrEqual(20);
   await expect(page.getByRole('menuitem', { name: 'Watch live', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Give it a day', exact: true })).toHaveCount(0);

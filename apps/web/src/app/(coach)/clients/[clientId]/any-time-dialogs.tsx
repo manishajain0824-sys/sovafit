@@ -80,7 +80,7 @@ export function GiveDayDialog({
         </>
       }
     >
-      <QuickDayPicker legend="Which day" today={today} value={date} onChange={setDate} workoutsOn={workoutsOn} fieldMin={today} error={error} />
+      <QuickDayPicker twoByTwo legend="Which day" today={today} value={date} onChange={setDate} workoutsOn={workoutsOn} fieldMin={today} error={error} />
       {ok ? (
         <>
           <p className={styles.dialogBody}>
