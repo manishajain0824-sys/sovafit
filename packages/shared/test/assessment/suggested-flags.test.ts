@@ -58,6 +58,25 @@ describe('correctives and flags', () => {
     expect(unknown).toBeGreaterThan(0);
   });
 
+  it('holds Thoracic Extension on Foam Roller back while a neck, lower back or shoulder flag is open, and still offers it', () => {
+    const roller: CorrectiveChoice = { ...builtin('thoracic_extension_foam_roller', 'Thoracic Extension on Foam Roller'), direction: 'over', muscles: [{ muscleId: 'chest', side: 'L' }] };
+    const chest = [{ muscleId: 'chest' as const, status: 'over' as const, sides: ['L' as const], sources: [] }];
+    const at = (flags: Parameters<typeof exerciseOptions>[4]) => exerciseOptions(chest, [], [roller], {}, flags);
+    for (const region of ['neck', 'lower_back', 'shoulders'] as const) {
+      for (const type of ['pain', 'injury', 'limitation'] as const) {
+        const flag = { region, side: 'L', type, status: 'open', note: '' } as const;
+        // Not only the first flag: the knee flag before it must not hide it.
+        for (const flags of [[flag], [knee, flag]]) {
+          const out = at(flags);
+          expect(defaultPicks(out), `${region} ${type}`).toEqual([]);
+          expect(out[0]!.options.map((o) => [o.exerciseId, o.unchecked]), `${region} ${type}`).toEqual([['thoracic_extension_foam_roller', flag]]);
+        }
+        expect(defaultPicks(at([{ ...flag, status: 'resolved' }])), `${region} resolved`).toHaveLength(1);
+      }
+    }
+    expect(defaultPicks(at([]))).toHaveLength(1);
+  });
+
   it("pre-picks the coach's own even when the rules do not know it", () => {
     const out = exerciseOptions(groups, [{ ...builtin('mine', 'My Drill'), builtinKey: null, correctiveId: 'c1' }], choices, {}, []);
     expect(defaultPicks(out).map((p) => p.exerciseId)).toEqual(['mine']);

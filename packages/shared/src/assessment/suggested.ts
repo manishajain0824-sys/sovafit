@@ -56,6 +56,14 @@ export type OptionGroup = ConfirmedGroup & { options: ExerciseOption[] };
 
 export const MAX_OPTIONS = 4;
 
+/**
+ * Built-ins the safety rules recognise only by a word in the name ("extension"), so their answer can't be trusted for
+ * these open flags: treated as not checked. A hold until the head coach signs off the stretch rules (24 Dec 2026).
+ */
+const HELD_FOR: Readonly<Record<string, readonly CautionFlag['region'][]>> = {
+  thoracic_extension_foam_roller: ['neck', 'lower_back', 'shoulders'],
+};
+
 const lowerFirst = (s: string) => (/^[A-Z]{2,}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 function tagged(choice: CorrectiveChoice, g: ConfirmedGroup): boolean {
@@ -80,7 +88,9 @@ export function exerciseOptions(
     const { checked, cautions } = exerciseCautions({ name: c.name, primaryMuscles: c.primaryMuscles ?? [] }, flags);
     const caution = cautions.find((x) => x.signedOff)?.flag ?? null;
     const draft = cautions[0]?.flag ?? null;
-    return { known: checked, caution, unchecked: caution ? null : (draft ?? (checked ? null : regional)) };
+    const heldFor = HELD_FOR[c.builtinKey ?? ''] ?? [];
+    const held = flags.find((f) => f.status === 'open' && heldFor.includes(f.region)) ?? null;
+    return { known: checked, caution, unchecked: caution ? null : (draft ?? held ?? (checked ? null : regional)) };
   };
   const order = (o: Pick<ExerciseOption, 'caution' | 'unchecked'>) => (o.caution ? 2 : o.unchecked ? 1 : 0);
   return groups.map((g) => {
