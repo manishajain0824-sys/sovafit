@@ -36,6 +36,7 @@ import { ReloadButton } from '@/components/reload-button';
 import { AdaptiveDialog, Button, ErrorText, PhoneActionBar, SelectField, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
+import { useKeepPlace } from '@/lib/use-keep-place';
 import calendar from '@/components/calendar/calendar.module.css';
 import { saveAssessmentReview } from './actions';
 import type { RunPaths } from './links';
@@ -91,6 +92,11 @@ export function FindingsView({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
+
+  // Rows come and go above what the coach is looking at (a body-map pick, Change, a row moving section). Note the row in
+  // view before the change and, once the change is drawn, scroll by how far it moved: it stays where it was on the screen.
+  const keepPlace = useKeepPlace(marks, changing);
+  const holdPlace = (row: { muscleId: MuscleId; status: MarkStatus } | null = null) => keepPlace(row && `${row.muscleId}|${row.status}`);
 
   const inputs = useMemo(() => assessment.tests.map((t) => ({ definition: t.definition, status: t.entry.status, results: t.entry.results })), [assessment.tests]);
   const findings = useMemo(() => observedFindings(inputs), [inputs]);
@@ -164,18 +170,22 @@ export function FindingsView({
     // Tapping the chosen one again takes the decision back (a suggestion goes back to waiting; one the coach added
     // goes away).
     if (r.review === decision || (r.origin === 'coach' && decision === 'rejected')) {
+      holdPlace(r);
       setMarks([{ muscleId: r.muscleId, side: r.side, mark: null }]);
       return;
     }
+    holdPlace(r);
     setMarks([{ muscleId: r.muscleId, side: r.side, mark: { status: r.status, review: decision, sources: ids(r) } }]);
   }
 
   function change(g: ReviewGroup, status: MarkStatus) {
+    holdPlace(g);
     setChanging(null);
     setMarks(g.rows.map((r) => ({ muscleId: r.muscleId, side: r.side, mark: { status, review: 'confirmed' as const, sources: ids(r) } })));
   }
 
   function confirmAll() {
+    holdPlace();
     setMarks(pending.map((r) => ({ muscleId: r.muscleId, side: r.side, mark: { status: r.status, review: 'confirmed' as const, sources: ids(r) } })));
   }
 
@@ -187,6 +197,7 @@ export function FindingsView({
   function choose(status: MarkStatus | null) {
     if (!picking) return;
     const r = rowAt(picking.id, picking.side);
+    holdPlace();
     setMarks([{ muscleId: picking.id, side: picking.side, mark: status ? { status, review: 'confirmed', sources: r ? ids(r) : [] } : null }]);
     setPicking(null);
   }
@@ -296,7 +307,7 @@ export function FindingsView({
                   group={g}
                   editable={editable}
                   changing={changing === `${g.muscleId}|${g.status}`}
-                  onChangeOpen={() => setChanging((c) => (c === `${g.muscleId}|${g.status}` ? null : `${g.muscleId}|${g.status}`))}
+                  onChangeOpen={() => { holdPlace(g); setChanging((c) => (c === `${g.muscleId}|${g.status}` ? null : `${g.muscleId}|${g.status}`)); }}
                   onChange={(st) => change(g, st)}
                   onReview={review}
                 />
@@ -406,7 +417,7 @@ function GroupRow({
 }) {
   const name = regionSideLabel(g.muscleId, 'none');
   return (
-    <li className={styles.group} data-testid={`mark-${g.muscleId}-${g.status}`}>
+    <li className={styles.group} data-testid={`mark-${g.muscleId}-${g.status}`} data-place-key={`${g.muscleId}|${g.status}`}>
       <div className={styles.groupHead}>
         <div className={styles.groupTitle}>
           <span className={styles.groupName} data-ph-safe="">{name}</span>
