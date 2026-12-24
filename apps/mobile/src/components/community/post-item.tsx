@@ -23,7 +23,7 @@ import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
 import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
-import { CardView, LinkedText, cardFill } from './parts';
+import { CardView, LinkedText, WorkoutGallery, cardFill } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
 import type { CardPerson } from './profile-card-sheet';
@@ -236,6 +236,8 @@ export function PostItem({
   const preview = variant === 'feed' ? commentPreview(post.recentComments, ctx.blocked, PREVIEW_COMMENTS) : [];
   const viewAll = variant === 'feed' ? viewAllCommentsLabel(post.commentCount) : null;
 
+  const openPhoto = (img: { path: string }) => void fullUrls(img.path).then((u) => u && setViewing(u));
+
   const menuButton = detail ? undefined : (
     <Pressable
       testID="post-menu"
@@ -271,8 +273,25 @@ export function PostItem({
         onOpenProfile={ctx.onOpenProfile ? () => ctx.onOpenProfile?.({ id: post.authorId, name: post.authorName, avatarUrl }) : undefined} />
 
       {post.body ? <LinkedText text={post.body} testID="post-body" /> : null}
-      {post.card && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
-      {post.images.length > 0 ? (
+      {post.card?.kind === 'workout' ? (
+        // A shared workout: sticker, Workout Summary and photos, one swipe each, every page at its own height.
+        <View onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-workout">
+          <WorkoutGallery
+            card={post.card}
+            images={post.images}
+            units={ctx.units}
+            authorName={post.authorName}
+            width={photoBox.maxWidth}
+            maxPhotoHeight={photoBox.maxHeight}
+            bleed={space[3.5]}
+            photoUrls={photoUrls}
+            onOpenPhoto={openPhoto}
+            onOpenPost={detail ? undefined : onOpenComments}
+          />
+        </View>
+      ) : null}
+      {post.card && post.card.kind !== 'workout' && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
+      {post.card?.kind !== 'workout' && post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
           {galleryIsCarousel(!!post.card, post.images.length) ? (
             // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
@@ -283,7 +302,7 @@ export function PostItem({
               onPressCard={detail ? undefined : onOpenComments}
               width={photoBox.maxWidth}
               photoUrls={photoUrls}
-              onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}
+              onOpen={openPhoto}
             />
           ) : (
             post.images.map((img, i) => (
@@ -293,7 +312,7 @@ export function PostItem({
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
                 testID={`post-photo-${i}`}
-                onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
+                onPress={() => openPhoto(img)}
                 style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
               >
                 <SharpPhoto
