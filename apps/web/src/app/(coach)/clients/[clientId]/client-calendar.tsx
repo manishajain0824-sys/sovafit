@@ -793,11 +793,11 @@ export function ClientCalendar({
       </header>
 
       {/* "On now" (MJ, 24 Dec 2026): the program (opens the list of programs) and the meal plan (text only). A tile
-          with nothing to show is left out, and the row with it. */}
+          with nothing to show is left out, and the row with it. Days with two meal plans get a tile for each. */}
       {shownProgram(assignments, today) || planBars.length > 0 ? (
         <div className={pageStyles.onNow}>
           <ProgramButton assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
-          {planBars.slice(0, 1).map((bar) => (
+          {planBars.map((bar) => (
             <MealPlanTile key={bar.name} name={bar.name} cycleLabel={bar.cycleLabel ?? null} />
           ))}
         </div>

@@ -480,7 +480,10 @@
 .programButton { width: 100%; min-height: var(--ct-tap-min); color: var(--ct-text); font: inherit; text-align: left; cursor: pointer; }
 .programButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .programButton > svg { flex: none; z-index: 1; }
-.tileIcon { z-index: 1; color: var(--ct-accent-text); }
+.tileIcon { z-index: 1; }
+/* Dark, as drawn: the picture takes the accent text colour (Light keeps the kit's primary). */
+:global(:root[data-theme='dark']) .tileIcon { color: var(--ct-accent-text); }
+@media (prefers-color-scheme: dark) { :global(:root[data-theme='system']) .tileIcon { color: var(--ct-accent-text); } }
 .tileText { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; z-index: 1; }
 .tileValue { overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
@@ -500,8 +503,8 @@
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
   /* Both tiles side by side. */
-  .onNow { flex-wrap: nowrap; gap: var(--ct-space-2-5); }
-  .onNow > * { flex: 1 1 0; min-width: 0; }
+  .onNow { gap: var(--ct-space-2-5); }
+  .onNow > * { flex: 1 1 calc(50% - var(--ct-space-2-5)); min-width: 0; }
   .tile, .programButton { gap: var(--ct-space-2); padding: var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-2-5) var(--ct-space-3-5); }
   .tileIcon { width: 34px; height: 34px; }
 }
