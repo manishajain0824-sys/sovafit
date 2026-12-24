@@ -32,6 +32,8 @@ const builtins = [
   choice('side', 'Side Lying Leg Raise', 'under', 'glute_medius'),
   choice('step', 'Step-Down', 'under', 'glute_medius'),
 ];
+/** The same three, with a calf exercise the safety rules know (they do not know Calf Foam Roll), so both groups start with one. */
+const known = [choice('raise', 'Calf Raise', 'over', 'calves'), ...builtins.slice(1)];
 const mark = (muscleId: MuscleId, status: 'over' | 'under', review: 'confirmed' | 'suggested' = 'confirmed') =>
   ({ muscleId, side: 'L', status, review, sources: [] }) as unknown as StoredMark;
 const marks = [mark('glute_medius', 'under'), mark('calves', 'over')];
@@ -64,17 +66,17 @@ const caution = 'Open Left knee pain: check this exercise with John';
 
 describe('Suggested workout (after Findings)', () => {
   it('is already made from the default picks: release and stretch first, then strengthen, one Swap per exercise', () => {
-    const html = view({ flags: [] });
+    const html = view({ flags: [], builtins: known });
     const text = words(html);
     expect(html).toMatch(/<h1[^>]*>Suggested workout<\/h1>/);
     expect(text).toContain('John White| · Initial|');
     expect(text).not.toContain('per confirmed muscle');
     expect(text).toContain('2 exercises for John’s 2 confirmed muscles');
-    const order = ['Release and stretch', 'Calf Foam Roll', 'Strengthen', 'Side Lying Leg Raise'].map((w) => text.indexOf(w));
+    const order = ['Release and stretch', 'Calf Raise', 'Strengthen', 'Side Lying Leg Raise'].map((w) => text.indexOf(w));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(order).not.toContain(-1);
     expect(html.match(/data-testid="swap-exercise"/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Swap Calf Foam Roll"');
+    expect(html).toContain('aria-label="Swap Calf Raise"');
   });
 
   it('never pre-picks a cautioned exercise; once picked, its row shows the amber caution', () => {
@@ -85,8 +87,8 @@ describe('Suggested workout (after Findings)', () => {
     expect(html).toContain(caution);
   });
 
-  it('with an open flag, an exercise the safety rules cannot check is not pre-picked: its group starts empty, with "+ Add exercise"', () => {
-    const html = view();
+  it.each([['with an open flag', [knee]], ['with no flag', []]])('%s, an exercise the safety rules cannot check is not pre-picked: its group starts empty, with "+ Add exercise"', (_, flags) => {
+    const html = view({ flags });
     expect(html).not.toContain('Calf Foam Roll');
     expect(html).toContain('data-testid="add-exercise-over"');
     expect(words(html)).toContain('1 exercise for John’s 2 confirmed muscles');
@@ -94,7 +96,7 @@ describe('Suggested workout (after Findings)', () => {
 
   it('hides "+ Add exercise" where nothing is left to add', () => {
     // Calves has one exercise, already in; Step-Down is left for glute medius.
-    const html = view({ flags: [] });
+    const html = view({ flags: [], builtins: known });
     expect(html.match(/data-testid="add-exercise-(over|under)"/g)).toEqual(['data-testid="add-exercise-under"']);
   });
 

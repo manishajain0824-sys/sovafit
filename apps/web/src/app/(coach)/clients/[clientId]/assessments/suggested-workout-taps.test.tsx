@@ -37,7 +37,8 @@ const choice = (exerciseId: string, name: string, direction: 'over' | 'under', m
   builtinKey: exerciseId,
   evidence: 'moderate',
 });
-const builtins = [choice('roll', 'Calf Foam Roll', 'over', 'calves'), choice('side', 'Side Lying Leg Raise', 'under', 'glute_medius'), choice('step', 'Step-Down', 'under', 'glute_medius')];
+// The safety rules know all three, so the default picks are roll and side.
+const builtins = [choice('roll', 'Calf Raise', 'over', 'calves'), choice('side', 'Side Lying Leg Raise', 'under', 'glute_medius'), choice('step', 'Step-Down', 'under', 'glute_medius')];
 const mark = (muscleId: MuscleId, status: 'over' | 'under') => ({ muscleId, side: 'L', status, review: 'confirmed', sources: [] }) as unknown as StoredMark;
 const marks = [mark('glute_medius', 'under'), mark('calves', 'over')];
 const assessment = (status: 'draft' | 'done') => ({ id: 'a1', slot: 'initial', status, tests: [] }) as unknown as AssessmentDetail;
