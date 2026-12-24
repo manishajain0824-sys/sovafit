@@ -445,7 +445,7 @@ describe('a refused save with taps that change the rows', () => {
     const [warmup, kept, ...rest] = exercises(start)[0]!.sets;
     const id = exercises(start)[0]!.id;
     // A warm-up and working sets: without the check, the warm-up would let the last working set go.
-    const doc = { ...start, blocks: start.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (e.id === id ? { ...e, sets: [{ ...warmup!, setType: 'warmup' as const }, kept!, ...rest] } : e)) })) } as WorkoutLogDoc;
+    const doc = { ...start, blocks: start.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (e.id === id ? { ...e, sets: [{ ...warmup!, setType: 'warmup' as const }, kept!, ...rest] } : e)) })) };
     const remove = (l: WorkoutLogDoc, setId: string) => deleteSetsTap([setRemoval(exercises(l)[0]!, setId)!], T);
     const server = new Server(doc);
     const cut = remove(doc, kept!.id);
