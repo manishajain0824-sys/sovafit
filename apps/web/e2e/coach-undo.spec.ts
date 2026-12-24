@@ -348,11 +348,18 @@ async function bothBarsShowing(page: Page, size: string) {
   return { note, toast };
 }
 
-const boxes = async (note: Locator, toast: Locator) => {
-  const n = await note.locator('visible=true').first().boundingBox();
-  const t = await toast.locator('.toast, > div').first().boundingBox();
-  return { n: n!, t: t! };
-};
+/** Both boxes read in one go; null once either bar has gone (the Undo bar shows for 5 seconds). */
+const boxes = (page: Page) =>
+  page.evaluate(() => {
+    const box = (el: Element | null | undefined) => {
+      const r = el?.getBoundingClientRect();
+      return r && r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+    };
+    const undo = [...document.querySelectorAll('[role="status"]')].find((el) => /^Removed /.test(el.textContent ?? '') && el.getBoundingClientRect().width > 0);
+    const n = box(document.querySelector('[data-testid="draft-restored"]')?.firstElementChild);
+    const t = box(undo?.firstElementChild);
+    return n && t ? { n, t } : null;
+  });
 
 for (const s of SIZES) {
   test.describe(`undo bar with the restored note ${s.size}`, () => {
@@ -363,10 +370,14 @@ for (const s of SIZES) {
       await expect(note).toBeVisible();
       await expect(toast).toBeVisible();
       await page.waitForTimeout(300);
-      const { n, t } = await boxes(note, toast);
+      const { n, t } = (await boxes(page))!;
       expect(overlaps(n, t), `note ${JSON.stringify(n)} and Undo bar ${JSON.stringify(t)} overlap`).toBe(false);
-      // Stacked: the Undo bar above the note, with a gap. Side by side is fine too.
-      if (!(n.x + n.width <= t.x || t.x + t.width <= n.x)) expect(t.y + t.height).toBeLessThanOrEqual(n.y - 8);
+      // Stacked: a gap between them. On a phone Undo is part of the bottom bar, so the note goes above the bar.
+      const stacked = n.x < t.x + t.width && t.x < n.x + n.width;
+      if (stacked) expect(s.size === 'phone' ? t.y - (n.y + n.height) : n.y - (t.y + t.height)).toBeGreaterThanOrEqual(8);
+      for (const button of await page.locator('[data-phone-action-bar] button:visible').all()) {
+        expect(overlaps(n, (await button.boundingBox())!), 'the note covers a bottom bar button').toBe(false);
+      }
       await expectToastClear(page, toast);
       if (s.size !== 'desktop') await shoot(page, `both-${s.size}`);
     });
@@ -377,18 +388,22 @@ test.describe('undo bar with the restored note, every width from a phone to a de
   test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false });
   test('no overlap at any width; reports where the bars go from stacked to side by side', async ({ page }) => {
     test.slow();
-    const { note, toast } = await bothBarsShowing(page, 'desktop');
+    await bothBarsShowing(page, 'desktop');
     const sideBySide: number[] = [];
-    for (let w = 1300; w >= 600; w -= 20) {
+    let narrowest = Infinity;
+    for (let w = 1300; w >= 600; w -= 50) {
       await page.setViewportSize({ width: w, height: 900 });
-      await page.waitForTimeout(120);
-      if (!(await toast.isVisible()) || !(await note.isVisible())) break;
-      const { n, t } = await boxes(note, toast);
+      await page.waitForTimeout(100);
+      const both = await boxes(page);
+      if (!both) break;
+      const { n, t } = both;
+      narrowest = w;
       expect(overlaps(n, t), `at ${w}px: note ${JSON.stringify(n)} and Undo bar ${JSON.stringify(t)} overlap`).toBe(false);
       if (n.x + n.width <= t.x || t.x + t.width <= n.x) sideBySide.push(w);
     }
+    expect(narrowest, 'the Undo bar left before every width was checked').toBe(600);
     test.info().annotations.push({ type: 'smallest width with the bars side by side', description: String(Math.min(...sideBySide)) });
-    console.log(`SIDE-BY-SIDE down to ${Math.min(...sideBySide)}px (scanned 1300 to 600 in steps of 20)`);
+    console.log(`SIDE-BY-SIDE down to ${Math.min(...sideBySide)}px (scanned 1300 to 600 in steps of 50)`);
     expect(sideBySide.length).toBeGreaterThan(0);
   });
 });
