@@ -3,7 +3,7 @@ import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
 import type { FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt } from './serving-sheet';
-import { QuickAddTooMany, addMealFromBox, isUnsure, quickAddFoods, tryAddFoods, unsureIds, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
+import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, undoAdded, unsureIds, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -27,7 +27,7 @@ function setup(fail: Error[] = []) {
 describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
   it('adds every food in one call, each with its own key, to the chosen meal and day', async () => {
     const { add, deps, keys, sent } = setup();
-    expect(await quickAddFoods(deps, target, 'meal:m1', [oats, banana], keys)).toBe('meal-1');
+    expect(await quickAddFoods(deps, target, ['meal:m1'], [oats, banana], keys)).toBe('meal-1');
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0]?.[0]).toMatchObject({ workspaceId: 'ws', eatenOn: '2026-12-19' });
     expect(sent(0)).toEqual([
@@ -38,40 +38,40 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
   it('hands over the keys once the foods are in, never after a failure: Undo removes exactly those', async () => {
     const { deps, keys, sent } = setup([refused]);
     const onAdded = vi.fn();
-    await expect(quickAddFoods({ ...deps, onAdded }, target, 'logged:k', [oats, banana], keys)).rejects.toBe(refused);
+    await expect(quickAddFoods({ ...deps, onAdded }, target, ['logged:k'], [oats, banana], keys)).rejects.toBe(refused);
     expect(onAdded).not.toHaveBeenCalled();
-    await quickAddFoods({ ...deps, onAdded }, target, 'logged:k', [oats, banana], keys);
+    await quickAddFoods({ ...deps, onAdded }, target, ['logged:k'], [oats, banana], keys);
     expect(onAdded).toHaveBeenCalledExactlyOnceWith(sent(1).map((i) => i.key));
   });
   it('keeps the keys after a failure, so Try again cannot add twice', async () => {
     const { deps, keys, sent } = setup([refused]);
-    await expect(quickAddFoods(deps, target, 'food:oats', [oats], keys)).rejects.toBe(refused);
-    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [oats], keys)).rejects.toBe(refused);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(sent(1)[0]?.key).toBe(sent(0)[0]?.key);
   });
   it('retries once after a dropped connection with the same keys', async () => {
     const { add, deps, keys, sent } = setup([offline]);
-    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(add).toHaveBeenCalledTimes(2);
     expect(sent(1)).toEqual(sent(0));
   });
   it('drops the keys once added, so adding the same row again later is a new add', async () => {
     const { deps, keys, sent } = setup();
-    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
-    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(sent(1)[0]?.key).not.toBe(sent(0)[0]?.key);
     expect(keys).toEqual({});
   });
   it('gives another meal or day its own keys', async () => {
     const { deps, keys, sent } = setup([refused]);
-    await expect(quickAddFoods(deps, target, 'food:oats', [oats], keys)).rejects.toBe(refused);
-    await quickAddFoods(deps, { ...target, meal: 'Lunch' }, 'food:oats', [oats], keys);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [oats], keys)).rejects.toBe(refused);
+    await quickAddFoods(deps, { ...target, meal: 'Lunch' }, ['food:oats'], [oats], keys);
     expect(sent(1)[0]?.key).not.toBe(sent(0)[0]?.key);
   });
   it(`refuses more than ${MEAL_ITEMS_MAX} foods without calling the server, and does nothing with none`, async () => {
     const { add, deps, keys } = setup();
-    await expect(quickAddFoods(deps, target, 'meal:big', Array.from({ length: MEAL_ITEMS_MAX + 1 }, () => oats), keys)).rejects.toBeInstanceOf(QuickAddTooMany);
-    expect(await quickAddFoods(deps, target, 'meal:none', [], keys)).toBeNull();
+    await expect(quickAddFoods(deps, target, ['meal:big'], Array.from({ length: MEAL_ITEMS_MAX + 1 }, () => oats), keys)).rejects.toBeInstanceOf(QuickAddTooMany);
+    expect(await quickAddFoods(deps, target, ['meal:none'], [], keys)).toBeNull();
     expect(add).not.toHaveBeenCalled();
   });
 });
@@ -100,8 +100,9 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
         for (const i of [items].flat<(NewItem | readonly NewItem[])[], 2>()) day.set(i.key ?? '', i.versionId);
         return now.after ? Promise.reject(now.after) : Promise.resolve('meal-1');
       },
-      isTransient: () => true,
-      isNoSignal: () => true,
+      isTransient: (e: unknown) => e !== refused,
+      isNoSignal: (e: unknown) => e !== refused,
+      isRefused: (e: unknown) => e === refused,
       wait: () => Promise.resolve(),
       newKey: () => `k${++n}`,
       unsure,
@@ -109,12 +110,14 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
     const tap = (a: MealBoxAt, sources = ['m1', 'logged:k'], to: FoodTarget = target) => {
       const unsure = { notes, ids: unsureIds('ws', to, sources) };
       return addMealFromBox(
-        { isUnsure: () => isUnsure(unsure), addFoods: async () => (await tryAddFoods(deps(unsure), to, sources.at(-1)!, a.foods, keys)).kind, queue: (q) => (queued.push(q), Promise.resolve(true)), refuse },
+        { isUnsure: () => isUnsure(unsure), addFoods: async () => (await tryAddFoods(deps(unsure), to, sources, a.foods, keys)).kind, queue: (q) => (queued.push(q), Promise.resolve(true)), refuse },
         a,
         numbers,
       );
     };
-    return { day, queued, refuse, now, notes, tap, sent };
+    // "Choose foods one by one", with the same keys and notes.
+    const oneByOne = (foods: NewItem[], sources = ['m1', 'logged:k']) => quickAddFoods(deps({ notes, ids: unsureIds('ws', target, sources) }), target, sources, foods, keys);
+    return { day, queued, refuse, now, notes, tap, sent, oneByOne };
   }
 
   it('no signal before anything was sent: queued by its numbers, once', async () => {
@@ -166,6 +169,63 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
     expect(await p.tap(at(40))).toBe(true);
     expect(p.queued).toHaveLength(1);
   });
+  it('refused by the server: nothing was saved, so without signal its numbers are queued after that', async () => {
+    const p = phone();
+    p.now.before = refused;
+    expect(await p.tap(at(40))).toBe(false);
+    expect([p.notes.size, p.queued.length]).toEqual([0, 0]);
+    delete p.now.before;
+    p.now.read = noSignal;
+    expect(await p.tap(at(40))).toBe(true);
+    expect(p.queued).toEqual([numbers]);
+  });
+  it('a lost reply, then refused (another tap, or the automatic retry): the note stays', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    delete p.now.after;
+    p.now.before = refused;
+    expect(await p.tap(at(80))).toBe(false);
+    delete p.now.before;
+    p.now.read = noSignal;
+    expect(await p.tap(at(40))).toBe(false);
+    expect(p.queued).toEqual([]);
+
+    const notes = new Set<string>();
+    const unsure = { notes, ids: unsureIds('ws', target, ['m1']) };
+    const { deps } = setup([offline, refused]);
+    await expect(quickAddFoods({ ...deps, isRefused: (e) => e === refused, unsure }, target, ['m1'], [oats], {})).rejects.toBe(refused);
+    expect(isUnsure(unsure)).toBe(true);
+  });
+  it('a lost reply, then the same foods one by one: added once, also with one unticked or one more ticked', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap({ ...at(40), foods: [banana, { ...oats, quantity: 40 }] });
+    delete p.now.after;
+    expect(p.day.size).toBe(2);
+    await p.oneByOne([oats]); // without the banana above it
+    expect(p.day.size).toBe(2);
+
+    const q = phone();
+    q.now.after = lostReply;
+    await expect(q.oneByOne([oats])).rejects.toBe(lostReply);
+    delete q.now.after;
+    expect(await q.tap({ ...at(40), foods: [banana, oats] })).toBe(true); // and the other way round
+    expect(q.day.size).toBe(2);
+  });
+  it('the row shows the meal just saved: the box and the list still find the keys of the first try', async () => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40));
+    delete p.now.after;
+    await p.oneByOne([oats], ['m2', 'logged:k']);
+    expect(p.day.size).toBe(1);
+  });
+  it('the same food twice in a meal is two foods', async () => {
+    const p = phone();
+    await p.oneByOne([oats, oats]);
+    expect(p.day.size).toBe(2);
+  });
   it('another day, meal or past meal is not held back', async () => {
     const p = phone();
     p.now.after = lostReply;
@@ -193,5 +253,36 @@ describe('the "Added" ticks', () => {
   });
   it('another meal or day starts without ticks', () => {
     expect(withTick({ at: 'day|Lunch', rows: [{ key: 'row', add: 'a' }] }, 'day|Dinner', 'x', 'b')).toEqual({ at: 'day|Dinner', rows: [{ key: 'x', add: 'b' }] });
+  });
+});
+
+describe('openFoodList ("Choose foods one by one")', () => {
+  it('does nothing while an add is on its way: the box stays and no list opens', () => {
+    const deps = { busy: true, close: vi.fn(), open: vi.fn() };
+    openFoodList(deps, 'meal');
+    expect([deps.close.mock.calls, deps.open.mock.calls]).toEqual([[], []]);
+  });
+  it('else closes the box and opens the list of that meal', () => {
+    const deps = { busy: false, close: vi.fn(), open: vi.fn() };
+    openFoodList(deps, 'meal');
+    expect(deps.close).toHaveBeenCalledOnce();
+    expect(deps.open).toHaveBeenCalledExactlyOnceWith('meal');
+  });
+});
+
+describe('undoAdded (Undo on the toast)', () => {
+  const setupUndo = () => ({ undoFoods: vi.fn(), removeMeal: vi.fn(), unmarkCopies: vi.fn() });
+  it('foods that were added: takes back that add and no meal', () => {
+    const deps = setupUndo();
+    undoAdded(deps, { foods: 'add-1', meals: [] });
+    expect(deps.undoFoods).toHaveBeenCalledExactlyOnceWith('add-1');
+    expect(deps.removeMeal).not.toHaveBeenCalled();
+  });
+  it('meals kept on the phone: removes each one and its copied mark', () => {
+    const deps = setupUndo();
+    undoAdded(deps, { meals: [{ id: 'a' }, { id: 'b' }] });
+    expect(deps.undoFoods).not.toHaveBeenCalled();
+    expect(deps.removeMeal.mock.calls).toEqual([[{ id: 'a' }], [{ id: 'b' }]]);
+    expect(deps.unmarkCopies).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
   });
 });

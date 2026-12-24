@@ -37,6 +37,9 @@ export class FoodCallError extends Error {
   }
 }
 
+/** True when the server answered with an error of its own, so the call saved nothing (a lost connection has no code). */
+export const isRefused = (e: unknown): boolean => e instanceof FoodCallError && !e.offline && !!e.code;
+
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
   return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }

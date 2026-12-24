@@ -18,7 +18,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-const { FoodCallError, addFoodToMeal, loggedFoodsFrom, recentFoodsFrom } = await import('./food-items-api');
+const { FoodCallError, addFoodToMeal, isRefused, loggedFoodsFrom, recentFoodsFrom } = await import('./food-items-api');
 const { LOGGED_ITEMS_SELECT, RECENT_FOODS_SELECT } = await import('./food-queries');
 const item = { versionId: 'v', servingLabel: 'g', quantity: 100 };
 const fresh = { workspaceId: 'ws', eatenAt: '2026-12-12T12:00:00.000Z', eatenOn: '2026-12-12' as IsoDate };
@@ -130,5 +130,12 @@ describe('loggedFoodsFrom (Recent & frequent foods and Meals you logged)', () =>
     expect(LOGGED_ITEMS_SELECT).toContain('meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type)');
     expect(LOGGED_ITEMS_SELECT).not.toContain('micros');
     expect(LOGGED_ITEMS_SELECT).not.toContain('servings');
+  });
+});
+
+describe('isRefused (the server said no, so nothing was saved)', () => {
+  it('only with an error code of the server, never for a lost connection or an unknown failure', () => {
+    expect([new FoodCallError('42501', false), new FoodCallError('54000', false), new FoodCallError('PT429', false)].map(isRefused)).toEqual([true, true, true]);
+    expect([new FoodCallError('', true), new FoodCallError('504', true, false), new FoodCallError(null, false), new FoodCallError('', false), new Error('x')].map(isRefused)).toEqual([false, false, false, false, false]);
   });
 });

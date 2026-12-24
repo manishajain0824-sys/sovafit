@@ -64,8 +64,8 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
-import { QuickAddTooMany, addMealFromBox, isUnsure, tryAddFoods, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
+import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { QuickAddTooMany, addMealFromBox, isUnsure, mealAddKeys, openFoodList, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -415,10 +415,12 @@ export default function AddMealScreen() {
         add: addFoodToMeal,
         isTransient: (e: unknown) => e instanceof FoodCallError && e.offline,
         isNoSignal: (e: unknown) => e instanceof FoodCallError && e.noSignal,
+        isRefused,
         newKey: randomUUID,
         unsure: { notes: unsureAdds, ids: unsureIds(ws, target, sources) },
       };
-      const r = await tryAddFoods(deps, target, key, list, addKeys.current);
+      // A meal's keys are shared with its one-by-one list; `queued` is given for meals only.
+      const r = await tryAddFoods(deps, target, sources, list, opts.queued === undefined ? addKeys.current : mealAddKeys);
       if (r.kind === 'no-signal' && opts.queued) return 'no-signal';
       if (r.kind !== 'added') {
         const e = r.kind === 'failed' ? r.error : null;
@@ -462,13 +464,16 @@ export default function AddMealScreen() {
   function addPastMeal(m: LoggedMealCard) {
     const b = pastMealBox(m, today, food?.history.find((h) => h.id === m.mealId));
     if (b) openBox({ kind: 'meal', box: b });
-    else if (!logging.current) openPastMeal(m);
+    else openPastMeal(m);
   }
 
-  function openPastMeal(m: LoggedMealCard) {
-    setFoodTarget(target);
-    setPickedMeal(m);
-    router.push('/food/logged-meal');
+  function openPastMeal(card: LoggedMealCard | null, from?: MealBox) {
+    const open = (m: LoggedMealCard) => {
+      setFoodTarget(target);
+      setPickedMeal(m, from ? [from.source, from.key] : [m.mealId]);
+      router.push('/food/logged-meal');
+    };
+    openFoodList({ busy: logging.current, close: closeBox, open }, card);
   }
 
   function logManual() {
@@ -521,9 +526,7 @@ export default function AddMealScreen() {
 
   function undoLast() {
     if (!food || !undo) return;
-    if (undo.foods) void undoFoods(undo.foods);
-    for (const m of undo.meals) void food.remove(m);
-    void food.unmarkCopies(undo.meals.map((m) => m.id)).catch(() => undefined);
+    undoAdded({ undoFoods: (f) => void undoFoods(f), removeMeal: (m) => void food.remove(m), unmarkCopies: (ids) => void food.unmarkCopies(ids).catch(() => undefined) }, undo);
     setUndo(null);
   }
 
@@ -1160,10 +1163,7 @@ export default function AddMealScreen() {
           if (f) addRecentFood(f);
         }}
         onOneByOne={() => {
-          if (logging.current) return;
-          const card = box?.kind === 'meal' ? box.box.card : null;
-          closeBox();
-          if (card) openPastMeal(card);
+          if (box?.kind === 'meal') openPastMeal(box.box.card, box.box);
         }}
       />
       <View style={[styles.column, styles.toast, { bottom: 76 + insets.bottom }]} pointerEvents="box-none">

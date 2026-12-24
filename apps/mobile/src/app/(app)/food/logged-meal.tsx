@@ -24,11 +24,11 @@ import { font, foodText } from '@/components/food/food-type';
 import { FoodGroup } from '@/components/food/food-ui';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, fetchMealRefs } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchMealRefs, isRefused } from '@/lib/food-items-api';
 import { getFoodTarget } from '@/lib/food-target';
-import { getPickedMeal } from '@/lib/logged-meal-pick';
+import { getPickedMeal, getPickedSources } from '@/lib/logged-meal-pick';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { QuickAddTooMany, quickAddFoods, unsureAdds, unsureIds } from '@/lib/quick-add';
+import { QuickAddTooMany, mealAddKeys, quickAddFoods, unsureAdds, unsureIds } from '@/lib/quick-add';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity } from '@/theme/theme';
@@ -49,6 +49,7 @@ export default function LoggedMealScreen() {
   const food = useFood();
   const { session, workspace } = useSession();
   const [card] = useState(() => getPickedMeal());
+  const [sources] = useState(() => getPickedSources());
   const [today] = useState(() => localToday());
   const [target] = useState(() => getFoodTarget() ?? { meal: suggestedMealForDate(new Date()), day: today });
   const items = useMemo(() => card?.items ?? [], [card]);
@@ -57,8 +58,6 @@ export default function LoggedMealScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const adding = useRef(false);
-  // One key per food and amount, kept for Try again, so a repeat after a lost reply adds nothing twice (quickAddFoods).
-  const keys = useRef<Record<string, string>>({});
 
   const rows = items.map((item) => ({ item, on: on[item.id] ?? false, quantity: parseFoodAmount(text[item.id] ?? '', gramsPerServingOf(item.servingLabel)) }));
   const total = pickedTotal(rows);
@@ -74,8 +73,6 @@ export default function LoggedMealScreen() {
   }
   const dayWord = target.day === today ? 'Today' : recentDayLabel(target.day, today).replace(/^./, (c) => c.toUpperCase());
   const n = total.count;
-  const mealKey = card.mealId;
-  const rowKey = `meal:${mealKey}`;
 
   async function add() {
     if (!me || !workspaceId || adding.current || n === 0) return;
@@ -85,8 +82,9 @@ export default function LoggedMealScreen() {
     // Each food at the version it was logged at, so the numbers shown are the numbers added.
     const chosen = rows.flatMap((r) => (r.on && r.quantity !== null && r.quantity > 0 ? [{ versionId: r.item.versionId, servingLabel: r.item.servingLabel, quantity: r.quantity }] : []));
     try {
-      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID, unsure: { notes: unsureAdds, ids: unsureIds(workspaceId, target, [mealKey]) } };
-      const mealId = await quickAddFoods(deps, target, rowKey, chosen, keys.current);
+      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, isRefused, newKey: randomUUID, unsure: { notes: unsureAdds, ids: unsureIds(workspaceId, target, sources) } };
+      // The keys are shared with the serving box, so foods sent there with a lost reply are not added again from here.
+      const mealId = await quickAddFoods(deps, target, sources, chosen, mealAddKeys);
       if (mealId === null) return;
       await food?.loadDay(target.day);
       // Back to Food, then the meal they went to (as adding one food does).
