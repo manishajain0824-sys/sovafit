@@ -68,6 +68,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
   const q = typed.trim().toLowerCase();
   const matches = q === '' ? [] : p.clients.filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => Number(p.pickedIds.includes(b.id)) - Number(p.pickedIds.includes(a.id)));
   const chosen = p.pickedIds.map((id) => p.clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
+  const pausedNames = chosen.filter((c) => c.paused === true).map((c) => c.firstName || c.name);
   return (
     <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
       <div className={cx(styles.fields, has && styles.fields4)}>
@@ -147,6 +148,7 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
             ))}
           </ul>
         ) : null}
+        {pausedNames.length > 0 ? <p className={cx(styles.hint, styles.noteTight)} data-testid="paused-line">{pausedNames.join(', ')}: Paused · can’t be assigned</p> : null}
         {p.addedNote ? <p className={cx(styles.hint, styles.noteTight, styles.noteOk)} data-testid="added-note"><span aria-hidden="true">✓ </span>{p.addedNote}</p> : null}
         {p.otherPlansLine ? <p className={cx(styles.hint, styles.noteTight)} data-testid="other-plans-line">{p.otherPlansLine}</p> : null}
       </div>

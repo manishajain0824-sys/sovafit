@@ -127,6 +127,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [removing, setRemoving] = useState(false);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
   const [pending, setPending] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const archiveRunning = useRef(false);
+  // The name as stored: Archive sends this one, never a name still being typed.
+  const savedName = useRef(detail?.name ?? '');
   const [error, setErrorRaw] = useState<FieldError | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
@@ -138,6 +142,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
   const picked_clients = pickedIds.map((id) => reloaded[id] ?? clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
   const first = picked_clients[0] ?? null;
+  // Billing can pause a client who is already on the plan. She stays in For, but Save leaves her out: one paused client would refuse everyone.
+  const pausedIds = new Set(clients.filter((c) => c.paused === true).map((c) => c.id));
+  const assignable = picked_clients.filter((c) => !pausedIds.has(c.id));
   const single = picked_clients.length === 1;
   // The client whose goal and weekly plan are on screen (the "Showing" switcher picks one when there are 2 or more).
   const shown = picked_clients.find((c) => c.id === showing) ?? first;
@@ -203,7 +210,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     const inside = extraErrorPlan(issues.errors, viewInputs.extra).inside;
     return { errors: issues.errors.filter((_, i) => !inside.includes(i)), warnings: issues.belowMinimum ? [] : issues.warnings };
   })();
-  const differs = single && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  // A paused client's weekly plan can't be changed either, so it is not offered.
+  const differs = single && assignable.length === 1 && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
@@ -345,12 +353,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
         const res = await saveMealPlan({ id: planId ?? newPlanId.current, name, note, cycleWeeks: cycle, items, ...(dayTargets !== undefined ? { dayTargets } : {}) });
         if (!res.ok) return res;
         setPlanId(res.planId);
+        savedName.current = name;
         return { ok: true as const, planId: res.planId };
       },
       ids: () => {
         const contentChanged = storedPartly.current || signature('', '', cycle, items) !== initialRun.content || (dayTargets !== undefined && canon(dayTargets) !== canon(detail?.dayTargets ?? {}));
         const datesTouched = startsOn !== initialRun.startsOn || runWeeks !== initialRun.runWeeks;
-        return idsToAssign({ pickedIds, existingIds, contentChanged, datesTouched });
+        return idsToAssign({ pickedIds, existingIds, contentChanged, datesTouched }).filter((id) => !pausedIds.has(id));
       },
       s2: (id, ids) => assignMealPlan(id, ids, startsOn, runWeeks),
       s3: willChangeHers && first
@@ -383,9 +392,17 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   }
 
   async function archive() {
-    if (!planId) return;
-    const out = await archiveMealPlan(planId, name);
-    if (!out.ok) return setError({ code: out.code });
+    // A ref, not the state: the second tap of a quick double tap still sees the old state.
+    if (!planId || archiveRunning.current || pending) return;
+    archiveRunning.current = true;
+    setArchiving(true);
+    setError(null);
+    const out = await archiveMealPlan(planId, savedName.current).catch(() => ({ ok: false as const, code: 'meal_plan_save_failed' as const }));
+    if (!out.ok) {
+      archiveRunning.current = false;
+      setArchiving(false);
+      return setError({ code: out.code });
+    }
     await guard.release();
     router.replace('/nutrition/plans');
     router.refresh();
@@ -417,6 +434,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
         <div className={nutriStyles.form} role="group" aria-labelledby="plan-title">
           <PageHeader titleId="plan-title" title={detail ? 'Edit meal plan' : 'New meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals." className={styles.hdr} />
 
+          {/* While Save or Archive runs, nothing can be typed or tapped: an edit made then would be lost when the page leaves. */}
+          <div className={styles.saving} inert={pending || archiving} data-testid="plan-form">
           <PlanSettingsCard
             name={name}
             onName={setName}
@@ -636,6 +655,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             /> : null}
           </div>
 
+          </div>
+
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
           {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
@@ -643,30 +664,30 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
           {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{(() => { const i = goalSaved.note.indexOf('. '); return i < 0 ? goalSaved.note : <><b>{goalSaved.note.slice(0, i + 1)}</b>{goalSaved.note.slice(i + 1)}</>; })()}</p> : null}
-          <div className={styles.acts} role="group" aria-label="Meal plan actions">
+          <div className={styles.acts} role="group" aria-label="Meal plan actions" inert={archiving}>
             {planId !== null ? <span className={cx(styles.hint, styles.statusPhone, stepError && styles.statusSr)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
-            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save" data-assign={picked_clients.length > 0 ? 'true' : 'false'}>
-              {pending ? 'Saving…' : saveLabel(picked_clients.map((c) => c.firstName || c.name))}
+            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save" data-assign={assignable.length > 0 ? 'true' : 'false'}>
+              {pending ? 'Saving…' : saveLabel(assignable.map((c) => c.firstName || c.name))}
             </Button>
             <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
               Cancel
             </Button>
             {planId !== null ? <span className={cx(styles.hint, styles.statusIpad, stepError && styles.statusSr)} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
             {picked_clients.length === 0 ? <span className={cx(styles.hint, styles.footTemplate)} data-testid="plan-footer-template">Only for checking this plan. It never changes a client’s calories.</span> : null}
-            {picked_clients.length > 0 ? <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: picked_clients.map((c) => c.firstName || c.name) })}</span> : null}
+            {assignable.length > 0 ? <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: assignable.map((c) => c.firstName || c.name) })}</span> : null}
           </div>
           {planId !== null ? (
-            <div className={styles.archiveRow}>
+            <div className={styles.archiveRow} inert={pending || archiving}>
               <Button variant="quiet" onClick={() => setRemoving(true)} phSafe data-testid="archive-open">Archive plan</Button>
             </div>
           ) : null}
           {planId !== null && removing ? (
-            <div className={styles.note} role="group" aria-label="Archive this plan" data-testid="archive-note">
+            <div className={styles.note} role="group" aria-label="Archive this plan" inert={pending} data-testid="archive-note">
               <strong>Archive this plan?</strong>
               <span className={styles.hint}>It leaves your library. Clients already on it keep it until it ends.</span>
               <div className={styles.acts}>
-                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} phSafe>Cancel</Button>
-                <Button variant="danger" size="compact" onClick={() => void archive()} phSafe data-testid="archive-confirm">Archive</Button>
+                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} disabled={archiving} phSafe>Cancel</Button>
+                <Button variant="danger" size="compact" onClick={() => void archive()} pending={archiving} phSafe data-testid="archive-confirm">Archive</Button>
               </div>
             </div>
           ) : null}

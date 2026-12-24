@@ -1378,3 +1378,6 @@
 .addDrawer .swapNote { margin-block: -8px -10px; }
 /* Look 8 SHOULD (phone): the Offer a choice line is 14px in text2 and wraps as drawn. */
 @media (max-width: 599.98px) { .page .addDrawer .nest > .meta { font-size: 14px; color: var(--ct-text2); } }
+
+/* Holds the form so it can be inert while saving; it draws nothing and takes no part in the layout. */
+.saving { display: contents; }

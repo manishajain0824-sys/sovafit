@@ -12,11 +12,12 @@ const push = vi.fn();
 vi.mock('./plans.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/nutrition/plans/p1' }));
 const saveMealPlan = vi.fn();
+const archiveMealPlan = vi.fn();
 const assignMealPlan = vi.fn();
 const loadClientCalories = vi.fn();
 const loadFoodNotesFor = vi.fn();
 const loadHersFor = vi.fn();
-vi.mock('./actions', () => ({ archiveMealPlan: vi.fn(), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadHersFor: (...a: unknown[]) => loadHersFor(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a), searchPlanSources: () => Promise.resolve({ ok: true, recipes: [], coachMeals: [] }) }));
+vi.mock('./actions', () => ({ archiveMealPlan: (...a: unknown[]) => archiveMealPlan(...a), assignMealPlan: (...a: unknown[]) => assignMealPlan(...a), saveMealPlan: (...a: unknown[]) => saveMealPlan(...a), loadClientCalories: (...a: unknown[]) => loadClientCalories(...a), loadHersFor: (...a: unknown[]) => loadHersFor(...a), loadFoodNotesFor: (...a: unknown[]) => loadFoodNotesFor(...a), searchPlanSources: () => Promise.resolve({ ok: true, recipes: [], coachMeals: [] }) }));
 const saveTargets = vi.fn();
 vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: (...a: unknown[]) => saveTargets(...a) }));
 const saveWeekPlan = vi.fn();
@@ -1151,5 +1152,66 @@ describe('New meal plan page flows', () => {
     const cardLines = new Set(inCard.map((e) => e.closest('p')));
     expect(cardLines.size).toBe(1);
     expect([...cardLines][0]!.getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('Code review of 371db06d3', () => {
+  const later = () => { let done!: (v: unknown) => void; let fail!: (e: Error) => void; const p = new Promise((r, j) => { done = r; fail = j; }); return { p, done, fail }; };
+
+  it('the form is inert while saving, and usable again when the save fails', async () => {
+    const wait = later();
+    saveMealPlan.mockReturnValueOnce(wait.p);
+    await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
+    await type(q('plan-name')!, 'Renamed');
+    const form = q('plan-name')!.closest('[data-testid="plan-form"]')!;
+    expect(form.hasAttribute('inert')).toBe(false);
+    await click(q('plan-save')!);
+    expect(form.hasAttribute('inert')).toBe(true);
+    // Save stays outside it, so keyboard focus is not lost.
+    expect(form.contains(q('plan-save'))).toBe(false);
+    await act(async () => { wait.fail(new Error('offline')); });
+    await flush();
+    expect(form.hasAttribute('inert')).toBe(false);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('a paused client already on the plan is left out, the others are assigned, and the page says so', async () => {
+    await mount(base({ runs: [run('c1'), run('c2')] }), [her('c1', 'Priya'), { ...her('c2', 'Rohan'), paused: true as const }]);
+    expect(q('paused-line')?.textContent).toBe('Rohan: Paused · can’t be assigned');
+    expect(q('plan-save')?.textContent).toBe('Save and assign to Priya');
+    await type(q('plan-starts')!, '2026-12-30');
+    await click(q('plan-save')!);
+    expect(assignMealPlan.mock.calls[0]![1]).toEqual(['c1']);
+    expect(push).toHaveBeenCalledWith('/nutrition/plans');
+  });
+
+  it('only a paused client on the plan: the plan is saved and nobody is assigned', async () => {
+    await mount(base({ runs: [run('c2')] }), [{ ...her('c2', 'Rohan'), calories: 2000, paused: true as const }]);
+    expect(q('plan-save')?.textContent).toBe('Save plan');
+    await type(q('plan-starts')!, '2026-12-30');
+    await click(q('plan-save')!);
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    expect(assignMealPlan).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith('/nutrition/plans');
+  });
+
+  it('Archive sends the saved name once, and a rejected call shows an error and can be tried again', async () => {
+    const wait = later();
+    archiveMealPlan.mockReturnValueOnce(wait.p);
+    await mount(base(), []);
+    await type(q('plan-name')!, 'Half typed');
+    await click(q('archive-open')!);
+    await act(async () => { q('archive-confirm')!.click(); q('archive-confirm')!.click(); });
+    await click(q('archive-confirm')!);
+    expect(archiveMealPlan).toHaveBeenCalledTimes(1);
+    expect(archiveMealPlan).toHaveBeenCalledWith('p1', 'Plan');
+    expect(q('plan-form')?.hasAttribute('inert')).toBe(true);
+    await act(async () => { wait.fail(new Error('offline')); });
+    await flush();
+    expect(host.textContent).toContain("Couldn't save the meal plan. Please try again.");
+    expect(q('plan-form')?.hasAttribute('inert')).toBe(false);
+    archiveMealPlan.mockResolvedValueOnce({ ok: true });
+    await click(q('archive-confirm')!);
+    expect(archiveMealPlan).toHaveBeenCalledTimes(2);
   });
 });

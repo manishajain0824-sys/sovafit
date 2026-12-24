@@ -44,7 +44,8 @@ export function EditCaloriesDrawer({ clientId, firstName, goal, protein, carbs, 
   const save = async () => {
     if (kcal === null) return;
     setPending(true);
-    const out = await saveTargets(clientId, targetsInput(kcal, { protein, carbs, fat }));
+    // A dropped connection rejects the call: say so and let her press Save again ("Saving..." never sticks).
+    const out = await saveTargets(clientId, targetsInput(kcal, { protein, carbs, fat })).catch(() => ({ ok: false as const, code: 'targets_save_failed' as const }));
     setPending(false);
     if (!out.ok) return setError({ code: out.code });
     onSaved(kcal);

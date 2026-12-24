@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { saveTargets } from '../../clients/[clientId]/food-tab/actions';
 import { EditCaloriesDrawer } from './edit-calories-drawer';
 
 vi.mock('../../clients/[clientId]/food-tab/actions', () => ({ saveTargets: vi.fn(() => Promise.resolve({ ok: true })) }));
@@ -59,5 +60,19 @@ describe('Look 7 M7: Save is solid before an edit', () => {
     edit(el, '');
     const off = document.querySelector<HTMLButtonElement>('[data-testid="goal-save"]')!;
     expect(off.disabled || off.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+});
+
+describe('A save whose call is rejected (dropped connection)', () => {
+  it('shows the targets error and Save works again', async () => {
+    vi.mocked(saveTargets).mockRejectedValueOnce(new Error('offline'));
+    const el = mount();
+    edit(el, '1800');
+    const save = document.querySelector<HTMLButtonElement>('[data-testid="goal-save"]')!;
+    await act(async () => { save.click(); await Promise.resolve(); });
+    expect(document.body.textContent).toContain("Couldn't save the targets. Please try again.");
+    expect(save.getAttribute('aria-busy')).not.toBe('true');
+    await act(async () => { save.click(); await Promise.resolve(); });
+    expect(saveTargets).toHaveBeenCalledTimes(2);
   });
 });
