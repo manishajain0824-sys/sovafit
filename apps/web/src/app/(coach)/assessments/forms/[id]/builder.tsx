@@ -8,7 +8,6 @@ import {
   FORM_NAME_MAX,
   addQuestion,
   addFormSection,
-  deleteQuestion,
   deleteFormSection,
   duplicateQuestion,
   duplicateFormSection,
@@ -34,6 +33,7 @@ import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useMediaQuery } from '@/lib/use-media-query';
+import { useQuestionUndo } from './question-undo';
 import { createForm, deleteForm, saveForm } from '../actions';
 import { QuestionDialog } from './question-dialog';
 import styles from './builder.module.css';
@@ -294,6 +294,9 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
     );
   };
 
+  // "Deleted … · Undo": the delete has already autosaved; Undo puts the question back and saves again.
+  const undo = useQuestionUndo(doc, () => latest.current.doc, (d) => change({ doc: d }), phone);
+
   const questionMenu = (q: FormQuestion, i: number, count: number) => (
     <MoreMenu
       label={`More for ${q.title}`}
@@ -305,7 +308,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
           .filter((s) => s.id !== section!.id)
           .map((s) => ({ label: `Move to ${sectionShort(s)}`, onSelect: () => change({ doc: moveQuestionToSection(doc, q.id, s.id) }) })),
         ...(full ? [] : [{ label: 'Duplicate', onSelect: () => change({ doc: duplicateQuestion(doc, q.id).doc }) }]),
-        { label: 'Delete', onSelect: () => change({ doc: deleteQuestion(doc, q.id) }), danger: true },
+        { label: 'Delete', onSelect: () => undo.deleteQuestion(q.id), danger: true },
       ]}
     />
   );
@@ -473,8 +476,9 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
         ) : null}
       </div>
 
+      {phone ? null : undo.toast}
       {phone ? (
-        <PhoneActionBar>
+        <PhoneActionBar notice={undo.toast}>
           <div className={styles.phoneBar}>
             <Button variant="create" size="compact" onClick={() => startQuestion()} disabledReason={full ? `Up to ${FORM_MAX_QUESTIONS} questions` : undefined} phSafe>
               + Question

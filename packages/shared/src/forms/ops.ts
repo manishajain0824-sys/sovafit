@@ -273,3 +273,50 @@ export function followUpParents(doc: FormDoc, questionId: string): FormQuestion[
 export function formCopyName(name: string): string {
   return `${name} copy`.slice(0, 80);
 }
+
+/**
+ * Undo for `deleteQuestion`. `before` is the form just before the delete. Puts the question back (same id, options,
+ * its own follow-up rule) after the nearest earlier question of its section that is still there, and gives back the
+ * follow-up rules of other questions that pointed at it (the delete dropped them), unless the coach has set a rule on
+ * that question since. Everything else in `current` stays. A server holds only this document: sent forms and their
+ * answers are separate frozen copies, so a delete never touched an answer.
+ */
+export function restoreQuestion(current: FormDoc, before: FormDoc, questionId: string): FormDoc {
+  if (current.sections.some((s) => s.questions.some((q) => q.id === questionId))) return current;
+  const was = before.sections.find((s) => s.questions.some((q) => q.id === questionId));
+  const question = was?.questions.find((q) => q.id === questionId);
+  const into = current.sections.find((s) => s.id === was?.id);
+  if (!was || !question || !into) return current;
+  const present = new Set(into.questions.map((q) => q.id));
+  let at = 0;
+  for (let i = was.questions.indexOf(question) - 1; i >= 0; i--) {
+    const prev = was.questions[i]!;
+    if (present.has(prev.id)) {
+      at = into.questions.findIndex((q) => q.id === prev.id) + 1;
+      break;
+    }
+  }
+  const rules = new Map<string, NonNullable<FormQuestion['showIf']>>();
+  for (const s of before.sections) for (const q of s.questions) if (q.showIf?.questionId === questionId) rules.set(q.id, q.showIf);
+  const placed = {
+    ...current,
+    sections: current.sections.map((s) => {
+      if (s.id !== into.id) return s;
+      const questions = [...s.questions];
+      questions.splice(at, 0, question);
+      return { ...s, questions };
+    }),
+  };
+  // A rule only comes back where it can still be true: the question after the one it follows, and no rule set since.
+  const order = placed.sections.flatMap((s) => s.questions.map((q) => q.id));
+  return {
+    ...placed,
+    sections: placed.sections.map((s) => ({
+      ...s,
+      questions: s.questions.map((q) => {
+        const rule = rules.get(q.id);
+        return rule && !q.showIf && order.indexOf(questionId) < order.indexOf(q.id) ? { ...q, showIf: rule } : q;
+      }),
+    })),
+  };
+}
