@@ -24,7 +24,7 @@ import { AddToCard } from '@/components/food/add-to-card';
 import { CategoryChips } from '@/components/food/category-chips';
 import { recipeStepRuns, recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
-import { font, foodText } from '@/components/food/food-type';
+import { font, foodText, runFont } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
 import { accentWashImage } from '@/components/ui/painter-style';
@@ -450,7 +450,7 @@ export default function RecipeDetailScreen() {
                 <View key={i} style={styles.stepRow}>
                   <Text style={[font(800, 15), styles.stepNo]}>{i + 1}.</Text>
                   <Text style={[font(500, 15), styles.flex]}>
-                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={[r.bold && font(800, 15), r.italic && styles.italic]}>{r.text}</Text> : r.text))}
+                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 15)}>{r.text}</Text> : r.text))}
                   </Text>
                 </View>
               ))}
@@ -510,7 +510,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.fill,
   },
   gap4: { gap: 6 },
-  italic: { fontStyle: 'italic' },
   notes: { gap: 6 },
   notesText: { lineHeight: 22 },
   sub: {

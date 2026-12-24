@@ -202,3 +202,29 @@ export function ShareIcon({ size = 20, color = palette.ink }: { size?: number; c
     </Svg>
   );
 }
+
+/** The numbered-list button of the Recipe Editor's Instructions box (MJ, 24 Dec 2026). */
+export function NumberedListIcon({ size = 20, color = palette.text }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M10 6h10M10 12h10M10 18h10" />
+      <Path d="M4 4.5l1.5-1V9M3.2 14.6c.3-1.2 2.6-1.2 2.6.2 0 1.1-2.6 2-2.6 3.2h2.8" strokeWidth={1.7} />
+    </Svg>
+  );
+}
+
+export function UndoIcon({ size = 18, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+    </Svg>
+  );
+}
+
+export function RedoIcon({ size = 18, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
+    </Svg>
+  );
+}

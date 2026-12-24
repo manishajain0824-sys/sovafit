@@ -1927,5 +1927,8 @@ export { formatIntakeProjection, intakeProjection } from './nutrition/intake-pro
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export {
   continueNumbers, editMarks, isMarked, markRuns, marksFromDb, marksToDb, MAX_RECIPE_MARKS, recipeStepRuns, toggleMark, toggleNumbers, trimMarked,
-  type TextMark, type TextRun,
+  type Selection as TextSelection, type TextMark, type TextRun,
 } from './nutrition/recipe-marks';
+export {
+  cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
+} from './nutrition/recipe-text-editor';

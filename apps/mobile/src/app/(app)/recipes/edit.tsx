@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Image, Keyboard, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import {
   RECIPE_LIMITS,
-  editMarks,
   emptyRecipeForm,
   firstRecipeProblem,
   foodErrorMessage,
@@ -305,7 +304,8 @@ export default function RecipeEditScreen() {
   );
   const instructions = (
     <>
-      <InstructionsCard typing={typing} value={form.howTo} onChange={(howTo) => setForm((f) => ({ ...f, howTo, howToMarks: editMarks(f.howToMarks ?? [], f.howTo, howTo) }))} />
+      {/* A recipe that has just opened starts a new history, so Undo never empties it. */}
+      <InstructionsCard key={loaded ? 'open' : 'loading'} typing={typing} start={{ text: form.howTo, marks: form.howToMarks ?? [] }} onChange={({ text, marks }) => patch({ howTo: text, howToMarks: marks })} />
       <Field label="Notes" optional size={15}>
         <FoodInput
           {...typing}
