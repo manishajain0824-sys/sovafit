@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nearestFirst, UndoToast } from './undo-toast';
+import { nearestFirst, UndoToast, useUndoNotice } from './undo-toast';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,4 +45,42 @@ it('with onEscape: calls that, never onDone', () => {
 it('nearestFirst: the next one, then the previous one, outwards', () => {
   expect(nearestFirst(['a', 'b', 'c', 'd', 'e'], 2)).toEqual(['d', 'b', 'e', 'a']);
   expect(nearestFirst(['a'], 0)).toEqual([]);
+});
+
+// The phone's exercise window: once the last row is gone there is no row and no Add button to go to.
+it('the toast in a window goes while it has the focus: focus goes to the first button of the window that works', async () => {
+  // jsdom has no layout, so nothing would count as visible.
+  const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  function Page() {
+    const notice = useUndoNotice(true);
+    return (
+      <>
+        <button type="button">Behind the window</button>
+        <div role="dialog">
+          <button type="button" disabled>
+            Not now
+          </button>
+          <button type="button" data-testid="first">
+            Close
+          </button>
+          <button type="button" data-testid="show" onClick={() => notice.show('Removed Squat', { item: '#gone', near: ['#gone-too'] }, () => null)}>
+            Remove
+          </button>
+          {notice.toast}
+        </div>
+      </>
+    );
+  }
+  try {
+    act(() => root.render(<Page />));
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="show"]')!.click());
+    const undo = document.querySelector<HTMLButtonElement>('[data-testid="undo-toast"] button')!;
+    undo.focus();
+    expect(document.activeElement).toBe(undo);
+    act(() => undo.click());
+    expect(document.querySelector('[data-testid="undo-toast"]')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-testid="first"]')));
+  } finally {
+    rects.mockRestore();
+  }
 });
