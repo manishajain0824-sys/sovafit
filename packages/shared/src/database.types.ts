@@ -8242,6 +8242,7 @@ export type Database = {
           scheduled_on: string | null
           source_hash: string | null
           source_workout_id: string | null
+          swapped_from_on: string | null
           updated_at: string
           workspace_id: string
         }
@@ -8258,6 +8259,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -8274,6 +8276,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           updated_at?: string
           workspace_id?: string
         }
