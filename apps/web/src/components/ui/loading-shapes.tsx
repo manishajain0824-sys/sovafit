@@ -24,9 +24,9 @@ export function Shape({ kind = 'bar', w, h, className, style, first }: { kind?: 
 }
 
 /** A white card holding rows (or anything else). */
-export function ShapeCard({ children, className, style, first }: { children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined; first?: boolean | undefined }) {
+export function ShapeCard({ children, className, style, first, second, inset }: { children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined; first?: boolean | undefined; second?: boolean | undefined; inset?: boolean | undefined }) {
   return (
-    <div className={cx(styles.card, className)} style={style} data-shape-row={first ? 'first' : undefined}>
+    <div className={cx(styles.card, inset && styles.inset, className)} style={style} data-shape-row={first ? 'first' : second ? 'second' : undefined}>
       {children}
     </div>
   );
@@ -42,6 +42,7 @@ export function ShapeRow({
   widths,
   end,
   first,
+  second,
   titleHeight = 13,
 }: {
   lead?: number;
@@ -50,10 +51,11 @@ export function ShapeRow({
   widths: [number, number];
   end?: number | undefined;
   first?: boolean | undefined;
+  second?: boolean | undefined;
   titleHeight?: number;
 }) {
   return (
-    <div className={styles.row} data-shape-row={first ? 'first' : ''}>
+    <div className={styles.row} data-shape-row={first ? 'first' : second ? 'second' : ''}>
       <Shape kind={leadKind} w={lead} h={lead} first={first} />
       <div className={styles.lines}>
         <Shape w={`${widths[0]}%`} h={titleHeight} />
@@ -62,6 +64,23 @@ export function ShapeRow({
       {end ? <Shape kind="round" w={end} h={end} className={styles.rowEnd} /> : null}
     </div>
   );
+}
+
+type Sizes = [phone: number, ipad: number, desktop: number];
+const px = (n: number) => `${n}px`;
+
+/** Moves what it holds down by a few pixels per screen size: [phone, iPad, desktop]. */
+export function Lift({ by, children }: { by: Sizes; children: ReactNode }) {
+  return (
+    <div className={styles.lift} style={{ '--lift-phone': px(by[0]), '--lift-ipad': px(by[1]), '--lift-desk': px(by[2]) } as CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+/** Row heights per screen size: [phone, iPad, desktop]. */
+export function rowHeights(h: Sizes): CSSProperties {
+  return { '--row-h-phone': px(h[0]), '--row-h-ipad': px(h[1]), '--row-h-desk': px(h[2]) } as CSSProperties;
 }
 
 export { styles as shapeStyles };

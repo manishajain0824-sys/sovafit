@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui';
-import { LoadingShapes, Shape, ShapeCard, ShapeRow } from '@/components/ui/loading-shapes';
+import { LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, rowHeights } from '@/components/ui/loading-shapes';
 import { NotificationBell } from './notifications/bell';
 import styles from './loading-screens.module.css';
 import messagesStyles from './messages/messages.module.css';
@@ -28,11 +28,28 @@ const both = (phone: ReactNode, wide: ReactNode) => (
 );
 
 /** `n` rows in one card; the first carries the marker the test measures. */
-function Rows({ n, lead = 44, leadKind = 'square', end, firstMarker = true }: { n: number; lead?: number; leadKind?: 'round' | 'square'; end?: number; firstMarker?: boolean }) {
+function Rows({
+  n,
+  lead = 44,
+  leadKind = 'square',
+  end,
+  firstMarker = true,
+  heights,
+  inset,
+}: {
+  n: number;
+  lead?: number;
+  leadKind?: 'round' | 'square';
+  end?: number;
+  firstMarker?: boolean;
+  /** Row height on [phone, iPad, desktop]: the real page's. */
+  heights: [number, number, number];
+  inset?: boolean;
+}) {
   return (
-    <ShapeCard>
+    <ShapeCard style={rowHeights(heights)} inset={inset}>
       {Array.from({ length: n }, (_, i) => (
-        <ShapeRow key={i} lead={lead} leadKind={leadKind} widths={W[i % W.length]!} end={end} first={firstMarker && i === 0} />
+        <ShapeRow key={i} lead={lead} leadKind={leadKind} widths={W[i % W.length]!} end={end} first={firstMarker && i === 0} second={firstMarker && i === 1} />
       ))}
     </ShapeCard>
   );
@@ -69,9 +86,10 @@ export function CommunityLoading() {
           }
         />
         <Shape kind="block" w="100%" h={48} />
+        <Lift by={[0, 33, 14]}>
         <div className={communityStyles.feed}>
           {[0, 1, 2].map((i) => (
-            <ShapeCard key={i} className={styles.postCard} first={i === 0}>
+            <ShapeCard key={i} className={styles.postCard} first={i === 0} second={i === 1}>
               <div className={styles.postHead}>
                 <Shape kind="round" w={39} h={39} first={i === 0} />
                 <div className={styles.postLines}>
@@ -86,6 +104,7 @@ export function CommunityLoading() {
             </ShapeCard>
           ))}
         </div>
+        </Lift>
       </div>
     </LoadingShapes>
   );
@@ -121,9 +140,9 @@ export function AssessmentsLoading() {
         <span className={styles.phoneOnly}>
           <Shape kind="block" w="100%" h={48} />
         </span>
-        <div style={{ marginTop: -1 }}>
-          <Rows n={6} lead={40} leadKind="round" />
-        </div>
+        <Lift by={[-1, 75, 45]}>
+          <Rows n={6} lead={40} leadKind="round" heights={[91, 63, 57]} inset />
+        </Lift>
       </div>
     </LoadingShapes>
   );
@@ -149,12 +168,14 @@ export function NutritionLoading() {
             </>
           }
         />
-        <div className={styles.wrap} style={{ flexWrap: 'nowrap' }} data-shape-row="first">
-          <Shape kind="pill" w={78} h={44} />
-          <Shape kind="pill" w={90} h={44} />
-          <Shape kind="pill" w={114} h={44} />
-        </div>
-        <Rows n={5} lead={44} leadKind="square" firstMarker={false} />
+        <Lift by={[0, 9, 9]}>
+          <div className={styles.wrap} style={{ flexWrap: 'nowrap' }} data-shape-row="first">
+            <Shape kind="pill" w={78} h={44} />
+            <Shape kind="pill" w={90} h={44} />
+            <Shape kind="pill" w={114} h={44} />
+          </div>
+        </Lift>
+        <Rows n={5} lead={44} leadKind="square" firstMarker={false} heights={[72, 72, 72]} />
       </div>
     </LoadingShapes>
   );
@@ -176,7 +197,9 @@ export function WorkoutsLoading() {
         />
         {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}
         {both(<Shape kind="block" w="100%" h={48} />, <Shape kind="block" w={479} h={48} />)}
-        <Rows n={6} lead={44} leadKind="square" />
+        <Lift by={[0, 32, 49]}>
+          <Rows n={6} lead={44} leadKind="square" heights={[60, 58, 57]} inset />
+        </Lift>
       </div>
     </LoadingShapes>
   );
@@ -205,7 +228,7 @@ export function ExercisesLoading() {
               <Shape kind="pill" w={74} h={44} />
             </div>
             <div style={{ marginTop: -9 }}>
-              <Rows n={6} lead={44} leadKind="square" end={19} />
+              <Rows n={6} lead={44} leadKind="square" end={19} heights={[71, 71, 71]} />
             </div>
           </>,
           <>
@@ -213,8 +236,9 @@ export function ExercisesLoading() {
             <Shape kind="block" w="100%" h={47} />
             <Shape kind="pill" w={700} h={38} />
             <Shape kind="pill" w={560} h={38} />
+            <Lift by={[0, 91, 13]}>
             <div className={styles.two}>
-              <Rows n={6} lead={44} leadKind="square" end={18} />
+              <Rows n={6} lead={44} leadKind="square" end={18} heights={[64, 64, 64]} />
               <ShapeCard className={styles.detail}>
                 <Shape w={220} h={13} />
                 <Shape kind="block" w="100%" h={190} />
@@ -222,6 +246,7 @@ export function ExercisesLoading() {
                 <Shape w="72%" h={13} />
               </ShapeCard>
             </div>
+            </Lift>
           </>,
         )}
       </div>
@@ -248,7 +273,7 @@ export function MessagesLoading() {
             </div>
           </div>
           <div className={groupStyles.scroll}>
-            <Rows n={6} lead={40} leadKind="round" />
+            <Rows n={6} lead={40} leadKind="round" heights={[65, 65, 65]} inset />
           </div>
         </section>
         <section className={cx(messagesStyles.pane, messagesStyles.threadPane)} />
