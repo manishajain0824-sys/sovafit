@@ -346,6 +346,8 @@ export {
   updateExerciseOptions,
 } from './workouts/doc-ops';
 export type { RestMemory } from './workouts/doc-ops';
+export { removedLabel, restoreProblem, restoreRemoved } from './workouts/restore-removed';
+export type { RestoreProblem } from './workouts/restore-removed';
 export { applyReorder, canStepEntry, entrySections, moveBlockEntry, moveSectionEntry, reorderEntries, stepEntry } from './workouts/reorder';
 export type { ReorderEntry } from './workouts/reorder';
 export {
@@ -730,6 +732,8 @@ export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, super
 export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';
 export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreFits, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
 export type { RemovedSets } from './logs/set-removal';
+export { markedSets, undoMarked } from './logs/mark-all-undo';
+export type { MarkedSet } from './logs/mark-all-undo';
 export {
   COMMON_EXERCISES,
   EQUIPMENT_CHIPS,
