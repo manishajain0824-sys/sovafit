@@ -2,8 +2,8 @@ import type { FormDoc, FormOption, FormQuestion, FormQuestionType } from './sche
 
 /**
  * The ready-made "Initial client interview" (board QN4): 4 sections, 33 questions, about 10 minutes. Every workspace
- * gets a copy (supabase/migrations/20261121011000_forms.sql seeds it from the JSON of this document; a test keeps the
- * two the same). Almost every question is chips; text boxes only where words matter. A Yes on medical conditions,
+ * gets a copy (the newest supabase migration that defines private.form_ready_made_doc() seeds it from the JSON of this
+ * document; a test keeps the two the same). Almost every question is chips; text boxes only where words matter. A Yes on medical conditions,
  * medication or pain is flagged for the coach, each with a follow-up.
  */
 
@@ -43,7 +43,8 @@ export const INITIAL_INTERVIEW: FormDoc = {
       title: 'Goals & Motivation',
       short: 'Goals',
       questions: [
-        q('main_goal', 'Main goal', 'single', { options: GOALS, other: true, required: true }),
+        // Pick several since 20261224010000_forms_main_goal_pick_several.sql (it was pick one).
+        q('main_goal', 'Main goal', 'multi', { options: GOALS, other: true, required: true }),
         q('other_goals', 'Other goals', 'multi', { options: GOALS, other: true }),
         q('why', 'Why does it matter to you?', 'text', { short: 'Why it matters' }),
         q('in_months', 'What would you like to see in 3–6 months?', 'text', { required: true, short: 'In 3–6 months' }),
