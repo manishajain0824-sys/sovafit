@@ -24,6 +24,7 @@
 .meta { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); line-height: 16px; color: var(--ct-ink-muted); }
 /* Phone: "2 × 30 s each side · Hip flexors" stays on one line, as drawn. */
 .row { column-gap: 10px; }
+.row > .thumb { margin-right: 4px; }
 .row .meta { font-size: 12px; }
 
 /* 36 px as drawn, 44 px to the finger. */
@@ -101,6 +102,7 @@
 @container findings (min-width: 640px) {
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-4); }
   .row { min-height: 56px; column-gap: var(--ct-space-3); }
+  .row > .thumb { margin-right: 0; }
   .row .meta { font-size: var(--ct-size-caption); }
   /* Dose and muscle on a line each, so a muscle name is never split. */
   .rowMeta { display: flex; flex-direction: column; gap: 1px; }
