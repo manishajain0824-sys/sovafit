@@ -63,7 +63,7 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function RecipeDetailScreen() {
   const router = useRouter();
-  const { lift, scheme } = useTheme();
+  const { scheme } = useTheme();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -260,7 +260,7 @@ export default function RecipeDetailScreen() {
               ) : null}
             </View>
           ) : null}
-          <View style={styles.gap4}>
+          <Card variant="hero" testID="recipe-hero" style={styles.gap4}>
             <Text
               style={foodText.title}
               accessibilityRole="header"
@@ -306,7 +306,7 @@ export default function RecipeDetailScreen() {
                 {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
               </Text>
             ) : null}
-          </View>
+          </Card>
 
           {error ? (
             <View style={styles.gap4}>
@@ -322,8 +322,7 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.card, lift()]}>
-            <View style={styles.servRow}>
+          <Card variant="row" testID="recipe-servings-card" style={[styles.servRow, { backgroundImage: accentWashImage(scheme) }]}>
               <View style={styles.flex}>
                 <Text style={font(800, 16)}>How many servings?</Text>
                 <Text
@@ -375,22 +374,24 @@ export default function RecipeDetailScreen() {
                   <Text style={font(800, 24)}>+</Text>
                 </Pressable>
               </View>
-            </View>
-          </View>
+          </Card>
 
-          <View
-            style={[styles.card, lift()]}
-            accessibilityLabel={
-              shown ? `${shown.kcal} kilocalories` : undefined
-            }
+          <Card
+            variant="l1"
+            testID="recipe-kcal-card"
+            style={styles.kcal}
           >
-            <Text style={[font(800, 34), styles.num]} testID="recipe-kcal">
+            <Text
+              style={[font(800, 30), styles.kcalNum]}
+              testID="recipe-kcal"
+              accessibilityLabel={shown ? `${shown.kcal} kilocalories` : undefined}
+            >
               {shown ? `${shown.kcal} kcal` : '— kcal'}
             </Text>
             <Text style={[font(500, 13), foodText.muted]}>
               {recipeMetaLine(recipe.perServing)}
             </Text>
-          </View>
+          </Card>
           <View style={styles.macros}>
             {(
               [
@@ -399,21 +400,22 @@ export default function RecipeDetailScreen() {
                 ['Fat', shown?.fat],
               ] as const
             ).map(([label, v]) => (
-              <View
+              <Card
                 key={label}
-                style={[styles.macro, lift()]}
+                variant="tile"
+                style={styles.macro}
                 testID={`recipe-macro-${label.toLowerCase()}`}
               >
                 <Text style={[font(800, 20), styles.num]}>
                   {v === undefined ? '—' : `${v} g`}
                 </Text>
                 <Text style={[font(500, 13), foodText.muted]}>{label}</Text>
-              </View>
+              </Card>
             ))}
           </View>
           {shown ? (
             <Text
-              style={[font(500, 14), foodText.muted]}
+              style={[font(500, 14), foodText.muted, styles.label]}
               testID="recipe-total-line"
             >
               {totalLine(shown.grams)}
@@ -421,39 +423,45 @@ export default function RecipeDetailScreen() {
           ) : null}
 
           {ingredients && ingredients.length > 0 ? (
-            <View style={styles.gap4} testID="recipe-ingredients">
-              <Text style={foodText.overline} accessibilityRole="header">
+            <View style={styles.group} testID="recipe-ingredients">
+              <Text style={[foodText.overline, styles.label]} accessibilityRole="header">
                 Ingredients
               </Text>
+              <Card variant="l1" style={styles.list}>
               {ingredients.map((i, k) => (
                 <Fragment key={i.id}>
                   {k > 0 ? <View style={styles.divider} /> : null}
                   <View style={styles.ingRow}>
-                    <Text style={[font(500, 15), styles.flex]}>
+                    <Text style={[font(500, 16), styles.flex]}>
                       {i.brand ? `${i.name} (${i.brand})` : i.name}
                     </Text>
-                    <Text style={[font(700, 15), styles.num]}>
+                    <Text style={[font(800, 16), styles.num]}>
                       {Math.round(i.grams)} g
                     </Text>
                   </View>
                 </Fragment>
               ))}
+              </Card>
             </View>
           ) : null}
 
           {steps.length > 0 ? (
-            <View style={styles.gap4} testID="recipe-how-to">
-              <Text style={foodText.overline} accessibilityRole="header">
+            <View style={styles.group} testID="recipe-how-to">
+              <Text style={[foodText.overline, styles.label]} accessibilityRole="header">
                 How to make it
               </Text>
+              <Card variant="l1" style={styles.steps}>
               {steps.map((s, i) => (
                 <View key={i} style={styles.stepRow}>
-                  <Text style={[font(800, 15), styles.stepNo]}>{i + 1}.</Text>
-                  <Text style={[font(500, 15), styles.flex]}>
+                  <View style={styles.stepDot}>
+                    <Text style={[font(800, 13), styles.num]}>{i + 1}</Text>
+                  </View>
+                  <Text style={[font(500, 16), styles.stepText]}>
                     {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 15)}>{r.text}</Text> : r.text))}
                   </Text>
                 </View>
               ))}
+              </Card>
             </View>
           ) : null}
 
@@ -525,19 +533,22 @@ const styles = StyleSheet.create({
     backgroundColor: palette.fill,
     justifyContent: 'center',
   },
-  card: {
-    borderRadius: radius.card,
-    backgroundColor: palette.card,
-    padding: 16,
-    gap: 4,
-  },
-  servRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  kcal: { gap: 4 },
+  kcalNum: { lineHeight: 36, fontVariant: ['lining-nums', 'tabular-nums'] },
+  // The accent line sits in the first 16 px: the words start clear of it.
+  servRow: { gap: 12, paddingLeft: 18 },
+  group: { gap: 8 },
+  label: { marginHorizontal: 4 },
+  list: { gap: 0, paddingVertical: 4 },
+  steps: { gap: 10 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   step: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: palette.surface,
+    backgroundColor: palette.card,
+    borderWidth: 1.5,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -546,20 +557,24 @@ const styles = StyleSheet.create({
   // Sans, lining digits (owner v43): numbers never use the serif.
   num: { fontVariant: ['lining-nums', 'tabular-nums'] },
   macros: { flexDirection: 'row', gap: 10 },
-  macro: {
-    flex: 1,
-    borderRadius: radius.card,
-    backgroundColor: palette.card,
-    padding: 12,
-    gap: 2,
-  },
+  macro: { flex: 1, gap: 2, paddingBottom: 16 },
   ingRow: {
-    minHeight: 36,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   divider: { height: 1, backgroundColor: palette.divider },
-  stepRow: { flexDirection: 'row', gap: 8 },
-  stepNo: { width: 24, color: palette.text2 },
+  stepRow: { flexDirection: 'row', gap: 12 },
+  stepDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: palette.fill,
+    borderWidth: 1,
+    borderColor: palette.divider,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: { flex: 1, lineHeight: 22, paddingTop: 2 },
 });
