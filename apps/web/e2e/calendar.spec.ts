@@ -645,10 +645,10 @@ test('the selected day\'s "+" says which day it adds to; a past day has none', a
   const yesterday = addDays(today, -1);
   const tomorrow = addDays(today, 1);
 
-  // Nothing on it: a worded button. With a workout on it: the round "+" in the card's corner. Both name their day.
+  // The same "+" in the card's corner with or without a workout on the day, and it names its day.
   await page.goto(calendarUrl(monthOf(today)));
   const add = (await openDay(page, today)).getByRole('button', { name: `Add workout to ${fmt(today, true)}`, exact: true });
-  await expect(add).toHaveText('+ Add workout');
+  await expect(add).toHaveText('');
   const name = `Plus ${unique()}`;
   created.workouts.push(name);
   const w = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: clientId, scheduled_on: today, name });

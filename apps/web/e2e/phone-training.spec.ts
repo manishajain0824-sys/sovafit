@@ -71,6 +71,13 @@ test('the month view fits the phone: a mark per day, the tapped day listed under
 
   await expect(page.getByRole('group', { name: /^[A-Z][a-z]+ \d{4}$/ })).toBeVisible();
   await expectNoSidewaysScroll(page);
+  // The four views stay inside their box, down to the narrowest phone.
+  const views = page.getByRole('navigation', { name: 'Calendar view' });
+  const { width, height } = page.viewportSize()!;
+  for (const w of [320, 360, width]) {
+    await page.setViewportSize({ width: w, height });
+    expect(await views.evaluate((el) => el.scrollWidth - el.clientWidth), `${w} px wide`).toBeLessThanOrEqual(0);
+  }
   // Today starts picked, and its workout is listed under the grid.
   await expect(dayTile(page, date)).toHaveAccessibleName(`${shortDay(date)}, Planned`);
   await expect(dayTile(page, date)).toHaveAttribute('aria-pressed', 'true');
