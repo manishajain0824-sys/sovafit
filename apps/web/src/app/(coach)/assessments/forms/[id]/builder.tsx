@@ -418,6 +418,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
                   data-dragging={dragId === q.id ? '' : undefined}
                   data-drop-target={dropId === q.id && dragId !== q.id ? '' : undefined}
                   data-testid="builder-question"
+                  data-question-id={q.id}
                   onDragOver={(e) => {
                     if (!dragId) return;
                     e.preventDefault();
@@ -476,6 +477,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
         ) : null}
       </div>
 
+      {undo.announcer}
       {phone ? null : undo.toast}
       {phone ? (
         <PhoneActionBar notice={undo.toast}>

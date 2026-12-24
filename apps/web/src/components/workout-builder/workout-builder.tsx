@@ -442,7 +442,7 @@ export function WorkoutBuilder({
   const [fillToast, setFillToast] = useState<FillUndo | null>(null);
   // "Removed … · Undo" for the bin, the menu and the phone's Delete: in the phone's bottom bar on a phone, else in the corner.
   const phone = useMediaQuery('(max-width: 599.98px)');
-  const removal = useRemovalUndo(doc, (fn) => change(fn), phone && !embedded);
+  const removal = useRemovalUndo(doc, () => latestDoc.current, (fn) => change(fn), phone && !embedded);
   // An Undo pressed while that save is still running waits for it to finish (the save would put the fill back).
   const saving = useRef(false);
   const queuedUndo = useRef<FillUndo | null>(null);
@@ -1358,6 +1358,7 @@ export function WorkoutBuilder({
           actions={actionsFor(editingItem.card.block.id)}
           restOff={restOff}
           notice={slot === 'editor' ? removal.toast : null}
+          announcer={removal.announcer}
           places={editingItem.siblings.map((s) => ({
             key: s.id,
             label: s.title,
@@ -1390,6 +1391,7 @@ export function WorkoutBuilder({
         />
       ) : null}
 
+      {removal.announcer}
       {slot === 'corner' ? removal.toast : null}
       {fillToast ? (
         <UndoToast

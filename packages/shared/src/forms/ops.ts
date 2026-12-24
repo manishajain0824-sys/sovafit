@@ -288,8 +288,8 @@ export function restoreQuestion(current: FormDoc, before: FormDoc, questionId: s
   const question = was?.questions.find((q) => q.id === questionId);
   const into = current.sections.find((s) => s.id === was?.id);
   if (!was || !question || !into) return current;
-  // Undo never makes a form that can't be saved: at the question limit it changes nothing.
-  if (current.sections.reduce((n, s) => n + s.questions.length, 0) >= FORM_MAX_QUESTIONS) return current;
+  // Undo never makes a form that can't be saved: at the question limit it changes nothing (questionRestoreProblem).
+  if (questionRestoreProblem(current, before, questionId) !== null) return current;
   const present = new Set(into.questions.map((q) => q.id));
   let at = 0;
   for (let i = was.questions.indexOf(question) - 1; i >= 0; i--) {
@@ -325,4 +325,13 @@ export function restoreQuestion(current: FormDoc, before: FormDoc, questionId: s
       }),
     })),
   };
+}
+
+/** Why `restoreQuestion` can't put a deleted question back: the form is full, or its section is gone. Else null. */
+export function questionRestoreProblem(current: FormDoc, before: FormDoc, questionId: string): 'full' | 'section' | null {
+  if (current.sections.some((s) => s.questions.some((q) => q.id === questionId))) return null;
+  const was = before.sections.find((s) => s.questions.some((q) => q.id === questionId));
+  if (!was) return null;
+  if (!current.sections.some((s) => s.id === was.id)) return 'section';
+  return current.sections.reduce((n, s) => n + s.questions.length, 0) >= FORM_MAX_QUESTIONS ? 'full' : null;
 }

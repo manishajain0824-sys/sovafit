@@ -16,11 +16,16 @@ export function removedLabel(before: WorkoutDoc, blockId: string, exerciseId: st
 const MAX_SECTIONS = 10;
 const MAX_EXERCISES_PER_BLOCK = 10;
 
-/** Undo never makes a workout the builder can't save: a restore that would pass a limit changes nothing. */
-const withinLimits = (d: WorkoutDoc) =>
-  d.blocks.length <= MAX_BLOCKS &&
-  d.sections.length <= MAX_SECTIONS &&
-  d.blocks.every((b) => b.exercises.length <= (b.kind === 'choice' ? MAX_CHOICE_OPTIONS : b.kind === 'superset' ? MAX_SUPERSET_EXERCISES : MAX_EXERCISES_PER_BLOCK));
+/** Why a removed thing can't come back: the workout, its sections or its group is full since. */
+export type RestoreProblem = 'blocks' | 'sections' | 'group';
+
+/** The limit a workout passes (the builder couldn't save it), or null. */
+function passedLimit(d: WorkoutDoc): RestoreProblem | null {
+  if (d.blocks.length > MAX_BLOCKS) return 'blocks';
+  if (d.sections.length > MAX_SECTIONS) return 'sections';
+  const most = (b: WorkoutBlockDoc) => (b.kind === 'choice' ? MAX_CHOICE_OPTIONS : b.kind === 'superset' ? MAX_SUPERSET_EXERCISES : MAX_EXERCISES_PER_BLOCK);
+  return d.blocks.some((b) => b.exercises.length > most(b)) ? 'group' : null;
+}
 
 /** Places a block where it was: after the nearest earlier block still here (else before the nearest later one). */
 function insertBlock(doc: WorkoutDoc, before: WorkoutDoc, block: WorkoutBlockDoc): WorkoutDoc {
@@ -83,9 +88,21 @@ function revertExerciseRests(cur: WorkoutExerciseDoc, handedOver: WorkoutExercis
 /**
  * Undo for "remove an exercise" (`exerciseId`) or "remove a whole block" (`exerciseId` null). `before` is the doc as it
  * was just before the removal. Puts back exactly the removed things (same ids, sets, values, note, place and group)
- * into `current`, and leaves every edit made since alone.
+ * into `current`, and leaves every edit made since alone. A restore that would pass a limit changes nothing:
+ * `restoreProblem` says which.
  */
 export function restoreRemoved(current: WorkoutDoc, before: WorkoutDoc, blockId: string, exerciseId: string | null): WorkoutDoc {
+  const back = putBack(current, before, blockId, exerciseId);
+  return passedLimit(back) === null ? back : current;
+}
+
+/** Why `restoreRemoved` would change nothing though the thing is gone, or null when it can come back (or is back). */
+export function restoreProblem(current: WorkoutDoc, before: WorkoutDoc, blockId: string, exerciseId: string | null): RestoreProblem | null {
+  const back = putBack(current, before, blockId, exerciseId);
+  return back === current ? null : passedLimit(back);
+}
+
+function putBack(current: WorkoutDoc, before: WorkoutDoc, blockId: string, exerciseId: string | null): WorkoutDoc {
   const was = before.blocks.find((b) => b.id === blockId);
   if (!was) return current;
   const here = current.blocks.find((b) => b.id === blockId);
@@ -94,16 +111,12 @@ export function restoreRemoved(current: WorkoutDoc, before: WorkoutDoc, blockId:
   // The whole block (also the lone exercise of a block, which removes the block).
   if (removedEx === undefined || was.exercises.length === 1) {
     if (here) return current;
-    const back = insertBlock(current, before, was);
-    return withinLimits(back) ? back : current;
+    return insertBlock(current, before, was);
   }
   // Already back.
   if (here?.exercises.some((e) => e.id === removedEx.id)) return current;
   // Its block is gone too: it comes back on its own.
-  if (!here) {
-    const alone = insertBlock(current, before, { ...was, kind: 'straight', exercises: [removedEx] });
-    return withinLimits(alone) ? alone : current;
-  }
+  if (!here) return insertBlock(current, before, { ...was, kind: 'straight', exercises: [removedEx] });
 
   const handedOver = removeExercise(before, blockId, removedEx.id).blocks.find((b) => b.id === blockId);
   const index = Math.min(was.exercises.indexOf(removedEx), here.exercises.length);
@@ -113,6 +126,5 @@ export function restoreRemoved(current: WorkoutDoc, before: WorkoutDoc, blockId:
   const exercises = [...kept.slice(0, index), removedEx, ...kept.slice(index)];
   // Two or more exercises again: a straight block that the removal had narrowed goes back to its group kind.
   const kind = here.kind === 'straight' && was.kind !== 'straight' ? was.kind : here.kind;
-  const out = { ...current, blocks: current.blocks.map((b) => (b.id === blockId ? { ...b, kind, exercises } : b)) };
-  return withinLimits(out) ? out : current;
+  return { ...current, blocks: current.blocks.map((b) => (b.id === blockId ? { ...b, kind, exercises } : b)) };
 }

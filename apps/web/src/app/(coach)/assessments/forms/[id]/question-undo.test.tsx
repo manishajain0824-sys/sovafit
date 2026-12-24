@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INITIAL_INTERVIEW, updateQuestion, type FormDoc, type FormQuestion } from '@caltracker/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FORM_MAX_QUESTIONS, INITIAL_INTERVIEW, updateQuestion, type FormDoc, type FormQuestion } from '@caltracker/shared';
 import { useQuestionUndo } from './question-undo';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,7 +32,12 @@ function Harness({ inline = false }: { inline?: boolean }) {
     edit = apply;
     api = hook;
   });
-  return <div>{hook.toast}</div>;
+  return (
+    <div>
+      {hook.announcer}
+      {hook.toast}
+    </div>
+  );
 }
 
 beforeEach(() => {
@@ -43,11 +48,17 @@ beforeEach(() => {
   act(() => root.render(<Harness />));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   act(() => root.unmount());
   host.remove();
 });
 
-const toast = () => document.querySelector('[role="status"]');
+const toast = () => document.querySelector('[data-testid="undo-toast"]');
+const said = () => document.querySelector('[data-testid="undo-announcer"]')?.textContent?.replace(/\u00a0/g, '');
+/** Pretend the last thing used was the keyboard (jsdom has no :focus-visible). */
+const byKeyboard = () => vi.spyOn(Element.prototype, 'matches').mockImplementation((sel) => sel === ':focus-visible' || sel.startsWith('button'));
+const frame = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
 const undo = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
 
 describe('deleting a form question', () => {
@@ -75,7 +86,7 @@ describe('deleting a form question', () => {
   it('two deletes in a row: one toast; Undo brings back the latest only', () => {
     act(() => api.deleteQuestion('sleep'));
     act(() => api.deleteQuestion('alcohol'));
-    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="undo-toast"]')).toHaveLength(1);
     act(() => undo().click());
     expect(find(current, 'alcohol')).toBeDefined();
     expect(find(current, 'sleep')).toBeUndefined();
@@ -84,10 +95,38 @@ describe('deleting a form question', () => {
   it('leaving the page while it shows leaves nothing behind; a phone draws it in the bar', () => {
     act(() => api.deleteQuestion('sleep'));
     act(() => root.unmount());
-    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(toast()).toBeNull();
     root = createRoot(host);
     act(() => root.render(<Harness inline />));
     act(() => api.deleteQuestion('sleep'));
-    expect(host.querySelector('[role="status"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="undo-toast"]')).not.toBeNull();
+  });
+
+  it('its section deleted meanwhile, or the form full: says why, keeps the form as it is, saves nothing', () => {
+    const section = INITIAL_INTERVIEW.sections.find((x) => x.questions.some((q) => q.id === 'sleep'))!;
+    act(() => api.deleteQuestion('sleep'));
+    act(() => edit({ ...current, sections: current.sections.filter((x) => x.id !== section.id) }));
+    const before = saved.length;
+    act(() => undo().click());
+    expect(toast()?.textContent).toBe("Can't undo: its section was deleted.");
+    expect(said()).toBe("Can't undo: its section was deleted.");
+    expect(saved).toHaveLength(before);
+
+    act(() => edit(INITIAL_INTERVIEW));
+    act(() => api.deleteQuestion('sleep'));
+    const one = current.sections[0]!;
+    const room = FORM_MAX_QUESTIONS - all(current).length;
+    const extra = Array.from({ length: room }, (_, i) => ({ ...one.questions[0]!, id: `extra${i}` }));
+    act(() => edit({ ...current, sections: [{ ...one, questions: [...one.questions, ...extra] }, ...current.sections.slice(1)] }));
+    act(() => undo().click());
+    expect(toast()?.textContent).toBe(`Can't undo: a form holds at most ${FORM_MAX_QUESTIONS} questions.`);
+    expect(find(current, 'sleep')).toBeUndefined();
+  });
+
+  it('deleted from the keyboard: focus goes to Undo', async () => {
+    byKeyboard();
+    act(() => api.deleteQuestion('sleep'));
+    await frame();
+    expect(document.activeElement).toBe(undo());
   });
 });

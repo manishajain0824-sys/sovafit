@@ -13,7 +13,7 @@ import {
   removeExercise,
 } from '../../src/workouts/doc-ops';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
-import { removedLabel, restoreRemoved } from '../../src/workouts/restore-removed';
+import { removedLabel, restoreProblem, restoreRemoved } from '../../src/workouts/restore-removed';
 import { WorkoutDoc } from '../../src/workouts/schema';
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -164,6 +164,10 @@ describe('restoreRemoved never passes a limit', () => {
     const refill = addStraightBlock(gone, pick(200), makeId);
     expect(refill.blocks).toHaveLength(30);
     expect(restoreRemoved(refill, d, d.blocks[5]!.id, null)).toBe(refill);
+    expect(restoreProblem(refill, d, d.blocks[5]!.id, null)).toBe('blocks');
+    expect(restoreProblem(gone, d, d.blocks[5]!.id, null)).toBeNull();
+    // Already back: nothing to do, and nothing to complain about.
+    expect(restoreProblem(d, d, d.blocks[5]!.id, null)).toBeNull();
   });
 
   it('a pick-one group already at 5 options takes no sixth back', () => {

@@ -138,7 +138,7 @@ async function backToSquat(page: Page) {
   await expect(squat).toBeVisible();
 }
 
-const removedToast = (page: Page) => page.getByRole('status').filter({ hasText: /^Removed / });
+const removedToast = (page: Page) => page.getByTestId('undo-toast').filter({ hasText: /^Removed / });
 
 for (const s of SIZES) {
 test.describe(`workout builder ${s.size}`, () => {
@@ -234,7 +234,7 @@ for (const s of SIZES) {
         await page.getByRole('button', { name: `More for ${title}` }).click();
         await page.getByRole('menuitem', { name: 'Delete' }).click();
       };
-      const toast = page.getByRole('status').filter({ hasText: /^Deleted / });
+      const toast = page.getByTestId('undo-toast').filter({ hasText: /^Deleted / });
 
       await deleteQ('Any pain today?');
       await expect(row('Any pain today?')).toHaveCount(0);
@@ -265,6 +265,79 @@ for (const s of SIZES) {
     });
   });
 }
+
+for (const s of SIZES.filter((x) => x.size !== 'desktop')) {
+  test.describe(`form builder, Undo that can't work ${s.size}`, () => {
+    test.use({ viewport: s.viewport, hasTouch: s.hasTouch });
+    test(`C2: the form is full again: the bar says so, and nothing changes (${s.size})`, async ({ page }) => {
+      const questions = Array.from({ length: 80 }, (_, i) => ({ id: `q${i}`, title: `Question ${i}`, type: 'text', required: false }));
+      const t = await admin.from('form_templates').insert({ workspace_id: workspaceId, name: `Undo full ${unique()}`, doc: { v: 1, sections: [{ id: 's1', title: 'Long', questions }] } } as never).select('id').single();
+      if (t.error) throw t.error;
+      created.forms.push(t.data.id);
+      await signInAsCoach(page);
+      await setScheme(page, 'light');
+      await page.goto(`/assessments/forms/${t.data.id}`);
+      const more = async (title: string, item: string) => {
+        await page.getByRole('button', { name: `More for ${title}`, exact: true }).click();
+        await page.getByRole('menuitem', { name: item, exact: true }).click();
+      };
+      await more('Question 1', 'Delete');
+      await more('Question 2', 'Duplicate');
+      const toast = page.getByTestId('undo-toast');
+      await toast.getByRole('button', { name: 'Undo' }).click();
+      const why = "Can't undo: a form holds at most 80 questions.";
+      await expect(toast).toHaveText(why);
+      await expect(page.getByTestId('undo-announcer')).toContainText(why);
+      await shoot(page, `cannot-undo-${s.size}`);
+      await expect(page.getByRole('button', { name: 'More for Question 1', exact: true })).toHaveCount(0);
+    });
+  });
+}
+
+test.describe('form builder with a keyboard, and a second tab', () => {
+  test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false });
+  const seed = async () => {
+    const t = await admin.from('form_templates').insert({ workspace_id: workspaceId, name: `Undo keys ${unique()}`, doc: FORM_DOC } as never).select('id').single();
+    if (t.error) throw t.error;
+    created.forms.push(t.data.id);
+    return t.data.id;
+  };
+
+  test('C2: deleted from the keyboard, Undo has focus and waits; Enter puts it back and focus goes to the question', async ({ page }) => {
+    const id = await seed();
+    await signInAsCoach(page);
+    await page.goto(`/assessments/forms/${id}`);
+    await page.getByRole('button', { name: 'More for Any pain today?' }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Delete' }).focus();
+    await page.keyboard.press('Enter');
+    const undo = page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeFocused();
+    await page.waitForTimeout(6_000);
+    await expect(undo).toBeFocused();
+    await page.keyboard.press('Enter');
+    const row = page.getByTestId('builder-question').filter({ hasText: 'Any pain today?' });
+    await expect(row).toBeVisible();
+    expect(await row.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  });
+
+  test("C2: Undo never saves over another tab's change: the server keeps it and the page says so", async ({ page }) => {
+    const id = await seed();
+    await signInAsCoach(page);
+    await page.goto(`/assessments/forms/${id}`);
+    await page.getByRole('button', { name: 'More for Any pain today?' }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect.poll(async () => (await serverDoc(id)).sections[0]!.questions.length, { timeout: 15_000 }).toBe(2);
+    // The other tab saves a new section title on top of the delete.
+    const other = await serverDoc(id);
+    other.sections[0]!.title = 'From the other tab';
+    const w = await admin.from('form_templates').update({ doc: other } as never).eq('id', id);
+    if (w.error) throw w.error;
+    await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Changed elsewhere')).toBeVisible({ timeout: 15_000 });
+    expect(await serverDoc(id)).toEqual(other);
+  });
+});
 
 // ---------------------------------------------------------------- C5: live session, Mark all
 for (const s of SIZES) {
@@ -355,9 +428,9 @@ const boxes = (page: Page) =>
       const r = el?.getBoundingClientRect();
       return r && r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
     };
-    const undo = [...document.querySelectorAll('[role="status"]')].find((el) => /^Removed /.test(el.textContent ?? '') && el.getBoundingClientRect().width > 0);
+    const undo = [...document.querySelectorAll('[data-testid="undo-toast"]')].find((el) => /^Removed /.test(el.textContent ?? '') && el.getBoundingClientRect().width > 0);
     const n = box(document.querySelector('[data-testid="draft-restored"]')?.firstElementChild);
-    const t = box(undo?.firstElementChild);
+    const t = box(undo);
     return n && t ? { n, t } : null;
   });
 
