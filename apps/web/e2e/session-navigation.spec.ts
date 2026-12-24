@@ -213,7 +213,10 @@ test.describe('kept copies on the device', () => {
     await expect.poll(() => firstWeight(log.data!.id), { timeout: 10_000 }).toBe(61);
   });
 
-  test('a save that reached the server but whose reply never came shows the saved weight when the session opens again', async ({ page }) => {
+  test('a save that reached the server but whose reply never came shows the saved weight when the session opens again', async ({ page, context }) => {
+    // The document is answered by this test (below), so Chrome treats it as coming from outside and blocks its socket to
+    // localhost; the dev server's pages never start without theirs (production has none).
+    await context.grantPermissions(['local-network-access']);
     const s = await startedSession(page, 'Arrived');
     const url = `/clients/${s.client}/log/${s.workoutId}`;
     // From here every save is held: none gets an answer on this page, so the typed weight stays kept on the device.
