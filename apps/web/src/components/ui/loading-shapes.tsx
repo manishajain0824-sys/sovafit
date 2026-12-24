@@ -9,7 +9,7 @@ import styles from './loading-shapes.module.css';
  */
 export function LoadingShapes({ children, className, style }: { children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined }) {
   return (
-    <div role="status" aria-busy="true" data-loading-shapes="" className={cx(styles.region, className)} style={style}>
+    <div role="status" aria-live="polite" aria-busy="true" data-loading-shapes="" className={cx(styles.region, className)} style={style}>
       <span className={styles.srOnly}>Loading</span>
       {children}
     </div>

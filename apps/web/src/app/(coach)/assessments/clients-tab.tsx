@@ -50,7 +50,6 @@ export function ClientsTab({ clients, library, templates }: { clients: ClientAss
   const router = useRouter();
   const today = useLocalToday();
   const phone = useMediaQuery('(max-width: 599.98px)');
-  const desktop = useMediaQuery('(min-width: 1200px)');
   const { query, setQuery, debounced } = useSearchQuery({ urlParam: 'q' });
   const [starting, setStarting] = useState<Starting | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -119,7 +118,8 @@ export function ClientsTab({ clients, library, templates }: { clients: ClientAss
 
   return (
     <div className={styles.page}>
-      {!desktop || clients.length > 8 ? <SearchBox value={query} onChange={setQuery} label="Search clients" placeholder="Search clients" /> : null}
+      {/* With 8 clients or fewer the box is for phones and iPads only: CSS hides it on a desktop (display:none, so it is out of the Tab order and away from screen readers too). The server draws the same page, so nothing jumps when it loads. */}
+      <SearchBox className={clients.length > 8 ? undefined : styles.searchNotDesktop} value={query} onChange={setQuery} label="Search clients" placeholder="Search clients" />
       {shown.length === 0 ? (
         <SearchEmpty things="clients" query={query} onClear={() => setQuery('')} />
       ) : (

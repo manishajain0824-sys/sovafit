@@ -4,9 +4,9 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
-import { useConfirm } from '../../community/use-confirm';
-import { resolveChatReport } from '../group-actions';
-import styles from '../group.module.css';
+import { useConfirm } from '../../../community/use-confirm';
+import { resolveChatReport } from '../../group-actions';
+import styles from '../../group.module.css';
 
 export function ChatReportActions({ reportId }: { reportId: string }) {
   const router = useRouter();

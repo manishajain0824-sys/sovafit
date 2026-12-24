@@ -2,9 +2,9 @@ import { notFound } from 'next/navigation';
 import { requireCoach } from '@/lib/auth';
 import { isClientLockedOut } from '@/lib/billing';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadClient } from '../../clients/[clientId]/client';
-import { Conversation } from '../conversation';
-import { loadThread } from '../data';
+import { loadClient } from '../../../clients/[clientId]/client';
+import { Conversation } from '../../conversation';
+import { loadThread } from '../../data';
 
 /** `?about=` pre-fills the reply box (the Food tab's "Reply about this meal"); it is only ever text the coach can edit. */
 export default async function ConversationPage({

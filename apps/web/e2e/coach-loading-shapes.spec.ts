@@ -52,6 +52,40 @@ async function cardOf(page: Page, firstSelector: string): Promise<Box | null> {
   }, firstSelector);
 }
 
+/** Measures the real page: `hydrated` false blocks the app's scripts so only the server's HTML shows. */
+async function openReal(browser: Browser, size: (typeof SIZES)[number], theme: string, p: (typeof PAGES)[number], hydrated: boolean) {
+  const { context, page } = await open(browser, size, theme, true);
+  if (!hydrated) await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+  await page.goto(p.path);
+  // Without scripts, a page that draws its list in the browser (Exercises) has no row to measure: nothing to compare.
+  const seen = await page
+    .locator(p.first)
+    .first()
+    .waitFor({ state: 'visible', timeout: hydrated ? 30_000 : 8_000 })
+    .then(() => true, () => false);
+  if (!seen) {
+    expect(hydrated, 'the loaded page must show its first row').toBe(false);
+    await context.close();
+    return { first: null, card: null, second: null };
+  }
+  if (hydrated) {
+    // No wait for a quiet network: wait until the first row stays put for half a second.
+    let last = -1;
+    let still = 0;
+    for (let i = 0; i < 40 && still < 5; i++) {
+      const y = (await nthDrawn(page, p.first, 0))?.y ?? -1;
+      still = y === last ? still + 1 : 0;
+      last = y;
+      await page.waitForTimeout(100);
+    }
+  }
+  const first = await nthDrawn(page, p.first, 0);
+  const card = HAS_CARD.has(p.name) ? await cardOf(page, p.first) : null;
+  const second = p.name === 'nutrition' ? null : await nthDrawn(page, p.first, 1);
+  await context.close();
+  return { first, card, second };
+}
+
 /** The nth of the matches that is drawn (a phone and a wide version of the same shape can both be in the page). */
 async function nthDrawn(page: Page, selector: string, n = 0): Promise<Box | null> {
   return page.evaluate(
@@ -104,15 +138,14 @@ for (const size of SIZES) {
           if (PICS) await shapes.page.screenshot({ path: `${PICS}/${size.name}-${p.name}-${theme}.png` });
           await shapes.context.close();
 
-          const real = await open(browser, size, theme, true);
-          await real.page.goto(p.path);
-          await expect(real.page.locator(p.first).first()).toBeVisible({ timeout: 30_000 });
-          // Let late parts of the real page (banners that load after the list) settle before measuring.
-          await real.page.waitForLoadState('networkidle');
-          const real1 = await nthDrawn(real.page, p.first, 0);
-          const realCard = HAS_CARD.has(p.name) ? await cardOf(real.page, p.first) : null;
-          const real2 = p.name === 'nutrition' ? null : await nthDrawn(real.page, p.first, 1);
-          await real.context.close();
+          // The real page twice: as the server drew it (the app's scripts blocked, so nothing hydrates: first paint) and
+          // after it has loaded (hydrated, and the row has stopped moving). The shape must match both.
+          const painted = await openReal(browser, size, theme, p, false);
+          const real = await openReal(browser, size, theme, p, true);
+          const real1 = real.first;
+          const realCard = real.card;
+          const real2 = real.second;
+          if (painted.first) expect(Math.abs(painted.first.y - (real1?.y ?? 0)), 'first paint vs loaded: the first row jumped').toBeLessThanOrEqual(1);
           if (!shape1 || !real1) throw new Error('no first row drawn');
           const dy = real1.y - shape1.y;
           const dx = real1.x - shape1.x;

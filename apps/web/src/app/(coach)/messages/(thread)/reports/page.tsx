@@ -6,7 +6,7 @@ import { requireCoach } from '@/lib/auth';
 import { renderTime } from '@/lib/live-refresh';
 import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
-import styles from '../group.module.css';
+import styles from '../../group.module.css';
 import { ChatReportActions } from './report-actions';
 
 export const metadata: Metadata = pageTitle('Reports', 'Messages');
