@@ -108,4 +108,8 @@ describe('dragging a day on the Swap page', () => {
     expect(strip).toContain('restore: swapState.restore');
     expect(strip).not.toContain('keepUndo');
   });
+  it('starts a failed Undo’s time on the week strip when its pop-up closes, by button, back or outside tap, or on leaving the tab', () => {
+    expect(workouts).toContain("[{ text: 'OK', onPress: startUndoTimer }], { cancelable: true, onDismiss: startUndoTimer }");
+    expect(workouts).toContain('useFocusEffect(useCallback(() => startUndoTimer, [startUndoTimer]));');
+  });
 });

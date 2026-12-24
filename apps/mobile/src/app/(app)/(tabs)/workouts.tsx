@@ -252,6 +252,9 @@ export default function Workouts() {
   );
   const dayTrade = useDayTrade();
   const dayUndo = dayTrade.undo;
+  const { startUndoTimer } = dayTrade;
+  // Leaving the tab with a failed Undo's pop-up still open: its Undo goes in time all the same.
+  useFocusEffect(useCallback(() => startUndoTimer, [startUndoTimer]));
   async function runTrade(p: DayTrade): Promise<DayTradeResult | null> {
     const before = data;
     if (!before) return null;
@@ -282,7 +285,8 @@ export default function Workouts() {
       picks: Object.values(planned),
       restore: swapState.restore,
     });
-    if (result && !result.ok) Alert.alert(result.message);
+    // A failed Undo stays while its pop-up is open; its time starts when that closes.
+    if (result && !result.ok) Alert.alert(result.message, undefined, [{ text: 'OK', onPress: startUndoTimer }], { cancelable: true, onDismiss: startUndoTimer });
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);

@@ -55,6 +55,8 @@ export function createDayTrade(host: {
   let timer: ReturnType<typeof setTimeout> | null = null;
   // The Undo on offer now.
   let offered: DayUndo | null = null;
+  // A failed Undo on offer again, whose time starts once its message was read (startUndoTimer).
+  let held: DayUndo | null = null;
   // The trades that got no answer: each may have been made, and the same trade again would swap back. Until the days were
   // read and hold what the screen shows, nothing is sent. Its picks are kept, as the server may have forgotten them.
   let unsure: { a: IsoDate; b: IsoDate; picks: readonly PlannedSwap[] }[] = [];
@@ -81,6 +83,12 @@ export function createDayTrade(host: {
         if (!keep) timer = setTimeout(dismissUndo, dayUndoWindowMs(on));
         if (on && words) host.announce(words);
       });
+  /** The message of a failed Undo was closed, or its screen left: from now on that Undo has its usual time. */
+  const startUndoTimer = () => {
+    const undo = held;
+    held = null;
+    if (undo && offered === undo) startTimer(undo, false, null);
+  };
   // Only the same two days settle it: trading others says nothing about these.
   const samePair = (u: { a: IsoDate; b: IsoDate }, p: DayTrade) => (u.a === p.a && u.b === p.b) || (u.a === p.b && u.b === p.a);
   const settle = (p: DayTrade) => {
@@ -159,12 +167,12 @@ export function createDayTrade(host: {
       if (undo && !gone && (made || !daySwapRefused(e))) {
         const again = made ? { ...undo, daysBack: true } : undo;
         offer(again);
-        startTimer(again, p.keepUndo, null);
+        if (!p.keepUndo) held = again;
       }
     }
     busy = false;
     p.after?.();
     return result;
   };
-  return { trade, dismissUndo, stopTimer };
+  return { trade, dismissUndo, stopTimer, startUndoTimer };
 }

@@ -127,6 +127,7 @@ function page() {
     swap,
     read,
     undo: () => undo,
+    popUpClosed: () => t.startUndoTimer(),
     /** `before` is what the page shows. */
     trade: (before: Row[] = START, more: Partial<DayTrade> = {}) => t.trade({ ...base, undoing: false, before, picks: server.picks, ...more }),
     restore,
@@ -343,6 +344,10 @@ describe('Undo on the week strip: as on the Swap page, but for a while', () => {
     await vi.advanceTimersByTimeAsync(5000);
     p.server.offline = true;
     expect(await p.tapUndo(strip)).toMatchObject(NO_UNDO);
+    // The pop-up that says so may stay open for long.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(p.undo()).not.toBeNull();
+    p.popUpClosed();
     await vi.advanceTimersByTimeAsync(5900);
     expect(p.undo()).not.toBeNull();
     await vi.advanceTimersByTimeAsync(200);
@@ -354,12 +359,38 @@ describe('Undo on the week strip: as on the Swap page, but for a while', () => {
     await p.trade(undefined, strip);
     p.server.storeFails = true;
     await p.tapUndo(strip);
+    p.popUpClosed();
     p.server.storeFails = false;
     await vi.advanceTimersByTimeAsync(5000);
     expect(await p.tapUndo(strip)).toEqual({ ok: true });
     expect(p.server.picks).toEqual([CORE]);
     await p.trade(undefined, strip);
     await vi.advanceTimersByTimeAsync(5000);
+    expect(p.undo()).not.toBeNull();
+  });
+  it('closing the pop-up twice, or one that was not about an Undo, starts nothing more', async () => {
+    const p = page();
+    await p.trade(undefined, strip);
+    await vi.advanceTimersByTimeAsync(3000);
+    p.popUpClosed();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(p.undo()).toBeNull();
+    await p.trade([{ id: 'zone2', scheduledOn: FRI }, { id: 'legs', scheduledOn: THU }], strip);
+    p.server.offline = true;
+    await p.tapUndo(strip);
+    p.popUpClosed();
+    await vi.advanceTimersByTimeAsync(3000);
+    p.popUpClosed();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(p.undo()).toBeNull();
+  });
+  it('the Swap page’s Undo gets no timer from it', async () => {
+    const p = page();
+    await p.trade();
+    p.server.offline = true;
+    await p.tapUndo();
+    p.popUpClosed();
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(p.undo()).not.toBeNull();
   });
   it('doesn’t flip days that a reload already shows back', async () => {

@@ -21,5 +21,5 @@ export function useDayTrade() {
     }),
   );
   useEffect(() => made.stopTimer, [made]);
-  return { undo, trade: made.trade, dismissUndo: made.dismissUndo };
+  return { undo, trade: made.trade, dismissUndo: made.dismissUndo, startUndoTimer: made.startUndoTimer };
 }
