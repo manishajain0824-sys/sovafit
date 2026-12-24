@@ -8,7 +8,7 @@
 //
 // States: 'sending' retries on its own; 'failed' (the server refused, or a photo would not upload) waits for Retry or
 // Discard on the Food screen.
-import type { IsoDate, LabelFields, MealMacros, MealPhotoExt } from '@caltracker/shared';
+import type { IsoDate, LabelFields, MealMacros, MealPhotoExt, NutrientSum } from '@caltracker/shared';
 import { OUTBOX_BACKOFF_MS, OutboxSendError, type OutboxPhoto, type SendFailure } from './outbox';
 import type { KeyValueStorage } from './log-store';
 
@@ -43,6 +43,8 @@ export type MealRecord = {
   mealType?: StoredMealType | null;
   /** Each food's kcal, same order as foodNames (null = unknown); missing on an older cached copy. */
   foodKcals?: (number | null)[];
+  /** The five label numbers as read with the meal (its foods added up, or the typed ones). Never sent; missing on an older cached copy. */
+  nutrients?: NutrientSum;
 };
 
 export type StoredMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';

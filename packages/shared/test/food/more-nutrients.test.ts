@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients } from '../../src/index';
+import { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients } from '../../src/index';
 
 const full = { sugar: 18, addedSugar: 6, fiber: 4, satFat: 2, sodium: 480 };
 const no = { sugar: false, addedSugar: false, fiber: false, satFat: false, sodium: false };
@@ -44,6 +44,17 @@ describe('sumNutrients', () => {
   });
 });
 
+describe('added sugars above total sugars', () => {
+  it('is unknown when two foods each know only one of the two', () => {
+    const s = sumNutrients([nutrientsOf({ addedSugar: 10 }), nutrientsOf({ sugar: 2 })]);
+    expect(s.values).toMatchObject({ sugar: 2, addedSugar: null });
+    expect(s.partial).toMatchObject({ sugar: true, addedSugar: false });
+  });
+  it('keeps equal sums, whatever adding tenths does', () => {
+    expect(sumNutrients([nutrientsOf({ sugar: 0.3, addedSugar: 0.1 }), nutrientsOf({ sugar: 0, addedSugar: 0.2 })]).values.addedSugar).toBeCloseTo(0.3);
+  });
+});
+
 describe('nutrientText', () => {
   it('rounds once, at the end, with the unit of the number', () => {
     const s = sumNutrients([nutrientsOf({ sugar: 0.1, sodium: 640.4 }), nutrientsOf({ sugar: 0.2, sodium: 600.4 })]);
@@ -53,5 +64,16 @@ describe('nutrientText', () => {
   it('tells a known 0 from an unknown number', () => {
     expect(nutrientText('addedSugar', 0)).toBe('0 g');
     expect(nutrientText('addedSugar', null)).toBe('—');
+  });
+});
+
+describe('completeLabel', () => {
+  it('keeps what every part knows (a 0 too) and leaves out partial and unknown numbers', () => {
+    expect(completeLabel(sumNutrients([nutrientsOf({ sugar: 5, fiber: 0 }), nutrientsOf({ fiber: 0 })]))).toEqual({ fiber: 0 });
+    expect(completeLabel(nutrientsOf(null))).toBeUndefined();
+  });
+  it('rounds to the one decimal that is saved, and never sends more added than total sugars', () => {
+    expect(completeLabel(sumNutrients([nutrientsOf({ sugar: 0.1 }), nutrientsOf({ sugar: 0.2 })]))).toEqual({ sugar: 0.3 });
+    expect(completeLabel(nutrientsOf({ sugar: 0.32, addedSugar: 0.36 }))).toEqual({ sugar: 0.3 });
   });
 });

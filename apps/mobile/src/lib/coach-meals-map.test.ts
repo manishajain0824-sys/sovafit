@@ -24,10 +24,12 @@ describe('coach meal rows', () => {
       toHistoryMeal({ id: 'm', eaten_on: '2026-11-08', eaten_at: 't', name: null, calories: 300, protein_g: null, carbs_g: null, fat_g: null, photo_path: 'p', photo_thumb_path: 'pt', coach_meal_id: 'c1' }),
     ).toEqual({ id: 'm', eatenOn: '2026-11-08', eatenAt: 't', name: null, macros: { calories: 300, protein: null, carbs: null, fat: null }, hasPhoto: true, coachMealId: 'c1', thumbPath: 'pt' });
   });
-  it('keeps the label numbers of a typed meal (a stored 0 too), but not the sums of a meal made of foods', () => {
+  it('keeps the label numbers of a typed meal (a stored 0 too), and of a meal of foods only the complete sums', () => {
     const row = { id: 'm', eaten_on: '2026-11-08', eaten_at: 't', name: 'Bar', calories: 300, protein_g: null, carbs_g: null, fat_g: null, photo_path: null, photo_thumb_path: null, coach_meal_id: null, sugar_g: 18, added_sugar_g: 0, fiber_g: null, sat_fat_g: null, sodium_mg: 480 };
     expect(toHistoryMeal({ ...row, meal_items: [] }).label).toEqual({ sugar: 18, addedSugar: 0, sodium: 480 });
     expect('label' in toHistoryMeal({ ...row, meal_items: [{ position: 0 }] })).toBe(false);
+    // Of foods: only what every food knows (fiber), not the partial sugar.
+    expect(toHistoryMeal({ ...row, meal_items: [{ sugar_g: 5, fiber_g: 1 }, { fiber_g: 2 }] }).label).toEqual({ fiber: 3 });
     expect('label' in toHistoryMeal({ ...row, sugar_g: null, added_sugar_g: null, sodium_mg: null, meal_items: [] })).toBe(false);
   });
   it('reads every label column with the history', () => {

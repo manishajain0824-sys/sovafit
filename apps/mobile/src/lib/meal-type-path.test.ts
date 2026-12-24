@@ -14,7 +14,7 @@ vi.mock('./food-send', () => ({}));
 
 const { toMealRecord } = await import('./food-api');
 const { toHistoryMeal } = await import('./coach-meals-map');
-const { historyOf, mealsToCopy } = await import('./food-logic');
+const { historyOf, mealsToCopy, nutrientsOfMeals } = await import('./food-logic');
 
 const at = (day: number, h: number) => new Date(2026, 11, day, h, 0).toISOString();
 const row = (over: Record<string, unknown> = {}) => ({
@@ -46,5 +46,28 @@ describe('stored meal type through the phone', () => {
   });
   it('historyOf (log again, search) keeps the stored type', () => {
     expect(historyOf(toMealRecord(row({ meal_type: 'dinner' }))).mealType).toBe('dinner');
+  });
+});
+
+describe('the five label numbers through the phone', () => {
+  const typed = { sugar_g: 18, added_sugar_g: 6, fiber_g: null, sat_fat_g: 2, sodium_mg: 480 };
+  const food = (over: Record<string, unknown>) => ({ name: 'Oats', position: 0, kcal: 100, sugar_g: null, added_sugar_g: null, fiber_g: null, sat_fat_g: null, sodium_mg: null, ...over });
+
+  it('a typed meal shows its own numbers; what nobody typed stays unknown', () => {
+    const s = nutrientsOfMeals([toMealRecord(row({ ...typed, meal_items: [] }))]);
+    expect(s.values).toEqual({ sugar: 18, addedSugar: 6, fiber: null, satFat: 2, sodium: 480 });
+  });
+  it('a meal of foods adds the foods and notices the one that misses a number, which the saved total hides', () => {
+    const m = toMealRecord(row({ sugar_g: 5, meal_items: [food({ sugar_g: 5, fiber_g: 0 }), food({ position: 1, fiber_g: 2 })] }));
+    const s = nutrientsOfMeals([m]);
+    expect(s.values).toMatchObject({ sugar: 5, fiber: 2, sodium: null });
+    expect(s.partial).toMatchObject({ sugar: true, fiber: false, sodium: false });
+  });
+  it('a meal still being sent counts what was typed; an old cached copy without the numbers is unknown', () => {
+    const old = toMealRecord(row({ ...typed, meal_items: [] }));
+    delete old.nutrients;
+    const s = nutrientsOfMeals([{ ...old, label: { sugar: 3 } }, old]);
+    expect(s.values.sugar).toBe(3);
+    expect(s.partial.sugar).toBe(true);
   });
 });

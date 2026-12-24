@@ -25,7 +25,7 @@ export type HistoryMeal = {
   thumbPath?: string | null;
   /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
   empty?: boolean;
-  /** Label numbers typed on Type calories; missing for a meal made of foods, or without any. */
+  /** Label numbers: typed on Type calories, or the ones every food of the meal knows; missing without any. */
   label?: LabelFields;
 };
 

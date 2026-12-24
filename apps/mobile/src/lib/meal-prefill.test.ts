@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CoachMeal, MealSearchItem } from '@caltracker/shared';
-import { draftFromParams, prefillParams, presetName } from './meal-prefill';
+import { copiedLabel, draftFromParams, prefillParams, presetName } from './meal-prefill';
 
 const c1: CoachMeal = {
   id: 'c1',
@@ -50,6 +50,17 @@ describe('draftFromParams', () => {
       lastEatenOn: null,
     };
     expect(draftFromParams(prefillParams(item), [], '2026-11-09', now)).toMatchObject({ name: 'Chicken & rice', macros: item.macros, coachMealId: null });
+  });
+  it('keeps the label numbers, a known 0 too', () => {
+    const item: MealSearchItem = { key: 'k', source: 'own', name: 'Bar', macros: { calories: 200, protein: null, carbs: null, fat: null }, label: { sugar: 18, addedSugar: 0 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
+    expect(draftFromParams(prefillParams(item), [], '2026-11-09', now).label).toEqual({ sugar: 18, addedSugar: 0 });
+  });
+  it('saves the copied label numbers only while the calories and macros are unchanged', () => {
+    const macros = { calories: 200, protein: null, carbs: 20, fat: null };
+    const copied = { macros, label: { sugar: 18 } };
+    expect(copiedLabel(copied, { ...macros })).toEqual({ label: { sugar: 18 } });
+    expect(copiedLabel(copied, { ...macros, carbs: 10 })).toEqual({});
+    expect(copiedLabel(null, macros)).toEqual({});
   });
   it('an unnamed meal prefills numbers only, never the made-up title as its name', () => {
     const item = { key: 'k', source: 'own' as const, name: 'Lunch', unnamed: true, macros: { calories: 500, protein: null, carbs: null, fat: null }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };

@@ -20,6 +20,9 @@ export function sumNutrients(parts: readonly NutrientSum[]): NutrientSum {
     const known = parts.flatMap((p) => p.values[k] ?? []);
     return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
   });
+  // Added sugars are part of total sugars. When foods that know only one of them add up to more added than total, the added
+  // number is unknown, as the database saves it (meals_added_sugar_le_sugar). The 0.05 is for adding tenths.
+  if (values.addedSugar !== null && values.sugar !== null && values.addedSugar > values.sugar + 0.05) values.addedSugar = null;
   return { values, partial: each((k) => values[k] !== null && parts.some((p) => p.values[k] === null || p.partial[k])) };
 }
 
@@ -35,4 +38,14 @@ export function nutrientText(key: LabelKey, value: number | null): string {
   if (value === null) return '—';
   const n = key === 'sodium' ? Math.round(value) : Math.round(value * 10) / 10;
   return `${n.toLocaleString('en-US')} ${LABEL_UNITS[key]}`;
+}
+
+/** The numbers every part knows, to log the same again as typed numbers: a partial sum would look complete there, so it is left out. */
+export function completeLabel(s: NutrientSum): LabelFields | undefined {
+  const known = LABEL_KEYS.filter((k) => s.values[k] !== null && !s.partial[k]);
+  if (known.length === 0) return undefined;
+  // One decimal, as saved; the database refuses more added than total sugars, which rounding could cause.
+  const label: LabelFields = Object.fromEntries(known.map((k) => [k, Math.round((s.values[k] ?? 0) * 10) / 10]));
+  if (label.addedSugar !== undefined && label.sugar !== undefined && label.addedSugar > label.sugar) delete label.addedSugar;
+  return label;
 }

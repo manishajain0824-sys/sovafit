@@ -6,6 +6,7 @@ import {
   MEAL_TYPES,
   USUAL_MEAL_MINUTES,
   addDays,
+  completeLabel,
   foodDayLabel,
   formatPlainWeekday,
   hasAnyMacro,
@@ -15,7 +16,9 @@ import {
   mealSearchItems,
   mealTypeForMinutes,
   mealTypeOf,
+  nutrientsOf,
   storedMealType,
+  sumNutrients,
   type CoachMeal,
   type HistoryMeal,
   type IsoDate,
@@ -25,6 +28,7 @@ import {
   type MealMacros,
   type MealSearchItem,
   type MealType,
+  type NutrientSum,
   type StripDay,
 } from '@caltracker/shared';
 import type { FoodOp, LocalMealPhoto, MealRecord, StoredMealType, StoredPhoto } from './food-queue';
@@ -116,6 +120,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
       ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
       ...(before?.foodKcals ? { foodKcals: before.foodKcals } : {}),
+      ...(before?.nutrients ? { nutrients: before.nutrients } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -124,6 +129,11 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
 
 /** The meal an edit sends: only when the client touched When (a note-only save, or one after a refresh, never carries it). */
 export const shownMealType = (isEdit: boolean, touched: boolean, when: When): { mealType?: MealType } => (isEdit && touched ? { mealType: whenType(when) } : {});
+
+/** The five label numbers of the given meals added up. A meal still being sent shows what was typed; an older copy that never read them is unknown. */
+export function nutrientsOfMeals(meals: readonly Pick<MealRecord, 'label' | 'nutrients'>[]): NutrientSum {
+  return sumNutrients(meals.map((m) => (m.label ? nutrientsOf(m.label) : (m.nutrients ?? nutrientsOf(null)))));
+}
 
 /** How many weeks the Food tab's strip pages back. */
 export const MAX_WEEKS_BACK = 12;
@@ -163,7 +173,8 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
 
 /** A meal as search and "log again" see it. */
 export function historyOf(m: MealRecord): HistoryMeal {
-  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId, ...(m.label ? { label: m.label } : {}) };
+  const label = m.label ?? (m.nutrients ? completeLabel(m.nutrients) : undefined);
+  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId, ...(label ? { label } : {}) };
 }
 
 /** The server's history with the queued saves and deletes applied (a queued meal counts at once). */
