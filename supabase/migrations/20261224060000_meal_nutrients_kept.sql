@@ -1,5 +1,7 @@
 -- More nutrients: a meal made of foods keeps what each food knows about fiber and added sugars.
 --   * An unknown fiber stays unknown (null) on the meal item; it was saved as 0.
+--   * A logged recipe also saves total sugars, saturated fat and sodium. A number one ingredient does not know is unknown (null),
+--     never a part sum.
 --   * Added sugars (food_versions.micros.addedSugar) are copied to the meal item and added up on the meal; they were dropped.
 -- Every way of logging goes through these functions: add_meal_items (log, edit, plan, swap), update_meal_item (edit) and
 -- meal_plan_build_item (plan, swap). Rows already saved are not touched and nothing is guessed.
@@ -9,7 +11,7 @@ alter table public.meal_items alter column fiber_g drop not null;
 alter table public.meal_items add column added_sugar_g numeric(5,1) check (added_sugar_g between 0 and 1000);
 
 -- Which nutrients at least one ingredient did not know when the version was saved (fiber, sugar, addedSugar, satFat, sodium).
--- The version's own numbers still count an unknown as 0. Null: saved before this column, so it is not known.
+-- The version's own numbers still count an unknown as 0. Null: saved before this column.
 alter table public.recipe_versions add column unknown_nutrients text[];
 
 -- Added sugars per 100 g, or null when unknown or impossible (not a number, over 100 g, or more than the sugars).
@@ -19,6 +21,30 @@ language sql immutable set search_path = '' as $$
   from (select case when jsonb_typeof(p_micros -> 'addedSugar') = 'number' then (p_micros ->> 'addedSugar')::numeric end as v) a;
 $$;
 revoke all on function private.added_sugar_100g(jsonb, numeric) from public, anon, authenticated, service_role;
+
+-- What a food does not know.
+create function private.food_unknown_nutrients(v public.food_versions) returns text[]
+language sql immutable set search_path = '' as $$
+  select array_remove(array[case when v.fiber_g is null then 'fiber' end, case when v.sugar_g is null then 'sugar' end,
+    case when private.added_sugar_100g(v.micros, v.sugar_g) is null then 'addedSugar' end,
+    case when v.sat_fat_g is null then 'satFat' end, case when v.sodium_mg is null then 'sodium' end], null);
+$$;
+revoke all on function private.food_unknown_nutrients(public.food_versions) from public, anon, authenticated, service_role;
+
+-- What a recipe version does not know: its own note, or for a version from before the note, its ingredients, but only when
+-- it is the recipe's current version (recipe_ingredients holds that one). Null: cannot tell, so callers save no number.
+create function private.recipe_unknown_nutrients(r public.recipe_versions) returns text[]
+language sql stable set search_path = '' as $$
+  select coalesce(r.unknown_nutrients, (
+    select case when count(*) > 0 and count(*) = count(fv.id) then
+      coalesce(array_agg(distinct u.n) filter (where u.n is not null), '{}') end
+    from public.recipes c
+    join public.recipe_ingredients i on i.recipe_id = c.id
+    left join public.food_versions fv on fv.id = i.food_version_id
+    left join lateral unnest(private.food_unknown_nutrients(fv)) u(n) on true
+    where c.id = r.recipe_id and c.current_version_id = r.id));
+$$;
+revoke all on function private.recipe_unknown_nutrients(public.recipe_versions) from public, anon, authenticated, service_role;
 
 -- As 20261220700000, but an unknown fiber stays null.
 create or replace function private.food_item_values(p_version_id uuid, p_serving_label text, p_quantity numeric)
@@ -56,7 +82,7 @@ begin
 end;
 $$;
 
--- As 20261218450000, but fiber is null when an ingredient did not know it.
+-- As 20261218450000, but fiber is null when an ingredient did not know it or nobody can tell.
 create or replace function private.recipe_item_values(p_version_id uuid, p_serving_label text, p_quantity numeric)
 returns jsonb
 language plpgsql stable set search_path = '' as $$
@@ -85,27 +111,31 @@ begin
   return jsonb_build_object('grams', v_grams, 'name', v.name, 'brand', null,
     'kcal', round(v.kcal_100g * v_grams / 100), 'protein', round(v.protein_100g * v_grams / 100, 1),
     'carbs', round(v.carbs_100g * v_grams / 100, 1), 'fat', round(v.fat_100g * v_grams / 100, 1),
-    'fiber', case when 'fiber' = any (v.unknown_nutrients) then null else round(v.fiber_100g * v_grams / 100, 1) end);
+    'fiber', case when not 'fiber' = any (private.recipe_unknown_nutrients(v)) then round(v.fiber_100g * v_grams / 100, 1) end);
 end;
 $$;
 
--- As 20261219900000, plus added sugars (foods and recipes).
+-- As 20261219900000, plus added sugars, and the numbers of a logged recipe.
 create or replace function public.meal_items_micros() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v public.food_versions;
   r public.recipe_versions;
+  v_unknown text[];
 begin
   if new.food_version_id is null then
     if new.recipe_version_id is null or (tg_op = 'UPDATE' and new.recipe_version_id is not distinct from old.recipe_version_id
         and new.grams is not distinct from old.grams) then
       return new;
     end if;
-    -- The ingredients were checked against their sugars when the version was saved.
-    -- A recipe version from before unknown_nutrients (null) cannot say whether its added sugars are complete: unknown.
     select * into r from public.recipe_versions where id = new.recipe_version_id;
-    new.added_sugar_g := case when not 'addedSugar' = any (r.unknown_nutrients)
-      then round(private.added_sugar_100g(r.micros_100g, null) * new.grams / 100, 1) end;
+    v_unknown := private.recipe_unknown_nutrients(r); -- null (cannot tell): every number below stays null
+    new.sugar_g := case when not 'sugar' = any (v_unknown) then round(r.sugar_100g * new.grams / 100, 1) end;
+    new.sat_fat_g := case when not 'satFat' = any (v_unknown) then round(r.sat_fat_100g * new.grams / 100, 1) end;
+    new.sodium_mg := case when not 'sodium' = any (v_unknown) then round(r.sodium_100g * new.grams / 100, 0) end;
+    -- least(): the version rounds its sugars and its added sugars differently (least ignores an unknown sugar).
+    new.added_sugar_g := case when not 'addedSugar' = any (v_unknown)
+      then least(round(private.added_sugar_100g(r.micros_100g, null) * new.grams / 100, 1), new.sugar_g) end;
     return new;
   end if;
   if tg_op = 'UPDATE' and new.food_version_id is not distinct from old.food_version_id and new.grams is not distinct from old.grams then
@@ -345,10 +375,7 @@ begin
     s_sugar := s_sugar + coalesce(v_fv.sugar_g, 0) * v_f;
     s_sat := s_sat + coalesce(v_fv.sat_fat_g, 0) * v_f;
     s_sodium := s_sodium + coalesce(v_fv.sodium_mg, 0) * v_f;
-    v_unknown := v_unknown || array_remove(array[case when v_fv.fiber_g is null then 'fiber' end,
-      case when v_fv.sugar_g is null then 'sugar' end, case when v_fv.sat_fat_g is null then 'satFat' end,
-      case when v_fv.sodium_mg is null then 'sodium' end,
-      case when private.added_sugar_100g(v_fv.micros, v_fv.sugar_g) is null then 'addedSugar' end], null);
+    v_unknown := v_unknown || private.food_unknown_nutrients(v_fv);
     for e in select key, value from jsonb_each(v_fv.micros) where jsonb_typeof(value) = 'number' loop
       s_micros := s_micros || jsonb_build_object(e.key,
         coalesce((s_micros ->> e.key)::numeric, 0) + (e.value #>> '{}')::numeric * v_f);

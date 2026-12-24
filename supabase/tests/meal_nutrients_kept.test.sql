@@ -1,7 +1,8 @@
 begin;
-select plan(37);
+select plan(46);
 
--- 20261224060000_meal_nutrients_kept.sql: a meal made of foods keeps an unknown fiber unknown and copies added sugars.
+-- 20261224060000_meal_nutrients_kept.sql: a meal made of foods keeps an unknown fiber unknown and copies added sugars;
+-- a logged recipe keeps all five label numbers, unknown when one ingredient does not know it.
 select tests.create_user('mn-coach@t.local', 'Coach') as coach \gset
 select tests.create_user('mn-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('mn-a2@t.local', 'Client A2') as a2 \gset
@@ -18,7 +19,11 @@ select gen_random_uuid() as m1, gen_random_uuid() as m2, gen_random_uuid() as m3
 -- The new helper is private; the changed functions keep their security.
 select ok(not has_function_privilege('authenticated', 'private.added_sugar_100g(jsonb, numeric)', 'execute')
   and not has_function_privilege('anon', 'private.added_sugar_100g(jsonb, numeric)', 'execute')
-  and not has_function_privilege('service_role', 'private.added_sugar_100g(jsonb, numeric)', 'execute'), 'nobody calls the helper');
+  and not has_function_privilege('service_role', 'private.added_sugar_100g(jsonb, numeric)', 'execute')
+  and not has_function_privilege('authenticated', 'private.food_unknown_nutrients(public.food_versions)', 'execute')
+  and not has_function_privilege('anon', 'private.recipe_unknown_nutrients(public.recipe_versions)', 'execute')
+  and not has_function_privilege('authenticated', 'private.recipe_unknown_nutrients(public.recipe_versions)', 'execute')
+  and not has_function_privilege('service_role', 'private.recipe_unknown_nutrients(public.recipe_versions)', 'execute'), 'nobody calls the helpers');
 select ok(not has_function_privilege('authenticated', 'private.food_item_values(uuid, text, numeric)', 'execute')
   and not has_function_privilege('authenticated', 'private.recipe_item_values(uuid, text, numeric)', 'execute')
   and not has_function_privilege('authenticated', 'public.meal_items_sum()', 'execute')
@@ -82,29 +87,60 @@ select is((select row(fiber_g, added_sugar_g, kcal)::text from public.meal_items
 update public.meals set added_sugar_g = 1, fiber_g = 1 where id = :'m1';
 select is((select row(fiber_g, added_sugar_g)::text from public.meals where id = :'m1'), '(2.5,6.0)', 'a client cannot overwrite the totals of a meal made of foods');
 
--- Recipe
-select (public.save_recipe(json_build_object('workspace_id', :'ws', 'name', 'MN known', 'yield_servings', 1)::jsonb,
-  format('[{"food_version_id":"%s","serving_label":"g","quantity":100},{"food_version_id":"%s","serving_label":"g","quantity":100}]', :'bar', :'zero')::jsonb)) ->> 'version_id' as rk \gset
-select (public.save_recipe(json_build_object('workspace_id', :'ws', 'name', 'MN part', 'yield_servings', 1)::jsonb,
-  format('[{"food_version_id":"%s","serving_label":"g","quantity":100},{"food_version_id":"%s","serving_label":"g","quantity":100}]', :'bar', :'blank')::jsonb)) ->> 'version_id' as rp \gset
-select is((select unknown_nutrients from public.recipe_versions where id = :'rk'), '{satFat,sodium}'::text[], 'recipe: notes what its foods do not know');
-select is((select unknown_nutrients from public.recipe_versions where id = :'rp'), '{addedSugar,fiber,satFat,sodium,sugar}'::text[], 'recipe: one unknown food is enough');
-select is((select fiber_g from public.recipe_versions where id = :'rp'), 5::numeric, 'recipe: its own numbers are as before (installed apps read them)');
-select public.add_food_to_new_meal(:'m5', :'ws', now(), current_date, format('[{"recipe_version_id":"%s","serving_label":"1 serving","quantity":1}]', :'rk')::jsonb);
-select is((select row(fiber_g, added_sugar_g)::text from public.meal_items where meal_id = :'m5'), '(5.0,12.0)', 'recipe: known numbers reach the item');
+-- Recipe: each of the five numbers known (100 g full + 100 g zeros), unknown (blank only) and mixed (full + blank).
+reset role;
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+set local role service_role;
+select public.cache_external_food('{"kind":"usda","source_id":"990006","name":"MN full","kcal":400,"protein":10,"carbs":60,"fat":10,"fiber":5,"sugar":20,"sat_fat":4,"sodium":300,"micros":{"addedSugar":12}}'::jsonb) as full_food \gset
+select public.cache_external_food('{"kind":"usda","source_id":"990007","name":"MN nil","kcal":100,"protein":20,"carbs":0,"fat":1,"fiber":0,"sugar":0,"sat_fat":0,"sodium":0,"micros":{"addedSugar":0}}'::jsonb) as nil \gset
+select public.cache_external_food('{"kind":"usda","source_id":"990008","name":"MN syrup","kcal":300,"protein":0,"carbs":80,"fat":0,"fiber":0,"sugar":33.33,"sat_fat":0,"sodium":0,"micros":{"addedSugar":33.33}}'::jsonb) as syrup \gset
+reset role;
+select tests.act_as(:'a1');
+create function pg_temp.rec(p_ws uuid, p_name text, variadic p_foods uuid[]) returns uuid language sql as $$
+  select (public.save_recipe(json_build_object('workspace_id', p_ws, 'name', p_name, 'yield_servings', 1)::jsonb,
+    (select jsonb_agg(jsonb_build_object('food_version_id', f, 'serving_label', 'g', 'quantity', 100) order by o) from unnest(p_foods) with ordinality x(f, o))) ->> 'version_id')::uuid;
+$$;
+create function pg_temp.log(p_ws uuid, p_meal uuid, p_rv uuid) returns text language sql as $$
+  select public.add_food_to_new_meal(p_meal, p_ws, now(), current_date, jsonb_build_array(jsonb_build_object('recipe_version_id', p_rv, 'serving_label', '1 serving', 'quantity', 1)));
+  select row(fiber_g, sugar_g, added_sugar_g, sat_fat_g, sodium_mg)::text from public.meal_items where meal_id = p_meal order by position desc limit 1;
+$$;
+select pg_temp.rec(:'ws', 'MN known', :'full_food', :'nil') as rk \gset
+select pg_temp.rec(:'ws', 'MN unknown', :'blank') as ru \gset
+select pg_temp.rec(:'ws', 'MN mixed', :'full_food', :'blank') as rm \gset
+select pg_temp.rec(:'ws', 'MN part', :'bar', :'nil') as rp \gset
+select pg_temp.rec(:'ws', 'MN syrup', :'syrup') as rs \gset
+select is((select unknown_nutrients from public.recipe_versions where id = :'rk'), '{}'::text[], 'recipe: nothing unknown');
+select is((select unknown_nutrients from public.recipe_versions where id = :'rm'), '{addedSugar,fiber,satFat,sodium,sugar}'::text[], 'recipe: one blank food is enough');
+select is((select unknown_nutrients from public.recipe_versions where id = :'rp'), '{satFat,sodium}'::text[], 'recipe: each number on its own');
+select is((select fiber_g from public.recipe_versions where id = :'rm'), 5::numeric, 'recipe: its own numbers are as before (installed apps read them)');
+select is(pg_temp.log(:'ws', :'m5', :'rk'), '(5.0,20.0,12.0,4.0,300)', 'recipe: all known, all five reach the item');
+select is((select row(fiber_g, sugar_g, added_sugar_g, sat_fat_g, sodium_mg)::text from public.meals where id = :'m5'), '(5.0,20.0,12.0,4.0,300)', 'recipe: and the meal');
+select is(pg_temp.log(:'ws', gen_random_uuid(), :'ru'), '(,,,,)', 'recipe: all unknown, all five unknown');
+select is(pg_temp.log(:'ws', :'m6', :'rm'), '(,,,,)', 'recipe: mixed is unknown, never a part sum');
+select is(pg_temp.log(:'ws', gen_random_uuid(), :'rp'), '(5.0,20.0,12.0,,)', 'recipe: only the numbers a food lacks are unknown');
+select is(pg_temp.rec(:'ws', 'MN nil', :'nil') is not null and pg_temp.log(:'ws', gen_random_uuid(), pg_temp.rec(:'ws', 'MN nil 2', :'nil')) = '(0.0,0.0,0.0,0.0,0)', true, 'recipe: a real 0 stays 0');
 select id as i5 from public.meal_items where meal_id = :'m5' \gset
 select public.update_meal_item(:'i5', 2);
-select is((select row(fiber_g, added_sugar_g)::text from public.meals where id = :'m5'), '(10.0,24.0)', 'recipe: an edit follows the amount');
-select public.add_food_to_new_meal(:'m6', :'ws', now(), current_date, format('[{"recipe_version_id":"%s","serving_label":"1 serving","quantity":1}]', :'rp')::jsonb);
-select is((select row(fiber_g, added_sugar_g)::text from public.meal_items where meal_id = :'m6'), '(,)', 'recipe: a part-known number is unknown on the item');
--- A version from before the column: its fiber is kept as it was, its added sugars are unknown.
+select is((select row(fiber_g, sugar_g, added_sugar_g, sat_fat_g, sodium_mg)::text from public.meals where id = :'m5'), '(10.0,40.0,24.0,8.0,600)', 'recipe: an edit follows the amount');
+select id as i6 from public.meal_items where meal_id = :'m6' \gset
+select public.update_meal_item(:'i6', 2);
+select is((select row(fiber_g, sugar_g, added_sugar_g, sat_fat_g, sodium_mg)::text from public.meals where id = :'m6'), '(,,,,)', 'recipe: an edit keeps unknown');
+select gen_random_uuid() as ms \gset
+select public.add_food_to_new_meal(:'ms', :'ws', now(), current_date, format('[{"recipe_version_id":"%s","serving_label":"g","quantity":1000}]', :'rs')::jsonb);
+select ok((select added_sugar_g = sugar_g and sugar_g > 0 from public.meals where id = :'ms'), 'recipe: rounding never makes the added sugars more than the sugars');
+
+-- Versions from before the note: the current one is read from its ingredients, an earlier one cannot be told.
 reset role;
 alter table public.recipe_versions disable trigger recipe_versions_immutable;
-update public.recipe_versions set unknown_nutrients = null where id = :'rk';
+update public.recipe_versions set unknown_nutrients = null where id in (:'rk', :'rm');
 alter table public.recipe_versions enable trigger recipe_versions_immutable;
 select tests.act_as(:'a1');
-select public.add_meal_items(:'m6', format('[{"recipe_version_id":"%s","serving_label":"1 serving","quantity":1}]', :'rk')::jsonb);
-select is((select row(fiber_g, added_sugar_g)::text from public.meal_items where meal_id = :'m6' and recipe_version_id = :'rk'), '(5.0,)', 'recipe: an older version is not guessed');
+select is(pg_temp.log(:'ws', gen_random_uuid(), :'rk'), '(5.0,20.0,12.0,4.0,300)', 'older recipe, all known');
+select is(pg_temp.log(:'ws', gen_random_uuid(), :'rm'), '(,,,,)', 'older recipe, mixed');
+select recipe_id as rkid from public.recipe_versions where id = :'rk' \gset
+select public.save_recipe(json_build_object('workspace_id', :'ws', 'id', :'rkid', 'name', 'MN known', 'yield_servings', 2)::jsonb,
+  format('[{"food_version_id":"%s","serving_label":"g","quantity":100}]', :'full_food')::jsonb) is not null as resaved \gset
+select is(pg_temp.log(:'ws', gen_random_uuid(), :'rk'), '(,,,,)', 'a replaced version without a note is not guessed');
 
 -- Plan and swap
 select tests.act_as(:'coach');
