@@ -191,3 +191,9 @@ export const swapPageIntro = (todayName: string | null): string =>
 
 /** The Swap page's day column: 52 pt, and wider at large text so "Today" never breaks in the middle of the word. */
 export const swapDayWidth = (fontScale: number): number => Math.max(52, Math.ceil(40 * fontScale));
+
+/**
+ * The room under the Swap page's button, the same for the sentence and the Undo line, so the button stays put: two lines
+ * of words, and at large text the Undo tap area (44, or as tall as its word) too, which goes under them there.
+ */
+export const swapLineHeight = (fontScale: number): number => Math.ceil(2 * 18 * fontScale) + (fontScale > 1.3 ? Math.max(44, Math.ceil(18 * fontScale) + 2) : 0);

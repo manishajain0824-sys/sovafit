@@ -78,6 +78,15 @@ describe('dragging a day on the Swap page', () => {
       expect(src).toContain('restore: swapState.restore');
     }
   });
+  it('keeps the bottom button still when the Undo line comes or goes: one room for both, which never shrinks', () => {
+    expect(sheet).toContain('minHeight: Math.max(swapLineHeight(window.fontScale), tallestLine)');
+    const slot = sheet.indexOf('testID="swap-footer-line"');
+    expect(slot).toBeGreaterThan(sheet.indexOf('testID="swap-confirm"'));
+    expect(slot).toBeLessThan(sheet.indexOf('{footer.done && lastUndo ? ('));
+    expect(slot).toBeLessThan(sheet.indexOf('testID="swap-coach-sees"'));
+    expect(sheet).toContain('testID="swap-undo-message" numberOfLines={2}');
+    expect(sheet).toContain('setTallestLine((was) => Math.max(was, height))');
+  });
   it('keeps the X in view at large text only', () => {
     expect(sheet).toContain('const headerStays = window.fontScale > 1.3;');
     expect(sheet.indexOf('{headerStays ? <View')).toBeGreaterThan(0);

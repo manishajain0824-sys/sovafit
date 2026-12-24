@@ -25,7 +25,7 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
-import { daySwapMessage, dayTradeOptions, dayTradeWords, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
+import { daySwapMessage, dayTradeOptions, dayTradeWords, swapLineHeight, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
 import type { DayTrade, DayTradeResult, DayUndo } from '@/lib/day-trade';
 import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
@@ -119,6 +119,9 @@ export function SwapSheet({
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [program, setProgram] = useState<ProgramChoice[]>([]);
+  // The tallest the line under the button has been since the page opened (long names, large text): it never shrinks.
+  const [tallestLine, setTallestLine] = useState(0);
+  useEffect(() => setTallestLine(0), [visible, window.fontScale]);
   // Tapping a pick or a program workout selects it; "Swap to X" confirms (mockup).
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -734,27 +737,36 @@ export function SwapSheet({
               busy={chosen !== null && (chosen.kind === 'day' ? trading : starting === `${chosen.kind === 'alternate' ? 'alternate' : 'coach'}:${chosen.id}`)}
               onPress={confirm}
             />
-            {footer.done && lastUndo ? (
-              // The Undo tap area is 44 pt around a 30 pt pill; the margins take back what that adds, as far as the
-              // room below the footer allows, so the button barely moves.
-              // Large text: the words wrap, and Undo goes under them when there is no room beside.
-              <View testID="swap-undo-line" style={[styles.undoLine, window.fontScale <= 1.3 && { marginTop: -7, marginBottom: -Math.min(13, 3 + insets.bottom) }]}>
-                <Text testID="swap-undo-message" style={[styles.undoWords, styles.bold]}>
-                  {lastUndo.message}
+            {/* One room for the sentence and the Undo line, so the button above never moves between them. */}
+            <View
+              testID="swap-footer-line"
+              style={{ minHeight: Math.max(swapLineHeight(window.fontScale), tallestLine) }}
+              onLayout={(e) => {
+                const { height } = e.nativeEvent.layout;
+                setTallestLine((was) => Math.max(was, height));
+              }}
+            >
+              {footer.done && lastUndo ? (
+                // The Undo tap area is 44 pt around a 30 pt pill; the margins fit it in the room of two lines of words.
+                // Large text: the words wrap, and Undo goes under them when there is no room beside.
+                <View testID="swap-undo-line" style={[styles.undoLine, window.fontScale <= 1.3 && { marginVertical: -4, flexWrap: 'nowrap' }]}>
+                  <Text testID="swap-undo-message" numberOfLines={2} style={[styles.undoWords, styles.bold]}>
+                    {lastUndo.message}
+                  </Text>
+                  <Pressable testID="swap-undo" onPress={lastUndo.undo} accessibilityRole="button" accessibilityLabel={lastUndo.label} style={styles.undoTap}>
+                    {({ pressed }) => (
+                      <View style={[styles.undoPill, pressed && styles.pressed]}>
+                        <Text style={[styles.undoWords, styles.bold]}>Undo</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+              ) : (
+                <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
+                  {footer.line}
                 </Text>
-                <Pressable testID="swap-undo" onPress={lastUndo.undo} accessibilityRole="button" accessibilityLabel={lastUndo.label} style={styles.undoTap}>
-                  {({ pressed }) => (
-                    <View style={[styles.undoPill, pressed && styles.pressed]}>
-                      <Text style={[styles.undoWords, styles.bold]}>Undo</Text>
-                    </View>
-                  )}
-                </Pressable>
-              </View>
-            ) : (
-              <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
-                {footer.line}
-              </Text>
-            )}
+              )}
+            </View>
           </View>
         ) : null}
         </View>
