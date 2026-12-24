@@ -28,7 +28,7 @@ import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { within, workoutStatuses } from '@/lib/active-log-logic';
-import { anyTimeMeta, copyLinks, previewCopy, sessionsWithLocal } from '@/lib/any-time-logic';
+import { anyTimeMeta, copyLinks, previewCopy, sessionsWithLocal, sharedStart } from '@/lib/any-time-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
   fetchAnyTimeSessions,
@@ -44,7 +44,7 @@ import { logsOfWorkout } from '@/lib/plan-cache';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
-import { DETAIL_WAIT_MS, useStartWorkout } from '@/lib/use-start-workout';
+import { DETAIL_WAIT_MS, startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
@@ -159,6 +159,8 @@ export default function PlanPreview() {
   // Planned copies saved on the phone, so a session started from one and not uploaded yet still counts for its item.
   const [savedPlanned, setSavedPlanned] = useState<PlannedWorkout[]>([]);
   const [openedOn] = useState(localToday);
+  // Start on a shared workout is on its way (its plan may be read first).
+  const [preparing, setPreparing] = useState(false);
   const statuses = workoutStatuses(logs, active, finished, pending);
   const listSessions = sessionsWithLocal(anySessions, { log: active, pending, finishedLog }, (w) => (w === copyParam ? (id ?? null) : copyLinks(savedPlanned)(w)));
   // The planned copy, only while it is still to do: Back from its summary shows (and starts) the shared workout itself.
@@ -300,9 +302,22 @@ export default function PlanPreview() {
 
   /** Start on a shared workout. Left open past midnight, the copy's day is over: the shared workout itself is started. */
   const startShared = async (itemId: string, doc: PlannedWorkout['doc']) => {
-    if (!copyId || openedOn === localToday()) return startAnyTime(itemId, doc, copyId);
-    const own = await within(loadWorkout(itemId), DETAIL_WAIT_MS);
-    return startAnyTime(itemId, own?.workout.doc ?? doc, null);
+    if (preparing) return;
+    setPreparing(true);
+    try {
+      const from = await sharedStart({
+        itemId,
+        shown: doc,
+        copyId,
+        openedOn,
+        today: localToday(),
+        readItem: async () => ((await within(loadWorkout(itemId), DETAIL_WAIT_MS))?.workout ?? (await savedWorkout(itemId)))?.doc ?? null,
+      });
+      if (from) await startAnyTime(itemId, from.plan, from.copyId);
+      else startFailed(new Error('shared workout not read'));
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const footer = workout ? (
@@ -334,7 +349,7 @@ export default function PlanPreview() {
           ph-label="log_start_workout"
           onPress={() => void startShared(anyTimeId, workout.doc)}
           // With a planned copy: only once its swaps are read, as a planned workout's own Start (#68).
-          busy={(copyId !== null && !swapState.swapLogsRead) || starting === anyTimeId}
+          busy={(copyId !== null && !swapState.swapLogsRead) || preparing || starting === anyTimeId}
         />
       )
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen

@@ -98,6 +98,26 @@ export function previewCopy(p: {
 }
 
 /**
+ * What Start on a shared workout's Preview uses: what is on screen when that is the shared workout, or its planned copy
+ * on the copy's own day. Anything else on screen (a copy whose day is over or that was done meanwhile) is not used: the
+ * shared workout is read instead. Null when it can't be read; the wrong exercises are never started.
+ */
+export async function sharedStart(p: {
+  itemId: string;
+  shown: WorkoutDoc;
+  /** The planned copy on screen that may still be used (previewCopy), or null. */
+  copyId: string | null;
+  openedOn: IsoDate;
+  today: IsoDate;
+  readItem: () => Promise<WorkoutDoc | null>;
+}): Promise<{ plan: WorkoutDoc; copyId: string | null } | null> {
+  if (p.shown.id === p.itemId) return { plan: p.shown, copyId: null };
+  if (p.copyId === p.shown.id && p.openedOn === p.today) return { plan: p.shown, copyId: p.copyId };
+  const own = await p.readItem().catch(() => null);
+  return own ? { plan: own, copyId: null } : null;
+}
+
+/**
  * What "Start workout" on a list item builds the log from: the planned copy's own exercises when today has one still to
  * do (so the day is ticked and nothing reads as a change), else the shared workout's. The log keeps the link to the item
  * either way, and never stores the item as its planned workout.

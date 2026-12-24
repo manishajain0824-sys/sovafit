@@ -1,6 +1,6 @@
 import type { WorkoutDoc, WorkoutLogDoc } from '@caltracker/shared';
-import { describe, expect, it } from 'vitest';
-import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, copyLinks, previewCopy, sessionsWithLocal, todaysCopy, visibleExtras } from './any-time-logic';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, copyLinks, previewCopy, sessionsWithLocal, sharedStart, todaysCopy, visibleExtras } from './any-time-logic';
 import { extrasForDays, type ExtraLog } from './extra-logs';
 
 type Built = { build: (makeId: () => string, at: string) => WorkoutLogDoc };
@@ -78,6 +78,29 @@ describe('a session started from Today or the planned day (its own copy here has
     expect(text(noLink())).toBe('In progress');
     expect(text(noLink({ status: 'completed', finishedAt: '2026-12-24T15:40:00Z' }))).toContain('Done 1 time');
     expect(sessionsWithLocal([], { log: noLink({ workoutId: 'another' }) }, copyLinks(planned))).toEqual([]);
+  });
+});
+
+describe('sharedStart', () => {
+  const item = wk(ITEM, 'Pull');
+  const copy = wk(COPY, 'Pull, edited by the coach');
+  const reads = (doc: WorkoutDoc | null) => vi.fn(() => Promise.resolve(doc));
+  const base = { itemId: ITEM, shown: copy, copyId: COPY, openedOn: '2026-12-24', today: '2026-12-24' };
+  it('same day: the planned copy on screen, with nothing read', async () => {
+    const readItem = reads(item);
+    expect(await sharedStart({ ...base, readItem })).toEqual({ plan: copy, copyId: COPY });
+    expect(await sharedStart({ ...base, shown: item, copyId: null, readItem })).toEqual({ plan: item, copyId: null });
+    expect(readItem).not.toHaveBeenCalled();
+  });
+  it('after midnight: the shared workout, no longer the copy', async () => {
+    expect(await sharedStart({ ...base, today: '2026-12-25', readItem: reads(item) })).toEqual({ plan: item, copyId: null });
+  });
+  it('redrawn after midnight (the copy is dropped but still on screen): the shared workout too', async () => {
+    expect(await sharedStart({ ...base, copyId: null, today: '2026-12-25', readItem: reads(item) })).toEqual({ plan: item, copyId: null });
+  });
+  it('when it cannot be read, nothing is started: never yesterday’s exercises', async () => {
+    expect(await sharedStart({ ...base, today: '2026-12-25', readItem: reads(null) })).toBeNull();
+    expect(await sharedStart({ ...base, copyId: null, today: '2026-12-25', readItem: () => Promise.reject(new Error('offline')) })).toBeNull();
   });
 });
 
