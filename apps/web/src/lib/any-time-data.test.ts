@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { toAnyTimeItems } from './any-time-data';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
+import { loadAnyTime, toAnyTimeItems } from './any-time-data';
 
 const item = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -59,5 +61,24 @@ describe('toAnyTimeItems', () => {
 
   it('is empty with no items', () => {
     expect(toAnyTimeItems({ items: [], sessions: [], copies: [], copyLogs: [], coachId: 'c' })).toEqual([]);
+  });
+});
+
+describe('loadAnyTime', () => {
+  it('reads every session, past the 1000 rows one answer holds', async () => {
+    const all = Array.from({ length: 2300 }, (_, n) => log(`l${n}`, 'a'));
+    const ranges: number[] = [];
+    const answer = (table: string, columns: string) => {
+      let range: [number, number] = [0, 999];
+      const rows = () => (table === 'workout_logs' ? all.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)) : columns.includes('from_any_time_id') ? [] : [item('a')]);
+      const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => ok({ data: rows(), error: null, count: all.length }) };
+      for (const m of ['eq', 'in', 'is', 'order']) q[m] = () => q;
+      q.range = (from: number, to: number) => (ranges.push(from), (range = [from, to]), q);
+      return q;
+    };
+    const db = { from: (table: string) => ({ select: (columns: string) => answer(table, columns) }) } as unknown as SupabaseClient<Database>;
+    const [entry] = await loadAnyTime(db, 'w', 'c', 'coach-1');
+    expect(entry!.sessions).toHaveLength(2300);
+    expect(ranges.slice(0, 3)).toEqual([0, 1000, 2000]);
   });
 });

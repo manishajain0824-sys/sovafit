@@ -238,6 +238,45 @@ test('in progress: chip, Watch live, Take back greyed; a take back that races a 
   await expect(page.getByRole('menuitem', { name: 'Give it a day', exact: true })).toHaveCount(0);
   await take.click({ force: true });
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  // Watching it, the coach can take it over (the client's phone died), and then logs it in place.
+  await page.goto(`/clients/${a.client}/logs/${logId}`);
+  await page.getByRole('button', { name: 'Take over', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Finish session' })).toBeVisible({ timeout: 20_000 });
+  const taken = await admin.from('workout_logs').select('logged_by, any_time_workout_id, status').eq('id', logId).single();
+  expect(taken.data).toMatchObject({ any_time_workout_id: item.id, status: 'in_progress' });
+  expect(taken.data!.logged_by).not.toBe(a.client);
+});
+
+test('Give it a day again after a lost answer plans it once', async ({ page }) => {
+  const a = await setup('Anika');
+  await signInAsCoach(page);
+  await shareFromLibrary(page, a.name, a.last, [a.full], 'Share');
+  await expect(page.getByText(`Shared ${a.name} with 1 client.`)).toBeVisible();
+  const item = await itemOf(a.client);
+  const box = await boxOf(page, a.client);
+  const give = async () => {
+    await box.getByRole('button', { name: `Options for ${a.name}`, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Give it a day', exact: true }).click();
+    await page.getByRole('dialog', { name: `Give ${a.name} a day` }).getByRole('button', { name: /^Plan for / }).click();
+  };
+  const copies = async () => (await admin.from('workouts').select('id').eq('from_any_time_id', item.id)).data!.length;
+
+  // The save reaches the server, but its answer (and the check whether it landed) never comes back.
+  let lost = 0;
+  await page.route('**/*', async (route) => {
+    if (route.request().method() !== 'POST' || !route.request().headers()['next-action']) return route.fallback();
+    if (lost++ === 0) await route.fetch();
+    return route.abort();
+  });
+  await give();
+  await expect.poll(copies).toBe(1);
+  await expect.poll(() => lost).toBeGreaterThanOrEqual(2);
+  await page.unroute('**/*');
+
+  await give();
+  await expect(page.getByText(new RegExp(`^Planned ${a.name} for `))).toBeVisible();
+  expect(await copies()).toBe(1);
 });
 
 test('Edit, Copy, Save to Library and Log session work on a workout without a day', async ({ page }) => {

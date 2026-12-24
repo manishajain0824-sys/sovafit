@@ -35,15 +35,13 @@ export function GiveDayDialog({
   today: IsoDate;
   /** Every workout the calendar knows by day, so quick days say "free" or how many. */
   dayWorkouts: readonly { date: IsoDate; name: string; id?: string }[];
-  onGive: (date: IsoDate, newId: string) => void;
+  onGive: (date: IsoDate) => void;
   onClose: () => void;
   /** The ⋯ button to focus again afterwards. */
   returnFocusId: string;
 }) {
   const dialogRef = useRef<AdaptiveDialogHandle>(null);
   const done = useRef(false);
-  // One id per dialog: a double click or a retry repeats it and the database plans the copy only once.
-  const newId = useRef(crypto.randomUUID());
   const workoutsOn = (d: IsoDate) => dayWorkouts.filter((w) => w.date === d).length;
   const [date, setDate] = useState<string>(() => quickDays(today, { workoutsOn })[1]?.date ?? today);
   useEffect(
@@ -74,7 +72,7 @@ export function GiveDayDialog({
               if (!parsed.success || error !== null || done.current) return;
               done.current = true;
               const to = parsed.data;
-              void dialogRef.current?.close().then(() => onGive(to, newId.current));
+              void dialogRef.current?.close().then(() => onGive(to));
             }}
           >
             {ok ? `Plan for ${dayWithoutMonth(parsed.data, today)}` : 'Plan'}

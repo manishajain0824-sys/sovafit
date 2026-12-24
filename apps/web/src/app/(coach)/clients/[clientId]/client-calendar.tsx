@@ -625,19 +625,31 @@ export function ClientCalendar({
     );
   };
   /** "Give it a day": plan a copy of it on that day; the item stays in the list. */
-  async function giveDay(entry: AnyTimeEntry, date: IsoDate, newId: string) {
+  async function giveDay(entry: AnyTimeEntry, date: IsoDate) {
+    // As scheduleNow: a copy whose answer was lost keeps its id, so giving it the same day again never plans it twice.
+    const key = `${entry.id}|${date}`;
+    const newId = unclear.current.get(key) ?? crypto.randomUUID();
     setInFlight((n) => n + 1);
     try {
-      const outcome = await giveAnyTimeADay({ itemId: entry.id, newId, date, today });
-      if (outcome.ok) {
-        setSavedOnce(true);
-        say(`Planned ${entry.name} for ${formatShortDay(date)}.`);
-        // The calendar goes to that day, which now has it (drawn 24 Dec, part 3b).
-        showDay(date);
-      } else say(errorMessage(outcome.code));
-    } catch (e) {
-      const code = failureCode(e, 'any_time_save_failed');
-      say(code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code));
+      let refused: string | null = null;
+      try {
+        const outcome = await giveAnyTimeADay({ itemId: entry.id, newId, date, today });
+        if (!outcome.ok) refused = errorMessage(outcome.code);
+      } catch (e) {
+        const code = failureCode(e, 'any_time_save_failed');
+        refused = code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code);
+      }
+      const landed = refused === null ? true : await clientWorkoutExists(newId).catch(() => null);
+      if (landed === null) unclear.current.set(key, newId);
+      else unclear.current.delete(key);
+      if (!landed) {
+        say(refused);
+        return;
+      }
+      setSavedOnce(true);
+      say(`Planned ${entry.name} for ${formatShortDay(date)}.`);
+      // The calendar goes to that day, which now has it (drawn 24 Dec, part 3b).
+      showDay(date);
     } finally {
       setInFlight((n) => n - 1);
     }
@@ -962,8 +974,8 @@ export function ClientCalendar({
           today={today}
           dayWorkouts={dayWorkouts}
           returnFocusId={`any-time-menu-${giving.id}`}
-          onGive={(date, newId) => {
-            void giveDay(giving, date, newId);
+          onGive={(date) => {
+            void giveDay(giving, date);
             setGiving(null);
           }}
           onClose={() => setGiving(null)}

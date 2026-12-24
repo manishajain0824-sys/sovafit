@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sortAnyTime, type AnyTimePlannedCopy, type AnyTimeSession, type Database, type LogStatus } from '@caltracker/shared';
+import { readAllPages, sortAnyTime, type AnyTimePlannedCopy, type AnyTimeSession, type Database, type LogStatus } from '@caltracker/shared';
 
 // The coach's view of a client's "Any time" list (workouts shared without a day): the items, their sessions (logs that
 // name the item, from a query of their own: the calendar's own reads drop undated workouts) and the planned copies made
@@ -86,21 +86,28 @@ export async function loadAnyTime(supabase: SupabaseClient<Database>, workspaceI
   const ids = rows.map((r) => r.id);
   const [sessions, copies] = await Promise.all([
     // Finished and going sessions of each item (a discarded one never counts).
-    supabase
-      .from('workout_logs')
-      .select('id, any_time_workout_id, workout_id, status, started_at, finished_at, logged_by')
-      .eq('workspace_id', workspaceId)
-      .eq('client_id', clientId)
-      .in('any_time_workout_id', ids)
-      .in('status', ['in_progress', 'completed']),
+    // Page by page: "Done N times" and "Last" must stay right past the 1000 rows one answer holds.
+    readAllPages<SessionRow>(async (from, to, first) => {
+      const { data, error, count } = await supabase
+        .from('workout_logs')
+        .select('id, any_time_workout_id, workout_id, status, started_at, finished_at, logged_by', first ? { count: 'exact' } : undefined)
+        .eq('workspace_id', workspaceId)
+        .eq('client_id', clientId)
+        .in('any_time_workout_id', ids)
+        .in('status', ['in_progress', 'completed'])
+        .order('started_at', { ascending: false })
+        .order('id')
+        .range(from, to);
+      if (error) throw new Error(`Could not load sessions: ${error.message}`);
+      return { rows: data, total: count };
+    }),
     supabase.from('workouts').select('id, scheduled_on, from_any_time_id').eq('workspace_id', workspaceId).eq('client_id', clientId).in('from_any_time_id', ids),
   ]);
-  if (sessions.error) throw new Error(`Could not load sessions: ${sessions.error.message}`);
   if (copies.error) throw new Error(`Could not load planned copies: ${copies.error.message}`);
   const copyIds = copies.data.map((c) => c.id);
   const copyLogs = copyIds.length
     ? await supabase.from('workout_logs').select('workout_id, status').eq('workspace_id', workspaceId).eq('client_id', clientId).in('workout_id', copyIds).in('status', ['in_progress', 'completed'])
     : { data: [] as CopyLogRow[], error: null };
   if (copyLogs.error) throw new Error(`Could not load planned copies' sessions: ${copyLogs.error.message}`);
-  return toAnyTimeItems({ items: rows, sessions: sessions.data, copies: copies.data, copyLogs: copyLogs.data, coachId });
+  return toAnyTimeItems({ items: rows, sessions, copies: copies.data, copyLogs: copyLogs.data, coachId });
 }

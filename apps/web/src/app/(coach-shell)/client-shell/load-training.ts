@@ -34,7 +34,7 @@ const LIBRARY_LIMIT = 200;
 // The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
-const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id))';
+const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id, log_sets(completed_at)))';
 /** Oldest finish first, as the client-added query returns them. */
 const byFinish = <L extends { id: string; finishedAt: string }>(list: L[]): L[] =>
   list.sort((a, b) => a.finishedAt.localeCompare(b.finishedAt) || a.id.localeCompare(b.id));
@@ -320,7 +320,7 @@ export async function loadTraining(
     list.flatMap((l) => {
       if (!l.finished_at || !isClientAdded(l, resolved)) return [];
       const swap = swapText(l, plannedNames);
-      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const, exercises: l.log_blocks.reduce((n, b) => n + b.log_exercises.length, 0) } : {}) }];
+      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const, exercises: loggedExerciseCount(l) } : {}) }];
     });
 
   return {
