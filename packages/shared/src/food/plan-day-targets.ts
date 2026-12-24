@@ -162,8 +162,9 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
     }
     else if (e.code === 'bad_number') out.errors.push('0 to 300 g'); // anything but a whole number 0-300 in an extra field
   }
-  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear.
-  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff));
+  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear. A template has no base grams, so the
+  // below 0 g check says nothing about it (skipped above) and must not block Save either.
+  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff) && !(e.code === 'macro_below_zero' && !grams));
   for (const w of v.warnings) {
     if (w.code === 'higher_day_large') {
       out.warnings.push(`The higher day is ${group(w.kcal)} kcal, more than ${Math.round(HIGHER_DAY_WARN_SHARE * 100)}% above the goal. You can still save.`);

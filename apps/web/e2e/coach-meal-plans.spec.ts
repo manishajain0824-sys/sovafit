@@ -123,3 +123,29 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await page.goto(`/clients/${client.id}/training`);
   await expect(page.getByTestId('calendar-plan-bar').first()).toContainText(name);
 });
+
+test('a coach saves a Zigzag template with Daily calories (no client)', async ({ page }) => {
+  const name = `E2E Template ${unique()}`;
+  created.planNames.push(name);
+  await signInAsCoach(page);
+  await page.goto('/nutrition/plans/new');
+  await page.getByTestId('plan-name').fill(name);
+  await page.getByTestId('plan-daily').fill('2000');
+  await page.getByTestId('cell-1-Lunch').click();
+  const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+  await add.getByRole('tab', { name: 'Quick line' }).click();
+  await add.getByTestId('line-name').fill('Dal and rice');
+  await add.getByTestId('line-kcal').fill('640');
+  await add.getByTestId('line-add').click();
+  await page.getByRole('dialog').getByLabel('Close').click();
+  await expect(page.getByTestId('plan-save')).toHaveText('Save plan');
+  await page.getByTestId('plan-save').click();
+  await expect(page).toHaveURL(/\/nutrition\/plans$/);
+
+  // Opened again, it still has the Daily calories and the two higher days.
+  const saved = await admin.from('meal_plans').select('id').eq('workspace_id', workspaceId).eq('name', name).single();
+  if (saved.error) throw saved.error;
+  await page.goto(`/nutrition/plans/${saved.data.id}`);
+  await expect(page.getByTestId('plan-daily')).toHaveValue('2,000');
+  await expect(page.getByTestId('week-line')).toContainText('2 higher days');
+});

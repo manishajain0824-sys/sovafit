@@ -897,6 +897,17 @@ describe('New meal plan page flows', () => {
     expect(host.textContent).not.toContain('3 higher days is the most');
   });
 
+  it('a Zigzag template with Daily calories saves with its day targets', async () => {
+    await mount(base({ id: '', runs: [] }), []);
+    await type(q('plan-daily')!, '2000');
+    await flush();
+    expect(q('plan-save')?.getAttribute('aria-disabled')).toBeNull();
+    await click(q('plan-save')!);
+    await flush();
+    expect(saveMealPlan).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(saveMealPlan.mock.calls[0])).toContain('"daily_kcal":2000');
+  });
+
   it('M2: a template never prints a negative day target', async () => {
     await mount(base({ id: '', runs: [] }), []);
     await type(q('plan-daily')!, '2000');
