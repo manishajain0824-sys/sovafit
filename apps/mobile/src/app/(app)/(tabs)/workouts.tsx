@@ -189,6 +189,7 @@ export default function Workouts() {
   }
 
   const shown = data?.weekStart === weekStart ? data : null;
+  const weekSettled = shown !== null || (error !== null && !loading);
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
@@ -512,9 +513,9 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* Once the week is here: only then is it known what the day holds. This build: only when the coach allows swapping
-          (older builds keep showing it), and not on today's rest day, whose card has the button. */}
-      {shown !== null && addPlace === 'pill' ? (
+      {/* Once the week is here, or couldn't be read. This build: only when the coach allows swapping (older builds keep
+          showing it), and not on today's rest day, whose card has the button. */}
+      {weekSettled && addPlace === 'pill' ? (
         <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} />
       ) : null}
 

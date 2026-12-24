@@ -290,6 +290,19 @@ export function cardSwapState(p: {
   return p.planned !== null && p.scheduledOn === p.today ? 'planned' : 'own';
 }
 
+/** Whether the server said the workout to swap in is gone (set_planned_swap's own words), rather than any other failure. */
+export function pickedWorkoutGone(e: unknown): boolean {
+  const { code, message } = (typeof e === 'object' && e !== null ? e : {}) as { code?: unknown; message?: unknown };
+  return code === '42501' && typeof message === 'string' && message.endsWith("That workout isn't yours to swap in");
+}
+
+/** Stores each pick; one that fails doesn't stop the others. Throws a failure worth another try before a workout that is gone. */
+export async function storePicks(picks: readonly PlannedSwap[], store: (s: PlannedSwap) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  for (const s of picks) await store(s).catch((e: unknown) => failures.push(e));
+  if (failures.length > 0) throw failures.find((e) => !pickedWorkoutGone(e)) ?? failures[0];
+}
+
 /** What Undo does: put the swap that was there before back, or with none clear the stored swap. */
 export function undoTarget(previous: PlannedSwap | null): { kind: 'clear' } | { kind: 'set'; swap: PlannedSwap } {
   return previous === null ? { kind: 'clear' } : { kind: 'set', swap: previous };

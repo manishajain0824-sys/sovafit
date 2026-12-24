@@ -93,6 +93,8 @@ describe('trading two days', () => {
 // The Swap page against a server that really holds the days: answers and requests can be lost.
 const CORE: PlannedSwap = { workoutId: 'zone2', sourceKind: 'coach', sourceId: 'core', name: 'Core' };
 const NO_SIGNAL = { ok: false, message: 'Couldn’t swap the days. Check your connection and try again.' };
+const PLAN_CHANGED = { ok: false, message: 'Your plan changed, so nothing was moved.', days: 'before' };
+const GONE = Object.assign(new Error('set planned swap: That workout isn\'t yours to swap in'), { code: '42501' });
 const NO_UNDO = { ok: false, message: 'Couldn’t undo. Check your connection and try again.' };
 
 function page() {
@@ -127,7 +129,8 @@ function page() {
     undo: () => undo,
     /** `before` is what the page shows. */
     trade: (before: Row[] = START, more: Partial<DayTrade> = {}) => t.trade({ ...base, undoing: false, before, picks: server.picks, ...more }),
-    tapUndo: () => t.trade({ ...base, undoing: true, before: undo?.rows ?? [], undo }),
+    restore,
+    tapUndo: (more: Partial<DayTrade> = {}) => t.trade({ ...base, undoing: true, before: undo?.rows ?? [], undo, ...more }),
     day: (d: IsoDate) => server.rows.filter((r) => r.scheduledOn === d).map((r) => r.id),
     online: () => Object.assign(server, { offline: false, loseReply: false }),
   };
@@ -168,7 +171,7 @@ describe('an answer that never came', () => {
     p.online();
     const SAT = '2026-12-26' as IsoDate;
     const putBack = vi.fn();
-    expect(await p.trade(undefined, { b: SAT, show: () => putBack })).toBeNull();
+    expect(await p.trade(undefined, { b: SAT, show: () => putBack })).toEqual(PLAN_CHANGED);
     expect(putBack).toHaveBeenCalledTimes(1);
     expect(p.swap).toHaveBeenCalledTimes(1);
   });
@@ -183,6 +186,25 @@ describe('an answer that never came', () => {
     expect(await p.trade(shown, { a: SAT, b: SUN })).toEqual({ ok: true });
     expect(await p.trade(shown)).toEqual({ ok: true });
     expect(p.day(THU)).toEqual(['legs']);
+  });
+  it('two lost trades: finding out about one doesn’t forget the other', async () => {
+    const p = page();
+    const [SAT, SUN] = ['2026-12-26', '2026-12-27'] as IsoDate[];
+    p.server.rows = [...p.server.rows, { id: 'run', scheduledOn: '2026-12-26' }];
+    const shown = p.server.rows;
+    const other = { a: SAT, b: SUN } as Partial<DayTrade>;
+    p.server.loseReply = true;
+    await p.trade(shown);
+    p.online();
+    p.server.loseReply = true;
+    p.read.mockImplementationOnce(() => Promise.resolve({ today: THU, rows: p.server.rows }));
+    await p.trade(shown, other);
+    p.online();
+    expect(await p.trade(shown, other)).toEqual({ ok: true });
+    expect(await p.trade(shown)).toEqual({ ok: true });
+    expect(p.swap).toHaveBeenCalledTimes(2);
+    expect(p.day(THU)).toEqual(['legs']);
+    expect(p.day('2026-12-27')).toEqual(['run']);
   });
   it('a refusal is an answer: the next trade needs no read', async () => {
     const p = page();
@@ -237,6 +259,40 @@ describe('Undo on the Swap page', () => {
     expect(p.day(THU)).toEqual(['zone2']);
     expect(p.swap).toHaveBeenCalledTimes(2);
   });
+  it('stores only the pick next time: the days on the screen are back already, so they don’t flip', async () => {
+    const p = page();
+    p.server.picks = [CORE];
+    const show = vi.fn(() => () => undefined);
+    await p.trade();
+    p.server.storeFails = true;
+    await p.tapUndo({ show });
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(p.undo()).toMatchObject({ daysBack: true });
+    await p.tapUndo({ show });
+    p.server.offline = true;
+    expect(await p.tapUndo({ show })).toEqual({ ...NO_UNDO, days: 'before' });
+    expect(p.undo()).toMatchObject({ daysBack: true });
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+  it('never trades again for a pick alone, whatever happened to the days', async () => {
+    const p = page();
+    p.server.picks = [CORE];
+    await p.trade();
+    p.server.storeFails = true;
+    await p.tapUndo();
+    p.server.rows = swapDays(p.server.rows, THU, FRI);
+    expect(await p.tapUndo()).toEqual(PLAN_CHANGED);
+    expect(p.swap).toHaveBeenCalledTimes(2);
+  });
+  it('says when the picked workout is gone, and goes: the days are back', async () => {
+    const p = page();
+    p.server.picks = [CORE];
+    await p.trade();
+    p.restore.mockRejectedValueOnce(GONE);
+    expect(await p.tapUndo()).toEqual({ ok: false, message: 'That workout isn’t available any more.', days: 'traded' });
+    expect(p.day(THU)).toEqual(['zone2']);
+    expect(p.undo()).toBeNull();
+  });
   it('leaves picks of other days alone', async () => {
     const p = page();
     p.server.picks = [{ ...CORE, workoutId: 'other' }];
@@ -248,7 +304,7 @@ describe('Undo on the Swap page', () => {
     const p = page();
     await p.trade();
     p.server.rows = [...p.server.rows, { id: 'new', scheduledOn: THU }];
-    expect(await p.tapUndo()).toBeNull();
+    expect(await p.tapUndo()).toEqual(PLAN_CHANGED);
     expect(p.swap).toHaveBeenCalledTimes(1);
     expect(p.day(THU)).toEqual(['legs', 'new']);
     expect(p.undo()).toBeNull();
