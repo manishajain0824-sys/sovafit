@@ -73,7 +73,8 @@ describe('the five label numbers through the phone', () => {
   });
   it('a meal still being sent counts what was typed; an old cached copy without the numbers is unknown', () => {
     const old = toMealRecord(row({ ...typed, meal_items: [] }));
-    delete old.nutrients;
+    delete old.nutrients; // such a copy has neither field
+    delete old.label;
     const s = nutrientsOfMeals([{ ...old, label: { sugar: 3 } }, old]);
     expect(s.values.sugar).toBe(3);
     expect(s.partial.sugar).toBe(true);

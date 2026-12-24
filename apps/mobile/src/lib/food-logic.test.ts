@@ -254,6 +254,14 @@ describe('logging a typed meal again keeps its label numbers', () => {
     expect(historyWithOps([], [save(meal('q', { label }), 'o1')])[0]?.label).toEqual(label);
     expect(historyWithOps([typed], [save(meal('m'), 'o2')])[0]?.label).toEqual(label);
   });
+  it('never the numbers an edit was saved without', () => {
+    const one = historyWithOps([typed], [save(meal('m', { labelOff: ['sugar', 'addedSugar'] }), 'o3')])[0];
+    expect(one?.label).toEqual({ fiber: 4, satFat: 2, sodium: 480 });
+    const all = historyWithOps([{ ...typed, label: { sugar: 18 } }], [save(meal('m', { labelOff: ['sugar'] }), 'o4')]);
+    expect(all[0] && 'label' in all[0]).toBe(false);
+    const found = mealSearchItems(all, [], '2026-11-09')[0];
+    expect(found && 'label' in again(found)).toBe(false);
+  });
 });
 
 describe('history', () => {

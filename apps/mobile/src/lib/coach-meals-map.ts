@@ -32,7 +32,7 @@ export function toCoachMeal(
 export type LabelRow = Partial<Pick<MealRow, 'sugar_g' | 'added_sugar_g' | 'fiber_g' | 'sat_fat_g' | 'sodium_mg'>>;
 
 /** The label numbers a meal was saved with; undefined when it has none. */
-function labelOf(r: LabelRow): LabelFields | undefined {
+export function labelOf(r: LabelRow): LabelFields | undefined {
   const all = { sugar: r.sugar_g, addedSugar: r.added_sugar_g, fiber: r.fiber_g, satFat: r.sat_fat_g, sodium: r.sodium_mg };
   const out: LabelFields = {};
   for (const k of LABEL_KEYS) {

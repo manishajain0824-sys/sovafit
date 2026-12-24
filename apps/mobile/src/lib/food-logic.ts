@@ -190,7 +190,9 @@ export function historyWithOps(server: ReadonlyArray<HistoryMeal>, ops: Readonly
     else {
       const before = byId.get(op.meal.id);
       // An edit does not send label numbers it did not read, so the stored ones stay: keep showing them.
-      const label = op.meal.label ?? before?.label;
+      // The ones the client chose to save without are gone, so "Log again" can't copy them.
+      const kept = Object.entries(op.meal.label ?? before?.label ?? {}).filter(([k]) => !op.meal.labelOff?.some((off) => off === k));
+      const label: LabelFields | undefined = kept.length > 0 ? Object.fromEntries(kept) : undefined;
       // Logged when it was queued; an edit keeps the time the meal was first logged.
       const loggedAt = before ? before.loggedAt : op.createdAt;
       byId.set(op.meal.id, { ...historyOf(op.meal), ...(label ? { label } : {}), ...(loggedAt === undefined ? {} : { loggedAt }) });

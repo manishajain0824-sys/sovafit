@@ -8,6 +8,7 @@ const removed: string[][] = [];
 let respond: (call: Call) => Result = () => ({ data: null, error: null });
 let labelRows: Result = { data: [], error: null };
 const labelReads: string[][] = [];
+let labelHangs = false;
 const supabase = {
   rpc: (fn: string, args: Record<string, unknown>) => {
     const call = { fn, args };
@@ -18,8 +19,16 @@ const supabase = {
   from: (table: string) => ({
     select: () => {
       const none = { eq: () => none, is: () => none, ilike: () => none, limit: () => Promise.resolve({ data: [], error: null }) };
-      // Only the read with a time limit answers, so dropping the limit fails these tests.
-      const label = { in: (_c: string, ids: string[]) => ({ abortSignal: (limit: AbortSignal) => (labelReads.push(ids), limit.aborted ? Promise.reject(new Error('aborted')) : Promise.resolve(labelRows)) }) };
+      // As the real client: the answer, or an error once the time limit passes.
+      const label = {
+        in: (_c: string, ids: string[]) => ({
+          abortSignal: (limit: AbortSignal) => {
+            labelReads.push(ids);
+            if (!labelHangs) return Promise.resolve(labelRows);
+            return new Promise((done) => limit.addEventListener('abort', () => done({ data: null, error: { message: 'AbortError' } })));
+          },
+        }),
+      };
       return table === 'foods' ? none : label;
     },
   }),
@@ -186,6 +195,21 @@ describe('searchIngredients', () => {
   it('still shows the foods when that read fails, with those numbers not known', async () => {
     labelRows = { data: null, error: { message: 'x' } };
     expect(await numbers()).toMatchObject([{ kcal: 128, unknown: ['sugar', 'satFat', 'sodium'] }]);
+  });
+  it('a read that never answers is given up after 3 seconds, and the foods show without those numbers', async () => {
+    labelHangs = true;
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    try {
+      const shown = numbers();
+      await vi.waitFor(() => expect(labelReads).toHaveLength(1));
+      expect(timeout).toHaveBeenCalledWith(3000);
+      limit.abort();
+      expect(await shown).toMatchObject([{ kcal: 128, unknown: ['sugar', 'satFat', 'sodium'] }]);
+    } finally {
+      labelHangs = false;
+      timeout.mockRestore();
+    }
   });
   it('asks for no label numbers when no regional food was found', async () => {
     respond = () => ({ data: [], error: null });
