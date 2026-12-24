@@ -113,6 +113,7 @@ const KNOWN_WRITERS = new Set([
   'lib/outbox.ts',
   'lib/progress-hub-api.ts',
   'lib/workout-swap-api.ts',
+  'lib/added-workouts-api.ts', // caltracker.today.addedWorkouts / .addedSources / .addedStarted.<user>
   'lib/use-forms.tsx',
   'lib/history-api.ts',
   'lib/log-api.ts',
