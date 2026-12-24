@@ -100,10 +100,14 @@ describe('exerciseOptions', () => {
     expect(g!.options).toHaveLength(5);
   });
 
-  it('picks the coach’s own by default, else the top built-in, and drops picks that no longer fit', () => {
-    const groups = exerciseOptions([gluteMed, calves], [dns], [lateralWalk, calfStretch], labels);
+  it('picks the coach’s own by default, else the top built-in the safety rules know, and drops picks that no longer fit', () => {
+    const calfRaise = builtin('standing_calf_raise', uuid(8));
+    const calvesWeak = { ...calves, status: 'under' as const };
+    const groups = exerciseOptions([gluteMed, calves, calvesWeak], [dns], [lateralWalk, calfStretch, calfRaise], labels);
     const picks = defaultPicks(groups);
-    expect(picks.map((p) => p.exerciseId)).toEqual([uuid(1), uuid(7)]);
+    // The rules do not know the calf stretch: offered, not picked.
+    expect(groups[1]!.options.map((o) => o.exerciseId)).toEqual([uuid(7)]);
+    expect(picks.map((p) => p.exerciseId)).toEqual([uuid(1), uuid(8)]);
     expect(livePicks(groups, [...picks, { muscleId: 'lats', status: 'over', exerciseId: uuid(9) }])).toEqual(picks);
   });
 });
