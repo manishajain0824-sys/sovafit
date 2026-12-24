@@ -28,7 +28,7 @@ import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
-import { anyTimeMeta, sessionsWithLocal } from '@/lib/any-time-logic';
+import { anyTimeMeta, previewCopy, sessionsWithLocal } from '@/lib/any-time-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
   fetchAnyTimeSessions,
@@ -144,7 +144,7 @@ export default function PlanPreview() {
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
-  const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
+  const swapIds = useMemo(() => (swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
@@ -156,6 +156,18 @@ export default function PlanPreview() {
   const [sessions, setSessions] = useState<Awaited<ReturnType<typeof fetchPreviewSessions>> | null>(null);
   // The sessions of the shared workout (when this is one): the server's, else the saved ones.
   const [anySessions, setAnySessions] = useState<Awaited<ReturnType<typeof fetchAnyTimeSessions>>>([]);
+  const [openedOn] = useState(localToday);
+  const statuses = workoutStatuses(logs, active, finished, pending);
+  const listSessions = sessionsWithLocal(anySessions, { log: active, pending, finishedLog });
+  // The planned copy, only while it is still to do: Back from its summary shows (and starts) the shared workout itself.
+  const copy = previewCopy({
+    copyId: copyParam ?? null,
+    sessions: listSessions,
+    done: copyParam ? statuses[copyParam]?.kind === 'done' : false,
+    swapped: !!copyParam && (copyParam in swapState.swaps || copyParam in swapState.planned),
+    openedOn,
+    today: localToday(),
+  });
   // A copy is on screen already (coming back to the screen): the saved one is not needed again.
   const shown = useRef(false);
 
@@ -190,7 +202,7 @@ export default function PlanPreview() {
     let answered = false;
     let early: PlannedWorkout | null = null;
     // With a copy named, its exercises are shown; if it is gone, the shared workout itself.
-    const wanted = copyParam ? [copyParam, id ?? ''] : [id ?? ''];
+    const wanted = copy ? [copy, id ?? ''] : [id ?? ''];
     const savedOf = async () => {
       for (const w of wanted) {
         const hit = await savedWorkout(w);
@@ -225,7 +237,7 @@ export default function PlanPreview() {
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
-  }, [id, fromPast, copyParam]);
+  }, [id, fromPast, copy]);
 
   useFocusEffect(
     useCallback(() => {
@@ -248,7 +260,7 @@ export default function PlanPreview() {
   // A shared Any time workout (no day): the route's `id` when a copy is named, else the workout itself if it is one. What
   // is shown is then the copy (`copyId`) or the workout; Start links the session to the item either way.
   const anyTimeId = fromPast || swapFor ? null : copyParam ? (id ?? null) : workout?.anyTime ? workout.doc.id : null;
-  const copyId = anyTimeId && workout && workout.doc.id !== anyTimeId ? workout.doc.id : null;
+  const copyId = copy && workout?.doc.id === copy ? copy : null;
   useFocusEffect(
     useCallback(() => {
       if (!anyTimeId) return;
@@ -261,8 +273,7 @@ export default function PlanPreview() {
       };
     }, [anyTimeId]),
   );
-  const anyStatus = anyTimeId ? anyTimeStatus(anyTimeId, sessionsWithLocal(anySessions, { log: active, pending, finishedLog })) : null;
-  const statuses = workoutStatuses(logs, active, finished, pending);
+  const anyStatus = anyTimeId ? anyTimeStatus(anyTimeId, listSessions) : null;
   const status = workout ? (statuses[workout.doc.id] ?? null) : null;
   const swapAction =
     workout && swapFor

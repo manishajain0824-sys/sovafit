@@ -1,6 +1,6 @@
 import type { WorkoutDoc, WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, resumeTarget, sessionsWithLocal, showsPlanChanges, visibleExtras } from './any-time-logic';
+import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, previewCopy, sessionsWithLocal, showsPlanChanges, visibleExtras } from './any-time-logic';
 import { extrasForDays, type ExtraLog } from './extra-logs';
 
 type Built = { build: (makeId: () => string, at: string) => WorkoutLogDoc };
@@ -60,11 +60,19 @@ describe('sessionsWithLocal', () => {
   });
 });
 
-describe('resumeTarget', () => {
-  it('opens this phone’s own, else takes over the server’s', () => {
-    expect(resumeTarget(logDoc({}), ITEM, 'l1')).toEqual({ kind: 'open' });
-    expect(resumeTarget(logDoc({}), ITEM2, 'l1')).toEqual({ kind: 'take_over' });
-    expect(resumeTarget(null, ITEM, 'l1')).toEqual({ kind: 'take_over' });
+describe('previewCopy', () => {
+  const base = { copyId: COPY, sessions: [], done: false, swapped: false, openedOn: '2026-12-24', today: '2026-12-24' };
+  it('uses the planned copy while it is still to do, also while it is going', () => {
+    expect(previewCopy(base)).toBe(COPY);
+    expect(previewCopy({ ...base, sessions: [sess({ workoutId: COPY, status: 'in_progress', finishedAt: null })] })).toBe(COPY);
+    expect(previewCopy({ ...base, sessions: [sess()] })).toBe(COPY);
+  });
+  it('drops it once it is done, swapped, or its day is over, so a second go never lands on it', () => {
+    expect(previewCopy({ ...base, sessions: [sess({ workoutId: COPY })] })).toBeNull();
+    expect(previewCopy({ ...base, done: true })).toBeNull();
+    expect(previewCopy({ ...base, swapped: true })).toBeNull();
+    expect(previewCopy({ ...base, today: '2026-12-25' })).toBeNull();
+    expect(previewCopy({ ...base, copyId: null })).toBeNull();
   });
 });
 

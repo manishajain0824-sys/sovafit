@@ -54,9 +54,22 @@ export function sessionsWithLocal(
   return [...byId.values()];
 }
 
-/** The log to open from a list row that is in progress: this phone's own, else (another phone) the server's. */
-export function resumeTarget(active: WorkoutLogDoc | null, itemId: string, logId: string): { kind: 'open' } | { kind: 'take_over' } {
-  return active?.status === 'in_progress' && active.id === logId && active.anyTimeWorkoutId === itemId ? { kind: 'open' } : { kind: 'take_over' };
+/**
+ * The planned copy a Preview opened from the list may still use, or null: never one already done (coming Back to the
+ * Preview after finishing), swapped for something else, or of an earlier day (the Preview left open past midnight). A
+ * second go is then an ordinary session of the shared workout, not a second log on the same planned day.
+ */
+export function previewCopy(p: {
+  copyId: string | null;
+  sessions: readonly AnyTimeSession[];
+  /** The copy's own log is known to be done. */
+  done: boolean;
+  swapped: boolean;
+  openedOn: IsoDate;
+  today: IsoDate;
+}): string | null {
+  if (!p.copyId || p.done || p.swapped || p.openedOn !== p.today) return null;
+  return p.sessions.some((s) => s.workoutId === p.copyId && s.status === 'completed') ? null : p.copyId;
 }
 
 /**
