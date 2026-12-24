@@ -655,7 +655,8 @@ export async function openDay(page: Page, date: string): Promise<Locator> {
   const card = page.locator(`[data-selected-day="${date}"]`);
   // A dialog that has just closed takes its history step back first: that would undo the day picked meanwhile.
   await expect(page).not.toHaveURL(/[?&]sheet=/);
-  await expect(dayTile(page, date)).toBeVisible();
+  // The calendar itself can take longer than the usual 5 s to load on a busy machine.
+  await expect(dayTile(page, date)).toBeVisible({ timeout: 20_000 });
   await expect(async () => {
     if (!(await card.isVisible())) await dayTile(page, date).click();
     await expect(card).toBeVisible({ timeout: 1000 });

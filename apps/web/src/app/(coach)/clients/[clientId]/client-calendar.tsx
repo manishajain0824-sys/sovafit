@@ -634,6 +634,8 @@ export function ClientCalendar({
     // The address caught up, or other days are shown: it says which day is picked again.
     setPickedAt(place);
     setPicked(null);
+    // Back during a save goes where it says: a step still waiting from the days left behind must not undo it.
+    setWaiting(null);
   }
   const selected = phoneCalendarDay(range, today, picked ?? IsoDateSchema.safeParse(addressDay).data ?? null);
   const waitingHref = waiting ? hrefOf(waiting) : null;

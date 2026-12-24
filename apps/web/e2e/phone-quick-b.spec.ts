@@ -383,6 +383,72 @@ test('Today, tapped while a save is on its way, shows today at once even after p
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
 });
 
+/** Saves a workout to the library with the answer held back, on a client whose planned workout is on `today`. */
+async function heldLibrarySave(page: Page, card: Locator, name: string): Promise<() => void> {
+  const release = await holdSaves(page);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Save to Library' }).click();
+  await expect(saving(page)).toBeVisible();
+  return release;
+}
+
+async function forgetLibraryCopy(name: string) {
+  const copy = await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null).single();
+  if (copy.error) throw copy.error;
+  created.workouts.push(copy.data.id);
+}
+
+test('the picked day stays on the card while a tapped step waits for a save', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const name = `Picked held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  await page.goto(`/clients/${client}/training?view=1w&from=${today}`);
+  const card = await openDay(page, today);
+  const release = await heldLibrarySave(page, card, name);
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const other = addDays(today, weekday === 0 ? 1 : -1);
+  await openDay(page, other);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await page.waitForTimeout(500);
+  await expect(page.locator(`[data-selected-day="${other}"]`)).toBeVisible();
+  release();
+  const monday = addDays(today, -weekday);
+  await expect(page).toHaveURL(new RegExp(`from=${addDays(monday, 7)}`));
+  await expect(page.locator(`[data-date="${addDays(monday, 7)}"]`)).toBeVisible();
+  await expect(page.locator(`[data-selected-day="${other}"]`)).toHaveCount(0);
+  await expectSamePage(page);
+  await forgetLibraryCopy(name);
+});
+
+test('browser Back during a save drops the step that was waiting for it', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const name = `Back held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  await page.goto(`/clients/${client}/training?view=1w&from=${addDays(monday, -7)}`);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  const card = await openDay(page, today);
+  const release = await heldLibrarySave(page, card, name);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await page.goBack();
+  const before = page.locator(`[data-date="${addDays(monday, -7)}"]`);
+  await expect(before).toBeVisible({ timeout: 15_000 });
+  release();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null)).data?.length).toBe(1);
+  await page.waitForTimeout(4_000);
+  await expect(before).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`from=${addDays(monday, -7)}`));
+  await forgetLibraryCopy(name);
+});
+
 test('a save that fails or never answers does not keep the coach on the same week', async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 1280, height: 900 });
