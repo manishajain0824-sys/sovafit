@@ -7,16 +7,10 @@ import { Alert, Image, Keyboard, Platform, Pressable, StyleSheet, Text, View, ty
 import {
   MAX_RECIPE_CATEGORIES,
   RECIPE_LIMITS,
-  amountText,
   emptyRecipeForm,
   firstRecipeProblem,
   foodErrorMessage,
-  ingredientGrams,
-  parseAmount,
   recipeDraftTotals,
-  recipeMetaLine,
-  scaleNutrients,
-  servingDisplay,
   toggleRecipeCategory,
   type RecipeForm,
   type RecipeFormIngredient,
@@ -26,9 +20,10 @@ import {
 import { CategoryToggles } from '@/components/food/category-chips';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { CameraIcon, CloseIcon, MoreIcon } from '@/components/food/icons';
+import { CameraIcon, MoreIcon } from '@/components/food/icons';
+import { RecipeIngredients, RecipeNutritionCard } from '@/components/food/recipe-ingredients';
 import { RecipeEditorTitle, RecipePages, RecipeStepButtons, RecipeStepper, useRecipePager } from '@/components/food/recipe-steps';
-import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
+import { Card, ErrorText, Screen, TextField } from '@/components/ui';
 import { MenuSheet } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
 import type { ScreenScroll } from '@/components/ui/screen';
@@ -36,12 +31,16 @@ import { PhotoError, compressRecipePhoto, type CompressedRecipePhoto } from '@/l
 import { FoodCallError } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { setPendingIngredient, takePendingIngredient, withIngredient } from '@/lib/recipe-draft';
+import { keyedLines, moveLine, type EditorLine } from '@/lib/recipe-ingredients';
 import { deleteMyRecipe, fetchIngredientFoods, fetchRecipeIngredients, recipePhotoUrls, saveMyRecipe, uploadRecipePhoto } from '@/lib/recipes-api';
 import { formFromRecipe } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+
+/** The form while it is edited: each ingredient line has a key of its own. */
+type EditorForm = Omit<RecipeForm, 'ingredients'> & { ingredients: EditorLine[] };
 
 /**
  * Recipe Editor: build or change my own recipe in three steps (MJ, 24 Dec 2026). 1 Details: photo (shrunk on the phone to
@@ -61,7 +60,7 @@ export default function RecipeEditScreen() {
   const existing = params.id ? (recipes.find((r) => r.id === params.id && r.ownerRole === 'client') ?? null) : null;
   const [recipeId] = useState(() => params.id ?? randomUUID());
 
-  const [form, setForm] = useState<RecipeForm>(emptyRecipeForm);
+  const [form, setForm] = useState<EditorForm>(() => ({ ...emptyRecipeForm(), ingredients: [] }));
   const [loaded, setLoaded] = useState(!params.id);
   const [stored, setStored] = useState<RecipePhoto | null>(null);
   const [storedUrl, setStoredUrl] = useState<string | null>(null);
@@ -98,7 +97,7 @@ export default function RecipeEditScreen() {
           return f ? [{ foodVersionId: r.foodVersionId, snapshot: f.snapshot, servingLabel: r.servingLabel, quantity: r.quantity }] : [];
         });
         if (!alive) return;
-        setForm(formFromRecipe(existing, ingredients));
+        setForm({ ...formFromRecipe(existing, ingredients), ingredients: keyedLines(ingredients, randomUUID) });
         setStored(existing.photo);
         setLoaded(true);
         if (existing.photo) void recipePhotoUrls([existing.photo.path]).then((u) => alive && setStoredUrl(u[existing.photo!.path] ?? null));
@@ -115,16 +114,13 @@ export default function RecipeEditScreen() {
   useFocusEffect(
     useCallback(() => {
       const next = takePendingIngredient();
-      if (next) setForm((f) => ({ ...f, ingredients: withIngredient(f.ingredients, next) }));
+      if (next) setForm((f) => ({ ...f, ingredients: keyedLines(withIngredient(f.ingredients, next), randomUUID) }));
     }, []),
   );
   useEffect(() => () => setPendingIngredient(null), []);
 
-  const patch = (p: Partial<RecipeForm>) => setForm((f) => ({ ...f, ...p }));
-  const setQuantity = (index: number, text: string) => {
-    const q = parseAmount(text);
-    if (q !== null) setForm((f) => ({ ...f, ingredients: f.ingredients.map((l, i) => (i === index ? { ...l, quantity: q } : l)) }));
-  };
+  const patch = (p: Partial<EditorForm>) => setForm((f) => ({ ...f, ...p }));
+  const setLines = (change: (lines: EditorLine[]) => EditorLine[]) => setForm((f) => ({ ...f, ingredients: change(f.ingredients) }));
   const totals = recipeDraftTotals(form);
 
   async function pickPhoto() {
@@ -293,59 +289,16 @@ export default function RecipeEditScreen() {
   );
   const ingredients = (
     <>
-      <View style={styles.gap} testID="recipe-edit-ingredients">
-        <Text style={foodText.overline} accessibilityRole="header">
-          Ingredients
-        </Text>
-        {form.ingredients.map((ing, i) => {
-          const grams = ingredientGrams(ing);
-          const kcal = Math.round(scaleNutrients(ing.snapshot.per100g, grams).kcal);
-          return (
-            <View key={`${ing.foodVersionId}-${i}`} style={[styles.ing, lift()]} testID="recipe-ingredient">
-              <View style={styles.flex}>
-                <Text style={font(800, 15)} numberOfLines={2}>
-                  {ing.snapshot.name}
-                </Text>
-                <Text style={[font(500, 13), foodText.muted]}>{`${servingDisplay(ing.servingLabel)} · ${Math.round(grams)} g · ${kcal} kcal`}</Text>
-              </View>
-              <FoodInput
-                {...typing}
-                testID={`recipe-ingredient-qty-${i}`}
-                accessibilityLabel={`Amount of ${ing.snapshot.name}`}
-                defaultValue={amountText(ing.quantity)}
-                onChangeText={(t) => setQuantity(i, t)}
-                {...numericInputProps('decimal', pad)}
-                wrapStyle={styles.qtyWrap}
-                style={[font(800, 16), styles.qty]}
-              />
-              <Pressable
-                onPress={() => setForm((f) => ({ ...f, ingredients: f.ingredients.filter((_, k) => k !== i) }))}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${ing.snapshot.name}`}
-                testID={`recipe-ingredient-remove-${i}`}
-                hitSlop={4}
-                style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}
-              >
-                <CloseIcon />
-              </Pressable>
-            </View>
-          );
-        })}
-        <Button
-          title="Add ingredient"
-          variant="secondary"
-          testID="recipe-add-ingredient"
-          disabled={form.ingredients.length >= RECIPE_LIMITS.ingredientsMax}
-          onPress={() => router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
-        />
-      </View>
-      {totals ? (
-        <View style={[styles.totals, lift()]} testID="recipe-edit-totals">
-          <Text style={foodText.overline}>Per serving</Text>
-          <Text style={[font(800, 28), styles.num]}>{Math.round(totals.perServing.kcal)} kcal</Text>
-          <Text style={[font(500, 13), foodText.muted]}>{recipeMetaLine(totals.perServing)}</Text>
-        </View>
-      ) : null}
+      <RecipeIngredients
+        lines={form.ingredients}
+        held={held}
+        typing={typing}
+        onQuantity={(key, quantity) => setLines((l) => l.map((i) => (i.key === key ? { ...i, quantity } : i)))}
+        onRemove={(key) => setLines((l) => l.filter((i) => i.key !== key))}
+        onMove={(from, to) => setLines((l) => moveLine(l, from, to))}
+        onAdd={() => router.push({ pathname: '/food/search', params: { pick: 'recipe' } })}
+      />
+      {totals ? <RecipeNutritionCard totals={totals} /> : null}
     </>
   );
   const instructions = <TextField {...typing} label="How to make it" value={form.howTo} onChangeText={(howTo) => patch({ howTo })} multiline maxLength={RECIPE_LIMITS.howToMax} testID="recipe-howto-input" autoCapitalize="sentences" />;
@@ -413,7 +366,6 @@ const styles = StyleSheet.create({
   header: { gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roundRoom: { width: 44, height: 44 },
-  gap: { gap: 8 },
   card: { padding: 14, gap: 10 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photoTap: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
@@ -427,10 +379,5 @@ const styles = StyleSheet.create({
   input: { minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 12, paddingVertical: 10 },
   tall: { minHeight: 62, textAlignVertical: 'top' },
   three: { flexDirection: 'row', gap: 10 },
-  ing: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: radius.input, backgroundColor: palette.card, padding: 12 },
-  qtyWrap: { width: 64 },
-  qty: { textAlign: 'center', minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderColor: palette.line },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
-  totals: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 4 },
-  num: { fontVariant: ['lining-nums', 'tabular-nums'] },
 });
