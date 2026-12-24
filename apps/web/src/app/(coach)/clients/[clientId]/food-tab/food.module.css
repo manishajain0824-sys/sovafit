@@ -33,6 +33,8 @@
 
 /* Today */
 .todayHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-3); }
+/* The day's temporary calorie stretch, in place of "so far" (feedback/2026-12-24-food-tab-holiday, A) */
+.stretchTag { flex: 0 1 auto; padding: 4px 11px; border-radius: 20px; background: var(--ct-warning-bg); color: var(--ct-text); font-size: 13px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .todayCard { display: flex; flex-direction: column; gap: var(--ct-space-3); font-variant-numeric: tabular-nums; }
 .kcalLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ct-space-1); margin: 0; }
 /* The kcal number: bold sans in the light refresh (lib/light-refresh.ts). */

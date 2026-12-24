@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { MEAL_PHOTO_BUCKET, addDays, dayTargetView, tempGoalOn, weekDays, type Database, type IsoDate, type MacroTargets, type MealMacros, type TempGoalDbRow } from '@caltracker/shared';
+import { MEAL_PHOTO_BUCKET, addDays, dayTargetView, tempGoalOn, weekDays, type Database, type IsoDate, type MacroTargets, type MealMacros, type TempGoal, type TempGoalDbRow } from '@caltracker/shared';
 import { TEMP_ROW_COLUMNS, tableMissing, tempRowOf } from '@/lib/temp-goals';
 
 export type CoachMeal = {
@@ -16,6 +16,8 @@ export type FoodWeek = {
   targets: MacroTargets | null;
   /** Days of temporary calorie weeks, with their own targets; every other day has `targets`. */
   dayTargets: Record<IsoDate, MacroTargets>;
+  /** The temporary calorie weeks that touch this week. */
+  stretches: TempGoal[];
   meals: CoachMeal[];
   /** Whether the client has logged any meal at all (in any week): without one the tab shows a single message. */
   everLogged: boolean;
@@ -81,6 +83,7 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
   return {
     everLogged,
     dayTargets,
+    stretches,
     targets: targets.data
       ? { calories: num(targets.data.calories), protein: num(targets.data.protein_g), carbs: num(targets.data.carbs_g), fat: num(targets.data.fat_g) }
       : null,

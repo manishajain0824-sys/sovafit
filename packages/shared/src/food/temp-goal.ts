@@ -2,6 +2,7 @@
 // the normal goal is back the day after. Pure. The goal of a day is worked out in one place, week-view.ts dayTargetView.
 
 import type { IsoDate } from '../dates/dates';
+import { formatPlainDayMonth } from '../dates/format';
 import type { MacroTargets } from './food';
 import type { WeekPlan } from './week-plan';
 
@@ -66,4 +67,11 @@ export const TEMP_GOAL_LABEL_MAX = 30;
 /** The stretch `day` is in, or null. The database never lets two share a day. */
 export function tempGoalOn(temps: readonly TempGoal[], day: IsoDate): TempGoal | null {
   return temps.find((t) => t.startsOn <= day && day <= t.endsOn) ?? null;
+}
+
+/** The tag on a day inside a stretch, for client and coach: "Holiday · until 6 Jan", or "Until 6 Jan" without a label. */
+export function stretchTag(stretch: Pick<TempGoal, 'label' | 'endsOn'> | null | undefined): string | null {
+  if (!stretch) return null;
+  const until = `ntil ${formatPlainDayMonth(stretch.endsOn)}`;
+  return stretch.label ? `${stretch.label} · u${until}` : `U${until}`;
 }

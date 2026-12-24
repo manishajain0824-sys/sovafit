@@ -149,7 +149,7 @@ describe('warnings and refusals', () => {
 describe('Coming up', () => {
   it('Edit opens that stretch and saves over it', async () => {
     await mount(data({ rows: [row()] }));
-    expect(el('stretch-row')!.textContent).toContain('Holiday · 28 Dec – 10 Jan · 2,300 kcal');
+    expect(el('stretch-row')!.textContent).toContain('Holiday\u00a0· 28 Dec – 10 Jan\u00a0· 2,300 kcal');
     await click('stretch-edit');
     expect([val('stretch-from'), val('stretch-label'), val('stretch-goal')]).toEqual(['2026-12-28', 'Holiday', '2,300']);
     type('stretch-goal', '2400');

@@ -4,7 +4,6 @@ import {
   cleanWording,
   clientFloorKcal,
   dayTargetView,
-  formatPlainDayMonth,
   kcalByDay,
   selectFeedback,
   startOfWeek,
@@ -223,9 +222,5 @@ export function weekPlanSubtitle(patternLabel: string, fromLabel: string | null)
   return fromLabel ? `${patternLabel} plan · since ${fromLabel}` : `${patternLabel} plan`;
 }
 
-/** The tag on the Food target card on a stretch day: "Holiday · until 6 Jan", or "Until 6 Jan" without a label. */
-export function stretchTag(stretch: DayTargetView['stretch']): string | null {
-  if (!stretch) return null;
-  const until = `ntil ${formatPlainDayMonth(stretch.endsOn)}`;
-  return stretch.label ? `${stretch.label} · u${until}` : `U${until}`;
-}
+/** The tag on the Food target card on a stretch day; the coach's site uses the same words. */
+export { stretchTag } from '@caltracker/shared';

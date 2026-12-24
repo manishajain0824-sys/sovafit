@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { BMR_METHOD_NAMES, goalChangeSummary, groupNumber, planOn } from '@caltracker/shared';
 import { Button, ButtonLink, Card, Chip, ErrorText, type FieldError } from '@/components/ui';
 import { EditCaloriesDrawer } from '@/app/(coach)/nutrition/plans/edit-calories-drawer';
+import planStyles from '@/app/(coach)/nutrition/plans/plans.module.css';
+import { cx } from '@/components/ui/cx';
 import { calorieFigures, weeklyRow } from '@/lib/client-calories';
 import { reviewGoalChange } from '@/app/(coach)/calculators/macro-actions';
 import { failureCode } from '@/lib/action-errors';
@@ -151,20 +153,23 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
 
       {data.energy ? <EnergyCard clientId={clientId} firstName={firstName} data={data.energy} readOnly={readOnly} onEditStretch={setStretchId} /> : null}
       {stretchId !== null && data.energy && !readOnly ? (
-        <EditCaloriesDrawer
-          clientId={clientId}
-          firstName={name}
-          goal={active?.calories ?? null}
-          protein={active?.protein ?? null}
-          carbs={active?.carbs ?? null}
-          fat={active?.fat ?? null}
-          figures={calorieFigures(data.energy)}
-          weekly={weeklyRow(planOn(data.energy.plans, data.energy.today))}
-          stretchId={stretchId}
-          onStretchesChanged={() => void after()}
-          onSaved={() => void after()}
-          onClose={() => setStretchId(null)}
-        />
+        // The drawer's look (its calories card, its phone columns) is written for the meal plan page's own box.
+        <div className={cx(planStyles.page, planStyles.drawerHost)} data-testid="calories-drawer-host">
+          <EditCaloriesDrawer
+            clientId={clientId}
+            firstName={name}
+            goal={active?.calories ?? null}
+            protein={active?.protein ?? null}
+            carbs={active?.carbs ?? null}
+            fat={active?.fat ?? null}
+            figures={calorieFigures(data.energy)}
+            weekly={weeklyRow(planOn(data.energy.plans, data.energy.today))}
+            stretchId={stretchId}
+            onStretchesChanged={() => void after()}
+            onSaved={() => void after()}
+            onClose={() => setStretchId(null)}
+          />
+        </div>
       ) : null}
       <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 

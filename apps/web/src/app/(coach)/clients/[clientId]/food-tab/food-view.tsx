@@ -30,6 +30,9 @@ import {
   type IsoDate,
   type MacroKey,
   type MacroTargets,
+  stretchTag,
+  tempGoalOn,
+  type TempGoal,
 } from '@caltracker/shared';
 import calendar from '@/components/calendar/calendar.module.css';
 import { SharpPhoto } from '@/components/sharp-photo';
@@ -129,6 +132,7 @@ export function FoodView({
   monday,
   targets,
   dayTargets = {},
+  stretches = [],
   meals,
   everLogged,
   readOnly,
@@ -142,6 +146,8 @@ export function FoodView({
   targets: MacroTargets | null;
   /** Days of temporary calorie weeks, with their own targets. */
   dayTargets?: Record<IsoDate, MacroTargets>;
+  /** The temporary calorie weeks that touch this week. */
+  stretches?: TempGoal[];
   meals: CoachMeal[];
   /** Whether the client has ever logged a meal (any week). */
   everLogged: boolean;
@@ -174,7 +180,10 @@ export function FoodView({
   const mealZone = clientZone ?? timeZone;
   const ctx: MealContext = { clientId, firstName, today, timeZone, mealZone, readOnly, onPhoto: setPhoto };
 
-  const targetsRow = <TargetsSummary clientId={clientId} firstName={firstName} targets={targets} readOnly={readOnly} />;
+  // Only while this week is open and today is in a stretch: a past week stays as it was.
+  const tag = everLogged && hasToday ? stretchTag(tempGoalOn(stretches, today)) : null;
+
+  const targetsRow = <TargetsSummary title={tag ? 'Normal targets' : 'Targets'} clientId={clientId} firstName={firstName} targets={targets} readOnly={readOnly} />;
   const photoDialog = photo?.photo ? <PhotoDialog meal={photo} timeZone={mealZone} onClose={() => setPhoto(null)} /> : null;
 
   // A client who never logged food: one message in place of a week of zeros.
@@ -206,7 +215,7 @@ export function FoodView({
     <div className={styles.page}>
       {hasToday ? (
         <div className={styles.section}>
-          <TodaySection meals={byDay[today]!} targets={targetsOn(today)} ctx={ctx} />
+          <TodaySection meals={byDay[today]!} targets={targetsOn(today)} tag={tag} ctx={ctx} />
           {targetsRow}
         </div>
       ) : (
@@ -303,7 +312,7 @@ export function FoodView({
 }
 
 /** Today's totals against the targets, then every meal logged today with its photo. */
-function TodaySection({ meals, targets, ctx }: { meals: CoachMeal[]; targets: MacroTargets | null; ctx: MealContext }) {
+function TodaySection({ meals, targets, tag, ctx }: { meals: CoachMeal[]; targets: MacroTargets | null; /** Today is in a temporary calorie stretch: "Holiday · until 28 Dec". */ tag: string | null; ctx: MealContext }) {
   const totals = dailyTotals(meals.map((m) => m.macros));
   const kcal = macroProgress(totals.calories, targets?.calories ?? null);
   const gap = targetGap('calories', totals.calories, kcal.target);
@@ -313,7 +322,7 @@ function TodaySection({ meals, targets, ctx }: { meals: CoachMeal[]; targets: Ma
         <h2 id="food-today-heading" className={styles.heading}>
           Today · {formatPlainDay(ctx.today)}
         </h2>
-        <span className={styles.muted}>so far</span>
+        {tag ? <span className={styles.stretchTag} data-testid="food-stretch-tag">{tag}</span> : <span className={styles.muted}>so far</span>}
       </div>
       <Card className={styles.todayCard} data-testid="food-today-totals">
         <p className={styles.kcalLine}>
@@ -499,7 +508,7 @@ function targetsLine(t: MacroTargets): string {
 }
 
 /** The targets in one line, with Edit (or Set) opening the targets form. */
-function TargetsSummary({ clientId, firstName, targets, readOnly }: { clientId: string; firstName: string; targets: MacroTargets | null; readOnly: boolean }) {
+function TargetsSummary({ title, clientId, firstName, targets, readOnly }: { title: string; clientId: string; firstName: string; targets: MacroTargets | null; readOnly: boolean }) {
   const [editing, setEditing] = useState(false);
   // A refresh or shared link with ?sheet=daily-targets opens the form again (UI rules §8.3).
   useSheetOnLoad((id) => {
@@ -512,7 +521,7 @@ function TargetsSummary({ clientId, firstName, targets, readOnly }: { clientId: 
   return (
     <div className={styles.targetsRow} data-testid="food-targets">
       <div className={styles.targetsText}>
-        <span className={styles.targetsTitle}>Targets</span>
+        <span className={styles.targetsTitle}>{title}</span>
         <span className={cx(styles.caption, styles.targetsLine)} data-testid="food-targets-line">
           {any ? targetsLine(targets!) : readOnly ? 'No targets were set.' : `None yet. ${firstName} sees them in the app.`}
         </span>

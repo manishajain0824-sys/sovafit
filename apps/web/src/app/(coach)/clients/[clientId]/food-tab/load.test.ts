@@ -21,6 +21,8 @@ describe('loadFoodWeek: temporary calorie weeks', () => {
     const w = await loadFoodWeek(db(tables(ok([temp({})]))), 'w', 'c', '2026-12-21');
     expect(w.targets?.calories).toBe(1900);
     expect(Object.keys(w.dayTargets)).toEqual(['2026-12-23', '2026-12-24']);
+    expect(w.stretches).toHaveLength(1);
+    expect(w.stretches[0]).toMatchObject({ endsOn: '2026-12-24' });
     expect(w.dayTargets['2026-12-23']?.calories).toBe(2300);
     expect(calls).not.toContain('workouts');
   });

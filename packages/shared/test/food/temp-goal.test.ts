@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/dates/dates';
-import { tempGoalOf, tempGoalOn, type TempGoal, type TempGoalDbRow } from '../../src/food/temp-goal';
+import { stretchTag, tempGoalOf, tempGoalOn, type TempGoal, type TempGoalDbRow } from '../../src/food/temp-goal';
 import { dayTargetView, tempGoalLowestKcal, weekView, type WeekPlanRecord } from '../../src/food/week-view';
 
 const MON = '2026-12-07';
@@ -132,5 +132,14 @@ describe('the lowest day of a stretch (the coach\'s warning)', () => {
   });
   it('null without the grams a zigzag needs', () => {
     expect(tempGoalLowestKcal(of(zz({ protein_g: null })))).toBeNull();
+  });
+});
+
+describe('stretchTag', () => {
+  it('names the stretch and its last day; without a label only the day; nothing outside one', () => {
+    expect(stretchTag({ label: 'Holiday', endsOn: '2026-12-28' })).toBe('Holiday · until 28 Dec');
+    expect(stretchTag({ label: null, endsOn: '2026-12-28' })).toBe('Until 28 Dec');
+    expect(stretchTag(null)).toBeNull();
+    expect(stretchTag(undefined)).toBeNull();
   });
 });

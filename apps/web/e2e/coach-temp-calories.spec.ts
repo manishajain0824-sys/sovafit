@@ -45,11 +45,19 @@ test('a coach plans other calories for some weeks and removes them; the normal g
     await expect(async () => { await page.goto(`/clients/${id}/food`); }).toPass();
     await expect(page.getByText('/ 2,300 kcal').first()).toBeVisible();
     await expect(page.getByTestId('food-targets-line')).toContainText('1,900 kcal');
+    await expect(page.getByTestId('food-stretch-tag')).toContainText(/^Holiday · until \d{1,2} \w{3}$/);
+    await expect(page.getByText('Normal targets')).toBeVisible();
 
     await expect(async () => { await page.goto(`/clients/${id}/nutrition`); }).toPass();
     await expect(page.getByTestId('energy-stretch')).toContainText('Holiday');
     await page.getByTestId('energy-stretch-edit').click();
     await expect(page.getByTestId('stretch-from')).toBeDisabled(); // it started today
+    // Locked fields look locked, and the calories card keeps its tint outside the meal plan page.
+    const bg = (id: string, prop: 'backgroundColor' | 'backgroundImage') => page.getByTestId(id).evaluate((e, p) => getComputedStyle(e)[p], prop);
+    const grey = await bg('stretch-plan', 'backgroundColor');
+    for (const id of ['stretch-from', 'stretch-label', 'stretch-goal']) expect(await bg(id, 'backgroundColor')).toBe(grey);
+    expect(await bg('stretch-to', 'backgroundColor')).not.toBe(grey);
+    expect(await page.locator('dialog [class*="bmrBlock"]').first().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('gradient');
     await page.getByTestId('stretch-remove').click();
     await page.getByTestId('stretch-remove-yes').click();
     await expect(page.getByTestId('stretch-row')).toHaveCount(0);

@@ -1407,3 +1407,7 @@
 .stretchClash > [aria-hidden] { display: none; }
 .goalDrawer .stretchClash { font-weight: 400; }
 .goalDrawer .stretchClash b { font-weight: 700; }
+/* The drawer opened from the Nutrition tab: the same .page box around it, taking no room on that page */
+.drawerHost { position: fixed; inset: 0 0 auto; }
+/* A started stretch: every locked field looks the same (From, Label, Goal, Week plan) */
+.goalDrawer :is(input, select):disabled { background-color: var(--ct-fill); color: var(--ct-text2); -webkit-text-fill-color: var(--ct-text2); border-color: var(--ct-border-strong); box-shadow: none; opacity: 0.7; cursor: not-allowed; }
