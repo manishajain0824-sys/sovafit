@@ -292,6 +292,7 @@
 .menuSeparator { height: 1px; margin: var(--ct-space-1) var(--ct-space-2); background: var(--ct-divider); }
 /* A menu item shown as already done ("✓ In Library"): greyed, not clickable. */
 .menuItem.menuItemDone { color: var(--ct-ink-muted); cursor: default; }
+.menuItemStacked { flex-direction: column; align-items: flex-start; gap: 2px; }
 .menuItemNote { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; font-weight: 500; }
 
 /* ---------- Client calendar screen ---------- */

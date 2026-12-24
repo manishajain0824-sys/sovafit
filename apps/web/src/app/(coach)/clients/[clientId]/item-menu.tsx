@@ -408,10 +408,10 @@ export function ItemMenu({
                   ref={(el) => {
                     itemsRef.current[12] = el;
                   }}
-                  className={cx(styles.menuItem, styles.menuItemDone)}
+                  className={cx(styles.menuItem, styles.menuItemDone, styles.menuItemStacked)}
                   onClick={(e) => e.preventDefault()}
                 >
-                  Take back
+                  <span>Take back</span>
                   <span className={styles.menuItemNote}>{takeBackNote}</span>
                 </button>
               ) : (
