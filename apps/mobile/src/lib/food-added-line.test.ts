@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { IsoDate } from '@caltracker/shared';
-import { addedMessage, failedMessage, landsOnFood, leaveAddedLine, leaveFailedLine, lineTicket, onFoodLine, takeAddedLine } from './food-added-line';
+import { addedMessage, failedMessage, forgetFoodLines, landsOnFood, leaveAddedLine, leaveFailedLine, lineTicket, onFoodLine, takeFoodLine } from './food-added-line';
 
 const line = { food: 'Oat Bar', mealId: 'm1', key: 'k1', meal: 'Lunch' as const, day: '2026-12-24' as IsoDate };
 const over = [{ name: 'food/add' }, { name: 'food/search' }, { name: 'food/detail' }];
@@ -14,8 +14,8 @@ const tabs = (index: number, food?: { index: number; routes: { name: string }[] 
 describe('the "Added …" line on Food', () => {
   it('is handed over once', () => {
     leaveAddedLine(line);
-    expect(takeAddedLine()).toEqual(line);
-    expect(takeAddedLine()).toBeNull();
+    expect(takeFoodLine()).toEqual(line);
+    expect(takeFoodLine()).toBeNull();
   });
 
   it('names the day only when Food shows another one', () => {
@@ -43,17 +43,45 @@ describe('the "Couldn\'t add …" line on Food (MJ, 24 Dec)', () => {
     expect(failedMessage(failed, '2026-12-23', today)).toBe("Couldn't add Oat Bar to Lunch · Today.");
     expect(failedMessage({ ...failed, day: '2026-12-23' }, today, today)).toBe("Couldn't add Oat Bar to Lunch · Yesterday.");
   });
-  it('reaches Food at once when it is in front, else waits for it; the newest line wins', () => {
+  it('reaches Food at once when it is in front, else waits for it', () => {
     const got: unknown[] = [];
-    const stop = onFoodLine(() => got.push(takeAddedLine()));
+    const stop = onFoodLine(() => got.push(takeFoodLine()));
     leaveFailedLine({ failed, userId: 'u1', workspaceId: 'w1' }, lineTicket());
     expect(got).toEqual([{ failed, userId: 'u1', workspaceId: 'w1' }]);
     stop();
     leaveFailedLine({ failed, userId: 'u1', workspaceId: 'w1' }, lineTicket());
     expect(got).toHaveLength(1);
+    expect(takeFoodLine()).toEqual({ failed, userId: 'u1', workspaceId: 'w1' });
+    expect(takeFoodLine()).toBeNull();
+  });
+  const fail = (food: string) => ({ failed: { ...failed, food, item: { ...failed.item, key: food } }, userId: 'u1', workspaceId: 'w1' });
+  it('a failure not seen yet is not replaced by a later "Added …", which is not said late either', () => {
+    leaveFailedLine(fail('A'), lineTicket());
     leaveAddedLine(line);
-    expect(takeAddedLine()).toEqual(line);
-    expect(takeAddedLine()).toBeNull();
+    expect(takeFoodLine()).toEqual(fail('A'));
+    expect(takeFoodLine()).toBeNull();
+    // The other way round: the food went in first, then the failure came.
+    leaveAddedLine(line);
+    leaveFailedLine(fail('A'), lineTicket());
+    expect(takeFoodLine()).toEqual(fail('A'));
+    expect(takeFoodLine()).toBeNull();
+  });
+  it('two failures come one at a time, oldest first, each with its own add; one that failed again goes first', () => {
+    leaveFailedLine(fail('A'), lineTicket());
+    leaveFailedLine(fail('B'), lineTicket());
+    expect(takeFoodLine()).toEqual(fail('A'));
+    leaveFailedLine(fail('A'), lineTicket(), true);
+    expect(takeFoodLine()).toEqual(fail('A'));
+    expect(takeFoodLine()).toEqual(fail('B'));
+    expect(takeFoodLine()).toBeNull();
+  });
+  it('sign-out clears every waiting failure, and one still on its way', () => {
+    const before = lineTicket();
+    leaveFailedLine(fail('A'), before);
+    leaveFailedLine(fail('B'), before);
+    forgetFoodLines();
+    leaveFailedLine(fail('C'), before, true);
+    expect(takeFoodLine()).toBeNull();
   });
 });
 
@@ -80,7 +108,7 @@ describe('adding a food goes back to where it was started', () => {
   });
   it('Food shows it with the app’s own Undo line; Undo removes by the add key and reads the day and the plan again', () => {
     const food = src('(tabs)/(food)/food.tsx');
-    expect(food).toContain('takeAddedLine()');
+    expect(food).toContain('takeFoodLine()');
     expect(food).toContain('<UndoToast');
     const undo = food.slice(food.indexOf('async function undoAdded('), food.indexOf('if (!food) return null;'));
     expect(undo).toContain('undoQuickAddSafely(');
@@ -104,8 +132,21 @@ describe('an add that fails after its food screen was closed', () => {
   it('Try again sends the very same add, then shows the Added line, or the bar again', () => {
     expect(again).toContain('const { failed: add, workspaceId } = line;');
     expect(again).toContain('loadDay?.(add.day)');
-    expect(again).toContain('if (shown.current === line) showAdded(');
-    expect(again).toContain('if (inFront.current) showFailed(line);');
+    expect(again.indexOf('showAdded(')).toBeGreaterThan(again.indexOf('if (shown.current !== line) return;'));
+    expect(again.indexOf('showNext()')).toBeGreaterThan(again.indexOf('showAdded('));
+    expect(again).toContain('if (shown.current === line) showFailed(line);');
+    expect(again).toContain('else leaveFailedLine(line, ticket, true);');
+  });
+  it('a line that comes while a failure is on screen waits', () => {
+    expect(food).toMatch(/const showNext = useCallback\(\(\) => \{\s+if \(shown\.current\) return;/);
+  });
+  it('while Try again runs the button says "Adding…", dimmed, and a second tap does nothing', () => {
+    expect(again.indexOf('if (trying.current.has(add.item.key)) return;')).toBeLessThan(again.indexOf('await sendFoodAdd('));
+    expect(food).toContain("busyText={failed.trying ? 'Adding…' : null}");
+    const bar = readFileSync(join(__dirname, '../components/food/undo-toast.tsx'), 'utf8');
+    expect(bar).toContain('disabled={busyText !== null}');
+    expect(bar).toContain('(pressed || busyText !== null) && { opacity: pressedOpacity }');
+    expect(bar).toContain('{busyText ?? action}');
   });
   it('the bar stays: no time limit, no swiping away; and only for the person who added', () => {
     expect(food).toMatch(/action="Try again"\s+stays/);

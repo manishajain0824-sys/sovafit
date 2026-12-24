@@ -16,25 +16,37 @@ export const failedMessage = (add: Pick<FoodAdd, 'food' | 'meal' | 'day'>, shown
   `Couldn't add ${add.food}${add.day === shown ? '' : ` to ${add.meal} · ${foodDayLabel(add.day, today)}`}.`;
 
 type Line = FoodAddedLine | FoodFailedLine;
-let waiting: Line | null = null;
+let addedWaiting: FoodAddedLine | null = null;
+/** Failures Food has not shown yet, oldest first. */
+let failures: FoodFailedLine[] = [];
 let listener: (() => void) | null = null;
 let signOuts = 0;
 
-/** Left by the food screen just before the add screens close; Food takes it, once, when it is in front again. */
+/**
+ * Left by the food screen just before the add screens close; Food takes it, once, when it is in front again. A failure
+ * not seen yet wins: then nothing is said about the food that went in, also not later.
+ */
 export const leaveAddedLine = (line: FoodAddedLine): void => {
-  waiting = line;
+  if (failures.length === 0) addedWaiting = line;
 };
 /** Changes at each sign-out: an add started before it leaves no line after it. */
 export const lineTicket = (): number => signOuts;
-/** Left whenever the add fails: Food shows it at once when it is in front, otherwise when it next is. */
-export const leaveFailedLine = (line: FoodFailedLine, ticket: number): void => {
+/**
+ * Left whenever the add fails: Food shows it at once when it is in front, otherwise when it next is. `again`: its Try
+ * again failed with Food left, so it is the oldest and goes first.
+ */
+export const leaveFailedLine = (line: FoodFailedLine, ticket: number, again = false): void => {
   if (ticket !== signOuts) return;
-  waiting = line;
+  addedWaiting = null;
+  failures = again ? [line, ...failures] : [...failures, line];
   listener?.();
 };
-export const takeAddedLine = (): Line | null => {
-  const line = waiting;
-  waiting = null;
+/** The next line for Food: failures first, one at a time, oldest first. */
+export const takeFoodLine = (): Line | null => {
+  const [first, ...rest] = failures;
+  failures = rest;
+  const line = first ?? addedWaiting;
+  addedWaiting = null;
   return line;
 };
 /** Food, while it is in front: `show` is called when a line arrives. Returns the way to stop. */
@@ -46,7 +58,8 @@ export const onFoodLine = (show: () => void): (() => void) => {
 };
 /** Sign-out: nothing of this account is said to the next one. */
 export const forgetFoodLines = (): void => {
-  waiting = null;
+  addedWaiting = null;
+  failures = [];
   signOuts += 1;
 };
 

@@ -26,6 +26,7 @@ export function UndoToast({
   paused = false,
   action = 'Undo',
   stays = false,
+  busyText = null,
 }: {
   id: number;
   message: string | null;
@@ -47,6 +48,8 @@ export function UndoToast({
   action?: string;
   /** No time limit and no swiping away: only the button or the screen takes it down (Food's "Couldn't add …"). */
   stays?: boolean;
+  /** While the button's work runs: its word then ("Adding…"); dimmed, and taps do nothing. */
+  busyText?: string | null;
 }) {
   const { scheme } = useTheme();
   const inv = undoBarStyle(scheme);
@@ -103,12 +106,14 @@ export function UndoToast({
       <Pressable
         ref={undoRef}
         onPress={onUndo}
+        disabled={busyText !== null}
+        accessibilityState={{ disabled: busyText !== null, busy: busyText !== null }}
         accessibilityRole="button"
-        accessibilityLabel={focusUndo ? `${action}: ${message}` : action}
+        accessibilityLabel={busyText ?? (focusUndo ? `${action}: ${message}` : action)}
         testID={undoTestID}
-        style={({ pressed }) => [styles.undo, inv.button, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.undo, inv.button, (pressed || busyText !== null) && { opacity: pressedOpacity }]}
       >
-        <Text style={[font(800, 15), inv.buttonText]}>{action}</Text>
+        <Text style={[font(800, 15), inv.buttonText]}>{busyText ?? action}</Text>
       </Pressable>
     </Animated.View>
     </View>

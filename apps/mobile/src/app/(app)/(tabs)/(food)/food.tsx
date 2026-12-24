@@ -24,7 +24,7 @@ import { UndoToast } from '@/components/food/undo-toast';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { tapHaptic } from '@/lib/log-notifications';
 import { sendFoodAdd } from '@/lib/add-food-flow';
-import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, takeAddedLine, type FoodAddedLine, type FoodFailedLine } from '@/lib/food-added-line';
+import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, takeFoodLine, type FoodAddedLine, type FoodFailedLine } from '@/lib/food-added-line';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, findItemIdByKey, isMealGone } from '@/lib/food-items-api';
 import { undoQuickAddSafely } from '@/lib/food-search-flow';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
@@ -127,11 +127,10 @@ export default function FoodScreen() {
   planReload.current = plan.reload;
   const [undoError, setUndoError] = useState<string | null>(null);
   // "Couldn't add Oat Bar." + Try again: an add that failed after its food screen was closed. It stays until Try again,
-  // leaving Food or the next line. `shown` = the failed line on screen now (null once Food is left).
-  const [failed, setFailed] = useState<(FoodFailedLine & { id: number }) | null>(null);
+  // or leaving Food; a line that comes meanwhile waits. `shown` = the failed line on screen now (null once Food is left).
+  const [failed, setFailed] = useState<(FoodFailedLine & { id: number; trying: boolean }) | null>(null);
   const shown = useRef<FoodFailedLine | null>(null);
-  const trying = useRef(false);
-  const inFront = useRef(false);
+  const trying = useRef(new Set<string>()); // by add key: one try at a time for each food
   const showAdded = useCallback((line: FoodAddedLine) => {
     addedId.current += 1;
     shown.current = null;
@@ -142,37 +141,36 @@ export default function FoodScreen() {
     addedId.current += 1;
     shown.current = line;
     setAdded(null);
-    setFailed({ ...line, id: addedId.current });
+    setFailed({ ...line, id: addedId.current, trying: false });
   }, []);
   const userId = session?.user.id ?? null;
+  const showNext = useCallback(() => {
+    if (shown.current) return;
+    for (let line = takeFoodLine(); line; line = takeFoodLine()) {
+      if (!('failed' in line)) return showAdded(line);
+      if (line.userId === userId) return showFailed(line);
+    }
+  }, [showAdded, showFailed, userId]);
   useFocusEffect(
     useCallback(() => {
-      const show = () => {
-        const line = takeAddedLine();
-        if (!line) return;
-        if (!('failed' in line)) showAdded(line);
-        else if (line.userId === userId) showFailed(line);
-      };
-      inFront.current = true;
-      show();
-      const stop = onFoodLine(show);
+      showNext();
+      const stop = onFoodLine(showNext);
       return () => {
         stop();
-        inFront.current = false;
         shown.current = null;
         setAdded(null);
         setFailed(null);
         setUndoError(null);
       };
-    }, [showAdded, showFailed, userId]),
+    }, [showNext]),
   );
   /** The same add again: its key, meal, day and amount, whatever day Food shows now. */
   async function tryAgain(line: FoodFailedLine) {
-    if (trying.current) return;
-    trying.current = true;
-    const ticket = lineTicket();
-    const newest = addedId.current;
     const { failed: add, workspaceId } = line;
+    if (trying.current.has(add.item.key)) return;
+    trying.current.add(add.item.key);
+    setFailed((f) => f && { ...f, trying: true });
+    const ticket = lineTicket();
     try {
       const mealId = await sendFoodAdd(
         { workspaceId, mealRefs: (d) => fetchMealRefs(line.userId, workspaceId, d), add: addFoodToMeal, isTransient: (e) => e instanceof FoodCallError && e.offline, isGone: isMealGone, newId: randomUUID },
@@ -181,14 +179,15 @@ export default function FoodScreen() {
       tapHaptic();
       void loadDay?.(add.day);
       void planReload.current();
-      if (shown.current === line) showAdded({ food: add.food, mealId, key: add.item.key, meal: add.meal, day: add.day });
+      if (shown.current !== line) return;
+      showAdded({ food: add.food, mealId, key: add.item.key, meal: add.meal, day: add.day });
+      showNext(); // another failure waiting comes before this one's Undo line
     } catch {
-      // Said again, also after leaving Food and coming back; with Food left it waits for the next visit. A newer line stays.
-      if (addedId.current !== newest) return;
-      if (inFront.current) showFailed(line);
-      else leaveFailedLine(line, ticket);
+      // Said again; when Food was left meanwhile it waits its turn, so it is never lost.
+      if (shown.current === line) showFailed(line);
+      else leaveFailedLine(line, ticket, true);
     } finally {
-      trying.current = false;
+      trying.current.delete(add.item.key);
     }
   }
   async function undoAdded(line: FoodAddedLine) {
@@ -246,7 +245,8 @@ export default function FoodScreen() {
                 message={failedMessage(failed.failed, day, today)}
                 action="Try again"
                 stays
-                onUndo={() => void tryAgain(shown.current ?? failed)}
+                busyText={failed.trying ? 'Adding…' : null}
+                onUndo={() => shown.current && void tryAgain(shown.current)}
                 onHide={() => setFailed(null)}
                 testID="food-add-failed"
                 undoTestID="food-add-retry"
