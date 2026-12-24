@@ -47,6 +47,7 @@ export const FeedStickerCard = forwardRef<ComponentRef<typeof Pressable>, { data
         ref={enlargeRef}
         testID={`${testID}-enlarge`}
         onPress={onEnlarge}
+        disabled={!onEnlarge}
         // A swipe in the gallery must never open it: the press only shows once the finger has rested, and a scroll cancels it.
         unstable_pressDelay={150}
         accessible={!!onInfo || !!onEnlarge}

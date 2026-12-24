@@ -87,8 +87,8 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
  * The sticker, when there is one, sits large on the left. A sticker post, or a workout post with a sticker,
  * is the sticker card, feed size (FeedStickerCard), unless it was posted before the card carried the numbers it needs: then this older card.
  */
-export function CardView({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean }) {
-  const top = <CardTop card={card} units={units} authorName={authorName} bare={bare} />;
+export function CardView({ card, units, authorName, bare, enlarge = true }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean; enlarge?: boolean }) {
+  const top = <CardTop card={card} units={units} authorName={authorName} bare={bare} enlarge={enlarge} />;
   // A workout card whose award carried the Workout Summary: the post looks like the summary the author saw (below the
   // sticker or the older card, which keep the workout's name and date). Cards posted before have none.
   if (card.kind !== 'workout' || !card.summary) return top;
@@ -103,9 +103,9 @@ export function CardView({ card, units, authorName, bare }: { card: CommunityCar
 }
 
 /** The sticker card, or the older card for a post that cannot draw one: the card without its Workout Summary. */
-function CardTop({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean | undefined }) {
+function CardTop({ card, units, authorName, bare, enlarge = true }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean | undefined; enlarge?: boolean }) {
   const sticker = feedStickerCard(card, units, authorName);
-  return sticker ? <StickerWithInfo data={sticker} bare={bare} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
+  return sticker ? <StickerWithInfo data={sticker} bare={bare} enlarge={enlarge} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
 }
 
 type WorkoutCard = Extract<CommunityCard, { kind: 'workout' }>;
@@ -221,8 +221,8 @@ export function cardFill(card: CommunityCard, units: Units, authorName: string):
   return feedStickerCard(card, units, authorName) ? stickerCardColors.card : palette.brand;
 }
 
-/** The feed sticker card whose "i" opens a small sheet explaining the card (title and info line). */
-function StickerWithInfo({ data, bare }: { data: NonNullable<ReturnType<typeof feedStickerCard>>; bare?: boolean }) {
+/** The feed sticker card whose "i" opens a small sheet explaining the card (title and info line). In a posted card a tap on the sticker shows it full size. */
+function StickerWithInfo({ data, bare, enlarge }: { data: NonNullable<ReturnType<typeof feedStickerCard>>; bare?: boolean; enlarge: boolean }) {
   const { text, space, radius } = useTheme();
   const [open, setOpen] = useState(false);
   const [big, setBig] = useState(false);
@@ -238,7 +238,7 @@ function StickerWithInfo({ data, bare }: { data: NonNullable<ReturnType<typeof f
   };
   return (
     <>
-      <FeedStickerCard ref={picture} data={data} bare={bare} onInfo={() => setOpen((o) => infoSheetNext(o, 'open'))} onEnlarge={() => setBig(true)} />
+      <FeedStickerCard ref={picture} data={data} bare={bare} onInfo={() => setOpen((o) => infoSheetNext(o, 'open'))} onEnlarge={enlarge ? () => setBig(true) : undefined} />
       <StickerViewer data={data} visible={big} onClose={closeBig} />
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen((o) => infoSheetNext(o, 'dismiss'))}>
         <Pressable style={styles.scrim} onPress={() => setOpen((o) => infoSheetNext(o, 'dismiss'))} accessibilityRole="button" accessibilityLabel="Close" testID="card-info-scrim">
