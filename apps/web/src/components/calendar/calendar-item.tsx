@@ -14,6 +14,8 @@ export type CalendarItem = {
   logId?: string | null;
   /** A workout the client added and finished themselves (no planned workout): a link to its log, never moved. */
   addedByClient?: boolean;
+  /** With addedByClient: it was started from the client's Any time list (a workout shared without a day): labelled "Any time". */
+  anyTime?: boolean;
   /**
    * A client-added workout done instead of a planned one (Swap today's workout; its name is then the swap line). The
    * note ("Lower Body A was planned") or '' when there is none.

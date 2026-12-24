@@ -231,7 +231,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.workoutLine}>Logged by coach</span> : null}
       {item.swapNote ? <span className={styles.workoutLine}>{item.swapNote}</span> : null}
-      {item.addedByClient ? <span className={styles.workoutLine}>{item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
+      {item.addedByClient ? <span className={styles.workoutLine}>{item.anyTime ? 'Any time' : item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
       {lockedTip ? (
         <span role="status" className={styles.lockedTip}>
           {DONE_STAYS}
