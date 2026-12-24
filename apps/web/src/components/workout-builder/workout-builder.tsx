@@ -1233,6 +1233,7 @@ export function WorkoutBuilder({
           className={cx(styles.addExercise, styles.barAdd)}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise"
           data-ph-safe=""
         >
@@ -1302,6 +1303,7 @@ export function WorkoutBuilder({
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise_phone"
           data-ph-safe=""
         >
@@ -1320,6 +1322,7 @@ export function WorkoutBuilder({
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
+          data-undo-fallback=""
           data-ph-capture-attribute-label="workout_add_exercise_phone"
           data-ph-safe=""
         >

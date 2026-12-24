@@ -356,7 +356,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
             + Section
           </Button>
         ) : null}
-        <Button variant="create" size="compact" onClick={() => startQuestion()} disabledReason={full ? `Up to ${FORM_MAX_QUESTIONS} questions` : undefined} phSafe>
+        <Button variant="create" size="compact" onClick={() => startQuestion()} data-undo-fallback="" disabledReason={full ? `Up to ${FORM_MAX_QUESTIONS} questions` : undefined} phSafe>
           + Question
         </Button>
         <span className={styles.grow} />
@@ -482,7 +482,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
       {phone ? (
         <PhoneActionBar notice={undo.toast}>
           <div className={styles.phoneBar}>
-            <Button variant="create" size="compact" onClick={() => startQuestion()} disabledReason={full ? `Up to ${FORM_MAX_QUESTIONS} questions` : undefined} phSafe>
+            <Button variant="create" size="compact" onClick={() => startQuestion()} data-undo-fallback="" disabledReason={full ? `Up to ${FORM_MAX_QUESTIONS} questions` : undefined} phSafe>
               + Question
             </Button>
           </div>

@@ -178,11 +178,13 @@ describe('removal Undo that cannot work, and from a keyboard', () => {
     document.body.append(other);
     other.focus();
     byKeyboard();
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
     act(() => api.removeBlock(d.blocks[0]!.id));
     await frame();
     expect(document.activeElement).toBe(undoButton());
     act(() => void undoButton()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(toast()).toBeNull();
+    await frame();
     expect(document.activeElement).toBe(other);
     other.remove();
   });

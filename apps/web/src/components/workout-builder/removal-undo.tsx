@@ -1,7 +1,7 @@
 'use client';
 
 import { MAX_BLOCKS, removeBlock, removeExercise, removedLabel, restoreProblem, restoreRemoved, type RestoreProblem, type WorkoutDoc } from '@caltracker/shared';
-import { useUndoNotice } from '@/components/forms/undo-toast';
+import { nearestFirst, useUndoNotice, type UndoTargets } from '@/components/forms/undo-toast';
 
 /** Why the removed thing can't come back: something was added in its place since. */
 const WHY: Record<RestoreProblem, string> = {
@@ -9,6 +9,18 @@ const WHY: Record<RestoreProblem, string> = {
   sections: "Can't undo: this workout has no room for another section.",
   group: "Can't undo: its group is full now.",
 };
+
+const card = (id: string) => `[data-card-id="${id}"], [data-block-id="${id}"]`;
+
+/** The removed thing's own card, then the rest of its group, then the other blocks, nearest first. */
+function targetsOf(doc: WorkoutDoc, blockId: string, exerciseId: string | null): UndoTargets {
+  const at = doc.blocks.findIndex((b) => b.id === blockId);
+  const group = doc.blocks[at]?.exercises ?? [];
+  const ids = (b: WorkoutDoc['blocks'][number]) => [b.id, ...b.exercises.map((e) => e.id)];
+  const mates = exerciseId === null ? [] : nearestFirst(group, group.findIndex((e) => e.id === exerciseId)).map((e) => e.id);
+  const own = exerciseId === null ? [blockId, ...group.map((e) => e.id)] : [exerciseId, blockId];
+  return { item: own.map(card).join(', '), near: [...mates, ...nearestFirst(doc.blocks, at).flatMap(ids)].map(card) };
+}
 
 /**
  * "Removed Back Squat · Undo" for the workout builder's bin, menu and Delete key (UI rules 10.4: Undo, no confirm).
@@ -21,8 +33,7 @@ export function useRemovalUndo(doc: WorkoutDoc, latest: () => WorkoutDoc, change
   function remove(blockId: string, exerciseId: string | null) {
     const op = (d: WorkoutDoc) => (exerciseId === null ? removeBlock(d, blockId) : removeExercise(d, blockId, exerciseId));
     if (op(doc) === doc) return;
-    const target = [exerciseId, blockId].flatMap((id) => (id === null ? [] : [`[data-card-id="${id}"]`, `[data-block-id="${id}"]`])).join(', ');
-    notice.show(removedLabel(doc, blockId, exerciseId), target, () => {
+    notice.show(removedLabel(doc, blockId, exerciseId), targetsOf(doc, blockId, exerciseId), () => {
       const problem = restoreProblem(latest(), doc, blockId, exerciseId);
       if (problem !== null) return WHY[problem];
       change((cur) => restoreRemoved(cur, doc, blockId, exerciseId));
