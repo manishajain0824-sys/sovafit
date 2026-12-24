@@ -26,7 +26,13 @@ describe('itemAmountLabel', () => {
 
   it('keeps every other serving as it was, also one that only contains grams', () => {
     expect(itemAmountLabel({ quantity: 2, servingLabel: '100 g', grams: 200 })).toBe('2 × 100 g · 200 g');
-    expect(itemAmountLabel({ quantity: 1, servingLabel: '1 cup (120 g)', grams: 120 })).toBe('1 × 1 cup (120 g) · 120 g');
+    expect(itemAmountLabel({ quantity: 2, servingLabel: '1 cup (120 g)', grams: 200 })).toBe('2 × 1 cup (120 g) · 200 g');
     expect(itemAmountLabel({ quantity: 200, servingLabel: 'ml', grams: 200 })).toBe('200 × ml · 200 g');
+  });
+
+  it('does not repeat grams a serving already names', () => {
+    expect(itemAmountLabel({ quantity: 1, servingLabel: '1 pouch (26g) (26 g)', grams: 26 })).toBe('1 × 1 pouch (26g)');
+    expect(itemAmountLabel({ quantity: 1, servingLabel: '1 cup (120 g)', grams: 120 })).toBe('1 × 1 cup (120 g)');
+    expect(itemAmountLabel({ quantity: 2, servingLabel: '1 pouch (26g) (26 g)', grams: 52 })).toBe('2 × 1 pouch (26g)');
   });
 });
