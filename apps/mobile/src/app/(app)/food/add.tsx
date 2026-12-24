@@ -16,10 +16,8 @@ import {
   amountLabel,
   compactMacroLine,
   foodErrorMessage,
-  foodRemoveErrorMessage,
   laterOf,
   foodLoadErrorMessage,
-  hiddenFrom,
   hiddenIn,
   hiddenKey,
   mealsYouLogged,
@@ -74,8 +72,11 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { createHiddenMarks, type HiddenMarksState } from '@/lib/hidden-marks';
-import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, readHiddenQuietly, hideFoodItem, unhideFoodItem, removeFavourite, saveFavourite, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { recentFoodMeta, rowMeta } from '@/lib/picker-lists';
+import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
+import { useFoodHearts } from '@/lib/use-food-hearts';
+import { listWrites } from '@/lib/list-writes';
+import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
@@ -104,7 +105,6 @@ type AddedFoods = { add: string; mealId: string; keys: string[]; meal: string; d
 /** The bar at the bottom: a log to take back, or a row removed from a list to put back. */
 type Undo = { id: number; message: string; meals: MealRecord[]; foods?: AddedFoods; hidden?: HiddenItem };
 /** How long Undo stays after Remove (the logger's set delete: 8 s). */
-const REMOVE_UNDO_MS = 8000;
 
 /**
  * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today ▾", a meal and a day),
@@ -182,8 +182,9 @@ export default function AddMealScreen() {
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
-  // Favorites (food_favourites, newest first): the Favorites list, and which foods get a filled heart. null = not read yet.
-  const [favs, setFavs] = useState<ListedFood[] | null>(null);
+  // Favorites: the Favorites list, and which foods get a filled heart (use-food-hearts.ts, shared with Search foods).
+  const hearts = useFoodHearts(session?.user.id ?? null, (text) => setError(text === null ? null : { code: 'favourite_save_failed', text }));
+  const { favs, isFav, toggle: toggleHeart, setRead: setFavsRead } = hearts;
   // Saved > Foods: scanned foods (scanned_foods) and the foods I created, with the tag filter.
   const [scanned, setScanned] = useState<ScannedFood[]>([]);
   const [created, setCreated] = useState<(LoggableFood & { addedAt: string })[]>([]);
@@ -194,13 +195,16 @@ export default function AddMealScreen() {
   const [sortAt, setSortAt] = useState<SortMenuPlace | null>(null);
   const closeSort = useCallback(() => setSortAt(null), []);
   const [foodTag, setFoodTag] = useState<'all' | FoodTag>('all');
-  const [favOverride, setFavOverride] = useState<Record<string, boolean>>({});
   const [loggedItems, setLogged] = useState<LoggedItem[] | null>(null);
   const [firstLogged, setFirstLogged] = useState<LoggedItem[] | null>(null);
   const [loggedFailed, setLoggedFailed] = useState(false);
   const [startRead] = useState(latestOnly);
   // Rows removed from a list (hidden_food_items). They only leave that list; logged days are untouched.
-  const [{ items: hiddenMarks, ready: marksReady }, setMarks] = useState<HiddenMarksState>({ items: [], ready: false });
+  const removedRows = useRemovedRows(session?.user.id ?? null, (item, text) => {
+    setUndo((u) => (u?.hidden?.kind === item.kind && u.hidden.key === item.key ? null : u));
+    setError({ code: 'form_save_failed', text });
+  });
+  const { items: hiddenMarks, ready: marksReady, marks } = removedRows;
   // The four lists wait for the marks, so a removed row never flashes up when the sheet opens.
   const logged = marksReady ? loggedItems : null;
   // Which logged meals are the same meal at another size: the kept answer first, then the database's (meal-sizes.ts).
@@ -237,7 +241,6 @@ export default function AddMealScreen() {
   const opening = useRef(false);
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
-  const marks = useMemo(() => (me ? createHiddenMarks({ read: () => readHiddenQuietly(me), hide: (i) => hideFoodItem(me, i), show: (r) => unhideFoodItem(me, r), onChange: setMarks }) : null), [me]);
   // Recent & frequent foods and Meals you logged (90 days of the client's own items). On failure the old meal list stays
   // and a line says so, with Retry.
   const loadLogged = useCallback(
@@ -297,14 +300,13 @@ export default function AddMealScreen() {
       const before = packetsRead.current;
       const pkRead = fetchSavedPackets().catch(() => before);
       packetsRead.current = pkRead;
-      void Promise.all([orNull(fetchFavouriteFoods(me)), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), pkRead]).then(([fav, rec, mine, scan, pk]) => {
+      void Promise.all([orNull(listWrites.settled().then(() => fetchFavouriteFoods(me))), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), pkRead]).then(([fav, rec, mine, scan, pk]) => {
         if (!alive()) return;
         setScanned(scan);
         setCreated((mine ?? []).filter((f) => f.ownerId === me));
-        setFavs(fav);
+        setFavsRead(fav);
         setPackets(pk);
         setListsFailed(fav === null || mine === null);
-        setFavOverride({});
         const seen = new Set<string>();
         // One row per food (favourites win), whichever saved version a list holds.
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
@@ -608,32 +610,21 @@ export default function AddMealScreen() {
   // Remove on a list row: it goes at once, with Undo. The marker is saved behind it; if that fails the row comes back.
   // `queued`: meals of the row still waiting to be sent. They go first, so the server's logged time is not after the marker.
   function removeRow(kind: HiddenKind, key: string, rowAt: string | null, title: string, queued: string[] = []) {
-    if (!marks || !food) return;
+    if (!food) return;
     const { sendNow } = food;
-    const markNow = (): HiddenItem => ({ kind, key, hiddenAt: hiddenFrom(new Date(), rowAt) });
-    const item = markNow();
     const sendFirst = async () => {
       if (!(await sendNow(queued))) throw new FoodCallError(null, true);
-      return markNow();
     };
+    const item = removedRows.remove(kind, key, rowAt, queued.length > 0 ? sendFirst : undefined);
+    if (!item) return;
     setError(null);
     undoId.current += 1;
     setUndo({ id: undoId.current, message: removedMessage(title), meals: [], hidden: item });
-    void marks.hide(item, queued.length > 0 ? sendFirst : undefined).then((r) => {
-      if (r.kind !== 'failed') return;
-      setUndo((u) => (u?.hidden === item ? null : u));
-      markFailed(r.error);
-    });
-  }
-
-  function markFailed(e: unknown) {
-    const known = e instanceof FoodCallError ? e : null;
-    setError({ code: 'form_save_failed', text: foodRemoveErrorMessage(known?.code, known?.noSignal) });
   }
 
   function undoLast() {
     if (undo?.hidden) {
-      void marks?.show(undo.hidden).then((r) => r.kind === 'failed' && markFailed(r.error));
+      removedRows.putBack(undo.hidden);
       setUndo(null);
       return;
     }
@@ -729,30 +720,10 @@ export default function AddMealScreen() {
   );
 
   // A food from Recent & frequent: its usual amount, kcal and P/C/F; + opens the serving box, the row opens the amount step.
-  const isFav = (foodId: string) => favOverride[foodId] ?? (favs ?? []).some((x) => x.dbFoodId === foodId);
-  const clearOverride = (foodId: string) =>
-    setFavOverride((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== foodId)));
-  // The heart: saves (or removes) the favorite at once, then reads the list again so the Favorites pill matches.
-  async function toggleHeart(foodId: string, versionId: string, amount: { servingLabel: string; quantity: number }) {
-    if (!me) return;
-    const on = !isFav(foodId);
-    setFavOverride((o) => ({ ...o, [foodId]: on }));
-    setError(null);
-    try {
-      if (on) await saveFavourite(me, versionId, amount.servingLabel, amount.quantity);
-      else await removeFavourite(me, versionId);
-      setFavs(await fetchFavouriteFoods(me));
-      clearOverride(foodId);
-    } catch (e) {
-      clearOverride(foodId);
-      setError({ code: 'favourite_save_failed', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
-    }
-  }
-
   function renderRecentFood(f: RecentFood) {
     const k = `food:${f.foodId}`;
     const amount = amountLabel(f.usual);
-    const meta = [amount, compactMacroLine({ calories: f.macros.kcal, protein: f.macros.protein, carbs: f.macros.carbs, fat: f.macros.fat })].filter(Boolean).join(' · ');
+    const meta = recentFoodMeta(f);
     const remove = () => removeRow('recent_food', f.foodId, f.lastLoggedAt, f.name);
     return (
       <SwipeRemoveRow key={k} name={f.name} onRemove={remove} testID={`recent-food-swipe-${f.name}`}>
@@ -835,7 +806,7 @@ export default function AddMealScreen() {
               const add = r.add;
               const amount = r.atAmount ? favoriteMeta(r.atAmount) : null;
               const remove = () => removeRow('saved_food', r.id, laterOf(r.food.addedAt, loggedAt.get(r.id)), titleCaseIfShouting(f.snapshot.name));
-              const meta = [r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount].filter(Boolean).join(' · ').replace(/(\d) (kcal|g|P|C|F)\b/g, '$1\u00A0$2');
+              const meta = rowMeta(r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount);
               return (
                 <SwipeRemoveRow key={k} name={f.snapshot.name} onRemove={remove} testID={`saved-food-swipe-${f.snapshot.name}`}>
                 <View style={styles.row}>

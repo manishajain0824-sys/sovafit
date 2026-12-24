@@ -273,7 +273,7 @@ export default function FoodDetailScreen() {
               onPress={() => void toggleFav()}
               disabled={favBusy || quantity === null}
               accessibilityRole="button"
-              accessibilityLabel={fav ? 'Remove from favourites' : 'Add to favourites'}
+              accessibilityLabel={fav ? 'Remove from favorites' : 'Add to favorites'}
               accessibilityState={{ selected: fav }}
               testID="food-fav-toggle"
               hitSlop={4}
@@ -332,7 +332,7 @@ export default function FoodDetailScreen() {
         <>
           {favError ? (
             <ErrorText testID="food-fav-error" code="form_save_failed">
-              Couldn't update favourites. Please try again.
+              Couldn't update favorites. Please try again.
             </ErrorText>
           ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}

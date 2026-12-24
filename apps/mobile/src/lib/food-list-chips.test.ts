@@ -42,4 +42,28 @@ describe('Add food screen wiring', () => {
   it('shows an empty state per list', () => {
     expect(src).toContain('food-empty-${list}');
   });
+
+  it('its rows are the main page rows: the same heart, small +, swipe and Undo bar, no copies', () => {
+    const main = readFileSync(join(__dirname, '..', 'app/(app)/food/add.tsx'), 'utf8');
+    for (const part of ['<FoodHeartButton', '<FoodSmallPlusButton', '<SwipeRemoveRow', 'removeAction(', '<UndoToast', 'useSwipeRemoveHost()', 'useRemovedRows(', 'useFoodHearts(', 'rowMeta(', 'removedMessage(', 'REMOVE_UNDO_MS', 'insetRight clip']) {
+      expect(src, part).toContain(part);
+      expect(main, part).toContain(part);
+    }
+    const style = (from: string, name: string) => new RegExp(`\\n  ${name}: (\\{.*\\}),`).exec(from)?.[1];
+    expect(style(src, 'listRow')).toBe(style(main, 'row'));
+    expect(style(src, 'rowMain')).toBe(style(main, 'rowMain'));
+    expect(style(src, 'numbers')).toBe(style(main, 'numbers'));
+  });
+
+  it('Favorites do not swipe, typed matches do not swipe, and picking for a recipe hides only the +', () => {
+    expect(src).toMatch(/renderRow\('fav', r, r\.food\.snapshot\.name, rowMeta\([^\n]*r\.amount\)\)\)/);
+    expect(src).toContain('searching ? undefined : () => removeRow(kind, r, name)');
+    expect(src).toContain('{add && !picking ? <FoodSmallPlusButton');
+    expect(src.match(/picking/g)).toHaveLength(3);
+  });
+
+  it('says Favorites, not Favourites', () => {
+    expect(src).toContain("searching ? 'Favorite matches' : 'Favorites'");
+    expect(readFileSync(join(__dirname, '..', 'app/(app)/food/detail.tsx'), 'utf8')).toContain("'Remove from favorites' : 'Add to favorites'");
+  });
 });
