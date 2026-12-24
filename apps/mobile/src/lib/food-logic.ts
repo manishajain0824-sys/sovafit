@@ -463,13 +463,6 @@ export function whenFromParams(params: Record<string, string | string[] | undefi
   return { day, minutes };
 }
 
-/** What VoiceOver says for Add a meal's +: "Log Tuna wrap for lunch today" / "… for dinner on Mon 16 Nov". */
-export function logNowLabel(name: string, when: When, today: IsoDate): string {
-  const label = foodDayLabel(when.day, today);
-  const day = label === 'Today' ? 'today' : label === 'Yesterday' ? 'yesterday' : `on ${label}`;
-  return `Log ${name} for ${whenType(when).toLowerCase()} ${day}`;
-}
-
 /**
  * Foods logged before that match what was typed in Add a meal: every typed word starts a word of the name or brand
  * ("banana" finds "Bananas, raw"; "greek yog" finds "Yogurt, Greek"). At most 5, in the order given (most recent first).
