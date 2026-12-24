@@ -296,6 +296,15 @@ export function pickedWorkoutGone(e: unknown): boolean {
   return code === '42501' && typeof message === 'string' && message.endsWith("That workout isn't yours to swap in");
 }
 
+/** MJ's words, 24 Dec 2026. */
+export const PICK_GONE = 'That workout isn’t available any more.';
+
+/** What a failed pick, or its Undo, says: gone for good, or worth another try. */
+export function pickFailure(e: unknown, undoing: boolean): string {
+  if (pickedWorkoutGone(e)) return PICK_GONE;
+  return undoing ? 'Couldn’t undo. Check your connection and try again.' : 'Couldn’t swap. Check your connection and try again.';
+}
+
 /** Stores each pick; one that fails doesn't stop the others. Throws a failure worth another try before a workout that is gone. */
 export async function storePicks(picks: readonly PlannedSwap[], store: (s: PlannedSwap) => Promise<void>): Promise<void> {
   const failures: unknown[] = [];
