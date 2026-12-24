@@ -368,6 +368,7 @@ export function WorkoutBuilder({
     dirty,
     doc,
     parse: (raw) => (raw && typeof raw === 'object' && Array.isArray((raw as { blocks?: unknown }).blocks) ? (raw as WorkoutDoc) : null),
+    restored: draft.kept,
   });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
