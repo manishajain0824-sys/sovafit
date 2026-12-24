@@ -118,10 +118,28 @@
   .bar.bar > p { flex: none; text-align: center; }
   .bar.bar > div:last-child { flex-direction: column; align-items: stretch; gap: var(--ct-space-1); }
   .bar.bar .main { order: -1; }
-  .bar.bar .share { margin-top: var(--ct-space-1); }
+  /* A client: one pill in two halves, "Choose a day" (filled) and "Share without a day" (approved 24 Dec 2026). Each
+     half keeps its own round end instead of the pill clipping them, so a focus ring is never cut off. */
+  .pair {
+    --ct-press: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 52px;
+    border: 1.5px solid var(--ct-primary);
+    border-radius: var(--ct-radius-pill);
+    background: var(--ct-card);
+    box-shadow: var(--ct-shadow-md);
+  }
+  .pair.pair > button { min-height: 0; padding: 0 var(--ct-space-1); gap: 6px; font-size: 15px; font-weight: 800; letter-spacing: normal; white-space: nowrap; box-shadow: none; }
+  .pair.pair > .main { border-radius: var(--ct-radius-pill) 0 0 var(--ct-radius-pill); }
+  .pair.pair > .share { border-radius: 0 var(--ct-radius-pill) var(--ct-radius-pill) 0; background: var(--ct-card); }
+  .pair.pair > button:focus-visible { z-index: 1; position: relative; }
+  .nameInPair, .spokenOnPhone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Wider, with "Share without a day": the three buttons on one line, then "Saved" and the quiet link on their own. */
 @media (min-width: 600px) {
+  .pair { display: contents; }
+  .pairIcon, .spokenOnPhone { display: none; }
   .barTwoLines.barTwoLines { display: grid; grid-template-columns: 1fr auto auto auto; }
   .barTwoLines.barTwoLines > div:last-child { display: contents; }
   .barTwoLines .textButton { grid-row: 2; grid-column: 2 / -1; justify-self: end; padding-right: 0; }

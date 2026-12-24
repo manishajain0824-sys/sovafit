@@ -249,7 +249,18 @@ for (const { size, use } of SIZES) {
       await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
 
       // ---------- Share without a day (drawn 24 Dec 2026): asked first, and Cancel changes nothing ----------
-      const shareButton = page.getByRole('button', { name: 'Share without a day', exact: true });
+      const shareButton = page.getByTestId('share-without-a-day');
+      const mainButton = page.getByTestId('suggested-main');
+      await expect(mainButton).toHaveAccessibleName('Choose a day for Vera');
+      await expect(shareButton).toHaveAccessibleName(size === 'phone' ? 'Share with Vera without a day' : 'Share without a day');
+      if (size === 'phone') {
+        // One pill in two equal halves, "Choose a day" on the left (approved 24 Dec 2026); each half a full tap target.
+        const [left, right] = [(await mainButton.boundingBox())!, (await shareButton.boundingBox())!];
+        expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+        expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(1);
+        expect(Math.abs(left.width - right.width)).toBeLessThan(1);
+        expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
+      }
       const question = page.getByRole('alertdialog', { name: 'Share with Vera without a day?' });
       await expect(shareButton).toBeVisible();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible();
@@ -315,6 +326,9 @@ for (const { size, use } of SIZES) {
       expect(shared.data).toHaveLength(1);
       expect(shared.data![0]!.scheduled_on).toBeNull();
       expect(shared.data![0]!.workout_blocks.flatMap((b) => b.workout_exercises.map((e) => e.exercise_id))).toContain(createdExercises[0]);
+      // Sharing put nothing on a day: only the workout assigned above has one.
+      const dated = await admin.from('workouts').select('id').eq('client_id', client.id).not('scheduled_on', 'is', null);
+      expect(dated.data).toEqual([{ id: saved.data!.id }]);
       await shot(page, `${size}-share-on-training`);
       await page.goto(`/clients/${client.id}/assessments/${a.data!.id}`);
 

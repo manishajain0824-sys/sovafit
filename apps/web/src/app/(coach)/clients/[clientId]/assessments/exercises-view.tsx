@@ -282,6 +282,27 @@ export function ExercisesView({
     </button>
   ) : null;
 
+  const mainButton = (
+    <Button
+      className={styles.main}
+      onClick={() => void next()}
+      pending={busy === 'main'}
+      disabled={count === 0 || !current}
+      aria-describedby={count === 0 ? 'make-why' : undefined}
+      phSafe={paths.person}
+      data-testid="suggested-main"
+    >
+      {canShare ? <svg className={styles.pairIcon} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg> : null}
+      {paths.person ? (
+        'Finish'
+      ) : (
+        <span>
+          Choose a day<span className={cx(canShare && styles.nameInPair)}> for {client.firstName}</span>
+        </span>
+      )}
+    </Button>
+  );
+
   return (
     <div className={page.page} data-testid="assessment-exercises">
       <header className={base.runHead}>
@@ -394,33 +415,29 @@ export function ExercisesView({
             <>
               <Button variant="secondary" className={page.backButton} onClick={() => void back()} phSafe>Back</Button>
               {canShare ? (
-                <Button
-                  variant="secondary"
-                  className={styles.share}
-                  onClick={() => {
-                    if (!busy) setSharing(true);
-                  }}
-                  pending={busy === 'share'}
-                  disabled={count === 0 || !current}
-                  aria-haspopup="dialog"
-                  aria-describedby={count === 0 ? 'make-why' : undefined}
-                  phSafe
-                  data-testid="share-without-a-day"
-                >
-                  Share without a day
-                </Button>
-              ) : null}
-              <Button
-                className={styles.main}
-                onClick={() => void next()}
-                pending={busy === 'main'}
-                disabled={count === 0 || !current}
-                aria-describedby={count === 0 ? 'make-why' : undefined}
-                phSafe={paths.person}
-                data-testid="suggested-main"
-              >
-                {paths.person ? 'Finish' : `Choose a day for ${client.firstName}`}
-              </Button>
+                <div className={styles.pair}>
+                  {/* Not phSafe: its spoken label on a phone has the client's name. */}
+                  <Button
+                    variant="secondary"
+                    className={styles.share}
+                    onClick={() => {
+                      if (!busy) setSharing(true);
+                    }}
+                    pending={busy === 'share'}
+                    disabled={count === 0 || !current}
+                    aria-haspopup="dialog"
+                    aria-describedby={count === 0 ? 'make-why' : undefined}
+                    data-testid="share-without-a-day"
+                  >
+                    <span>
+                      Share <span className={styles.spokenOnPhone}>with {client.firstName} </span>without a day
+                    </span>
+                  </Button>
+                  {mainButton}
+                </div>
+              ) : (
+                mainButton
+              )}
             </>
           ) : null}
           {canShare ? withoutLink : null}
