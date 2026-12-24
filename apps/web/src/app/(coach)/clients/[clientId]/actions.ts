@@ -328,13 +328,15 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   const supabase = await createServerSupabase();
   const { data: row, error: rowError } = await supabase
     .from('workouts')
-    .select('id, scheduled_on, client_id')
+    .select('id, scheduled_on, created_at, client_id')
     .eq('id', input.workoutId)
     .eq('workspace_id', workspaceId)
     .not('client_id', 'is', null)
     .maybeSingle();
   if (rowError) return fail('library_save_failed', 'action:clients.saveToLibrary');
-  if (!row || !row.scheduled_on) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  if (!row) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  // A workout shared without a day has no day: its suggested name uses the day it was shared.
+  const day = row.scheduled_on ?? row.created_at.slice(0, 10);
   const loaded = await loadWorkoutDoc(supabase, row.id);
   if (!loaded) return fail('workout_not_found', 'action:clients.saveToLibrary');
 
@@ -355,7 +357,7 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   if (libraryNameTaken(name, names)) {
     const profile = await supabase.from('profiles').select('first_name').eq('id', row.client_id).maybeSingle();
     const firstName = profile.data?.first_name ?? '';
-    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, row.scheduled_on) };
+    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, day) };
   }
 
   // Saving a copy is not the coach choosing measurements again, so what new exercises start with stays as it is.
