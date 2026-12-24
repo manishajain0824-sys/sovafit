@@ -3,7 +3,7 @@ import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
 import type { FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt } from './serving-sheet';
-import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, undoAdded, unsureIds, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
+import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, refreshAfterAdd, undoAdded, unsureIds, hasTick, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -264,6 +264,12 @@ describe('the "Added" ticks', () => {
     expect(withoutTick(t, 'add-1').rows).toEqual([{ key: 'row', add: 'add-2' }]);
     expect(withoutTick(t, 'gone')).toEqual(t);
   });
+  it('a merged row keeps its tick when a newer size gives it another key', () => {
+    const t = withTick({ at: '', rows: [] }, 'day|Lunch', 'logged:old', 'add-1');
+    expect(hasTick(t, 'day|Lunch', ['logged:new', 'logged:old'])).toBe(true);
+    expect(hasTick(t, 'day|Lunch', ['logged:other'])).toBe(false);
+    expect(hasTick(t, 'day|Dinner', ['logged:old'])).toBe(false);
+  });
   it('another meal or day starts without ticks', () => {
     expect(withTick({ at: 'day|Lunch', rows: [{ key: 'row', add: 'a' }] }, 'day|Dinner', 'x', 'b')).toEqual({ at: 'day|Dinner', rows: [{ key: 'x', add: 'b' }] });
   });
@@ -297,5 +303,32 @@ describe('undoAdded (Undo on the toast)', () => {
     expect(deps.undoFoods).not.toHaveBeenCalled();
     expect(deps.removeMeal.mock.calls).toEqual([[{ id: 'a' }], [{ id: 'b' }]]);
     expect(deps.unmarkCopies).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+  });
+});
+
+describe('refreshAfterAdd (the lists after an add or its Undo)', () => {
+  const run = (foods: () => Promise<void>) => {
+    const steps: string[] = [];
+    let limit = () => {};
+    const done = refreshAfterAdd({ foods: () => foods().finally(() => steps.push('foods')), day: () => void steps.push('day'), wait: () => new Promise<void>((r) => (limit = r)) });
+    return { steps, done, limit: () => limit() };
+  };
+  it('reads the logged foods before the day, so the new meal is never shown without its foods', async () => {
+    let answer = () => {};
+    const r = run(() => new Promise<void>((ok) => (answer = ok)));
+    await Promise.resolve();
+    expect(r.steps).toEqual([]);
+    answer();
+    await r.done;
+    expect(r.steps).toEqual(['foods', 'day']);
+  });
+  it('loads the day anyway when that read fails or takes too long', async () => {
+    const failed = run(() => Promise.reject(new Error('offline')));
+    await failed.done;
+    expect(failed.steps).toEqual(['foods', 'day']);
+    const slow = run(() => new Promise<void>(() => undefined));
+    slow.limit();
+    await slow.done;
+    expect(slow.steps).toEqual(['day']);
   });
 });

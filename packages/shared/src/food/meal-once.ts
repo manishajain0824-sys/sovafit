@@ -7,8 +7,11 @@ import type { LoggedItem } from './recent-foods';
 export type MealAmount = { food: string; unit: string; quantity: number };
 /** One exact amount of a meal: the meals asked about that hold it, and when it was first logged. */
 export type LoggedAmount = { mealIds: string[]; firstAt: string; items: MealAmount[] };
-/** Which row a meal belongs to and how many servings of the first log it is. */
-export type MealSize = { row: string; servings: number };
+/** How many servings of the first log a meal is, to 2 decimals. `exact` is there when that is a rounded number: amounts are
+ *  worked out with it, so 1 serving is the first log again (3 eggs, then 1: 0.33 is shown, a third is meant). */
+export type ServingCount = { servings: number; exact?: number };
+/** Which row a meal belongs to, and its size. */
+export type MealSize = { row: string } & ServingCount;
 
 /** The most meals first_meal_amounts answers for in one call. */
 export const MEALS_ASKED_MAX = 200;
@@ -42,7 +45,9 @@ export const mealAmounts = (items: readonly Pick<LoggedItem, 'foodId' | 'serving
  * proportions. Every food must allow the same number once rounding to 2 decimals is taken into account (half of 0.25 is
  * stored as 0.13); a round half or quarter is preferred, else the most exact food decides.
  */
-export function servingsOf(first: readonly MealAmount[], amounts: readonly MealAmount[]): number | null {
+export const servingsOf = (first: readonly MealAmount[], amounts: readonly MealAmount[]): number | null => countOf(first, amounts)?.servings ?? null;
+
+function countOf(first: readonly MealAmount[], amounts: readonly MealAmount[]): ServingCount | null {
   if (first.length === 0 || first.length !== amounts.length) return null;
   const [a, b] = [sorted(first), sorted(amounts)];
   let low = 0;
@@ -58,11 +63,13 @@ export function servingsOf(first: readonly MealAmount[], amounts: readonly MealA
     const size = Math.min(f.quantity, q.quantity);
     if (size > exact.size) exact = { size, servings: q.quantity / f.quantity };
   }
-  if (same) return 1;
+  if (same) return { servings: 1 };
   if (low > high + EPS) return null;
   const quarter = Math.round(exact.servings * 4) / 4;
-  const servings = quarter > 0 && quarter >= low - EPS && quarter <= high + EPS ? quarter : round2(exact.servings);
-  return servings > 0 && servings <= MOST ? servings : null;
+  const count = quarter > 0 && quarter >= low - EPS && quarter <= high + EPS ? quarter : exact.servings;
+  const servings = round2(count);
+  if (!(servings > 0 && servings <= MOST)) return null;
+  return Math.abs(count - servings) > EPS ? { servings, exact: count } : { servings };
 }
 
 const byFirst = (a: LoggedAmount, b: LoggedAmount) => Date.parse(a.firstAt) - Date.parse(b.firstAt);
@@ -80,8 +87,8 @@ export function mealSizes(answer: readonly LoggedAmount[] | null, local: readonl
   const firsts: { row: string; items: MealAmount[]; counted: boolean }[] = [];
   const place = (items: MealAmount[], counted: boolean): MealSize => {
     for (const f of firsts) {
-      const servings = servingsOf(f.items, items);
-      if (servings !== null) return { row: f.row, servings: f.counted ? servings : 1 };
+      const count = countOf(f.items, items);
+      if (count) return { row: f.row, ...(f.counted ? count : { servings: 1 }) };
     }
     const row = `${firsts.length}:${idOf(items)}`;
     firsts.push({ row, items, counted });

@@ -6,7 +6,7 @@ import { hiddenKey, laterOf, mealSignature } from './hidden-items';
 import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { servingDisplay } from '../nutrition/food-client';
 import { shortDayLabel } from './food';
-import type { MealSize } from './meal-once';
+import type { MealSize, ServingCount } from './meal-once';
 import { mealTypeOf, type MealType } from './meal-type';
 
 /** One food the client logged in a meal, with the numbers it was logged at. */
@@ -55,6 +55,8 @@ export type LoggedMealCard = {
   /** Its key in this list (the same foods at the same amounts): what Remove hides. */
   hideKey: string;
   mealId: string;
+  /** Every meal in this row (its other sizes too), this one first. */
+  mealIds: string[];
   slot: MealType;
   eatenOn: IsoDate;
   eatenAt: string;
@@ -66,8 +68,7 @@ export type LoggedMealCard = {
   contents: string;
   kcal: number;
   /** How many servings of the first log it is (1 when that is not known). */
-  servings: number;
-};
+} & ServingCount;
 
 /** The most foods one meal holds (add_meal_items refuses more). */
 export const MEAL_ITEMS_MAX = 30;
@@ -130,6 +131,9 @@ export function recentFrequentFoods(items: readonly LoggedItem[], today: IsoDate
     .slice(0, opts.limit ?? 10);
 }
 
+/** The count alone; 1 when it is not known. */
+export const servingCount = (c: ServingCount | undefined): ServingCount => ({ servings: c?.servings ?? 1, ...(c?.exact === undefined ? {} : { exact: c.exact }) });
+
 /** "A, B ×2, C, D + 2 more": the same food twice shows once with ×2. */
 export function contentsLine(all: readonly string[]): string {
   const counts = new Map<string, number>();
@@ -159,10 +163,11 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
     .sort((a, b) => time(b[0]!.eatenAt) - time(a[0]!.eatenAt));
   // The newest meal by day is the one shown, but the same foods may have been logged later to an earlier day.
   const rowOf = (list: readonly LoggedItem[]) => opts.sizes?.get(list[0]!.mealId)?.row ?? mealSignature(list);
-  const rows = new Map<string, { loggedAt: string; hideKeys: Set<string> }>();
+  const rows = new Map<string, { loggedAt: string; hideKeys: Set<string>; mealIds: string[] }>();
   for (const list of meals) {
-    const r = rows.get(rowOf(list)) ?? { loggedAt: '', hideKeys: new Set<string>() };
+    const r = rows.get(rowOf(list)) ?? { loggedAt: '', hideKeys: new Set<string>(), mealIds: [] };
     r.loggedAt = laterOf(r.loggedAt, lastLogged(list)) ?? '';
+    r.mealIds.push(list[0]!.mealId);
     r.hideKeys.add(hiddenKey(mealSignature(list)));
     rows.set(rowOf(list), r);
   }
@@ -175,12 +180,13 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
     seen.add(row);
     const first = list[0]!;
     const hideKey = hiddenKey(mealSignature(list));
-    const { loggedAt, hideKeys } = rows.get(row)!;
+    const { loggedAt, hideKeys, mealIds } = rows.get(row)!;
     const lastLoggedAt = loggedAt || first.eatenAt;
     if ([...hideKeys].some((k) => opts.hidden?.(k, lastLoggedAt))) continue;
     out.push({
       hideKey,
       mealId: first.mealId,
+      mealIds,
       slot: mealTypeOf(first, opts.timeZone),
       eatenOn: first.eatenOn,
       eatenAt: first.eatenAt,
@@ -188,7 +194,7 @@ export function mealsYouLogged(items: readonly LoggedItem[], today: IsoDate, opt
       items: list,
       contents: contentsLine(list.map((i) => i.name.trim())),
       kcal: Math.round(list.reduce((s, i) => s + i.kcal, 0)),
-      servings: opts.sizes?.get(first.mealId)?.servings ?? 1,
+      ...servingCount(opts.sizes?.get(first.mealId)),
     });
   }
   return out;

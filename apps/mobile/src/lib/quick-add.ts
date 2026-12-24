@@ -114,7 +114,20 @@ export async function addMealFromBox(
 /** The "Added" ticks of one meal and day (`at`), each with the add that made it: Undo clears only that one. */
 export type Ticks = { at: string; rows: { key: string; add: string }[] };
 export const withTick = (t: Ticks, at: string, key: string, add: string): Ticks => ({ at, rows: [...(t.at === at ? t.rows : []), { key, add }] });
+export const hasTick = (t: Ticks, at: string, keys: readonly string[]): boolean => t.at === at && t.rows.some((r) => keys.includes(r.key));
 export const withoutTick = (t: Ticks, add: string): Ticks => ({ ...t, rows: t.rows.filter((r) => r.add !== add) });
+
+const REFRESH_WAIT_MS = 3000;
+/**
+ * After foods went in (or came out with Undo): the logged foods are read first, then the day. The other way round the lists
+ * show the new meal before its foods are known: an untitled row whose + would log its calories without the foods. The day
+ * does not wait for a read that fails or takes longer than 3 seconds.
+ */
+export async function refreshAfterAdd(deps: { foods: () => Promise<void>; day: () => void; wait?: (ms: number) => Promise<void> }): Promise<void> {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  await Promise.race([deps.foods().catch(() => undefined), wait(REFRESH_WAIT_MS)]);
+  deps.day();
+}
 
 /** Opens a past meal's list of foods; does nothing while an add is on its way, so the same foods are never sent from two places. */
 export function openFoodList<T>(deps: { busy: boolean; close: () => void; open: (card: T) => void }, card: T | null): void {

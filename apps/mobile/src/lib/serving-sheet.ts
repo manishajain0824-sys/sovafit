@@ -1,6 +1,6 @@
 // The serving box a "+" opens on Add food (MJ, 24 Dec): a meal at ½, 1, 2 or any number of servings. What the box shows is
 // worked out from the same amounts it adds. Unit tested in serving-sheet.test.ts.
-import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, itemTooLarge, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type MealMacros, type MealSearchItem } from '@caltracker/shared';
+import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, itemTooLarge, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, servingCount, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type MealMacros, type MealSearchItem, type ServingCount } from '@caltracker/shared';
 import { copyItem } from './food-logic';
 import { mealSlot } from './log-meal-logic';
 import type { PickedMeal } from './logged-meal-pick';
@@ -20,9 +20,20 @@ export type MealBox = {
   card: PickedMeal | null;
   /** The logged or assigned meal, logged again by its numbers when it has no foods, or when there is no signal. */
   meal: MealSearchItem | null;
+  /** What the add and its tick are kept under: every size the row holds, `key` first (the row takes another key when a new size is logged). */
+  keys: readonly string[];
   /** How many servings the meal is as it was last logged (the box's foods and numbers are for that many). */
-  servings: number;
-};
+} & ServingCount;
+
+/** What a merged row says about its size and the other rows in it. */
+export type RowSize = ServingCount & { keys?: readonly string[] };
+const ONE: RowSize = { servings: 1 };
+
+export const pastMealKeys = (m: { mealId: string; mealIds?: readonly string[] }): string[] => (m.mealIds ?? [m.mealId]).map((id) => `meal:${id}`);
+export const loggedMealKeys = (keys: readonly string[]): string[] => keys.map((k) => `logged:${k}`);
+
+/** How many times the last log `servings` is. The number the box opens with is that log as it was, also when it is rounded. */
+const timesLast = (box: MealBox, servings: number): number => (servings === box.servings ? 1 : servings / (box.exact ?? box.servings));
 
 export const SERVING_CHIPS = [
   { text: '0.5', label: '½' },
@@ -57,11 +68,12 @@ export const isWholeMeal = (foods: readonly LoggedItem[], calories: number | nul
  * "Add all N". `saved` is that meal in the client's history. Null when it is not there: whether the foods are the whole meal
  * is then unknown and so are its numbers, so the caller opens the list of foods instead, where each one is seen and ticked.
  */
-export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal | undefined, servings = 1): MealBox | null {
+export function pastMealBox(card: PickedMeal & { mealIds?: readonly string[] }, today: IsoDate, saved: HistoryMeal | undefined, size: RowSize = ONE): MealBox | null {
   if (!saved) return null;
   const whole = isWholeMeal(card.items, saved.macros.calories);
   return {
     key: `meal:${card.mealId}`,
+    keys: pastMealKeys(card),
     source: card.mealId,
     title: card.contents,
     sub: `${card.slot} · ${dayWord(card.eatenOn, today)}`,
@@ -69,12 +81,12 @@ export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal
     card: whole ? card : null,
     // Its own name, or the foods as its title only (never saved as a name). Not a "copy:" key: those are logged once a day.
     meal: whole ? null : { ...copyItem(saved), key: `again:${saved.id}`, name: saved.name?.trim() || card.contents, unnamed: !saved.name?.trim() },
-    servings,
+    ...servingCount(size),
   };
 }
 
 /** A row of Logged meals, Assigned or the meal search. `foods` are the foods read for it (none when only numbers were typed). */
-export function loggedMealBox(meal: MealSearchItem, title: string, foods: readonly LoggedItem[], today: IsoDate, servings = 1): MealBox {
+export function loggedMealBox(meal: MealSearchItem, title: string, foods: readonly LoggedItem[], today: IsoDate, size: RowSize = ONE): MealBox {
   const items = (isWholeMeal(foods, meal.macros.calories) ? [...foods] : []).sort((a, b) => a.position - b.position);
   const slot = mealSlot(meal);
   const first = items[0];
@@ -82,7 +94,7 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
     first && slot
       ? { mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
       : null;
-  return { key: `logged:${meal.key}`, source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal, servings };
+  return { key: `logged:${meal.key}`, keys: loggedMealKeys(size.keys ?? [meal.key]), source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal, ...servingCount(size) };
 }
 
 export type MealNumbers = { macros: MealMacros; label?: LabelFields };
@@ -93,7 +105,7 @@ const TOO_MUCH = 'That is more than one food can hold. Try fewer servings.';
 /** The meal's own numbers for `servings` of it (typed label numbers too); null when it has none or one meal can't hold them. */
 export function mealNumbersAt(box: MealBox, servings: number): MealNumbers | null {
   if (!box.meal) return null;
-  const times = servings / box.servings;
+  const times = timesLast(box, servings);
   const macros = scaleMacros(box.meal.macros, times);
   const label = box.meal.label ? scaleLabel(box.meal.label, times) : undefined;
   return macros === null || label === null ? null : { macros, ...(label ? { label } : {}) };
@@ -110,10 +122,11 @@ export function mealBoxAt(box: MealBox, text: string): MealBoxAt {
     const { calories } = numbers.macros;
     return { servings, kcal: calories === null ? null : Math.round(calories), problem: null, foods: [], ...numbers };
   }
+  const times = timesLast(box, servings);
   let kcal = 0;
   const foods: QuickItem[] = [];
   for (const i of box.items) {
-    const quantity = parseFoodAmount(amountText(i.quantity * (servings / box.servings)), gramsPerServingOf(i.servingLabel));
+    const quantity = parseFoodAmount(amountText(i.quantity * times), gramsPerServingOf(i.servingLabel));
     const k = quantity === null ? 0 : scaleLoggedItem(i, quantity).kcal;
     if (quantity === null || itemTooLarge(k)) return { servings, kcal: null, problem: TOO_MUCH, foods: [] };
     kcal += k;

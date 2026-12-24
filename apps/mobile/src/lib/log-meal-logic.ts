@@ -1,4 +1,4 @@
-import { addDays, contentsLine, hiddenKey, laterOf, normalizeSearchText, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem, type MealSize } from '@caltracker/shared';
+import { addDays, contentsLine, hiddenKey, laterOf, normalizeSearchText, searchMeals, servingCount, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem, type MealSize, type ServingCount } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
@@ -61,7 +61,7 @@ const SAVED_LIMIT = 50;
 export const assignedMeals = (items: readonly MealSearchItem[]): MealSearchItem[] => items.filter((i) => i.source === 'coach');
 
 /** A row of Logged meals: the last log of a meal, how many servings of the first log it is, and the keys of all its sizes. */
-export type OnceMeal = MealSearchItem & { servings: number; keys: readonly string[] };
+export type OnceMeal = MealSearchItem & ServingCount & { keys: readonly string[] };
 
 /**
  * Each meal once (MJ, 24 Dec): the same foods in the same proportions are one row, the last one logged. Two typed names
@@ -87,7 +87,7 @@ export function mealsOnce(own: readonly MealSearchItem[], sizes: ReadonlyMap<str
     const id = size ? `${size.row}|${only ? only[0] : m.unnamed ? '' : normalizeSearchText(m.name)}` : m.key;
     const g = rows.get(id);
     if (!g) {
-      rows.set(id, { ...m, ...(only ? { name: only[1], unnamed: false } : {}), servings: size?.servings ?? 1, keys: [m.key] });
+      rows.set(id, { ...m, ...(only ? { name: only[1], unnamed: false } : {}), ...servingCount(size), keys: [m.key] });
       continue;
     }
     g.keys = [...g.keys, m.key];

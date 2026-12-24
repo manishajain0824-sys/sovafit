@@ -2,7 +2,7 @@
 import type { LoggedMealCard } from '@caltracker/shared';
 
 /** A past meal as its picker needs it: the row's Remove key, time and servings are the list's own business. */
-export type PickedMeal = Omit<LoggedMealCard, 'hideKey' | 'lastLoggedAt' | 'servings'>;
+export type PickedMeal = Omit<LoggedMealCard, 'hideKey' | 'lastLoggedAt' | 'mealIds' | 'servings' | 'exact'>;
 
 let picked: PickedMeal | null = null;
 let sources: readonly string[] = [];

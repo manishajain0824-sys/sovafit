@@ -82,6 +82,21 @@ describe('mealSizes', () => {
   });
 });
 
+describe('the exact number of servings behind the rounded one', () => {
+  it('is given when 2 decimals are not enough to get back to the first log', () => {
+    const size = (first: number, last: number) => mealSizes([logged(['one'], '01', a('x', first)), logged(['two'], '02', a('x', last))], []).get('two')!;
+    expect(size(3, 1)).toMatchObject({ servings: 0.33, exact: 1 / 3 });
+    expect(size(1000, 15)).toMatchObject({ servings: 0.02, exact: 0.015 });
+    expect(size(200, 400)).not.toHaveProperty('exact');
+  });
+  it('reaches Meals you logged', () => {
+    const item = (mealId: string, day: string, foodId: string, position: number, quantity: number): LoggedItem => ({ id: `${mealId}${position}`, versionId: 'v', mealId, position, foodId, name: foodId, servingLabel: 'g', quantity, kcal: 1, protein: 0, carbs: 0, fat: 0, eatenOn: day, eatenAt: `${day}T08:00:00Z` });
+    const items = [item('one', '2026-12-20', 'x', 0, 3), item('one', '2026-12-20', 'y', 1, 300), item('two', '2026-12-23', 'x', 0, 1), item('two', '2026-12-23', 'y', 1, 100)];
+    const sizes = mealSizes([logged(['one'], '20', a('x', 3), a('y', 300)), logged(['two'], '23', a('x', 1), a('y', 100))], []);
+    expect(mealsYouLogged(items, '2026-12-24', { sizes })).toMatchObject([{ mealId: 'two', servings: 0.33, exact: 1 / 3, mealIds: ['two', 'one'] }]);
+  });
+});
+
 describe('readLoggedAmounts', () => {
   it('reads the answer and drops what it cannot read', () => {
     const good = { meal_ids: ['m1'], first_at: '2026-12-01T08:00:00+00:00', items: [{ food: 'x', unit: 'g', quantity: 200 }] };
