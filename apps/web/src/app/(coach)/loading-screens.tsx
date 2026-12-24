@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui';
-import { LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, rowHeights } from '@/components/ui/loading-shapes';
+import { HeadStrip, LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, rowHeights } from '@/components/ui/loading-shapes';
 import { NotificationBell } from './notifications/bell';
 import styles from './loading-screens.module.css';
 import messagesStyles from './messages/messages.module.css';
@@ -36,6 +36,7 @@ function Rows({
   firstMarker = true,
   heights,
   inset,
+  head,
 }: {
   n: number;
   lead?: number;
@@ -45,9 +46,12 @@ function Rows({
   /** Row height on [phone, iPad, desktop]: the real page's. */
   heights: [number, number, number];
   inset?: boolean;
+  /** Height of the empty strip for column names on [phone, iPad, desktop]; the card then starts above the first row. */
+  head?: [number, number, number];
 }) {
   return (
-    <ShapeCard style={rowHeights(heights)} inset={inset}>
+    <ShapeCard style={rowHeights(heights)} inset={inset} cardMarker>
+      {head ? <HeadStrip h={head} /> : null}
       {Array.from({ length: n }, (_, i) => (
         <ShapeRow key={i} lead={lead} leadKind={leadKind} widths={W[i % W.length]!} end={end} first={firstMarker && i === 0} second={firstMarker && i === 1} />
       ))}
@@ -131,7 +135,7 @@ export function AssessmentsLoading() {
             )}
           </div>
         </ShapeCard>
-        <div className={styles.tabsRow} style={{ gap: 24, minHeight: 41, paddingTop: 9 }}>
+        <div className={styles.tabsRow} style={{ gap: 24, minHeight: 41, paddingTop: 9, overflow: 'hidden' }}>
           <Shape w={54} h={14} />
           <Shape w={70} h={14} />
           <Shape w={98} h={14} />
@@ -140,8 +144,8 @@ export function AssessmentsLoading() {
         <span className={styles.phoneOnly}>
           <Shape kind="block" w="100%" h={48} />
         </span>
-        <Lift by={[-1, 75, 45]}>
-          <Rows n={6} lead={40} leadKind="round" heights={[91, 63, 57]} inset />
+        <Lift by={[-4, 72, 8]}>
+          <Rows n={6} lead={40} leadKind="round" heights={[91, 63, 57]} inset head={[3, 3, 37]} />
         </Lift>
       </div>
     </LoadingShapes>
@@ -197,8 +201,8 @@ export function WorkoutsLoading() {
         />
         {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}
         {both(<Shape kind="block" w="100%" h={48} />, <Shape kind="block" w={479} h={48} />)}
-        <Lift by={[0, 32, 49]}>
-          <Rows n={6} lead={44} leadKind="square" heights={[60, 58, 57]} inset />
+        <Lift by={[-4, 28, 10]}>
+          <Rows n={6} lead={44} leadKind="square" heights={[60, 58, 57]} inset head={[4, 4, 39]} />
         </Lift>
       </div>
     </LoadingShapes>

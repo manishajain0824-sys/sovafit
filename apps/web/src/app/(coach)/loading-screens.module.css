@@ -24,3 +24,8 @@
   .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .detail { display: flex; }
 }
+
+/* A subtitle that is only drawn on wide screens leaves no empty line on a phone (the real pages have none there). */
+@media (max-width: 599.98px) {
+  p:has(> .phoneOnly:empty) { display: none; }
+}

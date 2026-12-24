@@ -21,6 +21,10 @@
 @media (min-width: 1200px) { .row { --row-h: var(--row-h-desk, 72px); } }
 /* The real wide lists sit a few pixels inside their card. */
 @media (min-width: 600px) { .inset { padding: 0 7px; } }
+/* The strip for the real list's column names; the first row stays where it is. */
+.head { flex: none; height: var(--head-phone, 0px); }
+@media (min-width: 600px) and (max-width: 1199.98px) { .head { height: var(--head-ipad, 0px); } }
+@media (min-width: 1200px) { .head { height: var(--head-desk, 0px); } }
 /* A shape or group moved down to where the real one lands on that screen size. */
 .lift { margin-top: var(--lift-phone, 0px); }
 @media (min-width: 600px) and (max-width: 1199.98px) { .lift { margin-top: var(--lift-ipad, 0px); } }

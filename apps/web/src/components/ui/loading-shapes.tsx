@@ -24,9 +24,9 @@ export function Shape({ kind = 'bar', w, h, className, style, first }: { kind?: 
 }
 
 /** A white card holding rows (or anything else). */
-export function ShapeCard({ children, className, style, first, second, inset }: { children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined; first?: boolean | undefined; second?: boolean | undefined; inset?: boolean | undefined }) {
+export function ShapeCard({ children, className, style, first, second, inset, cardMarker }: { children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined; first?: boolean | undefined; second?: boolean | undefined; inset?: boolean | undefined; cardMarker?: boolean | undefined }) {
   return (
-    <div className={cx(styles.card, inset && styles.inset, className)} style={style} data-shape-row={first ? 'first' : second ? 'second' : undefined}>
+    <div className={cx(styles.card, inset && styles.inset, className)} style={style} data-shape-card={cardMarker ? '' : undefined} data-shape-row={first ? 'first' : second ? 'second' : undefined}>
       {children}
     </div>
   );
@@ -76,6 +76,11 @@ export function Lift({ by, children }: { by: Sizes; children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** The empty strip at the top of a wide list card where the real page has its column names: [phone, iPad, desktop]. */
+export function HeadStrip({ h }: { h: Sizes }) {
+  return <div className={styles.head} style={{ '--head-phone': px(h[0]), '--head-ipad': px(h[1]), '--head-desk': px(h[2]) } as CSSProperties} />;
 }
 
 /** Row heights per screen size: [phone, iPad, desktop]. */
