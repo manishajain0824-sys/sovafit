@@ -17,6 +17,7 @@ export function AmountPicker({
   quantityText,
   onQuantityText,
   quantity,
+  oneHeading = false,
 }: {
   choices: readonly ServingOption[];
   serving: ServingOption;
@@ -25,12 +26,14 @@ export function AmountPicker({
   onQuantityText: (t: string) => void;
   /** The typed amount as a number; null when it is not usable. */
   quantity: number | null;
+  /** The serving box of a "+": chips and stepper under one "Amount" heading, no grams line. */
+  oneHeading?: boolean;
 }) {
   const step = (d: 1 | -1) => onQuantityText(String(stepAmountFor(quantity ?? 0, d, serving.label)));
   return (
     <View style={styles.wrap}>
       <Text style={foodText.overline} accessibilityRole="header">
-        Serving
+        {oneHeading ? 'Amount' : 'Serving'}
       </Text>
       <View style={styles.chips}>
         {choices.map((c) => {
@@ -47,33 +50,42 @@ export function AmountPicker({
           );
         })}
       </View>
-      <Text style={foodText.overline} accessibilityRole="header">
-        Amount
-      </Text>
-      <View style={styles.stepper}>
-        <Pressable onPress={() => step(-1)} accessibilityRole="button" accessibilityLabel="Less" testID="amount-less" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
-          <Text style={font(800, 24)}>−</Text>
-        </Pressable>
-        <FoodInput
-          testID="amount-input"
-          accessibilityLabel={`Amount of ${servingDisplay(serving.label)}`}
-          value={quantityText}
-          onChangeText={onQuantityText}
-          {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
-          wrapStyle={styles.amountWrap}
-          style={[font(800, 22), styles.amount]}
-        />
-        <Pressable onPress={() => step(1)} accessibilityRole="button" accessibilityLabel="More" testID="amount-more" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
-          <Text style={font(800, 24)}>+</Text>
-        </Pressable>
-      </View>
+      {oneHeading ? null : (
+        <Text style={foodText.overline} accessibilityRole="header">
+          Amount
+        </Text>
+      )}
+      <AmountStepper label={`Amount of ${servingDisplay(serving.label)}`} value={quantityText} onChange={onQuantityText} onStep={step} />
       {quantity === null ? (
         <Text style={[font(500, 13), foodText.muted]} testID="amount-hint">
           Enter an amount above 0 (up to 5,000 g in total).
         </Text>
-      ) : (
+      ) : oneHeading ? null : (
         <Text style={[font(500, 13), foodText.muted]} testID="amount-grams">{`${Math.round(quantity * serving.grams * 10) / 10} g in total`}</Text>
       )}
+    </View>
+  );
+}
+
+/** − [amount] +, with the number typed or stepped. */
+export function AmountStepper({ label, value, onChange, onStep }: { label: string; value: string; onChange: (t: string) => void; onStep: (d: 1 | -1) => void }) {
+  return (
+    <View style={styles.stepper}>
+      <Pressable onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel="Less" testID="amount-less" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
+        <Text style={font(800, 24)}>−</Text>
+      </Pressable>
+      <FoodInput
+        testID="amount-input"
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChange}
+        {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
+        wrapStyle={styles.amountWrap}
+        style={[font(800, 22), styles.amount]}
+      />
+      <Pressable onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel="More" testID="amount-more" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
+        <Text style={font(800, 24)}>+</Text>
+      </Pressable>
     </View>
   );
 }
