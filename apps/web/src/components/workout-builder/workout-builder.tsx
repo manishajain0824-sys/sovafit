@@ -27,8 +27,6 @@ import {
   moveBlock,
   moveBlockToSection,
   moveSection,
-  removeBlock,
-  removeExercise,
   removeSection,
   rememberRests,
   restOffForNewExercises,
@@ -71,6 +69,8 @@ import { Button, Chip, ErrorText, notAContact, PhoneActionBar, TextAreaField } f
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { UndoToast } from '@/components/forms/undo-toast';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { useRemovalUndo } from './removal-undo';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useWorkoutDraft } from '@/lib/use-workout-draft';
@@ -440,6 +440,9 @@ export function WorkoutBuilder({
   const [blankAsk, setBlankAsk] = useState<BlankExercise[] | null>(null);
   type FillUndo = { text: string; before: WorkoutDoc; after: WorkoutDoc; afterJson: string };
   const [fillToast, setFillToast] = useState<FillUndo | null>(null);
+  // "Removed … · Undo" for the bin, the menu and the phone's Delete: in the phone's bottom bar on a phone, else in the corner.
+  const phone = useMediaQuery('(max-width: 599.98px)');
+  const removal = useRemovalUndo(doc, (fn) => change(fn), phone && !embedded);
   // An Undo pressed while that save is still running waits for it to finish (the save would put the fill back).
   const saving = useRef(false);
   const queuedUndo = useRef<FillUndo | null>(null);
@@ -519,6 +522,7 @@ export function WorkoutBuilder({
     }
     // The editor shows what is saved: the filled sets (dashed, following set 1) and the marks.
     if (next !== doc) setDoc(next);
+    if (filled > 0) removal.dismiss();
     setFillToast(filled > 0 ? { text: filledToast(filled, fromSet1), before, after: next, afterJson: JSON.stringify(parsed.data) } : null);
     const snapshot = next;
     const data = parsed.data;
@@ -663,12 +667,18 @@ export function WorkoutBuilder({
   const actionsFor = (blockId: string): BlockActions => ({
     onAddOption: () => setPicker({ kind: 'addOption', blockId }),
     onMoveToSection: (sectionId) => change((d) => moveBlockToSection(d, blockId, sectionId)),
-    onRemoveBlock: () => change((d) => removeBlock(d, blockId)),
+    onRemoveBlock: () => {
+      setFillToast(null);
+      removal.removeBlock(blockId);
+    },
     onSwap: (exId) => {
       const name = doc.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.id === exId)?.exerciseName ?? '';
       setPicker({ kind: 'swap', blockId, exId, name });
     },
-    onRemoveExercise: (exId) => change((d) => removeExercise(d, blockId, exId)),
+    onRemoveExercise: (exId) => {
+      setFillToast(null);
+      removal.removeExercise(blockId, exId);
+    },
     // No doc-op for exercise notes: it is a plain field with no rules to keep.
     onExerciseNote: (exId, note) =>
       change((d) => ({
@@ -1295,7 +1305,7 @@ export function WorkoutBuilder({
         </Button>
         </div>
       ) : (
-        <PhoneActionBar className={styles.phoneBar} label="Workout actions">
+        <PhoneActionBar className={styles.phoneBar} label="Workout actions" notice={phone ? removal.toast : null}>
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
           <Icon name="dots" size={20} />
           More
@@ -1375,6 +1385,7 @@ export function WorkoutBuilder({
         />
       ) : null}
 
+      {phone && !embedded ? null : removal.toast}
       {fillToast ? (
         <UndoToast
           text={fillToast.text}

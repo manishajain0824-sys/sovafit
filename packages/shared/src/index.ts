@@ -346,6 +346,7 @@ export {
   updateExerciseOptions,
 } from './workouts/doc-ops';
 export type { RestMemory } from './workouts/doc-ops';
+export { removedLabel, restoreRemoved } from './workouts/restore-removed';
 export { applyReorder, canStepEntry, entrySections, moveBlockEntry, moveSectionEntry, reorderEntries, stepEntry } from './workouts/reorder';
 export type { ReorderEntry } from './workouts/reorder';
 export {
