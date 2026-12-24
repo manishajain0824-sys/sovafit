@@ -1,5 +1,6 @@
+import { shareSummaryView, type CommunityCard } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { GALLERY_GAP, SHADOW_ROOM, heightCurve, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
+import { GALLERY_GAP, SHADOW_ROOM, galleryPlan, heightCurve, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
 
 /** What Animated's interpolate does with the curve, clamped at both ends. */
 const at = (c: NonNullable<ReturnType<typeof heightCurve>>, x: number) => {
@@ -58,5 +59,44 @@ describe('roomCurve', () => {
 
   it('is steady for a single page', () => {
     expect(roomCurve(1, 100)).toEqual({ inputRange: [0, 100], outputRange: [SHADOW_ROOM, SHADOW_ROOM] });
+  });
+});
+
+describe('which pages a shared workout has', () => {
+  type Card = Extract<CommunityCard, { kind: 'workout' }>;
+  const tally = (i: number) => ({ exerciseId: String(i), name: `Exercise ${i}`, style: 'weight' as const, perSide: false, best: { weightKg: 50, reps: 8 }, heaviestKg: 50, bestReps: 8, bestSeconds: 0, meters: 0 });
+  const summary = { hasPrevious: true, metric: 'load' as const, current: 1500, previous: 1400, up: 1, same: 1, total: 2 };
+  const exercises = [1, 2].map((i) => ({ now: tally(i), before: tally(i) }));
+  const plan = (card: object, photos: number, inFeed: boolean) => {
+    const c = { kind: 'workout', logId: 'x', workoutName: 'Push day', finishedAt: '2026-12-24T08:00:00Z', stickerKey: null, multiple: null, shiny: false, ...card } as unknown as Card;
+    const view = c.summary ? shareSummaryView(c.summary, c.summaryExercises ?? null, { weight: 'kg', distance: 'km' }) : null;
+    const p = galleryPlan(c, view, photos, inFeed);
+    return { pages: p.pages.map((x) => (x.kind === 'photo' ? `photo ${x.photo}` : x.kind)), seeAll: p.seeAll, list: p.list };
+  };
+  const full = { stickerKey: 'yeti', summary, summaryExercises: exercises };
+
+  it('sticker, summary, then the photos in order', () => {
+    expect(plan(full, 2, true)).toEqual({ pages: ['card', 'summary', 'photo 0', 'photo 1'], seeAll: true, list: false });
+  });
+  it('sticker only', () => {
+    expect(plan({ stickerKey: 'yeti' }, 0, true)).toEqual({ pages: ['card'], seeAll: false, list: false });
+    expect(plan({ stickerKey: 'yeti' }, 1, true).pages).toEqual(['card', 'photo 0']);
+  });
+  it('summary only (shared without the sticker): no card page', () => {
+    expect(plan({ ...full, stickerKey: null }, 0, true)).toEqual({ pages: ['summary'], seeAll: true, list: false });
+    expect(plan({ ...full, stickerKey: null }, 1, true).pages).toEqual(['summary', 'photo 0']);
+  });
+  it('an old card without a summary, with or without a sticker', () => {
+    expect(plan({}, 0, true)).toEqual({ pages: ['card'], seeAll: false, list: false });
+    expect(plan({}, 2, false)).toEqual({ pages: ['card', 'photo 0', 'photo 1'], seeAll: false, list: false });
+  });
+  it('no exercise list on the card: no row in the feed and no list on the post page', () => {
+    const card = { stickerKey: 'yeti', summary };
+    expect(plan(card, 0, true)).toEqual({ pages: ['card', 'summary'], seeAll: false, list: false });
+    expect(plan(card, 0, false)).toEqual({ pages: ['card', 'summary'], seeAll: false, list: false });
+    expect(plan({ ...card, summaryExercises: [] }, 0, true).seeAll).toBe(false);
+  });
+  it('on the post page the list replaces the row', () => {
+    expect(plan(full, 1, false)).toEqual({ pages: ['card', 'summary', 'photo 0'], seeAll: false, list: true });
   });
 });

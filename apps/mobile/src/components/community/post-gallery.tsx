@@ -113,25 +113,27 @@ export function PostGallery({ pages, width, bleed, label }: { pages: readonly Ga
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={1}
           onScroll={onScroll}
-          style={curve ? { height: Math.max(...curve.outputRange) + SHADOW_ROOM } : undefined}
+          // Exactly one page wide, so paging and the dots agree where the screen's width is not a whole number.
+          style={[{ width: pageWidth }, curve && { height: Math.max(...curve.outputRange) + SHADOW_ROOM }]}
           contentContainerStyle={styles.pages}
           testID="post-gallery-scroll"
-          {...(count > 1
-            ? {
-                accessibilityRole: 'adjustable' as const,
-                accessibilityLabel: label,
-                accessibilityHint: 'Swipe up or down to change page',
-                accessibilityValue: { text: `Page ${page + 1} of ${count}` },
-                accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
-                onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1)),
-              }
-            : {})}
         >
           {drawn}
         </ScrollView>
       </Animated.View>
       {count > 1 ? (
-        <View style={[styles.dots, { gap: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="post-gallery-dots">
+        // The dots are the control VoiceOver adjusts. The scroller cannot be: made accessible, it would hide the buttons in it.
+        <View
+          style={[styles.dots, { gap: space[2] }]}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={label}
+          accessibilityHint="Swipe up or down to change page"
+          accessibilityValue={{ text: `Page ${page + 1} of ${count}` }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+          testID="post-gallery-dots"
+        >
           {pages.map((p, i) => (
             <View key={p.key} style={[styles.dot, { backgroundColor: i === page ? palette.brand : galleryDotOff }]} />
           ))}

@@ -1,6 +1,8 @@
 // A shared workout as a swipeable gallery (approved drawing v6 + v7, 24 Dec 2026): the sticker card, the Workout Summary,
 // then each photo, every page at its own height. The post grows and shrinks with the finger. Pure, so it is unit tested.
 
+import { summaryOnly, type CommunityCard, type shareSummaryView } from '@caltracker/shared';
+
 /** Room between the page and the dots. */
 export const GALLERY_GAP = 10;
 /** Room drawn below a page for its card shadow (it reaches 26 pt), so it fades out behind the dots and is never cut. */
@@ -42,6 +44,32 @@ export function withPageHeight(heights: readonly number[], index: number, count:
   if (heights.length === count && Math.abs(next[index] - height) < 0.5) return heights;
   next[index] = height;
   return next;
+}
+
+type WorkoutCard = Extract<CommunityCard, { kind: 'workout' }>;
+type SummaryView = Pick<ReturnType<typeof shareSummaryView>, 'hero' | 'stats' | 'compare' | 'rows'>;
+export type GalleryPlan = {
+  /** The pages in order; `photo` is the photo's place in the post. */
+  pages: ({ kind: 'card' } | { kind: 'summary' } | { kind: 'photo'; photo: number })[];
+  /** The "See all" row on the summary page (it opens the post). */
+  seeAll: boolean;
+  /** The full exercise list under the dots. */
+  list: boolean;
+};
+
+/**
+ * Which pages a shared workout has, in the approved order: the sticker card, the Workout Summary, then every photo.
+ * `view` is null for a card posted before cards carried a summary. In the feed the exercises are a row; on the post's own
+ * page they are the list below.
+ */
+export function galleryPlan(card: WorkoutCard, view: SummaryView | null, photos: number, inFeed: boolean): GalleryPlan {
+  const pages: GalleryPlan['pages'] = [];
+  const hasRows = !!view && view.rows.length > 0;
+  if (!summaryOnly(card)) pages.push({ kind: 'card' });
+  // A summary with only exercises has nothing to show on the post page, where they are in the list below.
+  if (view && (view.hero || view.stats || view.compare || (hasRows && inFeed))) pages.push({ kind: 'summary' });
+  for (let photo = 0; photo < photos; photo++) pages.push({ kind: 'photo', photo });
+  return { pages, seeAll: hasRows && inFeed, list: hasRows && !inFeed };
 }
 
 export const seeAllExercises = (n: number): string => (n === 1 ? 'See 1 exercise' : `See all ${n} exercises`);

@@ -12,7 +12,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
 import { infoSheetNext } from '@/lib/photo-carousel';
-import { seeAllExercises } from '@/lib/post-gallery';
+import { galleryPlan, seeAllExercises } from '@/lib/post-gallery';
 import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
 import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -135,42 +135,39 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
   });
   const inFeed = !!onOpenPost;
   const view = useMemo(() => (card.summary ? shareSummaryView(card.summary, card.summaryExercises ?? null, units) : null), [card, units]);
+  const plan = useMemo(() => galleryPlan(card, view, images.length, inFeed), [card, view, images.length, inFeed]);
   const pages = useMemo(() => {
     const open = inFeed ? () => calls.current.onOpenPost?.() : undefined;
-    const list: GalleryPage[] = [];
-    if (!summaryOnly(card)) list.push({ key: 'card', node: <CardTop card={card} units={units} authorName={authorName} />, onPress: open });
-    if (view && (view.hero || view.stats || view.compare || view.rows.length > 0)) {
-      list.push({
-        key: 'summary',
-        onPress: open,
-        node: (
-          <SummaryCards view={view}>{open && view.rows.length > 0 ? <SeeAllRow count={view.rows.length} onPress={open} /> : null}</SummaryCards>
-        ),
-      });
-    }
-    images.forEach((img, i) =>
-      list.push({
-        key: img.id,
-        photoLabel: `Photo ${i + 1} of ${images.length}. Opens full size.`,
-        onPress: () => calls.current.onOpenPhoto(img),
-        node: (
-          <SharpPhoto
-            full={photoUrls[img.path]}
-            thumb={photoUrls[img.thumbPath]}
-            size={photoDisplaySize(img, { maxWidth: width, maxHeight: maxPhotoHeight })}
-            radius={radius.input}
-            style={styles.photo}
-            testID={`post-photo-${i}-image`}
-          />
-        ),
-      }),
-    );
-    return list;
-  }, [card, units, authorName, view, images, photoUrls, width, maxPhotoHeight, radius.input, inFeed]);
+    return plan.pages.flatMap((p): GalleryPage[] => {
+      if (p.kind === 'card') return [{ key: 'card', node: <CardTop card={card} units={units} authorName={authorName} />, onPress: open }];
+      if (p.kind === 'summary') {
+        if (!view) return [];
+        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow count={view.rows.length} onPress={open} /> : null}</SummaryCards> }];
+      }
+      const img = images[p.photo];
+      return [
+        {
+          key: img.id,
+          photoLabel: `Photo ${p.photo + 1} of ${images.length}. Opens full size.`,
+          onPress: () => calls.current.onOpenPhoto(img),
+          node: (
+            <SharpPhoto
+              full={photoUrls[img.path]}
+              thumb={photoUrls[img.thumbPath]}
+              size={photoDisplaySize(img, { maxWidth: width, maxHeight: maxPhotoHeight })}
+              radius={radius.input}
+              style={styles.photo}
+              testID={`post-photo-${p.photo}-image`}
+            />
+          ),
+        },
+      ];
+    });
+  }, [plan, card, units, authorName, view, images, photoUrls, width, maxPhotoHeight, radius.input, inFeed]);
   return (
     <View style={{ gap: space[2.5] }}>
       <PostGallery pages={pages} width={width} bleed={bleed} label={images.length > 0 ? 'Shared workout and photos' : 'Shared workout'} />
-      {!inFeed && view && view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
+      {plan.list && view ? <ExerciseList rows={view.rows} labelGap /> : null}
     </View>
   );
 }

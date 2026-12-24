@@ -213,10 +213,11 @@ export function CompareCard({ card }: { card: CompareCardView }) {
 }
 
 /** Exercise progress: one nested row per exercise (name, last or best set, a bar, a status pill, "Heaviest yet"). */
-export function ExerciseList({ rows }: { rows: ExerciseRowView[] }) {
+/** `labelGap`: the section label's full distance to the first row, for a caller that is not a stack of cards (an opened post). */
+export function ExerciseList({ rows, labelGap }: { rows: ExerciseRowView[]; labelGap?: boolean }) {
   const { c, ladder } = useKit();
   return (
-    <View>
+    <View style={labelGap && { gap: groupSpace.betweenCards }}>
       <SectionLabel>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
