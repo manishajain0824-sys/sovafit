@@ -38,6 +38,8 @@ export type AdaptiveDialogProps = {
   /** The title is fixed product copy (no names): shown in session recordings. */
   titleSafe?: boolean;
   subtitle?: ReactNode;
+  /** The subtitle sits above the title (a small eyebrow), as drawn for Edit calories. */
+  subtitleFirst?: boolean;
   children?: ReactNode;
   /** The action buttons, pinned under the scrolling body. Main action last. */
   footer?: ReactNode;
@@ -60,6 +62,12 @@ export type AdaptiveDialogProps = {
   stackFooterOnPhone?: boolean;
   /** Phone (narrow): fill the whole screen instead of growing to fit (long forms: Assign, pickers, scan entry). */
   fullScreenOnPhone?: boolean;
+  /** iPad and desktop: a solid drawer from the right edge, full height, instead of a centred box. */
+  side?: boolean;
+  /** "Discard changes?" shows as a centred box over the faded dialog instead of a strip above the footer (drawn for Edit calories). */
+  discardBox?: boolean;
+  /** A plain two-button question (not about unsaved changes) shown in the Discard question's centred box over a bare dialog: Esc, outside tap, Back and Cancel all cancel. */
+  confirmBox?: { title: string; text: string; cancelLabel: string; goLabel: string; goTestId?: string; onGo: () => void };
   className?: string;
   ref?: Ref<AdaptiveDialogHandle>;
 };
@@ -77,6 +85,7 @@ export function AdaptiveDialog({
   title,
   titleSafe = false,
   subtitle,
+  subtitleFirst = false,
   children,
   footer,
   onClose,
@@ -89,6 +98,9 @@ export function AdaptiveDialog({
   noKeyboardOnTouch = false,
   stackFooterOnPhone = false,
   fullScreenOnPhone = false,
+  side = false,
+  discardBox = false,
+  confirmBox,
   className,
   ref,
 }: AdaptiveDialogProps) {
@@ -165,8 +177,8 @@ export function AdaptiveDialog({
   const showDiscard = asking && dirty && !busy;
   // The question takes focus, so a keyboard or screen reader user meets it.
   useEffect(() => {
-    if (showDiscard) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [showDiscard]);
+    if (showDiscard || confirmBox) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [showDiscard, confirmBox]);
 
   // The on-screen keyboard: keep the dialog (and its buttons) inside the visible part of the window.
   useEffect(() => {
@@ -225,8 +237,8 @@ export function AdaptiveDialog({
     <dialog
       ref={dialogRef}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
-      className={cx(styles.dialog, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, className)}
-      aria-labelledby={titleId}
+      className={cx(styles.dialog, confirmBox && styles.questionOnly, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, side && styles.side, className)}
+      aria-labelledby={confirmBox ? discardId : titleId}
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
       data-adaptive-dialog=""
@@ -266,10 +278,11 @@ export function AdaptiveDialog({
       <div className={styles.header} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
         <span className={styles.grabber} aria-hidden="true" />
         <div className={styles.heading}>
+          {subtitle && subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
           <h2 id={titleId} className={styles.title} {...(titleSafe ? { 'data-ph-safe': '' } : {})}>
             {title}
           </h2>
-          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
+          {subtitle && !subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         <button type="button" className={styles.close} aria-label="Close" aria-disabled={busy || undefined} onClick={requestClose}>
           <span aria-hidden="true">×</span>
@@ -278,8 +291,23 @@ export function AdaptiveDialog({
       <div ref={bodyRef} className={styles.body}>
         {children}
       </div>
+      {confirmBox ? (
+        <div className={styles.discardScrim} onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+          <div ref={discardRef} className={cx(styles.discard, styles.discardCard)} role="group" aria-labelledby={discardId}>
+            <p id={discardId} className={styles.discardText} data-ph-safe="">
+              <strong>{confirmBox.title}</strong>
+              {` ${confirmBox.text}`}
+            </p>
+            <div className={styles.discardActions}>
+              <Button variant="secondary" size="compact" onClick={requestClose} phSafe>{confirmBox.cancelLabel}</Button>
+              <Button size="compact" onClick={() => { confirmBox.onGo(); void close(); }} data-testid={confirmBox.goTestId} phSafe>{confirmBox.goLabel}</Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {showDiscard ? (
-        <div ref={discardRef} className={styles.discard} role="group" aria-labelledby={discardId}>
+        <div className={discardBox ? styles.discardScrim : styles.discardPlain}>
+        <div ref={discardRef} className={cx(styles.discard, discardBox && styles.discardCard)} role="group" aria-labelledby={discardId}>
           <p id={discardId} className={styles.discardText} data-ph-safe="">
             <strong>Discard changes?</strong>
             {discardText ? ` ${discardText}` : null}
@@ -292,6 +320,7 @@ export function AdaptiveDialog({
               Discard
             </Button>
           </div>
+        </div>
         </div>
       ) : null}
       {footer ? (
