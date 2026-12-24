@@ -31,7 +31,8 @@ export function StickerViewer({ data, visible, onClose }: { data: StickerCardDat
   return (
     <Modal visible={visible && !!data} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View style={styles.ground} accessibilityViewIsModal testID="sticker-viewer">
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close sticker" testID="sticker-viewer-scrim" />
+        {/* VoiceOver closes with the x; this is only the tap area. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="sticker-viewer-scrim" />
         {data ? (
           <View style={[styles.centre, { paddingTop: insets.top + CLOSE, paddingBottom: insets.bottom + 16 }]} pointerEvents="none">
             <RimmedArt stickerKey={data.stickerKey} size={size} gold={data.gold} />
