@@ -89,6 +89,11 @@ for (const s of SIZES) {
       const url = page.url();
       void clientId;
 
+      // Start is saved first: while a save is on its way, the next one goes as soon as its reply is in (no pause), so
+      // typing on top of Start's save would count round trips, not pauses.
+      await expect.poll(async () => (await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle()).data?.id ?? null).not.toBeNull();
+      await expect(page.getByText('All changes saved').first()).toBeVisible({ timeout: 15_000 });
+
       // Typing: spaces and the cursor are left alone; few saves, not one per key.
       let saves = 0;
       page.on('request', (r) => {
@@ -101,8 +106,8 @@ for (const s of SIZES) {
       await page.keyboard.type('X ');
       await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn X op');
       await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Ab cd ef gh ij kl mn X op');
-      // The note was typed over ~0.6 s plus the wait: well under one save per key.
-      expect(saves).toBeLessThan(10);
+      // 25 keys without a pause: one save, or a few when the machine stalls between keys.
+      expect(saves).toBeLessThan(5);
 
       // Reload straight after typing, without leaving the box.
       await squatNote(page).pressSequentially('!', { delay: 0 });
