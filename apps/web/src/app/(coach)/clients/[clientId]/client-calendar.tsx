@@ -784,10 +784,10 @@ export function ClientCalendar({
         </div>
         {readOnly ? null : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
+            <Button variant="secondary" className={pageStyles.trainingButton} onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
-            <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
+            <Button variant={addVariant} className={addVariant === 'secondary' ? pageStyles.trainingButton : undefined} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
           </div>
         )}
       </header>
