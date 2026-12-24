@@ -1,6 +1,6 @@
 import { shareSummaryView, type CommunityCard } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { GALLERY_GAP, SHADOW_ROOM, galleryPlan, heightCurve, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
+import { GALLERY_GAP, SHADOW_ROOM, galleryPlan, heightCurve, opensInCard, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
 
 /** What Animated's interpolate does with the curve, clamped at both ends. */
 const at = (c: NonNullable<ReturnType<typeof heightCurve>>, x: number) => {
@@ -98,5 +98,13 @@ describe('which pages a shared workout has', () => {
   });
   it('on the post page the list replaces the row', () => {
     expect(plan(full, 1, false)).toEqual({ pages: ['card', 'summary', 'photo 0'], seeAll: false, list: true });
+  });
+});
+
+describe('opensInCard', () => {
+  it('keeps the white card on the page of a shared workout only', () => {
+    expect(opensInCard({ card: { kind: 'workout' } as Extract<CommunityCard, { kind: 'workout' }> })).toBe(true);
+    expect(opensInCard({ card: { kind: 'sticker', stickerKey: 'fox', shiny: false, count: 1 } })).toBe(false);
+    expect(opensInCard({ card: null })).toBe(false);
   });
 });

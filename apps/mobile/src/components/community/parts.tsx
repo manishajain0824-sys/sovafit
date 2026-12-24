@@ -167,7 +167,7 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
   return (
     <View style={{ gap: space[2.5] }}>
       <PostGallery pages={pages} width={width} bleed={bleed} label={images.length > 0 ? 'Shared workout and photos' : 'Shared workout'} />
-      {plan.list && view ? <ExerciseList rows={view.rows} labelGap /> : null}
+      {plan.list && view ? <ExerciseList rows={view.rows} inPost /> : null}
     </View>
   );
 }

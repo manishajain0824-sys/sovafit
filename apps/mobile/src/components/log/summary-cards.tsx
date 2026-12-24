@@ -212,18 +212,20 @@ export function CompareCard({ card }: { card: CompareCardView }) {
   );
 }
 
-/** Exercise progress: one nested row per exercise (name, last or best set, a bar, a status pill, "Heaviest yet"). */
-/** `labelGap`: the section label's full distance to the first row, for a caller that is not a stack of cards (an opened post). */
-export function ExerciseList({ rows, labelGap }: { rows: ExerciseRowView[]; labelGap?: boolean }) {
+/**
+ * Exercise progress: one nested row per exercise (name, last or best set, a bar, a status pill, "Heaviest yet").
+ * `inPost`: inside an opened post's card, so the rows have the Comment button's grey and the label keeps its full distance to them.
+ */
+export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost?: boolean }) {
   const { c, ladder } = useKit();
   return (
-    <View style={labelGap && { gap: groupSpace.betweenCards }}>
+    <View style={inPost && { gap: groupSpace.betweenCards }}>
       <SectionLabel>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
           const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ');
           return (
-            <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={styles.exRow}>
+            <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={[styles.exRow, inPost && { backgroundColor: c.fill }]}>
               <View accessible accessibilityLabel={a11y} style={[styles.row, styles.flex, { gap: 10 }]}>
                 <View style={styles.exName}>
                   <Text style={ladder('cardTitleSmall')}>{e.name}</Text>

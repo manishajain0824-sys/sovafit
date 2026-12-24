@@ -47,6 +47,12 @@ export function withPageHeight(heights: readonly number[], index: number, count:
 }
 
 type WorkoutCard = Extract<CommunityCard, { kind: 'workout' }>;
+/**
+ * A shared workout keeps its white card on its own page too (drawing v7): the "•••" sits beside the author, and Comment
+ * is in the card. Every other post opens without a card, with the "•••" at the top of the page.
+ */
+export const opensInCard = (post: { card: CommunityCard | null }): boolean => post.card?.kind === 'workout';
+
 type SummaryView = Pick<ReturnType<typeof shareSummaryView>, 'hero' | 'stats' | 'compare' | 'rows'>;
 export type GalleryPlan = {
   /** The pages in order; `photo` is the photo's place in the post. */
