@@ -1,5 +1,5 @@
 import { requireCoach } from '@/lib/auth';
-import { InboxEmptyPane } from '../empty-pane';
+import { InboxEmptyPane } from './empty-pane';
 
 export const metadata = { title: 'Messages' };
 

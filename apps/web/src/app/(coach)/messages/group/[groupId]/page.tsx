@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { GroupConversation } from '../../../group-conversation';
-import { loadGroupDetail } from '../../../group-data';
+import { GroupConversation } from '../../group-conversation';
+import { loadGroupDetail } from '../../group-data';
 
 export const metadata = { title: 'Messages' };
 

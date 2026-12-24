@@ -196,3 +196,38 @@ for (const p of PAGES) {
     await context.close();
   });
 }
+
+// The inbox is one layout for every Messages route: opening a conversation must not rebuild it.
+test('opening a conversation keeps the inbox: Unread only, list scroll, focus, no shapes', async ({ browser }) => {
+  const { context, page } = await open(browser, { ...SIZES[2], height: 420 } as unknown as (typeof SIZES)[number], 'light', true);
+  await page.goto('/messages');
+  const toggle = page.getByRole('button', { name: /^Unread/ });
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  const href = await page.locator('[aria-label="Conversations"] li a').first().getAttribute('href');
+  expect(href).toBeTruthy();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.focus();
+  // Mark the elements: a rebuilt inbox has new ones without the mark.
+  const scroller = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('#inbox-heading ~ *, [aria-label="Conversations"], main *')].find((e) => e.scrollHeight > e.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY));
+    if (el) el.scrollTop = 40;
+    if (el) (el as unknown as { __kept?: number }).__kept = 1;
+    (document.querySelector('#inbox-heading') as unknown as { __kept?: number }).__kept = 1;
+    return { scrollable: !!el, top: el ? el.scrollTop : 0 };
+  });
+  await page.evaluate((to) => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push(to), href as string);
+  await page.waitForURL((u) => u.pathname === href);
+  const after = await page.evaluate(() => ({
+    sameInbox: (document.querySelector('#inbox-heading') as unknown as { __kept?: number } | null)?.__kept === 1,
+    focused: document.activeElement?.textContent?.startsWith('Unread') ?? false,
+    shapes: document.querySelectorAll('[data-loading-shapes]').length,
+    top: [...document.querySelectorAll('main *')].find((e) => (e as unknown as { __kept?: number }).__kept === 1 && e.id !== 'inbox-heading')?.scrollTop ?? 0,
+  }));
+  expect(after.sameInbox, 'the inbox was rebuilt').toBe(true);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(after.focused, 'focus was lost').toBe(true);
+  expect(after.shapes).toBe(0);
+  if (scroller.scrollable) expect(after.top).toBe(scroller.top);
+  await context.close();
+});
