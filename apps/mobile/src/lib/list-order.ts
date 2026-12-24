@@ -35,12 +35,11 @@ export function keepOrder<T>(rows: readonly T[], first: readonly T[], keysOf: (r
     let i = 0;
     return rows.map((r) => (at.has(r) ? byPlace[i++] : r)).slice(0, limit);
   }
-  const shown = byPlace.filter((r) => at.get(r)! < limit);
-  const below = byPlace.filter((r) => at.get(r)! >= limit);
+  // Cut after removed rows are gone, so the next rows move up in their old order.
+  const shown = byPlace.slice(0, limit);
   const top = new Set(rows.slice(0, limit));
-  const comeIn = rows.filter((r) => !at.has(r) || (top.has(r) && at.get(r)! >= limit));
-  const out = [...shown.slice(0, Math.max(0, limit - comeIn.length)), ...comeIn];
-  return [...out, ...below.filter((r) => !out.includes(r))].slice(0, limit);
+  const comeIn = [...byPlace.slice(shown.length).filter((r) => top.has(r)), ...rows.filter((r) => !at.has(r))];
+  return [...shown.slice(0, Math.max(0, limit - comeIn.length)), ...comeIn].slice(0, limit);
 }
 
 /** A meal row (Logged meals, the old Recent list, search): its keys at every size, else the meal it was last logged as. */
@@ -74,7 +73,8 @@ export const pastMealsInOrder = (
  * `meals` (the older list: nothing logged as foods, the read failed, or it takes longer than SLOW_READ_MS and the phone has
  * saved meals to show). Null = still reading, grey rows are shown.
  */
-export const SLOW_READ_MS = 4000;
+/** Longer than MARKS_WAIT_MS (4 s): slow marks with a fast read must still give the foods. */
+export const SLOW_READ_MS = 4500;
 export type RecentListKind = 'foods' | 'meals';
 export const firstListKind = (r: { read: boolean; failed: boolean; hasLogged: boolean; slow?: boolean; hasSaved?: boolean }): RecentListKind | null =>
   r.read ? (r.hasLogged ? 'foods' : 'meals') : r.failed || (r.slow && r.hasSaved) ? 'meals' : null;

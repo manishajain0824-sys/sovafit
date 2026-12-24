@@ -1,6 +1,7 @@
 import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { firstListKind, foodRowsInOrder, latestOnly, mealListInOrder, mealRowKeys, keepOrder, pastMealsInOrder } from './list-order';
+import { firstListKind, SLOW_READ_MS, foodRowsInOrder, latestOnly, mealListInOrder, mealRowKeys, keepOrder, pastMealsInOrder } from './list-order';
+import { MARKS_WAIT_MS } from './hidden-marks';
 import { loggedMeals } from './log-meal-logic';
 
 const keys = (r: { id: string; also?: string[] }) => ({ same: [r.id], also: r.also ?? [] });
@@ -24,6 +25,14 @@ describe('keepOrder', () => {
     expect(ids(keepOrder(first, first, keys, { limit: 2 }))).toBe('ab');
     expect(ids(keepOrder([row('d'), row('a'), row('b'), row('c')], first, keys, { limit: 3 }))).toBe('abd');
     expect(ids(keepOrder([row('b'), row('c'), row('d')], first, keys, { limit: 3 }))).toBe('bcd'); // a was removed
+  });
+  it('rows removed (now or on an earlier day): the rest still do not swap, and a new row is last', () => {
+    const seven = [...'abcdefg'].map((id) => row(id));
+    const show = (now: string) => ids(keepOrder([...now].map((id) => row(id)), seven, keys, { limit: 5 }));
+    expect(show('cdefg')).toBe('cdefg');
+    expect(show('gcdef')).toBe('cdefg'); // + on g
+    expect(show('xcdefg')).toBe('cdefx');
+    expect(show('cdefgx')).toBe('cdefx');
   });
   it('typed matches: a new row ranks where it belongs, the others keep their order around it', () => {
     expect(ids(keepOrder([row('d'), row('x'), row('a'), row('c'), row('b')], first, keys, { limit: 4, fresh: 'ranked' }))).toBe('axbc');
@@ -147,6 +156,10 @@ describe('firstListKind (which Recent list this opening shows)', () => {
     expect(firstListKind({ read: false, failed: true, hasLogged: false })).toBe('meals');
     expect(firstListKind({ read: true, failed: true, hasLogged: true })).toBe('foods');
   });
+});
+
+it('the wait for the first read outlasts the wait for the removed-rows marks', () => {
+  expect(SLOW_READ_MS).toBeGreaterThan(MARKS_WAIT_MS);
 });
 
 describe('latestOnly', () => {
