@@ -13,6 +13,7 @@ import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photo
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
+import { tapHaptic } from '@/lib/log-notifications';
 import { extrasForWeek, logsForWeek } from '@/lib/plan-cache';
 import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
@@ -630,6 +631,7 @@ function DayStrip({
 
   function pickUp(date: IsoDate) {
     if (dragBlock(date, live.current.ctx) !== null) return;
+    tapHaptic();
     const measured: DayBox[] = [];
     let pending = 0;
     for (const d of days) {
