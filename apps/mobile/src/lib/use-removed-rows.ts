@@ -25,9 +25,10 @@ export function useRemovedRows(me: string | null, onFailed: (item: Pick<HiddenIt
     () =>
       me
         ? createHiddenMarks({
-            read: () => listWrites.settled().then(() => readHiddenQuietly(me)),
-            hide: (i) => listWrites.track(hideFoodItem(me, i)),
-            show: (r) => listWrites.track(unhideFoodItem(me, r)),
+            before: () => listWrites.settled(),
+            read: () => readHiddenQuietly(me),
+            hide: (i) => hideFoodItem(me, i),
+            show: (r) => unhideFoodItem(me, r),
             onChange: setMarks,
           })
         : null,
@@ -43,14 +44,16 @@ export function useRemovedRows(me: string | null, onFailed: (item: Pick<HiddenIt
       if (!marks) return null;
       const markNow = (): HiddenItem => ({ kind, key, hiddenAt: hiddenFrom(new Date(), rowAt) });
       const item = markNow();
-      void marks
-        .hide(item, sendFirst && (() => sendFirst().then(markNow)))
+      // The whole change is tracked, not just the write on its way: an Undo can be waiting behind its Remove.
+      void listWrites
+        .track(marks.hide(item, sendFirst && (() => sendFirst().then(markNow))))
         .then((r) => r.kind === 'failed' && failed.current(item, removeFailedText(r.error)));
       return item;
     },
     /** Undo: the row is back in its list. */
     putBack: (item: HiddenItem): void => {
-      void marks?.show(item).then((r) => r.kind === 'failed' && failed.current(item, removeFailedText(r.error)));
+      if (!marks) return;
+      void listWrites.track(marks.show(item)).then((r) => r.kind === 'failed' && failed.current(item, removeFailedText(r.error)));
     },
   };
 }

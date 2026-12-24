@@ -5,6 +5,9 @@ import { listWrites } from './list-writes';
 
 export type HeartAmount = { servingLabel: string; quantity: number };
 
+/** The Favorites list for a page coming into view: read after what another page is still saving. */
+export const readHearts = (me: string): Promise<ListedFood[]> => listWrites.settled().then(() => fetchFavouriteFoods(me));
+
 /** Saves or removes one favorite, then reads the list again. */
 export async function saveHeart(
   api: { save: () => Promise<void>; remove: () => Promise<void>; read: () => Promise<ListedFood[]> },

@@ -94,11 +94,11 @@ describe('Search foods lists', () => {
     expect(lists({ mine: [made], recent: [dal] }).mine[0].add).toMatchObject({ servingLabel: 'g', quantity: 100 });
   });
 
-  it('a food with no serving has no amount and no +', () => {
+  it('a food with no serving of its own starts at 100 g', () => {
     const none = food('x', 'X', { last: undefined, snapshot: { ...rice.snapshot, name: 'X', servings: [] } });
     const [r] = lists({ mine: [none] }).mine;
-    if (r.add === null) expect(r.amount).toBeNull();
-    else expect(r.amount).toContain(r.add.servingLabel);
+    expect(r.add).toMatchObject({ servingLabel: '100 g', quantity: 1 });
+    expect(r.amount).toContain('100 kcal');
   });
 });
 

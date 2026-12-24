@@ -29,7 +29,7 @@ class FoodCallError extends Error {
 }
 const api = { hideFoodItem: vi.fn(), unhideFoodItem: vi.fn(), readHiddenQuietly: vi.fn(), saveFavourite: vi.fn(), removeFavourite: vi.fn(), fetchFavouriteFoods: vi.fn(), FoodCallError };
 vi.mock('./food-items-api', () => api);
-const { useFoodHearts } = await import('./use-food-hearts');
+const { readHearts, useFoodHearts } = await import('./use-food-hearts');
 const { useRemovedRows } = await import('./use-removed-rows');
 
 const render = <T>(hook: () => T): T => ((at = 0), hook());
@@ -94,5 +94,57 @@ describe('removed rows', () => {
     await tick();
     expect(hidden(render(useIt))).toEqual([]);
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ kind: 'recent_food', key: 'rice' }), expect.any(String));
+  });
+});
+
+describe('the other page reads only after what this one is still saving', () => {
+  // Two pages: each has its own state, both share the open writes.
+  const page = () => {
+    let mine: unknown[] = [];
+    return <T>(hook: () => T): T => {
+      cells = mine;
+      const out = render(hook);
+      mine = cells;
+      return out;
+    };
+  };
+  const later = () => {
+    let ok!: () => void;
+    const promise = new Promise<void>((r) => (ok = r));
+    return { promise, ok };
+  };
+
+  it('a heart being saved: the Favorites read waits for it', async () => {
+    const save = later();
+    api.saveFavourite.mockReturnValue(save.promise);
+    api.fetchFavouriteFoods.mockResolvedValue([]);
+    const useIt = () => useFoodHearts('me', vi.fn());
+    const done = render(useIt).toggle('rice', 'v1', { servingLabel: 'g', quantity: 150 });
+    const read = readHearts('me');
+    await tick();
+    expect(api.fetchFavouriteFoods).not.toHaveBeenCalled();
+    save.ok();
+    await Promise.all([done, read]);
+    expect(api.fetchFavouriteFoods).toHaveBeenCalled();
+  });
+
+  it('Remove, then a quick Undo: the read waits for both, though the Undo has not started', async () => {
+    const [hide, show] = [later(), later()];
+    api.hideFoodItem.mockReturnValue(hide.promise);
+    api.unhideFoodItem.mockReturnValue(show.promise);
+    const useIt = () => useRemovedRows('me', vi.fn());
+    const [search, main] = [page(), page()];
+    const item = search(useIt).remove('saved_food', 'rice', null)!;
+    search(useIt).putBack(item);
+    const load = main(useIt).marks!.load();
+    await tick();
+    expect(api.readHiddenQuietly).not.toHaveBeenCalled();
+    hide.ok();
+    await tick();
+    expect(api.unhideFoodItem).toHaveBeenCalled();
+    expect(api.readHiddenQuietly).not.toHaveBeenCalled();
+    show.ok();
+    await load;
+    expect(api.readHiddenQuietly).toHaveBeenCalledTimes(1);
   });
 });

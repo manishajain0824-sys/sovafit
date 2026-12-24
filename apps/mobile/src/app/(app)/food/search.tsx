@@ -16,7 +16,7 @@ import { undoBarStyle } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchSavedPackets, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, readScannedQuietly, type ListedFood, type NewItem } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchSavedPackets, findItemIdByKey, fetchRecentFoods, readScannedQuietly, type ListedFood, type NewItem } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import type { QuickItem } from '@/lib/quick-add';
 import { getFoodTarget } from '@/lib/food-target';
@@ -27,10 +27,9 @@ import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
 import { tidyBrand } from '@/lib/food-brand';
-import { listWrites } from '@/lib/list-writes';
 import { removedMessage } from '@/lib/log-meal-logic';
 import { pickerLists, rowMeta, type PickerRow } from '@/lib/picker-lists';
-import { useFoodHearts } from '@/lib/use-food-hearts';
+import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
 import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme/use-theme';
@@ -101,13 +100,10 @@ export default function SearchFoodScreen() {
     setListError(null);
     void marksStore?.load();
     // Favorites fail on their own: Recent and My foods still show.
-    const favList = listWrites
-      .settled()
-      .then(() => fetchFavouriteFoods(me))
-      .catch((e: unknown) => {
-        setListError(searchErrorText(e));
-        return null;
-      });
+    const favList = readHearts(me).catch((e: unknown) => {
+      setListError(searchErrorText(e));
+      return null;
+    });
     void Promise.all([fetchMyFoods(workspaceId), fetchRecentFoods(me, workspaceId), favList, readLogged(), readScannedQuietly(me), fetchSavedPackets().catch(() => null)]).then(
       ([m, r, fv, l, sc, pk]) => {
         setMine(m);

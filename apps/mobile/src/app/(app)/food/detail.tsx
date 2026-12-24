@@ -31,6 +31,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { PacketServingField } from '@/components/food/packet-serving-field';
+import { listWrites } from '@/lib/list-writes';
 import { readSavedServing, saveServing } from '@/lib/food-items-api';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
@@ -194,9 +195,9 @@ export default function FoodDetailScreen() {
     setFavBusy(true);
     setFavError(false);
     try {
-      if (fav) await removeFavourite(me, item.versionId);
+      if (fav) await listWrites.track(removeFavourite(me, item.versionId));
       else {
-        await saveFavourite(me, item.versionId, serving.label, quantity);
+        await listWrites.track(saveFavourite(me, item.versionId, serving.label, quantity));
       }
       setFav(!fav);
     } catch {

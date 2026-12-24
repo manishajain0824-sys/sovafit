@@ -74,9 +74,8 @@ import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
 import { recentFoodMeta, rowMeta } from '@/lib/picker-lists';
 import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
-import { useFoodHearts } from '@/lib/use-food-hearts';
-import { listWrites } from '@/lib/list-writes';
-import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
+import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
@@ -300,7 +299,7 @@ export default function AddMealScreen() {
       const before = packetsRead.current;
       const pkRead = fetchSavedPackets().catch(() => before);
       packetsRead.current = pkRead;
-      void Promise.all([orNull(listWrites.settled().then(() => fetchFavouriteFoods(me))), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), pkRead]).then(([fav, rec, mine, scan, pk]) => {
+      void Promise.all([orNull(readHearts(me)), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), pkRead]).then(([fav, rec, mine, scan, pk]) => {
         if (!alive()) return;
         setScanned(scan);
         setCreated((mine ?? []).filter((f) => f.ownerId === me));
