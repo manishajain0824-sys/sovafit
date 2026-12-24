@@ -37,8 +37,10 @@ import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import type { AddedFood } from '@/lib/added-food';
 import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
+import { tapHaptic } from '@/lib/log-notifications';
 import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
@@ -63,7 +65,16 @@ export default function FoodDetailScreen() {
   const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
   const day = dayParam && dayParam <= today ? dayParam : today;
 
-  const [scannedSaved] = useState(takeScannedNote);
+  // A scanned food is still being saved to Saved > Foods when this opens: the line keeps its place and shows once it is (gone if it isn't).
+  const [scanned] = useState(takeScannedNote);
+  const [scannedSaved, setScannedSaved] = useState<boolean | null>(scanned ? null : false);
+  useEffect(() => {
+    let alive = true;
+    void scanned?.then((kept) => alive && setScannedSaved(kept));
+    return () => {
+      alive = false;
+    };
+  }, [scanned]);
   const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -213,17 +224,35 @@ export default function FoodDetailScreen() {
     setBusy(true);
     setError(null);
     const what = `${item.versionId}|${serving.label}|${quantity}`;
-    if (addKey.current?.for !== what) addKey.current = { for: what, key: randomUUID() };
+    // False on "Try again": the add that failed may have reached the server all the same.
+    const firstTry = addKey.current?.for !== what;
+    if (firstTry || !addKey.current) addKey.current = { for: what, key: randomUUID() };
+    // A picture of the food as it is now: the amount on screen may change while the add is on its way.
+    const n = nutrientsForServings(item.snapshot, serving, quantity);
+    const logged: AddedFood['food'] = { name: item.snapshot.name, macros: { calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat } };
     try {
+      const sentTo: AddedFood['target'][] = [];
       const mealId = await addFoodToDayWithRetry(
-        { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
+        {
+          workspaceId,
+          mealRefs: (d) => fetchMealRefs(me, workspaceId, d),
+          add: (to, line) => {
+            sentTo.push(to);
+            return addFoodToMeal(to, line);
+          },
+        },
         type,
         day,
         { versionId: item.versionId, servingLabel: serving.label, quantity, key: addKey.current.key },
         { isTransient: (e) => e instanceof FoodCallError && e.offline },
       );
       setCardOpen(false);
-      await food?.loadDay(day);
+      tapHaptic();
+      // The meal goes into its day first, so its screen opens at once; the day is read again behind it. After a retry the
+      // first try may have landed too (its food could already be in the day), so that one waits for the read.
+      const [to] = sentTo;
+      const put = firstTry && sentTo.length === 1 && !!to && !!food?.putAddedFood(day, { mealId, target: to, food: logged });
+      if (!put) await food?.loadDay(day);
       // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
       // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
       // Added from Edit meal's "+ Add food": back to that screen (its typing is kept), not a second copy of it.
@@ -309,8 +338,13 @@ export default function FoodDetailScreen() {
         </View>
       }
     >
-      {scannedSaved && item ? (
-        <Text style={[font(700, 13), { color: palette.copperText }]} testID="food-scanned-saved">
+      {scannedSaved !== false && item ? (
+        <Text
+          style={[font(700, 13), { color: palette.copperText }, !scannedSaved && styles.unseen]}
+          accessibilityElementsHidden={!scannedSaved}
+          importantForAccessibility={scannedSaved ? 'auto' : 'no-hide-descendants'}
+          testID={scannedSaved ? 'food-scanned-saved' : undefined}
+        >
           {'✓ Saved to Saved > Foods'}
         </Text>
       ) : null}
@@ -393,6 +427,7 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  unseen: { opacity: 0 },
   ownRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   licenceLink: { textDecorationLine: 'underline', color: palette.text },
   licenceTap: { minHeight: 44, justifyContent: 'center' },

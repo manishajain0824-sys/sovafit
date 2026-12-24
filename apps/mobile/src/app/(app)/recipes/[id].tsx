@@ -28,6 +28,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { tapHaptic } from '@/lib/log-notifications';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { recipeSteps } from '@/lib/coach-recipes-logic';
 import {
@@ -156,6 +157,7 @@ export default function RecipeDetailScreen() {
         { isTransient: (e) => e instanceof FoodCallError && e.offline },
       );
       setCardOpen(false);
+      tapHaptic();
       await food?.loadDay(day);
       router.dismissAll();
       router.push({ pathname: '/food/meal', params: { id: mealId } });

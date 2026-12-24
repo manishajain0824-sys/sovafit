@@ -24,6 +24,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { FoodGroup } from '@/components/food/food-ui';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { tapHaptic } from '@/lib/log-notifications';
 import { FoodCallError, addFoodToMeal, fetchMealRefs, isRefused } from '@/lib/food-items-api';
 import { getFoodTarget } from '@/lib/food-target';
 import { getPickedMeal, getPickedSources } from '@/lib/logged-meal-pick';
@@ -86,6 +87,7 @@ export default function LoggedMealScreen() {
       // The keys are shared with the serving box, so foods sent there with a lost reply are not added again from here.
       const mealId = await quickAddFoods(deps, target, sources, chosen, mealAddKeys);
       if (mealId === null) return;
+      tapHaptic();
       await food?.loadDay(target.day);
       // Back to Food, then the meal they went to (as adding one food does).
       router.dismissAll();
