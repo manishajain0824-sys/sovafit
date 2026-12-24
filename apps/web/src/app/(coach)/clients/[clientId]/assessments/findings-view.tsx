@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MUSCLE_GROUPS,
   SLOT_LABELS,
@@ -36,7 +36,7 @@ import { ReloadButton } from '@/components/reload-button';
 import { AdaptiveDialog, Button, ErrorText, PhoneActionBar, SelectField, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
-import { clockMs, grabPlace, placeShift, scrollerOf, type Place } from '@/lib/keep-place';
+import { useKeepPlace } from '@/lib/use-keep-place';
 import calendar from '@/components/calendar/calendar.module.css';
 import { finishAssessment, saveAssessmentReview } from './actions';
 import type { RunPaths } from './links';
@@ -95,18 +95,8 @@ export function FindingsView({
 
   // Rows come and go above what the coach is looking at (a body-map pick, Change, a row moving section). Note the row in
   // view before the change and, once the change is drawn, scroll by how far it moved: it stays where it was on the screen.
-  const place = useRef<Place | null>(null);
-  const holdPlace = (row: { muscleId: MuscleId; status: MarkStatus } | null = null) => {
-    place.current = grabPlace(document, row && `${row.muscleId}|${row.status}`, window.innerHeight, clockMs());
-  };
-  useLayoutEffect(() => {
-    const held = place.current;
-    if (!held) return;
-    const moved = placeShift(document, held, clockMs());
-    if (!moved) return; // not drawn yet (or never changed): keep holding until it goes stale
-    place.current = null;
-    if (moved.shift !== 0) scrollerOf(moved.row).scrollBy({ top: moved.shift, behavior: 'instant' });
-  });
+  const keepPlace = useKeepPlace(marks, changing);
+  const holdPlace = (row: { muscleId: MuscleId; status: MarkStatus } | null = null) => keepPlace(row && `${row.muscleId}|${row.status}`);
 
   const inputs = useMemo(() => assessment.tests.map((t) => ({ definition: t.definition, status: t.entry.status, results: t.entry.results })), [assessment.tests]);
   const findings = useMemo(() => observedFindings(inputs), [inputs]);
