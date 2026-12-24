@@ -117,7 +117,7 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
     };
     // "Choose foods one by one", with the same keys and notes.
     const oneByOne = (foods: NewItem[], sources = ['m1', 'logged:k']) => quickAddFoods(deps({ notes, ids: unsureIds('ws', target, sources) }), target, sources, foods, keys);
-    return { day, queued, refuse, now, notes, tap, sent, oneByOne };
+    return { day, queued, refuse, now, notes, tap, sent, oneByOne, keys };
   }
 
   it('no signal before anything was sent: queued by its numbers, once', async () => {
@@ -220,6 +220,19 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
     delete p.now.after;
     await p.oneByOne([oats], ['m2', 'logged:k']);
     expect(p.day.size).toBe(1);
+  });
+  it.each([
+    ['from the other list', ['m1', 'meal:m1'], ['m1', 'logged:k']],
+    ['from the same row, now showing the meal just saved', ['m2', 'logged:k'], ['m1', 'meal:m1']],
+  ])('a lost reply on the row, a retry %s: a later add is a second portion, and nothing is left behind', async (_, retry, later) => {
+    const p = phone();
+    p.now.after = lostReply;
+    await p.tap(at(40), ['m1', 'logged:k']);
+    delete p.now.after;
+    expect(await p.tap(at(40), retry)).toBe(true);
+    expect([p.day.size, p.notes.size, Object.keys(p.keys)]).toEqual([1, 0, []]);
+    expect(await p.tap(at(40), later)).toBe(true);
+    expect([p.day.size, p.notes.size]).toEqual([2, 0]);
   });
   it('the same food twice in a meal is two foods', async () => {
     const p = phone();

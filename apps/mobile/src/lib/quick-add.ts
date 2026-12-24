@@ -40,7 +40,6 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
   if (list.length === 0) return null;
   if (list.length > MEAL_ITEMS_MAX) throw new QuickAddTooMany();
   const same = new Map<string, number>(); // the same food at the same amount can be in a meal twice
-  const ids: string[] = [];
   const items: NewItem[] = list.map((i) => {
     const food = `${i.versionId}|${i.servingLabel}|${i.quantity}`;
     const nth = same.get(food) ?? 0;
@@ -48,7 +47,6 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
     const own = unsureIds(deps.workspaceId, target, sources).map((s) => `${s}|${food}|${nth}`);
     const key = own.map((id) => keys[id]).find((k) => k !== undefined) ?? deps.newKey();
     for (const id of own) keys[id] = key;
-    ids.push(...own);
     return { versionId: i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key };
   });
   const { unsure } = deps;
@@ -65,8 +63,12 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
     }
   };
   const mealId = await addFoodToDayWithRetry({ ...deps, add: send }, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
-  for (const id of ids) delete keys[id];
-  for (const id of unsure?.ids ?? []) unsure?.notes.delete(id);
+  // These foods are in: their keys go under every name they were kept by, with those names' notes, also from a first try in
+  // another list. One left behind would make a later, real add of the same row add nothing.
+  const sent = new Set(items.map((i) => i.key));
+  const done = Object.keys(keys).filter((id) => sent.has(keys[id]));
+  for (const id of done) delete keys[id];
+  for (const note of [...(unsure?.notes ?? [])]) if (unsure?.ids.includes(note) || done.some((id) => id.startsWith(`${note}|`))) unsure?.notes.delete(note);
   deps.onAdded?.(items.map((i) => i.key ?? ''));
   return mealId;
 }
