@@ -46,6 +46,10 @@ describe('dragging a day on the Swap page', () => {
     expect(workouts).toContain('dayUndo && sheet === null ?');
     expect(today).not.toMatch(/<UndoBar/);
   });
+  it('does not close the page on the second tap of a double tap', () => {
+    expect(sheet).toContain('if (swaps > 0) swappedAt.current = Date.now();');
+    expect(sheet).toContain('Date.now() - swappedAt.current < DOUBLE_TAP_MS ? undefined : close()');
+  });
   it('says "Swapping" on today only before the first swap (drawing v7)', () => {
     expect(sheet).toContain('swapped={swaps > 0}');
     expect(rows).toContain('{d.swapping && !swapped ? <Text');

@@ -11,7 +11,7 @@
 // Workout swap (head coach, 8 Dec 2026; mockup luis-dec8/swap.html): when swapping, "Your coach's picks for today" (the
 // alternates the coach added for that program day) come first. With the coach's switch on, "From your program" (every
 // other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
@@ -44,6 +44,9 @@ type Past = { state: 'loading' } | { state: 'error' } | ({ state: 'ready' } & Pi
 const NOTHING: PickerData = { coachFirstName: null, coach: [], repeat: [] };
 
 const NO_DAYS: ReturnType<typeof swapPageDays> = { raised: [], pickable: [] };
+
+/** After a swap the same button says Done; a tap this soon after it still belongs to the swap. */
+const DOUBLE_TAP_MS = 600;
 
 /** Room above the sheet, under the status bar (as the iOS page sheet it replaced). */
 const TOP_GAP = 10;
@@ -205,6 +208,11 @@ export function SwapSheet({
     checkOn: ctx,
   });
 
+  const swappedAt = useRef(0);
+  useLayoutEffect(() => {
+    if (swaps > 0) swappedAt.current = Date.now();
+  }, [swaps]);
+
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -307,7 +315,8 @@ export function SwapSheet({
     withoutStart,
   });
   const confirm = () => {
-    if (footer.done) return close();
+    // The second tap of a double tap on "Swap with Sun" lands on Done: it must not close the page.
+    if (footer.done) return Date.now() - swappedAt.current < DOUBLE_TAP_MS ? undefined : close();
     if (!chosen) return;
     if (chosen.kind === 'day') {
       if (ctx) void tradeDays(ctx.today, chosen.day, { atOnce: false });
