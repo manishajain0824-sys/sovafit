@@ -19,6 +19,13 @@
 
 set local lock_timeout = '5s';
 
+-- Both tables, locked once and up front, in the order the log save takes them (workout_logs, then workouts): so a save
+-- running at that moment can't deadlock with this migration. In a do block because "lock table" on its own is refused
+-- unless the migration runner opened an explicit transaction.
+do $$ begin
+  lock table public.workout_logs, public.workouts in access exclusive mode;
+end $$;
+
 -- 1. Columns, checks, indexes --------------------------------------------------------------------------------------------
 
 -- No insert or update grants: authenticated has column grants on workouts, and these columns are not in them. Only the
@@ -33,8 +40,7 @@ alter table public.workouts drop constraint workouts_check;
 alter table public.workouts add constraint workouts_day_or_any_time check (
   case when any_time then client_id is not null and scheduled_on is null and assignment_id is null
     else (client_id is null) = (scheduled_on is null) end
-) not valid;
-alter table public.workouts validate constraint workouts_day_or_any_time;
+);
 
 -- A client has a library workout in the list once; two coaches sharing it at once: the second is refused.
 create unique index workouts_any_time_once_idx on public.workouts (client_id, source_workout_id)
@@ -45,8 +51,7 @@ create index workouts_any_time_list_idx on public.workouts (client_id, created_a
 alter table public.workout_logs
   add column any_time_workout_id uuid,
   add constraint workout_logs_any_time_not_swap
-    check (any_time_workout_id is null or replaces_workout_id is null) not valid;
-alter table public.workout_logs validate constraint workout_logs_any_time_not_swap;
+    check (any_time_workout_id is null or replaces_workout_id is null);
 create index workout_logs_any_time_idx on public.workout_logs (any_time_workout_id) where any_time_workout_id is not null;
 
 comment on table public.workouts is
@@ -111,6 +116,9 @@ begin
   select * into v_existing from public.workouts w where w.id = p_new_id;
   if v_existing.any_time and v_existing.workspace_id = v_workspace_id and v_existing.client_id = p_client_id
      and v_existing.source_workout_id = p_workout_id then
+    if v_existing.taken_back_at is not null then
+      raise exception 'This workout was taken back' using errcode = '55000', hint = 'taken_back';
+    end if;
     return p_new_id;
   end if;
   raise exception 'This workout id is already used for a different workout' using errcode = '23505';
@@ -149,6 +157,9 @@ begin
        or v_existing.client_id is distinct from p_client_id or v_existing.source_workout_id is not null then
       raise exception 'This workout id is already used for a different workout' using errcode = '23505';
     end if;
+    if v_existing.taken_back_at is not null then
+      raise exception 'This workout was taken back' using errcode = '55000', hint = 'taken_back';
+    end if;
   end if;
 end;
 $$;
@@ -165,6 +176,40 @@ end;
 $$;
 revoke execute on function public.share_new_workout_any_time(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.share_new_workout_any_time(uuid, uuid, jsonb) to authenticated;
+
+-- create_client_workout_row (latest: 20261120000400) with one change: an id already used by an Any time item is refused
+-- like any other id in use. Its retry branch would accept it, and save_workout would then overwrite the item.
+create or replace function public.create_client_workout_row(p_workspace_id uuid, p_client_id uuid, p_date date, p_id uuid,
+  p_name text, p_notes text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_existing public.workouts%rowtype;
+  v_prev text := coalesce(current_setting('caltracker.system_write', true), '');
+  v_rows integer;
+begin
+  if not public.is_coach_of(p_workspace_id) or not public.is_client_in(p_workspace_id, p_client_id) then
+    raise exception 'Only a coach of this workspace can add workouts for its clients' using errcode = '42501';
+  end if;
+  if p_id is null or p_date is null then
+    raise exception 'A workout id and a date are required' using errcode = '22004';
+  end if;
+  perform set_config('caltracker.system_write', 'on', true);
+  insert into public.workouts (id, workspace_id, client_id, scheduled_on, assignment_id, source_workout_id, name, notes,
+    planned_on, source_hash, customised_at)
+  values (p_id, p_workspace_id, p_client_id, p_date, null, null, coalesce(btrim(p_name), ''), p_notes, null, null, now())
+  on conflict (id) do nothing;
+  get diagnostics v_rows = row_count;
+  perform set_config('caltracker.system_write', v_prev, true);
+  if v_rows = 0 then
+    select * into v_existing from public.workouts w where w.id = p_id;
+    if v_existing.workspace_id is distinct from p_workspace_id or v_existing.client_id is distinct from p_client_id
+       or v_existing.assignment_id is not null or v_existing.any_time then
+      raise exception 'This workout id is already used for a different workout' using errcode = '23505';
+    end if;
+  end if;
+end;
+$$;
 
 -- 4. Give it a day, take it back -----------------------------------------------------------------------------------------
 
@@ -336,11 +381,17 @@ begin
     -- Started from the list. A taken-back item still counts: the client may have started it with no signal.
     select * into v_item from public.workouts w
     where w.id = v_doc_item_id and w.any_time and w.client_id = v_uid for key share;
-    if not found or (v_workout_id is not null and v_plan.workspace_id <> v_item.workspace_id) then
+    if found then
+      if v_workout_id is not null and v_plan.workspace_id <> v_item.workspace_id then
+        raise exception 'This workout is not shared with you.' using errcode = '42501';
+      end if;
+      v_item_id := v_item.id;
+    elsif exists (select 1 from public.workouts w where w.id = v_doc_item_id) then
       raise exception 'This workout is not shared with you.' using errcode = '42501';
     end if;
-    v_item_id := v_item.id;
-  elsif not v_exists and v_workout_id is not null and v_plan.from_any_time_id is not null then
+    -- An id that is gone (like a workoutId that is gone): saved without the link, or the phone would retry for ever.
+  end if;
+  if not v_exists and v_item_id is null and v_workout_id is not null and v_plan.from_any_time_id is not null then
     -- Started from the day the coach gave it: the same workout, so the link too, unless it was taken back.
     select * into v_item from public.workouts w
     where w.id = v_plan.from_any_time_id and w.any_time and w.client_id = v_uid for key share;

@@ -1,7 +1,7 @@
 -- "Share without a day" (20261224070000_any_time_workouts.sql): an undated client workout (any_time) that waits in the
 -- client's Any time list, sessions linked to it by workout_logs.any_time_workout_id, "Give it a day" and "Take back".
 begin;
-select plan(146);
+select plan(153);
 
 -- ---------- Fixtures ----------
 select tests.create_user('at-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -323,6 +323,18 @@ select public.save_workout_log(tests.at_doc(:'l9', :'item', 'discarded', 1, :'ex
 select is(tests.at_links(:'l9'), '- ' || :'item', 'an item named as the planned workout is stored as the link, never in workout_id');
 select is(tests.at_done(:'item'), 8, 'a discarded session does not count');
 
+-- An item that no longer exists (its phone copy outlived it): the workout is saved, without the link.
+savepoint gone;
+select public.save_workout_log(tests.at_doc('6c000000-0000-4000-8000-000000000001', null, 'completed', 1, :'ex', tests.at_link(gen_random_uuid())));
+select is(tests.at_links('6c000000-0000-4000-8000-000000000001'), '- -', 'a session of an item that no longer exists is saved without the link');
+select public.save_workout_log(tests.at_doc('6c000000-0000-4000-8000-000000000002', :'c3', 'completed', 1, :'ex', tests.at_link(gen_random_uuid())));
+select is(tests.at_links('6c000000-0000-4000-8000-000000000002'), :'c3' || ' ' || :'item', 'from the day with such an id: the day''s own link');
+select is(tests.at_err(format('select public.save_workout_log(tests.at_doc(gen_random_uuid(), null, ''completed'', 1, %L, tests.at_link(%L)))', :'ex', :'mia_item')),
+  '42501', 'an item of another client is still refused');
+select is(tests.at_err(format('select public.save_workout_log(tests.at_doc(gen_random_uuid(), %L, ''completed'', 1, %L))', :'mia_item', :'ex')),
+  '42501', 'the same answer as naming it as the planned workout, so the link reveals nothing new about an id');
+rollback to savepoint gone;
+
 -- One session is one log: eight finished, eight completed logs, and the item stays editable.
 reset role;
 select is((select count(*)::int from public.workout_logs where client_id = :'john' and status = 'completed'), 8, 'each session is one log in history');
@@ -330,6 +342,8 @@ select is((select count(*)::int from public.workout_logs l join public.workouts 
 select tests.act_as(:'coach_a');
 select is(tests.at_err(format('select public.save_workout(%L, tests.at_workout(%L, ''Hip and core v2'', %L))', :'ws_a', :'item', :'ex')), 'ok', 'finished sessions leave the item editable');
 select is(tests.at_err(format('select public.save_workout(%L, tests.at_workout(%L, ''x'', %L))', :'ws_a', :'c1', :'ex')), '23514', 'the planned copy still locks once done');
+select is(tests.at_err(format('select public.create_client_workout(%L, %L, current_date, tests.at_workout(%L, ''Overwritten'', %L))', :'ws_a', :'john', :'item', :'ex')),
+  '23505', 'a new planned workout can''t reuse an item''s id and overwrite it');
 reset role;
 select ok((select any_time and name = 'Hip and core v2' and scheduled_on is null from public.workouts where id = :'item'), 'the edit is saved and it is still an item');
 
@@ -362,6 +376,13 @@ select is(public.give_any_time_a_day(:'item', :'c3', :'today'::date + 1), :'c3':
 reset role;
 select is((select count(*)::int from public.workouts where from_any_time_id = :'item'), 8, 'the planned copies stay');
 select is(tests.at_done(:'item'), 9, 'and so do the finished sessions');
+
+select tests.act_as(:'coach_a');
+select is(tests.at_err(format('select public.share_workout_any_time(%L, %L, %L)', :'item', :'lib', :'john')),
+  '55000 taken_back', 'sharing again with the taken-back item''s id is refused, not reported as shared');
+select public.take_back_any_time(:'built');
+select is(tests.at_err(format('select public.share_new_workout_any_time(%L, %L, tests.at_workout(%L, ''Suggested'', %L))', :'ws_a', :'mia', :'built', :'ex')),
+  '55000 taken_back', 'and so for a workout built on the spot');
 
 -- Sessions after a take back.
 select tests.act_as(:'john');
