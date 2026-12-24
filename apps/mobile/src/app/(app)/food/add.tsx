@@ -46,6 +46,7 @@ import {
   type MealMacros,
   type MealSearchItem,
   type IsoDate,
+  type LoggedAmount,
   type LoggedItem,
   type LoggedMealCard,
   type RecentFood,
@@ -58,7 +59,8 @@ import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { ServingSheet, type ServingTarget } from '@/components/food/serving-sheet';
-import { loggedMealBox, mealNumbersAt, pastMealBox, type MealBox, type MealBoxAt } from '@/lib/serving-sheet';
+import { fetchLoggedAmounts, mealsToAsk, readKeptAmounts, sizesOfMeals } from '@/lib/meal-sizes';
+import { loggedMealBox, mealNumbersAt, pastMealBox, servingsText, type MealBox, type MealBoxAt } from '@/lib/serving-sheet';
 import { FoodSortButton, FoodSortMenu, type SortMenuPlace } from '@/components/food/sort-menu';
 import { SwipeRemoveRow, removeAction, useSwipeRemoveHost } from '@/components/food/swipe-remove-row';
 import { RowSwipeContext } from '@/components/log/set-table';
@@ -199,10 +201,13 @@ export default function AddMealScreen() {
   const [{ items: hiddenMarks, ready: marksReady }, setMarks] = useState<HiddenMarksState>({ items: [], ready: false });
   // The four lists wait for the marks, so a removed row never flashes up when the sheet opens.
   const logged = marksReady ? loggedItems : null;
-  const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal')), logged), [items, savedQuery, logged, hiddenMarks]);
+  // Which logged meals are the same meal at another size: the kept answer first, then the database's (meal-sizes.ts).
+  const [amounts, setAmounts] = useState<LoggedAmount[] | null>(null);
+  const sizes = useMemo(() => sizesOfMeals(amounts, logged, food?.history ?? []), [amounts, logged, food?.history]);
+  const savedMealList = useMemo(() => savedMealRows(loggedMeals(items, savedQuery, hiddenIn(hiddenMarks, 'logged_meal'), sizes), logged), [items, savedQuery, logged, hiddenMarks, sizes]);
   const savedMeals = useMemo(() => savedMealList.map((r) => r.item), [savedMealList]);
   const recentFoods = useMemo(() => (logged ? recentFrequentFoods(logged, today, { hidden: hiddenIn(hiddenMarks, 'recent_food') }) : []), [logged, today, hiddenMarks]);
-  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today, { hidden: hiddenIn(hiddenMarks, 'past_meal') }) : []), [logged, today, hiddenMarks]);
+  const pastMeals = useMemo(() => (logged ? mealsYouLogged(logged, today, { hidden: hiddenIn(hiddenMarks, 'past_meal'), sizes }) : []), [logged, today, hiddenMarks, sizes]);
   const hasLogged = useMemo(() => !!logged && (recentFrequentFoods(logged, today, { limit: 1 }).length > 0 || mealsYouLogged(logged, today, { limit: 1 }).length > 0), [logged, today]);
   // Foods logged lately replace the old meal list; a client who only types calories keeps that list.
   // (Removing every row must not bring that old list back.)
@@ -228,6 +233,23 @@ export default function AddMealScreen() {
     },
     [me, workspaceId],
   );
+  // Asked again after every read of the logged foods, so a meal just logged, edited or deleted counts.
+  const ask = useMemo(() => mealsToAsk(items, loggedItems, today).join(), [items, loggedItems, today]);
+  useEffect(() => {
+    if (!me || !workspaceId) return;
+    let on = true;
+    let answered = false;
+    void readKeptAmounts(me, workspaceId).then((kept) => on && !answered && kept && setAmounts((a) => a ?? kept));
+    if (loggedItems !== null && ask !== '')
+      void fetchLoggedAmounts(me, workspaceId, ask.split(',')).then((got) => {
+        if (!on || !got) return;
+        answered = true;
+        setAmounts(got);
+      });
+    return () => {
+      on = false;
+    };
+  }, [me, workspaceId, ask, loggedItems]);
   // A failed list read stays null/flagged (the screen says so and offers Retry, never "No favorites yet").
   // A food just created (from Create or a failed scan): a line says where it is kept.
   const [createdName, setCreatedName] = useState<string | null>(null);
@@ -363,7 +385,7 @@ export default function AddMealScreen() {
   }
   // The client's own meal opens with the foods logged in it; a coach's meal, or one with typed calories, by its numbers.
   const foodsIn = (m: MealSearchItem) => (m.source === 'own' && m.lastMealId ? (logged ?? []).filter((i) => i.mealId === m.lastMealId) : []);
-  const openMealBox = (m: MealSearchItem, title: string) => openBox({ kind: 'meal', box: loggedMealBox(m, title, foodsIn(m), today) });
+  const openMealBox = (m: MealSearchItem, title: string, servings = 1) => openBox({ kind: 'meal', box: loggedMealBox(m, title, foodsIn(m), today, servings) });
 
   async function addMealBox(b: MealBox, at: MealBoxAt) {
     setBoxError(null);
@@ -489,7 +511,7 @@ export default function AddMealScreen() {
   }
 
   function addPastMeal(m: LoggedMealCard) {
-    const b = pastMealBox(m, today, food?.history.find((h) => h.id === m.mealId));
+    const b = pastMealBox(m, today, food?.history.find((h) => h.id === m.mealId), m.servings);
     if (b) openBox({ kind: 'meal', box: b });
     else openPastMeal(m);
   }
@@ -618,15 +640,25 @@ export default function AddMealScreen() {
     }
   }
 
+  // " · 2 servings" after the kcal, in the darker bold; nothing for one serving (or when the number is not known).
+  const servingsPart = (size: string | null, after: boolean) =>
+    size ? (
+      <>
+        {after ? ' · ' : ''}
+        <Text style={font(700, 13)}>{size}</Text>
+      </>
+    ) : null;
+
   // One meal row of Assigned / Saved: the meal word (if any), the name and its kcal (never a date), + logs it, the row opens it to check first.
-  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name, onRemove?: () => void) {
+  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null, title: string = m.name, onRemove?: () => void, servings = 1) {
+    const size = servings === 1 ? null : servingsText(servings);
     const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
     const row = (
       <View key={m.key} style={styles.row}>
           <Pressable
             onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
             accessibilityRole="button"
-            accessibilityLabel={`${title}, ${meta}`}
+            accessibilityLabel={`${title}, ${[meta, size].filter(Boolean).join(' · ')}`}
             accessibilityHint="Opens it to check or change before saving"
             testID={`meal-use-${m.name}`}
             {...(onRemove ? removeAction(onRemove) : {})}
@@ -636,10 +668,15 @@ export default function AddMealScreen() {
             <View style={styles.flex}>
               {slot ? <Text style={[foodText.overline]}>{slot}</Text> : null}
               <Text style={font(700, 16)} numberOfLines={2}>{title}</Text>
-              {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{meta}</Text> : null}
+              {meta || size ? (
+                <Text style={[font(500, 13), foodText.muted, styles.numbers]}>
+                  {meta}
+                  {servingsPart(size, meta !== '')}
+                </Text>
+              ) : null}
             </View>
           </Pressable>
-          {isAdded(`logged:${m.key}`) ? addedTag(`meal-added-${m.name}`) : <FoodPlusButton onPress={() => openMealBox(m, title)} disabled={quickBusy} label={`Add ${m.name} to ${target.meal}`} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />}
+          {isAdded(`logged:${m.key}`) ? addedTag(`meal-added-${m.name}`) : <FoodPlusButton onPress={() => openMealBox(m, title, servings)} disabled={quickBusy} label={`Add ${m.name} to ${target.meal}`} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />}
       </View>
     );
     return onRemove ? (
@@ -843,10 +880,12 @@ export default function AddMealScreen() {
     );
   }
 
-  // A meal from Meals you logged: what was in it, then slot · day · kcal; "Add all N" opens the serving box, the row opens the picker.
+  // A meal from Meals you logged: what was in it, then slot · day, then kcal · servings; "Add all N" opens the serving box, the row opens the picker.
   function renderPastMeal(m: LoggedMealCard) {
     const k = `meal:${m.mealId}`;
-    const meta = `${m.slot} · ${recentDayLabel(m.eatenOn, today)} · ${m.kcal} kcal`;
+    const day = `${m.slot} · ${recentDayLabel(m.eatenOn, today)}`;
+    const size = m.servings === 1 ? null : servingsText(m.servings);
+    const meta = [day, `${m.kcal} kcal`, size].filter(Boolean).join(' · ');
     const n = m.items.length;
     const remove = () => removeRow('past_meal', m.hideKey, m.lastLoggedAt, m.contents);
     return (
@@ -863,7 +902,11 @@ export default function AddMealScreen() {
         >
           <View style={styles.flex}>
             <Text style={font(700, 16)} numberOfLines={2}>{m.contents}</Text>
-            <Text style={[font(500, 13), foodText.muted, styles.numbers]} numberOfLines={1}>{meta}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{day}</Text>
+            <Text style={[font(500, 13), foodText.muted, styles.numbers]}>
+              {`${m.kcal} kcal`}
+              {servingsPart(size, true)}
+            </Text>
           </View>
         </Pressable>
         {isAdded(k) ? (
@@ -1073,7 +1116,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  <FoodGroup insetRight clip testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal', hiddenKey(r.item.key), r.item.lastLoggedAt ?? r.item.lastEatenAt, r.title, food.queuedInRow(r.item.key, today))))}</FoodGroup>
+                  <FoodGroup insetRight clip testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal', hiddenKey(r.item.key), r.item.lastLoggedAt ?? r.item.lastEatenAt, r.title, r.item.keys.flatMap((k) => food.queuedInRow(k, today))), r.item.servings))}</FoodGroup>
                 )
               ) : savedKind === 'foods' ? (
                 renderSavedFoods()

@@ -46,6 +46,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.exerciseIndexUser.v1',
   'caltracker.food.',
   'caltracker.foodQueue.',
+  // First amounts of the logged meals, for no signal (per account and coach, forgotten on Sign out).
+  'caltracker.mealSizes.',
   'caltracker.formQueue.',
   'caltracker.forms.',
   'caltracker.form.',
@@ -101,6 +103,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',

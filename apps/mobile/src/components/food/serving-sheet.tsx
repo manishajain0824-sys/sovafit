@@ -155,7 +155,7 @@ export function FoodBox({ name, food, loadError, mealWord, dayWord, busy, error,
 }
 
 export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOneByOne, onClose }: Shared & { box: MealBox; onAdd: (at: MealBoxAt) => void; onOneByOne: () => void }) {
-  const [text, setText] = useState('1');
+  const [text, setText] = useState(() => amountText(box.servings));
   const at = mealBoxAt(box, text);
   const n = box.items.length;
   return (

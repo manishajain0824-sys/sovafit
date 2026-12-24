@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
+import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, mealsOnce, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
 import { historyWithOps, logAgainOp, pickWhen, queuedInRow, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -267,5 +267,42 @@ describe('Remove on Logged meals', () => {
     expect(removedMessage('Masala soya chop wrap')).toBe('Masala soya chop wrap removed from list');
     expect(removedMessage('Kadhi (no pakora), Steamed white rice')).toBe('Kadhi (no pakora) removed from list');
     expect(removedMessage('Isopure Low Carb Protein Powder Dutch Chocolate')).toBe('Isopure Low Carb Protein Powder Dutch C… removed from list');
+  });
+});
+
+describe('Logged meals, each meal once', () => {
+  const at = (day: number) => ({ lastEatenAt: `2026-12-${day}T08:00:00Z`, lastEatenOn: `2026-12-${day}`, lastLoggedAt: `2026-12-${day}T08:00:00Z` });
+  const snack = item({ key: 'own:snack|400', name: 'Snack', unnamed: true, lastMealId: 'two', ...at(23) });
+  const breakfast = item({ key: 'own:breakfast|200', name: 'Breakfast', unnamed: true, lastMealId: 'one', ...at(10) });
+  const milky = item({ key: 'own:breakfast|300', name: 'Breakfast', unnamed: true, lastMealId: 'milky', ...at(22) });
+  const typed = item({ key: 'own:cafe', name: 'Cafe', lastMealId: 'typed', ...at(21) });
+  const row = (servings: number, r = 'cereal') => ({ row: r, servings });
+  const sizes = new Map([['one', row(1)], ['two', row(2)], ['milky', row(1, 'milky')]]);
+  const all = [breakfast, typed, milky, snack];
+  it('both sizes are one row across Breakfast and Snack: the last one, at 2 servings', () => {
+    expect(loggedMeals(all, '', undefined, sizes).map((m) => [m.name, m.lastMealId, m.servings])).toEqual([['Snack', 'two', 2], ['Breakfast', 'milky', 1], ['Cafe', 'typed', 1]]);
+    expect(loggedMeals(all, '').map((m) => m.lastMealId)).toEqual(['two', 'milky', 'typed', 'one']);
+  });
+  it('Remove hides every size, and logging the other size later brings it back', () => {
+    const shown = loggedMeals(all, '', undefined, sizes)[0];
+    expect(shown.keys).toEqual([snack.key, breakfast.key]);
+    const hidden = hiddenIn([{ kind: 'logged_meal', key: hiddenKey(shown.key), hiddenAt: hiddenFrom(new Date('2026-12-24T09:00:00Z'), shown.lastLoggedAt ?? null) }], 'logged_meal');
+    expect(loggedMeals(all, '', hidden, sizes).map((m) => m.lastMealId)).toEqual(['milky', 'typed']);
+    const again = { ...breakfast, lastLoggedAt: '2026-12-24T10:00:00Z' };
+    expect(loggedMeals([again, snack], '', hidden, sizes)).toHaveLength(1);
+  });
+  it('two typed names for the same foods stay two rows; one name takes in the logs without a name', () => {
+    const morning = item({ key: 'a', name: 'Morning bowl', lastMealId: 'one', ...at(10) });
+    const gym = item({ key: 'b', name: 'Gym bowl', lastMealId: 'two', ...at(12) });
+    const plain = item({ key: 'c', name: 'Snack', unnamed: true, lastMealId: 'three', ...at(20) });
+    const s = new Map([...sizes, ['three', row(3)] as const]);
+    expect(mealsOnce([morning, gym], s).map((m) => m.name)).toEqual(['Gym bowl', 'Morning bowl']);
+    expect(mealsOnce([morning, gym, plain], s)).toHaveLength(3);
+    expect(mealsOnce([morning, plain], s).map((m) => [m.name, m.unnamed, m.servings])).toEqual([['Morning bowl', false, 3]]);
+  });
+  it('leaves the lists it is given as they were', () => {
+    const before = JSON.stringify(all);
+    loggedMeals(all, '', undefined, sizes);
+    expect(JSON.stringify(all)).toBe(before);
   });
 });

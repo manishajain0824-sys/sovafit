@@ -128,3 +128,17 @@ describe('pastMealBox and the button', () => {
     expect(addButtonTitle(0, 'Breakfast')).toBe('Add to Breakfast');
   });
 });
+
+describe('a meal last logged at 2 servings of its first log', () => {
+  const box = loggedMealBox(meal(), 'x', [rice, kadhi], today, 2);
+  it('2 servings is the meal as it was last logged; 1 and ½ are parts of it', () => {
+    expect(mealBoxAt(box, '2')).toMatchObject({ kcal: 411, foods: [{ quantity: 200 }, { quantity: 200 }] });
+    expect(mealBoxAt(box, '1')).toMatchObject({ kcal: 206, foods: [{ quantity: 100 }, { quantity: 100 }] });
+    expect(mealBoxAt(box, '0.5').foods[0]?.quantity).toBe(50);
+    expect(mealNumbersAt(box, 2)?.macros).toEqual(meal().macros);
+    expect(mealNumbersAt(box, 1)?.macros).toMatchObject({ protein: 5, carbs: 33 });
+  });
+  it('an odd size opens on exactly the logged amounts', () => {
+    expect(mealBoxAt(loggedMealBox(meal(), 'x', [rice, kadhi], today, 1.38), '1.38')).toMatchObject({ kcal: 411, foods: [{ quantity: 200 }, { quantity: 200 }] });
+  });
+});

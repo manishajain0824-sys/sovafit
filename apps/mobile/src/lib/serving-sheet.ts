@@ -20,6 +20,8 @@ export type MealBox = {
   card: PickedMeal | null;
   /** The logged or assigned meal, logged again by its numbers when it has no foods, or when there is no signal. */
   meal: MealSearchItem | null;
+  /** How many servings the meal is as it was last logged (the box's foods and numbers are for that many). */
+  servings: number;
 };
 
 export const SERVING_CHIPS = [
@@ -55,7 +57,7 @@ export const isWholeMeal = (foods: readonly LoggedItem[], calories: number | nul
  * "Add all N". `saved` is that meal in the client's history. Null when it is not there: whether the foods are the whole meal
  * is then unknown and so are its numbers, so the caller opens the list of foods instead, where each one is seen and ticked.
  */
-export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal | undefined): MealBox | null {
+export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal | undefined, servings = 1): MealBox | null {
   if (!saved) return null;
   const whole = isWholeMeal(card.items, saved.macros.calories);
   return {
@@ -67,11 +69,12 @@ export function pastMealBox(card: PickedMeal, today: IsoDate, saved: HistoryMeal
     card: whole ? card : null,
     // Its own name, or the foods as its title only (never saved as a name). Not a "copy:" key: those are logged once a day.
     meal: whole ? null : { ...copyItem(saved), key: `again:${saved.id}`, name: saved.name?.trim() || card.contents, unnamed: !saved.name?.trim() },
+    servings,
   };
 }
 
 /** A row of Logged meals, Assigned or the meal search. `foods` are the foods read for it (none when only numbers were typed). */
-export function loggedMealBox(meal: MealSearchItem, title: string, foods: readonly LoggedItem[], today: IsoDate): MealBox {
+export function loggedMealBox(meal: MealSearchItem, title: string, foods: readonly LoggedItem[], today: IsoDate, servings = 1): MealBox {
   const items = (isWholeMeal(foods, meal.macros.calories) ? [...foods] : []).sort((a, b) => a.position - b.position);
   const slot = mealSlot(meal);
   const first = items[0];
@@ -79,7 +82,7 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
     first && slot
       ? { mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
       : null;
-  return { key: `logged:${meal.key}`, source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal };
+  return { key: `logged:${meal.key}`, source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal, servings };
 }
 
 export type MealNumbers = { macros: MealMacros; label?: LabelFields };
@@ -90,8 +93,9 @@ const TOO_MUCH = 'That is more than one food can hold. Try fewer servings.';
 /** The meal's own numbers for `servings` of it (typed label numbers too); null when it has none or one meal can't hold them. */
 export function mealNumbersAt(box: MealBox, servings: number): MealNumbers | null {
   if (!box.meal) return null;
-  const macros = scaleMacros(box.meal.macros, servings);
-  const label = box.meal.label ? scaleLabel(box.meal.label, servings) : undefined;
+  const times = servings / box.servings;
+  const macros = scaleMacros(box.meal.macros, times);
+  const label = box.meal.label ? scaleLabel(box.meal.label, times) : undefined;
   return macros === null || label === null ? null : { macros, ...(label ? { label } : {}) };
 }
 
@@ -109,7 +113,7 @@ export function mealBoxAt(box: MealBox, text: string): MealBoxAt {
   let kcal = 0;
   const foods: QuickItem[] = [];
   for (const i of box.items) {
-    const quantity = parseFoodAmount(amountText(i.quantity * servings), gramsPerServingOf(i.servingLabel));
+    const quantity = parseFoodAmount(amountText(i.quantity * (servings / box.servings)), gramsPerServingOf(i.servingLabel));
     const k = quantity === null ? 0 : scaleLoggedItem(i, quantity).kcal;
     if (quantity === null || itemTooLarge(k)) return { servings, kcal: null, problem: TOO_MUCH, foods: [] };
     kcal += k;
