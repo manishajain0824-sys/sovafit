@@ -400,6 +400,7 @@ export {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from './programs/assign-targets';
 export { PICKER_HINT_SIZE, pickerSections, workoutHints } from './programs/picker-hints';

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { AssignToClientsInput, addDays, compareByLastName, localToday } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
-import { assignOne, copyOne, scheduleOne, todayError } from '@/lib/assign';
+import { assignOne, copyOne, scheduleOne, shareOne, todayError } from '@/lib/assign';
 import { requireCoach } from '@/lib/auth';
 import { readAll } from '@/lib/coach-home';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -27,6 +27,8 @@ export type AssignTargets = {
   clients: AssignClient[];
   /** What is already on their calendars from 8 days back on (clash warnings and each client's next free day). */
   scheduled: ScheduledDay[];
+  /** Workouts already in a client's "Any time" list (not taken back), by the library workout they came from. */
+  shared: { clientId: string; sourceWorkoutId: string }[];
   /** The program being assigned, with its slots, for the clash warning. */
   program: AssignProgramShape | null;
 };
@@ -38,7 +40,7 @@ export async function loadAssignTargets(input: { programId?: string | null } = {
   if (programId !== null && !UUID.test(programId)) throw new Error('Invalid program');
   const supabase = await createServerSupabase();
 
-  const [members, scheduled, program] = await Promise.all([
+  const [members, scheduled, program, shared] = await Promise.all([
     // Current clients only: a removed client is no longer a workspace member.
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
     readAll(
@@ -65,7 +67,16 @@ export async function loadAssignTargets(input: { programId?: string | null } = {
           .eq('id', programId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    // What the clients already have in their Any time list: "Already has it" (a share is once per workout).
+    supabase
+      .from('workouts')
+      .select('client_id, source_workout_id')
+      .eq('workspace_id', workspaceId)
+      .eq('any_time', true)
+      .is('taken_back_at', null)
+      .not('source_workout_id', 'is', null),
   ]);
+  if (shared.error) throw new Error(`Could not load shared workouts: ${shared.error.message}`);
   if (members.error) throw new Error(`Could not load clients: ${members.error.message}`);
   if (program.error) throw new Error(`Could not load the program: ${program.error.message}`);
 
@@ -82,6 +93,7 @@ export async function loadAssignTargets(input: { programId?: string | null } = {
     scheduled: scheduled.flatMap((w) =>
       w.client_id && w.scheduled_on && current.has(w.client_id) ? [{ clientId: w.client_id, date: w.scheduled_on, name: w.name, done: w.done_logs.length > 0 }] : [],
     ),
+    shared: shared.data.flatMap((w) => (w.client_id && w.source_workout_id && current.has(w.client_id) ? [{ clientId: w.client_id, sourceWorkoutId: w.source_workout_id }] : [])),
     program: program.data
       ? {
           id: program.data.id,
@@ -113,15 +125,20 @@ export async function assignToClients(
   const supabase = await createServerSupabase();
   const one = async (t: (typeof targets)[number]): Promise<ClientResult> => {
     try {
+      if (kind === 'any_time') {
+        const r = await shareOne(supabase, { newId: t.id, workoutId: sourceId, clientId: t.clientId });
+        return r.ok ? { clientId: t.clientId, ok: true, count: 1 } : { clientId: t.clientId, ...r };
+      }
       if (kind === 'copy') {
-        const r = await copyOne(supabase, { newId: t.id, sourceId, clientId: t.clientId, date: t.date, today });
+        const r = await copyOne(supabase, { newId: t.id, sourceId, clientId: t.clientId, date: t.date!, today });
         return r.ok ? { clientId: t.clientId, ok: true, count: 1 } : { clientId: t.clientId, ...r };
       }
       if (kind === 'workout') {
-        const r = await scheduleOne(supabase, { newId: t.id, workoutId: sourceId, clientId: t.clientId, date: t.date, today });
+        // The schema gives every kind but 'any_time' a day.
+        const r = await scheduleOne(supabase, { newId: t.id, workoutId: sourceId, clientId: t.clientId, date: t.date!, today });
         return r.ok ? { clientId: t.clientId, ok: true, count: 1 } : { clientId: t.clientId, ...r };
       }
-      const r = await assignOne(supabase, { assignmentId: t.id, programId: sourceId, clientId: t.clientId, startDate: t.date, today });
+      const r = await assignOne(supabase, { assignmentId: t.id, programId: sourceId, clientId: t.clientId, startDate: t.date!, today });
       return r.ok ? { clientId: t.clientId, ok: true, count: r.count } : { clientId: t.clientId, ...r };
     } catch {
       return { clientId: t.clientId, ...fail('assign_save_failed', 'action:assign.assignToClients') };

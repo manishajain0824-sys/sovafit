@@ -6,6 +6,7 @@ import {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from '../../src/programs/assign-targets';
 
@@ -155,5 +156,37 @@ describe('AssignToClientsInput', () => {
   it('refuses an unknown kind or a bad date', () => {
     expect(AssignToClientsInput.safeParse({ ...base, kind: 'week', targets: [{ clientId: ID(2), id: ID(3), date: '2026-11-07' }] }).success).toBe(false);
     expect(AssignToClientsInput.safeParse({ ...base, targets: [{ clientId: ID(2), id: ID(3), date: '7 Nov' }] }).success).toBe(false);
+  });
+});
+
+describe('AssignToClientsInput: sharing without a day', () => {
+  const base = { kind: 'any_time', sourceId: ID(1), today: '2026-11-07' } as const;
+
+  it('takes targets with no date', () => {
+    const r = AssignToClientsInput.safeParse({ ...base, targets: [{ clientId: ID(2), id: ID(3) }] });
+    expect(r.success).toBe(true);
+  });
+
+  it('refuses a date on a share (it has no day)', () => {
+    const r = AssignToClientsInput.safeParse({ ...base, targets: [{ clientId: ID(2), id: ID(3), date: '2026-11-08' }] });
+    expect(r.success).toBe(false);
+  });
+
+  it('still needs a date for every other kind', () => {
+    for (const kind of ['workout', 'program', 'copy'] as const) {
+      expect(AssignToClientsInput.safeParse({ ...base, kind, targets: [{ clientId: ID(2), id: ID(3) }] }).success).toBe(false);
+    }
+  });
+});
+
+describe('shareWithSummary', () => {
+  it('says how many clients got it', () => {
+    expect(shareWithSummary('Hip and core', [{ ok: true }])).toBe('Shared Hip and core with 1 client.');
+    expect(shareWithSummary('Hip and core', [{ ok: true }, { ok: true }])).toBe('Shared Hip and core with 2 clients.');
+  });
+
+  it('says how many did not get it', () => {
+    expect(shareWithSummary('Hip and core', [{ ok: true }, { ok: false }])).toBe("Shared Hip and core with 1 of 2 clients. 1 couldn't be shared.");
+    expect(shareWithSummary('Hip and core', [{ ok: false }])).toBe("Couldn't share Hip and core.");
   });
 });

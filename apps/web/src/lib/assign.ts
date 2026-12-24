@@ -90,3 +90,26 @@ export async function copyOne(
   }
   return { ok: true };
 }
+
+/**
+ * share_workout_any_time: one library workout onto one client's "Any time" list (no day). One client has it once:
+ * a second share while it is still in their list is refused with 23505 and the hint already_shared (two coaches at
+ * once, or a stale dialog). The same id again after a take back is 55000 taken_back.
+ */
+export async function shareOne(
+  supabase: SupabaseClient<Database>,
+  i: { newId: string; workoutId: string; clientId: string },
+): Promise<Outcome> {
+  const { error } = await supabase.rpc('share_workout_any_time', {
+    p_new_id: i.newId,
+    p_workout_id: i.workoutId,
+    p_client_id: i.clientId,
+  });
+  if (error) {
+    if (error.code === '42501') return fail('client_not_current', 'action:assign.shareOne');
+    if (error.code === '23505') return fail(error.hint === 'already_shared' ? 'any_time_already_shared' : 'schedule_conflict', 'action:assign.shareOne');
+    if (error.code === '55000' && error.hint === 'taken_back') return fail('any_time_taken_back', 'action:assign.shareOne');
+    return failFor(error, 'any_time_save_failed', 'action:assign.shareOne');
+  }
+  return { ok: true };
+}
