@@ -1,8 +1,8 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, showTodayJump, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
+import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday, heroLogLabel, kcalCard, localToday, mealGroups, stripTitle, weeksBackOf, type IsoDate, type MealPlanSlot } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { ChevronIcon } from '@/components/food/icons';
@@ -22,6 +22,7 @@ import { DayWeekSwitch } from '@/components/food/day-week';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
+import { foodDayReset } from '@/lib/food-day-reset';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { heroSlot } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
@@ -67,6 +68,7 @@ export default function FoodScreen() {
   const { at } = useLocalSearchParams<{ at?: string }>();
   useEffect(() => {
     if (!at) return;
+    foodDayReset.dayPicked();
     setDay(localToday());
     setView('day');
   }, [at]);
@@ -96,11 +98,34 @@ export default function FoodScreen() {
     setToday(now);
     setDay((d) => (d === prev ? now : d));
   }, []);
-  useFocusEffect(rollOver);
+  // Back to today, Day view: the Today icon or 30 minutes away (food-day-reset.ts; MJ, 24 Dec: no Today button).
+  const showToday = useCallback(() => {
+    setDay(localToday());
+    setView('day');
+  }, []);
+  const pickDay = (d: IsoDate) => {
+    foodDayReset.dayPicked();
+    setDay(d);
+  };
+  useFocusEffect(
+    useCallback(() => {
+      rollOver();
+      if (foodDayReset.opened()) showToday();
+    }, [rollOver, showToday]),
+  );
+  const visible = useIsFocused();
+  // The "more" menu of Next up counts as an open sheet too.
+  const menuOpen = useRef(false);
+  const onMenuOpen = useCallback((open: boolean) => {
+    menuOpen.current = open;
+  }, []);
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => state === 'active' && rollOver());
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') rollOver();
+      if (foodDayReset.appState(state, Date.now(), { visible, sheetOpen: sheetSlot !== null || menuOpen.current })) showToday();
+    });
     return () => sub.remove();
-  }, [rollOver]);
+  }, [rollOver, showToday, visible, sheetSlot]);
   useEffect(() => {
     const t = setTimeout(rollOver, msUntilMidnight());
     return () => clearTimeout(t);
@@ -140,8 +165,8 @@ export default function FoodScreen() {
   const logLabel = heroLogLabel(day, today);
   // Loading (mockup rule): grey rows in the list's shape, never "Loading…" or the meals card flashing before the plan.
   const loading = !showWeek && ((plan.status === 'loading' && !plan.data) || (status === 'loading' && meals.length === 0 && !showList));
-  const earlier = weeksBack < MAX_WEEKS_BACK - 1 ? () => setDay(addDays(day, -7)) : null;
-  const later = weeksBack > 0 ? () => setDay((d) => { const n = addDays(d, 7); return n > today ? today : n; }) : null;
+  const earlier = weeksBack < MAX_WEEKS_BACK - 1 ? () => pickDay(addDays(day, -7)) : null;
+  const later = weeksBack > 0 ? () => { const n = addDays(day, 7); pickDay(n > today ? today : n); } : null;
 
   return (
     <Screen
@@ -164,21 +189,6 @@ export default function FoodScreen() {
               Food
             </Text>
           </OfflineTitle>
-          {/* Only while another day is picked; it sits beside the title, where Goals used to be (MJ 21 Dec, board 5 H3). */}
-          {showTodayJump(day, today) ? (
-            <Pressable
-              onPress={() => setDay(today)}
-              accessibilityRole="button"
-              accessibilityLabel="Jump to today"
-              testID="food-jump-today"
-              hitSlop={{ top: 6, bottom: 6 }}
-              style={({ pressed }) => [styles.todayPill, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[font(700, 13), { color: palette.onPrimary }]}>
-                Today
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
         <View style={styles.titleActions}>
           <HeaderIcons idPrefix="food" />
@@ -189,7 +199,7 @@ export default function FoodScreen() {
         title={stripTitle(strip, weeksBack)}
         days={strip}
         selected={day}
-        onPick={setDay}
+        onPick={pickDay}
         onEarlier={earlier}
         onLater={later}
         goals={
@@ -263,6 +273,7 @@ export default function FoodScreen() {
           onUndo={() => void plan.undo(hero.slot)}
           onElse={() => go({ pathname: '/food/add', params: { day, meal: hero.slot } })}
           onViewRecipe={(id) => go({ pathname: '/recipes/[id]', params: { id } })}
+          onMenuOpen={onMenuOpen}
         />
       ) : null}
       {showList && planView ? (
@@ -365,7 +376,6 @@ const styles = StyleSheet.create({
   goals: { minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.copperText, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   goalsIcon: { width: 32, paddingHorizontal: 0 },
   goalsLabel: { color: palette.copperText },
-  todayPill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   // Add meal is the screen's one copper button (TH4, UI rules §2.1).
   add: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },

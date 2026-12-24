@@ -1,0 +1,45 @@
+// When the Food tab goes back to today (MJ, 24 Dec; it has no Today button): after a tap on the Today icon in the tab bar, and
+// after 30 minutes or more away from the app. A picked day stays otherwise, also over a visit to another tab. Never while a
+// sheet or an add-food screen is open: then it waits until Food is opened from another tab, so the day somebody just logged
+// for stays in view when that screen closes. Kept in memory: a fresh start of the app opens on today anyway.
+
+const AWAY_MS = 30 * 60_000;
+
+export function createFoodDayReset() {
+  let due = false;
+  /** Another tab was showing since Food was last in view. */
+  let left = false;
+  let awaySince: number | null = null;
+  return {
+    todayTapped() {
+      due = true;
+    },
+    /** A day was chosen in Food (or a link opened it on one): that choice is newer. */
+    dayPicked() {
+      due = false;
+    },
+    /** The route's segments, on every change. Screens over the tabs (add food, recipes) are not another tab. */
+    route(segments: readonly string[]) {
+      if (segments.includes('(tabs)') && !segments.includes('(food)')) left = true;
+    },
+    /** The Food screen came into view; true = show today. */
+    opened(): boolean {
+      const reset = due && left;
+      left = false;
+      if (reset) due = false;
+      return reset;
+    },
+    /** The app went away or came back; true = Food is in view with nothing open on it, show today now. */
+    appState(state: string, now: number, food: { visible: boolean; sheetOpen: boolean } = { visible: false, sheetOpen: false }): boolean {
+      if (state === 'background') awaySince ??= now;
+      if (state !== 'active' || awaySince === null) return false;
+      const long = now - awaySince >= AWAY_MS;
+      awaySince = null;
+      if (!long) return false;
+      due = !(food.visible && !food.sheetOpen);
+      return !due;
+    },
+  };
+}
+
+export const foodDayReset = createFoodDayReset();
