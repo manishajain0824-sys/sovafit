@@ -639,7 +639,8 @@ export function ClientCalendar({
         const code = failureCode(e, 'any_time_save_failed');
         refused = code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code);
       }
-      const landed = refused === null ? true : await clientWorkoutExists(newId).catch(() => null);
+      // Only while it is still on that day: since the lost answer the coach may have seen it there and moved it.
+      const landed = refused === null ? true : await clientWorkoutExists(newId, date).catch(() => null);
       if (landed === null) unclear.current.set(key, newId);
       else unclear.current.delete(key);
       if (!landed) {

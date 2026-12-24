@@ -67,7 +67,7 @@ async function shot(page: Page, name: string) {
   const dir = process.env.ASSESS_SHOTS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled' });
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -248,6 +248,20 @@ for (const { size, use } of SIZES) {
       await expect(dns).toBeVisible();
       await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
 
+      // ---------- Share without a day (drawn 24 Dec 2026): asked first, and Cancel changes nothing ----------
+      const shareButton = page.getByRole('button', { name: 'Share without a day', exact: true });
+      const question = page.getByRole('alertdialog', { name: 'Share with Vera without a day?' });
+      await expect(shareButton).toBeVisible();
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+      await shot(page, `${size}-share-button`);
+      await shareButton.click();
+      await expect(question.getByText("It goes to Vera's phone now. Vera can start it any time, and it never counts as missed.")).toBeVisible();
+      await expect(question).toContainText(dnsName);
+      await shot(page, `${size}-share-question`);
+      await question.getByRole('button', { name: 'Cancel' }).click();
+      await expect(question).toBeHidden();
+      expect(await dnsSaved()).toBe('draft true');
+
       // ---------- Suggested workout in the builder (AS5b) ----------
       await page.getByTestId('suggested-main').click();
       const sheet = page.getByRole('dialog', { name: 'Suggested workout' });
@@ -290,6 +304,20 @@ for (const { size, use } of SIZES) {
       await expect(page.getByTestId('report-priorities')).toContainText('Glute medius · L R');
       await expect(page.getByTestId('report-suggested').getByRole('link', { name: 'Open in builder' })).toBeVisible();
       await shot(page, `${size}-AS6-summary-findings`);
+      // Shared without a day from the same assessment: once, in the client's Any time list, shown on Training.
+      await page.getByTestId('report-suggested').getByRole('link', { name: 'Open in builder' }).click();
+      await shareButton.click();
+      await question.getByRole('button', { name: 'Share', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training$`));
+      await expect(page.locator('[data-without-a-day]').filter({ visible: true }).getByText('Corrective – Vera')).toBeVisible();
+      const shared = await admin.from('workouts').select('scheduled_on, workout_blocks (workout_exercises (exercise_id))').eq('client_id', client.id).eq('any_time', true);
+      expect(shared.error).toBeNull();
+      expect(shared.data).toHaveLength(1);
+      expect(shared.data![0]!.scheduled_on).toBeNull();
+      expect(shared.data![0]!.workout_blocks.flatMap((b) => b.workout_exercises.map((e) => e.exercise_id))).toContain(createdExercises[0]);
+      await shot(page, `${size}-share-on-training`);
+      await page.goto(`/clients/${client.id}/assessments/${a.data!.id}`);
+
       await findings.getByRole('link', { name: 'Findings' }).click();
       await expect(page.getByText('This assessment is finished, so its findings are locked.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Confirm left Glute medius' })).toHaveCount(0);

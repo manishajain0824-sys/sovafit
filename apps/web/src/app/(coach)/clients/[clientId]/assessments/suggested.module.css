@@ -118,6 +118,15 @@
   .bar.bar > p { flex: none; text-align: center; }
   .bar.bar > div:last-child { flex-direction: column; align-items: stretch; gap: var(--ct-space-1); }
   .bar.bar .main { order: -1; }
+  .bar.bar .share { margin-top: var(--ct-space-1); }
+}
+/* Wider, with "Share without a day": the three buttons on one line, then "Saved" and the quiet link on their own. */
+@media (min-width: 600px) {
+  .barTwoLines.barTwoLines { display: grid; grid-template-columns: 1fr auto auto auto; }
+  .barTwoLines.barTwoLines > div:last-child { display: contents; }
+  .barTwoLines .textButton { grid-row: 2; grid-column: 2 / -1; justify-self: end; padding-right: 0; }
+  .barTwoLines.barTwoLines > p { grid-row: 2; grid-column: 1; }
+  .barTwoLines > div:last-child > :first-child { grid-column: 2; }
 }
 
 /* ---------- The Swap and Add sheets ---------- */
