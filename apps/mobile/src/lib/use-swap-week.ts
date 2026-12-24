@@ -69,7 +69,9 @@ export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean
     moves.current++;
     setLoaded((l) => (l ? { ...l, rows: swapDays(l.rows, a, b) } : l));
   }, []);
+  /** A trade is being sent: a read begun before it may hold the days of either side of it, so it is ignored. */
+  const hold = useCallback(() => void moves.current++, []);
   /** Reads the days again, keeping the ones on the page until then. */
   const reload = useCallback(() => setRound((r) => r + 1), []);
-  return { days, rows: loaded?.rows ?? null, today: loaded?.today ?? null, ctx, move, reload };
+  return { days, rows: loaded?.rows ?? null, today: loaded?.today ?? null, ctx, move, hold, reload };
 }

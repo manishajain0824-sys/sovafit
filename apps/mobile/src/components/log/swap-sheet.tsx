@@ -25,8 +25,8 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
-import { daySwapMessage, dayTradeOptions, dayTradeWords, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
-import type { DayTradeResult, DayUndo } from '@/lib/day-trade';
+import { daySwapMessage, dayTradeOptions, dayTradeWords, swapLineHeight, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
+import type { DayTrade, DayTradeResult, DayUndo } from '@/lib/day-trade';
 import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
@@ -52,8 +52,9 @@ const DOUBLE_TAP_MS = 600;
 const TOP_GAP = 10;
 
 /** Trading two days of the week from this page (MJ, 24 Dec 2026): the screen's trade call and its Undo (use-day-trade.ts). */
+export type SwapPageTrade = Pick<DayTrade, 'a' | 'b' | 'undoing' | 'message' | 'before' | 'undo'>;
 export type SwapSheetDays = {
-  trade: (a: IsoDate, b: IsoDate, undoing: boolean, message: string) => Promise<DayTradeResult | null>;
+  trade: (p: SwapPageTrade) => Promise<DayTradeResult | null>;
   undo: DayUndo | null;
   dismissUndo: () => void;
 };
@@ -118,6 +119,9 @@ export function SwapSheet({
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [program, setProgram] = useState<ProgramChoice[]>([]);
+  // The tallest the line under the button has been since the page opened (long names, large text): it never shrinks.
+  const [tallestLine, setTallestLine] = useState(0);
+  useEffect(() => setTallestLine(0), [visible, window.fontScale]);
   // Tapping a pick or a program workout selects it; "Swap to X" confirms (mockup).
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -161,6 +165,8 @@ export function SwapSheet({
   const [trading, setTrading] = useState(false);
   const tradingRef = useRef(false);
   const [dayError, setDayError] = useState<string | null>(null);
+  // A trade got no answer and the days couldn't be read: today's workout may be another one, so none is picked for it.
+  const [daysUnknown, setDaysUnknown] = useState(false);
   // Counts the page's openings, so an answer that comes after it was closed doesn't close (or write on) the next one.
   const opening = useRef(0);
   const isOpen = useRef(visible);
@@ -171,21 +177,25 @@ export function SwapSheet({
     tradingRef.current = false;
     setTrading(false);
     setDayError(null);
+    setDaysUnknown(false);
   }, [visible]);
 
-  async function tradeDays(a: IsoDate, b: IsoDate, { undoing = false, atOnce = true }: { undoing?: boolean; atOnce?: boolean } = {}) {
-    if (tradingRef.current || starting !== null || (!undoing && !canTrade(a, b))) return;
+  async function tradeDays(a: IsoDate, b: IsoDate, { undo = null, atOnce = true }: { undo?: DayUndo | null; atOnce?: boolean } = {}) {
+    if (tradingRef.current || starting !== null || (!undo && !canTrade(a, b))) return;
     const mine = opening.current;
     const here = () => isOpen.current && opening.current === mine;
     tradingRef.current = true;
     setTrading(true);
     setDayError(null);
     pickUndo?.dismiss();
-    const message = daySwapMessage(a, b, ctx?.week ?? [], weekdayShort);
+    const before = week.rows ?? [];
+    const message = daySwapMessage(a, b, before, weekdayShort);
+    week.hold();
     // Dropped rows trade places as the finger lifts, and a refusal puts them back; a tapped day waits for the answer.
     if (atOnce) week.move(a, b);
-    const result = await dayTrade.trade(a, b, undoing, message);
-    if (opening.current === mine && atOnce !== (result?.ok ?? false)) week.move(a, b);
+    const result = await dayTrade.trade({ a, b, undoing: undo !== null, message, before, undo });
+    const traded = result !== null && (result.ok || result.days === 'traded');
+    if (opening.current === mine && atOnce !== traded) week.move(a, b);
     if (result && !result.ok) {
       if (here()) setDayError(result.message);
       else Alert.alert(result.message);
@@ -193,7 +203,12 @@ export function SwapSheet({
     if (opening.current !== mine) return;
     tradingRef.current = false;
     setTrading(false);
-    if (result?.ok) week.reload();
+    // The server's days are the truth after every answer, today's date with them. With none, they were just asked for in
+    // vain, and the next try asks again before it trades.
+    const unknown = result !== null && !result.ok && result.days === 'unknown';
+    setDaysUnknown(unknown);
+    if (unknown) return;
+    week.reload();
   }
   const inSight = useRef<ComponentRef<typeof View>>(null);
   const dayDrag = useSwapDaysDrag({
@@ -254,7 +269,7 @@ export function SwapSheet({
   // Today became a rest day: there is no workout to do another one instead of.
   const restToday = plannedName !== null && week.rows !== null && onToday.length === 0;
   // Nothing may be picked while a swap is on its way, or until the screen knows today's new workout.
-  const locked = starting !== null || trading || (plannedName !== null && week.rows !== null && target === null);
+  const locked = starting !== null || trading || daysUnknown || (plannedName !== null && week.rows !== null && target === null);
   const copy = swapSheetCopy(plannedName === null ? null : todayName, withoutStart);
   const intro = picksOnly ? `Your coach added these for today. Pick one to do instead of ${todayName}.` : raised.length > 0 ? swapPageIntro(restToday ? null : todayName) : copy.intro;
   const searchable = past.state === 'ready' && workoutSearchVisible(past.coach.length + past.repeat.length);
@@ -295,7 +310,7 @@ export function SwapSheet({
     ? {
         message: dayTrade.undo.message,
         label: 'Undo day swap',
-        undo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true }),
+        undo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undo: dayTrade.undo }),
         dismiss: dayTrade.dismissUndo,
       }
     : pickUndo
@@ -323,6 +338,9 @@ export function SwapSheet({
     } else if (chosen.kind === 'alternate') onAlternate?.(chosen.id);
     else onProgram?.(chosen.id);
   };
+  // At large text the title and its X stay above the scrolling page, in the same place.
+  const headerStays = window.fontScale > 1.3;
+  const header = <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />;
   // Build my own: first when logging a workout, last (under Other options) when swapping.
   const buildOwn = (
             <Pressable
@@ -393,16 +411,18 @@ export function SwapSheet({
             <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
           </View>
         ) : (
+          <>
+          {headerStays ? <View style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[3] }]}>{header}</View> : null}
           <View ref={inSight} collapsable={false} style={styles.flex}>
           <ScrollView
             ref={scrollRef}
             scrollEnabled={!dayDrag.lifted}
-            contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
+            contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }, headerStays && { paddingTop: 0 }]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             testID="swap-sheet"
           >
-            <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
+            {headerStays ? null : header}
             <Text style={[text('body'), styles.muted]}>{intro}</Text>
             {week.days.length > 0 ? (
               <View testID="swap-calendar" style={[{ gap: space[1] }, styles.calendar]}>
@@ -700,6 +720,7 @@ export function SwapSheet({
             {swapping && !picksOnly && !restToday ? buildOwn : null}
           </ScrollView>
           </View>
+          </>
         )}
         {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0 || swaps > 0) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
@@ -716,27 +737,36 @@ export function SwapSheet({
               busy={chosen !== null && (chosen.kind === 'day' ? trading : starting === `${chosen.kind === 'alternate' ? 'alternate' : 'coach'}:${chosen.id}`)}
               onPress={confirm}
             />
-            {footer.done && lastUndo ? (
-              // The Undo tap area is 44 pt around a 30 pt pill; the margins take back what that adds, as far as the
-              // room below the footer allows, so the button barely moves.
-              // Large text: the words wrap, and Undo goes under them when there is no room beside.
-              <View testID="swap-undo-line" style={[styles.undoLine, window.fontScale <= 1.3 && { marginTop: -7, marginBottom: -Math.min(13, 3 + insets.bottom) }]}>
-                <Text testID="swap-undo-message" style={[styles.undoWords, styles.bold]}>
-                  {lastUndo.message}
+            {/* One room for the sentence and the Undo line, so the button above never moves between them. */}
+            <View
+              testID="swap-footer-line"
+              style={{ minHeight: Math.max(swapLineHeight(window.fontScale), tallestLine) }}
+              onLayout={(e) => {
+                const { height } = e.nativeEvent.layout;
+                setTallestLine((was) => Math.max(was, height));
+              }}
+            >
+              {footer.done && lastUndo ? (
+                // The Undo tap area is 44 pt around a 30 pt pill; the margins fit it in the room of two lines of words.
+                // Large text: the words wrap, and Undo goes under them when there is no room beside.
+                <View testID="swap-undo-line" style={[styles.undoLine, window.fontScale <= 1.3 && { marginVertical: -4, flexWrap: 'nowrap' }]}>
+                  <Text testID="swap-undo-message" numberOfLines={2} style={[styles.undoWords, styles.bold]}>
+                    {lastUndo.message}
+                  </Text>
+                  <Pressable testID="swap-undo" onPress={lastUndo.undo} accessibilityRole="button" accessibilityLabel={lastUndo.label} style={styles.undoTap}>
+                    {({ pressed }) => (
+                      <View style={[styles.undoPill, pressed && styles.pressed]}>
+                        <Text style={[styles.undoWords, styles.bold]}>Undo</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+              ) : (
+                <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
+                  {footer.line}
                 </Text>
-                <Pressable testID="swap-undo" onPress={lastUndo.undo} accessibilityRole="button" accessibilityLabel={lastUndo.label} style={styles.undoTap}>
-                  {({ pressed }) => (
-                    <View style={[styles.undoPill, pressed && styles.pressed]}>
-                      <Text style={[styles.undoWords, styles.bold]}>Undo</Text>
-                    </View>
-                  )}
-                </Pressable>
-              </View>
-            ) : (
-              <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
-                {footer.line}
-              </Text>
-            )}
+              )}
+            </View>
           </View>
         ) : null}
         </View>

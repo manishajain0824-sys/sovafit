@@ -6,7 +6,7 @@ import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { useScanSaved } from '@/lib/use-scan-saved';
-import { SwapSheet } from '@/components/log/swap-sheet';
+import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
@@ -415,10 +415,10 @@ export default function Today() {
     setRefreshKey((k) => k + 1);
     void load();
   };
-  async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
-    const result = await dayTrade.trade({ a, b, undoing, message, keepUndo: true, after: reloadDays });
+  async function tradeOnPage(p: SwapPageTrade): Promise<DayTradeResult | null> {
+    const result = await dayTrade.trade({ ...p, picks: Object.values(planned), restore: swapState.restore, keepUndo: true, after: reloadDays });
     if (!sheetOpen.current) dayTrade.dismissUndo();
-    else if (result?.ok && !undoing) swapMade();
+    else if (result?.ok && !p.undoing) swapMade();
     return result;
   }
   async function buildOwn(name: string) {

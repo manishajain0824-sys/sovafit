@@ -61,6 +61,8 @@ export type WorkoutSwapState = {
   choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
   /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
+  /** Stores workouts again that were chosen before a day trade was undone; throws when one can't be. */
+  restore: (picks: readonly PlannedSwap[]) => Promise<void>;
   /** Undo goes (a new pick, the page closed), the swap stays. */
   dismissUndo: () => void;
   /**
@@ -278,6 +280,21 @@ export function useWorkoutSwap(
     }
   }, [key, put, readPlanned, showUndo, withoutStart]);
 
+  const restore = useCallback(
+    async (picks: readonly PlannedSwap[]): Promise<void> => {
+      if (!withoutStart || !begin()) throw new Error('restore swap: not now');
+      try {
+        for (const s of picks) {
+          const stored = await setPlannedSwap(s.workoutId, s.sourceKind, s.sourceId);
+          if (mounted.current) put(s.workoutId, stored);
+        }
+      } finally {
+        end();
+      }
+    },
+    [put, withoutStart],
+  );
+
   // Switched off while an Undo shows (the internal answer changed): the bar goes, so nothing more is written.
   useEffect(() => {
     if (!withoutStart) showUndo(null);
@@ -316,6 +333,7 @@ export function useWorkoutSwap(
     sources,
     choose,
     undo,
+    restore,
     clear,
     dismissUndo: useCallback(() => showUndo(null), [showUndo]),
     undoVisible: undoWindow !== null,

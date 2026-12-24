@@ -104,6 +104,27 @@ export const moveOptionDate = (name: string): IsoDate | null => (name.startsWith
 /** What the server answered to swap_workout_days: its error code (and message), kept so the screen can say why. */
 export type SwapDaysFailure = { code?: string | null; message?: string | null };
 
+/** Whether the server said no (nothing was traded), rather than no answer coming back, when nobody knows. */
+export function daySwapRefused(e: unknown): boolean {
+  const { code, message } = (typeof e === 'object' && e !== null ? e : {}) as SwapDaysFailure;
+  return code === 'PT429' || code === '42501' || code === '22023' || (typeof message === 'string' && /\bclient_paused\b/.test(message));
+}
+
+/**
+ * What the days say about trading `a` and `b`, asked when they held `before`: 'ready' (as then), 'made' (they already
+ * traded places) or 'changed' (anything else, such as a workout the coach added meanwhile).
+ */
+export function tradeState(before: readonly DragWorkout[], now: readonly DragWorkout[], a: IsoDate, b: IsoDate): 'ready' | 'made' | 'changed' {
+  const on = (list: readonly DragWorkout[], d: IsoDate) =>
+    list
+      .filter((w) => w.scheduledOn === d)
+      .map((w) => w.id)
+      .sort()
+      .join();
+  if (on(now, a) === on(before, a) && on(now, b) === on(before, b)) return 'ready';
+  return on(now, a) === on(before, b) && on(now, b) === on(before, a) ? 'made' : 'changed';
+}
+
 /** The words for a refused or failed trade; `undoing` says "undo" where the trade itself isn't the thing the person did. */
 export function daySwapFailure(e: unknown, undoing: boolean): string {
   const { code, message } = (typeof e === 'object' && e !== null ? e : {}) as SwapDaysFailure;
@@ -170,3 +191,9 @@ export const swapPageIntro = (todayName: string | null): string =>
 
 /** The Swap page's day column: 52 pt, and wider at large text so "Today" never breaks in the middle of the word. */
 export const swapDayWidth = (fontScale: number): number => Math.max(52, Math.ceil(40 * fontScale));
+
+/**
+ * The room under the Swap page's button, the same for the sentence and the Undo line, so the button stays put: two lines
+ * of words, and at large text the Undo tap area (44, or as tall as its word) too, which goes under them there.
+ */
+export const swapLineHeight = (fontScale: number): number => Math.ceil(2 * 18 * fontScale) + (fontScale > 1.3 ? Math.max(44, Math.ceil(18 * fontScale) + 2) : 0);
