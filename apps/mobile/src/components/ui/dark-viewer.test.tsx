@@ -1,4 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Called as a function (no renderer): its one state is kept here, and an effect runs at once.
+const state = vi.hoisted((): { shown?: unknown } => ({}));
+vi.mock('react', async (orig) => ({
+  ...(await orig<typeof import('react')>()),
+  useState: (first: unknown) => [(state.shown ??= first), (to: unknown) => void (state.shown = to)],
+  useEffect: (run: () => void) => run(),
+}));
 
 vi.mock('./app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('expo-status-bar', () => ({ StatusBar: 'StatusBar' }));
@@ -15,9 +23,22 @@ const clock = (modal: El) => (modal.props.children as (El | null)[]).find((c) =>
 const open = (props: { visible?: boolean; fade?: boolean } = {}) => DarkViewer({ visible: true, onClose: () => {}, ground: 'dark', children: null, ...props }) as unknown as El;
 
 describe('the dark full-screen viewer', () => {
-  it('has a light clock only while it is open', () => {
-    expect(clock(open())).toBe('light');
-    expect(clock(open({ visible: false }))).toBeUndefined();
+  beforeEach(() => void (state.shown = undefined));
+  const onShow = (modal: El) => (modal.props.onShow as () => void)();
+
+  it('turns the clock light only once it is open, each time, and gives it back on closing', () => {
+    for (let time = 0; time < 2; time += 1) {
+      const opening = open();
+      expect(clock(opening)).toBeUndefined();
+      onShow(opening);
+      expect(clock(open())).toBe('light');
+      expect(clock(open({ visible: false }))).toBeUndefined();
+    }
+  });
+
+  it('a late "open" after closing does not count for the next time', () => {
+    onShow(open({ visible: false }));
+    expect(clock(open())).toBeUndefined();
   });
 
   it('is a real full-screen pop-up: iPhone ignores the clock colour of a transparent one', () => {
