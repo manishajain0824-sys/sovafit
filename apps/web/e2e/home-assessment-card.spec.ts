@@ -50,11 +50,11 @@ async function measure(page: Page): Promise<Line[]> {
     const list = [
       { name: 'Title', rect: textRect(hero.querySelector('h2')!), color: getComputedStyle(hero.querySelector('h2')!).color },
       // The caption under the title (the hint is for screen readers only on this card).
-      { name: 'Caption', rect: textRect(hero.querySelector('p:not([id])')!), color: getComputedStyle(hero.querySelector('p:not([id])')!).color },
+      { name: 'Caption', rect: textRect(hero.querySelector('[data-testid="home-card-lead"]')!), color: getComputedStyle(hero.querySelector('[data-testid="home-card-lead"]')!).color },
       input.value
         ? { name: 'Typed name', rect: inputText, color: getComputedStyle(input).color }
         : { name: 'Placeholder', rect: inputText, color: getComputedStyle(input, '::placeholder').color },
-      { name: 'Start assessment', rect: textRect(startLabel), color: getComputedStyle(startLabel).color },
+      { name: 'Start', rect: textRect(startLabel), color: getComputedStyle(startLabel).color },
     ];
     return list.map((t) => ({ name: t.name, color: t.color, rect: { x: t.rect.x, y: t.rect.y, width: t.rect.width, height: t.rect.height } }));
   });
@@ -102,10 +102,11 @@ for (const theme of THEMES)
 
       test('Run an assessment is the painter hero card, and every line of words on it is at least 4.5 : 1', async ({ page }, testInfo) => {
         const hero = await openHome(page, theme);
-        // The painter hero (rule 27): a hairline edge and a soft copper glow over the card fill, no picture.
-        await expect(hero).toHaveCSS('background-image', /radial-gradient/);
-        await expect(hero).toHaveCSS('border-top-width', '1px');
+        // MJ's drawing (23 Dec 2026): a plain card fill (no glow, no picture) with a 2px primary line.
+        await expect(hero).toHaveCSS('background-image', 'none');
+        await expect(hero).toHaveCSS('border-top-width', '2px');
         await expect(hero.getByTestId('run-hero-picture')).toHaveCount(0);
+        await expect(hero.getByRole('heading', { name: 'Run an Assessment' })).toBeVisible();
         await expect(hero.getByText('Movement · Imbalances · Exercise recommendations')).toBeVisible();
 
         const atRest = await measure(page);
