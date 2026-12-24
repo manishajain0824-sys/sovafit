@@ -188,14 +188,16 @@
 .today .dayNumber { background: var(--ct-primary); color: var(--ct-on-primary); }
 
 /* ---------- 1 week ---------- */
-.strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-/* The week so far: a line through the marks, filled up to today. */
-.line { position: absolute; top: 72px; right: calc(100% / 14); left: calc(100% / 14); height: 2px; border-radius: 2px; background: var(--ct-card-edge); }
+.strip { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+/* The week so far: a line through the marks, filled up to today. It runs over the selected day's tint, under the marks. */
+.line { position: absolute; z-index: 1; pointer-events: none; top: 72px; right: calc(100% / 14); left: calc(100% / 14); height: 2px; border-radius: 2px; background: var(--ct-card-edge); }
 .line > span { display: block; height: 100%; border-radius: 2px; background: var(--ct-primary); }
 /* Positioned, so the marks sit on the line and not under it. */
 .tile { position: relative; gap: 2px; padding: 6px 2px 8px; border-radius: var(--ct-radius-tile); }
 .weekday { color: var(--ct-text2); font-size: 12px; line-height: 16px; font-weight: 700; }
-.tile .mark { margin-top: 6px; }
+.tile .mark { z-index: 2; margin-top: 6px; }
+/* A faded day (dragging) is a layer of its own: the line goes back under the days so it doesn't cross their marks. */
+.strip:has(.dropLocked) .line { z-index: auto; }
 .tileName, .tileNote, .tileChip { display: none; }
 
 /* ---------- 2 weeks, 4 weeks, Month ---------- */

@@ -474,6 +474,10 @@
 .programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
+/* iPad: a row of their own under the title, from the left. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .trainingActions.trainingActions { width: 100%; margin-left: 0; }
+}
 @media (max-width: 599.98px) {
   .trainingHead.trainingHead { gap: 0; }
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
