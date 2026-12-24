@@ -440,6 +440,22 @@ describe('a refused save with taps that change the rows', () => {
     expect(exercises(server.doc!)[0]!.substituteOptions).toHaveLength(2);
   });
 
+  it('a delete is left out when the other tab made that set the last working set; its Undo changes nothing', () => {
+    const start = filled();
+    const [warmup, kept, ...rest] = exercises(start)[0]!.sets;
+    const id = exercises(start)[0]!.id;
+    // A warm-up and working sets: without the check, the warm-up would let the last working set go.
+    const doc = { ...start, blocks: start.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (e.id === id ? { ...e, sets: [{ ...warmup!, setType: 'warmup' as const }, kept!, ...rest] } : e)) })) } as WorkoutLogDoc;
+    const remove = (l: WorkoutLogDoc, setId: string) => deleteSetsTap([setRemoval(exercises(l)[0]!, setId)!], T);
+    const server = new Server(doc);
+    const cut = remove(doc, kept!.id);
+    const a = applyEdit(openCopy(server.doc), cut.edit);
+    sync(rest.reduce((c, s) => applyEdit(c, remove(c.doc!, s.id).edit), openCopy(server.doc)), server);
+    const done = sync(a, server).copy;
+    expect(exercises(server.doc!)[0]!.sets.map((s) => s.id)).toEqual([warmup!.id, kept!.id]);
+    expect(restoreLogSets(done.doc!, cut.removed, T)).toBe(done.doc);
+  });
+
   it('a drop or a tick on a set the other tab deleted is left out; the added set stays', () => {
     const start = filled();
     const server = new Server(start);
