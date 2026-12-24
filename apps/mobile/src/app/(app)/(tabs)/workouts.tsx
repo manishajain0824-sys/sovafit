@@ -3,7 +3,7 @@ import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { addDays, canStartSessionOn, formatLogDuration, localToday, plannedCopyForStart, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { AnyTimeList } from '@/components/any-time-list';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
@@ -12,7 +12,7 @@ import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
-import { NO_ANY_TIME, anyTimeRows, sessionsWithLocal, visibleExtras, type AnyTimeData, type AnyTimeRowView } from '@/lib/any-time-logic';
+import { NO_ANY_TIME, anyTimeRows, copyLinks, sessionsWithLocal, todaysCopy, visibleExtras, type AnyTimeData, type AnyTimeRowView } from '@/lib/any-time-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchAnyTimeSessions, fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
 import { anyTimeFor, extrasForWeek, logsForWeek } from '@/lib/plan-cache';
@@ -71,14 +71,18 @@ import {
 } from '@/lib/workout-swap-logic';
 import type { ShownError } from '@/lib/error-shown';
 
+type TodayPlan = { week: PlannedWorkout[]; logs: LogForDay[] };
+
 type WeekData = {
   weekStart: IsoDate;
   week: PlannedWorkout[];
   logs: LogForDay[];
   /** The week's extra workouts (not on the plan), on the day they finished (extra-logs.ts). */
   extras: ExtraLog[];
-  /** The Any time list: workouts shared with no day, and their sessions (any-time-logic.ts). */
-  anyTime: AnyTimeData;
+  /** The Any time list: workouts shared with no day, and their sessions (any-time-logic.ts). Null: it can't be read. */
+  anyTime: AnyTimeData | null;
+  /** Today's workouts and logs when the week shown is not today's: an Any time workout may have a planned copy today. */
+  todayPlan: TodayPlan | null;
   comingUp: PlannedWorkout[];
   /** Shown from the copy saved on the phone (no signal). */
   offline: boolean;
@@ -96,25 +100,37 @@ async function readAnyTime(): Promise<AnyTimeData | null> {
   }
 }
 
+/** Today's workouts and logs, for a week on screen that isn't today's; the saved ones when they can't be read. */
+async function readTodayPlan(today: IsoDate): Promise<TodayPlan | null> {
+  try {
+    const [week, logs] = await Promise.all([fetchPlannedBetween(today, today), fetchLogsForDays(today, today)]);
+    return { week, logs };
+  } catch {
+    const cached = await readCachedPlan();
+    return cached?.weekStart === startOfWeek(today) ? { week: cached.week, logs: cached.logs } : null;
+  }
+}
+
 /** Everything the tab shows for one week: its plan, its logs (for ✓) and the next workouts after today. */
 async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
   const to = addDays(from, 6);
   const thisWeek = from === startOfWeek(today);
   try {
-    const [week, freshLogs, freshExtras, comingUp, freshAnyTime] = await Promise.all([
+    const [week, freshLogs, freshExtras, comingUp, freshAnyTime, todayPlan] = await Promise.all([
       fetchPlannedBetween(from, to),
       // The ✓ marks must survive a failed read: then the logs saved with the plan are used (null = not read).
       fetchLogsForDays(from, to).catch(() => null),
       fetchExtraLogs(from, to).catch(() => null),
       fetchComingUp(today),
       readAnyTime(),
+      thisWeek ? null : readTodayPlan(today),
     ]);
     const cached = freshLogs === null || freshExtras === null || freshAnyTime === null ? await readCachedPlan() : null;
     const logs = logsForWeek(freshLogs, cached, from);
     const extras = extrasForWeek(freshExtras, cached, from);
     const anyTime = anyTimeFor(freshAnyTime, cached);
-    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs, extras, anyTime });
-    return { weekStart: from, week, logs, extras, anyTime, comingUp, offline: false };
+    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs, extras, ...(anyTime ? { anyTime } : {}) });
+    return { weekStart: from, week, logs, extras, anyTime, todayPlan, comingUp, offline: false };
   } catch (e) {
     const cached = await readCachedPlan();
     if (!cached || cached.weekStart !== from) throw e;
@@ -125,6 +141,7 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
       logs: cached.logs,
       extras: cached.extras ?? [],
       anyTime: anyTimeFor(null, cached),
+      todayPlan: null,
       comingUp: cached.comingUp.filter((w) => w.scheduledOn > today),
       offline: true,
     };
@@ -135,7 +152,7 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
 async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null> {
   const cached = await readCachedPlan();
   if (!cached || cached.weekStart !== from) return null;
-  return { weekStart: from, week: cached.week, logs: cached.logs, extras: cached.extras ?? [], anyTime: anyTimeFor(null, cached), comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
+  return { weekStart: from, week: cached.week, logs: cached.logs, extras: cached.extras ?? [], anyTime: anyTimeFor(null, cached), todayPlan: null, comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
 }
 
 export default function Workouts() {
@@ -173,7 +190,8 @@ export default function Workouts() {
       if (ticket !== latest.current) return;
       setLoading(false);
       setData(next);
-      setError(null);
+      // The list couldn't be read and none is saved: say so, never an empty list as if nothing was shared.
+      setError(next.anyTime === null && !next.offline ? { code: 'workouts_load_failed', text: LOAD_FAILED } : null);
     } catch {
       if (ticket !== latest.current) return;
       setLoading(false);
@@ -206,7 +224,9 @@ export default function Workouts() {
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
   const ownStatuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
-  const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
+  // The workouts on screen, and today's when another week is shown (their swaps decide which copy an Any time row starts).
+  const withToday = useMemo(() => [...week, ...(shown?.todayPlan?.week ?? []).filter((t) => !week.some((w) => w.doc.id === t.doc.id))], [week, shown]);
+  const weekIds = useMemo(() => withToday.map((w) => w.doc.id), [withToday]);
   // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
   const withoutStart = useSwapWithoutStart();
   const swapState = useWorkoutSwap(weekIds, refreshKey, withoutStart);
@@ -239,14 +259,21 @@ export default function Workouts() {
   // The Any time list: its sessions with this phone's own copies over the server's. Today's planned copy of an item (made
   // by "Give it a day") that is still to do is the one Preview and Start use, so the day is ticked and never missed.
   const anyTime = useMemo<AnyTimeData>(
-    () => ({ items: shown?.anyTime.items ?? NO_ANY_TIME.items, sessions: sessionsWithLocal(shown?.anyTime.sessions ?? [], { log: active, pending, finishedLog }) }),
-    [shown, active, pending, finishedLog],
+    () => ({
+      items: shown?.anyTime?.items ?? NO_ANY_TIME.items,
+      sessions: sessionsWithLocal(shown?.anyTime?.sessions ?? [], { log: active, pending, finishedLog }, copyLinks([...withToday, ...(shown?.comingUp ?? [])])),
+    }),
+    [shown, active, pending, finishedLog, withToday],
   );
   const anyTimeRowViews = useMemo(() => {
-    const copies = [...week, ...(shown?.comingUp ?? [])].map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn, fromAnyTimeId: w.fromAnyTimeId ?? null }));
-    const logs = Object.entries(statuses).map(([workoutId, s]) => ({ workoutId, status: s.kind === 'done' ? ('completed' as const) : ('in_progress' as const) }));
-    return anyTimeRows(anyTime, (itemId) => plannedCopyForStart(itemId, copies, logs, swaps, today), today);
-  }, [anyTime, week, shown, statuses, swaps, today]);
+    const copyOf = todaysCopy({
+      planned: withToday,
+      statuses: workoutStatuses([...(shown?.logs ?? []), ...(shown?.todayPlan?.logs ?? [])], active, finished, pending),
+      swapped: { ...swapState.planned, ...swapState.swaps },
+      today,
+    });
+    return anyTimeRows(anyTime, copyOf, today);
+  }, [anyTime, withToday, shown, active, finished, pending, swapState.planned, swapState.swaps, today]);
   function openAnyTime(row: AnyTimeRowView) {
     // In progress: back into it (a tap on the row, as on the Resume bar). Else the usual Preview, where Start is.
     if (row.logId) void resumeLog(row.logId);

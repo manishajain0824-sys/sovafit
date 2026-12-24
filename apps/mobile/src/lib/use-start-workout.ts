@@ -14,7 +14,7 @@ import { NothingToResume, useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
 /** How long Start waits for the server before using the copy on screen. */
-const DETAIL_WAIT_MS = 5000;
+export const DETAIL_WAIT_MS = 5000;
 export const START_FAILED = 'Couldn’t start a workout. Try again.';
 /** A past workout couldn't be read (no signal, or it is gone). */
 export const PAST_FAILED = 'Couldn’t open that workout. Check your connection and try again.';

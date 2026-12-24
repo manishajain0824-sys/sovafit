@@ -4,6 +4,7 @@
 import {
   anyTimeStatus,
   anyTimeStatusText,
+  plannedCopyForStart,
   sortAnyTime,
   startLogFromWorkout,
   type AnyTimeSession,
@@ -11,7 +12,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import type { LogSource } from './active-log-logic';
+import type { LogSource, WorkoutStatus } from './active-log-logic';
 import type { ExtraLog } from './extra-logs';
 import { planMeta, planTotals } from './workouts-plan';
 
@@ -23,35 +24,59 @@ export type AnyTimeData = { items: AnyTimeEntry[]; sessions: AnyTimeSession[] };
 
 export const NO_ANY_TIME: AnyTimeData = { items: [], sessions: [] };
 
-/** A log on this phone as a session of the list (null for one that does not name an item, or a discarded one). */
-function sessionOf(doc: WorkoutLogDoc): AnyTimeSession | null {
-  if (!doc.anyTimeWorkoutId || (doc.status !== 'in_progress' && doc.status !== 'completed')) return null;
-  return {
-    id: doc.id,
-    anyTimeWorkoutId: doc.anyTimeWorkoutId,
-    workoutId: doc.workoutId,
-    status: doc.status,
-    startedAt: doc.startedAt,
-    finishedAt: doc.finishedAt,
-  };
-}
-
 /**
  * The sessions of the list: the server's, with this phone's own copies over them, so one just started or finished
  * shows at once and works without signal, and one discarded here goes at once. Oldest copy first; the slot's wins.
+ *
+ * A log started from Today or the planned day carries no link on the phone (the server adds it when it saves): the link
+ * is then the server row's, or before the upload the one of the planned copy it was started from (`linkOf`).
  */
 export function sessionsWithLocal(
   server: readonly AnyTimeSession[],
   local: { log: WorkoutLogDoc | null; pending?: readonly WorkoutLogDoc[]; finishedLog?: WorkoutLogDoc | null },
+  linkOf: (plannedWorkoutId: string) => string | null = () => null,
 ): AnyTimeSession[] {
   const byId = new Map(server.map((s) => [s.id, s]));
   for (const doc of [local.finishedLog ?? null, ...(local.pending ?? []), local.log]) {
     if (!doc) continue;
-    const s = sessionOf(doc);
-    if (s) byId.set(doc.id, s);
-    else if (doc.anyTimeWorkoutId || byId.has(doc.id)) byId.delete(doc.id);
+    if (doc.status !== 'in_progress' && doc.status !== 'completed') {
+      byId.delete(doc.id);
+      continue;
+    }
+    const row = byId.get(doc.id);
+    const link = doc.anyTimeWorkoutId ?? row?.anyTimeWorkoutId ?? (doc.workoutId ? linkOf(doc.workoutId) : null);
+    if (!link) continue;
+    byId.set(doc.id, {
+      id: doc.id,
+      anyTimeWorkoutId: link,
+      workoutId: doc.workoutId ?? row?.workoutId ?? null,
+      status: doc.status,
+      startedAt: doc.startedAt,
+      finishedAt: doc.finishedAt,
+    });
   }
   return [...byId.values()];
+}
+
+/** The shared workout each planned copy came from ("Give it a day"), for `sessionsWithLocal`. */
+export function copyLinks(planned: ReadonlyArray<{ doc: { id: string }; fromAnyTimeId?: string | null }>): (plannedWorkoutId: string) => string | null {
+  const links = new Map(planned.flatMap((w) => (w.fromAnyTimeId ? [[w.doc.id, w.fromAnyTimeId] as const] : [])));
+  return (id) => links.get(id) ?? null;
+}
+
+/**
+ * Today's planned copy of an item, still to do, whichever week the tab shows: `planned` must hold today's workouts (the
+ * week on screen may not). Null when it is done, going, or swapped (`swapped`: planned workout ids).
+ */
+export function todaysCopy(p: {
+  planned: ReadonlyArray<{ doc: { id: string }; scheduledOn: IsoDate; fromAnyTimeId?: string | null }>;
+  statuses: Readonly<Record<string, WorkoutStatus>>;
+  swapped: Readonly<Record<string, unknown>>;
+  today: IsoDate;
+}): (itemId: string) => { id: string } | null {
+  const copies = p.planned.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn, fromAnyTimeId: w.fromAnyTimeId ?? null }));
+  const logs = Object.entries(p.statuses).map(([workoutId, s]) => ({ workoutId, status: s.kind === 'done' ? ('completed' as const) : ('in_progress' as const) }));
+  return (itemId) => plannedCopyForStart(itemId, copies, logs, p.swapped, p.today);
 }
 
 /**
@@ -128,13 +153,4 @@ export function visibleExtras(extras: readonly ExtraLog[]): ExtraLog[] {
 /** The Preview's counts line for an item: "4 exercises · 11 sets", with no date (an item has none). */
 export function anyTimeMeta(doc: Pick<WorkoutDoc, 'blocks'>): string {
   return planMeta(planTotals(doc), true).replace(/ /g, '\u00A0');
-}
-
-/**
- * The summary's "Changes from the plan" is hidden for a session of the list that a planned day has taken in: the server
- * may have matched it after the phone started it from the shared workout's own exercises, and a comparison with the
- * day's copy would show changes that were never made.
- */
-export function showsPlanChanges(log: Pick<WorkoutLogDoc, 'workoutId' | 'anyTimeWorkoutId'>): boolean {
-  return !(log.anyTimeWorkoutId && log.workoutId);
 }

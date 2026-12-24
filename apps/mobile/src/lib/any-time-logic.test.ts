@@ -1,6 +1,6 @@
 import type { WorkoutDoc, WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, previewCopy, sessionsWithLocal, showsPlanChanges, visibleExtras } from './any-time-logic';
+import { NO_ANY_TIME, anyTimeMeta, anyTimeRows, anyTimeStart, copyLinks, previewCopy, sessionsWithLocal, todaysCopy, visibleExtras } from './any-time-logic';
 import { extrasForDays, type ExtraLog } from './extra-logs';
 
 type Built = { build: (makeId: () => string, at: string) => WorkoutLogDoc };
@@ -60,6 +60,42 @@ describe('sessionsWithLocal', () => {
   });
 });
 
+describe('a session started from Today or the planned day (its own copy here has no link)', () => {
+  const planned = [{ doc: { id: COPY }, scheduledOn: '2026-12-24', fromAnyTimeId: ITEM }];
+  const noLink = (over: Partial<WorkoutLogDoc> = {}) => logDoc({ workoutId: COPY, anyTimeWorkoutId: undefined, ...over });
+  it('keeps the link and the planned day of the server’s row, with this phone’s status over it', () => {
+    const row = sess({ workoutId: COPY, status: 'in_progress', finishedAt: null });
+    const done = noLink({ status: 'completed', finishedAt: '2026-12-24T15:40:00Z' });
+    for (const local of [{ log: done }, { log: null, pending: [done] }, { log: null, finishedLog: done }]) {
+      expect(sessionsWithLocal([row], local)).toEqual([{ ...row, status: 'completed', finishedAt: '2026-12-24T15:40:00Z' }]);
+    }
+    expect(sessionsWithLocal([row], { log: noLink({ workoutId: null }) })[0]).toMatchObject({ anyTimeWorkoutId: ITEM, workoutId: COPY });
+    expect(sessionsWithLocal([row], { log: noLink({ status: 'discarded' }) })).toEqual([]);
+  });
+  it('before the upload, takes the link of the planned copy; the row then says In progress, then Done', () => {
+    const items = [{ doc: wk(ITEM, 'Pull'), createdAt: '2026-12-01T00:00:00Z' }];
+    const text = (log: WorkoutLogDoc) => anyTimeRows({ items, sessions: sessionsWithLocal([], { log }, copyLinks(planned)) }, () => null, '2026-12-24', NY)[0].statusText;
+    expect(text(noLink())).toBe('In progress');
+    expect(text(noLink({ status: 'completed', finishedAt: '2026-12-24T15:40:00Z' }))).toContain('Done 1 time');
+    expect(sessionsWithLocal([], { log: noLink({ workoutId: 'another' }) }, copyLinks(planned))).toEqual([]);
+  });
+});
+
+describe('todaysCopy', () => {
+  const copy = { doc: { id: COPY }, scheduledOn: '2026-12-24', fromAnyTimeId: ITEM };
+  const nextWeek = [{ doc: { id: 'n' }, scheduledOn: '2026-12-29', fromAnyTimeId: ITEM }];
+  const find = (over: Partial<Parameters<typeof todaysCopy>[0]> = {}) => todaysCopy({ planned: [...nextWeek, copy], statuses: {}, swapped: {}, today: '2026-12-24', ...over })(ITEM);
+  it('is today’s copy with next week on screen, never next week’s', () => {
+    expect(find()).toMatchObject({ id: COPY });
+    expect(find({ planned: nextWeek })).toBeNull();
+  });
+  it('is not one done, going or swapped', () => {
+    expect(find({ statuses: { [COPY]: { kind: 'done', logId: 'l', durationS: null } } as never })).toBeNull();
+    expect(find({ statuses: { [COPY]: { kind: 'in_progress', logId: 'l' } } as never })).toBeNull();
+    expect(find({ swapped: { [COPY]: {} } })).toBeNull();
+  });
+});
+
 describe('previewCopy', () => {
   const base = { copyId: COPY, sessions: [], done: false, swapped: false, openedOn: '2026-12-24', today: '2026-12-24' };
   it('uses the planned copy while it is still to do, also while it is going', () => {
@@ -114,10 +150,5 @@ describe('preview', () => {
   it('counts line has no date and no "undefined"', () => {
     expect(anyTimeMeta(wk(ITEM, 'Pull', 3))).not.toMatch(/undefined|·\s*$/);
     expect(anyTimeMeta(wk(ITEM, 'Pull', 3))).toContain('3');
-  });
-  it('the changes line is hidden for a list session a planned day took in', () => {
-    expect(showsPlanChanges({ workoutId: COPY, anyTimeWorkoutId: ITEM })).toBe(false);
-    expect(showsPlanChanges({ workoutId: null, anyTimeWorkoutId: ITEM })).toBe(true);
-    expect(showsPlanChanges({ workoutId: COPY })).toBe(true);
   });
 });

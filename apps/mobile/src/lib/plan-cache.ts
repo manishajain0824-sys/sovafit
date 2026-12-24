@@ -110,7 +110,10 @@ export function logsOfWorkout(cached: CachedPlan | null, workoutId: string): Log
   return cached?.logs.filter((l) => l.workoutId === workoutId) ?? [];
 }
 
-/** The Any time list: the server's when it could be read (`fresh`), else the saved one (any week's: it has no week). */
-export function anyTimeFor(fresh: AnyTimeData | null, cached: CachedPlan | null): AnyTimeData {
-  return fresh ?? cached?.anyTime ?? { items: [], sessions: [] };
+/**
+ * The Any time list: the server's when it could be read (`fresh`), else the saved one (any week's: it has no week). Null
+ * when neither is there: not known, which is not the same as an empty list (never save it as one).
+ */
+export function anyTimeFor(fresh: AnyTimeData | null, cached: CachedPlan | null): AnyTimeData | null {
+  return fresh ?? cached?.anyTime ?? null;
 }

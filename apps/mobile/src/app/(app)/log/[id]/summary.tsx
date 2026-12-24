@@ -21,7 +21,6 @@ import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero } from '@/lib/awards-logic';
-import { showsPlanChanges } from '@/lib/any-time-logic';
 import { changesHeading, effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { makeLeaveAfterPress } from '@/lib/leave-after-press';
@@ -254,9 +253,7 @@ export default function SummaryScreen() {
     );
   }
 
-  // A list session a planned day has taken in (the server matched it later): no "changes from the plan" to compare.
-  const comparable = showsPlanChanges(log);
-  const planned = comparable ? planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null) : [];
+  const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
   const changes = describePlanChanges([...planned, ...unfinishedLines(log)]);
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
@@ -334,7 +331,7 @@ export default function SummaryScreen() {
         {view?.compare ? <CompareCard card={view.compare} /> : null}
         {view && view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
 
-        {changes.count > 0 ? <ChangesBox heading={changesHeading({ workoutId: comparable ? log.workoutId : null }, planned.length)} changes={changes} /> : null}
+        {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
 
         {hero ? (
           <View testID="summary-sticker" style={{ gap: groupSpace.betweenCards }}>

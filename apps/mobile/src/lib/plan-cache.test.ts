@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { workoutStatuses } from './active-log-logic';
 import type { LogForDay } from './log-api';
-import { extrasForWeek, isLogForDay, logsForWeek, logsOfWorkout, parseCachedPlan, type CachedPlan } from './plan-cache';
+import { anyTimeFor, extrasForWeek, isLogForDay, logsForWeek, logsOfWorkout, parseCachedPlan, type CachedPlan } from './plan-cache';
 
 const log = (over: Partial<LogForDay> = {}): LogForDay => ({
   id: 'l1',
@@ -169,6 +169,9 @@ describe('the Any time list in the saved plan', () => {
     const back = parseCachedPlan(JSON.stringify(plan()));
     expect(back).not.toBeNull();
     expect(back?.anyTime).toBeUndefined();
+    // Not known, never an empty list: the tab then says it couldn't load.
+    expect(anyTimeFor(null, back)).toBeNull();
+    expect(anyTimeFor({ items: [], sessions: [] }, back)).toEqual({ items: [], sessions: [] });
   });
   it('drops a damaged entry instead of refusing the whole copy', () => {
     const back = parseCachedPlan(JSON.stringify({ ...plan(), anyTime: { items: [{ doc: { nope: 1 }, createdAt: 'x' }, entry], sessions: [{ id: 3 }, session] } }));
