@@ -35,14 +35,34 @@ export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_fo
  */
 export const LOGGED_ITEMS_SELECT = `id, meal_id, position, name, serving_label, quantity, kcal, protein_g, carbs_g, fat_g, food_version_id, created_at, meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type), food_versions(food_id, foods!food_versions_food_id_fkey(deleted_at))`;
 
-/** Deletes a meal only while it holds nothing: no name, note or photo and 0 in all four numbers, which is what taking the last
- * food out leaves. The database adds a meal's numbers up from its foods, so a food added this moment keeps the meal. */
-export const deleteZeroMeal = (db: SupabaseClient<Database>, id: string) =>
-  db.from('meals').delete().eq('id', id).is('name', null).eq('note', '').is('photo_path', null).eq('calories', 0).eq('protein_g', 0).eq('carbs_g', 0).eq('fat_g', 0);
+/** A meal's `updated_at` with its foods, read in one go: any food added or taken out later moves `updated_at` on. */
+export const MEAL_SEEN_SELECT = 'updated_at, meal_items!meal_items_meal_id_fkey(id)';
+export const readMealSeen = (db: SupabaseClient<Database>, id: string) => db.from('meals').select(MEAL_SEEN_SELECT).eq('id', id).limit(1, { referencedTable: 'meal_items' }).maybeSingle();
 
-/** The meal an Undo may have emptied. Foods are asked for first: a meal of 0 kcal foods (water, black coffee) stays. */
+/** Deletes a meal only while it holds nothing (no name, note, photo or label number, and 0 in all four numbers, which is what
+ * taking the last food out leaves) and nothing happened to it since `seen`: not even a food of 0 kcal came in (water). */
+export const deleteZeroMeal = (db: SupabaseClient<Database>, id: string, seen: string) =>
+  db
+    .from('meals')
+    .delete()
+    .eq('id', id)
+    .eq('updated_at', seen)
+    .is('name', null)
+    .eq('note', '')
+    .is('photo_path', null)
+    .eq('calories', 0)
+    .eq('protein_g', 0)
+    .eq('carbs_g', 0)
+    .eq('fat_g', 0)
+    .is('fiber_g', null)
+    .is('sugar_g', null)
+    .is('added_sugar_g', null)
+    .is('sat_fat_g', null)
+    .is('sodium_mg', null);
+
+/** The meal an Undo may have emptied. A meal with foods in it stays, also when they are all 0 kcal (water, black coffee). */
 export async function deleteMealIfEmpty(db: SupabaseClient<Database>, id: string) {
-  const items = await db.from('meal_items').select('id').eq('meal_id', id).limit(1);
-  if (items.error || items.data.length > 0) return items.error;
-  return (await deleteZeroMeal(db, id)).error;
+  const meal = await readMealSeen(db, id);
+  if (meal.error || !meal.data || meal.data.meal_items.length > 0) return meal.error;
+  return (await deleteZeroMeal(db, id, meal.data.updated_at)).error;
 }
