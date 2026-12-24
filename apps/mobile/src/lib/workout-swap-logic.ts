@@ -235,14 +235,7 @@ export function usableFrom(rows: readonly { id: string; workspace_id: string | n
 }
 
 // Swap without starting it (spec 2026-12-02): the workout picked in the sheet is stored on the server (planned_swaps)
-// and today's card shows it, with a short Undo.
-
-/** How long Undo shows after a swap (head coach: 1.4 s). */
-export const SWAP_UNDO_MS = 1400;
-/** The same with a screen reader on: long enough to hear the announcement and reach the button. */
-export const SWAP_UNDO_SCREEN_READER_MS = 14000;
-
-export const undoWindowMs = (screenReader: boolean): number => (screenReader ? SWAP_UNDO_SCREEN_READER_MS : SWAP_UNDO_MS);
+// and today's card shows it, with Undo on the Swap page until it closes.
 
 /** The workout chosen for a planned workout, not started yet: a past log ('past') or a coach workout ('coach'). */
 export type PlannedSwap = { workoutId: string; sourceKind: PlannedSwapKind; sourceId: string; name: string };

@@ -26,6 +26,27 @@ describe('trading two days', () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(s.undo()).toBeNull();
   });
+  it('keeps Undo until something else ends it when asked to (the Swap page): no timer', async () => {
+    const s = setup();
+    await s.t.trade({ ...once, keepUndo: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.undo()).not.toBeNull();
+    s.t.dismissUndo();
+    expect(s.undo()).toBeNull();
+  });
+  it('an earlier trade’s timer never ends a kept Undo', async () => {
+    const s = setup();
+    await s.t.trade(once);
+    await s.t.trade({ ...once, keepUndo: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.undo()).not.toBeNull();
+  });
+  it('tells a screen reader about a kept Undo too', async () => {
+    const s = setup(true);
+    await s.t.trade({ ...once, keepUndo: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.announce).toHaveBeenCalledWith('Swapped Thu and Fri. Undo is available.');
+  });
   it('a double tap trades once', async () => {
     const s = setup();
     const [first, second] = await Promise.all([s.t.trade(once), s.t.trade(once)]);

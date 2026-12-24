@@ -416,7 +416,7 @@ export default function Today() {
     void load();
   };
   async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
-    const result = await dayTrade.trade({ a, b, undoing, message, after: reloadDays });
+    const result = await dayTrade.trade({ a, b, undoing, message, keepUndo: true, after: reloadDays });
     if (!sheetOpen.current) dayTrade.dismissUndo();
     else if (result?.ok && !undoing) swapMade();
     return result;

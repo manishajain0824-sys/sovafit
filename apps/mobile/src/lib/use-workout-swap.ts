@@ -1,6 +1,6 @@
 // Swap today's workout on Today and Workouts: the coach's switch (the phone's saved copy first, then the server's),
 // which of the planned workouts on screen were swapped (the server's swap logs plus the phone's own), and the workout
-// chosen for one without starting it (planned_swaps: saved copy first, then the server's), with its short Undo.
+// chosen for one without starting it (planned_swaps: saved copy first, then the server's), with its Undo.
 // Each screen's instance owns its own Undo.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +25,6 @@ import {
   swapReadSettled,
   swapsByWorkout,
   undoTarget,
-  undoWindowMs,
   type PlannedSwap,
   type ServerSwapLog,
   type SwapCardView,
@@ -62,7 +61,7 @@ export type WorkoutSwapState = {
   choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
   /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
-  /** Swiped away: the bar goes, the swap stays. */
+  /** Undo goes (a new pick, the page closed), the swap stays. */
   dismissUndo: () => void;
   /**
    * Forgets the workout chosen for `workoutId` (on this screen at once, and on the server; a failure is ignored): "Build
@@ -110,7 +109,6 @@ export function useWorkoutSwap(
   const plannedRef = useRef(planned);
   plannedRef.current = planned;
   const undoRef = useRef<UndoWindow | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sources read (or being read) in this round; a focus or pull to refresh starts a new round, so a coach's edit (or a
   // source gone and back) shows. The old answer stays on screen until the new one arrives.
   const fresh = useRef(new Set<string>());
@@ -123,7 +121,6 @@ export function useWorkoutSwap(
   useEffect(
     () => () => {
       mounted.current = false;
-      if (timer.current) clearTimeout(timer.current);
     },
     [],
   );
@@ -220,17 +217,10 @@ export function useWorkoutSwap(
     if (mounted.current) setBusy(false);
   };
 
-  const showUndo = useCallback((w: UndoWindow | null, ms: number) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
+  // Undo stays until it is used, dismissed or the next swap (the Swap page, MJ 24 Dec 2026).
+  const showUndo = useCallback((w: UndoWindow | null) => {
     undoRef.current = w;
     setUndoWindow(w);
-    if (w === null) return;
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      undoRef.current = null;
-      if (mounted.current) setUndoWindow(null);
-    }, ms);
   }, []);
 
   const put = useCallback((workoutId: string, swap: PlannedSwap | null) => {
@@ -260,10 +250,9 @@ export function useWorkoutSwap(
         if (!mounted.current) return true;
         put(workoutId, next);
         const name = next?.name ?? plannedName;
+        showUndo({ workoutId, previous, name });
         const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
-        if (!mounted.current) return true;
-        showUndo({ workoutId, previous, name }, undoWindowMs(screenReader));
-        if (screenReader) AccessibilityInfo.announceForAccessibility(`Today’s workout is now ${name}. Undo is available.`);
+        if (screenReader) AccessibilityInfo.announceForAccessibility(`Swapped to ${name}. Undo is available.`);
         return true;
       } finally {
         end();
@@ -275,7 +264,7 @@ export function useWorkoutSwap(
   const undo = useCallback(async (): Promise<void> => {
     const w = undoRef.current;
     if (!withoutStart || !w || !begin()) return;
-    showUndo(null, 0);
+    showUndo(null);
     const target = undoTarget(w.previous);
     put(w.workoutId, target.kind === 'set' ? target.swap : null);
     try {
@@ -291,13 +280,13 @@ export function useWorkoutSwap(
 
   // Switched off while an Undo shows (the internal answer changed): the bar goes, so nothing more is written.
   useEffect(() => {
-    if (!withoutStart) showUndo(null, 0);
+    if (!withoutStart) showUndo(null);
   }, [withoutStart, showUndo]);
 
   const clear = useCallback(
     async (workoutId: string): Promise<void> => {
       if (!withoutStart) return;
-      if (undoRef.current?.workoutId === workoutId) showUndo(null, 0);
+      if (undoRef.current?.workoutId === workoutId) showUndo(null);
       put(workoutId, null);
       await clearPlannedSwap(workoutId).catch(() => undefined);
     },
@@ -328,7 +317,7 @@ export function useWorkoutSwap(
     choose,
     undo,
     clear,
-    dismissUndo: useCallback(() => showUndo(null, 0), [showUndo]),
+    dismissUndo: useCallback(() => showUndo(null), [showUndo]),
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
     busy,

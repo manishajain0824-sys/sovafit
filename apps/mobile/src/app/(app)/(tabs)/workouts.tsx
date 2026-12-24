@@ -250,7 +250,7 @@ export default function Workouts() {
   );
   const dayTrade = useDayTrade();
   const dayUndo = dayTrade.undo;
-  async function runTrade(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
+  async function runTrade(a: IsoDate, b: IsoDate, undoing: boolean, message: string, { keepUndo = false } = {}): Promise<DayTradeResult | null> {
     const before = data;
     if (!before) return null;
     return dayTrade.trade({
@@ -258,6 +258,7 @@ export default function Workouts() {
       b,
       undoing,
       message,
+      keepUndo,
       // Shown at once; the server's answer (or the reload below) is the truth.
       show: () => {
         setData({ ...before, week: swapDays(before.week, a, b) });
@@ -330,7 +331,7 @@ export default function Workouts() {
     else swapState.dismissUndo();
   }
   async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
-    const result = await runTrade(a, b, undoing, message);
+    const result = await runTrade(a, b, undoing, message, { keepUndo: true });
     if (!sheetOpen.current) dayTrade.dismissUndo();
     else if (result?.ok && !undoing) swapMade();
     return result;

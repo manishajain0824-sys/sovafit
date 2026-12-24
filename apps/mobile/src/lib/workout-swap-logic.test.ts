@@ -16,15 +16,12 @@ import {
   swapPageFooter,
   swapTargetId,
   usableFrom,
-  SWAP_UNDO_MS,
-  SWAP_UNDO_SCREEN_READER_MS,
   cardSwapState,
   pickerExcludeId,
   plannedSwapFromRow,
   swapCardView,
   swapPickAction,
   undoTarget,
-  undoWindowMs,
   fromStoredSwapSource,
   nextStoredSwapSources,
   swapPreviewAction,
@@ -266,15 +263,6 @@ describe('swap without starting: a planned swap', () => {
   const swapA: PlannedSwap = { workoutId: PLANNED, sourceKind: 'coach', sourceId: COACH_SRC, name: 'Upper A' };
   const swapB: PlannedSwap = { workoutId: PLANNED, sourceKind: 'past', sourceId: PAST_SRC, name: 'Monday Upper' };
   const swapLog = { logId: 'log-1', name: 'Monday Upper', kind: 'past' as const, status: 'in_progress' as const };
-
-  describe('undoWindowMs', () => {
-    it('is 1.4 s, or 14 s with a screen reader on', () => {
-      expect(SWAP_UNDO_MS).toBe(1400);
-      expect(SWAP_UNDO_SCREEN_READER_MS).toBe(14000);
-      expect(undoWindowMs(false)).toBe(1400);
-      expect(undoWindowMs(true)).toBe(14000);
-    });
-  });
 
   describe('cardSwapState', () => {
     const base = { status: null, swapLog: null, planned: swapA, scheduledOn: TODAY, today: TODAY };

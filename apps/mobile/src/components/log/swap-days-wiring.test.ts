@@ -37,7 +37,7 @@ describe('dragging a day on the Swap page', () => {
   it('slides back without moving when Reduce Motion is on', () => {
     expect(rows).toContain('if (reduceMotion) return offset.setValue({ x: 0, y: 0 });');
   });
-  it('stays open after a swap, with its own Undo bar; closing takes the Undo away, and Today never shows one', () => {
+  it('stays open after a swap, with its own small Undo; closing takes the Undo away, and Today never shows one', () => {
     for (const src of [today, workouts]) {
       expect(src).not.toContain('if (ok) setSheet(null)');
       expect(src).toContain('if (sheetOpen.current) swapMade();');
@@ -45,10 +45,17 @@ describe('dragging a day on the Swap page', () => {
     }
     expect(workouts).toContain('dayUndo && sheet === null ?');
     expect(today).not.toMatch(/<UndoBar/);
-    expect(sheet).toContain('<UndoBar {...lastUndo} />');
   });
   it('offers a pickable day as a radio choice, other raised days as text, both with the drag as actions', () => {
     expect(rows).toContain("accessibilityRole={canPick ? 'radio' : 'text'}");
     expect(rows).toContain('accessibilityActions={');
+  });
+  it('says the last swap under Done, with a small Undo and no bar or timer, until a new pick', () => {
+    expect(sheet).not.toContain('UndoBar');
+    expect(sheet).toContain('{footer.done && lastUndo ? (');
+    expect(sheet.indexOf('testID="swap-confirm"')).toBeLessThan(sheet.indexOf('testID="swap-undo-line"'));
+    expect(sheet).toMatch(/const pickWorkout = [\s\S]{0,200}lastUndo\?\.dismiss\(\)/);
+    for (const src of [today, workouts]) expect(src).toContain('keepUndo: true');
+    expect(read('lib/use-workout-swap.ts')).not.toContain('setTimeout');
   });
 });

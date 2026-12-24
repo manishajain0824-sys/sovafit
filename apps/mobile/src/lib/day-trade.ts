@@ -1,4 +1,4 @@
-// Trading two days' workouts, for the week strip and the Swap page: one trade at a time, then the Undo bar for a while.
+// Trading two days' workouts, for the week strip and the Swap page: one trade at a time, then Undo, for a while or (the Swap page) until dismissed.
 // No React here (use-day-trade.ts wires it up); the rules and words are day-swap-logic.ts's.
 import type { IsoDate } from '@caltracker/shared';
 import { daySwapFailure, dayUndoWindowMs } from './day-swap-logic';
@@ -12,6 +12,8 @@ export type DayTrade = {
   undoing: boolean;
   /** What the Undo bar says. */
   message: string;
+  /** Undo stays until dismissed or the next trade (the Swap page), instead of going after a while. */
+  keepUndo?: boolean;
   /** Shows the trade at once; returns how to put it back when the server refuses. */
   show?: () => () => void;
   /** Runs after the server answered, either way: its days are the truth. */
@@ -26,12 +28,15 @@ export function createDayTrade(host: {
 }) {
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // The Undo on offer now.
+  let offered: DayUndo | null = null;
   const stopTimer = () => {
     if (timer) clearTimeout(timer);
     timer = null;
   };
   const dismissUndo = () => {
     stopTimer();
+    offered = null;
     host.onUndo(null);
   };
 
@@ -45,13 +50,16 @@ export function createDayTrade(host: {
     try {
       await host.swap(p.a, p.b);
       if (!p.undoing) {
-        host.onUndo({ a: p.a, b: p.b, message: p.message });
+        const undo = { a: p.a, b: p.b, message: p.message };
+        offered = undo;
+        host.onUndo(undo);
         void host
           .screenReader()
           .catch(() => false)
           .then((on) => {
-            stopTimer();
-            timer = setTimeout(dismissUndo, dayUndoWindowMs(on));
+            // Undone, dismissed or traded again meanwhile: a newer Undo must not end with this one.
+            if (offered !== undo) return;
+            if (!p.keepUndo) timer = setTimeout(dismissUndo, dayUndoWindowMs(on));
             if (on) host.announce(`${p.message}. Undo is available.`);
           });
       }

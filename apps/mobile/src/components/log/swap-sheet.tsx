@@ -35,7 +35,6 @@ import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearc
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
-import { UndoBar } from '@/components/today/tasks-tile';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
 import { SwapDays, useSwapDaysDrag } from './swap-days';
 
@@ -283,9 +282,22 @@ export function SwapSheet({
   const chosen = selected?.kind === 'day' && !pickable.includes(selected.day) ? null : selected;
   const pickedDay = chosen?.kind === 'day' ? chosen.day : null;
   const dayWords = pickedDay && ctx && week.rows ? dayTradeWords(pickedDay, ctx.today, week.rows, weekdayShort) : null;
+  // Only the last swap can be undone, a day trade or a chosen workout.
+  const lastUndo = dayTrade.undo
+    ? {
+        message: dayTrade.undo.message,
+        label: 'Undo day swap',
+        undo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true }),
+        dismiss: dayTrade.dismissUndo,
+      }
+    : pickUndo
+      ? { message: `Swapped to ${pickUndo.name}`, label: 'Undo swap', undo: pickUndo.undo, dismiss: pickUndo.dismiss }
+      : null;
+  // A new pick ends the last swap's Undo.
   const pickWorkout = (s: NonNullable<typeof selected>) => {
     setSelected(s);
     setDayError(null);
+    lastUndo?.dismiss();
   };
   const footer = swapPageFooter({
     day: dayWords,
@@ -302,19 +314,6 @@ export function SwapSheet({
     } else if (chosen.kind === 'alternate') onAlternate?.(chosen.id);
     else onProgram?.(chosen.id);
   };
-  // Only the last swap can be undone, a day trade or a chosen workout.
-  const lastUndo = dayTrade.undo
-    ? {
-        message: dayTrade.undo.message,
-        onUndo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true }),
-        onDismiss: dayTrade.dismissUndo,
-        testID: 'day-swap-undo-bar',
-        undoTestID: 'day-swap-undo',
-        undoLabel: 'Undo day swap',
-      }
-    : pickUndo
-      ? { message: `Swapped to ${pickUndo.name}`, onUndo: pickUndo.undo, onDismiss: pickUndo.dismiss, testID: 'swap-undo-bar', undoTestID: 'swap-undo', undoLabel: 'Undo swap' }
-      : null;
   // Build my own: first when logging a workout, last (under Other options) when swapping.
   const buildOwn = (
             <Pressable
@@ -690,14 +689,6 @@ export function SwapSheet({
               : null}
             {swapping && !picksOnly && !restToday ? buildOwn : null}
           </ScrollView>
-          {/* Over the end of the list, above the bottom button, so nothing on the page jumps. */}
-          {lastUndo ? (
-            <View pointerEvents="box-none" style={[styles.undo, { paddingHorizontal: space[4], paddingBottom: space[3] }]}>
-              <View style={styles.column}>
-                <UndoBar {...lastUndo} />
-              </View>
-            </View>
-          ) : null}
           </View>
         )}
         {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0 || swaps > 0) ? (
@@ -715,9 +706,27 @@ export function SwapSheet({
               busy={chosen !== null && (chosen.kind === 'day' ? trading : starting === `${chosen.kind === 'alternate' ? 'alternate' : 'coach'}:${chosen.id}`)}
               onPress={confirm}
             />
-            <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
-              {footer.line}
-            </Text>
+            {footer.done && lastUndo ? (
+              // The Undo tap area is 44 pt around a 30 pt pill; the margins take back what that adds, as far as the
+              // room below the footer allows, so the button barely moves.
+              // Large text: the words wrap, and Undo goes under them when there is no room beside.
+              <View testID="swap-undo-line" style={[styles.undoLine, window.fontScale <= 1.3 && { marginTop: -7, marginBottom: -Math.min(13, 3 + insets.bottom) }]}>
+                <Text testID="swap-undo-message" style={[styles.undoWords, styles.bold]}>
+                  {lastUndo.message}
+                </Text>
+                <Pressable testID="swap-undo" onPress={lastUndo.undo} accessibilityRole="button" accessibilityLabel={lastUndo.label} style={styles.undoTap}>
+                  {({ pressed }) => (
+                    <View style={[styles.undoPill, pressed && styles.pressed]}>
+                      <Text style={[styles.undoWords, styles.bold]}>Undo</Text>
+                    </View>
+                  )}
+                </Pressable>
+              </View>
+            ) : (
+              <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
+                {footer.line}
+              </Text>
+            )}
           </View>
         ) : null}
         </View>
@@ -729,12 +738,15 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: sheetFill, overflow: 'hidden' },
   // A lifted day is drawn over the choices below it.
   calendar: { zIndex: 1 },
-  undo: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   muted: { color: palette.text2 },
   center: { textAlign: 'center' },
+  undoLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10 },
+  undoWords: { flexShrink: 1, fontSize: 14, lineHeight: 18, color: palette.text },
+  undoTap: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center' },
+  undoPill: { minHeight: 30, paddingHorizontal: 13, borderRadius: 15, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingBottom: 4, backgroundColor: sheetFill },
   selectedRow: { borderWidth: 1.5, borderColor: palette.primary },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: palette.text2 },
