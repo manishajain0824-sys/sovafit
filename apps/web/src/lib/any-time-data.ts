@@ -102,5 +102,5 @@ export async function loadAnyTime(supabase: SupabaseClient<Database>, workspaceI
     ? await supabase.from('workout_logs').select('workout_id, status').eq('workspace_id', workspaceId).eq('client_id', clientId).in('workout_id', copyIds).in('status', ['in_progress', 'completed'])
     : { data: [] as CopyLogRow[], error: null };
   if (copyLogs.error) throw new Error(`Could not load planned copies' sessions: ${copyLogs.error.message}`);
-  return toAnyTimeItems({ items: rows, sessions: sessions.data as SessionRow[], copies: copies.data, copyLogs: copyLogs.data, coachId });
+  return toAnyTimeItems({ items: rows, sessions: sessions.data, copies: copies.data, copyLogs: copyLogs.data, coachId });
 }
