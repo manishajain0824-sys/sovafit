@@ -1,0 +1,20 @@
+/* Grey loading shapes (C7, approved 24 Dec 2026). Colours, radii and shadows only via var(--ct-*). The shapes never
+   animate (Reduce Motion needs nothing special) and carry no text: the region announces one "Loading". */
+@layer ct-base, ct-ui, ct-shared;
+
+@layer ct-ui {
+.region { display: contents; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.shape { display: block; flex: none; max-width: 100%; background: var(--ct-status-none-bg); }
+.bar { border-radius: 7px; }
+.block { border-radius: var(--ct-radius-tile); }
+.pill { border-radius: var(--ct-radius-pill); }
+.round { border-radius: 50%; }
+.square { border-radius: var(--ct-radius-tile); }
+/* A white card like the real ones (hairline edge, small lift); its rows are 72 px with a hairline between them. */
+.card { display: flex; flex-direction: column; min-width: 0; background: var(--ct-card); border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-card); box-shadow: var(--ct-shadow-sm); overflow: hidden; }
+.row { display: flex; align-items: center; flex: none; gap: 14px; height: 72px; padding: 0 16px; box-sizing: border-box; min-width: 0; }
+.row + .row { border-top: 1px solid var(--ct-divider); height: 72px; }
+.lines { display: flex; flex-direction: column; gap: 9px; min-width: 0; flex: 1; }
+.rowEnd { margin-left: auto; }
+}

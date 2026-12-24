@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { LIBRARY_TRACKING_TYPES } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { CreateLink, PageHeader } from '@/components/ui';
-import { ExerciseBrowser } from './exercise-browser';
-import styles from './exercises.module.css';
-import { LibraryTabs } from '../library-tabs';
+import { ExerciseBrowser } from '../exercise-browser';
+import styles from '../exercises.module.css';
+import { LibraryTabs } from '../../library-tabs';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Exercises' };

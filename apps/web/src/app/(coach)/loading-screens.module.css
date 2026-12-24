@@ -1,0 +1,19 @@
+/* Loading screens of six coach pages (C7). Numbers are from the approved drawing (~/sovafit-ops/feedback/2026-12-24-p7-c7).
+   Colours, radii and shadows only via var(--ct-*). Phone: under 600 px; "wide": 600 px and up. */
+.phoneOnly { display: contents; }
+.wideOnly { display: none; }
+@media (min-width: 600px) {
+  .phoneOnly { display: none; }
+  .wideOnly { display: contents; }
+}
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; }
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.wrap { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.tabsBar { max-width: 100%; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; min-width: 0; }
+.detail { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.postCard { height: 160px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
+.postHead { display: flex; align-items: center; gap: 14px; }
+.postLines { display: flex; flex-direction: column; gap: 9px; flex: 1; min-width: 0; }
+.postBody { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.tabsRow { display: flex; gap: 14px; padding-top: 6px; }
