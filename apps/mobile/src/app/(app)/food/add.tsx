@@ -51,7 +51,7 @@ import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodPlusButton, FoodSmallPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { ServingSheet, type ServingTarget } from '@/components/food/serving-sheet';
-import { loggedMealBox, pastMealBox, type MealBox, type MealBoxAt } from '@/lib/serving-sheet';
+import { loggedMealBox, mealNumbersAt, pastMealBox, type MealBox, type MealBoxAt, type MealNumbers } from '@/lib/serving-sheet';
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
 import { CreateMenu } from '@/components/food/create-menu';
@@ -64,8 +64,8 @@ import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, readScannedQuietly, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
-import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFavouriteFoods, findItemIdByKey, readScannedQuietly, removeFavourite, removeScanned, saveFavourite, type ListedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { QuickAddTooMany, neverSent, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -75,7 +75,7 @@ import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { tidyBrand } from '@/lib/food-brand';
 import { takeCreatedNote } from '@/lib/food-pick';
-import { favoriteMeta, myFoodQuickAdd, recentQuickAdd, withPacketServing } from '@/lib/food-search-flow';
+import { favoriteMeta, myFoodQuickAdd, recentQuickAdd, undoFoodsSafely, withPacketServing } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
 import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -87,7 +87,9 @@ import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
 import { useFood } from '@/lib/use-food';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
-type Undo = { id: number; message: string; meals: MealRecord[] };
+/** What Undo takes back: whole meals queued on the phone, or the foods just added to a meal. */
+type AddedFoods = { at: string; rowKey: string; mealId: string; keys: string[]; meal: string; day: IsoDate };
+type Undo = { id: number; message: string; meals: MealRecord[]; foods?: AddedFoods };
 
 /**
  * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today ▾", a meal and a day),
@@ -205,18 +207,23 @@ export default function AddMealScreen() {
   const [createdName, setCreatedName] = useState<string | null>(null);
   const [listsFailed, setListsFailed] = useState(false);
   const [packets, setPackets] = useState<Record<string, ServingOption>>({});
+  // The same read as a promise: a box opened before it is back waits for it, so it never starts at the wrong amount.
+  const packetsRead = useRef<Promise<Record<string, ServingOption>>>(Promise.resolve({}));
   const loadLists = useCallback(
     (alive: () => boolean = () => true) => {
       if (!me || !workspaceId) return;
       setListsFailed(false);
       // Each list fails on its own: this is only a shortcut, the food search below still works.
       const orNull = <T,>(p: Promise<T>) => p.catch(() => null);
-      void Promise.all([orNull(fetchFavouriteFoods(me)), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), orNull(fetchSavedPackets())]).then(([fav, rec, mine, scan, pk]) => {
+      const before = packetsRead.current;
+      const pkRead = fetchSavedPackets().catch(() => before);
+      packetsRead.current = pkRead;
+      void Promise.all([orNull(fetchFavouriteFoods(me)), orNull(fetchRecentFoods(me, workspaceId)), orNull(fetchMyFoods(workspaceId)), readScannedQuietly(me), pkRead]).then(([fav, rec, mine, scan, pk]) => {
         if (!alive()) return;
         setScanned(scan);
         setCreated((mine ?? []).filter((f) => f.ownerId === me));
         setFavs(fav);
-        setPackets(pk ?? {});
+        setPackets(pk);
         setListsFailed(fav === null || mine === null);
         setFavOverride({});
         const seen = new Set<string>();
@@ -289,6 +296,11 @@ export default function AddMealScreen() {
   const coachTag = food.coachName ? `from ${food.coachName}` : 'from your coach';
   const formParams = () => ({ ...whenParams(when), ...(picked ? { whenTouched: '1' } : {}) });
 
+  function showUndo(u: Omit<Undo, 'id'>) {
+    undoId.current += 1;
+    setUndo({ id: undoId.current, ...u });
+  }
+
   async function log(chosen: MealSearchItem[], message: string, onError: (text: string) => void = (text) => setError({ code: 'meal_item_failed', text })): Promise<boolean> {
     if (!food || logging.current) return false;
     logging.current = true;
@@ -298,8 +310,7 @@ export default function AddMealScreen() {
     setIsLogging(true);
     try {
       const meals = await food.logMeals(chosen, picked ?? undefined);
-      undoId.current += 1;
-      setUndo({ id: undoId.current, message, meals });
+      showUndo({ message, meals });
       return true;
     } catch {
       // The phone could not queue it (storage full): say so, instead of an unhandled error and a silent miss.
@@ -329,13 +340,20 @@ export default function AddMealScreen() {
 
   async function addMealBox(b: MealBox, at: MealBoxAt) {
     setBoxError(null);
-    if (at.foods.length > 0) {
-      if (await quickAdd(b.key, at.foods)) closeBox();
+    const meal = b.meal;
+    const logged = (kcal: number | null) => `Logged ${meal?.name ?? b.title}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`;
+    const byNumbers = async (n: MealNumbers) => {
+      if (meal && (await log([{ ...meal, macros: n.macros, ...(n.label ? { label: n.label } : {}) }], logged(n.macros.calories), setBoxError))) closeBox();
+    };
+    if (at.foods.length === 0) {
+      if (at.macros) await byNumbers({ macros: at.macros, ...(at.label ? { label: at.label } : {}) });
       return;
     }
-    if (!b.meal || !at.macros) return;
-    const kcal = at.macros.calories;
-    if (await log([{ ...b.meal, macros: at.macros, ...(at.label ? { label: at.label } : {}) }], `Logged ${b.meal.name}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`, setBoxError)) closeBox();
+    // A meal row works without signal: its numbers are kept on the phone and sent later. Undo either way.
+    const numbers = at.servings === null ? null : mealNumbersAt(b, at.servings);
+    const r = await quickAdd(b.key, at.foods, { queued: numbers !== null, ...(meal ? { undoMessage: logged(at.kcal) } : {}) });
+    if (r === 'added') closeBox();
+    else if (r === 'no-signal' && numbers) await byNumbers(numbers);
   }
 
   function openFoodSearch() {
@@ -381,22 +399,28 @@ export default function AddMealScreen() {
   const target = targetForWhen(when);
   const targetAt = `${target.day}|${target.meal}`;
   const isAdded = (key: string) => added.at === targetAt && added.keys.includes(key);
-  async function quickAdd(key: string, list: QuickItem[]): Promise<boolean> {
+  /** `queued`: the caller keeps it on the phone when there is no signal, so that is not shown as an error. */
+  async function quickAdd(key: string, list: QuickItem[], opts: { undoMessage?: string; queued?: boolean } = {}): Promise<'added' | 'failed' | 'no-signal'> {
     const me2 = me;
     const ws = workspaceId;
-    if (!food || !me2 || !ws || logging.current) return false;
+    if (!food || !me2 || !ws || logging.current) return 'failed';
     logging.current = true;
     setAddingKey(key);
     setBoxError(null);
+    const tries = neverSent((e) => e instanceof FoodCallError && e.offline, (e) => e instanceof FoodCallError && e.noSignal);
+    let itemKeys: string[] = [];
     try {
-      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
-      if ((await quickAddFoods(deps, target, key, list, addKeys.current)) === null) return false;
+      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: tries.isTransient, newKey: randomUUID, onAdded: (k: string[]) => (itemKeys = k) };
+      const mealId = await quickAddFoods(deps, target, key, list, addKeys.current);
+      if (mealId === null) return 'failed';
+      if (opts.undoMessage) showUndo({ message: opts.undoMessage, meals: [], foods: { at: targetAt, rowKey: key, mealId, keys: itemKeys, meal: target.meal, day: target.day } });
       setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
       void food.loadDay(target.day);
-      return true;
+      return 'added';
     } catch (e) {
+      if (opts.queued && tries.sure(e)) return 'no-signal';
       setBoxError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
-      return false;
+      return 'failed';
     } finally {
       logging.current = false;
       setAddingKey(null);
@@ -408,8 +432,8 @@ export default function AddMealScreen() {
     openBox({ kind: 'food', key, name: f.name, food: null, loadError: null });
     // The list rows carry no servings: read them now. A late answer only fills the box it was read for.
     const fill = (got: Partial<Extract<ServingTarget, { kind: 'food' }>>) => mounted.current && setBox((b) => (b?.kind === 'food' && b.key === key ? { ...b, ...got } : b));
-    fetchFoodVersion(f.versionId, f.usual).then(
-      (v) => fill({ food: withPacketServing(v, f.foodId, packets), loadError: null }),
+    Promise.all([fetchFoodVersion(f.versionId, f.usual), packetsRead.current]).then(
+      ([v, pk]) => fill({ food: withPacketServing(v, f.foodId, pk), loadError: null }),
       (e: unknown) => fill({ loadError: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }),
     );
   }
@@ -427,7 +451,7 @@ export default function AddMealScreen() {
   }
 
   function addPastMeal(m: LoggedMealCard) {
-    openBox({ kind: 'meal', box: pastMealBox(m, today) });
+    openBox({ kind: 'meal', box: pastMealBox(m, today, food?.history.find((h) => h.id === m.mealId)) });
   }
 
   function openPastMeal(m: LoggedMealCard) {
@@ -486,9 +510,19 @@ export default function AddMealScreen() {
 
   function undoLast() {
     if (!food || !undo) return;
+    if (undo.foods) void undoFoods(undo.foods);
     for (const m of undo.meals) void food.remove(m);
     void food.unmarkCopies(undo.meals.map((m) => m.id)).catch(() => undefined);
     setUndo(null);
+  }
+
+  async function undoFoods(f: AddedFoods) {
+    // The row's "Added" tick goes too, so its + is back.
+    setAdded((a) => (a.at === f.at ? { ...a, keys: a.keys.filter((k) => k !== f.rowKey) } : a));
+    const r = await undoFoodsSafely({ findItemId: findItemIdByKey, remove: deleteMealItem }, f.mealId, f.keys, f.meal);
+    // Reload either way, so the day shows what is really there.
+    void food?.loadDay(f.day);
+    if (!r.ok && mounted.current) setError({ code: 'meal_item_failed', text: r.text });
   }
 
   function askPhoto() {
@@ -1108,13 +1142,14 @@ export default function AddMealScreen() {
         error={boxError}
         // Stays open while adding, so a failed add is always seen.
         onClose={() => !logging.current && closeBox()}
-        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [item]).then((ok) => ok && closeBox())}
+        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [item]).then((r) => r === 'added' && closeBox())}
         onAddMeal={(at) => box?.kind === 'meal' && void addMealBox(box.box, at)}
         onRetry={() => {
           const f = box?.kind === 'food' ? recentFoods.find((r) => `food:${r.foodId}` === box.key) : undefined;
           if (f) addRecentFood(f);
         }}
         onOneByOne={() => {
+          if (logging.current) return;
           const card = box?.kind === 'meal' ? box.box.card : null;
           closeBox();
           if (card) openPastMeal(card);

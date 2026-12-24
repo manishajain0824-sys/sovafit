@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LoggedItem, MealSearchItem } from '@caltracker/shared';
-import { addButtonTitle, loggedMealBox, mealBoxAt, pastMealBox, servingsText, stepServings } from './serving-sheet';
+import type { HistoryMeal, LoggedItem, MealSearchItem } from '@caltracker/shared';
+import { addButtonTitle, isWholeMeal, loggedMealBox, mealBoxAt, mealNumbersAt, pastMealBox, servingsText, stepServings } from './serving-sheet';
 
 const today = '2026-12-24';
 const food = (o: Partial<LoggedItem>): LoggedItem => ({ id: 'i', versionId: 'v', mealId: 'm1', position: 0, foodId: 'f', name: 'Rice', servingLabel: 'g', quantity: 200, kcal: 243, protein: 4.8, carbs: 53.3, fat: 0.4, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', mealType: 'lunch', ...o });
@@ -14,6 +14,15 @@ describe('servings of the meal box', () => {
     expect(stepServings('1', -1)).toBe('0.5');
     expect(stepServings('0.5', -1)).toBe('0.5');
     expect(stepServings('', 1)).toBe('0.5');
+  });
+  it('stops at the most the box takes, and says so instead of asking for more than 0', () => {
+    expect(stepServings('10000', 1)).toBe('10000');
+    expect(stepServings('9999.8', 1)).toBe('10000');
+    expect(stepServings('20000', 1)).toBe('10000');
+    expect(stepServings('20000', -1)).toBe('9999.5');
+    const box = loggedMealBox(meal(), 'x', [], today);
+    expect(mealBoxAt(box, '10001')).toMatchObject({ servings: null, problem: 'Enter 10,000 servings or fewer.' });
+    expect(mealBoxAt(box, '10000').problem).toBe('That is more than one meal can hold. Try fewer servings.');
   });
   it('reads as people say it', () => {
     expect([0.5, 1, 1.5, 2].map(servingsText)).toEqual(['½ serving', '1 serving', '1.5 servings', '2 servings']);
@@ -34,6 +43,42 @@ describe('mealBoxAt: foods', () => {
     expect(mealBoxAt(box, '')).toMatchObject({ servings: null, kcal: null, problem: 'Enter servings above 0.' });
     expect(mealBoxAt(box, '0').problem).toBe('Enter servings above 0.');
     expect(mealBoxAt(box, '30').problem).toBe('That is more than one food can hold. Try fewer servings.');
+  });
+});
+
+describe('only part of the meal could be read (a recipe, a deleted food, past 400 items)', () => {
+  const big = { calories: 800, protein: 40, carbs: 90, fat: 25 };
+  it('knows the whole meal by its calories, within 1', () => {
+    expect(isWholeMeal([kadhi, rice], 411)).toBe(true);
+    expect(isWholeMeal([kadhi, rice], 412)).toBe(true);
+    expect(isWholeMeal([kadhi, rice], 413)).toBe(false);
+    expect(isWholeMeal([rice], 411)).toBe(false);
+    expect(isWholeMeal([rice], null)).toBe(false);
+    expect(isWholeMeal([], 0)).toBe(false);
+  });
+  it('a meal row adds its own numbers, never just the rice', () => {
+    const box = loggedMealBox(meal({ macros: big }), 'Lunch', [rice], today);
+    expect(box).toMatchObject({ items: [], card: null });
+    expect(mealBoxAt(box, '1')).toEqual({ servings: 1, kcal: 800, problem: null, foods: [], macros: big });
+  });
+  const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
+  const saved = (o: Partial<HistoryMeal> = {}): HistoryMeal => ({ id: 'm1', eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', name: null, macros: { ...big, calories: 411 }, hasPhoto: false, coachMealId: null, ...o });
+  it('"Add all N" does the same', () => {
+    const box = pastMealBox(card, today, saved({ macros: big }));
+    expect(box).toMatchObject({ key: 'meal:m1', items: [], card: null, meal: { name: 'Kadhi (no pakora), Rice', unnamed: true } });
+    expect(mealBoxAt(box, '2')).toMatchObject({ kcal: 1600, foods: [], macros: { calories: 1600 } });
+    expect(pastMealBox(card, today, saved({ macros: big, name: 'Big lunch' })).meal).toMatchObject({ name: 'Big lunch', unnamed: false });
+  });
+  it('"Add all N" keeps the foods when they are the whole meal', () => {
+    expect(pastMealBox(card, today, saved())).toMatchObject({ items: card.items, card, meal: null });
+  });
+});
+
+describe('mealNumbersAt: a meal row with no signal', () => {
+  it('gives the numbers of the servings chosen, also for a meal made of foods', () => {
+    expect(mealNumbersAt(loggedMealBox(meal(), 'x', [rice, kadhi], today), 2)).toEqual({ macros: { calories: 822, protein: 20, carbs: 132, fat: 22 } });
+    expect(mealNumbersAt(loggedMealBox(meal({ label: { sugar: 5 } }), 'x', [], today), 2)?.label).toEqual({ sugar: 10 });
+    expect(mealNumbersAt(loggedMealBox(meal(), 'x', [], today), 100)).toBeNull();
   });
 });
 

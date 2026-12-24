@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -224,6 +224,20 @@ describe('undoQuickAddSafely (Undo always says what happened)', () => {
     expect(await undoQuickAddSafely(find, 'm', 'k', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
     const del = { findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
     expect((await undoQuickAddSafely(del, 'm', 'k', 'Lunch')).ok).toBe(false);
+  });
+});
+
+describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
+  it('removes exactly the foods added, by their keys', async () => {
+    const remove = vi.fn(() => Promise.resolve());
+    const deps = { findItemId: (m: string, k: string) => Promise.resolve(k === 'gone' ? null : `${m}:${k}`), remove };
+    expect(await undoFoodsSafely(deps, 'm', ['a', 'gone', 'b'], 'Lunch')).toEqual({ ok: true });
+    expect(remove.mock.calls).toEqual([['m:a'], ['m:b']]);
+  });
+  it('tries every food and says when some or all are left', async () => {
+    const deps = (bad: string[]) => ({ findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
+    expect(await undoFoodsSafely(deps(['a']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo everything. Check Lunch and remove what is left." });
+    expect(await undoFoodsSafely(deps(['a', 'b']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove the foods from Lunch instead." });
   });
 });
 

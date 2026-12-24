@@ -17,17 +17,15 @@ export type ServingTarget =
   | { kind: 'food'; key: string; name: string; food: LoggableFood | null; loadError: string | null }
   | { kind: 'meal'; box: MealBox };
 
-type Shared = { mealWord: string; busy: boolean; error: string | null; onClose: () => void };
+type Shared = { mealWord: string; /** "Today" */ dayWord: string; busy: boolean; error: string | null; onClose: () => void };
 
 /**
  * The box every "+" on Add food opens first (MJ, 24 Dec): a food at its serving and amount, or a meal at ½, 1, 2 or any
  * number of servings; the numbers follow, and the button adds. The scrim is a fading sibling behind the sheet, as in
  * log-when-sheet.tsx.
  */
-export function ServingSheet({ target, dayWord, onAddFood, onAddMeal, onRetry, onOneByOne, ...rest }: Shared & {
+export function ServingSheet({ target, onAddFood, onAddMeal, onRetry, onOneByOne, ...rest }: Shared & {
   target: ServingTarget | null;
-  /** "Today" */
-  dayWord: string;
   onAddFood: (item: QuickItem) => void;
   onAddMeal: (at: MealBoxAt) => void;
   onRetry: () => void;
@@ -38,13 +36,13 @@ export function ServingSheet({ target, dayWord, onAddFood, onAddMeal, onRetry, o
       {target?.kind === 'food' ? (
         <FoodBox key={`${target.key}|${target.food?.versionId ?? ''}`} name={target.name} food={target.food} loadError={target.loadError} onAdd={onAddFood} onRetry={onRetry} {...rest} />
       ) : target ? (
-        <MealServings key={target.box.key} box={target.box} dayWord={dayWord} onAdd={onAddMeal} onOneByOne={onOneByOne} {...rest} />
+        <MealServings key={target.box.key} box={target.box} onAdd={onAddMeal} onOneByOne={onOneByOne} {...rest} />
       ) : null}
     </Modal>
   );
 }
 
-function Frame({ title, sub, onClose, error, button, children }: { title: string; sub: string | null; onClose: () => void; error: string | null; button: ReactNode; children: ReactNode }) {
+function Frame({ title, spoken, sub, onClose, error, button, children }: { title: string; /** What the box is for, read with the title. */ spoken: string; sub: string | null; onClose: () => void; error: string | null; button: ReactNode; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -53,7 +51,7 @@ function Frame({ title, sub, onClose, error, button, children }: { title: string
         <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={[styles.column, styles.header]}>
           <View style={styles.flex}>
-            <Text style={font(800, 20)} accessibilityRole="header" numberOfLines={2}>
+            <Text style={font(800, 20)} accessibilityRole="header" accessibilityLabel={`${title}. ${spoken}`} numberOfLines={2}>
               {title}
             </Text>
             {sub ? <Text style={[font(500, 14), foodText.muted]}>{sub}</Text> : null}
@@ -76,7 +74,7 @@ function Frame({ title, sub, onClose, error, button, children }: { title: string
   );
 }
 
-export function FoodBox({ name, food, loadError, mealWord, busy, error, onAdd, onRetry, onClose }: Shared & { name: string; food: LoggableFood | null; loadError: string | null; onAdd: (item: QuickItem) => void; onRetry: () => void }) {
+export function FoodBox({ name, food, loadError, mealWord, dayWord, busy, error, onAdd, onRetry, onClose }: Shared & { name: string; food: LoggableFood | null; loadError: string | null; onAdd: (item: QuickItem) => void; onRetry: () => void }) {
   const choices = useMemo(() => (food ? servingChoices(food.snapshot.servings) : []), [food]);
   const [start] = useState(() => {
     const s = startingAmount(choices, food?.last);
@@ -91,6 +89,7 @@ export function FoodBox({ name, food, loadError, mealWord, busy, error, onAdd, o
   return (
     <Frame
       title={name}
+      spoken={`Adding to ${mealWord}, ${dayWord}`}
       sub={food?.snapshot.brand ?? null}
       onClose={onClose}
       error={tooLarge ? "That's more than one item can hold (over 10,000 kcal). Try a smaller amount." : error}
@@ -155,13 +154,14 @@ export function FoodBox({ name, food, loadError, mealWord, busy, error, onAdd, o
   );
 }
 
-export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOneByOne, onClose }: Shared & { box: MealBox; dayWord: string; onAdd: (at: MealBoxAt) => void; onOneByOne: () => void }) {
+export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOneByOne, onClose }: Shared & { box: MealBox; onAdd: (at: MealBoxAt) => void; onOneByOne: () => void }) {
   const [text, setText] = useState('1');
   const at = mealBoxAt(box, text);
   const n = box.items.length;
   return (
     <Frame
       title={box.title}
+      spoken={`Adding to ${mealWord}, ${dayWord}`}
       sub={box.sub || null}
       onClose={onClose}
       error={error}
@@ -202,7 +202,7 @@ export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOne
             </View>
           ))}
           {box.card ? (
-            <Pressable onPress={onOneByOne} accessibilityRole="button" testID="serving-sheet-one-by-one" style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}>
+            <Pressable onPress={onOneByOne} disabled={busy} accessibilityRole="button" testID="serving-sheet-one-by-one" style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}>
               <Text style={[font(800, 15), { color: palette.copperText }]}>Choose foods one by one ›</Text>
             </Pressable>
           ) : null}

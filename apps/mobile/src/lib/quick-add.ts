@@ -15,7 +15,7 @@ export class QuickAddTooMany extends Error {
   }
 }
 
-export type QuickAddDeps = AddFoodDeps & { isTransient: (e: unknown) => boolean; newKey: () => string; wait?: (ms: number) => Promise<void> };
+export type QuickAddDeps = AddFoodDeps & { isTransient: (e: unknown) => boolean; newKey: () => string; /** The keys the foods went in with, once they are in: Undo removes exactly those. */ onAdded?: (keys: string[]) => void; wait?: (ms: number) => Promise<void> };
 
 /**
  * Adds `list` to the target meal and day; returns the meal id (null when the list is empty). Each food carries a key that
@@ -33,5 +33,21 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, rowK
   });
   const mealId = await addFoodToDayWithRetry(deps, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
   for (const id of ids) delete keys[id];
+  deps.onAdded?.(items.map((i) => i.key ?? ''));
   return mealId;
+}
+
+/**
+ * Watches one add's tries. `sure(e)` is true only when every try, the last (`e`) included, never reached the server: then
+ * the meal can be queued by its numbers with no chance that its foods are in the day too.
+ */
+export function neverSent(isTransient: (e: unknown) => boolean, isNoSignal: (e: unknown) => boolean) {
+  let all = true;
+  return {
+    isTransient: (e: unknown) => {
+      all &&= isNoSignal(e);
+      return isTransient(e);
+    },
+    sure: (e: unknown) => all && isNoSignal(e),
+  };
 }

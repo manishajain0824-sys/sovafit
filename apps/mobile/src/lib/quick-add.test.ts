@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
-import { QuickAddTooMany, quickAddFoods } from './quick-add';
+import { QuickAddTooMany, neverSent, quickAddFoods } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -32,6 +32,14 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
       { ...banana, key: 'k2' },
     ]);
   });
+  it('hands over the keys once the foods are in, never after a failure: Undo removes exactly those', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    const onAdded = vi.fn();
+    await expect(quickAddFoods({ ...deps, onAdded }, target, 'logged:k', [oats, banana], keys)).rejects.toBe(refused);
+    expect(onAdded).not.toHaveBeenCalled();
+    await quickAddFoods({ ...deps, onAdded }, target, 'logged:k', [oats, banana], keys);
+    expect(onAdded).toHaveBeenCalledExactlyOnceWith(sent(1).map((i) => i.key));
+  });
   it('keeps the keys after a failure, so Try again cannot add twice', async () => {
     const { deps, keys, sent } = setup([refused]);
     await expect(quickAddFoods(deps, target, 'food:oats', [oats], keys)).rejects.toBe(refused);
@@ -62,5 +70,24 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await expect(quickAddFoods(deps, target, 'meal:big', Array.from({ length: MEAL_ITEMS_MAX + 1 }, () => oats), keys)).rejects.toBeInstanceOf(QuickAddTooMany);
     expect(await quickAddFoods(deps, target, 'meal:none', [], keys)).toBeNull();
     expect(add).not.toHaveBeenCalled();
+  });
+});
+
+describe('neverSent (a meal row with no signal is queued by its numbers)', () => {
+  const lost = new Error('timed out');
+  const run = async (fail: Error[]) => {
+    const { deps, keys } = setup(fail);
+    const tries = neverSent((e) => e === offline || e === lost, (e) => e === offline);
+    const e: unknown = await quickAddFoods({ ...deps, isTransient: tries.isTransient }, target, 'logged:k', [oats], keys).catch((x: unknown) => x);
+    return tries.sure(e);
+  };
+  it('is sure when no try reached the server', async () => {
+    expect(await run([offline, offline])).toBe(true);
+  });
+  it('is not sure when a try may have arrived, or the server refused: the foods could be in twice', async () => {
+    expect(await run([lost, offline])).toBe(false);
+    expect(await run([offline, lost])).toBe(false);
+    expect(await run([offline, refused])).toBe(false);
+    expect(await run([refused])).toBe(false);
   });
 });

@@ -160,6 +160,19 @@ export async function undoQuickAddSafely(
   }
 }
 
+/** Undo of several foods added at once: every one is tried, and foods already gone are fine. False text = some are still there. */
+export async function undoFoodsSafely(
+  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  mealId: string,
+  keys: readonly string[],
+  mealName: string,
+): Promise<{ ok: true } | { ok: false; text: string }> {
+  const done = await Promise.allSettled(keys.map((k) => undoQuickAdd(deps, mealId, k)));
+  const left = done.filter((d) => d.status === 'rejected').length;
+  if (left === 0) return { ok: true };
+  return { ok: false, text: left === keys.length ? `Couldn't undo. Remove the foods from ${mealName} instead.` : `Couldn't undo everything. Check ${mealName} and remove what is left.` };
+}
+
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
 
 /**

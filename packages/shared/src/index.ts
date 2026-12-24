@@ -993,6 +993,7 @@ export {
   labelNaturalSugar,
   labelProblems,
   scaleLabel,
+  scaleMacros,
   parseLabelInput,
   typedLabel,
   shortDayLabel,

@@ -26,7 +26,7 @@ vi.mock('./food-ui', () => ({ FoodChip: 'FoodChip', FoodGroup: 'FoodGroup', Food
 const { ServingSheet } = await import('./serving-sheet');
 const { loggedMealBox, pastMealBox } = await import('../../lib/serving-sheet');
 
-type P = { testID?: string; title?: string; disabled?: boolean; selected?: boolean; onPress?: () => void; children?: unknown };
+type P = { accessibilityLabel?: string; testID?: string; title?: string; disabled?: boolean; selected?: boolean; onPress?: () => void; children?: unknown };
 type El = { type: unknown; props: P };
 const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
@@ -114,6 +114,15 @@ describe('ServingSheet: a meal', () => {
     const plain = open({ kind: 'meal', box: loggedMealBox(typedMeal, 'Cafe lunch', [], '2026-12-24') }).els;
     expect(by(plain, 'serving-sheet-one-by-one')).toBeUndefined();
     expect(by(plain, 'serving-sheet-add')!.props.title).toBe('Add to Breakfast');
+  });
+  it('while adding, "Choose foods one by one" does nothing', () => {
+    expect(by(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }, { busy: true }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(true);
+    expect(by(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }).els, 'serving-sheet-one-by-one')!.props.disabled).toBe(false);
+  });
+  it('says the meal and day with its name, for a food too', () => {
+    const names = (els: El[]) => els.map((e) => e.props.accessibilityLabel);
+    expect(names(open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }).els)).toContain('Kadhi, Rice. Adding to Breakfast, Today');
+    expect(names(open(foodTarget(yogurt)).els)).toContain('Greek yogurt. Adding to Breakfast, Today');
   });
   it('while adding the button waits; an error shows in the sheet', () => {
     const { els } = open({ kind: 'meal', box: pastMealBox(card, '2026-12-24') }, { busy: true, error: 'Not added.' });

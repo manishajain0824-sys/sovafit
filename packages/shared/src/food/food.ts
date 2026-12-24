@@ -314,6 +314,19 @@ export function labelNaturalSugar(label: LabelFields): number | null {
   return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar <= label.sugar ? round1(label.sugar - label.addedSugar) : null;
 }
 
+/** The four numbers for `servings` of a meal, rounded as they are stored, blanks kept; null when one is over its limit. */
+export function scaleMacros(macros: MealMacros, servings: number): MealMacros | null {
+  const out = { ...macros };
+  for (const k of MACRO_KEYS) {
+    const v = macros[k];
+    if (v === null) continue;
+    const n = servings === 1 ? v : k === 'calories' ? Math.round(v * servings) : round1(v * servings);
+    if (n > MACRO_LIMITS[k]) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
 /** The label numbers for `servings` of a meal, rounded as they are stored; null when one is over its limit. */
 export function scaleLabel(label: LabelFields, servings: number): LabelFields | null {
   const out: LabelFields = {};

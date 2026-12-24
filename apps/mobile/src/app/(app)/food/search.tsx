@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
+import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, recentDayLabel, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
@@ -336,7 +336,7 @@ export default function SearchFoodScreen() {
       <ServingSheet
         target={box}
         mealWord={boxMeal}
-        dayWord=""
+        dayWord={recentDayLabel(quickAddDay(params.day, getFoodTarget()?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success), localToday()).replace(/^./, (c) => c.toUpperCase())}
         busy={addingId !== null}
         error={addError}
         onClose={() => {
