@@ -32,6 +32,16 @@ describe('correctives and flags', () => {
     expect(defaultPicks(out)[0]!.exerciseId).toBe('side_lying');
   });
 
+  it('offers Side Neck Stretch for Upper traps but never pre-picks it, flags or not', () => {
+    const neck: CorrectiveChoice = { ...builtin('upper_trap_stretch', 'Side Neck Stretch'), direction: 'over', muscles: [{ muscleId: 'upper_traps', side: 'L' }] };
+    const traps = [{ muscleId: 'upper_traps' as const, status: 'over' as const, sides: ['L' as const], sources: [] }];
+    for (const flags of [[], [knee]]) {
+      const out = exerciseOptions(traps, [], [neck], {}, flags);
+      expect(out[0]!.options.map((o) => o.exerciseId)).toEqual(['upper_trap_stretch']);
+      expect(defaultPicks(out)).toEqual([]);
+    }
+  });
+
   it('picks nothing when every built-in is cautioned', () => {
     expect(defaultPicks(exerciseOptions(groups, [], choices.slice(0, 1), {}, [knee]))).toEqual([]);
   });

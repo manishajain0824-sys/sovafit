@@ -4,7 +4,7 @@ import { isMuscleId, type MuscleId } from '../anatomy/muscles';
 import type { TrackingType } from '../exercises/tracking';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { targetFieldsFor } from '../workouts/targets';
-import { DOSE_LIMITS, type CorrectiveDirection, type CorrectiveDose } from './correctives';
+import { DOSE_LIMITS, builtinCorrective, type CorrectiveDirection, type CorrectiveDose } from './correctives';
 import type { ConfirmedGroup, MarkSide } from './marks';
 import { findingRule, type EvidenceLevel } from './rules';
 
@@ -114,11 +114,13 @@ export function exerciseOptions(
 /** A pick: an exercise chosen for one muscle and status, in the order picked within the group. */
 export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exerciseId: string };
 
-/** Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, nor an unchecked built-in. */
+const mayPrePick = (o: ExerciseOption) => o.builtinKey === null || (builtinCorrective(o.builtinKey)?.prePick ?? true);
+
+/** Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, an unchecked built-in, nor one marked never pre-picked. */
 export function defaultPicks(groups: readonly OptionGroup[]): CorrectivePick[] {
   return groups.flatMap((g) => {
     const yours = g.options.filter((o) => o.yours && o.caution === null);
-    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null).slice(0, 1);
+    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null && mayPrePick(o)).slice(0, 1);
     return chosen.map((o) => ({ muscleId: g.muscleId, status: g.status, exerciseId: o.exerciseId }));
   });
 }

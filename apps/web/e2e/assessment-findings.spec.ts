@@ -40,6 +40,14 @@ test.beforeAll(async () => {
     { corrective_id: c.data.id, workspace_id: workspaceId, muscle_id: 'glute_medius', side: 'R' },
   ]);
   if (m.error) throw m.error;
+  // The real library has this stretch, the local sample does not: with it here, the "never pre-picked" check below is real.
+  const neck = await admin
+    .from('exercises')
+    .insert({ source: 'builtin', external_id: `e2e:side-neck-stretch-${crypto.randomUUID()}`, name: 'Side Neck Stretch', tracking_type: 'time', primary_muscles: ['neck'] })
+    .select('id')
+    .single();
+  if (neck.error) throw neck.error;
+  createdExercises.push(neck.data.id);
 });
 
 test.afterAll(async () => {
@@ -177,8 +185,13 @@ for (const { size, use } of SIZES) {
       await expect(dns).toContainText('2 × 5 each side');
       await expect(dns).toContainText('Glute medius');
       await expect(release.getByTestId('workout-row').filter({ hasText: 'Calves' }).first()).toBeVisible();
-      // No stretch the rules can check exists for Upper traps, so none is pre-picked (safety rule, 23 Dec).
+      // Side Neck Stretch is in the library but the safety rules do not know it: offered under Add, never pre-picked (23 Dec).
       await expect(release.getByTestId('workout-row').filter({ hasText: 'Upper traps' })).toHaveCount(0);
+      await page.getByTestId('add-exercise-over').click();
+      const addOver = page.getByRole('dialog', { name: /^Add · / });
+      await expect(addOver.getByTestId('ex-option').filter({ hasText: 'Side Neck Stretch' }).first()).toBeVisible();
+      await addOver.getByRole('button', { name: 'Close' }).click();
+      await expect(addOver).toBeHidden();
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS5-exercises`);
       const swap = page.getByRole('dialog', { name: /^Swap · / });

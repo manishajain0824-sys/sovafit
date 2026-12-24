@@ -43,7 +43,15 @@ export type BuiltinCorrective = {
   muscles: readonly MuscleId[];
   dose: CorrectiveDose;
   evidence: EvidenceLevel;
+  /** False: only ever offered (Swap, Add), never put in the workout for the coach. */
+  prePick: boolean;
 };
+
+/**
+ * Upper traps and neck: the safety rules do not know the neck stretch, so the coach adds it, never the app
+ * (owner's safety rule, 23 Dec 2026).
+ */
+const NEVER_PRE_PICKED: ReadonlySet<string> = new Set(['upper_trap_stretch']);
 
 const reps = (sets: number, n: number, eachSide = false): CorrectiveDose => ({ sets, reps: n, seconds: null, eachSide });
 const secs = (sets: number, n: number, eachSide = false): CorrectiveDose => ({ sets, reps: null, seconds: n, eachSide });
@@ -55,6 +63,7 @@ const c = (key: string, libraryName: string, direction: CorrectiveDirection, mus
   muscles,
   dose,
   evidence,
+  prePick: !NEVER_PRE_PICKED.has(key),
 });
 
 /** The built-in defaults. Doses are the low end of the draft's ranges ("2–3 × 30 s" → 2 × 30 s). */
