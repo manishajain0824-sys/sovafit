@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The real useMealPlan, rendered with the fake hook runtime: a failed save's error must not go stale (PR 714 review).
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
+const { tapHaptic } = vi.hoisted(() => ({ tapHaptic: vi.fn() }));
+vi.mock('./log-notifications', () => ({ tapHaptic }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'meal-1' }));
 vi.mock('expo-router', async () => {
   const { hooks } = await import('./fake-hooks');
@@ -109,5 +111,23 @@ describe('false "No signal" (Luis rule): only a request that never reached the s
     await (view.result() as State).swap('Lunch', 'i1');
     await flush();
     expect((view.result() as State).error).toBe('Failed ');
+  });
+});
+
+describe('the light touch buzz on Log this', () => {
+  it('buzzes once when the meal is logged; not when it failed, and not for a swap', async () => {
+    tapHaptic.mockClear();
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true));
+    await (view.result() as State).log('Lunch', 'i1');
+    await flush();
+    api.swapPlannedItem.mockResolvedValueOnce(undefined);
+    await (view.result() as State).swap('Lunch', 'i1');
+    await flush();
+    expect(tapHaptic).not.toHaveBeenCalled();
+    api.logPlannedItem.mockResolvedValueOnce(undefined);
+    await (view.result() as State).log('Lunch', 'i1');
+    expect(tapHaptic).toHaveBeenCalledTimes(1);
   });
 });

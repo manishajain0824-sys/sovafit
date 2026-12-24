@@ -33,6 +33,7 @@ import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
 import { draftFromParams } from '@/lib/meal-prefill';
+import { tapHaptic } from '@/lib/log-notifications';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity, radius, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -263,6 +264,7 @@ export default function MealScreen() {
       },
     ).then((done) => {
       if (!done) return;
+      if (!before) tapHaptic();
       completeMeal({ variant: hasPhoto ? 'photo' : 'macros' });
       guard.leave(leave);
     });

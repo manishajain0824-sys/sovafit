@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localToday, startOfWeek, addDays, type IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
+import { tapHaptic } from './log-notifications';
 import { clearPlanChoice, fetchEatenRows, fetchPlanData, fetchRecipeBook, logPlannedItem, swapPlannedItem } from './meal-plan-api';
 import { dayView, logBlockReason, planErrorText, type BookRecipe, type DayView, type EatenRow, type PlanData } from './meal-plan-logic';
 import { useSession } from './session';
@@ -104,6 +105,7 @@ export function useMealPlan(day: IsoDate): MealPlanState {
       try {
         await call(mealId);
         ids.current.delete(key);
+        if (logs) tapHaptic();
         await Promise.all([reload(), logs ? loadFoodDay?.(day) : undefined]);
         return true;
       } catch (e) {

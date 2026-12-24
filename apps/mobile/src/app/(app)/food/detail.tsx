@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -39,6 +39,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import type { AddedFood } from '@/lib/added-food';
 import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { landsOnFood, leaveAddedLine } from '@/lib/food-added-line';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
 import { tapHaptic } from '@/lib/log-notifications';
 import { setPendingIngredient } from '@/lib/recipe-draft';
@@ -56,6 +57,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
  */
 export default function FoodDetailScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ fdcId?: string; day?: string; pick?: string }>();
@@ -248,18 +250,17 @@ export default function FoodDetailScreen() {
       );
       setCardOpen(false);
       tapHaptic();
-      // The meal goes into its day first, so its screen opens at once; the day is read again behind it. After a retry the
+      // The food goes into its day first, so Food shows it at once; the day is read again behind it. After a retry the
       // first try may have landed too (its food could already be in the day), so that one waits for the read.
       const [to] = sentTo;
       const put = firstTry && sentTo.length === 1 && !!to && !!food?.putAddedFood(day, { mealId, target: to, food: logged });
       if (!put) await food?.loadDay(day);
-      // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
-      // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
-      // Added from Edit meal's "+ Add food": back to that screen (its typing is kept), not a second copy of it.
+      // Added from Edit meal's "+ Add food": back to that screen (its typing is kept). Anything else: back to where the add
+      // was started (MJ, 24 Dec), with "Added … to Lunch." and Undo when that is Food. Tapping the meal there edits it.
       if (editMealFor(type, day) === mealId) router.dismissTo({ pathname: '/food/meal', params: { id: mealId, day: day } });
       else {
+        if (landsOnFood(navigation.getState())) leaveAddedLine({ food: item.snapshot.name, mealId, key: addKey.current.key, meal: type, day });
         router.dismissAll();
-        router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
       }
     } catch (e) {
       setCardOpen(false);

@@ -19,14 +19,18 @@ import { FreeDayActions, PlanHero } from '@/components/food/plan-parts';
 import { PlanList, PlanListSkeleton, PlanSlotSheet } from '@/components/food/plan-list';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { DayWeekSwitch } from '@/components/food/day-week';
+import { UndoToast } from '@/components/food/undo-toast';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
+import { addedMessage, takeAddedLine, type FoodAddedLine } from '@/lib/food-added-line';
+import { deleteMealItem, findItemIdByKey } from '@/lib/food-items-api';
+import { undoQuickAddSafely } from '@/lib/food-search-flow';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
 import { heroSlot } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
-import { palette, pressedOpacity, radius, space, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, radius, space, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 
@@ -111,6 +115,34 @@ export default function FoodScreen() {
     }, [loadDay, day]),
   );
 
+  // "Added Oat Bar to Lunch." + Undo after an add on the food screen (MJ, 24 Dec); gone when Food is left.
+  const [added, setAdded] = useState<(FoodAddedLine & { id: number; message: string }) | null>(null);
+  const addedId = useRef(0);
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  const [undoError, setUndoError] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const line = takeAddedLine();
+      if (line) {
+        addedId.current += 1;
+        setAdded({ ...line, id: addedId.current, message: addedMessage(line, dayRef.current, localToday()) });
+      }
+      return () => {
+        setAdded(null);
+        setUndoError(null);
+      };
+    }, []),
+  );
+  async function undoAdded(line: FoodAddedLine) {
+    setAdded(null);
+    const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem, tidy: async (id) => food?.tidyMeal(id) }, line.mealId, line.key, line.meal);
+    // Read again either way, so the day and its plan slot show what is really there.
+    void loadDay?.(line.day);
+    void plan.reload();
+    if (!r.ok) setUndoError(r.text);
+  }
+
   const meals = useMemo(() => food?.mealsOn(day) ?? [], [food, day]);
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
   const groups = useMemo(() => mealGroups<ShownMeal>(meals), [meals]);
@@ -146,7 +178,14 @@ export default function FoodScreen() {
   return (
     <Screen
       inTabs
-      toast={<Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />}
+      toast={
+        <>
+          <Toast message={added ? null : food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
+          <View style={styles.undoLine} pointerEvents="box-none">
+            <UndoToast id={added?.id ?? 0} message={added?.message ?? null} onUndo={() => added && void undoAdded(added)} onHide={() => setAdded(null)} />
+          </View>
+        </>
+      }
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -282,6 +321,7 @@ export default function FoodScreen() {
       ) : null}
       </View>
       {plan.error ? <ErrorText code="meal_plan_save_failed" testID="plan-error">{plan.error}</ErrorText> : null}
+      {undoError ? <ErrorText code="meal_item_failed" testID="food-undo-error">{undoError}</ErrorText> : null}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
 
       {food.failed.map((op) => (
@@ -353,6 +393,7 @@ function FreeDayCard({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   top: { gap: space[3.5] },
+  undoLine: { width: '100%', maxWidth: contentMaxWidth },
   yourWeek: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
   yourWeekTitle: { flex: 1 },
   titlePad: { paddingHorizontal: 4 },

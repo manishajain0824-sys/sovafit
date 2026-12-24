@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { IsoDate } from '@caltracker/shared';
+import { addedMessage, landsOnFood, leaveAddedLine, takeAddedLine } from './food-added-line';
+
+const line = { food: 'Oat Bar', mealId: 'm1', key: 'k1', meal: 'Lunch' as const, day: '2026-12-24' as IsoDate };
+const over = [{ name: 'food/add' }, { name: 'food/search' }, { name: 'food/detail' }];
+const tabs = (index: number, food?: { index: number; routes: { name: string }[] }) => ({
+  index: 3,
+  routes: [{ name: '(tabs)', state: { index, routes: [{ name: 'today' }, { name: 'workouts' }, { name: '(food)', ...(food ? { state: food } : {}) }] } }, ...over],
+});
+
+describe('the "Added …" line on Food', () => {
+  it('is handed over once', () => {
+    leaveAddedLine(line);
+    expect(takeAddedLine()).toEqual(line);
+    expect(takeAddedLine()).toBeNull();
+  });
+
+  it('names the day only when Food shows another one', () => {
+    const today = '2026-12-24' as IsoDate;
+    expect(addedMessage(line, today, today)).toBe('Added Oat Bar to Lunch.');
+    expect(addedMessage({ ...line, day: '2026-12-23' }, today, today)).toBe('Added Oat Bar to Lunch · Yesterday.');
+    expect(addedMessage(line, '2026-12-20', today)).toBe('Added Oat Bar to Lunch · Today.');
+  });
+
+  it('only when Food is what comes back: not another tab, not My meal plan', () => {
+    expect(landsOnFood(tabs(2, { index: 0, routes: [{ name: 'food' }] }))).toBe(true);
+    expect(landsOnFood(tabs(2))).toBe(true); // Food's stack not touched yet: it is on Food
+    expect(landsOnFood(tabs(0, { index: 0, routes: [{ name: 'food' }] }))).toBe(false);
+    expect(landsOnFood(tabs(2, { index: 1, routes: [{ name: 'food' }, { name: 'meal-plan/index' }] }))).toBe(false);
+    expect(landsOnFood({ index: 0, routes: [{ name: '(tabs)' }] })).toBe(false);
+    expect(landsOnFood(undefined)).toBe(false);
+  });
+});
+
+// The screens are not rendered in unit tests: these pin the order of things in the code (the simulator round shows it).
+const src = (p: string) => readFileSync(join(__dirname, '../app/(app)', p), 'utf8');
+
+describe('adding a food goes back to where it was started', () => {
+  const detail = src('food/detail.tsx');
+  const add = detail.slice(detail.indexOf('async function add('), detail.indexOf("const title = item?.snapshot.name"));
+  it('Edit meal opens only when the add was started from it', () => {
+    expect(add).toContain("if (editMealFor(type, day) === mealId) router.dismissTo({ pathname: '/food/meal'");
+    expect(add).not.toContain('router.push(');
+    expect(add).toContain('router.dismissAll()');
+  });
+  it('the line is left before the screens close, and a failed add closes nothing', () => {
+    expect(add.indexOf('leaveAddedLine(')).toBeGreaterThan(-1);
+    expect(add.indexOf('leaveAddedLine(')).toBeLessThan(add.indexOf('router.dismissAll()'));
+    expect(add.slice(add.indexOf('} catch (e)'))).not.toMatch(/dismiss|leaveAddedLine/);
+  });
+  it('Food shows it with the app’s own Undo line; Undo removes by the add key and reads the day and the plan again', () => {
+    const food = src('(tabs)/(food)/food.tsx');
+    expect(food).toContain('takeAddedLine()');
+    expect(food).toContain('<UndoToast');
+    const undo = food.slice(food.indexOf('async function undoAdded('), food.indexOf('if (!food) return null;'));
+    expect(undo).toContain('undoQuickAddSafely(');
+    expect(undo).toContain('line.mealId, line.key, line.meal');
+    expect(undo).toContain('loadDay?.(line.day)');
+    expect(undo).toContain('plan.reload()');
+  });
+});
+
+describe('the light touch buzz on every way to log a meal', () => {
+  it('typed on Manual, the new meal form, from my plan, and Log this', () => {
+    const add = src('food/add.tsx');
+    const manual = add.slice(add.indexOf('.save(null, { ...savedTime({ isNew: true, touched, day: when.day'));
+    expect(manual.slice(0, manual.indexOf('router.back()'))).toContain('tapHaptic()');
+    expect(src('food/meal.tsx')).toContain('if (!before) tapHaptic()');
+    const plan = src('(tabs)/(food)/meal-plan/from-plan.tsx');
+    expect(plan.slice(plan.indexOf('await food.save('), plan.indexOf('router.back()'))).toContain('tapHaptic()');
+    const run = readFileSync(join(__dirname, 'use-meal-plan.ts'), 'utf8');
+    expect(run.slice(run.indexOf('await call(mealId)'), run.indexOf('return true;'))).toContain('if (logs) tapHaptic()');
+  });
+});
