@@ -24,7 +24,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { FoodGroup } from '@/components/food/food-ui';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, fetchMealRefs } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchMealRefs, versionsToLog } from '@/lib/food-items-api';
 import { getFoodTarget } from '@/lib/food-target';
 import { getPickedMeal } from '@/lib/logged-meal-pick';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -81,10 +81,10 @@ export default function LoggedMealScreen() {
     adding.current = true;
     setBusy(true);
     setError(null);
-    // Each food at the version it was logged at, so the numbers shown are the numbers added.
+    // Each food at a version with the numbers shown here (versionsToLog), so they are the numbers added.
     const chosen = rows.flatMap((r) => (r.on && r.quantity !== null && r.quantity > 0 ? [{ versionId: r.item.versionId, servingLabel: r.item.servingLabel, quantity: r.quantity }] : []));
     try {
-      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID, versionsToLog };
       const mealId = await quickAddFoods(deps, target, rowKey, chosen, keys.current);
       if (mealId === null) return;
       await food?.loadDay(target.day);

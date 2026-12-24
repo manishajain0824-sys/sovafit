@@ -15,7 +15,7 @@ function setup(fail: Error[] = []) {
     return e ? Promise.reject(e) : Promise.resolve('meal-1');
   });
   let n = 0;
-  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}` };
+  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}`, versionsToLog: vi.fn((l: readonly { versionId: string }[]) => Promise.resolve(l.map((i) => i.versionId))) };
   const keys: Record<string, string> = {};
   const sent = (call: number) => add.mock.calls[call]?.[1] as { key: string }[];
   return { add, deps, keys, sent };
@@ -50,6 +50,14 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await quickAddFoods(deps, target, 'food:oats', [oats], keys);
     expect(sent(1)[0]?.key).not.toBe(sent(0)[0]?.key);
     expect(keys).toEqual({});
+  });
+  it('adds the version to log, under the same key even when a retry picks another one', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    deps.versionsToLog.mockResolvedValueOnce(['v-oats-new']);
+    await expect(quickAddFoods(deps, target, 'food:oats', [oats], keys)).rejects.toBe(refused);
+    await quickAddFoods(deps, target, 'food:oats', [oats], keys);
+    expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
+    expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
   });
   it('gives another meal or day its own keys', async () => {
     const { deps, keys, sent } = setup([refused]);

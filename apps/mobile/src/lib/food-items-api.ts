@@ -8,6 +8,9 @@ import {
   pickWorkspaceBarcodeFood,
   parseOpenedFood,
   parseRefRows,
+  versionToLog,
+  withLabelNumbers,
+  type StoredVersion,
   parseSearchHits,
   type FoodHit,
   type FoodVersionRow,
@@ -20,7 +23,7 @@ import {
   type RefFood,
   isEmptyMeal,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, NEWEST_VERSIONS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
@@ -78,7 +81,11 @@ export async function searchFoods(q: string): Promise<FoodHit[]> {
 export async function searchRefFoods(q: string, regions: readonly string[] | null): Promise<RefFood[]> {
   const { data, error } = await supabase.rpc('search_ref_foods', { p_q: q.trim(), p_regions: regions && regions.length > 0 ? [...regions] : undefined, p_limit: 12 });
   if (error) throw toError(error);
-  return parseRefRows(data);
+  const foods = parseRefRows(data);
+  if (foods.length === 0) return foods;
+  // Without these numbers the foods still show: sugar, saturated fat and sodium then stay not known, never 0.
+  const label = await supabase.from('food_versions').select(LABEL_NUMBERS_SELECT).in('id', foods.map((f) => f.versionId));
+  return label.error ? foods : withLabelNumbers(foods, label.data);
 }
 
 /** My food regions (country codes), or null when I never chose one. Only I can read this row. */
@@ -280,6 +287,40 @@ export async function fetchFoodVersion(versionId: string, last: { servingLabel: 
   if (error) throw toError(error);
   const v = data as unknown as VersionByIdRow;
   return { ...foodFromVersionRow(v, v.foods?.kind ?? 'usda', last, v.foods?.source_id ?? null), dbFoodId: v.food_id };
+}
+
+const NEWEST_WAIT_MS = 3000;
+
+/**
+ * The version to add for each food logged before, in the same order (versionToLog). Never fails and never holds up an add:
+ * no answer in 3 seconds, or any error, gives the versions they were logged at.
+ */
+export async function versionsToLog(list: readonly { versionId: string; servingLabel: string }[]): Promise<string[]> {
+  const asLogged = list.map((i) => i.versionId);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), NEWEST_WAIT_MS);
+  });
+  const read = async () => (await supabase.from('food_versions').select(NEWEST_VERSIONS_SELECT).in('id', [...new Set(asLogged)])).data;
+  try {
+    const rows = (await Promise.race([read(), late])) as unknown as (StoredVersion & { foods: { food_versions: StoredVersion | null } | null })[] | null;
+    if (!rows) return asLogged;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return list.map((i) => {
+      const row = byId.get(i.versionId);
+      return row ? versionToLog(row, row.foods?.food_versions, i.servingLabel) : i.versionId;
+    });
+  } catch {
+    return asLogged;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A food from Recent & frequent, opened at the version that adding it would log. */
+export async function fetchFoodToLog(versionId: string, last: { servingLabel: string; quantity: number }): Promise<ListedFood> {
+  const [id] = await versionsToLog([{ versionId, servingLabel: last.servingLabel }]);
+  return fetchFoodVersion(id ?? versionId, last);
 }
 
 type FavouriteRow = {

@@ -25,6 +25,12 @@ export const SCANNED_FOODS_SELECT = `created_at, foods!scanned_foods_food_id_fke
 /** food_versions by id -> the food's kind (for an ingredient list): the numbers and servings of the version a recipe line points at. */
 export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id)`;
 
+/** food_versions by id -> the food's newest version: which one Recent & frequent and Meals you logged add (versionToLog). */
+export const NEWEST_VERSIONS_SELECT = 'id, kcal, protein_g, carbs_g, fat_g, servings, foods!food_versions_food_id_fkey(food_versions!foods_current_version_fk(id, kcal, protein_g, carbs_g, fat_g, servings))';
+
+/** food_versions by id: the label numbers search_ref_foods leaves out. */
+export const LABEL_NUMBERS_SELECT = 'id, sugar_g, sat_fat_g, sodium_mg, micros';
+
 /**
  * meal_items -> its meal (when it was eaten) and the version used -> its food's id and whether it was deleted: Add food's
  * "Recent & frequent foods" and "Meals you logged". Small on purpose (up to 400 rows per open): no version numbers, the

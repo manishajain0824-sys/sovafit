@@ -73,7 +73,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { randomUUID } from 'expo-crypto';
 import { createHiddenMarks, type HiddenMarksState } from '@/lib/hidden-marks';
-import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, readScannedQuietly, readHiddenQuietly, hideFoodItem, unhideFoodItem, removeFavourite, saveFavourite, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchFavouriteFoods, readScannedQuietly, readHiddenQuietly, hideFoodItem, unhideFoodItem, removeFavourite, saveFavourite, type ListedFood, type ScannedFood, fetchFoodToLog, versionsToLog, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { QuickAddTooMany, quickAddFoods, type QuickItem } from '@/lib/quick-add';
 import { setPickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
@@ -390,7 +390,7 @@ export default function AddMealScreen() {
     setAddingKey(key);
     setError(null);
     try {
-      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID };
+      const deps = { workspaceId: ws, mealRefs: (d: IsoDate) => fetchMealRefs(me2, ws, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, newKey: randomUUID, versionsToLog };
       if ((await quickAddFoods(deps, target, key, list, addKeys.current)) === null) return;
       setAdded((a) => ({ at: targetAt, keys: a.at === targetAt ? [...a.keys, key] : [key] }));
       void food.loadDay(target.day);
@@ -406,12 +406,12 @@ export default function AddMealScreen() {
     void quickAdd(`food:${f.foodId}`, [{ versionId: f.versionId, servingLabel: f.usual.servingLabel, quantity: f.usual.quantity }]);
   }
 
-  // The amount step opens the same version + adds, at the usual amount (read when tapped: the list rows carry no servings).
+  // The amount step opens the version + adds, at the usual amount (read when tapped: the list rows carry no servings).
   function openRecentFood(f: RecentFood) {
     if (opening.current) return;
     opening.current = true;
     setError(null);
-    fetchFoodVersion(f.versionId, f.usual)
+    fetchFoodToLog(f.versionId, f.usual)
       .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }))
       .finally(() => {
         opening.current = false;

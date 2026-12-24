@@ -1067,6 +1067,8 @@ export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchI
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
 export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
+export { versionToLog } from './food/newest-version';
+export type { StoredVersion } from './food/newest-version';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1691,6 +1693,7 @@ export {
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,
+  withLabelNumbers,
   refAttribution,
   regionServingHint,
   suggestFoodRegion,

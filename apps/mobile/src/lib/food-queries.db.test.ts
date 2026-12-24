@@ -2,7 +2,7 @@
 // FOOD_DB_ANON_KEY and FOOD_DB_SERVICE_KEY. Skipped in the normal run.
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
+import { FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, NEWEST_VERSIONS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
 
 const url = process.env.FOOD_DB_URL as string | undefined;
 const anon = process.env.FOOD_DB_ANON_KEY as string | undefined;
@@ -26,6 +26,11 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     expect(favs.error).toBeNull();
     const logged = await user.from('meal_items').select(LOGGED_ITEMS_SELECT).not('food_version_id', 'is', null).limit(5);
     expect(logged.error).toBeNull();
+
+    const newest = await user.from('food_versions').select(NEWEST_VERSIONS_SELECT).limit(5);
+    expect(newest.error).toBeNull();
+    const label = await user.from('food_versions').select(LABEL_NUMBERS_SELECT).limit(5);
+    expect(label.error).toBeNull();
 
     // With data: a cached USDA food, read through both embeds.
     const fdc = String(900000000 + (Date.now() % 90000000));
