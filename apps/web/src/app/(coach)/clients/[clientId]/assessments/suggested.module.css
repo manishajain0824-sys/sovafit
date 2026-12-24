@@ -121,8 +121,10 @@
 
 /* ---------- The Swap and Add sheets ---------- */
 .sheet > div:first-child { padding-bottom: 0; border-bottom: 0; }
-/* The pinned "Remove from workout": centred, no rule above it. */
-.sheet > div:last-child:not(:first-child) { justify-content: center; border-top: 0; padding-top: var(--ct-space-2); }
+.sheet > div:nth-child(2):last-child { padding-top: var(--ct-space-2); }
+/* The pinned "Remove from workout": centred, no rule above it. Never the list itself (the Add sheet has no footer):
+   centring a list longer than the sheet cuts its top off, out of reach. */
+.sheet > div:nth-child(n + 3):last-child { justify-content: center; border-top: 0; padding-top: var(--ct-space-2); }
 /* The last row sits clear of the screen edge (drawn about 36 px). */
 .sheet > div:nth-child(2):last-child { padding-bottom: calc(36px + env(safe-area-inset-bottom)); }
 .sheet h2 { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); font-size: 18px; font-weight: var(--ct-weight-section-heading); }

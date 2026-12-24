@@ -188,6 +188,14 @@ for (const { size, use } of SIZES) {
       await expect(release.getByTestId('workout-row').filter({ hasText: /Stretch|SMR|Mobilization/ })).toHaveCount(0);
       await page.getByTestId('add-exercise-over').click();
       const addOver = page.getByRole('dialog', { name: /^Add · / });
+      // A list longer than the screen starts at its first exercise, clear of the header (it was cut off above, out of reach).
+      await page.setViewportSize({ width: use.viewport.width, height: 300 });
+      await expect.poll(() => addOver.evaluate((d) => { const b = d.children[1]!; return b.scrollHeight - b.clientHeight; }), 'the list is longer than the sheet').toBeGreaterThan(20);
+      await addOver.evaluate((d) => { d.children[1]!.scrollTop = 0; });
+      const firstHead = (await addOver.getByRole('heading', { level: 3 }).first().boundingBox())!;
+      const title = (await addOver.getByRole('heading', { level: 2 }).boundingBox())!;
+      expect(firstHead.y).toBeGreaterThanOrEqual(title.y + title.height);
+      await page.setViewportSize(use.viewport);
       await expect(addOver.getByTestId('ex-option').filter({ hasText: 'Side Neck Stretch' }).first()).toBeVisible();
       await expect(addOver.getByTestId('ex-option').filter({ hasText: /Calf|Calves|Ankle/ }).first()).toBeVisible();
       await addOver.getByRole('button', { name: 'Close' }).click();
