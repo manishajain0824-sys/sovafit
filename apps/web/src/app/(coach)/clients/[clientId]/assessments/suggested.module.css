@@ -21,7 +21,7 @@
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .name { font-size: 15px; font-weight: var(--ct-weight-button); line-height: 19px; overflow-wrap: anywhere; }
-.meta { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.meta { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); line-height: 16px; color: var(--ct-ink-muted); }
 
 /* 36 px as drawn, 44 px to the finger. */
 .swap {
@@ -115,15 +115,19 @@
 
 /* ---------- The Swap and Add sheets ---------- */
 .sheet > div:first-child { padding-bottom: 0; border-bottom: 0; }
+/* The pinned "Remove from workout": centred, no rule above it. */
+.sheet > div:last-child:not(:first-child) { justify-content: center; border-top: 0; padding-top: var(--ct-space-2); }
+/* The last row sits clear of the screen edge (drawn about 36 px). */
+.sheet > div:nth-child(2):last-child { padding-bottom: calc(36px + env(safe-area-inset-bottom)); }
 .sheet h2 { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); font-size: 18px; font-weight: var(--ct-weight-section-heading); }
-.optionList { display: flex; flex-direction: column; gap: 10px; }
+.optionList { display: flex; flex-direction: column; gap: 8px; }
 .option {
   display: flex;
   align-items: flex-start;
   gap: var(--ct-space-3);
   width: 100%;
   min-height: var(--ct-tap-min);
-  padding: 10px var(--ct-space-3);
+  padding: 8px var(--ct-space-3);
   border: 1px solid var(--ct-card-nest-bd);
   border-radius: var(--ct-radius-input);
   background: var(--ct-card-nest);
@@ -154,6 +158,8 @@
 }
 .reportHeading.reportHeading { font-size: 18px; }
 .reportColumns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; margin-top: var(--ct-space-1); }
+/* One group only: it takes the full width (Luis look 3, S4). */
+.reportOne { grid-template-columns: minmax(0, 1fr); }
 .reportSection { display: flex; flex-direction: column; min-width: 0; }
 .reportHead { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 32px; }
 .reportHead h3 { margin: 0; font-size: 13px; font-weight: var(--ct-weight-button); }
@@ -165,5 +171,5 @@
 .reportFoot > p { flex: 1; min-width: 200px; }
 /* The card is its own container (assessments.module.css .card). */
 @container (min-width: 560px) {
-  .reportColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-4); }
+  .reportColumns:not(.reportOne) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-4); }
 }

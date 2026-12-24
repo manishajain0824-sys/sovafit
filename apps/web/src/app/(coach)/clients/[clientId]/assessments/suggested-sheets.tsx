@@ -82,7 +82,14 @@ export function SwapSheet({
   const ref = useRef<AdaptiveDialogHandle>(null);
   const muscle = regionSideLabel(current.muscleId, 'none');
   return (
-    <AdaptiveDialog ref={ref} historyId="swap-exercise" className={cx(styles.sheet)} title={sheetTitle(`Swap · ${muscle}`, current.status)} titleSafe onClose={onClose}>
+    <AdaptiveDialog ref={ref} historyId="swap-exercise" className={cx(styles.sheet)} title={sheetTitle(`Swap · ${muscle}`, current.status)} titleSafe onClose={onClose}
+      // Pinned under the list, so the list scrolls and the link is always on screen (Luis look 3, M3).
+      footer={
+        <button type="button" className={styles.textButton} onClick={() => changeAndClose(ref, onRemove)} data-testid="remove-from-workout" data-ph-safe="">
+          Remove from workout
+        </button>
+      }
+    >
       <div className={styles.optionList} role="radiogroup" aria-label={`Exercises for ${muscle}`}>
         {swapChoices(groups, picks, current).map((o) => (
           <OptionButton
@@ -94,9 +101,6 @@ export function SwapSheet({
           />
         ))}
       </div>
-      <button type="button" className={styles.textButton} onClick={() => changeAndClose(ref, onRemove)} data-testid="remove-from-workout" data-ph-safe="">
-        Remove from workout
-      </button>
     </AdaptiveDialog>
   );
 }

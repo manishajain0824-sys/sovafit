@@ -267,6 +267,8 @@ export function uncheckedText(flag: CautionFlag): string {
 /** "5 exercises for John’s 4 confirmed muscles". */
 export function suggestedWorkoutLine(groups: readonly OptionGroup[], exercises: number, firstName: string): string {
   const muscles = new Set(groups.map((g) => g.muscleId)).size;
+  // Nothing left in the workout: not "0 exercises" (Luis look 3, S5).
+  if (exercises === 0) return `No exercises picked for ${firstName}’s ${muscles} confirmed ${muscles === 1 ? 'muscle' : 'muscles'}`;
   return `${exercises} ${exercises === 1 ? 'exercise' : 'exercises'} for ${firstName}’s ${muscles} confirmed ${muscles === 1 ? 'muscle' : 'muscles'}`;
 }
 

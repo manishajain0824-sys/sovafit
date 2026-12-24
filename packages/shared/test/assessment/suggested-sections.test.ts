@@ -160,6 +160,6 @@ describe('suggestedWorkoutLine', () => {
   });
 
   it('counts a muscle marked over on one side and under on the other once', () => {
-    expect(suggestedWorkoutLine(exerciseOptions([group('calves', 'over'), group('calves', 'under')], [], []), 0, 'John')).toBe('0 exercises for John’s 1 confirmed muscle');
+    expect(suggestedWorkoutLine(exerciseOptions([group('calves', 'over'), group('calves', 'under')], [], []), 0, 'John')).toBe('No exercises picked for John’s 1 confirmed muscle');
   });
 });

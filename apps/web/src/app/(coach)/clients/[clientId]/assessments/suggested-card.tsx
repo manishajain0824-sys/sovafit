@@ -43,7 +43,7 @@ export function SuggestedWorkoutCard({
     <Card className={cx(base.card, styles.reportCard)} aria-labelledby="suggested-heading" data-testid="report-suggested" data-print-hide="">
       <h2 id="suggested-heading" className={cx(base.heading, styles.reportHeading)}>Suggested workout</h2>
       <p className={base.caption}>{suggestedWorkoutLine(groups, count, firstName)}</p>
-      <div className={styles.reportColumns}>
+      <div className={cx(styles.reportColumns, sections.length === 1 && styles.reportOne)}>
         {sections.map((s) => (
           <section key={s.status} className={styles.reportSection} aria-labelledby={`report-${s.status}`}>
             <div className={styles.reportHead}>
