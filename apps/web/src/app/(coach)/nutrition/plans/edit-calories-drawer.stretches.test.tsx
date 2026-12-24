@@ -189,6 +189,47 @@ describe('Coming up', () => {
     await click('stretch-remove-yes');
     expect(el('stretch-note')!.textContent).toBe('Holiday ends on 22 Dec. Priya’s time zone isn’t known, so that day keeps its 2,300 kcal. The normal goal is back on 23 Dec.');
   });
+  it('"Only some weeks" starts a new stretch when an opened edit was not changed', async () => {
+    await mount(data({ rows: [row()] }));
+    await click('stretch-edit');
+    expect(el('stretch-changing')!.textContent).toBe('Changing Holiday');
+    await click('applies-every');
+    await click('applies-some');
+    expect(el('stretch-changing')).toBeNull();
+    expect([val('stretch-from'), val('stretch-label'), val('stretch-goal')]).toEqual(['2027-01-11', '', '']);
+    type('stretch-goal', '2100');
+    await click('stretch-save');
+    expect(saveTempGoal).toHaveBeenCalledWith(expect.objectContaining({ id: null, startsOn: '2027-01-11' }));
+  });
+  it('typed changes to an edit are kept, and the form says which stretch it is changing', async () => {
+    await mount(data({ rows: [row()] }));
+    await click('stretch-edit');
+    type('stretch-goal', '2250');
+    await click('applies-every');
+    await click('applies-some');
+    expect(val('stretch-goal')).toBe('2250');
+    expect(el('stretch-changing')!.textContent).toBe('Changing Holiday');
+    await click('stretch-save');
+    expect(saveTempGoal).toHaveBeenCalledWith(expect.objectContaining({ id: 'h', calories: 2250 }));
+  });
+  it('a new stretch that is half typed is kept too, and is not called a change', async () => {
+    await mount(data({ rows: [row()] }));
+    await click('applies-some');
+    type('stretch-goal', '2100');
+    await click('applies-every');
+    await click('applies-some');
+    expect(val('stretch-goal')).toBe('2100');
+    expect(el('stretch-changing')).toBeNull();
+  });
+  it('a started stretch opened from the Energy card: "Only some weeks" adds another one', async () => {
+    await mount(data({ rows: [row({ startsOn: '2026-12-20', endsOn: '2027-01-02' })] }), 'h');
+    expect(el('stretch-changing')!.textContent).toBe('Changing Holiday');
+    expect(el<HTMLInputElement>('stretch-from')!.disabled).toBe(true);
+    await click('applies-some');
+    expect(el('stretch-changing')).toBeNull();
+    expect(el<HTMLInputElement>('stretch-from')!.disabled).toBe(false);
+    expect(val('stretch-from')).toBe('2027-01-03');
+  });
   it('opens straight on one stretch from the Energy card; on the list when it is gone', async () => {
     await mount(data({ rows: [row()] }), 'h');
     expect(val('stretch-from')).toBe('2026-12-28');

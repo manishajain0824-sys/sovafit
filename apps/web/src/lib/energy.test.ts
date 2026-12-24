@@ -95,9 +95,27 @@ describe('buildWeekView', () => {
 
   it('shows no target when there is no daily goal', () => {
     const v = buildWeekView(fixture({ base: null }), THIS);
-    expect(v.hasBase).toBe(false);
+    expect(v.hasTarget).toBe(false);
     expect(v.targetKcal).toBeNull();
     expect(day(v, '2026-12-14').targetKcal).toBeNull();
+  });
+
+  it('calories without grams (no daily goal here) and a Linear stretch: the stretch days have a target, and the week says so', () => {
+    const temp = { id: 't1', startsOn: d('2026-12-14'), endsOn: d('2026-12-20'), label: null, targets: { calories: 2300, protein: null, carbs: null, fat: null }, plan: { pattern: 'linear' as const } };
+    const all = buildWeekView(fixture({ base: null, temps: [temp] }), THIS);
+    expect(all).toMatchObject({ hasTarget: true, targetKcal: 4 * 2300 });
+    const some = buildWeekView(fixture({ base: null, temps: [{ ...temp, startsOn: d('2026-12-16') }] }), THIS);
+    expect(some).toMatchObject({ hasTarget: true, targetKcal: null });
+    expect(buildWeekView(fixture({ base: null, temps: [temp] }), d('2026-12-07')).hasTarget).toBe(false);
+  });
+
+  it('the weekly plan is not named for a week that stretches cover whole', () => {
+    const plans = [{ effectiveFrom: d('2026-12-01'), plan: { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 0, carbs: 50, fat: 0 } } }] as unknown as ReturnType<typeof fixture>['plans'];
+    const temp = { id: 't1', startsOn: d('2026-12-14'), endsOn: d('2026-12-20'), label: null, targets: { calories: 2300, protein: 150, carbs: 200, fat: 60 }, plan: { pattern: 'linear' as const } };
+    expect(buildWeekView(fixture({ plans }), THIS).pattern).toBe('zigzag');
+    expect(buildWeekView(fixture({ plans, temps: [temp] }), THIS).pattern).toBeNull();
+    expect(buildWeekView(fixture({ plans, temps: [{ ...temp, endsOn: d('2026-12-16') }, { ...temp, id: 't2', startsOn: d('2026-12-17') }] }), THIS).pattern).toBeNull();
+    expect(buildWeekView(fixture({ plans, temps: [{ ...temp, endsOn: d('2026-12-19') }] }), THIS).pattern).toBe('zigzag');
   });
 
   it('a past week is whole: no "so far", all seven days counted', () => {

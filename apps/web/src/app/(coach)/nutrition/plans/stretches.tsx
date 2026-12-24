@@ -162,12 +162,15 @@ export function useStretches({ clientId, firstName, goal, figures, openId, onCha
     set({ from, ...(keep ? { to: addDays(from, diffDays(f.from, f.to)) } : {}) });
   };
 
+  // An opened stretch that was not changed makes way for a new one, so new dates never overwrite it; typed changes stay.
+  const openSome = () => (edited?.row && !edited.touched ? show(null) : (setNote(null), setSome(true)));
+
   const applies = (
     <div className={styles.field}>
       <span className={styles.label} id="applies-to">Applies to</span>
       <div className={cx(styles.pillSeg, styles.appliesSeg)} role="group" aria-labelledby="applies-to">
         <button type="button" className={styles.pillSegBtn} aria-pressed={!some} disabled={pending} onClick={() => setSome(false)} data-testid="applies-every">Every week</button>
-        <button type="button" className={styles.pillSegBtn} aria-pressed={some} disabled={pending} onClick={() => { setNote(null); setSome(true); }} data-testid="applies-some">Only some weeks</button>
+        <button type="button" className={styles.pillSegBtn} aria-pressed={some} disabled={pending} onClick={openSome} data-testid="applies-some">Only some weeks</button>
       </div>
     </div>
   );
@@ -179,6 +182,7 @@ export function useStretches({ clientId, firstName, goal, figures, openId, onCha
   const lockRest = f?.started ?? false;
   const top = f && data ? (
     <>
+      {f.row ? <p className={styles.hint} data-testid="stretch-changing"><b className={styles.stretchStrong}>Changing {stretchName(f.row)}</b></p> : null}
       <div className={styles.stretchDates}>
         <TextField label="From" type="date" min={data.today} max={addDays(data.today, 366)} value={f.from} disabled={lockRest} onChange={(e) => moveFrom(e.target.value)} data-testid="stretch-from" />
         <TextField label="To" type="date" min={lockRest ? data.today : f.from || data.today} max={lockRest ? f.row!.endsOn : f.from ? addDays(f.from, 27) : undefined} value={f.to} onChange={(e) => set({ to: e.target.value })} data-testid="stretch-to" />

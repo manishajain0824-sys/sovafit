@@ -254,8 +254,9 @@ export type WeekView = {
   weightKg: number | null;
   bmr: BmrResult;
   factor: number;
-  hasBase: boolean;
-  /** The plan pattern in force and whether its high days come from the schedule. */
+  /** A daily goal, or a temporary calorie week with a number for a day of this week. */
+  hasTarget: boolean;
+  /** The weekly plan's pattern (null without a goal, or when stretches cover the whole week) and whether its high days come from the schedule. */
   pattern: WeekPlan['pattern'] | null;
   highDaysFollowSchedule: boolean;
 };
@@ -334,8 +335,8 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
     weightKg: weightOn(upTo),
     bmr: bmrOf(upTo),
     factor: Math.min(BASE_FACTOR_MAX, Math.max(BASE_FACTOR_MIN, d.baseFactor)),
-    hasBase: d.base !== null,
-    pattern: d.base ? planAt.pattern : null,
+    hasTarget: d.base !== null || days.some((x) => x.targetKcal !== null),
+    pattern: d.base && !dates.every((x) => tempGoalOn(d.temps, x)) ? planAt.pattern : null,
     highDaysFollowSchedule: planAt.pattern === 'zigzag' && (planAt.highDaysFrom === 'scheduled' || planAt.highDaysFrom === 'manual'),
   };
 }

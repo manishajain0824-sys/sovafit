@@ -88,7 +88,7 @@ function DayActivity({ d, today }: { d: DayView; today: IsoDate }) {
 }
 
 /** One day as two lines: date and chips over what happened, with what the body used and the food target on the right. */
-function DayRow({ d, hasBase, today }: { d: DayView; hasBase: boolean; today: IsoDate }) {
+function DayRow({ d, hasTarget, today }: { d: DayView; hasTarget: boolean; today: IsoDate }) {
   const extra = d.sessions.length > 0 && d.scheduled.length === 0;
   return (
     <li className={styles.day} data-date={d.date} data-future={d.isFuture ? '' : undefined}>
@@ -115,7 +115,7 @@ function DayRow({ d, hasBase, today }: { d: DayView; hasBase: boolean; today: Is
             {d.burnCapped ? <span className={styles.muted}> (burn capped)</span> : null}
           </span>
         ) : null}
-        {hasBase ? (
+        {hasTarget ? (
           <span className={styles.target}>
             <span className={styles.numLabel}>Target</span> {d.targetKcal === null ? '—' : kcal(d.targetKcal)}
           </span>
@@ -248,7 +248,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
         </SectionLabel>
         <ul className={styles.days}>
           {v.days.map((d) => (
-            <DayRow key={d.date} d={d} hasBase={v.hasBase} today={data.today} />
+            <DayRow key={d.date} d={d} hasTarget={v.hasTarget} today={data.today} />
           ))}
         </ul>
       </section>
@@ -277,7 +277,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
             </div>
           ) : null}
         </dl>
-        {!v.hasBase ? <p className={styles.muted}>No daily goal yet, so there is no food target to compare with. Use the Calculator to set one.</p> : null}
+        {!v.hasTarget ? <p className={styles.muted}>No daily goal yet, so there is no food target to compare with. Use the Calculator to set one.</p> : null}
         <div className={styles.source} data-testid="energy-source">
           <Chip tone={chip.tone} wrap phSafe>
             {chip.label}

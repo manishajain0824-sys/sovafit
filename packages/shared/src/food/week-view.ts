@@ -155,8 +155,9 @@ export function tempGoalLowestKcal(t: TempGoal): number | null {
   if (!base) return null;
   const scheduled = t.plan.highDaysFrom === 'scheduled';
   const plan: WeekPlan = { pattern: 'zigzag', highDays: scheduled ? [1, 2, 3] : t.plan.highDays, extra: t.plan.extra };
-  // Workout days: the Sunday beside three higher days stands for any lower day.
-  const first = scheduled ? addDays(startOfWeek(t.startsOn), 6) : t.startsOn;
+  // Workout days: the first lower day after Mon to Wed. The kcal that do not divide evenly come off the first lower days,
+  // so Thursday is the lowest one.
+  const first = scheduled ? addDays(startOfWeek(t.startsOn), 3) : t.startsOn;
   const last = scheduled ? first : t.endsOn;
   try {
     let low = Infinity;

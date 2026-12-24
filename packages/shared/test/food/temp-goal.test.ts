@@ -118,6 +118,18 @@ describe('the lowest day of a stretch (the coach\'s warning)', () => {
   it('workout days: beside three of them (1,800 with 50 g carbs more: 1,650)', () => {
     expect(tempGoalLowestKcal(of(zz({ calories: 1800, extra_carbs_g: 50, high_days_from: 'scheduled' })))).toBe(1650);
   });
+  it('workout days: rounds down as the database does when the kcal do not divide by 4 (+10 g fat at 1,267: 1,199)', () => {
+    expect(tempGoalLowestKcal(of(zz({ calories: 1267, extra_carbs_g: 0, extra_fat_g: 10, high_days_from: 'scheduled' })))).toBe(1199);
+  });
+  it('workout days: the same as save_nutrition_temp_goal, average - ceil(extra kcal x 3 / 4), for many goals', () => {
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 500; i++) {
+      const [calories, p, c, f] = [1200 + rnd(2500), rnd(31), 1 + rnd(80), rnd(21)];
+      const t = of(zz({ calories, protein_g: 200, carbs_g: 300, fat_g: 100, extra_protein_g: p, extra_carbs_g: c, extra_fat_g: f, high_days_from: 'scheduled' }));
+      expect(tempGoalLowestKcal(t), JSON.stringify({ calories, p, c, f })).toBe(calories - Math.ceil(((4 * p + 4 * c + 9 * f) * 3) / 4));
+    }
+  });
   it('null without the grams a zigzag needs', () => {
     expect(tempGoalLowestKcal(of(zz({ protein_g: null })))).toBeNull();
   });
