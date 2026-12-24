@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
@@ -24,7 +24,7 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
 ];
 
 /**
- * Create a food: name and brand, "Values per [100] [g|ml]", calories / protein / carbs / fat in a 2-column grid, then
+ * Create a food: name and brand, "Values per [100] [g|ml]" or "1 piece" (what one is called and its weight), calories / protein / carbs / fat in a 2-column grid, then
  * "More from the label". Numbers are typed per that amount and saved per 100 g; the amount becomes "1 serving (40 g)"
  * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
@@ -147,6 +147,12 @@ export default function CustomFoodScreen() {
     if (problems.length > 0) setProblems([]);
   };
 
+  const changeMode = (mode: FoodMode) => {
+    setForm((p) => switchFoodMode(p, mode));
+    setFieldErrors((e) => errorsAfterChange(e, 'mode'));
+    if (problems.length > 0) setProblems([]);
+  };
+
   const basics = (
     <View style={[painterCardStyle('l1', scheme), styles.block]}>
       {BASICS.map((f) => (
@@ -205,7 +211,7 @@ export default function CustomFoodScreen() {
       {loading || loadError ? null : (
         <>
           {basics}
-          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
+          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
           <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
         </>
       )}
