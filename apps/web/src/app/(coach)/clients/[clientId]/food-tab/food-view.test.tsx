@@ -51,10 +51,10 @@ describe('Food tab top cards (painter look)', () => {
     expect(h).toMatch(/data-testid="food-targets"[^>]*class="card-row[^"]*"><span aria-hidden="true" class="icon-tile/);
     expect(h.match(/card-hero/g)).toHaveLength(1);
   });
-  it('breaks the meal line after a dot, never before it', () => {
-    const line = /<p class="[^"]*">([^<]*2,100 kcal[^<]*)</.exec(page())?.[1] ?? '';
-    expect(line).toContain('P 100 g\u00a0· C 230 g');
-    expect(line).not.toContain(' ·');
+  it('breaks the meal line only after a dot, never inside a part', () => {
+    const line = /<p class="[^"]*">([^<]*2,100\u00a0kcal[^<]*)</.exec(page())?.[1] ?? '';
+    expect(line).toContain('P\u00a0100\u00a0g\u00a0· C\u00a0230\u00a0g');
+    expect(line.replaceAll('· ', '')).not.toContain(' ');
   });
   it('keeps a meal photo in place of the tile, still tappable', () => {
     expect(page({ full: 'https://x.test/a.jpg', thumb: undefined, width: undefined, height: undefined })).toContain('aria-label="See Paneer bowl photo larger"');
