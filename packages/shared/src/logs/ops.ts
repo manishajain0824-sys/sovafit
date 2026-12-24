@@ -287,6 +287,17 @@ export function activeSwap(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'
   return snap && snap.exerciseId !== ex.exerciseId ? snap : null;
 }
 
+const MAX_WEIGHT_KG = 1000;
+/** A weight times a factor, rounded to the 3 decimals a saved log keeps (so the doc and the saved log agree) and within the schema's limit. */
+const scaledKg = (kg: number, factor: number): number => Math.min(MAX_WEIGHT_KG, Math.round(kg * factor * 1000) / 1000);
+
+/**
+ * What one weight means when a swap changes between a total (barbell, machine) and a per-dumbbell weight ("each"):
+ * the same load is half the number each, so going to each halves and going to a total doubles. (A pair of dumbbells
+ * counts twice the entry, logs/volume.ts.)
+ */
+const swapWeightFactor = (toEach: boolean): number => (toEach ? 0.5 : 2);
+
 /** Which numbers an exercise of this tracking type uses. */
 function usedFields(trackingType: LogExerciseDoc['trackingType']) {
   const keep = targetFieldsFor(trackingType);
@@ -320,10 +331,20 @@ export function swapLogExercise(
   if (current?.exerciseId === ex.id) return log;
   if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
   const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
+  const toEach = weightIsEach(ex.equipment, ex.name);
   return mapExercise(
     log,
     logExerciseId,
-    (old) => ({
+    (old) => {
+      // The weight changes meaning (total <-> each): planned and typed-but-unticked kg are cleared (a number meant for the
+      // other exercise must never be read as this one's); a done set keeps the load it counted (kg x factor).
+      const meaningChanged = weight && (old.weightPerSide === true) !== toEach;
+      const factor = swapWeightFactor(toEach);
+      // Back to the meaning the first swap started from: a set not touched since gets its original number, so the
+      // rounding of the halves never drifts the total over several swaps.
+      const first = activeSwap(old);
+      const originals = first && (first.weightPerSide === true) === toEach ? new Map(first.sets.map((x) => [x.id, x.actualWeightKg])) : null;
+      return {
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
       // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
@@ -333,7 +354,7 @@ export function swapLogExercise(
       trackingType: ex.trackingType,
       // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
       eachSide: false,
-      weightPerSide: weightIsEach(ex.equipment, ex.name),
+      weightPerSide: toEach,
       tempo: null,
       substituteId: null,
       substituteOptions: [],
@@ -343,7 +364,7 @@ export function swapLogExercise(
           ...s.target,
           repsMin: reps ? s.target.repsMin : null,
           repsMax: reps ? s.target.repsMax : null,
-          weightKg: weight ? s.target.weightKg : null,
+          weightKg: weight && !meaningChanged ? s.target.weightKg : null,
           durationS: duration ? s.target.durationS : null,
           distanceM: distance ? s.target.distanceM : null,
           // Incline is optional on the doc: cleared where it is present and the new exercise has none.
@@ -351,15 +372,38 @@ export function swapLogExercise(
           ...(s.target.level !== undefined ? { level: level ? s.target.level : null } : {}),
         },
         actualReps: reps ? s.actualReps : null,
-        actualWeightKg: weight ? s.actualWeightKg : null,
+        actualWeightKg: !weight
+          ? null
+          : !meaningChanged
+            ? s.actualWeightKg
+            : s.completedAt !== null && s.actualWeightKg !== null
+              ? (() => {
+                  const original = originals?.get(s.id) ?? null;
+                  return original !== null && s.actualWeightKg === scaledKg(original, swapWeightFactor(!toEach)) ? original : scaledKg(s.actualWeightKg, factor);
+                })()
+              : null,
         actualDurationS: duration ? s.actualDurationS : null,
         actualDistanceM: distance ? s.actualDistanceM : null,
         ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       })),
-    }),
+      };
+    },
     nowIso,
   );
+}
+
+/**
+ * A set's weight when Undo brings back a meaning it had before the swap changed it (total <-> each): a done set the
+ * client didn't touch since gets its original number back exactly (from the snapshot, not recomputed); one they changed
+ * keeps its load (converted back, so no typed number is lost); an unticked set the swap cleared gets its original back
+ * unless they typed one since (that is converted back like a done set).
+ */
+function undoneWeightKg(s: LogSetDoc, was: LogSwapSnapshot['sets'][number] | undefined, swapFactor: number): number | null {
+  const originalKg = was?.actualWeightKg ?? null;
+  if (s.actualWeightKg === null) return s.completedAt === null ? originalKg : null;
+  if (s.completedAt !== null && originalKg !== null && s.actualWeightKg === scaledKg(originalKg, swapFactor)) return originalKg;
+  return scaledKg(s.actualWeightKg, 1 / swapFactor);
 }
 
 /**
@@ -383,6 +427,9 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
       const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
+      // The swap changed what a weight means (total <-> each): see swapLogExercise.
+      const meaningChanged = weight && now.weight && (snap.weightPerSide === true) !== (cur.weightPerSide === true);
+      const swapFactor = swapWeightFactor(cur.weightPerSide === true);
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
         const was = before.get(s.id);
@@ -400,7 +447,13 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
           actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
-          actualWeightKg: weight ? (now.weight ? s.actualWeightKg : (was?.actualWeightKg ?? null)) : null,
+          actualWeightKg: weight
+            ? meaningChanged
+              ? undoneWeightKg(s, was, swapFactor)
+              : now.weight
+                ? s.actualWeightKg
+                : (was?.actualWeightKg ?? null)
+            : null,
           actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
           actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
           ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
