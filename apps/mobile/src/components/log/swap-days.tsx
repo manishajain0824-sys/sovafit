@@ -94,6 +94,7 @@ export function SwapDays({
   actions,
   onPick,
   onTrade,
+  swapped,
 }: {
   days: readonly SwapCalendarDay[];
   raised: readonly IsoDate[];
@@ -103,6 +104,8 @@ export function SwapDays({
   /** A trade or a swap is on its way: nothing can be picked. */
   busy: boolean;
   drag: ReturnType<typeof useSwapDaysDrag>;
+  /** A swap was made since the page opened: today no longer says "Swapping" (drawing v7). */
+  swapped: boolean;
   /** What dragging does, for a screen reader ("Swap with Fri"), per raised day. */
   actions: (day: IsoDate) => DayMoveOption[];
   onPick: (day: IsoDate) => void;
@@ -118,14 +121,14 @@ export function SwapDays({
         const rest = d.names.length === 0;
         const lifted = drag.from === d.date;
         const onTop = lifted || drag.returning === d.date;
-        const label = `${d.label}, ${rest ? 'rest' : d.names.join(', ')}${d.swapping && !rest ? ', the workout you are swapping' : ''}`;
+        const label = `${d.label}, ${rest ? 'rest' : d.names.join(', ')}${d.swapping && !swapped && !rest ? ', the workout you are swapping' : ''}`;
         const words = (
           <>
             <Text style={[text('caption'), styles.bold, styles.day, up && styles.ink]}>{d.label}</Text>
             <Text style={[text('body'), styles.flex, rest && !up && styles.muted, (d.swapping || (up && !rest)) && styles.bold]} numberOfLines={2}>
               {rest ? 'Rest' : d.names.join(' · ')}
             </Text>
-            {d.swapping ? <Text style={[text('caption'), styles.bold, styles.tag]}>Swapping</Text> : null}
+            {d.swapping && !swapped ? <Text style={[text('caption'), styles.bold, styles.tag]}>Swapping</Text> : null}
           </>
         );
         if (!up) {

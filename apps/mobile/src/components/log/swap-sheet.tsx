@@ -405,6 +405,7 @@ export function SwapSheet({
                   picked={pickedDay}
                   busy={trading || starting !== null}
                   drag={dayDrag}
+                  swapped={swaps > 0}
                   actions={(d) => (ctx ? dayTradeOptions(d, ctx, weekdayShort) : [])}
                   onPick={(day) => pickWorkout({ kind: 'day', day })}
                   onTrade={(a, b) => void tradeDays(a, b)}

@@ -46,6 +46,10 @@ describe('dragging a day on the Swap page', () => {
     expect(workouts).toContain('dayUndo && sheet === null ?');
     expect(today).not.toMatch(/<UndoBar/);
   });
+  it('says "Swapping" on today only before the first swap (drawing v7)', () => {
+    expect(sheet).toContain('swapped={swaps > 0}');
+    expect(rows).toContain('{d.swapping && !swapped ? <Text');
+  });
   it('offers a pickable day as a radio choice, other raised days as text, both with the drag as actions', () => {
     expect(rows).toContain("accessibilityRole={canPick ? 'radio' : 'text'}");
     expect(rows).toContain('accessibilityActions={');

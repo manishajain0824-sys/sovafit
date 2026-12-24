@@ -96,7 +96,7 @@ function GoButton({ title, testID, onPress, busy, plain = false }: { title: stri
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ busy, disabled: busy }}
-      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2] }, pressed && styles.pressed]}
     >
       {busy ? <ActivityIndicator color={plain ? colors.onPrimary : photoCard.onPrimary} /> : null}
       <Text style={[text('button'), styles.goText, plain && { color: colors.onPrimary }, bigLabel()]} maxFontSizeMultiplier={1.6}>
@@ -266,7 +266,30 @@ export function WorkoutCard({
             </View>
           )}
         </View>
-        <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+        {/* Side by side; at large text or on a narrow phone Preview wraps under Start (Swap drawing v7, 24 Dec 2026). */}
+        <View pointerEvents="box-none" style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
+          <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+          {going ? null : (
+            <Pressable
+              testID={`today-preview-${workout.id}`}
+              onPress={onCard}
+              accessibilityRole="button"
+              accessibilityLabel="Preview"
+              accessibilityHint="Shows the whole plan"
+              style={({ pressed }) => [
+                styles.previewPill,
+                { borderRadius: radius.pill, paddingHorizontal: space[4.5] },
+                photo && styles.photoPill,
+                plain && { backgroundColor: colors.card, borderColor: colors.line },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[text('button'), styles.onPhoto, photo && photoTextShadow, ink]} maxFontSizeMultiplier={1.6}>
+                Preview
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </>
   );
@@ -885,6 +908,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { color: photoCard.onPrimary },
+  previewPill: { minHeight: 52, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   swapPill: {
     minHeight: tapTarget.min,
     flexDirection: 'row',
