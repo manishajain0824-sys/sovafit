@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
-import { SwapSheet } from '@/components/log/swap-sheet';
+import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { AddPill } from '@/components/ui/kit-parts';
@@ -23,7 +23,7 @@ import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkou
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
 import { useDayDrag } from '@/lib/use-day-drag';
-import type { DayTradeResult } from '@/lib/day-trade';
+import type { DayTrade, DayTradeResult } from '@/lib/day-trade';
 import { useDayTrade } from '@/lib/use-day-trade';
 import {
   dayMoveOptions,
@@ -250,18 +250,14 @@ export default function Workouts() {
   );
   const dayTrade = useDayTrade();
   const dayUndo = dayTrade.undo;
-  async function runTrade(a: IsoDate, b: IsoDate, undoing: boolean, message: string, { keepUndo = false } = {}): Promise<DayTradeResult | null> {
+  async function runTrade(p: DayTrade): Promise<DayTradeResult | null> {
     const before = data;
     if (!before) return null;
     return dayTrade.trade({
-      a,
-      b,
-      undoing,
-      message,
-      keepUndo,
+      ...p,
       // Shown at once; the server's answer (or the reload below) is the truth.
       show: () => {
-        setData({ ...before, week: swapDays(before.week, a, b) });
+        setData({ ...before, week: swapDays(before.week, p.a, p.b) });
         return () => setData(before);
       },
       // A stored swap on a moved workout is gone on the server: read them again with the week.
@@ -274,7 +270,7 @@ export default function Workouts() {
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
     if (!undoing && dropBlock(a, b, dragCtx) !== null) return;
-    const result = await runTrade(a, b, undoing, daySwapMessage(a, b, dragCtx.week, weekdayShort));
+    const result = await runTrade({ a, b, undoing, message: daySwapMessage(a, b, dragCtx.week, weekdayShort), before: dragCtx.week });
     if (result && !result.ok) Alert.alert(result.message);
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
@@ -330,10 +326,10 @@ export default function Workouts() {
     if (sheetOpen.current) swapMade();
     else swapState.dismissUndo();
   }
-  async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
-    const result = await runTrade(a, b, undoing, message, { keepUndo: true });
+  async function tradeOnPage(p: SwapPageTrade): Promise<DayTradeResult | null> {
+    const result = await runTrade({ ...p, picks: Object.values(planned), restore: swapState.restore, keepUndo: true });
     if (!sheetOpen.current) dayTrade.dismissUndo();
-    else if (result?.ok && !undoing) swapMade();
+    else if (result?.ok && !p.undoing) swapMade();
     return result;
   }
   async function buildOwn(name: string) {

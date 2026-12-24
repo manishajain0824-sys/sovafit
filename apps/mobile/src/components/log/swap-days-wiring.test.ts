@@ -66,4 +66,16 @@ describe('dragging a day on the Swap page', () => {
     for (const src of [today, workouts]) expect(src).toContain('keepUndo: true');
     expect(read('lib/use-workout-swap.ts')).not.toContain('setTimeout');
   });
+  it('reads the days again after every answer, and today with them; picks wait while the days are unknown', () => {
+    expect(sheet).not.toContain('if (result?.ok) week.reload();');
+    expect(sheet).toContain('if (unknown) return;\n    week.reload();');
+    expect(sheet).toContain('const locked = starting !== null || trading || daysUnknown ||');
+    expect(read('lib/use-swap-week.ts')).toMatch(/async function read\(\)[\s\S]{0,60}localToday\(\)/);
+  });
+  it('hands the trade what the page shows, today’s pick and a way to store it again', () => {
+    for (const src of [today, workouts]) {
+      expect(src).toContain('picks: Object.values(planned)');
+      expect(src).toContain('restore: swapState.restore');
+    }
+  });
 });

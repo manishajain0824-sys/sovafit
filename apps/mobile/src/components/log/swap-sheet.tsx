@@ -26,7 +26,7 @@ import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
 import { daySwapMessage, dayTradeOptions, dayTradeWords, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
-import type { DayTradeResult, DayUndo } from '@/lib/day-trade';
+import type { DayTrade, DayTradeResult, DayUndo } from '@/lib/day-trade';
 import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
@@ -52,8 +52,9 @@ const DOUBLE_TAP_MS = 600;
 const TOP_GAP = 10;
 
 /** Trading two days of the week from this page (MJ, 24 Dec 2026): the screen's trade call and its Undo (use-day-trade.ts). */
+export type SwapPageTrade = Pick<DayTrade, 'a' | 'b' | 'undoing' | 'message' | 'before' | 'undo'>;
 export type SwapSheetDays = {
-  trade: (a: IsoDate, b: IsoDate, undoing: boolean, message: string) => Promise<DayTradeResult | null>;
+  trade: (p: SwapPageTrade) => Promise<DayTradeResult | null>;
   undo: DayUndo | null;
   dismissUndo: () => void;
 };
@@ -161,6 +162,8 @@ export function SwapSheet({
   const [trading, setTrading] = useState(false);
   const tradingRef = useRef(false);
   const [dayError, setDayError] = useState<string | null>(null);
+  // A trade got no answer and the days couldn't be read: today's workout may be another one, so none is picked for it.
+  const [daysUnknown, setDaysUnknown] = useState(false);
   // Counts the page's openings, so an answer that comes after it was closed doesn't close (or write on) the next one.
   const opening = useRef(0);
   const isOpen = useRef(visible);
@@ -171,21 +174,25 @@ export function SwapSheet({
     tradingRef.current = false;
     setTrading(false);
     setDayError(null);
+    setDaysUnknown(false);
   }, [visible]);
 
-  async function tradeDays(a: IsoDate, b: IsoDate, { undoing = false, atOnce = true }: { undoing?: boolean; atOnce?: boolean } = {}) {
-    if (tradingRef.current || starting !== null || (!undoing && !canTrade(a, b))) return;
+  async function tradeDays(a: IsoDate, b: IsoDate, { undo = null, atOnce = true }: { undo?: DayUndo | null; atOnce?: boolean } = {}) {
+    if (tradingRef.current || starting !== null || (!undo && !canTrade(a, b))) return;
     const mine = opening.current;
     const here = () => isOpen.current && opening.current === mine;
     tradingRef.current = true;
     setTrading(true);
     setDayError(null);
     pickUndo?.dismiss();
-    const message = daySwapMessage(a, b, ctx?.week ?? [], weekdayShort);
+    const before = week.rows ?? [];
+    const message = daySwapMessage(a, b, before, weekdayShort);
+    week.hold();
     // Dropped rows trade places as the finger lifts, and a refusal puts them back; a tapped day waits for the answer.
     if (atOnce) week.move(a, b);
-    const result = await dayTrade.trade(a, b, undoing, message);
-    if (opening.current === mine && atOnce !== (result?.ok ?? false)) week.move(a, b);
+    const result = await dayTrade.trade({ a, b, undoing: undo !== null, message, before, undo });
+    const traded = result !== null && (result.ok || result.days === 'traded');
+    if (opening.current === mine && atOnce !== traded) week.move(a, b);
     if (result && !result.ok) {
       if (here()) setDayError(result.message);
       else Alert.alert(result.message);
@@ -193,7 +200,12 @@ export function SwapSheet({
     if (opening.current !== mine) return;
     tradingRef.current = false;
     setTrading(false);
-    if (result?.ok) week.reload();
+    // The server's days are the truth after every answer, today's date with them. With none, they were just asked for in
+    // vain, and the next try asks again before it trades.
+    const unknown = result !== null && !result.ok && result.days === 'unknown';
+    setDaysUnknown(unknown);
+    if (unknown) return;
+    week.reload();
   }
   const inSight = useRef<ComponentRef<typeof View>>(null);
   const dayDrag = useSwapDaysDrag({
@@ -254,7 +266,7 @@ export function SwapSheet({
   // Today became a rest day: there is no workout to do another one instead of.
   const restToday = plannedName !== null && week.rows !== null && onToday.length === 0;
   // Nothing may be picked while a swap is on its way, or until the screen knows today's new workout.
-  const locked = starting !== null || trading || (plannedName !== null && week.rows !== null && target === null);
+  const locked = starting !== null || trading || daysUnknown || (plannedName !== null && week.rows !== null && target === null);
   const copy = swapSheetCopy(plannedName === null ? null : todayName, withoutStart);
   const intro = picksOnly ? `Your coach added these for today. Pick one to do instead of ${todayName}.` : raised.length > 0 ? swapPageIntro(restToday ? null : todayName) : copy.intro;
   const searchable = past.state === 'ready' && workoutSearchVisible(past.coach.length + past.repeat.length);
@@ -295,7 +307,7 @@ export function SwapSheet({
     ? {
         message: dayTrade.undo.message,
         label: 'Undo day swap',
-        undo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true }),
+        undo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undo: dayTrade.undo }),
         dismiss: dayTrade.dismissUndo,
       }
     : pickUndo
