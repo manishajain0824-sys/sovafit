@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { canonicalBarcode, fdcSearchTerm, isUsdaSearchBody, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { cachePayload, canonicalBarcode, fdcSearchTerm, isUsdaSearchBody, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -132,4 +132,19 @@ Deno.test('canonicalBarcode: UPC-A and EAN-13 agree; isUsdaSearchBody needs the 
   assertEquals(canonicalBarcode('0012345678905'), '0012345678905');
   assertEquals(isUsdaSearchBody({ foods: [] }), true);
   assertEquals([isUsdaSearchBody({}), isUsdaSearchBody(null), isUsdaSearchBody({ foods: 1 })], [false, false, false]);
+});
+
+Deno.test('a fiber, sugar, saturated fat or sodium the source does not give is null, a given 0 stays 0', () => {
+  const four = (s: { per100g: { fiber: number | null; sugar: number | null; satFat: number | null; sodium: number | null } } | null) =>
+    s && [s.per100g.fiber, s.per100g.sugar, s.per100g.satFat, s.per100g.sodium];
+  const usda = (extra: object[]) => usdaSnapshot({ description: 'Food', foodNutrients: [{ nutrientId: 1008, unitName: 'KCAL', value: 100 }, ...extra] });
+  assertEquals(four(usda([])), [null, null, null, null]);
+  assertEquals(four(usda([1079, 2000, 1258, 1093].map((nutrientId) => ({ nutrientId, value: 0 })))), [0, 0, 0, 0]);
+  const off = (nutriments: object) => offSnapshot({ product_name: 'Food', nutriments: { 'energy-kcal_100g': 100, ...nutriments } });
+  assertEquals(four(off({})), [null, null, null, null]);
+  assertEquals(four(off({ fiber_100g: 0, sugars_100g: 0, 'saturated-fat_100g': 0, sodium_100g: 0 })), [0, 0, 0, 0]);
+  // An impossible number tells us nothing, so it is unknown too.
+  assertEquals(four(off({ fiber_100g: 250, sodium_100g: 90 })), [null, null, null, null]);
+  const p = cachePayload('off', '12345678', off({ fiber_100g: 3 })!, '2026-12-24T00:00:00Z');
+  assertEquals([p.fiber, p.sugar, p.sat_fat, p.sodium], [3, null, null, null]);
 });

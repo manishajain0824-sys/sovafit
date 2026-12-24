@@ -89,6 +89,8 @@ function parseNutrients(p: Record<string, unknown>): Nutrients {
   n.sugar = numOr(p.sugar);
   n.satFat = numOr(p.satFat);
   n.sodium = numOr(p.sodium);
+  const blank = (['fiber', 'sugar', 'satFat', 'sodium'] as const).filter((k) => p[k] === null || p[k] === undefined);
+  if (blank.length > 0) n.unknown = blank;
   if (isObj(p.micros)) for (const [k, v] of Object.entries(p.micros)) if (typeof v === 'number' && Number.isFinite(v)) n.micros[k] = v;
   return n;
 }

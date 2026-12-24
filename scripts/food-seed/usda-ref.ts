@@ -29,10 +29,11 @@ export type Row = {
   protein: number;
   carbs: number;
   fat: number;
-  fiber: number;
-  sugar: number;
-  satFat: number;
-  sodium: number;
+  /** Null: USDA does not give it. Never 0 for that. */
+  fiber: number | null;
+  sugar: number | null;
+  satFat: number | null;
+  sodium: number | null;
   servings: Serving[];
   aliases: Alias[];
 };
@@ -72,8 +73,9 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export function csvEscape(v: string | number): string {
-  const s = String(v);
+/** Null is an empty cell. */
+export function csvEscape(v: string | number | null): string {
+  const s = v === null ? '' : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -109,6 +111,7 @@ export function nutrients(a: Map<number, number>) {
   const carbs = a.get(N.carbs);
   if (kcal === undefined || protein === undefined || fat === undefined || carbs === undefined) return null;
   const within = (v: number, hi: number) => Math.min(Math.max(v, 0), hi);
+  const known = (v: number | undefined, hi: number, d: number) => (v === undefined ? null : round(within(v, hi), d));
   // "Carbohydrate, by difference" can be slightly negative for raw meats (-0.48): the table wants 0 or more.
   if (kcal < 0 || kcal > 1000 || protein > 100 || fat > 100 || carbs > 100) return null;
   return {
@@ -116,10 +119,10 @@ export function nutrients(a: Map<number, number>) {
     protein: round(within(protein, 100), 2),
     carbs: round(within(carbs, 100), 2),
     fat: round(within(fat, 100), 2),
-    fiber: round(within(a.get(N.fiber) ?? 0, 100), 2),
-    sugar: round(within(a.get(N.sugar) ?? a.get(N.sugarAlt) ?? 0, 100), 2),
-    satFat: round(within(a.get(N.satFat) ?? 0, 100), 2),
-    sodium: round(within(a.get(N.sodium) ?? 0, 40000), 1),
+    fiber: known(a.get(N.fiber), 100, 2),
+    sugar: known(a.get(N.sugar) ?? a.get(N.sugarAlt), 100, 2),
+    satFat: known(a.get(N.satFat), 100, 2),
+    sodium: known(a.get(N.sodium), 40000, 1),
   };
 }
 
@@ -253,6 +256,8 @@ export function toCsv(rows: Row[]): string {
   return [CSV_HEADER.join(','), ...lines].join('\n') + '\n';
 }
 
+const cell = (s: string | undefined) => (s === undefined || s === '' ? null : Number(s));
+
 export function fromCsv(text: string): Row[] {
   const [head = [], ...rest] = parseCsv(text);
   if (head.join(',') !== CSV_HEADER.join(',')) throw new Error('Unexpected CSV header');
@@ -262,8 +267,8 @@ export function fromCsv(text: string): Row[] {
     return { id, ds, name, category, servings, aliases, c };
   }).map(({ id, ds, name, category, servings, aliases, c }) => ({
     fdcId: id.replace(/^usda:/, ''), dataset: ds as Dataset, name, category,
-    kcal: Number(c[4]), protein: Number(c[5]), carbs: Number(c[6]), fat: Number(c[7]), fiber: Number(c[8]), sugar: Number(c[9]),
-    satFat: Number(c[10]), sodium: Number(c[11]), servings: JSON.parse(servings) as Serving[],
+    kcal: Number(c[4]), protein: Number(c[5]), carbs: Number(c[6]), fat: Number(c[7]), fiber: cell(c[8]), sugar: cell(c[9]),
+    satFat: cell(c[10]), sodium: cell(c[11]), servings: JSON.parse(servings) as Serving[],
     aliases: aliases === '' ? [] : aliases.split('|').map((a) => ({ lang: a.slice(0, a.indexOf(':')) as Alias['lang'], alias: a.slice(a.indexOf(':') + 1) })),
   }));
 }
@@ -271,6 +276,9 @@ export function fromCsv(text: string): Row[] {
 // --- Migration --------------------------------------------------------------------------------------------------
 
 const sq = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+// The cast matters when a whole file has no value for a column: a bare null would make it text.
+const sqlNum = (n: number | null) => (n === null ? 'null::numeric' : String(n));
 
 /** Stable uuid from a text key, so a re-run produces the same ids. */
 export function uuidOf(key: string): string {
@@ -282,7 +290,7 @@ export function uuidOf(key: string): string {
 export function migrationSql(rows: Row[], label: string, fetchedAt: string): string {
   const q = (r: Row) => ({ food: uuidOf(`food:usda:${r.fdcId}`), ver: uuidOf(`ver:usda:${r.fdcId}`) });
   const foods = rows.map((r) => `(${sq(q(r).food)}, 'ref', ${sq(`usda:${r.fdcId}`)}, ${sq(r.name)})`).join(',\n');
-  const vers = rows.map((r) => `(${sq(q(r).ver)}, ${sq(q(r).food)}, ${sq(r.name)}, ${r.kcal}, ${r.protein}, ${r.carbs}, ${r.fat}, ${r.fiber}, ${r.sugar}, ${r.satFat}, ${r.sodium}, ${sq(JSON.stringify(r.servings))}::jsonb)`).join(',\n');
+  const vers = rows.map((r) => `(${sq(q(r).ver)}, ${sq(q(r).food)}, ${sq(r.name)}, ${r.kcal}, ${r.protein}, ${r.carbs}, ${r.fat}, ${sqlNum(r.fiber)}, ${sqlNum(r.sugar)}, ${sqlNum(r.satFat)}, ${sqlNum(r.sodium)}, ${sq(JSON.stringify(r.servings))}::jsonb)`).join(',\n');
   const link = rows.map((r) => `(${sq(q(r).food)}::uuid, ${sq(q(r).ver)}::uuid)`).join(',\n');
   const aliases = rows.flatMap((r) => r.aliases.map((a) => `(${sq(q(r).food)}, ${sq(a.alias)}, ${sq(a.lang)})`));
   return [

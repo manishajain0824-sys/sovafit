@@ -21,6 +21,13 @@ describe('usda-ref', () => {
     expect(n).toMatchObject({ carbs: 0, fiber: 0, kcal: 120 });
     expect(nutrients(new Map([[1008, 120], [1003, -1], [1004, -2], [1005, 0]]))).toMatchObject({ protein: 0, fat: 0 });
   });
+  it('leaves a number USDA does not give unknown, through the CSV and into the SQL', () => {
+    const n = nutrients(new Map([[1008, 120], [1003, 20], [1004, 5], [1005, 3], [1093, 0]]))!;
+    expect(n).toMatchObject({ fiber: null, sugar: null, satFat: null, sodium: 0 });
+    const rows = [row({ ...n })];
+    expect(fromCsv(toCsv(rows))).toEqual(rows);
+    expect(migrationSql(rows, 'test', '2026-12-13')).toContain('120, 20, 3, 5, null::numeric, null::numeric, null::numeric, 0,');
+  });
   it('builds serving labels and drops empty ones', () => {
     const p = (o: Record<string, string>) => ({ seq_num: '1', amount: '', measure_unit_id: '9999', portion_description: '', modifier: '', gram_weight: '0', ...o });
     const s = servingsOf([
