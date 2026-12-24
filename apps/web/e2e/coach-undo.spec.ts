@@ -38,7 +38,7 @@ const SIZES = [
   { size: 'desktop', viewport: { width: 1280, height: 900 }, hasTouch: false },
 ] as const;
 
-const useScheme = (page: Page, scheme: 'light' | 'dark') =>
+const setScheme = (page: Page, scheme: 'light' | 'dark') =>
   page.context().addCookies([{ name: THEME_COOKIE, value: scheme, url: test.info().project.use.baseURL ?? 'http://localhost:3000' }]);
 
 async function shoot(page: Page, name: string) {
@@ -149,7 +149,7 @@ test.describe(`workout builder ${s.size}`, () => {
       const [a, b, c] = [await customExercise('Undo Row'), await customExercise('Undo Press'), await customExercise('Undo Curl')];
       const id = await seedBuilderWorkout(a, b, c);
       await signInAsCoach(page);
-      await useScheme(page, 'light');
+      await setScheme(page, 'light');
       await page.goto(`/workouts/${id}`);
       await expect(seen(page, a.name)).toBeVisible();
 
@@ -173,7 +173,7 @@ test.describe(`workout builder ${s.size}`, () => {
       await expect(seen(page, c.name)).toBeVisible();
 
       // Dark picture.
-      await useScheme(page, 'dark');
+      await setScheme(page, 'dark');
       await page.reload();
       await expect(seen(page, b.name)).toBeVisible();
       await removeExercise(page, s.size, b.name);
@@ -225,7 +225,7 @@ for (const s of SIZES) {
       const answerBefore = await answer();
 
       await signInAsCoach(page);
-      await useScheme(page, 'light');
+      await setScheme(page, 'light');
       await page.goto(`/assessments/forms/${t.data.id}`);
       const row = (title: string) => page.getByTestId('builder-question').filter({ hasText: title });
       await expect(row('Any pain today?')).toBeVisible();
@@ -255,7 +255,7 @@ for (const s of SIZES) {
       expect(await answer()).toEqual(answerBefore);
 
       // Dark picture.
-      await useScheme(page, 'dark');
+      await setScheme(page, 'dark');
       await page.reload();
       await deleteQ('Any pain today?');
       await expect(toast).toBeVisible();
@@ -279,7 +279,7 @@ for (const s of SIZES) {
       const workoutId = await seedLoggerWorkout(admin, { workspaceId, clientId, scheduledOn: today });
       created.workouts.push(workoutId);
       await signInAsCoach(page);
-      await useScheme(page, 'light');
+      await setScheme(page, 'light');
       await page.goto(`/clients/${clientId}/log/${workoutId}`);
       await page.getByRole('button', { name: 'Start session' }).click();
       await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
@@ -312,7 +312,7 @@ for (const s of SIZES) {
       expect(await states()).toEqual(['true', 'false', 'false']);
 
       // Dark picture.
-      await useScheme(page, 'dark');
+      await setScheme(page, 'dark');
       await page.reload();
       await backToSquat(page);
       await page.getByRole('button', { name: 'Mark all' }).click();
@@ -323,3 +323,72 @@ for (const s of SIZES) {
     });
   });
 }
+
+// ---------------------------------------------------------------- Undo bar next to "Restored your unsaved changes."
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => !(a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x);
+
+/** Removes one exercise, reloads so the unsaved removal comes back as a draft ("Restored ..."), removes another. */
+async function bothBarsShowing(page: Page, size: string) {
+  const [a, b, c] = [await customExercise('Both Row'), await customExercise('Both Press'), await customExercise('Both Curl')];
+  const id = await seedBuilderWorkout(a, b, c);
+  await signInAsCoach(page);
+  await setScheme(page, 'light');
+  await page.goto(`/workouts/${id}`);
+  await expect(seen(page, a.name)).toBeVisible();
+  await removeExercise(page, size, a.name);
+  await page.waitForTimeout(800);
+  await page.reload();
+  const note = page.getByTestId('draft-restored');
+  await expect(note).toContainText('Restored your unsaved changes.');
+  await expect(seen(page, b.name)).toBeVisible();
+  await removeExercise(page, size, b.name);
+  const toast = removedToast(page);
+  await expect(toast).toContainText(`Removed ${b.name}`);
+  return { note, toast };
+}
+
+const boxes = async (note: Locator, toast: Locator) => {
+  const n = await note.locator('visible=true').first().boundingBox();
+  const t = await toast.locator('.toast, > div').first().boundingBox();
+  return { n: n!, t: t! };
+};
+
+for (const s of SIZES) {
+  test.describe(`undo bar with the restored note ${s.size}`, () => {
+    test.use({ viewport: s.viewport, hasTouch: s.hasTouch });
+    test(`the Undo bar and "Restored your unsaved changes." never overlap (${s.size})`, async ({ page }) => {
+      test.slow();
+      const { note, toast } = await bothBarsShowing(page, s.size);
+      await expect(note).toBeVisible();
+      await expect(toast).toBeVisible();
+      await page.waitForTimeout(300);
+      const { n, t } = await boxes(note, toast);
+      expect(overlaps(n, t), `note ${JSON.stringify(n)} and Undo bar ${JSON.stringify(t)} overlap`).toBe(false);
+      // Stacked: the Undo bar above the note, with a gap. Side by side is fine too.
+      if (!(n.x + n.width <= t.x || t.x + t.width <= n.x)) expect(t.y + t.height).toBeLessThanOrEqual(n.y - 8);
+      await expectToastClear(page, toast);
+      if (s.size !== 'desktop') await shoot(page, `both-${s.size}`);
+    });
+  });
+}
+
+test.describe('undo bar with the restored note, every width from a phone to a desktop', () => {
+  test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false });
+  test('no overlap at any width; reports where the bars go from stacked to side by side', async ({ page }) => {
+    test.slow();
+    const { note, toast } = await bothBarsShowing(page, 'desktop');
+    const sideBySide: number[] = [];
+    for (let w = 1300; w >= 600; w -= 20) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(120);
+      if (!(await toast.isVisible()) || !(await note.isVisible())) break;
+      const { n, t } = await boxes(note, toast);
+      expect(overlaps(n, t), `at ${w}px: note ${JSON.stringify(n)} and Undo bar ${JSON.stringify(t)} overlap`).toBe(false);
+      if (n.x + n.width <= t.x || t.x + t.width <= n.x) sideBySide.push(w);
+    }
+    test.info().annotations.push({ type: 'smallest width with the bars side by side', description: String(Math.min(...sideBySide)) });
+    console.log(`SIDE-BY-SIDE down to ${Math.min(...sideBySide)}px (scanned 1300 to 600 in steps of 20)`);
+    expect(sideBySide.length).toBeGreaterThan(0);
+  });
+});
