@@ -103,3 +103,50 @@ test('a reload after Discard does not bring old changes back', async ({ page }) 
   await expect(page.getByLabel('Workout name')).toHaveValue('');
   await expect(page.getByTestId('draft-restored')).toHaveCount(0);
 });
+
+for (const size of [
+  { name: 'phone', viewport: { width: 390, height: 844 } },
+  { name: 'desktop', viewport: { width: 1280, height: 900 } },
+]) {
+  test.describe(size.name, () => {
+    test.use({ viewport: size.viewport });
+    test(`a reload with unsaved changes shows one note, and the other offer only when that copy differs (${size.name})`, async ({ page }) => {
+      const name = `One note ${unique()}`;
+      created.push(name);
+      const w = await admin.from('workouts').insert({ workspace_id: '00000000-0000-4000-8000-0000000000a1', name }).select('id').single();
+      if (w.error) throw w.error;
+      page.on('dialog', (d) => void d.accept());
+      await signInAsCoach(page);
+      await page.goto(`/workouts/${w.data.id}`);
+      const field = page.getByLabel('Workout name');
+      const edited = `${name} edited`;
+      created.push(edited);
+      await field.fill(edited);
+      const copy = () => page.evaluate((id) => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('sovafit:workout-draft:') && k.includes(id)) ?? '') ?? '', w.data.id);
+      await expect.poll(copy).toContain(edited);
+
+      await page.reload();
+      await expect(page.getByTestId('draft-restored')).toBeVisible();
+      await expect(field).toHaveValue(edited);
+      await expect(page.getByTestId('local-draft-offer')).toHaveCount(0);
+
+      // Another window left other changes in the browser's copy: still offered.
+      await page.evaluate(
+        ({ id, from, to }) => {
+          const k = Object.keys(localStorage).find((x) => x.startsWith('sovafit:workout-draft:') && x.includes(id))!;
+          localStorage.setItem(k, localStorage.getItem(k)!.replace(from, to));
+        },
+        { id: w.data.id, from: edited, to: `${name} other` },
+      );
+      // Longer than the page waits before it stores an edit (0.8 s): with nothing edited here, that copy stays.
+      await page.waitForTimeout(1_200);
+      expect(await copy()).toContain(`${name} other`);
+      await page.reload();
+      await expect(page.getByTestId('draft-restored')).toBeVisible();
+      await expect(page.getByTestId('local-draft-offer')).toBeVisible();
+      await expect(field).toHaveValue(edited);
+      await page.getByRole('button', { name: 'Restore unsaved changes' }).click();
+      await expect(field).toHaveValue(`${name} other`);
+    });
+  });
+}
