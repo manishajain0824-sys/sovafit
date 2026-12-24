@@ -28,9 +28,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { Alert, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  advanceAfterTick,
   loggerNextLabel,
-  loggerStops,
   nextStop,
   prevStop,
   ADD_EXERCISE_LIMIT,
@@ -62,6 +60,7 @@ import { buildPage, elapsedLabel, type ExerciseModel, type FlowPlace, type FlowS
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { firstUntickedStop, startFinish, supersetSkip } from '@/lib/logger-v2-finish';
+import { refreshMove, settleTick, wayTo, type OfferedMove, type PendingTick } from '@/lib/logger-v2-move';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
@@ -81,8 +80,6 @@ const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 /** The pause before moving on after a tick, with "Moving to … Stay" (Luis, 1 Dec: half the mock-up's 1.4 s). */
 export const ADVANCE_MS = 700;
-/** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
-const PENDING_TICK_MS = 5000;
 
 /** A jump from the overview (tap an exercise): slide from `from` (the step that was on screen) to `to`; `n` tells jumps apart. */
 export type V2Jump = { to: Stop; from: Stop | null; n: number };
@@ -292,8 +289,8 @@ export function LoggerV2Pages({
   const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
   // "Moving to … Stay": the step a tick is about to move on to.
-  const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
-  const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
+  const [advance, setAdvance] = useState<OfferedMove | null>(null);
+  const pendingTick = useRef<PendingTick | null>(null);
   // The set last ticked while on each step (stopKey → set id), in memory only: a superset step's "↓ Drop set" goes under
   // it when it is a later set than the step's round set (loggerDropButton). Empty after a restart: the round set.
   const tickedOn = useRef(new Map<string, string>());
@@ -437,8 +434,7 @@ export function LoggerV2Pages({
     const frame = requestAnimationFrame(() => {
       const now = atRef.current;
       if (now && stopKey(now) !== stopKey(jump.to)) {
-        const all = loggerStops(liveRef.current.log, blockOrderRef.current);
-        const way = all.findIndex((x) => stopKey(x) === stopKey(jump.to)) > all.findIndex((x) => stopKey(x) === stopKey(now)) ? 1 : -1;
+        const way = wayTo(liveRef.current.log, blockOrderRef.current, now, jump.to);
         goRef.current(jump.to, way, true);
       }
       // Used: the parent clears it, so a remount can't replay a stale jump (PR #153 review).
@@ -472,25 +468,21 @@ export function LoggerV2Pages({
   }, [recentSetId, log, blockOrder]);
 
   // After a tick on a superset step: once the log shows the round's sets ticked, offer the move (shared
-  // advanceAfterTick); a tick that never lands (a dialog, a failure) is dropped after a while.
+  // advanceAfterTick); a tick that never lands (a dialog, a failure) is dropped after a while. A change during
+  // "Moving to …" (another tick, one taken back, a drop added) works the move out again, or stays.
   useEffect(() => {
+    if (!at) return;
     const p = pendingTick.current;
-    if (!p || !at) return;
-    if (p.from !== stopKey(at) || Date.now() - p.at > PENDING_TICK_MS) {
-      pendingTick.current = null;
-      return;
-    }
-    const to = advanceAfterTick(log, blockOrder, at, p.setId);
-    if (!to) return;
-    pendingTick.current = null;
-    setAdvance({ to, name: stopName(log, to), from: p.from });
+    const settled = p ? settleTick(log, blockOrder, at, p, Date.now()) : null;
+    if (settled) pendingTick.current = settled.pending;
+    setAdvance((m) => settled?.move ?? (m ? refreshMove(log, blockOrder, at, m) : null));
   }, [log, at, blockOrder]);
   useEffect(() => {
     if (!advance) return;
     const t = setTimeout(() => {
       setAdvance(null);
       const now = atRef.current;
-      if (now && stopKey(now) === advance.from) goRef.current(advance.to, 1);
+      if (now && stopKey(now) === advance.from) goRef.current(advance.to, wayTo(liveRef.current.log, blockOrderRef.current, now, advance.to));
     }, ADVANCE_MS);
     return () => clearTimeout(t);
   }, [advance]);
@@ -859,12 +851,12 @@ export function LoggerV2Pages({
                     setAdvance(null);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Moving to ${advance.name}. Stay on this exercise`}
+                  accessibilityLabel={`Moving to ${stopName(log, advance.to)}. Stay on this exercise`}
                   accessibilityLiveRegion="polite"
                   style={({ pressed }) => [styles.advance, { borderRadius: radius.pill, paddingVertical: space[2], paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
                 >
                   <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.advanceText]}>
-                    Moving to {advance.name}… <Text style={styles.advanceStay}>Stay</Text>
+                    Moving to {stopName(log, advance.to)}… <Text style={styles.advanceStay}>Stay</Text>
                   </Text>
                 </Pressable>
               ) : (

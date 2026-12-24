@@ -90,7 +90,8 @@ describe('the one screen (3, 4): its sets, outline and "Round X of Y"', () => {
     const t3 = tickSets(l0, 3);
     expect(advanceAfterTick(t3, ORDER, screen(), ex2(t3).sets[2]!.id)).toBeNull();
     const t4 = tickSets(l0, 4);
-    expect(advanceAfterTick(t4, ORDER, screen(), ex2(t4).sets[3]!.id)).toEqual(nextStop(t4, ORDER, screen()));
+    // The other exercise has all its sets left (MJ, 24 Dec: the next exercise with sets left).
+    expect(advanceAfterTick(t4, ORDER, screen(), ex2(t4).sets[3]!.id)).toEqual({ blockIndex: 1, exerciseIndex: 0, round: 1 });
   });
   it('the overview jump, the opening step and a lock-screen tick all land on the one screen', () => {
     const t2 = tickSets(l0, 2);

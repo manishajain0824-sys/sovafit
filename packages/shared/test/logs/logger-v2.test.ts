@@ -456,17 +456,17 @@ describe('moving on after a tick (superset only)', () => {
     expect(advanceAfterTick(l, ORDER, S(1, 0, 1), setId(l, 1, 0, 2))).toBeNull();
   });
   it('the last exercise of a round moves on to round + 1 at exercise 1', () => {
-    const l = tick(fresh(), 1, 1, 0);
+    const l = tick(tick(fresh(), 1, 0, 0), 1, 1, 0);
     expect(advanceAfterTick(l, ORDER, S(1, 1, 1), setId(l, 1, 1, 0))).toEqual(S(1, 0, 2));
   });
   it('an open set (the tick was undone) does not move', () => {
     const l = fresh();
     expect(advanceAfterTick(l, ORDER, S(1, 0, 1), setId(l, 1, 0, 0))).toBeNull();
   });
-  it('a single exercise stays; the last step stays', () => {
+  it('a single exercise stays; the last step of a finished superset stays', () => {
     let l = tick(fresh(), 0, 0, 1);
     expect(advanceAfterTick(l, ORDER, S(0, 0, 1), setId(l, 0, 0, 1))).toBeNull();
-    l = tick(l, 1, 1, 2, 3);
+    for (const [e, s] of [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]] as const) l = tick(l, 1, e, s, 3);
     expect(advanceAfterTick(l, ORDER, S(1, 1, 3), setId(l, 1, 1, 2))).toBeNull();
   });
 });

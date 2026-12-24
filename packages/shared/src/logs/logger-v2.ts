@@ -506,8 +506,11 @@ export function loggerNextLabel(log: WorkoutLogDoc, blockOrder: readonly number[
 
 /**
  * After a tick (Luis, 1 Dec: "once a set is marked as completed, the panel should move automatically to the next
- * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked, the next step; null
- * otherwise (a single exercise stays, so its sets can be done one after another; the last step stays too).
+ * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked. Where to (MJ, 24 Dec
+ * 2026): the next exercise of the superset that still has a set or drop left, wrapping round, at its first unticked one,
+ * so never a step that is done; with only this exercise left, its own first unticked one; with none left, the next
+ * page. null: stay (a single exercise, whose sets are done one after another; a round not finished; the last page
+ * done).
  */
 export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, tickedSetId: string): Stop | null {
   const block = log.blocks[at.blockIndex];
@@ -516,7 +519,11 @@ export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number
   const idx = stopSetIndexes(log, at);
   if (!idx.some((i) => ex.sets[i]!.id === tickedSetId)) return null;
   if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) return null;
-  return nextStop(log, blockOrder, at);
+  const live = liveExercises(block);
+  const here = live.findIndex((e) => e.exerciseIndex === at.exerciseIndex);
+  const from = [...live.slice(here + 1), ...live.slice(0, here + 1)];
+  const left = from.find(({ exercise }) => exercise.sets.some((s) => s.completedAt === null));
+  return left ? exerciseStop(log, at.blockIndex, left.exerciseIndex) : skipSupersetStop(log, blockOrder, at);
 }
 // ---------------------------------------------------------------------------------------------------------------
 // Last time: "Use these numbers"
