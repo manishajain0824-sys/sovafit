@@ -5322,13 +5322,14 @@ export type Database = {
       }
       meal_items: {
         Row: {
+          added_sugar_g: number | null
           brand: string | null
           carbs_g: number
           client_id: string
           client_key: string | null
           created_at: string
           fat_g: number
-          fiber_g: number
+          fiber_g: number | null
           food_version_id: string | null
           grams: number
           id: string
@@ -5346,13 +5347,14 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g: number
           client_id: string
           client_key?: string | null
           created_at?: string
           fat_g: number
-          fiber_g: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams: number
           id?: string
@@ -5370,13 +5372,14 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g?: number
           client_id?: string
           client_key?: string | null
           created_at?: string
           fat_g?: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams?: number
           id?: string
@@ -7255,6 +7258,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients: string[] | null
           yield_servings: number
         }
         Insert: {
@@ -7283,6 +7287,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients?: string[] | null
           yield_servings: number
         }
         Update: {
@@ -7311,6 +7316,7 @@ export type Database = {
           sugar_100g?: number
           sugar_g?: number
           total_grams?: number
+          unknown_nutrients?: string[] | null
           yield_servings?: number
         }
         Relationships: [
