@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRAINDICATIONS } from '../../src/safety/contraindications';
+import { BUILTIN_CORRECTIVES } from '../../src/assessment/correctives';
+import { CONTRAINDICATIONS, exerciseCautions } from '../../src/safety/contraindications';
 import { defaultPicks, exerciseOptions, type CorrectiveChoice } from '../../src/assessment/suggested';
 
 const builtin = (key: string, name: string): CorrectiveChoice => ({
@@ -40,6 +41,26 @@ describe('correctives and flags', () => {
       expect(out[0]!.options.map((o) => o.exerciseId)).toEqual(['upper_trap_stretch']);
       expect(defaultPicks(out)).toEqual([]);
     }
+  });
+
+  it('never pre-picks any built-in the rules cannot check, with or without a flag, and still offers it', () => {
+    let unknown = 0;
+    for (const b of BUILTIN_CORRECTIVES) {
+      const one: CorrectiveChoice = { ...builtin(b.key, b.libraryName), direction: b.direction, muscles: [{ muscleId: b.muscles[0]!, side: 'L' }] };
+      const known = exerciseCautions({ name: b.libraryName, primaryMuscles: [] }, []).checked;
+      if (!known) unknown += 1;
+      const at = [{ muscleId: b.muscles[0]!, status: b.direction, sides: ['L' as const], sources: [] }];
+      const out = exerciseOptions(at, [], [one], {}, []);
+      expect(out[0]!.options.map((o) => o.exerciseId), b.libraryName).toEqual([b.key]);
+      expect(defaultPicks(out), b.libraryName).toHaveLength(known ? 1 : 0);
+      if (!known) expect(defaultPicks(exerciseOptions(at, [], [one], {}, [knee])), b.libraryName).toEqual([]);
+    }
+    expect(unknown).toBeGreaterThan(0);
+  });
+
+  it("pre-picks the coach's own even when the rules do not know it", () => {
+    const out = exerciseOptions(groups, [{ ...builtin('mine', 'My Drill'), builtinKey: null, correctiveId: 'c1' }], choices, {}, []);
+    expect(defaultPicks(out).map((p) => p.exerciseId)).toEqual(['mine']);
   });
 
   it('picks nothing when every built-in is cautioned', () => {

@@ -47,11 +47,13 @@ const library = [
 ];
 // confirmedGroups lists the possibly underactive muscles first; the workout releases and stretches first.
 const groups: OptionGroup[] = exerciseOptions([group('glute_medius', 'under'), group('glute_max', 'under'), group('calves', 'over'), group('hip_flexors', 'over')], [], library);
+// What a coach may start from here. (The app itself never pre-picks an exercise the safety rules do not know: suggested-flags.test.ts.)
+const START = [pick('glute_medius', 'under', 'clam'), pick('glute_max', 'under', 'bridge'), pick('calves', 'over', 'roll'), pick('hip_flexors', 'over', 'hipstretch')];
 const ids = (picks: CorrectivePick[], g = groups) => workoutSections(g, picks).map((s) => [s.status, s.rows.map((r) => `${r.muscleId}:${r.option.exerciseId}`)]);
 
 describe('workoutSections', () => {
-  it('lists the default picks: release and stretch first, then strengthen, under the muscle each is for', () => {
-    expect(ids(defaultPicks(groups))).toEqual([
+  it('lists the picks: release and stretch first, then strengthen, under the muscle each is for', () => {
+    expect(ids(START)).toEqual([
       ['over', ['calves:roll', 'hip_flexors:hipstretch']],
       ['under', ['glute_medius:clam', 'glute_max:bridge']],
     ]);
@@ -80,7 +82,7 @@ describe('workoutSections', () => {
 });
 
 describe('swap', () => {
-  const picks = defaultPicks(groups);
+  const picks = START;
 
   it("offers the same muscle's exercises: the current one and those not in the workout yet", () => {
     expect(swapChoices(groups, picks, pick('calves', 'over', 'roll')).map((o) => o.exerciseId)).toEqual(['roll', 'stretch']);
@@ -106,7 +108,7 @@ describe('swap', () => {
 });
 
 describe('add and remove', () => {
-  const picks = defaultPicks(groups);
+  const picks = START;
 
   it('offers what is not in the workout yet, under each muscle', () => {
     expect(addChoices(groups, picks, 'over').map((g) => [g.muscleId, g.options.map((o) => o.exerciseId)])).toEqual([['calves', ['stretch']]]);

@@ -184,12 +184,12 @@ for (const { size, use } of SIZES) {
       const dns = strengthen.getByTestId('workout-row').filter({ hasText: dnsName });
       await expect(dns).toContainText('2 × 5 each side');
       await expect(dns).toContainText('Glute medius');
-      await expect(release.getByTestId('workout-row').filter({ hasText: 'Calves' }).first()).toBeVisible();
-      // Side Neck Stretch is in the library but the safety rules do not know it: offered under Add, never pre-picked (23 Dec).
-      await expect(release.getByTestId('workout-row').filter({ hasText: 'Upper traps' })).toHaveCount(0);
+      // The safety rules do not know the calf stretches or Side Neck Stretch: offered under Add, never pre-picked (23 Dec).
+      await expect(release.getByTestId('workout-row').filter({ hasText: /Stretch|SMR|Mobilization/ })).toHaveCount(0);
       await page.getByTestId('add-exercise-over').click();
       const addOver = page.getByRole('dialog', { name: /^Add · / });
       await expect(addOver.getByTestId('ex-option').filter({ hasText: 'Side Neck Stretch' }).first()).toBeVisible();
+      await expect(addOver.getByTestId('ex-option').filter({ hasText: /Calf|Calves|Ankle/ }).first()).toBeVisible();
       await addOver.getByRole('button', { name: 'Close' }).click();
       await expect(addOver).toBeHidden();
       await expectNoSidewaysScroll(page);

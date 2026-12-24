@@ -4,7 +4,7 @@ import { isMuscleId, type MuscleId } from '../anatomy/muscles';
 import type { TrackingType } from '../exercises/tracking';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { targetFieldsFor } from '../workouts/targets';
-import { DOSE_LIMITS, builtinCorrective, type CorrectiveDirection, type CorrectiveDose } from './correctives';
+import { DOSE_LIMITS, type CorrectiveDirection, type CorrectiveDose } from './correctives';
 import type { ConfirmedGroup, MarkSide } from './marks';
 import { findingRule, type EvidenceLevel } from './rules';
 
@@ -46,6 +46,8 @@ export type ExerciseOption = CorrectiveChoice & {
   caution: CautionFlag | null;
   /** An open flag this exercise could not be checked against (unrecognised, or only a draft rule), or null. */
   unchecked: CautionFlag | null;
+  /** The safety rules know this exercise. False: they cannot check it, whatever the flags. */
+  known: boolean;
 };
 
 type CautionFlag = Pick<ClientFlag, 'region' | 'side' | 'type' | 'status' | 'note'>;
@@ -74,11 +76,11 @@ export function exerciseOptions(
   flags: readonly CautionFlag[] = [],
 ): OptionGroup[] {
   const regional = flags.find((f) => f.status === 'open' && f.region !== null) ?? null;
-  const checkOf = (c: CorrectiveChoice): Pick<ExerciseOption, 'caution' | 'unchecked'> => {
+  const checkOf = (c: CorrectiveChoice): Pick<ExerciseOption, 'caution' | 'unchecked' | 'known'> => {
     const { checked, cautions } = exerciseCautions({ name: c.name, primaryMuscles: c.primaryMuscles ?? [] }, flags);
     const caution = cautions.find((x) => x.signedOff)?.flag ?? null;
     const draft = cautions[0]?.flag ?? null;
-    return { caution, unchecked: caution ? null : (draft ?? (checked ? null : regional)) };
+    return { known: checked, caution, unchecked: caution ? null : (draft ?? (checked ? null : regional)) };
   };
   const order = (o: Pick<ExerciseOption, 'caution' | 'unchecked'>) => (o.caution ? 2 : o.unchecked ? 1 : 0);
   return groups.map((g) => {
@@ -114,13 +116,14 @@ export function exerciseOptions(
 /** A pick: an exercise chosen for one muscle and status, in the order picked within the group. */
 export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exerciseId: string };
 
-const mayPrePick = (o: ExerciseOption) => o.builtinKey === null || (builtinCorrective(o.builtinKey)?.prePick ?? true);
-
-/** Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, an unchecked built-in, nor one marked never pre-picked. */
+/**
+ * Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, nor a
+ * built-in the safety rules cannot check, open flag or not (owner's safety rule, 23 Dec 2026): those are only offered.
+ */
 export function defaultPicks(groups: readonly OptionGroup[]): CorrectivePick[] {
   return groups.flatMap((g) => {
     const yours = g.options.filter((o) => o.yours && o.caution === null);
-    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null && mayPrePick(o)).slice(0, 1);
+    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null && o.known).slice(0, 1);
     return chosen.map((o) => ({ muscleId: g.muscleId, status: g.status, exerciseId: o.exerciseId }));
   });
 }
