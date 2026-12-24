@@ -43,6 +43,14 @@ describe('mealBoxAt: a meal with typed calories only', () => {
     const b = loggedMealBox(meal({ macros: { calories: 411, protein: null, carbs: 33.3, fat: 0 } }), 'x', [], today);
     expect(mealBoxAt(b, '0.5')).toEqual({ servings: 0.5, kcal: 206, problem: null, foods: [], macros: { calories: 206, protein: null, carbs: 16.7, fat: 0 } });
   });
+  it('scales the typed label numbers with the servings', () => {
+    const b = loggedMealBox(meal({ label: { sugar: 18, sodium: 480 } }), 'x', [], today);
+    expect(mealBoxAt(b, '2').label).toEqual({ sugar: 36, sodium: 960 });
+    expect(mealBoxAt(b, '1').label).toEqual({ sugar: 18, sodium: 480 });
+    expect('label' in mealBoxAt(box, '2')).toBe(false);
+    const salty = loggedMealBox(meal({ macros: { calories: 10, protein: null, carbs: null, fat: null }, label: { sodium: 60000 } }), 'x', [], today);
+    expect(mealBoxAt(salty, '2').problem).toBe('That is more than one meal can hold. Try fewer servings.');
+  });
   it('leaves the numbers exactly as they were at 1 serving', () => {
     expect(mealBoxAt(box, '1').macros).toEqual({ calories: 411, protein: 10, carbs: 66, fat: 11 });
   });

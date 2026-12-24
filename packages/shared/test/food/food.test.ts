@@ -4,6 +4,7 @@ import {
   LABEL_UNITS,
   MACRO_KEYS,
   labelProblems,
+  scaleLabel,
   typedLabel,
   labelNaturalSugar,
   parseLabelInput,
@@ -385,6 +386,12 @@ describe('label fields (Type calories, "More from the label")', () => {
     expect(labelNaturalSugar({ sugar: 5, addedSugar: 6 })).toBeNull(); // never negative
     expect(labelNaturalSugar({ sugar: 6, addedSugar: 6 })).toBe(0);
     expect(labelNaturalSugar({ sugar: 5.5, addedSugar: 0.2 })).toBe(5.3);
+  });
+  it('scales the label numbers with the servings, leaving blanks out and refusing more than a meal can hold', () => {
+    expect(scaleLabel({ sugar: 18, addedSugar: 0, sodium: 481 }, 0.5)).toEqual({ sugar: 9, addedSugar: 0, sodium: 241 });
+    expect(scaleLabel({ fiber: 3.3 }, 2)).toEqual({ fiber: 6.6 });
+    expect(scaleLabel({}, 2)).toEqual({});
+    expect(scaleLabel({ sodium: 60000 }, 2)).toBeNull();
   });
   it('reads typed boxes into numbers, skipping blank and unreadable ones', () => {
     expect(typedLabel({ sugar: '18', addedSugar: ' ', fiber: 'x', satFat: '', sodium: '480' })).toEqual({ sugar: 18, sodium: 480 });

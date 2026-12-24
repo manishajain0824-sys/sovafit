@@ -335,7 +335,7 @@ export default function AddMealScreen() {
     }
     if (!b.meal || !at.macros) return;
     const kcal = at.macros.calories;
-    if (await log([{ ...b.meal, macros: at.macros }], `Logged ${b.meal.name}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`, setBoxError)) closeBox();
+    if (await log([{ ...b.meal, macros: at.macros, ...(at.label ? { label: at.label } : {}) }], `Logged ${b.meal.name}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`, setBoxError)) closeBox();
   }
 
   function openFoodSearch() {

@@ -314,6 +314,19 @@ export function labelNaturalSugar(label: LabelFields): number | null {
   return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar <= label.sugar ? round1(label.sugar - label.addedSugar) : null;
 }
 
+/** The label numbers for `servings` of a meal, rounded as they are stored; null when one is over its limit. */
+export function scaleLabel(label: LabelFields, servings: number): LabelFields | null {
+  const out: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const v = label[k];
+    if (v === undefined) continue;
+    const n = servings === 1 ? v : k === 'sodium' ? Math.round(v * servings) : round1(v * servings);
+    if (n > LABEL_LIMITS[k]) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
 /** The boxes read as numbers; blank and unreadable ones are left out (the Log button names the unreadable ones). */
 export function typedLabel(text: Record<LabelKey, string>): LabelFields {
   const out: LabelFields = {};

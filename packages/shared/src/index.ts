@@ -992,6 +992,7 @@ export {
   LABEL_UNITS,
   labelNaturalSugar,
   labelProblems,
+  scaleLabel,
   parseLabelInput,
   typedLabel,
   shortDayLabel,
