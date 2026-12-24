@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { FOCUSABLE, PICKER, isTouchScreen } from '@/components/calendar/show-dialog';
+import { FOCUSABLE, PICKER, isTouchScreen, tabWrapTarget } from '@/components/calendar/show-dialog';
 import { useHistoryLayer } from '@/lib/use-history-layer';
 import { Button } from './button';
 import { cx } from './cx';
@@ -231,6 +231,15 @@ export function AdaptiveDialog({
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
       data-adaptive-dialog=""
       onKeyDown={(e: KeyboardEvent<HTMLDialogElement>) => {
+        // Tab goes round inside this dialog (a dialog opened from it looks after its own).
+        if (e.key === 'Tab' && !e.defaultPrevented && dialogRef.current && (e.target as HTMLElement).closest('dialog') === dialogRef.current) {
+          const target = tabWrapTarget(dialogRef.current, document.activeElement, e.shiftKey);
+          if (target) {
+            e.preventDefault();
+            target.focus();
+          }
+          return;
+        }
         // A control inside already handled it (SearchBox clears its text or asks the dialog to close via cancel).
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         // Ours to decide (busy, unsaved changes), not the browser's.

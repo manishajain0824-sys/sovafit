@@ -7,6 +7,26 @@ export const PICKER = 'select, input[type="date"], input[type="time"], input[typ
 export const FOCUSABLE =
   'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Where Tab goes from the last control of a modal dialog (or Shift+Tab from the first), so focus goes round inside it.
+ * On its own the browser moves on to its address bar, and focus is on nothing in the page. Null: leave Tab to the browser.
+ */
+export function tabWrapTarget(dialog: HTMLElement, active: Element | null, shift: boolean): HTMLElement | null {
+  const checked = (r: HTMLInputElement) =>
+    [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].some((c) => c.name === r.name && c.form === r.form);
+  const stops = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.tabIndex < 0 || el.closest('[inert]') || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) return false;
+    // Tab stops once in a radio group: on the picked one.
+    return !(el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && checked(el));
+  });
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return null;
+  if (shift) return active === first || active === dialog ? last : null;
+  // A date field has several stops of its own (day, month, year).
+  return active === last && !last.matches(PICKER) ? first : null;
+}
+
 /** A touch screen (iPhone, iPad): focusing a text field there pops the keyboard over half the dialog. */
 export const isTouchScreen = () => typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
