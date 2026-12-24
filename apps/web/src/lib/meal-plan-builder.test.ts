@@ -10,6 +10,7 @@ import {
   endPlanLastDay,
   itemsFromRows,
   newQuickItem,
+  numOr0,
   removeItem,
   swapItem,
   swapSuggestions,
@@ -205,5 +206,17 @@ describe('endPlanLastDay', () => {
     expect(endPlanLastDay('2026-12-01', '2027-01-01', '2026-12-17')).toBe('2026-12-16');
     expect(endPlanLastDay('2026-12-20', '2027-01-01', '2026-12-17')).toBe('2026-12-19');
     expect(endPlanLastDay('2026-11-01', '2026-12-10', '2026-12-17')).toBe('2026-12-10');
+  });
+});
+
+describe('numOr0', () => {
+  it('reads a comma decimal like a dot decimal', () => {
+    expect(numOr0('12,5')).toBe(12.5);
+    expect(numOr0('12.5')).toBe(12.5);
+    expect(numOr0(' 7 ')).toBe(7);
+  });
+  it('gives 0 for empty or unreadable text', () => {
+    expect(numOr0('')).toBe(0);
+    expect(numOr0('abc')).toBe(0);
   });
 });

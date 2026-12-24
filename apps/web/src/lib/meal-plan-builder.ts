@@ -43,6 +43,12 @@ export type Cell = { week: number; day: number; slot: MealPlanSlot };
 const L = MEAL_PLAN_LIMITS;
 const MAX_PER_MEAL = L.maxPosition + 1;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** A typed number: "12,5" and "12.5" both read as 12.5; empty or unreadable text is 0 (the callers' own checks then stop it). */
+export const numOr0 = (s: string): number => {
+  const n = Number(s.replace(',', '.'));
+  return Number.isFinite(n) && s.trim() !== '' ? n : 0;
+};
+
 export const dayName = (day: number): string => DAYS[day - 1] ?? '';
 
 const same = (a: Cell, b: Cell) => a.week === b.week && a.day === b.day && a.slot === b.slot;
