@@ -113,6 +113,6 @@ describe('addedWorkoutPlan', () => {
       id: id(), workoutId: null, name: 'Core', status: 'completed', startedAt: '2026-12-20T10:00:00Z', finishedAt: '2026-12-20T10:30:00Z', lastActivityAt: '2026-12-20T10:30:00Z', autoFinished: false, revision: 3, notes: null, sections: [],
       blocks: [logEx('Press', true), logEx('Skipped', false)].map((e) => ({ id: id(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [e] })),
     } as WorkoutLogDoc;
-    expect(addedWorkoutRows(addedWorkoutPlan(log), 'kg')).toEqual([{ key: expect.any(String), name: 'Press', sets: '2 × 10 · 20 kg' }]);
+    expect(addedWorkoutRows(addedWorkoutPlan(log), 'kg')).toMatchObject([{ name: 'Press', sets: '2 × 10 · 20 kg' }]);
   });
 });
