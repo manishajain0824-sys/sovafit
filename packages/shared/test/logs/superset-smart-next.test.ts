@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceAfterTick, loggerStops, type Stop } from '../../src/logs/logger-v2';
+import { advanceAfterTick, loggerStops, openingStop, supersetNextStep, type Stop } from '../../src/logs/logger-v2';
 import { addLogDrop, completeSet, removeLogSet, uncompleteSet } from '../../src/logs/ops';
 import type { LogSetDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
@@ -209,5 +209,61 @@ describe('drop sets (MJ: "make sure it accounts for drop sets")', () => {
     const [l, to] = tickOn(drop(tick(superset(2, 2), [0, 0], [1, 0], [0, 1]), 1, 1), S(1, 1, 2), 1, 1);
     expect(to).toBeNull();
     expect(tickOn(l, S(1, 1, 2), 1, 2)[1]).toEqual(S(0, 0, 1));
+  });
+});
+
+describe('the lock-screen card and reopening follow the same rule', () => {
+  /** Ticks at one-second steps, so the newest is clear. */
+  const inOrder = (l: WorkoutLogDoc, ...at: Array<[number, number]>) =>
+    at.reduce((acc, [e, s], i) => completeSet(acc, id(acc, e, s), new Date(Date.parse(T0) + i * 1000).toISOString()), l);
+  const next = (l: WorkoutLogDoc) => {
+    const s = supersetNextStep(l, 1);
+    return s && [s.exerciseIndex, s.setIndex];
+  };
+
+  it('A1 and A2 by hand: B1 next, not B2', () => {
+    const l = inOrder(superset(2, 2), [0, 0], [0, 1]);
+    expect(next(l)).toEqual([1, 0]);
+    expect(openingStop(l, SS_FIRST, 1)).toEqual(S(1, 1, 1));
+  });
+  it('in order it is A1 B1 A2 B2, then nothing', () => {
+    let l = superset(2, 2);
+    const seen = [];
+    for (let i = 0; i < 4; i += 1) {
+      const at = next(l)! as [number, number];
+      seen.push(at);
+      l = completeSet(l, id(l, ...at), new Date(Date.parse(T0) + i * 1000).toISOString());
+    }
+    expect(seen).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]]);
+    expect(next(l)).toBeNull();
+    expect(openingStop(l, SS_FIRST, 1)).toEqual(S(1, 0, 1));
+  });
+  it('three exercises: wraps round to the one left out', () => {
+    expect(next(inOrder(superset(1, 1, 1), [1, 0], [2, 0]))).toEqual([0, 0]);
+  });
+  it('an open drop on the newest tick’s screen comes first; ticked, the next exercise', () => {
+    const l = drop(inOrder(superset(2, 2), [0, 0]), 0, 0);
+    expect(next(l)).toEqual([0, 1]);
+    expect(next(inOrder(l, [0, 0], [0, 1]))).toEqual([1, 0]);
+  });
+  it('a page that is not a superset is as before', () => {
+    const l = superset(2, 2);
+    expect(supersetNextStep(l, 0)?.setIndex).toBe(0);
+    expect(supersetNextStep(l, 9)).toBeNull();
+  });
+  it('the same set the screen moves to, for every order of ticks in 2 × 3 and 3 × 2', () => {
+    const walk = (l: WorkoutLogDoc, done: Array<[number, number]>, last: Stop | null) => {
+      const all = ex(l, 0) && l.blocks[1]!.exercises.flatMap((e, ei) => e.sets.map((_, si): [number, number] => [ei, si]));
+      const left = all.filter(([e, s]) => !done.some(([a, b]) => a === e && b === s));
+      if (last && left.length > 0) expect(openingStop(l, SS_FIRST, 1)).toEqual(last);
+      for (const [e, s] of left) {
+        const l2 = completeSet(l, id(l, e, s), new Date(Date.parse(T0) + done.length * 1000).toISOString());
+        const at = S(1, e, s + 1);
+        const screen = loggerStops(l2, SS_FIRST).find((x) => x.blockIndex === 1 && x.exerciseIndex === e && x.round === at.round)!;
+        walk(l2, [...done, [e, s]], advanceAfterTick(l2, SS_FIRST, screen, id(l2, e, s)));
+      }
+    };
+    walk(superset(3, 3), [], null);
+    walk(superset(2, 2, 2), [], null);
   });
 });

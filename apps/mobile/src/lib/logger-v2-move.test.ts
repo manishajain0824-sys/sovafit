@@ -1,7 +1,7 @@
 import { addLogDrop, completeSet, removeLogSet, uncompleteSet, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleLog } from './log-fixtures';
-import { PENDING_TICK_MS, refreshMove, settleTick, wayTo, type PendingTick } from './logger-v2-move';
+import { ADVANCE_MS, NO_MOVE, onLogChange, PENDING_TICK_MS, refreshMove, settleTick, startMoveWait, wayTo, type OfferedMove, type PendingTick } from './logger-v2-move';
 
 // The move after a tick in a superset (MJ, 24 Dec 2026): when it is offered, and what a change during "Moving to …" does.
 const T0 = '2026-12-24T10:00:00.000Z';
@@ -69,4 +69,58 @@ it('wayTo: Next’s way further along the path, Prev’s to a step before', () =
   expect(wayTo(pair(), ORDER, S(0, 1), S(1, 1))).toBe(1);
   expect(wayTo(pair(), ORDER, S(1, 1), S(0, 2))).toBe(1);
   expect(wayTo(pair(), ORDER, S(1, 1), S(0, 1))).toBe(-1);
+});
+
+describe('two ticks within 0.7 s', () => {
+  it('the second tick on the same screen keeps the move the first one offered, and its wait', () => {
+    const first = onLogChange(tick(pair(), 'a1'), ORDER, S(0, 1), { pending: tapped('a1'), move: null }, 1100);
+    expect(first.move?.to).toEqual(S(1, 1));
+    const second = onLogChange(tick(pair(), 'a1', 'a2'), ORDER, S(0, 1), { pending: tapped('a2'), move: first.move }, 1300);
+    expect(second.pending).toBeNull();
+    expect(second.move).toBe(first.move);
+  });
+  it('both ticks land in one change of the log: one move, to the next exercise with sets left', () => {
+    const l = tick(pair(), 'a1', 'a2');
+    expect(onLogChange(l, ORDER, S(0, 1), { pending: tapped('a1'), move: null }, 1300).move?.to).toEqual(S(1, 1));
+  });
+  it('the tick is not in the log yet: it waits, and Stay forgets it', () => {
+    const waiting = onLogChange(pair(), ORDER, S(0, 1), { pending: tapped('a1'), move: null }, 1100);
+    expect(waiting).toEqual({ pending: tapped('a1'), move: null });
+    expect(onLogChange(tick(pair(), 'a1'), ORDER, S(0, 1), NO_MOVE, 1200)).toEqual(NO_MOVE);
+  });
+});
+
+describe('startMoveWait: the 0.7 s of "Moving to … Stay"', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const move: OfferedMove = { to: S(1, 1), from: '0:0:1', setId: 'a1' };
+  const io = (at = S(0, 1)) => ({ at: () => at, clear: vi.fn(), go: vi.fn() });
+
+  it('moves once, after 0.7 s and not before', () => {
+    const x = io();
+    startMoveWait(move, x);
+    vi.advanceTimersByTime(ADVANCE_MS - 1);
+    expect(x.go).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(x.clear).toHaveBeenCalledOnce();
+    expect(x.go).toHaveBeenCalledExactlyOnceWith(S(1, 1), S(0, 1));
+    vi.advanceTimersByTime(5000);
+    expect(x.go).toHaveBeenCalledOnce();
+  });
+  it('Stay (the wait stopped): no move, ever', () => {
+    const x = io();
+    const stop = startMoveWait(move, x);
+    vi.advanceTimersByTime(300);
+    stop();
+    vi.advanceTimersByTime(5000);
+    expect(x.go).not.toHaveBeenCalled();
+    expect(x.clear).not.toHaveBeenCalled();
+  });
+  it('on another step by then: the pill goes, the screen stays', () => {
+    const x = io(S(1, 1));
+    startMoveWait(move, x);
+    vi.advanceTimersByTime(ADVANCE_MS);
+    expect(x.clear).toHaveBeenCalledOnce();
+    expect(x.go).not.toHaveBeenCalled();
+  });
 });

@@ -6,12 +6,11 @@
 // @caltracker/shared. The ticks are applied later by applyLockTicks, exactly like the in-app ✓
 // (completeSetWith with the pre-filled values), and upload through the usual sync.
 //
-// Order is the app's: the page holding the newest tick while it still has open sets (supersets round by round,
-// exercise 1, 2, then round 2 from 1), then the next open page, wrapping round to any page skipped earlier.
+// Order is the app's: the page holding the newest tick while it still has open sets (a superset: the next
+// exercise with sets left, the rule of the app's own move after a tick), then the next open page, wrapping round to any page skipped earlier.
 // There is no rest timer: after ✓ the card goes straight to the next set.
 import {
   completeSetWith,
-  cursorStep,
   formatDistance,
   formatDuration,
   formatSideWeight,
@@ -20,6 +19,7 @@ import {
   needsPick,
   resolveSetValues,
   stepName,
+  supersetNextStep,
   type LogBlockDoc,
   type LogExerciseDoc,
   type LogSetDoc,
@@ -298,7 +298,7 @@ function buildStep(
       },
     };
   }
-  const cursor = cursorStep(block);
+  const cursor = supersetNextStep(log, page.blockIndex);
   if (!cursor) return null;
   const ex = block.exercises[cursor.exerciseIndex];
   const set = ex?.sets[cursor.setIndex];

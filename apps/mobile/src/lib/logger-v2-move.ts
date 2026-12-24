@@ -46,3 +46,30 @@ export function wayTo(log: WorkoutLogDoc, blockOrder: readonly number[], from: S
   const keys = loggerStops(log, blockOrder).map(stopKey);
   return keys.indexOf(stopKey(to)) > keys.indexOf(stopKey(from)) ? 1 : -1;
 }
+
+/** A set tapped but not in the log yet, and the move about to happen. */
+export type MoveState = { pending: PendingTick | null; move: OfferedMove | null };
+/** Nothing waiting: Stay, any other move, or Finish. */
+export const NO_MOVE: MoveState = { pending: null, move: null };
+
+/** Every change of the log: a tick that landed offers its move, else the move already waiting is worked out again. */
+export function onLogChange(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, state: MoveState, nowMs: number): MoveState {
+  const settled = state.pending ? settleTick(log, blockOrder, at, state.pending, nowMs) : NO_MOVE;
+  return { pending: settled.pending, move: settled.move ?? (state.move ? refreshMove(log, blockOrder, at, state.move) : null) };
+}
+
+/** How long "Moving to …" shows before the move. */
+export const ADVANCE_MS = 700;
+
+/**
+ * Starts the wait for a move and returns what stops it (Stay, a new move, leaving). When it ends the pill goes and the
+ * screen moves, unless it is on another step by then.
+ */
+export function startMoveWait(move: OfferedMove, io: { at: () => Stop | null; clear: () => void; go: (to: Stop, from: Stop) => void }): () => void {
+  const t = setTimeout(() => {
+    io.clear();
+    const now = io.at();
+    if (now && stopKey(now) === move.from) io.go(move.to, now);
+  }, ADVANCE_MS);
+  return () => clearTimeout(t);
+}

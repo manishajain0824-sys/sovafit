@@ -1103,7 +1103,7 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
   const a = (log: WorkoutLogDoc, i: number) => log.blocks[1].exercises[0].sets[i].id;
   const b = (log: WorkoutLogDoc, i: number) => log.blocks[1].exercises[1].sets[i].id;
 
-  it('the header and the outline follow the set after the last tick, not the first open one', () => {
+  it('the outline follows the set after the last tick, the header the set the logger goes to', () => {
     let log = mockLog();
     log = tickAt(log, a(log, 0), 45, 12, 1);
     log = tickAt(log, b(log, 0), 15, 12, 2);
@@ -1112,7 +1112,8 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     log = tickAt(log, a(log, 2), 60, 6, 4);
     const m = superset(log);
     expect(m.currentRound).toBe(3);
-    expect(headerLines(log, buildSections(log), { section: 1, page: 0 }).subtitle).toBe('Superset A · Round 3 of 4 ▾');
+    // The header names the round the logger goes to: B2, the next exercise's first set left (MJ, 24 Dec 2026).
+    expect(headerLines(log, buildSections(log), { section: 1, page: 0 }).subtitle).toBe('Superset A · Round 2 of 4 ▾');
     expect(m.rounds.map((r) => r.kind)).toEqual(['done', 'partial', 'current', 'future']);
     expect(m.rounds[1].summary).toBe('1 left');
     // The outline is on B2 of round 3.

@@ -79,6 +79,7 @@ import {
   rowWords,
   stepName,
   type CardioSpeed,
+  supersetNextStep,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
 import { ambiguousComma, parseActualInput } from './active-log-logic';
@@ -285,7 +286,7 @@ export function notTickedTitle(n: number): string {
 
 /**
  * The logger's header: "Lower Body · Main" over "Exercise 1 of 5 ▾" (a superset: "Superset A · Round 2 of 3 ▾", the
- * round of the set after the last tick; a pick-one group: "Pick one · 5 of 5 ▾"). Pages are counted across the whole
+ * round of the set to do now, as the logger's move after a tick goes; a pick-one group: "Pick one · 5 of 5 ▾"). Pages are counted across the whole
  * workout. The ▾ opens the list of every exercise.
  */
 export function headerLines(log: WorkoutLogDoc, sections: readonly FlowSection[], at: FlowPlace): { title: string; subtitle: string } {
@@ -299,7 +300,7 @@ export function headerLines(log: WorkoutLogDoc, sections: readonly FlowSection[]
   if (page?.kind === 'superset' && block) {
     const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
     const total = supersetRounds(block).length;
-    const at = cursorStep(block);
+    const at = supersetNextStep(log, page.blockIndex);
     const round = Math.min(total, (at ? roundOfSet(block, at.setId) : null) ?? total);
     return { title, subtitle: `Superset ${letter} · Round ${Math.max(1, round)} of ${Math.max(1, total)} ▾` };
   }
