@@ -1,11 +1,12 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { showPhoneCalendar, signInAsCoach } from './helpers';
+import { browserToday, demoWorkspace, freshClient } from './assign-helpers';
+import { serviceClient, signInAsCoach } from './helpers';
 
 // The coach website on an iPhone (393 x 659, touch). Three things that make a phone feel broken:
 // - the page scrolls sideways (something is wider than the screen);
 // - Safari zooms in when a field under 16 px gets focus;
 // - a control is shorter than 44 px, Apple's smallest comfortable tap target.
-// Read-only: it only opens pages and dialogs, never saves.
+// It only opens pages and dialogs, never saves (the loading bar test makes, and removes, its own client).
 // iPhone 15 sizes and touch, on Chromium like the rest of the suite (the browser can't be chosen per spec).
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { defaultBrowserType, ...iphone } = devices['iPhone 15'];
@@ -115,8 +116,6 @@ test('client overview links, calendar controls and other small links are easy to
   await expectTappable(page.getByRole('link', { name: '+ Log metric' }));
 
   await page.goto(`${CLIENT}/training`);
-  await expectTappable(page.getByRole('button', { name: /(Show|Hide) calendar$/ }));
-  await showPhoneCalendar(page);
   await expectTappable(page.getByRole('navigation', { name: 'Calendar view' }).getByRole('link'));
   await expectTappable(page.getByRole('link', { name: /^(Previous|Next) / }), { wide: true });
 
@@ -193,6 +192,33 @@ test('the meal editor and the message composer have no zooming fields and big en
   await expect(composer).toBeVisible();
   expect(await smallFields(page, page.locator('main'))).toEqual([]);
   await expectNoSidewaysScroll(page);
+});
+
+test('opening a workout from the calendar shows the loading bar straight away', async ({ page }) => {
+  const admin = serviceClient();
+  const workspaceId = await demoWorkspace(admin);
+  const id = await freshClient(admin, workspaceId, 'Nora', 'Navbar');
+  try {
+    const today = await browserToday(page);
+    const w = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: id, scheduled_on: today, name: 'Bar day' }).select('id').single();
+    if (w.error) throw w.error;
+    await page.goto(`/clients/${id}/training`);
+    const card = page.locator('[data-selected-day]').getByRole('listitem').filter({ hasText: 'Bar day' });
+    await expect(card).toBeVisible();
+    // Hold the workout's page back so the bar has time to show.
+    await page.route(new RegExp(`/workouts/${w.data.id}`), async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    // The row itself, not its link: a link has always shown the bar.
+    await card.click({ position: { x: 6, y: 6 } });
+    await expect(page.getByTestId('nav-progress')).toBeVisible({ timeout: 1000 });
+    await expect(page).toHaveURL(new RegExp(`/workouts/${w.data.id}`));
+    await expect(page.getByTestId('nav-progress')).toBeHidden();
+  } finally {
+    await admin.from('workouts').delete().eq('client_id', id);
+    await admin.auth.admin.deleteUser(id);
+  }
 });
 
 test('a tap on a link shows the loading bar straight away', async ({ page }) => {

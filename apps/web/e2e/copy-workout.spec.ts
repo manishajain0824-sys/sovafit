@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, seedSectionedWorkout, serviceClient, signInAsCoach, dateField } from './helpers';
+import { seedLog, seedSectionedWorkout, serviceClient, signInAsCoach, dateField, openDay } from './helpers';
 import { addDays, browserToday, clickCounter, demoWorkspace, freshClient, unique } from './assign-helpers';
 
 // Copy to… (the calendar card's ⋯ menu): a client's workout, as it is, onto another day and/or other clients.
@@ -19,7 +19,7 @@ test.afterAll(async () => {
 
 async function openMenu(page: Page, clientId: string, date: string, name: string) {
   await page.goto(`/clients/${clientId}/training?view=month&from=${date}`);
-  return page.locator(`[data-date="${date}"]`).getByRole('button', { name: `Options for ${name}`, exact: true });
+  return (await openDay(page, date)).getByRole('button', { name: `Options for ${name}`, exact: true });
 }
 
 test("copy a client's customised workout to next week and to another client in 4 clicks", async ({ page }) => {
@@ -53,7 +53,7 @@ test("copy a client's customised workout to next week and to another client in 4
 
   // Ada's calendar shows the copy a week on.
   await page.goto(`/clients/${a}/training?view=month&from=${addDays(date, 7)}`);
-  await expect(page.locator(`[data-date="${addDays(date, 7)}"]`).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await openDay(page, addDays(date, 7))).getByRole('button', { name, exact: true })).toBeVisible();
 
   const copies = await admin
     .from('workouts')
@@ -95,6 +95,6 @@ test('a done workout copies as a fresh plan, with no log', async ({ page }) => {
   expect(logs.data).toEqual([]);
   // Not done, so it opens for editing, unlike the original.
   await page.goto(`/clients/${a}/training?view=month&from=${addDays(date, 7)}`);
-  await page.locator(`[data-date="${addDays(date, 7)}"]`).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await openDay(page, addDays(date, 7))).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
 });

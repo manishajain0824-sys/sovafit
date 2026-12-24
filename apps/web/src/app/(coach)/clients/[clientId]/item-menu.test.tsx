@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarItem } from '@/components/calendar/month-calendar';
+import type { CalendarItem } from '@/components/calendar/calendar-item';
 import { ItemMenu, MENU_SCROLL_GRACE_MS } from './item-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,5 +75,19 @@ describe('ItemMenu closing', () => {
   it('closes on a press outside', () => {
     act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(menu()).toBeNull();
+  });
+});
+
+describe('a workout the client added', () => {
+  const options = () => [...host.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+  it('offers Move and Remove, or only Remove', () => {
+    const remove = vi.fn();
+    act(() => root.render(createElement(ItemMenu, { item, moveLabel: 'Move', onMove: () => undefined, onRemove: remove })));
+    expect(options()).toEqual(['Move', 'Remove']);
+    act(() => root.render(createElement(ItemMenu, { item, onRemove: remove })));
+    expect(options()).toEqual(['Remove']);
+    expect(host.querySelector('[role="separator"]')).toBeNull();
+    act(() => host.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    expect(remove).toHaveBeenCalled();
   });
 });

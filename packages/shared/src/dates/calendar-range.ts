@@ -4,7 +4,7 @@ import type { IsoDate } from './dates';
 /** The coach's calendar views: 1, 2 or 4 weeks from a Monday, or a whole month. */
 export const CALENDAR_VIEWS = ['1w', '2w', '4w', 'month'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
-export const DEFAULT_CALENDAR_VIEW: CalendarView = '2w';
+export const DEFAULT_CALENDAR_VIEW: CalendarView = '1w';
 
 export const isCalendarView = (v: unknown): v is CalendarView =>
   typeof v === 'string' && (CALENDAR_VIEWS as readonly string[]).includes(v);

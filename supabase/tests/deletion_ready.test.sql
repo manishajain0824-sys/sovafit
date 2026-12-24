@@ -35,6 +35,7 @@ select is(
     'chat_reports(reporter_id)>auth.users:c', 'chat_reports(resolved_by)>auth.users:n',
     'chat_reports(target_author_id)>auth.users:c',
     'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
+    'client_added_workouts(client_id)>auth.users:c', 'client_added_workouts(removed_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
@@ -307,6 +308,9 @@ insert into public.client_notes (workspace_id, client_id, body, created_by) valu
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
 insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
 values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'DR Swap');
+insert into public.client_added_workouts (id, workspace_id, client_id, day, source_kind, name, removed_at, removed_by)
+values (gen_random_uuid(), :'ws', :'vic', current_date + 2, 'blank', 'DR Added', null, null),
+       (gen_random_uuid(), :'ws', :'vic', current_date + 3, 'blank', 'DR Removed', now(), :'vic');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)

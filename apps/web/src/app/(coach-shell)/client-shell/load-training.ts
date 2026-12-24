@@ -17,6 +17,8 @@ import { isMonth } from '@/components/calendar/format';
 import { loadThread, type MessageRow } from '@/app/(coach)/messages/data';
 import type { AssignmentSummary, CalendarEntry, ClientLogEntry, PickerProgram } from '@/app/(coach)/clients/[clientId]/client-calendar';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
+import { loadAddedWorkouts, startedFromAdded, type AddedWorkoutEntry } from '@/lib/added-data';
+import { loadAnyTime, type AnyTimeEntry } from '@/lib/any-time-data';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
 import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
@@ -33,7 +35,7 @@ const LIBRARY_LIMIT = 200;
 // The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
-const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))';
+const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id, log_sets(completed_at)))';
 /** Oldest finish first, as the client-added query returns them. */
 const byFinish = <L extends { id: string; finishedAt: string }>(list: L[]): L[] =>
   list.sort((a, b) => a.finishedAt.localeCompare(b.finishedAt) || a.id.localeCompare(b.id));
@@ -63,17 +65,14 @@ type CalendarRow = WorkoutTreeRow & {
 export type TrainingQuery = {
   view: CalendarView | null;
   from: IsoDate | null;
-  viewInAddress: boolean;
-  calendarOpen: boolean | null;
   openOnLoad: 'workout' | 'program' | null;
 };
 
 /**
  * ?view=&from= pick the days on screen. An older ?month=YYYY-MM link opens that month. Without ?view= the view is the
- * one the coach last picked (a cookie). On a phone the calendar opens compact unless the coach left it open, or the
- * address comes from the calendar's own navigation (?view=, or an old ?month= link).
+ * one the coach last picked (a cookie).
  */
-export function trainingQuery(params: URLSearchParams, remembered: CalendarView | null, rememberedOpen: boolean | null): TrainingQuery {
+export function trainingQuery(params: URLSearchParams, remembered: CalendarView | null): TrainingQuery {
   const month = params.get('month');
   const legacyMonth = isMonth(month ?? undefined) ? month : null;
   const rawView = params.get('view');
@@ -82,8 +81,6 @@ export function trainingQuery(params: URLSearchParams, remembered: CalendarView 
   return {
     view: isCalendarView(rawView) ? rawView : legacyMonth ? 'month' : remembered,
     from: parsedFrom.success ? parsedFrom.data : legacyMonth ? `${legacyMonth}-01` : null,
-    viewInAddress: isCalendarView(rawView) || legacyMonth !== null,
-    calendarOpen: rememberedOpen,
     openOnLoad: add === 'workout' || add === 'program' ? add : null,
   };
 }
@@ -100,6 +97,10 @@ export type TrainingData = {
   hints: PickerHints | undefined;
   stickers: ClientStickers;
   strength: ClientStrength;
+  /** Workouts shared with the client without a day, with their sessions (the box under the selected day). */
+  anyTime: AnyTimeEntry[];
+  /** Workouts the client added to coming days and hasn't started (none for a past client, whose page only shows what was done). */
+  added: AddedWorkoutEntry[];
   /** N4: the client's meal plan spans, for the thin plan bar above the calendar. */
   mealPlanSpans: PlanSpan[];
   /** A past client's chat history (read-only), else null. */
@@ -204,12 +205,16 @@ export async function loadTraining(
       .not('finished_at', 'is', null)
       .order('finished_at', { ascending: false })
       .limit(NEARBY_LIMIT),
+    // Workouts shared without a day: their own reads (the calendar's drop undated rows).
+    loadAnyTime(supabase, workspaceId, clientId, userId),
+    // Workouts the client added to coming days: not `workouts` rows, so not in any read above.
+    loadAddedWorkouts(supabase, workspaceId, clientId, units),
   ]);
   // A non-client: nothing to show, whatever the reads said.
   const [client, settled] = await Promise.all([clientCheck, reads.then((r) => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }))]);
   if (!client) return null;
   if (!settled.ok) throw settled.e;
-  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn] = settled.r;
+  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn, anyTime, added] = settled.r;
   if (workouts.error) throw new Error(`Could not load the calendar: ${workouts.error.message}`);
   if (assignments.error) throw new Error(`Could not load assignments: ${assignments.error.message}`);
   if (library.error) throw new Error(`Could not load workouts: ${library.error.message}`);
@@ -228,7 +233,7 @@ export async function loadTraining(
   const assignmentIds = assignments.data.map((a) => a.id);
   const maybeInLibrary = current ? rows.filter((w) => w.customised_at === null).map((w) => w.id) : [];
   const ownLogs = [...unplanned.data, ...recentOwn.data];
-  const [upcoming, inLibrary, plannedNames, resolved, history, mealPlanSpans] = await Promise.all([
+  const [upcoming, inLibrary, plannedNames, resolved, fromAdded, history, mealPlanSpans] = await Promise.all([
     assignmentIds.length
       ? supabase.from('workouts').select('assignment_id, scheduled_on').eq('workspace_id', workspaceId).in('assignment_id', assignmentIds).gte('scheduled_on', addDays(utcToday, -1))
       : Promise.resolve({ data: [] as { assignment_id: string | null; scheduled_on: string | null }[], error: null }),
@@ -236,6 +241,7 @@ export async function loadTraining(
     // Neither swap read is worth an error page.
     loadPlannedNames(supabase, workspaceId, ownLogs).catch(() => new Map<string, string>()),
     resolvedPlanLinks(supabase, workspaceId, ownLogs),
+    startedFromAdded(supabase, workspaceId, ownLogs.map((l) => l.id)),
     current ? Promise.resolve(null) : loadThread(supabase, workspaceId, userId, client),
     // The plan bar is a nicety: its read never takes the Training tab down.
     loadMealPlanSpans(supabase, workspaceId, clientId).catch(() => [] as PlanSpan[]),
@@ -318,9 +324,9 @@ export async function loadTraining(
   // the phone's "From your coach" shows as one the client added (isClientAdded).
   const toClientLogs = (list: typeof unplanned.data): ClientLogEntry[] =>
     list.flatMap((l) => {
-      if (!l.finished_at || !isClientAdded(l, resolved)) return [];
+      if (!l.finished_at || !isClientAdded(l, resolved, fromAdded)) return [];
       const swap = swapText(l, plannedNames);
-      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}) }];
+      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const, exercises: loggedExerciseCount(l) } : {}) }];
     });
 
   return {
@@ -342,6 +348,8 @@ export async function loadTraining(
     hints: current && pickerHistory ? pickerHints(pickerHistory, library.data) : undefined,
     stickers,
     strength,
+    anyTime,
+    added: current ? added : [],
     mealPlanSpans,
     history,
   };

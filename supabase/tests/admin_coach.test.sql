@@ -21,7 +21,7 @@ select is(
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
-    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
+    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_added_workouts', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_meal_plan_choices', 'client_meal_plan_days', 'client_meal_plans', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'client_weekly_drafts', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
@@ -294,6 +294,8 @@ insert into public.client_notes (workspace_id, client_id, body, created_by) valu
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
 insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
 values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'AC Swap');
+insert into public.client_added_workouts (id, workspace_id, client_id, day, source_kind, name)
+values (gen_random_uuid(), :'ws', :'vic', current_date + 2, 'blank', 'AC Added');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)

@@ -191,6 +191,8 @@ export {
 export type { CalendarRange, CalendarView } from './dates/calendar-range';
 export { SWIPE_MIN_PX, calendarSwipeStep, phoneCalendarDay } from './dates/calendar-phone';
 export { lastAndNextWorkout, type DatedWorkout } from './dates/last-next-workout';
+export { calendarDayState, weekWorkoutCounts } from './dates/week-summary';
+export type { CalendarDayState, WeekWorkoutCounts, WorkoutState } from './dates/week-summary';
 export { busyLabel, planStatus, plannedLabel, quickDays, type PlanStatus } from './dates/quick-days';
 export type { QuickDay, QuickDayOptions } from './dates/quick-days';
 export {
@@ -255,6 +257,8 @@ export {
 export { workoutPreview } from './workouts/preview';
 export { anyTimeEyebrow, anyTimeStatus, anyTimeStatusText, canShare, canTakeBack, nextPlannedDay, plannedCopyForStart, sortAnyTime } from './workouts/any-time';
 export type { AnyTimeItem, AnyTimePlannedCopy, AnyTimeSession, AnyTimeStatus } from './workouts/any-time';
+export { addedWorkoutPlan, addedWorkoutRefusal, addedWorkoutRows, addedWorkoutState, addedWorkoutVisible } from './workouts/added';
+export type { AddedSourceKind, AddedWorkoutLine, AddedWorkoutLog, AddedWorkoutRow, AddedWorkoutState } from './workouts/added';
 export {
   MAX_INCLINE_PCT,
   MAX_LEVEL,
@@ -398,6 +402,7 @@ export {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from './programs/assign-targets';
 export { PICKER_HINT_SIZE, pickerSections, workoutHints } from './programs/picker-hints';
@@ -988,12 +993,20 @@ export {
   mealReference,
   mealsByDay,
   parseMacroInput,
+  LABEL_KEYS,
+  LABEL_LIMITS,
+  LABEL_NAMES,
+  LABEL_UNITS,
+  labelNaturalSugar,
+  labelProblems,
+  parseLabelInput,
+  typedLabel,
   shortDayLabel,
   targetGap,
   todayFoodSummary,
   weekDays,
 } from './food/food';
-export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
+export type { LabelFields, LabelKey, DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';

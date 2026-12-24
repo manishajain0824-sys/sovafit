@@ -30,7 +30,9 @@ export default async function ClientWorkoutPage({ params }: { params: Promise<{ 
   const [client, loaded] = await Promise.all([getClient(clientId), getWorkoutDoc(workoutId)]);
   // RLS already limits workouts to this coach's workspace; the copy must also belong to this client, who must still
   // be a client (a past client's calendar is read-only).
-  if (!client || client.removedAt !== null || !loaded || loaded.clientId !== client.id || !loaded.scheduledOn) notFound();
+  if (!client || client.removedAt !== null || !loaded || loaded.clientId !== client.id) notFound();
+  // A workout shared without a day ("Any time") has no day: back goes to the calendar as it is.
+  const calendarHref = `/clients/${client.id}/training${loaded.scheduledOn ? `?from=${loaded.scheduledOn}` : ''}`;
   const supabase = await createServerSupabase();
   const done = await supabase
     .from('workout_logs')
@@ -53,7 +55,7 @@ export default async function ClientWorkoutPage({ params }: { params: Promise<{ 
   return (
     <div className={styles.page}>
       {/* Back to the days around this workout, in the coach's own calendar view (remembered in a cookie). */}
-      <ParentLink href={`/clients/${client.id}/training?from=${loaded.scheduledOn}`} label={`${client.name}'s calendar`} />
+      <ParentLink href={calendarHref} label={`${client.name}'s calendar`} />
       <ProgressionCard doc={loaded.doc} suggestions={suggestions} held={held} units={weightUnitOf(units)} />
       {/* key: opening a different workout starts a fresh builder. */}
       <WorkoutBuilder
@@ -65,7 +67,7 @@ export default async function ClientWorkoutPage({ params }: { params: Promise<{ 
         initialPrefs={prefs}
         pageTitle
         // Save (or Done) goes back to the client's Training tab, near this workout's day.
-        doneHref={`/clients/${client.id}/training?from=${loaded.scheduledOn}`}
+        doneHref={calendarHref}
         doneScope={client.id}
         // The client's open flags, under the title (board AS10).
         reminder={<FlagReminder clientId={client.id} firstName={client.firstName} flags={flags} />}

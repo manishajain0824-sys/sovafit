@@ -26,6 +26,12 @@ export type MealFields = {
   photo_width: number | null;
   photo_height: number | null;
   coach_meal_id: string | null;
+  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. */
+  sugar_g?: number | undefined;
+  added_sugar_g?: number | undefined;
+  fiber_g?: number | undefined;
+  sat_fat_g?: number | undefined;
+  sodium_mg?: number | undefined;
   /** Left out (not null) when unknown, so an update never clears a stored value. */
   meal_type?: string | null | undefined;
 };
@@ -73,6 +79,11 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
     photo_width: m.photo?.width ?? null,
     photo_height: m.photo?.height ?? null,
     coach_meal_id: m.coachMealId ?? null,
+    ...(m.label?.sugar !== undefined ? { sugar_g: m.label.sugar } : {}),
+    ...(m.label?.addedSugar !== undefined ? { added_sugar_g: m.label.addedSugar } : {}),
+    ...(m.label?.fiber !== undefined ? { fiber_g: m.label.fiber } : {}),
+    ...(m.label?.satFat !== undefined ? { sat_fat_g: m.label.satFat } : {}),
+    ...(m.label?.sodium !== undefined ? { sodium_mg: m.label.sodium } : {}),
     ...(m.mealType !== undefined ? { meal_type: m.mealType } : {}),
   };
 }

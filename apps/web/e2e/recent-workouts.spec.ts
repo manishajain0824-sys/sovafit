@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { formatPlainDay } from '@caltracker/shared';
-import { serviceClient, dateField } from './helpers';
+import { serviceClient, dateField, openDay } from './helpers';
 import {
   addDays,
   browserToday,
@@ -97,7 +97,7 @@ test("a day's \"+\" picker and the program grid's \"+\" also open with Recent", 
   await page.goto(`/clients/${coach.clientId}/training`);
   const today = await browserToday(page);
   const fmt = formatPlainDay(today);
-  await page.locator(`[data-date="${today}"]`).getByRole('button', { name: `Add workout to ${fmt}`, exact: true }).click();
+  await (await openDay(page, today)).getByRole('button', { name: `Add workout to ${fmt}`, exact: true }).click();
   const picker = page.getByRole('dialog', { name: `Add a workout to ${fmt}` });
   await expect(picker.getByRole('region', { name: 'Recent' }).getByRole('button').first()).toHaveText('Lib A');
   await picker.getByRole('button', { name: 'Close' }).click();

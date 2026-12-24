@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { startedFromAdded } from './added-data';
 import { isClientAdded, resolvedPlanLinks } from './plan-links';
 import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, doneSwapLogs, metricDailyEntries, plannedWorkoutSwaps, swapLogIdsOnPlan, readAllPages, toMetricEntries } from '@caltracker/shared';
 import type { ProgramRun, ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
@@ -96,7 +97,7 @@ export async function loadClientOverview(
         supabase
           .from('workout_logs')
           // The swap columns: a log done instead of a planned workout (Swap today's workout), never Missed.
-          .select('id, name, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))')
+          .select('id, name, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id))')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .eq('status', 'completed')
@@ -235,7 +236,10 @@ export async function loadClientOverview(
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
-  const resolved = await resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []);
+  const [resolved, fromAdded] = await Promise.all([
+    resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []),
+    startedFromAdded(supabase, workspaceId, (unplanned.data ?? []).map((l) => l.id)),
+  ]);
   const swapLogs = doneSwapLogs(unplanned.data ?? []);
   // A log done instead of a planned workout counts as that workout tracked, never also as one the client added.
   const onPlan = swapLogIdsOnPlan(workouts.data ?? [], swapLogs);
@@ -307,7 +311,7 @@ export async function loadClientOverview(
           ]
         : [],
     ),
-    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && !onPlan.has(l.id) && isClientAdded(l, resolved) ? [l.finished_at] : [])),
+    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && !onPlan.has(l.id) && isClientAdded(l, resolved, fromAdded) ? [l.finished_at] : [])),
     highlights: {
       stickers: recentStickers.count ?? 0,
       volumeKg: Number(stats.data?.lifetime_volume_kg ?? 0),

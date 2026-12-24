@@ -8,7 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 
-type LinkRows = { log_blocks: ReadonlyArray<{ log_exercises: ReadonlyArray<{ planned_workout_exercise_id: string | null }> }> };
+type LinkRows = { id: string; any_time_workout_id: string | null; log_blocks: ReadonlyArray<{ log_exercises: ReadonlyArray<{ planned_workout_exercise_id: string | null }> }> };
 
 /** How many ids one request looks up, so no request URL grows too long. */
 const BATCH = 100;
@@ -31,8 +31,14 @@ export async function resolvedPlanLinks(supabase: SupabaseClient<Database>, work
   return found;
 }
 
-/** True for a workout the client added: no plan links, or any link that still resolves (a coach copy from the phone). */
-export function isClientAdded(log: LinkRows, resolved: ReadonlySet<string>): boolean {
+/**
+ * True for a workout the client added: no plan links, or any link that still resolves (a coach copy from the phone). A
+ * session of a workout shared without a day always counts: the coach can edit that workout and take every exercise the
+ * client did out of it, and the session must not vanish from its day. So does one started from a workout the client
+ * added to a coming day (`fromAdded`, startedFromAdded), whose original may be deleted since.
+ */
+export function isClientAdded(log: LinkRows, resolved: ReadonlySet<string>, fromAdded: ReadonlySet<string>): boolean {
+  if (log.any_time_workout_id !== null || fromAdded.has(log.id)) return true;
   const links = planLinks(log);
   return links.length === 0 || links.some((id) => resolved.has(id));
 }
