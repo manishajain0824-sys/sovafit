@@ -10,13 +10,14 @@ import { pieceServingLabel, pieceWord, type FoodMode } from './piece-word';
  */
 export function switchFoodMode(form: CustomFoodForm, mode: FoodMode): CustomFoodForm {
   if (form.mode === mode) return form;
+  const servingMode = form.servingMode || form.mode;
   if (mode === 'piece') {
     const per = form.per.trim();
     const typed = form.perUnit === 'g' && per !== '100' ? per : parsePerAmount(form.weight) === 100 && form.perUnit === 'g' ? form.weight : '';
-    return { ...form, mode, weight: typed };
+    return { ...form, mode, weight: typed, servingMode };
   }
-  if (form.perUnit === 'ml' && form.weight.trim() === '') return { ...form, mode };
-  return { ...form, mode, per: form.weight.trim(), perUnit: 'g' };
+  if (form.perUnit === 'ml' && form.weight.trim() === '') return { ...form, mode, servingMode };
+  return { ...form, mode, per: form.weight.trim(), perUnit: 'g', servingMode };
 }
 
 /** What the numbers are for: "1 bar", "100 g", "250 ml". */

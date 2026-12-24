@@ -128,7 +128,7 @@ describe('Create a food as 1 piece: editing', () => {
     expect(slices.mode).toBe('amount');
     expect(servings(there(slices, 'piece', 'amount'))).toMatchObject({ food: { servings: [{ label: '2 slices', grams: 60 }] } });
     expect(servings(switchFoodMode(slices, 'piece'))).toMatchObject({ food: { servings: [{ label: 'piece (60 g)', grams: 60 }] } });
-    expect(servings(switchFoodMode({ ...switchFoodMode(slices, 'piece'), weight: '50' }, 'amount'))).toMatchObject({ food: { servings: [{ label: '1 serving (50 g)', grams: 50 }] } });
+    expect(servings(switchFoodMode({ ...switchFoodMode(slices, 'piece'), weight: '70' }, 'amount'))).toMatchObject({ food: { servings: [{ label: '1 serving (70 g)', grams: 70 }] } });
     const old = reopen({ ...saved(), servings: [{ label: '1 bar', grams: 40 }] });
     expect(servings(there(old, 'amount', 'piece'))).toMatchObject({ food: { servings: [{ label: '1 bar', grams: 40 }] } });
   });

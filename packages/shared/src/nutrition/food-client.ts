@@ -247,6 +247,8 @@ export type CustomFoodForm = {
   servingLabel: string;
   /** The grams that name was saved for: it is kept only while the amount box still says this, in g. */
   servingFor: string;
+  /** The mode that name was opened in, once the choice was switched ('' before): "1 bar" does not name an amount. */
+  servingMode: FoodMode | '';
   /** What the numbers are for: `per` g or ml, or one piece (then `weight` is the amount). */
   mode: FoodMode;
   piece: PieceChoice;
@@ -261,7 +263,7 @@ export type PerUnit = 'g' | 'ml';
 export type CustomFoodField = keyof CustomFoodForm;
 
 export const emptyCustomFoodForm = (): CustomFoodForm => ({
-  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '',
+  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '', servingMode: '',
   mode: 'amount', piece: 'piece', ownWord: '', weight: '',
 });
 
@@ -423,8 +425,7 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   if (addedPer100 !== null) food.micros = { addedSugar: addedPer100 };
   if (per !== null) {
     const kept = { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN };
-    // A piece's name ("1 bar") does not name an amount: such a food opens as a piece, so here it was switched.
-    const serving = word === null ? defaultServing(per, unit, pieceFromServing(kept) === null ? kept : null) : pieceServing(word, per, kept);
+    const serving = word === null ? defaultServing(per, unit, form.servingMode === 'piece' ? null : kept) : pieceServing(word, per, kept);
     // A too long own word already has its message; the amount box is not on screen then.
     if (serving && serving.label.length > 40) {
       if (!fields.ownWord) fields.per = 'Keep the serving name to 40 characters.';
