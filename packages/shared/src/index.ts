@@ -1924,3 +1924,7 @@ export { PLAN_DAY_WORDS, dayTotalMark, differsBox, planDayTargets, planFooterLin
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
+export {
+  continueNumbers, editMarks, isMarked, markRuns, marksFromDb, marksToDb, MAX_RECIPE_MARKS, recipeStepRuns, toggleMark, toggleNumbers, trimMarked,
+  type TextMark, type TextRun,
+} from './nutrition/recipe-marks';

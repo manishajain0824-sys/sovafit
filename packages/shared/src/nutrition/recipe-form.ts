@@ -19,11 +19,12 @@ import {
   normalizeRecipeDescription,
   type RecipeCategory,
 } from './recipe-categories';
+import { marksToDb, trimMarked, type TextMark } from './recipe-marks';
 
 /** The private storage bucket of recipe photos (`{workspace}/{recipe}-{photo}.{webp|jpg}` plus `-thumb`). */
 export const RECIPE_PHOTO_BUCKET = 'recipe-photos';
 
-export const RECIPE_LIMITS = { nameMax: 40, howToMax: 4000, descriptionMax: RECIPE_DESCRIPTION_MAX, yieldMin: 1, yieldMax: 100, ingredientsMax: MAX_RECIPE_INGREDIENTS, cookedMaxG: 100000, quantityMax: 10000 } as const;
+export const RECIPE_LIMITS = { nameMax: 40, howToMax: 4000, notesMax: 1000, descriptionMax: RECIPE_DESCRIPTION_MAX, yieldMin: 1, yieldMax: 100, ingredientsMax: MAX_RECIPE_INGREDIENTS, cookedMaxG: 100000, quantityMax: 10000 } as const;
 
 export type RecipeFormIngredient = {
   /** The saved food version this line points at (the server takes the numbers from it, never from the browser). */
@@ -39,6 +40,10 @@ export type RecipeForm = {
   yieldServings: string;
   cookedWeightG: string;
   howTo: string;
+  /** Bold and italic in `howTo`. Left out = not known here: the server keeps them while the text is the same. */
+  howToMarks?: TextMark[];
+  /** Optional notes (up to 1,000 characters; blank = none). Left out = the server keeps the saved ones. */
+  notes?: string;
   /** Optional short intro under the name (up to 500 characters; blank = none). */
   description: string;
   categories: RecipeCategory[];
@@ -84,7 +89,7 @@ export function ingredientGrams(ing: RecipeFormIngredient): number {
 
 /** What the server gets for each ingredient line: no nutrients, the database reads those from the saved food version. */
 export type RecipeLine = Pick<RecipeFormIngredient, 'foodVersionId' | 'servingLabel' | 'quantity'>;
-export type RecipeFields = Pick<RecipeForm, 'name' | 'yieldServings' | 'cookedWeightG' | 'howTo'> & Partial<Pick<RecipeForm, 'description' | 'categories' | 'prepMinutes' | 'cookMinutes'>> & { ingredients: RecipeLine[] };
+export type RecipeFields = Pick<RecipeForm, 'name' | 'yieldServings' | 'cookedWeightG' | 'howTo'> & Partial<Pick<RecipeForm, 'description' | 'categories' | 'prepMinutes' | 'cookMinutes' | 'howToMarks' | 'notes'>> & { ingredients: RecipeLine[] };
 
 /** Problems checkable without the foods' numbers (the server runs this too). Empty = fine. */
 export function recipeFieldProblems(form: RecipeFields): string[] {
@@ -101,6 +106,7 @@ export function recipeFieldProblems(form: RecipeFields): string[] {
   else if (form.ingredients.some((i) => !(i.quantity > 0) || i.quantity > RECIPE_LIMITS.quantityMax || i.servingLabel.trim() === '')) out.push('Every ingredient needs an amount.');
   if (!isRecipeDescriptionValid(form.description)) out.push(`The description can be up to ${RECIPE_LIMITS.descriptionMax} characters.`);
   if (form.howTo.length > RECIPE_LIMITS.howToMax) out.push(`How to make it can be up to ${RECIPE_LIMITS.howToMax} characters.`);
+  if ((form.notes ?? '').trim().length > RECIPE_LIMITS.notesMax) out.push(`Notes can be up to ${RECIPE_LIMITS.notesMax} characters.`);
   return out;
 }
 
@@ -134,6 +140,7 @@ export function saveRecipeArgs(workspaceId: string, id: string, form: RecipeFiel
   const cooked = parseCookedWeight(form.cookedWeightG);
   const prep = parseMinutes(form.prepMinutes ?? '');
   const cook = parseMinutes(form.cookMinutes ?? '');
+  const how = trimMarked(form.howTo, form.howToMarks ?? []);
   return {
     p_recipe: {
       workspace_id: workspaceId,
@@ -141,7 +148,9 @@ export function saveRecipeArgs(workspaceId: string, id: string, form: RecipeFiel
       name: form.name.trim(),
       yield_servings: parseYield(form.yieldServings),
       cooked_weight_g: cooked === 'invalid' ? null : cooked,
-      how_to: form.howTo.trim(),
+      how_to: how.text,
+      ...(form.howToMarks === undefined ? {} : { how_to_marks: marksToDb(how.text, how.marks) }),
+      ...(form.notes === undefined ? {} : { notes: form.notes.trim() || null }),
       ...(form.description === undefined ? {} : { description: normalizeRecipeDescription(form.description) }),
       categories: normalizeRecipeCategories(form.categories),
       prep_minutes: prep === 'invalid' ? null : prep,

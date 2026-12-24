@@ -7339,8 +7339,10 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           how_to: string
+          how_to_marks: Json
           id: string
           name: string
+          notes: string | null
           owner_id: string | null
           owner_role: string
           photo_height: number | null
@@ -7361,8 +7363,10 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           how_to?: string
+          how_to_marks?: Json
           id?: string
           name: string
+          notes?: string | null
           owner_id?: string | null
           owner_role: string
           photo_height?: number | null
@@ -7383,8 +7387,10 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           how_to?: string
+          how_to_marks?: Json
           id?: string
           name?: string
+          notes?: string | null
           owner_id?: string | null
           owner_role?: string
           photo_height?: number | null
