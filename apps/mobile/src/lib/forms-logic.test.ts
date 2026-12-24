@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_INTERVIEW, findQuestion, type FormQuestion } from '@caltracker/shared';
+import { INITIAL_INTERVIEW, findQuestion, toggleChoice, type FormQuestion } from '@caltracker/shared';
 import {
   aboutLine,
   barFill,
@@ -116,6 +116,15 @@ describe('answers', () => {
       { a: { n: 5 } },
     );
     expect(merged).toEqual({ a: { n: 5 }, c: { yes: true } });
+  });
+
+  it('loads an old one-choice "Main goal" answer into the pick-several question, and adds a second goal', () => {
+    const goal = q('main_goal');
+    expect(goal.type).toBe('multi');
+    expect(questionLayout(goal)).toBe('chips');
+    const merged = mergeAnswers([{ questionId: 'main_goal', value: { choices: ['sport'] } }], {});
+    expect(merged.main_goal).toEqual({ choices: ['sport'] });
+    expect(toggleChoice(goal, merged.main_goal, 'feel_better')).toEqual({ choices: ['sport', 'feel_better'] });
   });
 
   it('reads a typed number, clears on empty, refuses words', () => {
