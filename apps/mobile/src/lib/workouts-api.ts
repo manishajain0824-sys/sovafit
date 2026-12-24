@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
 import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
+import type { AnyTimeEntry } from './any-time-logic';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
 import { requireMyId } from './me';
 import { isPostgrestShapeError } from './network-failure';
@@ -182,10 +183,13 @@ export async function fetchMyCoachName(): Promise<string | null> {
 // ---- The Workouts tab's plan (whole workouts, with their program week and day) -------------------------------
 
 /** A whole workout plus the program day it was copied for and its assignment (name and start). */
-const PLANNED_SELECT = `${WORKOUT_TREE_SELECT}, planned_on, program_assignments(program_name, start_date)`;
+const PLANNED_SELECT = `${WORKOUT_TREE_SELECT}, planned_on, any_time, from_any_time_id, program_assignments(program_name, start_date)`;
 
 type PlannedRow = WorkoutTreeRow & {
   planned_on: string | null;
+  /** Missing on rows read before shared Any time workouts. */
+  any_time?: boolean | null;
+  from_any_time_id?: string | null;
   program_assignments: { program_name: string; start_date: string } | null;
 };
 
@@ -198,6 +202,8 @@ function toPlanned(row: PlannedRow): PlannedWorkout {
     programName: assignment?.program_name ?? null,
     // A copy moved to another day still stands for its program day (planned_on).
     programDay: assignment ? programDayOf(assignment.start_date, row.planned_on ?? scheduledOn) : null,
+    ...(row.any_time === true ? { anyTime: true } : {}),
+    ...(row.from_any_time_id ? { fromAnyTimeId: row.from_any_time_id } : {}),
   };
 }
 
@@ -238,6 +244,23 @@ export async function fetchPlannedWorkout(id: string): Promise<PlannedWorkout | 
   const { data, error } = await plannedQuery(await myId()).eq('id', id).maybeSingle();
   if (error) throw failed('planned workout', error);
   return data ? toPlanned(data) : null;
+}
+
+/**
+ * The workouts the coach shared with the client with no day (the Workouts tab's "Any time" list), newest shared first,
+ * with their plans so Preview and Start work from the saved copy. Taken-back ones are left out.
+ */
+export async function fetchAnyTimeItems(): Promise<AnyTimeEntry[]> {
+  const { data, error } = await supabase
+    .from('workouts')
+    .select(`${WORKOUT_TREE_SELECT}, created_at`)
+    .eq('client_id', await myId())
+    .eq('any_time', true)
+    .is('taken_back_at', null)
+    .order('created_at', { ascending: false });
+  if (error) throw failed('any time workouts', error);
+  // Built by concatenation, so supabase-js cannot infer the shape; WorkoutTreeRow describes it.
+  return (data as unknown as Array<WorkoutTreeRow & { created_at: string }>).map((row) => ({ doc: workoutRowToDoc(row), createdAt: row.created_at }));
 }
 
 export type { CachedPlan } from './plan-cache';

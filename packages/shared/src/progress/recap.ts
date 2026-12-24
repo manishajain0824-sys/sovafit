@@ -242,11 +242,15 @@ function earlierThan(log: WorkoutLogDoc, logs: readonly WorkoutLogDoc[]): Workou
   return logs.filter((l) => l.id !== log.id && l.status === 'completed' && finishedMs(l) < at).sort((a, b) => finishedMs(b) - finishedMs(a));
 }
 
-/** The last time this workout was done: the same planned workout first, else a finished log with the same name. */
+/**
+ * The last time this workout was done: the same planned workout first, then the same shared "Any time" workout (so a
+ * rename does not lose it), else a finished log with the same name.
+ */
 export function previousComparableLog(log: WorkoutLogDoc, logs: readonly WorkoutLogDoc[]): WorkoutLogDoc | null {
   const before = earlierThan(log, logs);
   return (
     (log.workoutId !== null ? before.find((l) => l.workoutId === log.workoutId) : undefined) ??
+    (log.anyTimeWorkoutId ? before.find((l) => l.anyTimeWorkoutId === log.anyTimeWorkoutId) : undefined) ??
     before.find((l) => sameName(l.name, log.name)) ??
     null
   );
