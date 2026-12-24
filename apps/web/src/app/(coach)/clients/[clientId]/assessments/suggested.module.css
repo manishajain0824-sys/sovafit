@@ -27,26 +27,26 @@
 .row > .thumb { margin-right: 4px; }
 .row .meta { font-size: 12px; }
 
-/* 36 px as drawn, 44 px to the finger. */
+/* The button is 44 px tall for the finger; the outline inside it is drawn at 36 px. */
 .swap {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--ct-line);
   color: var(--ct-text);
   font: inherit;
   font-size: 13px;
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.swap::before { content: ''; position: absolute; inset: -4px 0; }
+.swap::before { content: ''; position: absolute; inset: 4px 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ct-line); }
+.swap:focus-visible::before { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 .add {
   display: flex;
   align-items: center;
@@ -97,7 +97,8 @@
   cursor: pointer;
 }
 .textButton[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-:is(.swap, .add, .textButton, .option):focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+.swap:focus-visible { outline: none; }
+:is(.add, .textButton, .option):focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 
 @container findings (min-width: 640px) {
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-4); }
