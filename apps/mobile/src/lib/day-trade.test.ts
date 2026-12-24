@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IsoDate } from '@caltracker/shared';
-import { createDayTrade, SETTLE_MAX_MS, type DayUndo } from './day-trade';
+import { createDayTrade, type DayUndo } from './day-trade';
 
 const THU = '2026-12-24' as IsoDate;
 const FRI = '2026-12-25' as IsoDate;
@@ -53,15 +53,6 @@ describe('trading two days', () => {
     await s.t.trade({ ...once, undoing: true });
     expect(s.swap).toHaveBeenCalledTimes(2);
     expect(s.undo()).toBeNull();
-  });
-  it('waits for the screen to read its days again, but not for ever', async () => {
-    const s = setup();
-    const done = vi.fn();
-    void s.t.trade({ ...once, settle: () => new Promise(() => undefined) }).then(done);
-    await vi.advanceTimersByTimeAsync(SETTLE_MAX_MS - 1);
-    expect(done).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(done).toHaveBeenCalledWith({ ok: true });
   });
   it('tells a screen reader and keeps Undo longer', async () => {
     const s = setup(true);

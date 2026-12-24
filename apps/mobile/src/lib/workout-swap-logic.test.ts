@@ -13,6 +13,8 @@ import {
   pastStart,
   swapSheetCopy,
   swapSheetIntro,
+  swapPageFooter,
+  swapTargetId,
   usableFrom,
   SWAP_UNDO_MS,
   SWAP_UNDO_SCREEN_READER_MS,
@@ -517,5 +519,45 @@ describe('chosenPreviewRoute (a swapped card opens a preview, never the finished
 
   it('has no preview for an alternate (Start is on the card)', () => {
     expect(chosenPreviewRoute('p1', { sourceKind: 'alternate', sourceId: 'a1' })).toBeNull();
+  });
+});
+
+describe('swapTargetId: the workout the Swap page swaps, after days were traded on it', () => {
+  it('stays the one it opened for while that is on today', () => {
+    expect(swapTargetId(['a', 'b'], 'b')).toBe('b');
+  });
+  it('becomes today’s new workout once that one moved away, and comes back with Undo', () => {
+    expect(swapTargetId(['c', 'd'], 'b')).toBe('c');
+    expect(swapTargetId(['b'], 'b')).toBe('b');
+  });
+  it('is none on a rest day', () => {
+    expect(swapTargetId([], 'b')).toBeNull();
+  });
+});
+
+describe('swapPageFooter: the Swap page’s bottom button and the line under it', () => {
+  const rest = { day: null, workout: null, swaps: 0, daysOffered: true, withoutStart: true };
+  const nothing = 'Nothing starts until you tap Start workout.';
+  const coach = 'Your coach will see that you swapped.';
+  it('asks for a day or a workout until something is picked', () => {
+    expect(swapPageFooter(rest)).toEqual({ button: 'Pick a day or a workout', line: nothing, enabled: false, done: false });
+  });
+  it('keeps today’s words when no day can be picked', () => {
+    expect(swapPageFooter({ ...rest, daysOffered: false })).toEqual({ button: 'Pick a workout above', line: coach, enabled: false, done: false });
+  });
+  it('names the picked day or workout, before and after a swap', () => {
+    const day = { button: 'Swap with Fri', line: 'Zone 2 Cardio moves to Fri. Lower moves to today.' };
+    for (const swaps of [0, 2]) {
+      expect(swapPageFooter({ ...rest, swaps, day })).toEqual({ ...day, enabled: true, done: false });
+      expect(swapPageFooter({ ...rest, swaps, workout: 'Push' })).toEqual({ button: 'Swap to Push', line: coach, enabled: true, done: false });
+    }
+  });
+  it('is Done after a swap, with the same line, also when no day can be picked', () => {
+    for (const daysOffered of [true, false]) {
+      expect(swapPageFooter({ ...rest, swaps: 1, daysOffered })).toEqual({ button: 'Done', line: nothing, enabled: true, done: true });
+    }
+  });
+  it('does not promise that nothing starts while a picked workout starts at once', () => {
+    expect(swapPageFooter({ ...rest, withoutStart: false }).line).toBe(coach);
   });
 });

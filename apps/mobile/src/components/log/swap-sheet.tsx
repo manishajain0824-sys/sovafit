@@ -17,7 +17,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { didItLabel, localToday, planChangesLine, planChangesParts, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { didItLabel, planChangesLine, planChangesParts, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { Button, Divider, ErrorText } from '@/components/ui';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { SearchIcon } from '@/components/food/icons';
@@ -25,12 +25,12 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
-import { daySwapMessage, swapPageDays, tradeBlock } from '@/lib/day-swap-logic';
+import { daySwapMessage, dayTradeOptions, dayTradeWords, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
 import type { DayTradeResult, DayUndo } from '@/lib/day-trade';
 import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { exerciseCountLabel, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
+import { exerciseCountLabel, swapPageFooter, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -71,6 +71,9 @@ export function SwapSheet({
   onAlternate,
   onProgram,
   dayTrade,
+  chosenName = null,
+  swaps = 0,
+  pickUndo = null,
 }: {
   visible: boolean;
   /** Today's planned workout being swapped, or null when nothing is planned (Log a workout: no swap). */
@@ -96,6 +99,12 @@ export function SwapSheet({
   /** A workout from "From your program" (the client's own copy of it). */
   onProgram?: (id: string) => void;
   dayTrade: SwapSheetDays;
+  /** The workout chosen to do instead of the planned one, once one is: today's workout by name. */
+  chosenName?: string | null;
+  /** Swaps made since the page opened (days or workouts, Undo not counted): after the first, the button is Done. */
+  swaps?: number;
+  /** The Undo of the last chosen workout, while it can be undone. */
+  pickUndo?: { name: string; undo: () => void; dismiss: () => void } | null;
 }) {
   const { text, space, radius, colors, lift, caret } = useTheme();
   const insets = useSafeAreaInsets();
@@ -111,7 +120,9 @@ export function SwapSheet({
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | null>(null);
+  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | { kind: 'day'; day: IsoDate } | null>(null);
+  // A swap was made: nothing is picked any more.
+  useEffect(() => setSelected(null), [swaps]);
   // Swapping with the switch off: only the coach's picks, nothing else is read.
   const picksOnly = plannedName !== null && !allowAll;
 
@@ -135,14 +146,16 @@ export function SwapSheet({
     setSelected(null);
     setMoreOpen(false);
     setHistoryOpen(false);
+    setProgram([]);
+    setPast({ state: 'loading' });
   }, [visible]);
 
   // The coming days (Luis #49), and which of them may trade places: hold one and drag it onto another.
-  const week = useSwapWeek({ on: visible && plannedName !== null, swappingId, allowSwap: allowAll });
+  const week = useSwapWeek({ on: visible && plannedName !== null, allowSwap: allowAll });
   const { ctx } = week;
-  const { raised } = useMemo(() => (ctx ? swapPageDays(ctx) : NO_DAYS), [ctx]);
+  const { raised, pickable } = useMemo(() => (ctx ? swapPageDays(ctx) : NO_DAYS), [ctx]);
   const canTrade = (a: IsoDate, b: IsoDate) => ctx !== null && raised.includes(a) && raised.includes(b) && tradeBlock(a, b, ctx) === null;
-  // One trade at a time. After one that changes today the page closes, and nothing more is taken until it opens again.
+  // One trade at a time. The page stays open after it, so more can be swapped or the last one undone.
   const [trading, setTrading] = useState(false);
   const tradingRef = useRef(false);
   const [dayError, setDayError] = useState<string | null>(null);
@@ -158,29 +171,24 @@ export function SwapSheet({
     setDayError(null);
   }, [visible]);
 
-  async function tradeDays(a: IsoDate, b: IsoDate, { undoing = false }: { undoing?: boolean } = {}) {
+  async function tradeDays(a: IsoDate, b: IsoDate, { undoing = false, atOnce = true }: { undoing?: boolean; atOnce?: boolean } = {}) {
     if (tradingRef.current || starting !== null || (!undoing && !canTrade(a, b))) return;
-    const today = ctx?.today ?? localToday();
     const mine = opening.current;
     const here = () => isOpen.current && opening.current === mine;
     tradingRef.current = true;
     setTrading(true);
     setDayError(null);
+    pickUndo?.dismiss();
     const message = daySwapMessage(a, b, ctx?.week ?? [], weekdayShort);
-    // The rows trade places as the finger lifts; a refusal puts them back.
-    week.move(a, b);
+    // Dropped rows trade places as the finger lifts, and a refusal puts them back; a tapped day waits for the answer.
+    if (atOnce) week.move(a, b);
     const result = await dayTrade.trade(a, b, undoing, message);
-    if (!result?.ok && opening.current === mine) week.move(a, b);
+    if (opening.current === mine && atOnce !== (result?.ok ?? false)) week.move(a, b);
     if (result && !result.ok) {
       if (here()) setDayError(result.message);
       else Alert.alert(result.message);
     }
     if (opening.current !== mine) return;
-    // Today changed: back to the screen, which shows the Undo bar.
-    if (result?.ok && (a === today || b === today)) {
-      if (here()) onClose();
-      return;
-    }
     tradingRef.current = false;
     setTrading(false);
     if (result?.ok) week.reload();
@@ -192,6 +200,8 @@ export function SwapSheet({
     bounds: inSight,
     canLift: (d) => !tradingRef.current && starting === null && raised.includes(d),
     canDrop: canTrade,
+    // One selection on the page: the day in the hand.
+    onLift: () => setSelected(null),
     onTrade: (a, b) => void tradeDays(a, b),
     checkOn: ctx,
   });
@@ -199,12 +209,12 @@ export function SwapSheet({
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    setProgram([]);
     if (picksOnly) {
       setPast({ state: 'ready', ...NOTHING });
       return;
     }
-    setPast({ state: 'loading' });
+    // Read again after a swap: the choices on the page stay until the new ones are here.
+    setPast((p) => (p.state === 'ready' ? p : { state: 'loading' }));
     void fetchPickerData(plannedId).then(
       (data) => alive && setPast({ state: 'ready', ...data }),
       () => alive && setPast({ state: 'error' }),
@@ -225,7 +235,21 @@ export function SwapSheet({
   const close = () => closeAsking(dirty, onClose);
   const now = new Date().toISOString();
   const withoutStart = useSwapWithoutStart();
-  const copy = swapSheetCopy(plannedName, withoutStart);
+  // Today's workout now: the one chosen instead, else the planned one, which a trade may just have changed.
+  const onToday = (week.rows ?? []).filter((r) => r.scheduledOn === week.today);
+  const target = onToday.find((r) => r.id === swappingId) ?? null;
+  const todayName = target || !week.rows ? (chosenName ?? target?.name ?? plannedName) : (onToday[0]?.name ?? plannedName);
+  // Today's row says the workout chosen instead, as its card does.
+  const shownDays =
+    target && chosenName
+      ? week.days.map((d) => (d.date === week.today ? { ...d, names: onToday.map((r) => (r.id === target.id ? chosenName : r.name)) } : d))
+      : week.days;
+  // Today became a rest day: there is no workout to do another one instead of.
+  const restToday = plannedName !== null && week.rows !== null && onToday.length === 0;
+  // Nothing may be picked while a swap is on its way, or until the screen knows today's new workout.
+  const locked = starting !== null || trading || (plannedName !== null && week.rows !== null && target === null);
+  const copy = swapSheetCopy(plannedName === null ? null : todayName, withoutStart);
+  const intro = picksOnly ? `Your coach added these for today. Pick one to do instead of ${todayName}.` : raised.length > 0 ? swapPageIntro(restToday ? null : todayName) : copy.intro;
   const searchable = past.state === 'ready' && workoutSearchVisible(past.coach.length + past.repeat.length);
   // The query only counts while its field shows (a reload to 8 or fewer workouts drops it).
   const q = searchable ? query : '';
@@ -249,17 +273,48 @@ export function SwapSheet({
   }, [noMatch]);
   const rowPadding = { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] };
   const swapping = plannedName !== null;
-  const picks = swapping ? alternates : [];
+  const picks = swapping && !restToday ? alternates : [];
   // "From your program" stands in for "From your coach" when the planned workout is from a program.
-  const programShown = swapping && !picksOnly ? withoutAlternates(program, picks) : [];
+  const programShown = swapping && !picksOnly && !restToday ? withoutAlternates(program, picks).filter((w) => w.id !== plannedId) : [];
   // Past workouts (the client's own) stay behind the ⋯ until asked for, when swapping a planned workout (Luis #51).
   const historyHidden = swapping && !picksOnly && !historyOpen;
   const repeatShown = historyHidden ? [] : shown.repeat;
-  const confirm = () => {
-    if (!selected) return;
-    if (selected.kind === 'alternate') onAlternate?.(selected.id);
-    else onProgram?.(selected.id);
+  // A day picked before a refresh ruled it out is no longer picked.
+  const chosen = selected?.kind === 'day' && !pickable.includes(selected.day) ? null : selected;
+  const pickedDay = chosen?.kind === 'day' ? chosen.day : null;
+  const dayWords = pickedDay && ctx && week.rows ? dayTradeWords(pickedDay, ctx.today, week.rows, weekdayShort) : null;
+  const pickWorkout = (s: NonNullable<typeof selected>) => {
+    setSelected(s);
+    setDayError(null);
   };
+  const footer = swapPageFooter({
+    day: dayWords,
+    workout: chosen && chosen.kind !== 'day' ? chosen.name : null,
+    swaps,
+    daysOffered: raised.length > 0,
+    withoutStart,
+  });
+  const confirm = () => {
+    if (footer.done) return close();
+    if (!chosen) return;
+    if (chosen.kind === 'day') {
+      if (ctx) void tradeDays(ctx.today, chosen.day, { atOnce: false });
+    } else if (chosen.kind === 'alternate') onAlternate?.(chosen.id);
+    else onProgram?.(chosen.id);
+  };
+  // Only the last swap can be undone, a day trade or a chosen workout.
+  const lastUndo = dayTrade.undo
+    ? {
+        message: dayTrade.undo.message,
+        onUndo: () => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true }),
+        onDismiss: dayTrade.dismissUndo,
+        testID: 'day-swap-undo-bar',
+        undoTestID: 'day-swap-undo',
+        undoLabel: 'Undo day swap',
+      }
+    : pickUndo
+      ? { message: `Swapped to ${pickUndo.name}`, onUndo: pickUndo.undo, onDismiss: pickUndo.dismiss, testID: 'swap-undo-bar', undoTestID: 'swap-undo', undoLabel: 'Undo swap' }
+      : null;
   // Build my own: first when logging a workout, last (under Other options) when swapping.
   const buildOwn = (
             <Pressable
@@ -290,10 +345,10 @@ export function SwapSheet({
       key={key}
       testID={testID}
       onPress={onPress}
-      disabled={starting !== null}
+      disabled={locked}
       accessibilityRole="radio"
       accessibilityLabel={`${title}, ${caption}`}
-      accessibilityState={{ selected: on, checked: on, disabled: starting !== null }}
+      accessibilityState={{ selected: on, checked: on, disabled: locked }}
       style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), on && styles.selectedRow, pressed && styles.pressed]}
     >
       <View style={[styles.flex, { gap: 2 }]}>
@@ -340,26 +395,36 @@ export function SwapSheet({
             testID="swap-sheet"
           >
             <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
-            <Text style={[text('body'), styles.muted]}>{picksOnly ? `Your coach added these for today. Pick one to do instead of ${plannedName}.` : copy.intro}</Text>
+            <Text style={[text('body'), styles.muted]}>{intro}</Text>
             {week.days.length > 0 ? (
               <View testID="swap-calendar" style={[{ gap: space[1] }, styles.calendar]}>
                 {groupHeader('swap-calendar-header', 'Your coming days')}
-                <SwapDays days={week.days} raised={raised} busy={trading || starting !== null} drag={dayDrag} />
+                <SwapDays
+                  days={shownDays}
+                  raised={raised}
+                  pickable={pickable}
+                  picked={pickedDay}
+                  busy={trading || starting !== null}
+                  drag={dayDrag}
+                  actions={(d) => (ctx ? dayTradeOptions(d, ctx, weekdayShort) : [])}
+                  onPick={(day) => pickWorkout({ kind: 'day', day })}
+                  onTrade={(a, b) => void tradeDays(a, b)}
+                />
               </View>
             ) : null}
             {picks.length > 0 ? groupHeader('picker-picks-header', 'Your coach’s picks for today') : null}
             {picks.map((a) =>
-              choiceRow(a.id, `picker-alt-${a.id}`, a.name, exerciseCountLabel(a.exerciseCount), selected?.id === a.id, () =>
-                setSelected({ kind: 'alternate', id: a.id, name: a.name }),
+              choiceRow(a.id, `picker-alt-${a.id}`, a.name, exerciseCountLabel(a.exerciseCount), chosen?.kind === 'alternate' && chosen.id === a.id, () =>
+                pickWorkout({ kind: 'alternate', id: a.id, name: a.name }),
               ),
             )}
             {programShown.length > 0 ? groupHeader('picker-program-header', 'From your program') : null}
             {programShown.map((w) =>
-              choiceRow(w.id, `picker-program-${w.id}`, w.name, `Day ${w.day} · ${exerciseCountLabel(w.exerciseCount)}`, selected?.id === w.id, () =>
-                setSelected({ kind: 'program', id: w.id, name: w.name }),
+              choiceRow(w.id, `picker-program-${w.id}`, w.name, `Day ${w.day} · ${exerciseCountLabel(w.exerciseCount)}`, chosen?.kind === 'program' && chosen.id === w.id, () =>
+                pickWorkout({ kind: 'program', id: w.id, name: w.name }),
               ),
             )}
-            {swapping && !picksOnly ? (
+            {swapping && !picksOnly && !restToday ? (
               <View style={[styles.row, { marginTop: space[2] }]}>
                 <View style={styles.flex}>{groupHeader('picker-other-header', 'Other options')}</View>
                 {past.state === 'ready' && past.repeat.length > 0 && historyHidden ? (
@@ -379,7 +444,7 @@ export function SwapSheet({
                 ) : null}
               </View>
             ) : null}
-            {moreOpen && historyHidden ? (
+            {moreOpen && historyHidden && !restToday ? (
               <Pressable
                 testID="swap-history-option"
                 onPress={() => {
@@ -394,7 +459,7 @@ export function SwapSheet({
                 <ChevronIcon size={18} />
               </Pressable>
             ) : null}
-            {searchable ? (
+            {searchable && !restToday ? (
               <View
                 style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}
                 onLayout={(e) => {
@@ -441,23 +506,23 @@ export function SwapSheet({
                 <Button variant="secondary" title="Try again" onPress={() => setAttempt((a) => a + 1)} />
               </View>
             ) : null}
-            {past.state === 'ready' && !picksOnly && programShown.length === 0 && past.coach.length === 0 && past.repeat.length === 0 ? (
+            {past.state === 'ready' && !picksOnly && !restToday && programShown.length === 0 && past.coach.length === 0 && past.repeat.length === 0 ? (
               <Text testID="swap-past-empty" style={[text('body'), styles.muted]}>
                 No workouts yet. Build your own instead.
               </Text>
             ) : null}
-            {noMatch ? (
+            {noMatch && !restToday ? (
               <View testID="picker-search-empty" style={{ gap: space[1], paddingVertical: space[2] }}>
                 <Text style={[text('body'), styles.bold]}>{noMatchLine(query)}</Text>
                 <Text style={[text('caption'), styles.muted]}>Try another word, or tap Build my own to start from scratch.</Text>
               </View>
             ) : null}
-            {past.state === 'ready' && programShown.length === 0 && shown.coach.length > 0 ? (
+            {past.state === 'ready' && !restToday && programShown.length === 0 && shown.coach.length > 0 ? (
               <Text testID="picker-coach-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 Your program
               </Text>
             ) : null}
-            {past.state === 'ready' && programShown.length === 0
+            {past.state === 'ready' && !restToday && programShown.length === 0
               ? shown.coach.map((c) => {
                   const busy = starting === `coach:${c.plan.id}`;
                   const coach = past.coachFirstName ? `Coach ${past.coachFirstName}` : 'Your coach';
@@ -467,11 +532,11 @@ export function SwapSheet({
                       key={c.plan.id}
                       testID={`picker-coach-${c.plan.id}`}
                       onPress={() => onCoachPlan(c.plan)}
-                      disabled={starting !== null}
+                      disabled={locked}
                       accessibilityRole="button"
                       accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
                       accessibilityHint="Starts your coach’s workout as written"
-                      accessibilityState={{ busy, disabled: starting !== null }}
+                      accessibilityState={{ busy, disabled: locked }}
                       style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
                     >
                       <View style={[styles.flex, { gap: 2 }]}>
@@ -496,12 +561,12 @@ export function SwapSheet({
                   );
                 })
               : null}
-            {past.state === 'ready' && repeatShown.length > 0 ? (
+            {past.state === 'ready' && !restToday && repeatShown.length > 0 ? (
               <Text testID="picker-repeat-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 Repeat what you did
               </Text>
             ) : null}
-            {past.state === 'ready'
+            {past.state === 'ready' && !restToday
               ? repeatShown.map((p) => {
                   const when = didItLabel(p.finishedAt, now);
                   const busy = starting === `past:${p.logId}`;
@@ -531,11 +596,11 @@ export function SwapSheet({
                         key={p.logId}
                         testID={`swap-past-${p.logId}`}
                         onPress={() => onPast(p.logId)}
-                        disabled={starting !== null}
+                        disabled={locked}
                         accessibilityRole="button"
                         accessibilityLabel={`${p.name}, ${when}`}
                         accessibilityHint="Starts this workout with your own weights"
-                        accessibilityState={{ busy, disabled: starting !== null }}
+                        accessibilityState={{ busy, disabled: locked }}
                         style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
                       >
                         {head}
@@ -590,15 +655,15 @@ export function SwapSheet({
                                 key={b.id}
                                 testID={b.id}
                                 onPress={b.on}
-                                disabled={starting !== null}
+                                disabled={locked}
                                 accessibilityRole="button"
                                 accessibilityLabel={b.title}
-                                accessibilityState={{ busy: b.busy, disabled: starting !== null }}
+                                accessibilityState={{ busy: b.busy, disabled: locked }}
                                 style={({ pressed }) => [
                                   styles.choice,
                                   { borderRadius: radius.pill },
                                   b.primary ? styles.choicePrimary : styles.choiceSecondary,
-                                  starting !== null && !b.busy && styles.choiceOff,
+                                  locked && !b.busy && styles.choiceOff,
                                   pressed && styles.pressed,
                                 ]}
                               >
@@ -623,11 +688,19 @@ export function SwapSheet({
                   );
                 })
               : null}
-            {swapping && !picksOnly ? buildOwn : null}
+            {swapping && !picksOnly && !restToday ? buildOwn : null}
           </ScrollView>
+          {/* Over the end of the list, above the bottom button, so nothing on the page jumps. */}
+          {lastUndo ? (
+            <View pointerEvents="box-none" style={[styles.undo, { paddingHorizontal: space[4], paddingBottom: space[3] }]}>
+              <View style={styles.column}>
+                <UndoBar {...lastUndo} />
+              </View>
+            </View>
+          ) : null}
           </View>
         )}
-        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0) ? (
+        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0 || swaps > 0) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
             <Divider edge="top" />
             {dayError ? (
@@ -635,25 +708,15 @@ export function SwapSheet({
                 {dayError}
               </ErrorText>
             ) : null}
-            {dayTrade.undo ? (
-              <UndoBar
-                message={dayTrade.undo.message}
-                onUndo={() => dayTrade.undo && void tradeDays(dayTrade.undo.a, dayTrade.undo.b, { undoing: true })}
-                onDismiss={dayTrade.dismissUndo}
-                testID="day-swap-undo-bar"
-                undoTestID="day-swap-undo"
-                undoLabel="Undo day swap"
-              />
-            ) : null}
             <Button
               testID="swap-confirm"
-              title={selected ? `Swap to ${selected.name}` : 'Pick a workout above'}
-              disabled={selected === null || starting !== null}
-              busy={selected !== null && starting === `${selected.kind === 'alternate' ? 'alternate' : 'coach'}:${selected.id}`}
+              title={footer.button}
+              disabled={!footer.enabled || (footer.done ? false : chosen?.kind === 'day' ? starting !== null || trading : locked)}
+              busy={chosen !== null && (chosen.kind === 'day' ? trading : starting === `${chosen.kind === 'alternate' ? 'alternate' : 'coach'}:${chosen.id}`)}
               onPress={confirm}
             />
             <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
-              Your coach will see that you swapped.
+              {footer.line}
             </Text>
           </View>
         ) : null}
@@ -666,6 +729,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: sheetFill, overflow: 'hidden' },
   // A lifted day is drawn over the choices below it.
   calendar: { zIndex: 1 },
+  undo: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },

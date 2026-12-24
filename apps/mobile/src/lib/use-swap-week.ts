@@ -29,7 +29,7 @@ async function read(): Promise<Loaded> {
  * The Swap page's coming days (Luis #49) and what may move among them. Read when the page opens, so it works the same from
  * Today (which only holds today's workouts) and from Workouts; best effort, empty until read.
  */
-export function useSwapWeek({ on, swappingId, allowSwap }: { on: boolean; swappingId: string | null; allowSwap: boolean }) {
+export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean }) {
   const { log: active, finished, pending } = useActiveLog();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [round, setRound] = useState(0);
@@ -38,7 +38,7 @@ export function useSwapWeek({ on, swappingId, allowSwap }: { on: boolean; swappi
 
   useEffect(() => {
     if (!on) setLoaded(null);
-  }, [on, swappingId]);
+  }, [on]);
   useEffect(() => {
     if (!on) return;
     let alive = true;
@@ -50,7 +50,7 @@ export function useSwapWeek({ on, swappingId, allowSwap }: { on: boolean; swappi
     return () => {
       alive = false;
     };
-  }, [on, swappingId, round]);
+  }, [on, round]);
 
   const ctx: DayDragContext | null = useMemo(() => {
     if (!loaded?.marks) return null;
@@ -58,7 +58,11 @@ export function useSwapWeek({ on, swappingId, allowSwap }: { on: boolean; swappi
     const swaps = swapsByWorkout(loaded.marks.swaps, active, pending);
     return { today: loaded.today, allowSwap, week: loaded.rows, locked: lockedWorkoutIds(loaded.rows, statuses, swaps) };
   }, [loaded, active, finished, pending, allowSwap]);
-  const days: SwapCalendarDay[] = useMemo(() => (loaded ? swapCalendarDays(loaded.today, loaded.rows, swappingId, weekdayShort) : []), [loaded, swappingId]);
+  // "Swapping" marks today: the page only swaps today's workout, whichever that is after a trade.
+  const days: SwapCalendarDay[] = useMemo(
+    () => (loaded ? swapCalendarDays(loaded.today, loaded.rows, null, weekdayShort).map((d) => ({ ...d, swapping: d.date === loaded.today })) : []),
+    [loaded],
+  );
 
   /** Trades two days on the page at once; the same trade again puts them back. */
   const move = useCallback((a: IsoDate, b: IsoDate) => {
@@ -67,5 +71,5 @@ export function useSwapWeek({ on, swappingId, allowSwap }: { on: boolean; swappi
   }, []);
   /** Reads the days again, keeping the ones on the page until then. */
   const reload = useCallback(() => setRound((r) => r + 1), []);
-  return { days, rows: loaded?.rows ?? [], ctx, move, reload };
+  return { days, rows: loaded?.rows ?? null, today: loaded?.today ?? null, ctx, move, reload };
 }

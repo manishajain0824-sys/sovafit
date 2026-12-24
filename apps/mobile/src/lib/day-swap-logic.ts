@@ -129,10 +129,16 @@ export function tradeBlock(a: IsoDate, b: IsoDate, c: DayDragContext): DragBlock
   return c.week.some((w) => w.scheduledOn === a) ? dropBlock(a, b, c) : dropBlock(b, a, c);
 }
 
-/** The Swap page's days of this Mon–Sun week: `pickable` may trade with today; `raised` are those and today itself. */
+/**
+ * The Swap page's days of this Mon–Sun week: `pickable` may trade with today; `raised` are today and every later day that
+ * may trade with some other one. None when today can't trade at all.
+ */
 export function swapPageDays(c: DayDragContext): { raised: IsoDate[]; pickable: IsoDate[] } {
-  const pickable = dropTargets(c.today, startOfWeek(c.today), c);
-  return { raised: pickable.length > 0 ? [c.today, ...pickable] : [], pickable };
+  const monday = startOfWeek(c.today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => d >= c.today);
+  const open = (a: IsoDate) => days.filter((b) => tradeBlock(a, b, c) === null);
+  const pickable = open(c.today);
+  return { raised: pickable.length > 0 ? days.filter((d) => open(d).length > 0) : [], pickable };
 }
 
 /** A raised row's screen-reader actions: every raised day it may trade with, worded as on the week strip. */
@@ -153,13 +159,11 @@ export function dayTradeWords(
 ): { button: string; line: string } {
   const names = (d: IsoDate) => week.filter((w) => w.scheduledOn === d).map((w) => w.name);
   const moves = (list: string[], to: string) => `${andList(list)} ${list.length === 1 ? 'moves' : 'move'} to ${to}.`;
-  const theirs = names(day);
-  return {
-    button: moveOption(day, week, dow).label,
-    line: `${moves(names(today), dow(day))} ${theirs.length > 0 ? moves(theirs, 'today') : 'Today becomes a rest day.'}`,
-  };
+  const [ours, theirs] = [names(today), names(day)];
+  const line = [ours.length > 0 ? moves(ours, dow(day)) : null, theirs.length > 0 ? moves(theirs, 'today') : 'Today becomes a rest day.'];
+  return { button: moveOption(day, week, dow).label, line: line.filter(Boolean).join(' ') };
 }
 
-/** The line under the title while days can be moved. */
-export const swapPageIntro = (plannedName: string): string =>
-  `Hold a day and drag it onto another to swap them, or pick a workout to do instead of ${plannedName}.`;
+/** The line under the title while days can be moved; with null (today is a rest day now) only its first half. */
+export const swapPageIntro = (todayName: string | null): string =>
+  `Hold a day and drag it onto another to swap them${todayName === null ? '' : `, or pick a workout to do instead of ${todayName}`}.`;

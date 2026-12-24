@@ -306,6 +306,41 @@ export function pickerExcludeId(plannedId: string, current: PlannedSwap | null):
   return current.sourceKind === 'coach' ? current.sourceId : null;
 }
 
+/**
+ * The workout the Swap page swaps: the one it was opened for, or, once that moved to another day, today's new one (null:
+ * today became a rest day). `todayIds` are the planned workouts on today now.
+ */
+export function swapTargetId(todayIds: readonly string[], openedFor: string): string | null {
+  return todayIds.includes(openedFor) ? openedFor : (todayIds[0] ?? null);
+}
+
+/**
+ * The Swap page's bottom button and the line under it. Something picked: that swap. Nothing: what to pick, or Done once a
+ * swap was made. The coach isn't told of a day trade, so that line shows for a workout only.
+ */
+export function swapPageFooter(p: {
+  /** The words of the picked day (dayTradeWords), or null. */
+  day: { button: string; line: string } | null;
+  /** The picked workout's name, or null. */
+  workout: string | null;
+  /** Swaps made since the page opened. */
+  swaps: number;
+  /** Some day can trade places with another. */
+  daysOffered: boolean;
+  withoutStart: boolean;
+}): { button: string; line: string; enabled: boolean; done: boolean } {
+  const coach = 'Your coach will see that you swapped.';
+  if (p.day) return { ...p.day, enabled: true, done: false };
+  if (p.workout !== null) return { button: `Swap to ${p.workout}`, line: coach, enabled: true, done: false };
+  const done = p.swaps > 0;
+  return {
+    button: done ? 'Done' : p.daysOffered ? 'Pick a day or a workout' : 'Pick a workout above',
+    line: p.withoutStart && (done || p.daysOffered) ? 'Nothing starts until you tap Start workout.' : coach,
+    enabled: done,
+    done,
+  };
+}
+
 /** What today's card shows for a chosen workout: its name, and its counts once its source is read (else null / []). */
 export type SwapCardView = { name: string; exercises: number | null; sets: SetRange | null; exerciseIds: string[] };
 

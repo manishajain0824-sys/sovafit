@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { shadow, tapTarget } from '@caltracker/design-tokens';
 import type { IsoDate } from '@caltracker/shared';
+import { moveOptionDate, type DayMoveOption } from '@/lib/day-swap-logic';
 import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
 import { useDayDrag } from '@/lib/use-day-drag';
 import type { SwapCalendarDay } from '@/lib/workouts-plan';
 import { useReduceMotion } from '@/components/ui/button';
-import { liftedShadow, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { liftedShadow, nextRowFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
@@ -23,6 +24,7 @@ export function useSwapDaysDrag({
   bounds,
   canLift,
   canDrop,
+  onLift,
   onTrade,
   checkOn,
 }: {
@@ -33,6 +35,8 @@ export function useSwapDaysDrag({
   bounds: RefObject<Measurable | null>;
   canLift: (day: IsoDate) => boolean;
   canDrop: (from: IsoDate, to: IsoDate) => boolean;
+  /** A day was picked up. */
+  onLift: () => void;
   onTrade: (from: IsoDate, to: IsoDate) => void;
   /** Changes when the days or what may move were read again. */
   checkOn: unknown;
@@ -73,6 +77,7 @@ export function useSwapDaysDrag({
       offset.stopAnimation();
       offset.setValue({ x: 0, y: 0 });
       setReturning(null);
+      if (open && canLift(d)) onLift();
       pickUp(d);
     },
   };
@@ -82,14 +87,26 @@ export function useSwapDaysDrag({
 export function SwapDays({
   days,
   raised,
+  pickable,
+  picked,
   busy,
   drag,
+  actions,
+  onPick,
+  onTrade,
 }: {
   days: readonly SwapCalendarDay[];
   raised: readonly IsoDate[];
+  /** The raised days a tap picks, to trade with today. */
+  pickable: readonly IsoDate[];
+  picked: IsoDate | null;
   /** A trade or a swap is on its way: nothing can be picked. */
   busy: boolean;
   drag: ReturnType<typeof useSwapDaysDrag>;
+  /** What dragging does, for a screen reader ("Swap with Fri"), per raised day. */
+  actions: (day: IsoDate) => DayMoveOption[];
+  onPick: (day: IsoDate) => void;
+  onTrade: (from: IsoDate, to: IsoDate) => void;
 }) {
   const { text, space, radius, scheme } = useTheme();
   const small = { boxShadow: shadow.sm[scheme] };
@@ -101,7 +118,7 @@ export function SwapDays({
         const rest = d.names.length === 0;
         const lifted = drag.from === d.date;
         const onTop = lifted || drag.returning === d.date;
-        const label = `${d.label}, ${rest ? 'rest' : d.names.join(', ')}${d.swapping ? ', the workout you are swapping' : ''}`;
+        const label = `${d.label}, ${rest ? 'rest' : d.names.join(', ')}${d.swapping && !rest ? ', the workout you are swapping' : ''}`;
         const words = (
           <>
             <Text style={[text('caption'), styles.bold, styles.day, up && styles.ink]}>{d.label}</Text>
@@ -124,17 +141,27 @@ export function SwapDays({
             </View>
           );
         }
+        const canPick = pickable.includes(d.date);
+        const on = picked === d.date;
+        const moves = busy ? [] : actions(d.date);
         return (
           <Animated.View key={d.date} style={[styles.raisedPlace, onTop && styles.onTop, onTop && { transform: drag.offset.getTranslateTransform() }]}>
             <Pressable
               ref={drag.chipRef(d.date)}
               testID={`swap-day-${d.date}`}
+              onPress={canPick ? () => onPick(d.date) : undefined}
               onLongPress={() => drag.pickUp(d.date)}
               onPressOut={drag.letGo}
               delayLongPress={DRAG_HOLD_MS}
               disabled={busy}
-              accessibilityRole="text"
+              accessibilityRole={canPick ? 'radio' : 'text'}
               accessibilityLabel={label}
+              accessibilityState={canPick ? { selected: on, checked: on, disabled: busy } : undefined}
+              accessibilityActions={moves.length > 0 ? moves.map(({ name, label: l }) => ({ name, label: l })) : undefined}
+              onAccessibilityAction={(e) => {
+                const to = moveOptionDate(e.nativeEvent.actionName);
+                if (to) onTrade(d.date, to);
+              }}
               style={({ pressed }) => [
                 styles.row,
                 styles.raised,
@@ -142,6 +169,7 @@ export function SwapDays({
                 small,
                 d.swapping && styles.now,
                 pressed && !lifted && styles.pressed,
+                on && [styles.accent, styles.picked],
                 lifted && [styles.accent, large],
                 drag.over === d.date && styles.target,
               ]}
@@ -172,5 +200,6 @@ const styles = StyleSheet.create({
   // 7 pt + the 1 pt border = the flat rows' 8, so the words line up; 6 + 2 with the accent border.
   raised: { minHeight: tapTarget.min, paddingVertical: 4, paddingHorizontal: 7, borderWidth: 1, borderColor: palette.line, backgroundColor: sheetFill },
   accent: { borderWidth: 2, borderColor: palette.primary, paddingVertical: 3, paddingHorizontal: 6 },
+  picked: { backgroundColor: nextRowFill },
   target: { outlineWidth: 2, outlineColor: palette.text, outlineOffset: 1, outlineStyle: 'solid' },
 });

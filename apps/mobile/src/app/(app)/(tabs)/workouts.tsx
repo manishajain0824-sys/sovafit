@@ -63,6 +63,7 @@ import {
   swapButtonVisible,
   hasSwapChoice,
   swapSourceKey,
+  swapTargetId,
   type PlannedSwap,
   type SwapCardView,
   type SwapLog,
@@ -136,7 +137,9 @@ export default function Workouts() {
   const [refreshing, setRefreshing] = useState(false);
   // The swap sheet's open state: swapping `planned`, or (planned null) "+ Log a workout not on the plan", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
-  const [sheet, setSheet] = useState<{ planned: PlannedWorkout | null } | null>(null);
+  const [sheet, setSheet] = useState<{ planned: PlannedWorkout | null; swaps: number } | null>(null);
+  const sheetOpen = useRef(false);
+  sheetOpen.current = sheet !== null;
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const latest = useRef(0);
@@ -296,41 +299,64 @@ export default function Workouts() {
   const openPreview = (id: string) => push({ pathname: '/plan/[id]', params: { id } });
 
   function openSwap(w: PlannedWorkout) {
-    if (isFree()) setSheet({ planned: w });
+    if (isFree()) setSheet({ planned: w, swaps: 0 });
   }
   // Swapping (a planned workout given): a pick only changes the day's card (stored, with Undo); nothing starts. The
-  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once).
+  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once), and the page stays open.
   const [picking, setPicking] = useState<string | null>(null);
+  // What the page swaps now: the workout it was opened for, or today's new one once days were traded there.
+  const todays = week.filter((x) => x.scheduledOn === today);
+  const swapId = sheet?.planned ? swapTargetId(todays.map((x) => x.doc.id), sheet.planned.doc.id) : null;
+  const swapNow = todays.find((x) => x.doc.id === swapId) ?? null;
+  // Every swap is stored at once, so closing keeps it; the page's Undo goes with it.
+  function closeSwap() {
+    if (sheet?.planned) {
+      dayTrade.dismissUndo();
+      swapState.dismissUndo();
+    }
+    setSheet(null);
+  }
+  const swapMade = () => setSheet((s) => s && { ...s, swaps: s.swaps + 1 });
   async function choose(p: SwapPick) {
-    const w = sheet?.planned;
+    const w = swapNow;
     if (!w || picking !== null) return;
     setPicking(`${p.kind}:${p.id}`);
     const ok = await swapState.choose(w.doc.id, p, w.doc.name);
     setPicking(null);
-    if (ok) setSheet(null);
+    if (!ok) return;
+    // Only the last swap can be undone, and only on the page.
+    dayTrade.dismissUndo();
+    if (sheetOpen.current) swapMade();
+    else swapState.dismissUndo();
+  }
+  async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
+    const result = await runTrade(a, b, undoing, message);
+    if (!sheetOpen.current) dayTrade.dismissUndo();
+    else if (result?.ok && !undoing) swapMade();
+    return result;
   }
   async function buildOwn(name: string) {
     if (!sheet) return;
-    const plannedId = sheet.planned?.doc.id ?? null;
+    const plannedId = swapId;
     if (!(await startUnplanned(name, plannedId))) return;
-    setSheet(null);
+    closeSwap();
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
     if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
     if (!sheet) return;
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
-    if (await startPast(logId, sheet.planned?.doc.id ?? null)) setSheet(null);
+    if (await startPast(logId, swapId)) closeSwap();
   }
   async function doCoachPlan(plan: WorkoutDoc) {
     if (!sheet) return;
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
-    if (await startCoachPlan(plan, sheet.planned?.doc.id ?? null)) setSheet(null);
+    if (await startCoachPlan(plan, swapId)) closeSwap();
   }
   // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
   // swap-without-start off, read and started at once as the coach's workout.
   async function doAlternate(id: string) {
-    const plannedId = sheet?.planned?.doc.id;
+    const plannedId = swapId;
     if (!plannedId) return;
     if (withoutStart) return choose({ kind: 'alternate', id });
     const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
@@ -363,15 +389,6 @@ export default function Workouts() {
             testID="day-swap-undo-bar"
             undoTestID="day-swap-undo"
             undoLabel="Undo day swap"
-          />
-        ) : swapState.undoVisible ? (
-          <UndoBar
-            message={`Swapped to ${swapState.undoName ?? ''}`}
-            onUndo={() => void swapState.undo()}
-            onDismiss={swapState.dismissUndo}
-            testID="swap-undo-bar"
-            undoTestID="swap-undo"
-            undoLabel="Undo swap"
           />
         ) : undefined
       }
@@ -484,25 +501,28 @@ export default function Workouts() {
         <AddPill
           label="Add a Different Workout"
           testID="log-unplanned"
-          onPress={() => isFree() && setSheet({ planned: null })}
+          onPress={() => isFree() && setSheet({ planned: null, swaps: 0 })}
         />
       ) : null}
 
       <SwapSheet
         visible={sheet !== null}
-        plannedName={sheet?.planned?.doc.name ?? null}
+        plannedName={swapNow?.doc.name ?? sheet?.planned?.doc.name ?? null}
         starting={picking ?? (sheet?.planned && swapState.busy ? 'saving' : starting)}
         onBuild={(name) => void buildOwn(name)}
-        plannedId={sheet?.planned ? pickerExcludeId(sheet.planned.doc.id, planned[sheet.planned.doc.id] ?? null) : null}
+        plannedId={swapId ? pickerExcludeId(swapId, planned[swapId] ?? null) : null}
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
-        onClose={() => setSheet(null)}
-        swappingId={sheet?.planned?.doc.id ?? null}
-        alternates={sheet?.planned ? (alternates[sheet.planned.doc.id] ?? []) : []}
+        onClose={closeSwap}
+        swappingId={swapId}
+        alternates={swapId ? (alternates[swapId] ?? []) : []}
         allowAll={!sheet?.planned || allowSwap}
         onAlternate={(id) => void doAlternate(id)}
         onProgram={(id) => void doProgram(id)}
-        dayTrade={{ trade: runTrade, undo: dayUndo, dismissUndo: dayTrade.dismissUndo }}
+        dayTrade={{ trade: tradeOnPage, undo: dayTrade.undo, dismissUndo: dayTrade.dismissUndo }}
+        chosenName={swapId ? (planned[swapId]?.name ?? null) : null}
+        swaps={sheet?.swaps ?? 0}
+        pickUndo={swapState.undoVisible ? { name: swapState.undoName ?? '', undo: () => void swapState.undo(), dismiss: swapState.dismissUndo } : null}
       />
     </Screen>
   );

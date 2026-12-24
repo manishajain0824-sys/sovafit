@@ -159,6 +159,14 @@ describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
     expect(swapPageDays(ctx({ locked: new Set(['tue']) }))).toEqual(none);
   });
 
+  it('after today became a rest day, the days stay raised: only one with a workout can come back to today', () => {
+    const moved = week.map((w) => (w.id === 'tue' ? { ...w, scheduledOn: '2026-12-13' as const } : w));
+    expect(swapPageDays(ctx({ week: moved }))).toEqual({
+      raised: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'],
+      pickable: ['2026-12-10', '2026-12-11', '2026-12-13'],
+    });
+  });
+
   it('gives each raised row its screen-reader actions, a rest row only the days with a workout', () => {
     expect(dayTradeOptions('2026-12-08', ctx(), dow).map((o) => o.label)).toEqual(['Move to Wed', 'Swap with Thu', 'Swap with Fri', 'Move to Sat', 'Move to Sun']);
     expect(dayTradeOptions('2026-12-12', ctx(), dow).map((o) => o.label)).toEqual(['Swap with Tue', 'Swap with Thu', 'Swap with Fri']);
@@ -175,6 +183,9 @@ describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
     expect(dayTradeWords('2026-12-11', '2026-12-08', named, dow)).toEqual({ button: 'Swap with Fri', line: 'Zone 2 Cardio moves to Fri. Lower moves to today.' });
     expect(dayTradeWords('2026-12-13', '2026-12-08', named, dow)).toEqual({ button: 'Move to Sun', line: 'Zone 2 Cardio moves to Sun. Today becomes a rest day.' });
   });
+  it('says only what comes to today when today is a rest day', () => {
+    expect(dayTradeWords('2026-12-11', '2026-12-09', named, dow)).toEqual({ button: 'Swap with Fri', line: 'Lower moves to today.' });
+  });
   it('names every workout of a day with two, on either side', () => {
     expect(dayTradeWords('2026-12-12', '2026-12-08', named, dow).line).toBe('Zone 2 Cardio moves to Sat. Pull and Core move to today.');
     const two = [{ name: 'Mobility', scheduledOn: '2026-12-08' as const }, ...named];
@@ -185,5 +196,6 @@ describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
   });
   it('the line under the title', () => {
     expect(swapPageIntro('Zone 2 Cardio')).toBe('Hold a day and drag it onto another to swap them, or pick a workout to do instead of Zone 2 Cardio.');
+    expect(swapPageIntro(null)).toBe('Hold a day and drag it onto another to swap them.');
   });
 });

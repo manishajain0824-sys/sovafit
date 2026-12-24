@@ -14,14 +14,9 @@ export type DayTrade = {
   message: string;
   /** Shows the trade at once; returns how to put it back when the server refuses. */
   show?: () => () => void;
-  /** Runs before the Undo bar appears (Today reads its workouts again first). */
-  settle?: () => Promise<void>;
   /** Runs after the server answered, either way: its days are the truth. */
   after?: () => void;
 };
-
-/** The longest a trade waits for `settle`: it is stored already. */
-export const SETTLE_MAX_MS = 3000;
 
 export function createDayTrade(host: {
   swap: (a: IsoDate, b: IsoDate) => Promise<void>;
@@ -49,7 +44,6 @@ export function createDayTrade(host: {
     let result: DayTradeResult = { ok: true };
     try {
       await host.swap(p.a, p.b);
-      if (p.settle) await Promise.race([p.settle().catch(() => undefined), new Promise<void>((r) => setTimeout(r, SETTLE_MAX_MS))]);
       if (!p.undoing) {
         host.onUndo({ a: p.a, b: p.b, message: p.message });
         void host

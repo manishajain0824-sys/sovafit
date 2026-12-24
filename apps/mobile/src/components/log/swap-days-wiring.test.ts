@@ -37,8 +37,18 @@ describe('dragging a day on the Swap page', () => {
   it('slides back without moving when Reduce Motion is on', () => {
     expect(rows).toContain('if (reduceMotion) return offset.setValue({ x: 0, y: 0 });');
   });
-  it('shows one Undo bar: on the page while it is open, else on the screen', () => {
-    for (const src of [today, workouts]) expect(src).toContain('dayUndo && sheet === null ?');
-    expect(sheet).toContain('testID="day-swap-undo-bar"');
+  it('stays open after a swap, with its own Undo bar; closing takes the Undo away, and Today never shows one', () => {
+    for (const src of [today, workouts]) {
+      expect(src).not.toContain('if (ok) setSheet(null)');
+      expect(src).toContain('if (sheetOpen.current) swapMade();');
+      expect(src).toContain('onClose={closeSwap}');
+    }
+    expect(workouts).toContain('dayUndo && sheet === null ?');
+    expect(today).not.toMatch(/<UndoBar/);
+    expect(sheet).toContain('<UndoBar {...lastUndo} />');
+  });
+  it('offers a pickable day as a radio choice, other raised days as text, both with the drag as actions', () => {
+    expect(rows).toContain("accessibilityRole={canPick ? 'radio' : 'text'}");
+    expect(rows).toContain('accessibilityActions={');
   });
 });
