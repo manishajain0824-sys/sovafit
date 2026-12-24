@@ -26,7 +26,7 @@ import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
-import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
+import { fetchFeedbackState, fetchTempGoals, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
 import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
@@ -204,8 +204,13 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const refreshPlan = useCallback(
     async (day: IsoDate) => {
       try {
-        const got = await fetchWeekPlans(me, workspaceId);
-        putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories }));
+        // Read together and shown together, so the day never flashes the normal goal. A failed read of the temporary
+        // weeks keeps their saved copy and the plan still lands.
+        const [got, temps] = await Promise.all([
+          fetchWeekPlans(me, workspaceId),
+          fetchTempGoals(me, workspaceId, historySince(localToday())).catch(() => null),
+        ]);
+        putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories, temps: temps ?? s.temps }));
         // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
         await fetchFeedbackState(me, workspaceId).then((feedback) => putPlan((s) => ({ ...s, feedback })), () => undefined);
         if (!needsCalendar(planRef.current)) return;

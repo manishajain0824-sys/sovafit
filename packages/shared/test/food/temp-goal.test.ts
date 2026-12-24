@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { addDays } from '../../src/dates/dates';
+import { tempGoalOf, tempGoalOn, type TempGoal, type TempGoalDbRow } from '../../src/food/temp-goal';
+import { dayTargetView, weekView, type WeekPlanRecord } from '../../src/food/week-view';
+
+const MON = '2026-12-07';
+const base = { calories: 1900, protein: 150, carbs: 200, fat: 66 };
+const row = (over: Partial<TempGoalDbRow> = {}): TempGoalDbRow => ({
+  starts_on: MON, ends_on: addDays(MON, 6), label: 'Holiday', calories: 2300, protein_g: '150.0', carbs_g: 200, fat_g: 66,
+  pattern: 'linear', high_days: null, high_days_from: 'weekdays', extra_protein_g: null, extra_carbs_g: null, extra_fat_g: null, ...over,
+});
+const zz = (over: Partial<TempGoalDbRow> = {}) =>
+  row({ pattern: 'zigzag', high_days: [6, 7], extra_protein_g: 0, extra_carbs_g: 60, extra_fat_g: 0, ...over });
+const of = (r: TempGoalDbRow): TempGoal => tempGoalOf(r)!;
+const normalZigzag: WeekPlanRecord = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [1], extra: { protein: 0, carbs: 60, fat: 0 } } };
+const kcal = (temps: TempGoal[], day: string, o: { records?: WeekPlanRecord[]; training?: Set<string> | null; floor?: number } = {}) =>
+  dayTargetView(base, o.records ?? [], day, o.training === undefined ? new Set() : o.training, o.floor ?? 1200, temps);
+
+describe('tempGoalOf', () => {
+  it('reads linear and zigzag rows, numeric strings and a goal with calories only', () => {
+    expect(of(row())).toEqual({ startsOn: MON, endsOn: '2026-12-13', label: 'Holiday', targets: { calories: 2300, protein: 150, carbs: 200, fat: 66 }, plan: { pattern: 'linear' } });
+    expect(of(zz()).plan).toEqual({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 60, fat: 0 } });
+    expect(of(zz({ high_days_from: 'scheduled' })).plan).toMatchObject({ highDaysFrom: 'scheduled' });
+    expect(of(row({ protein_g: null, carbs_g: null, fat_g: null })).targets).toEqual({ calories: 2300, protein: null, carbs: null, fat: null });
+    const noLabel = row();
+    delete noLabel.label;
+    expect(of(noLabel).label).toBeNull();
+  });
+  it('ignores a row it cannot read', () => {
+    expect(tempGoalOf(row({ starts_on: 'soon' }))).toBeNull();
+    expect(tempGoalOf(row({ ends_on: '2026-12-01' }))).toBeNull();
+    expect(tempGoalOf(row({ calories: null }))).toBeNull();
+    expect(tempGoalOf(zz({ high_days: [] }))).toBeNull();
+    expect(tempGoalOf(row({ pattern: 'training_rest' }))).toBeNull();
+  });
+});
+
+describe('the goal of a day in a temporary calorie week', () => {
+  it('applies from the first to the last day; the normal goal is back the day after', () => {
+    const t = [of(row())];
+    expect(tempGoalOn(t, addDays(MON, -1))).toBeNull();
+    expect([-1, 0, 6, 7].map((d) => kcal(t, addDays(MON, d)).targets?.calories)).toEqual([1900, 2300, 2300, 1900]);
+    expect(kcal(t, MON).stretch).toEqual({ label: 'Holiday', endsOn: '2026-12-13' });
+    expect(kcal(t, addDays(MON, 7))).not.toHaveProperty('stretch');
+  });
+  it('replaces the normal weekly plan, which is back afterwards', () => {
+    const t = [of(row({ starts_on: addDays(MON, 1) }))];
+    expect(kcal(t, MON, { records: [normalZigzag] }).kind).toBe('higher');
+    expect(kcal(t, addDays(MON, 1), { records: [normalZigzag] })).toMatchObject({ kind: null, targets: { calories: 2300 } });
+    expect(kcal(t, addDays(MON, 7), { records: [normalZigzag] }).kind).toBe('higher');
+  });
+  it('is never lifted to the minimum; a normal plan still is', () => {
+    // 1,100 a day, +240 on Sat and Sun: Mon to Fri 1,004.
+    const low = [of(zz({ calories: 1100 }))];
+    expect([0, 1, 2, 3, 4, 5, 6].map((d) => kcal(low, addDays(MON, d)).targets?.calories)).toEqual([1004, 1004, 1004, 1004, 1004, 1340, 1340]);
+    expect(kcal(low, MON).floorApplied).toBe(false);
+    const normal = dayTargetView({ ...base, calories: 1210 }, [normalZigzag], addDays(MON, 1), new Set(), 1200);
+    expect(normal).toMatchObject({ floorApplied: true, targets: { calories: 1200 } });
+  });
+  it('workout days: the first three of the whole week, as the database does; plain while the dates are unknown', () => {
+    // The numbers of nutrition_temp_goals.test.sql: Tue, Thu, Fri, Sat scheduled, the stretch from Wed to the next Wed.
+    const t = [of(zz({ starts_on: addDays(MON, 2), ends_on: addDays(MON, 9), calories: 1800, extra_carbs_g: 50, high_days_from: 'scheduled' }))];
+    const training = new Set([1, 3, 4, 5].map((d) => addDays(MON, d)));
+    expect([2, 3, 4, 5, 6, 7, 8, 9].map((d) => kcal(t, addDays(MON, d), { training }).targets?.calories)).toEqual([1650, 2000, 2000, 1650, 1650, 1800, 1800, 1800]);
+    expect(kcal(t, addDays(MON, 3), { training: null })).toMatchObject({ kind: null, targets: { calories: 1800 } });
+  });
+  it('works without a known normal goal (its copy can be missing offline)', () => {
+    expect(dayTargetView(null, [], MON, null, 1200, [of(row())]).targets?.calories).toBe(2300);
+  });
+});
+
+describe('the week view with a stretch', () => {
+  const view = (temps: TempGoal[], over: Partial<Parameters<typeof weekView>[0]> = {}) =>
+    weekView({ base, records: [], day: MON, today: addDays(MON, 6), trainingDays: new Set(), kcalByDay: new Map([[MON, 1004], [addDays(MON, 1), 700]]), knownFrom: '2026-11-01', floor: 1200, temps, ...over });
+  it('a low stretch: no "under your minimum" for eating what the coach set, and no promise of the minimum', () => {
+    const w = view([of(zz({ calories: 1100 }))])!;
+    expect(w.rows.slice(0, 3).map((r) => [r.target, r.status])).toEqual([[1004, 'on_track'], [1004, 'logged'], [1004, 'not_logged']]);
+    expect(w).toMatchObject({ pattern: 'zigzag', planFrom: MON, floorHolds: false, weekTarget: 7700 });
+  });
+  it('a normal stretch keeps both', () => {
+    const w = view([of(zz())])!;
+    expect(w.floorHolds).toBe(true);
+    expect(w.rows[1]!.status).toBe('below_floor');
+  });
+  it('only a Linear stretch and no weekly plan: no week card, as today', () => {
+    expect(view([of(row())])).toBeNull();
+  });
+  it('a stretch from midweek: both goals in one week', () => {
+    const w = view([of(row({ starts_on: addDays(MON, 3) }))], { records: [normalZigzag] })!;
+    expect(w.rows.map((r) => r.target)).toEqual([2140, 1860, 1860, 2300, 2300, 2300, 2300]);
+    expect(w).toMatchObject({ pattern: 'zigzag', planFrom: '2026-12-01' });
+  });
+});

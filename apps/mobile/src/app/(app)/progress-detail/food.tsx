@@ -30,7 +30,7 @@ export default function FoodProgressScreen() {
   const [period, setPeriod] = useState<FoodPeriod>('week');
   const today = localToday();
   const s = useMemo(
-    () => (food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays(period, today), today) : null),
+    () => (food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays(period, today), today, food.data.temps) : null),
     [food.data, period, today],
   );
   const coachName = coach?.name.split(' ')[0];

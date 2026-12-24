@@ -8,6 +8,7 @@ const MON = '2026-12-07';
 const NEXT = '2026-12-14';
 const plan = (highDaysFrom: 'scheduled' | 'manual', manualHighDates: string[] = []): PlanState => ({
   records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra, highDaysFrom, manualHighDates } }],
+  temps: [],
   minCalories: null,
   trainingWeeks: {},
   feedback: EMPTY_FEEDBACK,

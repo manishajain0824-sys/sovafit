@@ -1134,6 +1134,8 @@ export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, Feedbac
 export { WEEK_METRICS, mealShares, topFoods, weekRecap } from './food/your-week';
 export type { MealShare, RecapMeal, TopFood, WeekMetric, WeekRecap } from './food/your-week';
 export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export { TEMP_GOAL_DB_COLUMNS, tempGoalOf, tempGoalOn } from './food/temp-goal';
+export type { TempGoal, TempGoalDbRow } from './food/temp-goal';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';

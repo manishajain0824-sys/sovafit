@@ -63,7 +63,7 @@ export default function ProgressScreen() {
     const h = hub.data;
     const everTrained = (h?.finished.length ?? 0) > 0;
     const bodyModel = body.data ? buildProgress(body.data, '3m', units, today) : null;
-    const foodWeek = food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays('week', today), today) : null;
+    const foodWeek = food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays('week', today), today, food.data.temps) : null;
     const rows: RowModel[] = [
       { key: 'strength', title: 'Strength', ...(h ? strengthTile(h.exercises, units, today) : loading), href: '/progress-detail/strength', testID: 'progress-strength' },
       { key: 'metrics', title: 'Metrics', ...(metrics.data ? metricsTile(metrics.data, units, today) : loading), href: '/progress-detail/metrics', testID: 'progress-metrics' },

@@ -1,7 +1,7 @@
 // N3: reads the coach's weekly plan for the signed-in client. Read-only: RLS lets a client read their own
 // nutrition_week_plans rows, their sent calculations, their message wording (nutrition_feedback_wording) and their own workouts; there is no write path here.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { WEEK_PLAN_DB_COLUMNS, addDays, cleanWording, weekPlanRecordOf, type IsoDate, type WeekPlanDbRow, type WeekPlanRecord } from '@caltracker/shared';
+import { TEMP_GOAL_DB_COLUMNS, WEEK_PLAN_DB_COLUMNS, addDays, cleanWording, tempGoalOf, weekPlanRecordOf, type IsoDate, type TempGoal, type TempGoalDbRow, type WeekPlanDbRow, type WeekPlanRecord } from '@caltracker/shared';
 import { foodCachePrefix } from './device-cache-keys';
 import { supabase } from './supabase';
 import { EMPTY_PLAN_STATE, parsePlanCache, type FeedbackState, type PlanState } from './week-plan-logic';
@@ -36,11 +36,24 @@ export async function fetchWeekPlans(userId: string, workspaceId: string): Promi
     .limit(50);
   if (plans.error) throw new Error(plans.error.message);
   const records = (plans.data as WeekPlanDbRow[]).flatMap((r) => weekPlanRecordOf(r) ?? []);
-  if (records.length === 0) return { records, minCalories: null };
   const t = await supabase.from('nutrition_targets').select('min_calories').eq('client_id', userId).eq('workspace_id', workspaceId).maybeSingle();
   if (t.error) throw new Error(t.error.message);
   const min = t.data?.min_calories ?? null;
   return { records, minCalories: min === null ? null : Number(min) };
+}
+
+/** The client's temporary calorie weeks from `since` on (their own rows only, by RLS). Throws when offline. */
+export async function fetchTempGoals(userId: string, workspaceId: string, since: IsoDate): Promise<TempGoal[]> {
+  const { data, error } = await supabase
+    .from('nutrition_temp_goals')
+    .select(TEMP_GOAL_DB_COLUMNS)
+    .eq('client_id', userId)
+    .eq('workspace_id', workspaceId)
+    .gte('ends_on', since)
+    .order('starts_on')
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (data as TempGoalDbRow[]).flatMap((r) => tempGoalOf(r) ?? []);
 }
 
 /** Dates in the Mon-Sun week from `monday` with a scheduled workout (program or one-off). Throws when offline. */

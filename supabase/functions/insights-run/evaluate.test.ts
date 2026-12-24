@@ -36,6 +36,16 @@ Deno.test('protein under target: last 7 complete days, one rolling key, coach wo
   assertEquals(evaluateClient(meta({ protein_under: {} }), withToday)[0]?.severity, 5);
 });
 
+Deno.test('a temporary calorie week: its days count against its own goal, and a database without it still works', () => {
+  const temp = { starts_on: '2026-12-10', ends_on: '2026-12-16', calories: 1100, protein_g: 80, carbs_g: 100, fat_g: 40, pattern: 'linear', high_days: null,
+    high_days_from: 'weekdays', extra_protein_g: null, extra_carbs_g: null, extra_fat_g: null };
+  const input = { ...empty, target: TARGET, meals: days('2026-12-10', 7).map((d) => ({ d, kcal: 1100, p: 80 })) };
+  assertEquals(evaluateClient(meta({ protein_under: {} }), input).map((i) => i.rule_key), ['protein_under']);
+  assertEquals(evaluateClient(meta({ protein_under: {} }), { ...input, temp_goals: [temp] }), []);
+  // It ended after the first day: the other six count against the normal goal again.
+  assertEquals(evaluateClient(meta({ protein_under: {} }), { ...input, temp_goals: [{ ...temp, ends_on: '2026-12-10' }] })[0]?.severity, 6);
+});
+
 Deno.test('not enough logged days: no insight', () => {
   const input = { ...empty, target: TARGET, meals: days('2026-12-14', 3).map((d) => ({ d, kcal: 1000, p: 20 })) };
   assertEquals(evaluateClient(meta({ protein_under: {} }), input), []);
@@ -95,6 +105,10 @@ Deno.test('lower output with lower logged intake: last complete ISO week', () =>
   assert(item);
   assertEquals([item.period_key, item.period_start, item.period_end], ['week:2026-12-07', '2026-12-07', '2026-12-13']);
   assertEquals(item.summary, 'These happened in the same week: training at 33% of their 4-week baseline, and logged intake at 68% of target on 7 logged days.');
+  // The coach planned that low week: eating it is not a lower intake.
+  const planned = { starts_on: '2026-12-07', ends_on: '2026-12-13', calories: 1500, protein_g: 100, carbs_g: null, fat_g: null, pattern: 'linear', high_days: null,
+    high_days_from: 'weekdays', extra_protein_g: null, extra_carbs_g: null, extra_fat_g: null };
+  assertEquals(evaluateClient(meta({ lower_output_intake: {} }), { ...empty, logs, meals, target: TARGET, temp_goals: [planned] }), []);
 });
 
 Deno.test('weekly draft: the week Monday to Sunday, client message without health topics', () => {

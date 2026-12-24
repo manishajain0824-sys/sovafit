@@ -19,10 +19,12 @@ import {
   type ProgramAssignmentLite,
   type StrengthPoint,
   type StrengthSession,
+  type TempGoal,
   type WorkoutLogDoc,
   type FoodMealLite,
   type FinishedLite,
 } from '@caltracker/shared';
+import { parseTempGoals } from './week-plan-logic';
 import { foodCachePrefix, progressCachePrefix } from './device-cache-keys';
 
 /** Recent sessions kept per exercise (the Strength screen lists a few). */
@@ -137,7 +139,8 @@ export function parseHubCache(raw: string | null): HubData | null {
   }
 }
 
-export type FoodRange = { meals: FoodMealLite[]; targets: MacroTargets | null };
+/** `temps`: temporary calorie weeks in the range; absent in a copy saved before them. */
+export type FoodRange = { meals: FoodMealLite[]; targets: MacroTargets | null; temps?: TempGoal[] };
 
 export function parseFoodRangeCache(raw: string | null): FoodRange | null {
   if (!raw) return null;
@@ -145,7 +148,7 @@ export function parseFoodRangeCache(raw: string | null): FoodRange | null {
     const v = JSON.parse(raw) as unknown;
     if (!isObj(v) || !Array.isArray(v.meals) || !(v.targets === null || isObj(v.targets))) return null;
     const ok = (v.meals as unknown[]).every((m) => isObj(m) && typeof m.eatenOn === 'string' && isObj(m.macros));
-    return ok ? (v as unknown as FoodRange) : null;
+    return ok ? ({ ...v, ...(v.temps === undefined ? {} : { temps: parseTempGoals(v.temps) }) } as unknown as FoodRange) : null;
   } catch {
     return null;
   }
