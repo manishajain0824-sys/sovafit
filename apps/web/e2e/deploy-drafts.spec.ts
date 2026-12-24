@@ -138,6 +138,9 @@ for (const size of [
         },
         { id: w.data.id, from: edited, to: `${name} other` },
       );
+      // Longer than the page waits before it stores an edit (0.8 s): with nothing edited here, that copy stays.
+      await page.waitForTimeout(1_200);
+      expect(await copy()).toContain(`${name} other`);
       await page.reload();
       await expect(page.getByTestId('draft-restored')).toBeVisible();
       await expect(page.getByTestId('local-draft-offer')).toBeVisible();

@@ -85,6 +85,36 @@ describe('useWorkoutDraft', () => {
     }
   });
 
+  it('after a reload put the changes back, nothing is written until the coach edits: another window\'s copy stays', () => {
+    vi.useFakeTimers();
+    try {
+      // As on the page: the stored copy is read first, and the page's own changes are back a render later.
+      restored = null;
+      page = { dirty: false, doc: saved };
+      mount();
+      restored = { blocks: [], name: 'Edited' };
+      page = { dirty: true, doc: restored };
+      const rerender = () => act(() => root!.render(createElement(DraftOwner as FC<{ userId: string }>, { userId: 'u1' }, createElement(Probe))));
+      rerender();
+      expect(get().offer).toBeNull();
+      const other = JSON.stringify({ userId: 'u1', savedAt: Date.now(), base: 'x', doc: { blocks: [], name: 'Other window' } });
+      localStorage.setItem(key, other);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toBe(other);
+      // An edit is kept as always, and so is going back to what the reload put back.
+      page = { dirty: true, doc: { blocks: [], name: 'Edited more' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('Edited more');
+      page = { dirty: true, doc: { blocks: [], name: 'Edited' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('"Edited"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the stored copy holds other changes than the page put back: still offered, not overwritten', () => {
     vi.useFakeTimers();
     try {
