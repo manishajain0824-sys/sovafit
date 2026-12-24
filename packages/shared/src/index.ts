@@ -1067,6 +1067,8 @@ export {
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { MEALS_ASKED_MAX, mealAmounts, mealSizes, readLoggedAmounts, servingsOf } from './food/meal-once';
+export type { LoggedAmount, MealAmount, MealSize } from './food/meal-once';
 export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';

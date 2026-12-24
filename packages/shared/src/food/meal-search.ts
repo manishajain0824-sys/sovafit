@@ -209,7 +209,7 @@ export function recentAndFrequentMeals(
 }
 
 /** Log a meal's results: nothing until something is typed, best match tier first, then compareItems. */
-export function searchMeals(items: readonly MealSearchItem[], query: string, limit = 8): MealSearchItem[] {
+export function searchMeals<T extends MealSearchItem>(items: readonly T[], query: string, limit = 8): T[] {
   const index = buildSmartIndex(items, (i) => ({ name: i.name }));
   return smartMatch(index, query)
     .sort((a, b) => a.tier - b.tier || compareItems(a.item, b.item))
