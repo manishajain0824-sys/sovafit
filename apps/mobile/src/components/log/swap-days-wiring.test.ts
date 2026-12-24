@@ -66,4 +66,34 @@ describe('dragging a day on the Swap page', () => {
     for (const src of [today, workouts]) expect(src).toContain('keepUndo: true');
     expect(read('lib/use-workout-swap.ts')).not.toContain('setTimeout');
   });
+  it('reads the days again after every answer, and today with them; picks wait while the days are unknown', () => {
+    expect(sheet).not.toContain('if (result?.ok) week.reload();');
+    expect(sheet).toContain('if (unknown) return;\n    week.reload();');
+    expect(sheet).toContain('const locked = starting !== null || trading || daysUnknown ||');
+    expect(read('lib/use-swap-week.ts')).toMatch(/async function read\(\)[\s\S]{0,60}localToday\(\)/);
+  });
+  it('hands the trade what the page shows, today’s pick and a way to store it again', () => {
+    for (const src of [today, workouts]) {
+      expect(src).toContain('picks: Object.values(planned)');
+      expect(src).toContain('restore: swapState.restore');
+    }
+  });
+  it('keeps the bottom button still when the Undo line comes or goes: one room for both, which never shrinks', () => {
+    expect(sheet).toContain('minHeight: Math.max(swapLineHeight(window.fontScale), tallestLine)');
+    const slot = sheet.indexOf('testID="swap-footer-line"');
+    expect(slot).toBeGreaterThan(sheet.indexOf('testID="swap-confirm"'));
+    expect(slot).toBeLessThan(sheet.indexOf('{footer.done && lastUndo ? ('));
+    expect(slot).toBeLessThan(sheet.indexOf('testID="swap-coach-sees"'));
+    expect(sheet).toContain('testID="swap-undo-message" numberOfLines={2}');
+    expect(sheet).toContain('setTallestLine((was) => Math.max(was, height))');
+  });
+  it('keeps the X in view at large text only', () => {
+    expect(sheet).toContain('const headerStays = window.fontScale > 1.3;');
+    expect(sheet.indexOf('{headerStays ? <View')).toBeGreaterThan(0);
+    expect(sheet.indexOf('{headerStays ? <View')).toBeLessThan(sheet.indexOf('ref={scrollRef}'));
+    expect(sheet).toContain('{headerStays ? null : header}');
+  });
+  it('shows "Add a Different Workout" once the week has loaded', () => {
+    expect(workouts).toContain('{shown !== null && logUnplannedVisible(allowSwap) ? (');
+  });
 });

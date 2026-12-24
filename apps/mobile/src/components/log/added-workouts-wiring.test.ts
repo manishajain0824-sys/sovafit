@@ -30,7 +30,7 @@ describe('the coming rest day', () => {
   });
   it('an added workout counts for the strip, the drag and the Swap page', () => {
     expect(workouts).toContain('week: dayRows,');
-    expect(workouts).toContain('const putBack = added.trade(a, b);');
+    expect(workouts).toContain('const putBack = added.trade(p.a, p.b);');
     expect(read('lib/use-swap-week.ts')).toContain('added: true as const');
     // It moves with today, but the page swaps planned workouts only.
     expect(sheet).toContain('const onToday = allToday.filter((r) => !r.added);');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   swapDayWidth,
+  swapLineHeight,
   dayUndoWindowMs,
   dayAt,
   daySwapFailure,
@@ -198,6 +199,16 @@ describe('the Swap page: any two raised days trade (MJ, 24 Dec 2026)', () => {
   it('the line under the title', () => {
     expect(swapPageIntro('Zone 2 Cardio')).toBe('Hold a day and drag it onto another to swap them, or pick a workout to do instead of Zone 2 Cardio.');
     expect(swapPageIntro(null)).toBe('Hold a day and drag it onto another to swap them.');
+  });
+});
+
+describe('swapLineHeight: the room under the Swap page’s button, the same for the sentence and the Undo line', () => {
+  it('holds two lines of the sentence, and the Undo line, at the usual sizes', () => {
+    expect(swapLineHeight(1)).toBe(36);
+    expect(swapLineHeight(1.3)).toBeGreaterThanOrEqual(2 * 18 * 1.3);
+  });
+  it('at large text holds two lines of words with Undo (44, or its own word’s height) under them', () => {
+    for (const scale of [1.64, 2.35, 3.12]) expect(swapLineHeight(scale)).toBeGreaterThanOrEqual(2 * 18 * scale + Math.max(44, 18 * scale + 2));
   });
 });
 

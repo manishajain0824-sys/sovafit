@@ -6,7 +6,7 @@ import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { AddedDayCard, AddedHeroCard } from '@/components/added-workout-card';
 import { AnyTimeList } from '@/components/any-time-list';
-import { SwapSheet } from '@/components/log/swap-sheet';
+import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { AddPill } from '@/components/ui/kit-parts';
@@ -29,7 +29,7 @@ import { LOAD_FAILED, cachePlan, fetchAnyTimeItems, fetchComingUp, fetchPlannedB
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
 import { useDayDrag } from '@/lib/use-day-drag';
-import type { DayTradeResult } from '@/lib/day-trade';
+import type { DayTrade, DayTradeResult } from '@/lib/day-trade';
 import { useDayTrade } from '@/lib/use-day-trade';
 import {
   dayMoveOptions,
@@ -320,21 +320,17 @@ export default function Workouts() {
   );
   const dayTrade = useDayTrade();
   const dayUndo = dayTrade.undo;
-  async function runTrade(a: IsoDate, b: IsoDate, undoing: boolean, message: string, { keepUndo = false } = {}): Promise<DayTradeResult | null> {
+  async function runTrade(p: DayTrade): Promise<DayTradeResult | null> {
     const before = data;
     if (!before) return null;
     // One Undo bar at a time.
     added.dismissUndo();
     return dayTrade.trade({
-      a,
-      b,
-      undoing,
-      message,
-      keepUndo,
+      ...p,
       // Shown at once; the server's answer (or the reload below) is the truth.
       show: () => {
-        setData({ ...before, week: swapDays(before.week, a, b) });
-        const putBack = added.trade(a, b);
+        setData({ ...before, week: swapDays(before.week, p.a, p.b) });
+        const putBack = added.trade(p.a, p.b);
         return () => {
           setData(before);
           putBack();
@@ -350,7 +346,7 @@ export default function Workouts() {
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
     if (!undoing && dropBlock(a, b, dragCtx) !== null) return;
-    const result = await runTrade(a, b, undoing, daySwapMessage(a, b, dragCtx.week, weekdayShort));
+    const result = await runTrade({ a, b, undoing, message: daySwapMessage(a, b, dragCtx.week, weekdayShort), before: dragCtx.week });
     if (result && !result.ok) Alert.alert(result.message);
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
@@ -411,10 +407,10 @@ export default function Workouts() {
     if (sheetOpen.current) swapMade();
     else swapState.dismissUndo();
   }
-  async function tradeOnPage(a: IsoDate, b: IsoDate, undoing: boolean, message: string): Promise<DayTradeResult | null> {
-    const result = await runTrade(a, b, undoing, message, { keepUndo: true });
+  async function tradeOnPage(p: SwapPageTrade): Promise<DayTradeResult | null> {
+    const result = await runTrade({ ...p, picks: Object.values(planned), restore: swapState.restore, keepUndo: true });
     if (!sheetOpen.current) dayTrade.dismissUndo();
-    else if (result?.ok && !undoing) swapMade();
+    else if (result?.ok && !p.undoing) swapMade();
     return result;
   }
   async function buildOwn(name: string) {
@@ -550,7 +546,10 @@ export default function Workouts() {
             <Overline color={colors.copperText}>{selectedHeading(selected, today)}</Overline>
             <Text style={text('screenTitle')}>Rest day</Text>
             <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
-            {addPlace === 'card' ? <AddPill label="Add a workout" testID="rest-add-workout" onPress={selected === today ? openUnplanned : () => openAddTo(selected)} style={{ marginTop: space[2] }} /> : null}
+            {addPlace === 'card' ? (
+              // As wide as its words, on the left: the same button as on Today's rest day card.
+              <AddPill label="Add a workout" testID="rest-add-workout" onPress={selected === today ? openUnplanned : () => openAddTo(selected)} style={{ marginTop: space[2], alignSelf: 'flex-start' }} />
+            ) : null}
           </Card>
         ) : (
           <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
@@ -649,9 +648,12 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* This build: only when the coach allows swapping (older builds keep showing it), and not on a rest day
-          whose card has the button, nor a coming day the client added a workout to (as drawn). */}
-      {addPlace === 'pill' ? <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} /> : null}
+      {/* Once the week is here: only then is it known what the day holds. This build: only when the coach allows swapping
+          (older builds keep showing it), and not on a rest day whose card has the button,
+          nor a coming day the client added a workout to (as drawn). */}
+      {shown !== null && addPlace === 'pill' ? (
+        <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} />
+      ) : null}
 
       <SwapSheet
         visible={sheet !== null}
