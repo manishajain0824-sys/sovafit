@@ -182,7 +182,6 @@ for (const { size, use } of SIZES) {
       await shot(page, `${size}-remove`);
       await ask.getByRole('button', { name: 'Remove', exact: true }).click();
       await expect(cardOf(selected, 'Core')).toHaveCount(0);
-      // Asked at once, sent when Undo's time is over.
       await expect.poll(async () => rowOf(c.phone, id), { timeout: 20_000 }).toBeNull();
       expect(await planned(c.id)).toEqual(plan0);
     });
