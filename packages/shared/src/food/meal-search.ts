@@ -4,7 +4,7 @@
 import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smart-search';
 import { compactMacroLine } from './coach-meals';
-import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type MealMacros } from './food';
+import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type LabelFields, type MealMacros } from './food';
 import { laterOf } from './hidden-items';
 import { mealTitle } from './meal-type';
 
@@ -25,6 +25,8 @@ export type HistoryMeal = {
   thumbPath?: string | null;
   /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
   empty?: boolean;
+  /** Label numbers typed on Type calories; missing for a meal made of foods, or without any. */
+  label?: LabelFields;
 };
 
 export type CoachMealPhoto = { path: string; thumbPath: string; width: number; height: number };
@@ -64,6 +66,8 @@ export type MealSearchItem = {
    * meal's photo (coach-meal-photos bucket, as `source` says). Null without one.
    */
   thumbPath?: string | null;
+  /** Own meals: the label numbers typed with the latest meal of this kind, so logging it again keeps them. */
+  label?: LabelFields;
 };
 
 const WINDOW_LOG_AGAIN = 28;
@@ -101,6 +105,7 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         lastLoggedAt: m.loggedAt ?? m.eatenAt,
         lastMealId: m.id,
         lastMealType: m.mealType ?? null,
+        ...(m.label ? { label: m.label } : {}),
         thumbPath: m.thumbPath ?? null,
         thumbAt: m.thumbPath ? m.eatenAt : null,
       });
@@ -120,6 +125,8 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
       g.lastEatenOn = m.eatenOn;
       g.lastMealId = m.id;
       g.lastMealType = m.mealType ?? null;
+      if (m.label) g.label = m.label;
+      else delete g.label;
     }
   }
   return [...groups.values()].map((g): MealSearchItem => {
