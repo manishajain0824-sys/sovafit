@@ -144,12 +144,13 @@ begin
   foreach v_c in array p_client_ids loop
     perform pg_advisory_xact_lock(hashtextextended('meal_plan:' || v_plan.workspace_id::text || ':' || v_c::text, 0));
     -- The rows the update below cuts that are runs of this same plan, with their last day before the cut. Locked first:
-    -- end_meal_plan does not take the lock above and may be changing that last day right now.
+    -- end_meal_plan does not take the lock above and may be changing that last day right now. No key: a client
+    -- logging a plan meal at this moment (its foreign-key check) must not wait for this.
     select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'last', r.ends_on)), '[]') into v_same from (
       select id, ends_on from public.client_meal_plans
       where workspace_id = v_plan.workspace_id and client_id = v_c and plan_id = v_plan.id
         and ends_on >= p_starts_on and ends_on >= starts_on and starts_on <= p_starts_on + p_weeks * 7 - 1
-      for update) r;
+      for no key update) r;
     -- Only a plan that really overlaps the new one is cut (an ended plan whose last day is still ahead too), not one that
     -- only starts after the new plan's last day.
     update public.client_meal_plans set status = 'ended', ended_at = coalesce(ended_at, now()),
