@@ -12,7 +12,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
 import { infoSheetNext } from '@/lib/photo-carousel';
-import { galleryPlan, seeAllExercises } from '@/lib/post-gallery';
+import { galleryPlan, listWasCut, seeAllExercises } from '@/lib/post-gallery';
 import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
 import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -142,7 +142,7 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
       if (p.kind === 'card') return [{ key: 'card', node: <CardTop card={card} units={units} authorName={authorName} />, onPress: open }];
       if (p.kind === 'summary') {
         if (!view) return [];
-        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow count={view.rows.length} onPress={open} /> : null}</SummaryCards> }];
+        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow label={seeAllExercises(view.rows.length, listWasCut(card))} onPress={open} /> : null}</SummaryCards> }];
       }
       const img = images[p.photo];
       return [
@@ -172,9 +172,8 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
   );
 }
 
-/** "See all 8 exercises" under Total load: opens the post, where the full list is. */
-function SeeAllRow({ count, onPress }: { count: number; onPress: () => void }) {
-  const label = seeAllExercises(count);
+/** "See all 8 exercises" ("See exercises" for a cut list) under Total load: opens the post, where the full list is. */
+function SeeAllRow({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}

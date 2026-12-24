@@ -1,6 +1,6 @@
 import { shareSummaryView, type CommunityCard } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { GALLERY_GAP, SHADOW_ROOM, galleryPlan, heightCurve, opensInCard, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
+import { GALLERY_GAP, SHADOW_ROOM, galleryPlan, heightCurve, listWasCut, opensInCard, roomCurve, seeAllExercises, withPageHeight } from './post-gallery';
 
 /** What Animated's interpolate does with the curve, clamped at both ends. */
 const at = (c: NonNullable<ReturnType<typeof heightCurve>>, x: number) => {
@@ -44,8 +44,21 @@ describe('measuring the pages', () => {
 });
 
 it('names the row by the number of exercises', () => {
-  expect(seeAllExercises(8)).toBe('See all 8 exercises');
-  expect(seeAllExercises(1)).toBe('See 1 exercise');
+  expect(seeAllExercises(8, false)).toBe('See all 8 exercises');
+  expect(seeAllExercises(1, false)).toBe('See 1 exercise');
+});
+
+it('gives a cut list no number, and knows one by the summary counting more exercises than it has', () => {
+  expect(seeAllExercises(8, true)).toBe('See exercises');
+  expect(seeAllExercises(1, true)).toBe('See exercises');
+  const tally = { exerciseId: 'e', name: 'Squat', style: 'weight' as const, perSide: false, best: null, heaviestKg: null, bestReps: 0, bestSeconds: 0, meters: 0 };
+  const card = (stored: number, total: number) => ({
+    summary: { hasPrevious: false, metric: null, current: 0, previous: null, up: 0, same: 0, total },
+    summaryExercises: Array.from({ length: stored }, () => ({ now: tally, before: null })),
+  });
+  expect(listWasCut(card(8, 11))).toBe(true);
+  expect(listWasCut(card(11, 11))).toBe(false);
+  expect(listWasCut({ summary: null })).toBe(false);
 });
 
 describe('roomCurve', () => {
