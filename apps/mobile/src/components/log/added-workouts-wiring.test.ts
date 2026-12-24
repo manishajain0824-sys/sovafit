@@ -25,8 +25,8 @@ describe('the coming rest day', () => {
     expect(today).not.toContain('forDay=');
   });
   it('is not called a rest day before it is known whether the client added something', () => {
-    expect(workouts).toContain('const isRest = noneLogged && added.ready && dayAdded.length === 0;');
-    expect(today).toContain('const restShown = added.ready && addedToday.length === 0;');
+    expect(workouts).toContain("const isRest = emptyDay === 'rest';");
+    expect(today).toContain("const restShown = emptyToday === 'rest';");
   });
   it('an added workout counts for the strip, the drag and the Swap page', () => {
     expect(workouts).toContain('week: dayRows,');
@@ -92,5 +92,25 @@ describe('the preview of an added workout', () => {
     expect(plan).toContain('const anyTimeId = fromPast || swapFor || addedParam ? null');
     expect(plan).toContain('workout && !swapFor && !anyTimeId && !addedParam');
     expect(plan).toContain('startAdded(addedRow, addedState.sourceOf(addedRow))');
+  });
+});
+
+describe('a read that failed, and a discard', () => {
+  it('both tabs say it could not load instead of "Rest day", with words the app has', () => {
+    expect(card).toContain("{WORKOUTS_UNREAD}");
+    expect(sheet).toContain('const PAST_FAILED = WORKOUTS_UNREAD;');
+    expect(workouts).toContain("emptyDay === 'failed' ? <AddedUnreadCard");
+    expect(today.match(/\{unreadCard\}|return unreadCard;/g)).toHaveLength(2);
+  });
+  it('no day is dragged before the added workouts are known: a trade could not be checked after a lost answer', () => {
+    expect(workouts).toContain('allowSwap: allowSwap && added.ready,');
+  });
+  it('reads again once a discarded session leaves the phone', () => {
+    expect(hook).toMatch(/if \(left && on\) void load\(\);/);
+  });
+  it('a trade is checked against the added workouts too, read from the server and never from the saved copy', () => {
+    expect(read('lib/use-day-trade.ts')).toContain('fetchAddedDays(today)');
+    expect(read('lib/use-swap-week.ts')).toContain('fetchAddedDays(today)');
+    expect(read('lib/added-days.ts')).not.toMatch(/readSaved|catch/);
   });
 });

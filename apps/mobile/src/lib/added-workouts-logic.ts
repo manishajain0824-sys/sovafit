@@ -47,6 +47,25 @@ export function addedFromRow(row: unknown): AddedWorkout | null {
   return isAddedWorkout(a) ? a : null;
 }
 
+/**
+ * What is known of them. 'unread': being read. 'failed': the first read failed or is slow and there is no saved copy, so a
+ * day without any is not a rest day either. `rows` may already hold one added here.
+ */
+export type AddedRead = { state: 'unread' | 'failed' | 'read'; rows: readonly AddedWorkout[] };
+export const ADDED_UNREAD: AddedRead = { state: 'unread', rows: [] };
+export const addedReadOk = (rows: readonly AddedWorkout[]): AddedRead => ({ state: 'read', rows });
+/** The phone's saved copy stands in until the server's; null: there is none. */
+export const addedReadSaved = (r: AddedRead, saved: readonly AddedWorkout[] | null): AddedRead => (saved && r.state !== 'read' ? addedReadOk(saved) : r);
+export const addedReadFailed = (r: AddedRead): AddedRead => (r.state === 'read' ? r : { ...r, state: 'failed' });
+/** A change made here. It says nothing about the rows that weren't read yet. */
+export const addedChanged = (r: AddedRead, next: (rows: readonly AddedWorkout[]) => AddedWorkout[]): AddedRead => ({ ...r, rows: next(r.rows) });
+
+/** What a day with no workouts is: a rest day only once it is known that the client added nothing to it. */
+export function emptyDayView(p: { state: AddedRead['state']; day: IsoDate; today: IsoDate }): 'rest' | 'waiting' | 'failed' {
+  if (p.day < p.today || p.state === 'read') return 'rest';
+  return p.state === 'failed' ? 'failed' : 'waiting';
+}
+
 /** The logs this phone started from an added workout, by the added workout's id: kept after the log has uploaded and left. */
 export type StartedAdded = Readonly<Record<string, string>>;
 const STARTED_MAX = 40;
@@ -67,6 +86,18 @@ export function nextStarted(all: StartedAdded, addedId: string, logId: string): 
   return Object.fromEntries([...rest, [addedId, logId] as [string, string]].slice(-STARTED_MAX));
 }
 
+/** The sessions discarded on this phone that are still on it. */
+export const discardedHere = (local: LocalLogs): ReadonlySet<string> => new Set(localDocs(local).filter((d) => d.status === 'discarded').map((d) => d.id));
+
+/**
+ * Which discarded sessions to keep in mind once new rows are here. `still`: the ones on the phone when that read began, so
+ * the server may not have heard of them. Another one the rows still name was not dropped after all: the server knows.
+ */
+export function keptDiscards(discarded: ReadonlySet<string>, fresh: readonly AddedWorkout[], still: ReadonlySet<string>): ReadonlySet<string> {
+  const linked = new Set(fresh.flatMap((r) => r.logId ?? []));
+  return new Set([...discarded].filter((id) => still.has(id) || !linked.has(id)));
+}
+
 const localDocs = (local: LocalLogs): WorkoutLogDoc[] => [local.finishedLog ?? null, ...(local.pending ?? []), local.log].filter((d): d is WorkoutLogDoc => d !== null);
 
 /**
@@ -78,10 +109,17 @@ const localDocs = (local: LocalLogs): WorkoutLogDoc[] => [local.finishedLog ?? n
  */
 export function addedToShow(
   rows: readonly AddedWorkout[],
-  p: { today: IsoDate; local: LocalLogs; started: StartedAdded; logIds: ReadonlySet<string> },
+  p: {
+    today: IsoDate;
+    local: LocalLogs;
+    started: StartedAdded;
+    logIds: ReadonlySet<string>;
+    /** Sessions discarded here that have left the phone since the rows were read (keptDiscards). */
+    discarded?: ReadonlySet<string>;
+  },
 ): AddedWorkout[] {
   const docs = localDocs(p.local);
-  const dropped = new Set(docs.filter((d) => d.status === 'discarded').map((d) => d.id));
+  const dropped = new Set([...(p.discarded ?? []), ...discardedHere(p.local)]);
   return rows.flatMap((r) => {
     const row = r.logId !== null && dropped.has(r.logId) ? { ...r, logId: null } : r;
     const startedAs = p.started[row.id];
@@ -191,6 +229,9 @@ export function removeAlert(name: string, day: IsoDate, others: number): { title
   const on = formatPlainLongWeekday(day);
   return { title: `Remove ${name} from ${on}?`, message: others > 0 ? undefined : `${on} becomes a rest day again.` };
 }
+
+/** The days, or what the client added to them, couldn't be read (the sheet's own words for its lists). */
+export const WORKOUTS_UNREAD = 'Couldn’t load your workouts. Check your connection and try again.';
 
 const PAUSED = 'Your account is paused, so workouts can’t be changed. Please contact your coach.';
 type Refusal = { code?: string | null; hint?: string | null };

@@ -4,9 +4,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { Button, Card } from '@/components/ui';
+import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { Overline } from '@/components/today/parts';
-import type { AddedCardView, AddedWorkout } from '@/lib/added-workouts-logic';
+import { WORKOUTS_UNREAD, type AddedCardView, type AddedWorkout } from '@/lib/added-workouts-logic';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
 import { keepTailTogether, planMeta } from '@/lib/workouts-plan';
 import { elevatedFill, onPhoto, palette, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -58,6 +59,18 @@ export function AddedHeroCard({ added, view, heading, removing, onView, onRemove
         {view.canView ? <WhitePill label="View" spoken={`View ${view.name}`} testID={`added-view-${added.id}`} onPress={onView} /> : null}
         <WhitePill label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing} />
       </View>
+    </Card>
+  );
+}
+
+/** A day that would be a rest day, when what the client added to it couldn't be read: neither is said. */
+export function AddedUnreadCard({ heading, onAdd }: { heading: string; /** Today only: a workout can still be started. */ onAdd?: (() => void) | undefined }) {
+  const { text, space, colors } = useTheme();
+  return (
+    <Card variant="hero" testID="added-unread" style={{ padding: space[4.5], gap: space[2] }}>
+      <Overline color={colors.copperText}>{heading}</Overline>
+      <Text style={[text('body'), styles.muted]}>{WORKOUTS_UNREAD}</Text>
+      {onAdd ? <AddPill label="Add a workout" testID="today-log-anyway" onPress={onAdd} style={{ marginTop: space[2], alignSelf: 'flex-start' }} /> : null}
     </Card>
   );
 }

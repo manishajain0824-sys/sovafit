@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
-import { AddedDayCard, AddedHeroCard } from '@/components/added-workout-card';
+import { AddedDayCard, AddedHeroCard, AddedUnreadCard } from '@/components/added-workout-card';
 import { AnyTimeList } from '@/components/any-time-list';
 import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
@@ -12,7 +12,7 @@ import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { AddPill } from '@/components/ui/kit-parts';
 import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
-import { addedCardView, addedPreviewRoute, addedUndoMessage, canAddTo, type AddPick, type AddedWorkout } from '@/lib/added-workouts-logic';
+import { addedCardView, addedPreviewRoute, addedUndoMessage, canAddTo, emptyDayView, type AddPick, type AddedWorkout } from '@/lib/added-workouts-logic';
 import { useAddedWorkouts } from '@/lib/use-added-workouts';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
@@ -312,11 +312,12 @@ export default function Workouts() {
   const dragCtx: DayDragContext = useMemo(
     () => ({
       today,
-      allowSwap,
+      // Only once the added workouts are known: a trade is checked against them after a lost answer.
+      allowSwap: allowSwap && added.ready,
       week: dayRows,
       locked: lockedWorkoutIds(dayRows, statuses, swaps),
     }),
-    [today, allowSwap, dayRows, statuses, swaps],
+    [today, allowSwap, added.ready, dayRows, statuses, swaps],
   );
   const dayTrade = useDayTrade();
   const dayUndo = dayTrade.undo;
@@ -354,7 +355,8 @@ export default function Workouts() {
   const dayAdded = added.visible.filter((a) => a.day === selected);
   const noneLogged = shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0;
   // Not called a rest day until it is known whether the client put a workout on it.
-  const isRest = noneLogged && added.ready && dayAdded.length === 0;
+  const emptyDay = noneLogged && dayAdded.length === 0 ? emptyDayView({ state: added.state, day: selected, today }) : null;
+  const isRest = emptyDay === 'rest';
   const addPlace = addWorkoutPlace({ selected, today, rest: isRest, allowSwap, canAdd: canAddTo(selected, today), onlyAdded: noneLogged && dayAdded.length > 0 });
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
   const dayIds = dayWorkouts.map((w) => w.doc.id);
@@ -540,6 +542,8 @@ export default function Workouts() {
 
       {shown === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
+      {emptyDay === 'failed' ? <AddedUnreadCard heading={selectedHeading(selected, today)} /> : null}
+
       {isRest ? (
         selected === today || addPlace === 'card' ? (
           <Card variant="hero" testID="selected-rest" style={{ padding: space[4.5], gap: space[2] }}>
@@ -651,7 +655,7 @@ export default function Workouts() {
       {/* Once the week is here: only then is it known what the day holds. This build: only when the coach allows swapping
           (older builds keep showing it), and not on a rest day whose card has the button,
           nor a coming day the client added a workout to (as drawn). */}
-      {shown !== null && addPlace === 'pill' ? (
+      {shown !== null && emptyDay !== 'waiting' && addPlace === 'pill' ? (
         <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} />
       ) : null}
 

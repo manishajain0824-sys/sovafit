@@ -6,9 +6,9 @@ import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { useScanSaved } from '@/lib/use-scan-saved';
-import { AddedHeroCard } from '@/components/added-workout-card';
+import { AddedHeroCard, AddedUnreadCard } from '@/components/added-workout-card';
 import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
-import { addedCardView, addedPreviewRoute } from '@/lib/added-workouts-logic';
+import { addedCardView, addedPreviewRoute, emptyDayView } from '@/lib/added-workouts-logic';
 import { useAddedWorkouts } from '@/lib/use-added-workouts';
 import { startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
@@ -388,7 +388,8 @@ export default function Today() {
   const added = useAddedWorkouts({ today, logIds, refreshKey });
   const addedToday = added.visible.filter((a) => a.day === today);
   // The rest day shows once it is known that there is none.
-  const restShown = added.ready && addedToday.length === 0;
+  const emptyToday = addedToday.length === 0 ? emptyDayView({ state: added.state, day: today, today }) : null;
+  const restShown = emptyToday === 'rest';
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
   // The sheet's open state: swapping `planned`, or (planned null) the rest day's "+ Add a workout", which offers
@@ -621,6 +622,12 @@ export default function Today() {
     );
   });
 
+  // In place of the rest day while that isn't known; a workout can still be started.
+  const unreadCard =
+    emptyToday === 'failed' ? (
+      <AddedUnreadCard key="added-unread" heading="Today" onAdd={logUnplannedVisible(allowSwap) ? logAnyway : undefined} />
+    ) : null;
+
   // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
   const tasksTile = tile ? (
     <TasksTile
@@ -738,6 +745,7 @@ export default function Today() {
                 onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
               />
             ) : null}
+            {unreadCard}
             <SectionLabel>Your progress</SectionLabel>
             <TodayTiles refreshKey={refreshKey} />
             {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
@@ -754,7 +762,7 @@ export default function Today() {
         {data?.kind === 'today'
           ? cards.map((card, i) => {
               if (card.kind === 'rest-next' || card.kind === 'rest-none') {
-                if (!restShown) return null;
+                if (!restShown) return unreadCard;
                 return (
                   <RestCard
                     key={card.kind}

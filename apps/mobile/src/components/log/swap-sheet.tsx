@@ -25,7 +25,7 @@ import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { SearchIcon } from '@/components/food/icons';
 import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
-import { addSheetCopy, captionFor, type AddPick } from '@/lib/added-workouts-logic';
+import { addSheetCopy, captionFor, WORKOUTS_UNREAD, type AddPick } from '@/lib/added-workouts-logic';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
 import { daySwapMessage, dayTradeOptions, dayTradeWords, swapLineHeight, swapPageDays, swapPageIntro, tradeBlock } from '@/lib/day-swap-logic';
@@ -41,7 +41,7 @@ import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_ADDED_NAME, DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
 import { SwapDays, useSwapDaysDrag } from './swap-days';
 
-const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
+const PAST_FAILED = WORKOUTS_UNREAD;
 
 type Past = { state: 'loading' } | { state: 'error' } | ({ state: 'ready' } & PickerData);
 const NOTHING: PickerData = { coachFirstName: null, coach: [], repeat: [] };

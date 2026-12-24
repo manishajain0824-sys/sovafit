@@ -1,8 +1,13 @@
 import { parseWorkoutLogDocLenient, type WorkoutDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ADDED_UNREAD,
   addPicker,
   addRefusalText,
+  addedChanged,
+  addedReadFailed,
+  addedReadOk,
+  addedReadSaved,
   addSheetCopy,
   addedCardView,
   addedFromRow,
@@ -14,7 +19,10 @@ import {
   addedWithTrade,
   canAddTo,
   captionFor,
+  discardedHere,
+  emptyDayView,
   isAddedWorkout,
+  keptDiscards,
   nextStarted,
   parseStarted,
   removeAlert,
@@ -281,5 +289,49 @@ describe('trading days', () => {
     expect(addedWithTrade(moved, SUN, '2026-12-26').map((a) => a.day)).toEqual([SUN, '2026-12-26']);
     // One already started is a session: it stays on its day, as on the server.
     expect(addedWithTrade([added({ logId: LOG })], SUN, '2026-12-26')[0]?.day).toBe(SUN);
+  });
+});
+
+describe('what is known of the added workouts', () => {
+  it('a first read that fails or is slow, with no saved copy, is "failed", never "none"', () => {
+    const r = addedReadFailed(ADDED_UNREAD);
+    expect(r.state).toBe('failed');
+    expect(emptyDayView({ state: r.state, day: SUN, today: THU })).toBe('failed');
+    expect(emptyDayView({ state: r.state, day: THU, today: THU })).toBe('failed');
+    // The late answer, or a pull to refresh, puts it right.
+    expect(addedReadOk([]).state).toBe('read');
+  });
+  it('nothing is said while it is being read; a rest day once it is known to be one', () => {
+    expect(emptyDayView({ state: 'unread', day: SUN, today: THU })).toBe('waiting');
+    expect(emptyDayView({ state: 'read', day: SUN, today: THU })).toBe('rest');
+  });
+  it('a past day never waits: an unstarted one is gone by then', () => {
+    expect(emptyDayView({ state: 'failed', day: '2026-12-23', today: THU })).toBe('rest');
+  });
+  it('a later failure keeps what was read, and the saved copy counts as known', () => {
+    expect(addedReadFailed(addedReadOk([added()]))).toEqual({ state: 'read', rows: [added()] });
+    expect(addedReadSaved(ADDED_UNREAD, [added()])).toEqual({ state: 'read', rows: [added()] });
+    expect(addedReadSaved(addedReadOk([]), [added()]).rows).toEqual([]);
+    expect(addedReadSaved(ADDED_UNREAD, null)).toBe(ADDED_UNREAD);
+  });
+  it('adding or trading before the first read shows the change but does not make the rest known', () => {
+    const r = addedChanged(ADDED_UNREAD, (rows) => [...rows, added()]);
+    expect(r).toEqual({ state: 'unread', rows: [added()] });
+  });
+});
+
+describe('after Discard, once the discarded session has left the phone', () => {
+  const linked = added({ logId: LOG });
+  const show = (rows: AddedWorkout[], discarded: ReadonlySet<string>) => addedToShow(rows, { today: SUN, local: none, started: { [ADDED]: LOG }, logIds: new Set([LOG]), discarded }).map((a) => a.id);
+  it('its card stays, though the rows were read before the server heard', () => {
+    expect([...discardedHere({ log: null, pending: [logDoc({ status: 'discarded' })] })]).toEqual([LOG]);
+    expect(show([linked], new Set([LOG]))).toEqual([ADDED]);
+  });
+  it('a read begun after it left settles it: unlinked keeps the card, linked again (it was not dropped after all) does not', () => {
+    expect([...keptDiscards(new Set([LOG]), [added()], new Set())]).toEqual([LOG]);
+    expect([...keptDiscards(new Set([LOG]), [linked], new Set())]).toEqual([]);
+  });
+  it('a read begun while it was still uploading settles nothing', () => {
+    expect([...keptDiscards(new Set([LOG]), [linked], new Set([LOG]))]).toEqual([LOG]);
   });
 });

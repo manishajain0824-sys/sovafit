@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
 import { workoutStatuses } from './active-log-logic';
-import { fetchAddedWorkouts, readSavedAddedWorkouts, readStartedAdded } from './added-workouts-api';
-import { addedToShow, addedWithTrade, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
+import { addedOnDays, fetchAddedDays, type AddedDays } from './added-days';
+import { addedWithTrade } from './added-workouts-logic';
 import { lockedWorkoutIds, swapDays, type DayDragContext } from './day-swap-logic';
-import { extrasForDays, type ExtraLog } from './extra-logs';
-import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from './log-api';
+import { fetchLogsForDays, type LogForDay } from './log-api';
 import { useActiveLog } from './use-active-log';
 import { fetchSwapLogs } from './workout-swap-api';
 import { swapsByWorkout, type ServerSwapLog } from './workout-swap-logic';
@@ -15,29 +14,18 @@ import { swapCalendarDays, type SwapCalendarDay } from './workouts-plan';
 
 /** `added`: put there by the client (client_added_workouts), not planned: it moves with its day, but is never swapped. */
 type Row = { id: string; name: string; scheduledOn: IsoDate; added?: true };
-type Added = { rows: AddedWorkout[]; started: StartedAdded; extras: ExtraLog[] };
 /** `marks` null: what was started or swapped couldn't be read, so no day is offered (the days still show). */
-type Loaded = { today: IsoDate; rows: Row[]; added: Added; marks: { logs: LogForDay[]; swaps: ServerSwapLog[] } | null };
+type Loaded = { today: IsoDate; rows: Row[]; added: AddedDays; marks: { logs: LogForDay[]; swaps: ServerSwapLog[] } | null };
 
 async function read(): Promise<Loaded> {
   const today = localToday();
-  const [planned, added] = await Promise.all([fetchPlannedBetween(today, addDays(today, 6)), readAdded(today)]);
+  const [planned, added] = await Promise.all([fetchPlannedBetween(today, addDays(today, 6)), fetchAddedDays(today)]);
   const rows = planned.map((w) => ({ id: w.doc.id, name: w.doc.name, scheduledOn: w.scheduledOn }));
   const marks = await Promise.all([fetchLogsForDays(today, addDays(startOfWeek(today), 6)), fetchSwapLogs(rows.map((r) => r.id))]).then(
     ([logs, swaps]) => ({ logs, swaps }),
     () => null,
   );
   return { today, rows, added, marks };
-}
-
-/** What the client added to those days: the server's, else the phone's saved copy (best effort). */
-async function readAdded(today: IsoDate): Promise<Added> {
-  const [rows, started, extras] = await Promise.all([
-    fetchAddedWorkouts(today).catch(() => readSavedAddedWorkouts()),
-    readStartedAdded(),
-    fetchExtraLogs(today, today).catch((): ExtraLog[] => []),
-  ]);
-  return { rows: rows ?? [], started, extras };
 }
 
 /**
@@ -71,10 +59,7 @@ export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean
   const rows: Row[] | null = useMemo(() => {
     if (!loaded) return null;
     const { today, added } = loaded;
-    const local = { log: active, pending, finishedLog };
-    const logIds = new Set(extrasForDays(added.extras, local, today, today).map((x) => x.id));
-    const end = addDays(today, 6);
-    const mine = addedToShow(added.rows, { today, local, started: added.started, logIds }).filter((a) => a.day <= end);
+    const mine = addedOnDays(added, { today, local: { log: active, pending, finishedLog }, from: today, to: addDays(today, 6) });
     return [...loaded.rows, ...mine.map((a) => ({ id: a.id, name: a.name, scheduledOn: a.day, added: true as const }))];
   }, [loaded, active, pending, finishedLog]);
 

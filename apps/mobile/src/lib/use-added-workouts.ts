@@ -7,12 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 import type { IsoDate } from '@caltracker/shared';
 import { addWorkoutToRestDay, fetchAddedSource, fetchAddedWorkouts, readAddedSources, readSavedAddedWorkouts, readStartedAdded, removeAddedWorkout, saveAddedWorkouts } from './added-workouts-api';
-import { addPicker, addRefusalText, addedSourceRef, addedToShow, addedUndoMessage, addedWithTrade, removeAlert, removeRefusalText, type AddPick, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
+import { ADDED_UNREAD, addPicker, addRefusalText, addedChanged, addedReadFailed, addedReadOk, addedReadSaved, addedSourceRef, addedToShow, addedUndoMessage, addedWithTrade, discardedHere, keptDiscards, removeAlert, removeRefusalText, type AddPick, type AddedRead, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
 import { dayUndoWindowMs } from './day-swap-logic';
 import { useActiveLog } from './use-active-log';
 import { SWAP_READ_WAIT_MS, swapSourceKey, type SwapSource } from './workout-swap-logic';
-
-const NONE: readonly AddedWorkout[] = [];
 
 /** `message` null: nothing was sent, the first tap is still on its way. */
 export type AddResult = { ok: true } | { ok: false; message: string | null };
@@ -28,8 +26,8 @@ export function useAddedWorkouts(p: {
 }) {
   const { today, logIds, refreshKey = 0, on = true } = p;
   const { log, pending, finishedLog } = useActiveLog();
-  // Null: neither the saved copy nor the server's has been read yet.
-  const [rows, setRows] = useState<readonly AddedWorkout[] | null>(null);
+  const [known, setKnown] = useState<AddedRead>(ADDED_UNREAD);
+  const { rows } = known;
   const [started, setStarted] = useState<StartedAdded>({});
   const [sources, setSources] = useState<Record<string, SwapSource | null>>({});
   const [adding, setAdding] = useState(false);
@@ -37,6 +35,10 @@ export function useAddedWorkouts(p: {
   const [removing, setRemoving] = useState<string | null>(null);
   const [undo, setUndo] = useState<AddedWorkout | null>(null);
   const [send] = useState(() => addPicker(addWorkoutToRestDay, randomUUID));
+  // Sessions discarded here, kept until rows read after they left the phone are here: the rows may still name them.
+  const [discarded, setDiscarded] = useState<ReadonlySet<string>>(new Set());
+  const here = useMemo(() => discardedHere({ log, pending, finishedLog }), [log, pending, finishedLog]);
+  const hereNow = useRef(here);
   const mounted = useRef(true);
   // Counts reads and local changes: a read that began before the newest one is dropped.
   const ticket = useRef(0);
@@ -60,21 +62,23 @@ export function useAddedWorkouts(p: {
   const load = useCallback(async () => {
     const at = ++ticket.current;
     const current = () => mounted.current && at === ticket.current;
+    const still = hereNow.current;
     const [saved, mine, copies] = await Promise.all([readSavedAddedWorkouts(), readStartedAdded(), readAddedSources()]);
     if (!current()) return;
     setStarted(mine);
     setSources((s) => ({ ...copies, ...s }));
-    if (saved) setRows((r) => r ?? saved);
-    // Slow or no signal and nothing saved: the day shows without them.
-    const slow = setTimeout(() => current() && setRows((r) => r ?? NONE), SWAP_READ_WAIT_MS);
+    setKnown((r) => addedReadSaved(r, saved));
+    // Slow or no signal and nothing saved: said so, never shown as none.
+    const slow = setTimeout(() => current() && setKnown(addedReadFailed), SWAP_READ_WAIT_MS);
     try {
       const fresh = await fetchAddedWorkouts();
       if (!current()) return;
-      setRows(fresh);
+      setKnown(addedReadOk(fresh));
+      setDiscarded((d) => keptDiscards(d, fresh, still));
       await saveAddedWorkouts(fresh);
     } catch {
       // The saved ones stay; the tab itself says it is offline.
-      if (current()) setRows((r) => r ?? NONE);
+      if (current()) setKnown(addedReadFailed);
     } finally {
       clearTimeout(slow);
       if (mounted.current && at === ticket.current) {
@@ -91,9 +95,18 @@ export function useAddedWorkouts(p: {
     }, [load, refreshKey, on]),
   );
 
+  // A session discarded here: remembered, and the rows read again once it has uploaded and left the phone. A read that
+  // began before the server heard of it would hide its card until the tab was opened again.
+  useEffect(() => {
+    const left = [...hereNow.current].some((id) => !here.has(id));
+    hereNow.current = here;
+    if (here.size > 0) setDiscarded((d) => ([...here].every((id) => d.has(id)) ? d : new Set([...d, ...here])));
+    if (left && on) void load();
+  }, [here, load, on]);
+
   const visible = useMemo(
-    () => addedToShow(rows ?? NONE, { today, local: { log, pending, finishedLog }, started, logIds }),
-    [rows, today, log, pending, finishedLog, started, logIds],
+    () => addedToShow(rows, { today, local: { log, pending, finishedLog }, started, logIds, discarded }),
+    [rows, today, log, pending, finishedLog, started, logIds, discarded],
   );
 
   // What each one points at, read once per read of the rows (a failed read keeps the copy and is asked again next time).
@@ -123,9 +136,10 @@ export function useAddedWorkouts(p: {
   /** A change made here: shown at once and saved, and any read still on its way is dropped. */
   const change = useCallback((next: (r: readonly AddedWorkout[]) => AddedWorkout[]) => {
     ticket.current++;
-    setRows((r) => {
-      const out = next(r ?? NONE);
-      void saveAddedWorkouts(out);
+    setKnown((r) => {
+      const out = addedChanged(r, next);
+      // A copy of only some of them would pass for all.
+      if (out.state === 'read') void saveAddedWorkouts(out.rows);
       return out;
     });
   }, []);
@@ -219,9 +233,10 @@ export function useAddedWorkouts(p: {
   );
 
   return {
-    /** Whether the rows are known (the saved copy's or the server's): until then a day isn't called a rest day. */
-    ready: rows !== null,
-    rows: rows ?? NONE,
+    /** Whether the rows are known (the saved copy's or the server's): until then a day isn't called a rest day (emptyDayView). */
+    ready: known.state === 'read',
+    state: known.state,
+    rows,
     started,
     visible,
     sourceOf,
