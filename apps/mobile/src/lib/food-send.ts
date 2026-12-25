@@ -7,10 +7,10 @@
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import type { FoodOp } from './food-queue';
-import { isNetworkFailure } from './network-failure';
+import { isSignedOutAnswer, isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 
-export type DbError = { code?: string | undefined; message: string; hint?: string | undefined };
+export type DbError = { code?: string | undefined; message: string; hint?: string | undefined; /** HTTP status of the answer */ status?: number | undefined };
 
 export type MealFields = {
   eaten_at: string;
@@ -55,7 +55,7 @@ export const GONE = "This meal can't be changed any more. Discard it, or log it 
  * the same way and goes once the account is active again. Anything else: a refusal.
  */
 const fail = (error: DbError, refusal: string): OutboxSendError => {
-  if (isNetworkFailure(error)) return new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isSignedOutAnswer(error.status)) return new OutboxSendError('network', error.message);
   if (isPausedRefusal(error)) {
     reportPausedRefusal();
     return new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
@@ -111,7 +111,7 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
     if (updated.rows === 0) throw new OutboxSendError('refused', GONE);
   } else if (inserted) {
-    if (inserted.code === '42501') throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
+    if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
     throw fail(inserted, SAVE_REFUSED);
   }
   await db.removeQuietly(op.dropPaths);

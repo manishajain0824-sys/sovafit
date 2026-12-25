@@ -63,3 +63,19 @@ export function isPostgrestShapeError(e: unknown): boolean {
   const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
   return typeof code === 'string' && /^PGRST2\d\d$/.test(code);
 }
+
+/**
+ * True for an HTTP 401 answer (PostgREST `status`, storage `status` / `statusCode`). With a sign-in that could not be
+ * refreshed, supabase-js sends only the public key and the database answers 401 (42501 or PGRST301). That is not a
+ * refusal of this item: queues treat it like no signal (keep it, retry later). A real refusal is 403.
+ */
+export function isSignedOutAnswer(status: unknown): boolean {
+  return status === 401 || status === '401';
+}
+
+/** The HTTP status of a storage error (`status` number or `statusCode` string). */
+export function storageStatus(e: unknown): unknown {
+  if (typeof e !== 'object' || e === null) return undefined;
+  const x = e as { status?: unknown; statusCode?: unknown };
+  return x.status ?? x.statusCode;
+}
