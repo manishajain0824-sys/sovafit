@@ -6,14 +6,7 @@
     "One-Arm_Kettlebell_Swings": "the picture shows the glutes, the app says hamstrings",
     "Mountain_Climbers": "the picture shows the abs, the app says quadriceps",
     "jumping-jack": "the picture shows the quads, the app says calves",
-    "Close-Grip_Barbell_Bench_Press": "being redrawn",
-    "Decline_Barbell_Bench_Press": "being redrawn",
-    "Russian_Twist": "being redrawn"
+    "Close-Grip_Barbell_Bench_Press": "the picture is not right yet"
   },
-  "recheck": [
-    "Barbell_Bench_Press_-_Medium_Grip",
-    "Dumbbell_Bench_Press",
-    "Barbell_Incline_Bench_Press_-_Medium_Grip",
-    "caltracker:medicine-ball-russian-twist"
-  ]
+  "recheck": []
 }

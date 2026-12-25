@@ -238,7 +238,7 @@ describe('the one waiting list', () => {
   });
   it('the committed migration lists nobody who waits, and only caltracker/red/ paths', async () => {
     const { waiting } = await loadWaiting();
-    expect(Object.keys(waiting)).toEqual(expect.arrayContaining(['Close-Grip_Barbell_Bench_Press', 'Decline_Barbell_Bench_Press', 'Russian_Twist', 'Barbell_Deadlift']));
+    expect(Object.keys(waiting)).toEqual(expect.arrayContaining(['Close-Grip_Barbell_Bench_Press', 'Barbell_Deadlift']));
     const sql = readFileSync(new URL('../supabase/migrations/20261224145000_exercise_pictures_red.sql', import.meta.url), 'utf8');
     const block = sql.slice(sql.indexOf('$wave$[\n'), sql.indexOf(']$wave$'));
     const rows = [...block.matchAll(/"external_id": "([^"]+)", "paths": \[([^\]]+)\]/g)];
