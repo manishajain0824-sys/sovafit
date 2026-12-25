@@ -133,6 +133,9 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
+  # A React Native DevTools window opened from this checkout's Metro (none should be: e2e-no-devtools.js). Only
+  # ours: another chat's window runs from another checkout's path and is theirs to close.
+  pkill -f "$ROOT/node_modules/.*debugger-shell/bin/react-native-devtools" 2>/dev/null || true
   if [ "$WE_BOOTED" = 1 ] && [ -z "${MOBILE_E2E_KEEP_SIM:-}" ]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
@@ -150,12 +153,14 @@ cd "$MOBILE"
 E2E_PROXY_PORT="$PROXY_PORT" pnpm exec tsx scripts/e2e-helper.ts serve "$HELPER_PORT" &
 PIDS+=($!)
 # The app's only env: the local stack through the relay. No .env files (a stray .env.local could hold another
-# project or an analytics key), no analytics.
+# project or an analytics key), no analytics. e2e-no-devtools.js: a tap on the app's "Open debugger" bar must not
+# open a React Native DevTools window on the Mac.
 EXPO_NO_DOTENV=1 CI=1 \
   EXPO_PUBLIC_SUPABASE_URL="http://127.0.0.1:$PROXY_PORT" \
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}" \
   EXPO_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-}" \
   EXPO_PUBLIC_E2E=1 \
+  NODE_OPTIONS="--require $MOBILE/scripts/e2e-no-devtools.js${NODE_OPTIONS:+ $NODE_OPTIONS}" \
   pnpm exec expo start --port "$METRO_PORT" --localhost >"$MOBILE/.expo-e2e-metro.log" 2>&1 &
 PIDS+=($!)
 cd "$ROOT"
