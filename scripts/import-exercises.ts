@@ -235,7 +235,7 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
   // Rows already switched to the red-muscle pictures (caltracker/red/...) keep them: a re-import must not put the old ones back.
   const { data: current, error: currentError } = await admin.from('exercises').select('external_id, image_paths').is('workspace_id', null).like('image_paths->>0', 'caltracker/red/%');
   if (currentError) throw new Error(`Could not read current pictures: ${currentError.message}`);
-  const redNow = new Map((current ?? []).map((r) => [r.external_id as string, r.image_paths as string[]]));
+  const redNow = new Map((current ?? []).map((r) => [r.external_id as string, r.image_paths]));
   const imagePaths = (id: string) =>
     keepRedPictures(
       redNow.get(id),

@@ -23,11 +23,10 @@ describe('selectExercises', () => {
       status: [...both('A'), ...both('B'), row('B', 'x'), ...both('C'), ...both('Z'), row('D', 'start'), row('D', 'end', 'redo')],
     });
     expect(r.include.map((e) => e.slug)).toEqual(['A', 'B']);
-    expect(Object.fromEntries(r.skipped.map((s) => [s.slug, s.reason]))).toMatchObject({
-      C: expect.stringContaining('library-mismatch'),
-      Z: expect.stringContaining('not a built-in'),
-      D: expect.stringContaining('end picture'),
-    });
+    const why = Object.fromEntries(r.skipped.map((s) => [s.slug, s.reason]));
+    expect(why.C).toContain('library-mismatch');
+    expect(why.Z).toContain('not a built-in');
+    expect(why.D).toContain('end picture');
   });
   it('leaves out an exercise with only one picture or a missing file', () => {
     expect(selectExercises({ ...base, status: [row('A', 'start')] }).include).toEqual([]);
@@ -92,7 +91,7 @@ describe('build', () => {
     expect(m2).toHaveLength(8);
     const third = await build({ library: lib, dest });
     expect(third.added).toEqual([]);
-    expect(JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')).map((w: { external_id: string }) => w.external_id)).toEqual(['A', 'B']);
+    expect((JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string }[]).map((w) => w.external_id)).toEqual(['A', 'B']);
   });
 
   it('writes nothing in a dry run', async () => {
