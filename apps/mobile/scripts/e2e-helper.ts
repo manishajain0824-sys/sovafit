@@ -47,6 +47,10 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-form vera.e2e@x.com   coach "Luca Bravo" (own workspace) sends
 //                    client "Vera Kim" the ready-made "Initial client interview" with a note (QN6/QN7); cleanup-form
 //                    deletes both accounts and the workspace; form-status prints the form's status and progress
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts consent-switch on|off   app_config.join_consent_enabled (put it back to off)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts consent-client <email> "<name>"   a new Demo Coaching client who never agreed
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts agreements <email> <n>   "<n> <source> <now|late>" of the agreements saved
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts sim-look light|dark [content size]   the booted simulator's look and text size
 //   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
@@ -1576,6 +1580,53 @@ function simPush(body: string): void {
   execSync('xcrun simctl push booted app.sovafit.client -', { input: payload });
 }
 
+/** Join consent (24 Dec 2026): the switch every phone reads. Local only; the flows put it back to off. */
+async function consentSwitch(value: string): Promise<void> {
+  if (value !== 'on' && value !== 'off') throw new Error('consent-switch takes on or off');
+  const { error } = await admin.from('app_config').update({ join_consent_enabled: value === 'on' }).eq('id', true);
+  if (error) throw error;
+}
+
+/** A fresh client of Demo Coaching (password e2e-password-123) with nothing agreed. Agreements go only with the account. */
+async function consentClient(email: string, name: string): Promise<void> {
+  await cleanup(email);
+  await createUser(email, name);
+  const userId = await findUserId(email);
+  if (!userId) throw new Error(`No user with email ${email}`);
+  const { workspaceId } = await demoCommunity();
+  const { error } = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: userId, role: 'client' });
+  if (error) throw error;
+}
+
+/**
+ * What the server holds for this person: "<count> <sources> <now|late>", or "0". Late = agreed over 5 s before it was
+ * saved (a yes kept on the phone). Waits up to 45 s for `expected` agreements.
+ */
+async function agreements(email: string, expected: string): Promise<string> {
+  const userId = await findUserId(email);
+  if (!userId) throw new Error(`No user with email ${email}`);
+  let last = '0';
+  for (let i = 0; i < 90; i += 1) {
+    const { data, error } = await admin.from('user_agreements').select('source, agreed_at, recorded_at').eq('user_id', userId);
+    if (error) throw error;
+    if (data.length > 0) {
+      const late = data.some((a) => Date.parse(a.recorded_at) - Date.parse(a.agreed_at) > 5000);
+      last = `${data.length} ${[...new Set(data.map((a) => a.source))].sort().join('+')} ${late ? 'late' : 'now'}`;
+    }
+    if (String(data.length) === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
+/** Light or Dark and the text size of the booted simulator (iOS names: large is the default). */
+function simLook(look: string, size: string): void {
+  if (look !== 'light' && look !== 'dark') throw new Error('sim-look takes light or dark');
+  if (!/^[a-z-]+$/.test(size)) throw new Error('sim-look: not a text size');
+  execFileSync('xcrun', ['simctl', 'ui', 'booted', 'appearance', look]);
+  execFileSync('xcrun', ['simctl', 'ui', 'booted', 'content_size', size]);
+}
+
 async function run(action: string, email: string, name: string): Promise<string | void> {
   if (action === 'confirmlink') return confirmLink(email);
   if (action === 'invitelink') return inviteLink(email, name);
@@ -1583,6 +1634,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'form-status') return formStatus(email);
   // For log-sets the "name" is the expected count.
   if (action === 'log-sets') return logSets(email, name);
+  if (action === 'agreements') return agreements(email, name);
   if (action === 'net-down') return netSwitch(false);
   if (action === 'net-up') return netSwitch(true);
   if (action === 'invite') await invite(email, name);
@@ -1591,6 +1643,10 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup') await cleanup(email);
   else if (action === 'remove') await remove(email);
   else if (action === 'sim-push') simPush(email);
+  // The "email" is on or off; then light or dark (the "name" is the text size).
+  else if (action === 'consent-switch') await consentSwitch(email);
+  else if (action === 'sim-look') simLook(email, name || 'large');
+  else if (action === 'consent-client') await consentClient(email, name);
   else if (action === 'assign') await assign(email);
   else if (action === 'cleanup-workouts') await cleanupWorkouts();
   else if (action === 'assign-today') await assignToday(email);

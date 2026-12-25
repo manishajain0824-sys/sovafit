@@ -1,0 +1,46 @@
+# Join consent pictures at the normal text size, Light then Dark, to hold beside the drawings
+# (~/sovafit-ops/feedback/2026-12-24-join-consent/pics). Needs scripts/mobile-e2e.sh (it goes offline):
+#   MOBILE_E2E_DEVICE="<device>" pnpm mobile:e2e consent/pictures.yaml     once on a normal phone, once on a small one
+# Turns the switch on in the LOCAL database and puts it, the simulator's look and the text size back at the end.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+onFlowComplete:
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: net-up, EMAIL: '-' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: consent-switch, EMAIL: 'off' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: sim-look, EMAIL: light, NAME: large }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: light, NAME: large }
+- runFlow:
+    file: parts/join-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+- runFlow:
+    file: parts/question-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+- runFlow:
+    file: parts/home-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: dark, NAME: large }
+- runFlow:
+    file: parts/join-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+- runFlow:
+    file: parts/question-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+- runFlow:
+    file: parts/home-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }

@@ -45,6 +45,11 @@
 //   seed-rest-day      a rest day for client@demo.local: no logs or "E2E " plans, and "E2E Past Squat" finished 2 days ago
 //   log-sets           the done-set count of EMAIL's workout in progress on the server ("none" if there is none),
 //                      waiting up to 45 s for NAME (the expected count)
+//   consent-switch     join consent on or off (EMAIL = on | off); every flow that turns it on puts it back
+//   consent-client     a fresh Demo Coaching client (EMAIL, NAME; password e2e-password-123) who never agreed
+//   agreements         "<count> <source> <now|late>" of EMAIL's saved agreements ("0" if none), waiting up to 45 s for
+//                      NAME (the expected count)
+//   sim-look           the booted simulator's look (EMAIL = light | dark) and text size (NAME, iOS name; default large)
 //   net-down / net-up  closes / reopens the app's relay to local Supabase (offline test; needs scripts/mobile-e2e.sh)
 //   sim-push           delivers a coach-message push (EMAIL = its text) to the booted simulator (xcrun simctl push)
 var url = HELPER_URL + '/' + ACTION + '?email=' + encodeURIComponent(EMAIL);

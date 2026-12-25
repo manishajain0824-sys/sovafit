@@ -1,0 +1,148 @@
+# Pictures join-1 to join-6 and sizes-1 (its end), then really joins. Inputs (env): EMAIL, PASSWORD, LOOK (names the shots).
+appId: app.sovafit.client
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- runScript:
+    file: ../../helpers/invite-link.js
+    env: { EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- openLink: ${output.link}
+# Safari or iOS may ask "Open in Sovafit?"; the prompt can appear late.
+- repeat:
+    times: 3
+    while:
+      notVisible: 'Join Demo Coaching.*'
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: 'Join Demo Coaching.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-1-top
+# Show the password: iOS's "Use Strong Password?" sheet swallows text typed in a hidden box.
+- tapOn:
+    id: toggle-password
+- tapOn:
+    id: password-input
+- inputText: ${PASSWORD}
+- scrollUntilVisible:
+    element:
+      id: dob-day
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: dob-day
+- inputText: '14'
+- tapOn:
+    id: dob-month
+- inputText: '03'
+- scrollUntilVisible:
+    element:
+      id: dob-year
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: dob-year
+- inputText: '1992'
+# No box ticked: both say what is missing, nobody joins.
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: join-button
+- scrollUntilVisible:
+    element:
+      id: health-tick-error
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: health-tick-error
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-2-boxes
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-2-end
+- scrollUntilVisible:
+    element:
+      id: adult-tick
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: adult-tick
+- scrollUntilVisible:
+    element:
+      id: health-tick-error
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-3-health-missing
+- tapOn:
+    id: health-tick
+- assertNotVisible:
+    id: health-tick-error
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-4-ready
+# No connection: everything typed and ticked stays.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- tapOn:
+    id: join-button
+- extendedWaitUntil:
+    visible:
+      id: join-error
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-6-offline
+- assertVisible: 'No connection. Check your internet and try again.'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- tapOn:
+    id: join-button
+# iOS may offer to save the password; dismiss it if shown.
+- tapOn:
+    text: Not Now
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 30000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
+- assertTrue: '${output.call.startsWith("3 join ")}'
