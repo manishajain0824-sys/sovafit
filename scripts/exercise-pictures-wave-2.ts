@@ -229,7 +229,7 @@ async function main(): Promise<void> {
   const wave1Dir = values.wave1 ?? path.join(home, 'sovafit-ops/exercise-drawings/upload-red');
   if (path.resolve(dest).startsWith(path.resolve(library))) throw new Error('dest must not be inside the library (read-only)');
   if (path.resolve(dest).startsWith(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))) throw new Error('dest must be outside the repo');
-  const r = await buildWave2({ library, dest, wave1Dir, dryRun: values['dry-run'] === true, migrationFile: values.migration });
+  const r = await buildWave2({ library, dest, wave1Dir, dryRun: values['dry-run'] === true, ...(values.migration !== undefined && { migrationFile: values.migration }) });
   console.log(`Wave 2: ${r.wave.length} exercises, ${r.files} files (${(r.bytes / 1048576).toFixed(1)} MB); added ${r.added}, already there ${r.alreadyThere}; left out ${r.noSource.length}; name differences ${r.nameDiffs.length}`);
   for (const n of r.noSource) console.log(`  left out ${n.slug}: ${n.why}`);
   for (const d of r.nameDiffs) console.log(`  name differs ${d.slug}: list "${d.list}" / library "${d.library}"`);
