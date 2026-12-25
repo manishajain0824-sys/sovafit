@@ -24,6 +24,7 @@ import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
+import { sendAsOutbox } from './send-as';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
 import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
@@ -164,7 +165,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       storage: AsyncStorage,
       userId: me,
       workspaceId,
-      send: sendFoodOp,
+      send: sendAsOutbox(me, sendFoodOp),
       onChange: setOps,
       onSent: (op) => {
         // Audit 2: into the days first, in the same render the queue drops it (no flash back, no ghost on a failed read).

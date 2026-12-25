@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- test doubles: mocked server actions return untyped promises and act() callbacks are async by contract */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { addDays, localToday } from '@caltracker/shared';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 
@@ -49,6 +49,11 @@ async function type(el: HTMLElement, value: string) {
   });
 }
 const click = (el: HTMLElement) => act(async () => { el.click(); });
+
+// The first import of the builder loads and transforms the whole page (about 70% of the first test's time when measured).
+// On a busy CI runner that alone took the first test to its 5 s limit, so it happens here, once, with its own limit;
+// mount() then gets the loaded module at once.
+beforeAll(async () => { await import('./plan-builder'); }, 60_000);
 
 beforeEach(() => {
   vi.clearAllMocks();
