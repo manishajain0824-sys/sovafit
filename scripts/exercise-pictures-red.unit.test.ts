@@ -4,7 +4,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { build, checkWaiting, loadWaiting, parseWaiting, patchMigration, renderNames, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+import { build, checkWaiting, loadWaiting, parseWaiting, patchMigration, renderNames, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, versionOf, selectExercises, type StatusRow } from './exercise-pictures-red';
 
 const NONE = { waiting: {}, recheck: [] };
 
@@ -48,14 +48,20 @@ describe('selectExercises', () => {
 });
 
 describe('redObjectPaths', () => {
-  it('are new paths under caltracker/red/, which the apps show, never the old caltracker/<folder>/', () => {
-    expect(redObjectPaths('caltracker:jumping-jack')).toEqual([
-      'caltracker/red/caltracker-jumping-jack/0.webp',
-      'caltracker/red/caltracker-jumping-jack/0-thumb.webp',
-      'caltracker/red/caltracker-jumping-jack/1.webp',
-      'caltracker/red/caltracker-jumping-jack/1-thumb.webp',
+  it('are new paths under caltracker/red/, which the apps show, with the picture version in the name', () => {
+    expect(redObjectPaths('caltracker:jumping-jack', 'abcdef0123')).toEqual([
+      'caltracker/red/caltracker-jumping-jack/abcdef0123/0.webp',
+      'caltracker/red/caltracker-jumping-jack/abcdef0123/0-thumb.webp',
+      'caltracker/red/caltracker-jumping-jack/abcdef0123/1.webp',
+      'caltracker/red/caltracker-jumping-jack/abcdef0123/1-thumb.webp',
     ]);
-    expect(redObjectPaths('Pullups').every((p) => p.startsWith('caltracker/red/'))).toBe(true);
+    expect(redObjectPaths('Pullups', 'abcdef0123').every((p) => p.startsWith('caltracker/red/'))).toBe(true);
+    expect(() => redObjectPaths('A', '../x')).toThrow(/version/);
+  });
+  it('another picture gives another version, the same pictures the same', () => {
+    expect(versionOf(['a', 'b'])).toBe(versionOf(['a', 'b']));
+    expect(versionOf(['a', 'b'])).not.toBe(versionOf(['a', 'c']));
+    expect(versionOf(['a', 'b'])).toMatch(/^[0-9a-f]{10}$/);
   });
 });
 
@@ -85,7 +91,7 @@ describe('build', () => {
     const first = await build({ waiting: NONE, library: lib, dest });
     expect(first.added).toEqual(['A']);
     const m1 = parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8'));
-    expect(m1.map((m) => m.objectPath)).toEqual(redObjectPaths('A'));
+    expect(m1.map((m) => m.objectPath)).toEqual(redObjectPaths('A', versionOf(m1.filter((m) => !m.objectPath.endsWith('-thumb.webp')).map((m) => m.sha256))));
     const full = await sharp(await readFile(path.join(dest, 'files', m1[0]!.objectPath))).metadata();
     const thumb = await sharp(await readFile(path.join(dest, 'files', m1[1]!.objectPath))).metadata();
     expect([full.format, full.width]).toEqual(['webp', 1600]);
@@ -160,9 +166,12 @@ describe('holds, shared pictures and Fable check', () => {
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
     const r = await build({ waiting: NONE, library: lib, dest });
     expect([r.two, r.one, r.shared]).toEqual([0, 1, 1]);
-    expect(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => m.objectPath)).toEqual(redObjectPaths('H', 1));
+    expect(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => m.objectPath)).toEqual(expect.arrayContaining([expect.stringMatching(/^caltracker\/red\/h\/[0-9a-f]{10}\/0\.webp$/)]));
     const wave = JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string; paths: string[] }[];
-    expect(wave).toEqual([{ external_id: 'H', paths: ['caltracker/red/h/0.webp'] }, { external_id: 'S', paths: ['caltracker/red/h/0.webp'] }]);
+    const hp = wave[0]!.paths;
+    expect(hp).toHaveLength(1);
+    expect(hp[0]).toMatch(/^caltracker\/red\/h\/[0-9a-f]{10}\/0\.webp$/);
+    expect(wave).toEqual([{ external_id: 'H', paths: hp }, { external_id: 'S', paths: hp }]);
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | v | r |\n| H | REDRAWW | x |');
     await expect(build({ waiting: NONE, library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
   });
@@ -210,11 +219,12 @@ describe('the one waiting list', () => {
     expect([dry.redrawn, dry.removed, (await files()).length]).toEqual([['A'], ['B'], 8]);
     const r = await build({ waiting, library: lib, dest });
     expect([r.added, r.redrawn, r.removed]).toEqual([[], ['A'], ['B']]);
-    expect(await files()).toEqual([...redObjectPaths('A', 2)].sort());
+    expect(r.changedDrawings).toEqual(['A']);
     const second = await shas();
     expect([...second.keys()].sort()).toEqual(await files());
-    expect(second.get('caltracker/red/a/0.webp')).toBe(first.get('caltracker/red/a/0.webp'));
-    expect(second.get('caltracker/red/a/1.webp')).not.toBe(first.get('caltracker/red/a/1.webp'));
+    expect(second.size).toBe(4);
+    // The redrawn picture got a NEW path: none of the old paths is reused for a different picture.
+    expect([...second.keys()].filter((k) => first.has(k))).toEqual([]);
   });
   it('rejects a bad file', () => {
     expect(() => parseWaiting('{"waiting":{"A":""},"recheck":[]}')).toThrow(/reason/);

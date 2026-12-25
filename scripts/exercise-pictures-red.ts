@@ -203,10 +203,19 @@ export function redFolder(slug: string): string {
   return folderFor(slug);
 }
 
-/** The object paths of an exercise: picture, its preview, then the same for the second picture (count 2, the default). */
-export function redObjectPaths(slug: string, count = 2): string[] {
-  const folder = redFolder(slug);
-  return Array.from({ length: count }, (_, i) => i).flatMap((i) => [`${RED_PREFIX}${folder}/${i}.webp`, thumbPathOf(`${RED_PREFIX}${folder}/${i}.webp`)]);
+/** Version of an exercise's pictures: the first 10 hex digits of the sha256 over its full pictures' hashes. A redrawn picture is a new path. */
+export function versionOf(fullHashes: readonly string[]): string {
+  return createHash('sha256').update(fullHashes.join(',')).digest('hex').slice(0, 10);
+}
+
+/**
+ * The object paths of an exercise: picture, its preview, then the same for the second picture (count 2, the default). The
+ * version is part of the path (caltracker/red/<folder>/<version>/0.webp), so a redrawn picture never reuses an old path.
+ */
+export function redObjectPaths(slug: string, version: string, count = 2): string[] {
+  if (!/^[0-9a-f]{10}$/.test(version)) throw new Error(`bad version ${version}`);
+  const folder = `${RED_PREFIX}${redFolder(slug)}/${version}`;
+  return Array.from({ length: count }, (_, i) => i).flatMap((i) => [`${folder}/${i}.webp`, thumbPathOf(`${folder}/${i}.webp`)]);
 }
 
 export interface Selection {
@@ -305,6 +314,8 @@ export interface BuildResult {
   alreadyThere: string[];
   /** Were in dest with other pictures: replaced. */
   redrawn: string[];
+  /** Of `redrawn`: those whose pixels changed since the last build (the rest only got a new path). */
+  changedDrawings: string[];
   /** Were in dest but are not selected any more: files removed. */
   removed: string[];
   skipped: Selection['skipped'];
@@ -338,17 +349,19 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
   const added: string[] = [];
   const alreadyThere: string[] = [];
   const redrawn: string[] = [];
+  const changedDrawings: string[] = [];
   for (const { slug, externalId, pictures, sameAs } of include) {
     if (sameAs) continue;
+    const made: { full: Buffer; thumb: Buffer }[] = [];
+    for (const picture of pictures) made.push(await processExerciseImage(await readFile(src(slug, picture))));
+    const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+    const paths = redObjectPaths(externalId, versionOf(made.map((m) => hash(m.full))), pictures.length);
     const rows: ManifestRow[] = [];
     const files: [string, Buffer][] = [];
-    const paths = redObjectPaths(externalId, pictures.length);
-    for (const [i, picture] of pictures.entries()) {
-      const { full, thumb } = await processExerciseImage(await readFile(src(slug, picture)));
-      const [objectPath, thumbPath] = [paths[i * 2]!, paths[i * 2 + 1]!];
-      for (const [p, b] of [[objectPath, full], [thumbPath, thumb]] as const) {
+    for (const [i, m] of made.entries()) {
+      for (const [p, b] of [[paths[i * 2]!, m.full], [paths[i * 2 + 1]!, m.thumb]] as const) {
         files.push([p, b]);
-        rows.push({ externalId, objectPath: p, bytes: b.length, sha256: createHash('sha256').update(b).digest('hex') });
+        rows.push({ externalId, objectPath: p, bytes: b.length, sha256: hash(b) });
       }
     }
     const old = before.filter((m) => m.externalId === externalId);
@@ -359,10 +372,14 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
       continue;
     }
     (old.length > 0 ? redrawn : added).push(externalId);
+    // A picture whose pixels differ from the last build (compared by file name, as the folder name changes with the version).
+    const leaf = (o: string) => o.slice(o.lastIndexOf('/') + 1);
+    if (old.length > 0 && !rows.every((r) => old.some((o) => leaf(o.objectPath) === leaf(r.objectPath) && o.sha256 === r.sha256))) changedDrawings.push(externalId);
     if (opts.dryRun) continue;
     for (const [p, b] of files) {
       const file = path.join(dest, 'files', p);
-      if (old.length === 0 && existsSync(file)) throw new Error(`Refusing to overwrite ${file}`);
+      // Paths carry the version, so an existing file can only be the same picture; anything else is a bug: never overwrite.
+      if (existsSync(file) && createHash('sha256').update(await readFile(file)).digest('hex') !== createHash('sha256').update(b).digest('hex')) throw new Error(`Refusing to overwrite ${file}`);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, b);
     }
@@ -403,7 +420,7 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
     two: own.filter((i) => i.pictures.length === 2).length,
     one: own.filter((i) => i.pictures.length === 1).length,
     shared: include.length - own.length,
-    added, alreadyThere, redrawn, removed, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0),
+    added, alreadyThere, redrawn, changedDrawings, removed, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0),
   };
 }
 
@@ -416,7 +433,8 @@ async function main(): Promise<void> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   if (path.resolve(dest).startsWith(path.resolve(here, '..'))) throw new Error('dest must be outside the repo');
   const r = await build({ library, dest, dryRun: values['dry-run'] === true, batches: values.batches?.split(',').map((b) => b.trim()), namesFile: values.names, migrationFile: values.migration });
-  console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, redrawn ${r.redrawn.length}, removed ${r.removed.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
+  console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, redrawn ${r.redrawn.length} (pictures changed: ${r.changedDrawings.length}), removed ${r.removed.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
+  for (const id of r.changedDrawings) console.log(`  drawing changed since the last build: ${id}`);
   for (const s of r.skipped) console.log(`  left out ${s.slug}: ${s.reason}`);
 }
 

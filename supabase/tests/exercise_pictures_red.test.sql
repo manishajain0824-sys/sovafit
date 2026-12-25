@@ -1,6 +1,6 @@
 -- Migration 20261224145000: private.apply_exercise_image_wave / undo_exercise_image_wave and their history tables.
 begin;
-select plan(32);
+select plan(39);
 
 select tests.create_user('coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_workspace('Workspace A', :'coach_a') as ws_a \gset
@@ -103,6 +103,25 @@ select is((select array_agg(image_paths::text order by external_id) from public.
 select is((select count(*)::int from private.undo_exercise_image_wave('t3')), 2, 'undo of that wave restores both');
 select is((select array_agg(image_paths::text order by external_id) from public.exercises where external_id in ('zz_red_d', 'zz_red_e')),
   array['{free-exercise-db/zz_red_d/0.webp}', '{}'], 'with their old values');
+
+-- 6. Waves are named in the history; undo never overwrites a later change ----------------------------------------------
+-- zz_red_a is in wave t1 (apply above). A second wave moves it again.
+insert into storage.objects (bucket_id, name) values
+  ('exercise-images', 'caltracker/red/zz-red-a/v2/0.webp'), ('exercise-images', 'caltracker/red/zz-red-a/v2/0-thumb.webp');
+select is((select outcome from private.apply_exercise_image_wave('t4',
+  '[{"external_id":"zz_red_a","paths":["caltracker/red/zz-red-a/v2/0.webp"]}]') where external_id = 'zz_red_a'), 'set', 'a second wave sets the row again');
+select is((select array_agg(wave order by wave) from private.exercise_image_history where external_id = 'zz_red_a'), array['t1', 't4'],
+  'the history names each wave: one row per wave for the same exercise');
+select is((select old_image_paths from private.exercise_image_history where external_id = 'zz_red_a' and wave = 't4'),
+  array['caltracker/red/zz-red-a/0.webp', 'caltracker/red/zz-red-a/1.webp'], 'wave t4 saved the value wave t1 had set, not the original');
+select is((select outcome from private.undo_exercise_image_wave('t4') where external_id = 'zz_red_a'), 'restored', 'undoing wave t4 works on a row wave t1 also changed');
+select is((select image_paths from public.exercises where external_id = 'zz_red_a'),
+  array['caltracker/red/zz-red-a/0.webp', 'caltracker/red/zz-red-a/1.webp'], 'and brings back wave t1''s paths, not the free-exercise-db ones');
+-- A later change after wave t1: undo of t1 must leave it alone and say so.
+update public.exercises set image_paths = array['custom/later/0.webp'] where external_id = 'zz_red_b';
+select is((select outcome from private.undo_exercise_image_wave('t1') where external_id = 'zz_red_b'), 'changed since',
+  'undo of a row changed since is reported as "changed since"');
+select is((select image_paths from public.exercises where external_id = 'zz_red_b'), array['custom/later/0.webp'], 'and the later change is not overwritten');
 
 select is((select md5(string_agg(id::text || image_paths::text, ',' order by id)) from public.exercises
   where coalesce(external_id, '') not in ('zz_red_a', 'zz_red_b', 'zz_red_c', 'zz_red_d', 'zz_red_e')), :'others_before', 'no other exercise changed');
