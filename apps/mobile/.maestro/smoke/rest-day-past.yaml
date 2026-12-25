@@ -47,8 +47,8 @@ env:
     text: 'Barbell Squat.*'
 - tapOn:
     id: close-section
+# No set is ticked, so it is thrown away without a second question.
 - tapOn: 'Discard workout'
-- tapOn: 'Discard'
 - extendedWaitUntil:
     visible:
       id: today-rest
