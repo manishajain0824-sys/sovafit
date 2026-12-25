@@ -207,7 +207,8 @@ export const photoCard = {
   tagFill: 'rgba(0,0,0,0.35)',
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
-  meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
+  /** The started card's progress bar: orange in every look (approved Swap drawing v8); the card is dark in both themes. */
+  meter: dynamicColor(colors.dark.meter, colors.dark.meter),
 } as const;
 
 // ---- Workout photos (v2, owner 4 Dec 2026: sovafit-ops/feedback/2026-12-04-workout-photos-v2) ---------------------
