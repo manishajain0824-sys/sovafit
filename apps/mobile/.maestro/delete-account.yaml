@@ -32,6 +32,11 @@ env:
     file: helpers/call.js
     env: { ACTION: invite, EMAIL: '${EMAIL}', NAME: 'Delete Me' }
 - tapOn: 'Check again'
+# "Check again" only finds the invite; the client joins with their own tap.
+- extendedWaitUntil:
+    visible: 'Join Demo Coaching?'
+    timeout: 20000
+- tapOn: 'Join Demo Coaching'
 - extendedWaitUntil:
     visible:
       id: today-greeting

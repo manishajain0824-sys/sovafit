@@ -31,6 +31,18 @@ env:
 - tapOn:
     id: password-input
 - inputText: ${PASSWORD}
+# Date of birth and the 18+ box are required to join (join-invite.yaml checks the age rule itself).
+- tapOn:
+    id: dob-day
+- inputText: '7'
+- tapOn:
+    id: dob-month
+- inputText: '3'
+- tapOn:
+    id: dob-year
+- inputText: '1990'
+- tapOn:
+    id: adult-tick
 - tapOn:
     id: join-button
 - tapOn:
@@ -50,6 +62,7 @@ env:
 - extendedWaitUntil:
     visible: "You're no longer connected to Demo Coaching. If that's a mistake, ask your coach to invite you again."
     timeout: 20000
+- takeScreenshot: removed-1-ask-your-coach
 # The coach re-invites them: tapping the new link while still signed in accepts it and goes straight in
 # (no "Check again" needed).
 - runScript:
