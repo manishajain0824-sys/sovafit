@@ -453,6 +453,103 @@ t('if the invites cannot be protected first, the account stays and signing in is
   assert(await canSignIn(to, PASSWORD));
 });
 
+/** accept_invite_for really runs and commits, then its reply is lost on the way back. */
+function adminReplyLost() {
+  const patched = patchableAdmin();
+  const realRpc = patched.rpc.bind(patched);
+  patched.rpc = ((fn: string, args: Record<string, unknown>) =>
+    fn !== 'accept_invite_for'
+      ? realRpc(fn, args)
+      : (async () => {
+        await realRpc(fn, args);
+        return { data: null, error: { message: 'TypeError: fetch failed' } };
+      })()) as unknown as typeof patched.rpc;
+  return patched;
+}
+
+t('the accept went through but its reply was lost: a successful join, the account stays linked', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join T');
+  const to = email('lost-reply');
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await joinWith(adminReplyLost(), token)).json(), { ok: true, email: to });
+  const user = await findUser(to);
+  assert(user, 'the joined account is still there');
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+  assert(await canSignIn(to, PASSWORD));
+});
+
+t('if it cannot tell whether the join went through, the account stays', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join U');
+  const to = email('unknown');
+  const { token } = await makeInvite(ws, ownerId, to);
+  const patched = adminReplyLost();
+  const realFrom = patched.from.bind(patched);
+  // A table that does not exist: Postgres refuses the check itself.
+  patched.from = ((table: string) => realFrom(table === 'workspace_members' ? 'no_such_table' : table)) as typeof patched.from;
+  assertEquals((await joinWith(patched, token)).status, 500);
+  const user = await findUser(to);
+  assert(user, 'the joined account is still there');
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+});
+
+t('the date of birth did not save and the account stays: the app asks for the date later', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join V');
+  // A new account whose address can't be released.
+  const fresh = email('dob-kept');
+  const first = await makeInvite(ws, ownerId, fresh);
+  const patched = adminRefusedOnce({ dateOfBirth: '1890-01-01' });
+  const realUpdate = patched.auth.admin.updateUserById.bind(patched.auth.admin);
+  patched.auth.admin.updateUserById = (id, attrs) =>
+    attrs.email
+      ? (Promise.resolve({ data: { user: null }, error: Object.assign(new Error('down'), { status: 500 }) }) as never)
+      : realUpdate(id, attrs);
+  assertEquals((await joinWith(patched, first.token)).status, 500);
+  assertEquals((await findUser(fresh))?.app_metadata?.dob_pending, true);
+  assertEquals(await linkStatus(first.token), 'valid');
+
+  // An unconfirmed account that was taken over is never deleted. Its first profile update is the name, so refuse the second.
+  const taken = email('dob-taken');
+  await makeUser(taken, { confirmed: false });
+  const second = await makeInvite(ws, ownerId, taken);
+  const refusing = patchableAdmin();
+  const realFrom = refusing.from.bind(refusing);
+  refusing.from = ((table: string) => {
+    const query = realFrom(table);
+    const update = query.update.bind(query);
+    query.update = ((v: Record<string, unknown>) =>
+      update('date_of_birth' in v ? { ...v, date_of_birth: '1890-01-01' } : v)) as typeof query.update;
+    return query;
+  }) as typeof refusing.from;
+  assertEquals((await joinWith(refusing, second.token)).status, 500);
+  assertEquals((await findUser(taken))?.app_metadata?.dob_pending, true);
+});
+
+t('the delete fails: the log names the account id and nothing else about the person', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join W');
+  const to = email('undeleted');
+  const { token } = await makeInvite(ws, ownerId, to);
+  const patched = adminRefusedOnce({ accept: { p_invite_id: 'not-a-uuid' } });
+  let id = '';
+  patched.auth.admin.deleteUser = (userId: string) => {
+    id = userId;
+    const error = Object.assign(new Error(`could not delete ${to} (Sam Lee)`), { code: 'unexpected_failure', status: 500 });
+    return Promise.resolve({ data: { user: null }, error }) as never;
+  };
+  const logged: string[] = [];
+  const realError = console.error;
+  console.error = (...a: unknown[]) => void logged.push(a.map(String).join(' '));
+  try {
+    assertEquals((await joinWith(patched, token)).status, 500);
+  } finally {
+    console.error = realError;
+    if (id) await admin.auth.admin.deleteUser(id);
+  }
+  const line = logged.find((l) => l.includes(id));
+  assert(id && line, `the account id is logged: ${JSON.stringify(logged)}`);
+  assert(!/@|Sam|Lee/.test(logged.join(' ')), JSON.stringify(logged));
+  assertEquals(await linkStatus(token), 'valid');
+});
+
 t('a password Auth refuses comes back as weak_password, not a generic error', async () => {
   const { ws, ownerId } = await makeWorkspace('Join K');
   const to = email('weak');

@@ -35,7 +35,7 @@ const db = vi.hoisted(() => ({
   startSignupRow: vi.fn<(...a: unknown[]) => Promise<string>>(),
   checkSignupCode: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   createCoachAccount: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
-  deleteAccount: vi.fn<(...a: unknown[]) => Promise<void>>(() => Promise.resolve()),
+  deleteAccount: vi.fn<(...a: unknown[]) => Promise<boolean>>(() => Promise.resolve(true)),
   completeSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   findCompletedSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
 }));
@@ -274,6 +274,19 @@ describe('finishSignup', () => {
     expect((await finishSignup(AT_CODE, code())).message).toMatch(/already had a free trial/);
     expect(db.findCompletedSignup).not.toHaveBeenCalled();
     expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
+  });
+
+  it('an account that can’t be removed again: the coach is asked to write to support, never told to try again', async () => {
+    db.deleteAccount.mockResolvedValue(false);
+    for (const reason of ['unavailable', 'not_verified', 'closed']) {
+      db.completeSignup.mockResolvedValue({ ok: false, reason });
+      const { message } = await finishSignup(AT_CODE, code());
+      expect(message, reason).toMatch(/couldn’t finish creating your account. Email support@sovafit.app/);
+      expect(message, reason).not.toMatch(/try again/i);
+    }
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'not_undone' });
+    expect((await finishSignup(AT_CODE, code())).message).toMatch(/couldn’t finish creating your account/);
+    db.deleteAccount.mockResolvedValue(true);
   });
 
   it('an email that got an account meanwhile is sent to sign in', async () => {
