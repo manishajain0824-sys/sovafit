@@ -4,9 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { LOG_STATUSES, WorkoutLogDoc, codeForMessage, type Database, type LogStatus } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { getOpenClientFlags } from '@/lib/client-flags';
+import { loadLastTimes } from '@/lib/coach-session';
 import { loadLog } from '@/lib/logs';
+import { loadProgression } from '@/lib/progression';
 import { recomputeAward } from '@/lib/recompute-award';
 import { createServerSupabase } from '@/lib/supabase/server';
+import type { Prefill } from './prefill-model';
 
 // The coach's session logging. Every action starts with requireCoach(); the database does the real authorization:
 // coach_save_workout_log and take_over_workout_log check the caller coaches the client's workspace and that the
@@ -57,6 +61,22 @@ export async function loadSession(logId: string): Promise<WorkoutLogDoc | null> 
   await requireCoach();
   const loaded = await loadLog(await createServerSupabase(), logId);
   return loaded?.log ?? null;
+}
+
+/**
+ * Last time and the Auto progression history for exercises swapped in during the session, read as the page reads them for
+ * the others: with the coach's own sign-in, so the database gives nothing about another workspace's client.
+ */
+export async function loadPrefill(input: { clientId: string; workoutId: string; exerciseIds: string[] }): Promise<Prefill> {
+  await requireCoach();
+  const ids = input.exerciseIds.filter((id) => UUID.test(id)).slice(0, 100);
+  if (!UUID.test(input.clientId) || !UUID.test(input.workoutId) || ids.length === 0) return { lastTimes: {}, progression: {} };
+  const [supabase, flags] = await Promise.all([createServerSupabase(), getOpenClientFlags(input.clientId)]);
+  const [lastTimes, progression] = await Promise.all([
+    loadLastTimes(supabase, input.clientId, ids),
+    loadProgression(supabase, input.workoutId, ids, flags),
+  ]);
+  return { lastTimes, progression };
 }
 
 /** "Take over": the client was logging this on the phone; from now on only the coach changes it. */
