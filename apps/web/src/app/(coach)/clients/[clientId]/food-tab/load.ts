@@ -57,7 +57,7 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
   const stretches = ((temps.data ?? []) as unknown as (TempGoalDbRow & { id: string })[]).flatMap((r) => tempRowOf(r) ?? []);
   let training = new Set<IsoDate>();
   // Only a zigzag on workout days, or Training / rest, needs to know which days those are.
-  const needsWorkouts = (p: { pattern: string; highDaysFrom?: string }) => p.pattern === 'training_rest' || (p.pattern === 'zigzag' && p.highDaysFrom === 'scheduled');
+  const needsWorkouts = (p: { pattern: string; highDaysFrom?: string }) => p.pattern === 'training_rest' || (p.pattern === 'zigzag' && (p.highDaysFrom === 'scheduled' || p.highDaysFrom === 'manual'));
   if (stretches.some((t) => needsWorkouts(t.plan)) || records.some((r) => needsWorkouts(r.plan))) {
     const planned = await supabase.from('workouts').select('scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', monday).lte('scheduled_on', addDays(monday, 6));
     if (planned.error) throw new Error(`Could not load the scheduled workouts: ${planned.error.message}`);

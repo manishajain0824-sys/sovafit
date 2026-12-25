@@ -60,5 +60,11 @@ describe('loadFoodWeek: the weekly plan', () => {
   it('a failed read of the weekly plan is an error, never a silent plain goal', async () => {
     await expect(loadFoodWeek(db(tables(ok([]), { data: null, error: { message: 'plans down' } })), 'w', 'c', '2026-12-21')).rejects.toThrow('plans down');
   });
+  it('a hand-picked zigzag with no picked date this week falls back to the workout days, like the phone', async () => {
+    const manual = { ...zig, high_days_from: 'manual', manual_high_dates: ['2026-12-01'] };
+    const w = await loadFoodWeek(db(tables(ok([]), ok([manual]))), 'w', 'c', '2026-12-21');
+    // The scheduled workout is Wednesday 23 Dec: that day is the higher one.
+    expect(w.dayTargets['2026-12-23']!.calories!).toBeGreaterThan(w.dayTargets['2026-12-24']!.calories!);
+    expect(calls).toContain('workouts');
+  });
 });
-
