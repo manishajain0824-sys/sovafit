@@ -155,3 +155,6 @@
   @keyframes shine{0%{opacity:1;background-position:130% 0}99%{opacity:1}100%{opacity:0;background-position:-30% 0}}
 }
 @media print{.stWrap[data-state=wait]{opacity:1}}
+
+/* at 200% text "Questionnaires" is wider than a phone: let it break instead of pushing the section off the page */
+.longWord{overflow-wrap:anywhere}

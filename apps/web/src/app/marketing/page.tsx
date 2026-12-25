@@ -272,7 +272,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.split}>
             <div className={s.checkCopy}>
               <div className={s.head}>
-                <h2 className={s.h2}>Questionnaires and check-ins, in the app</h2>
+                <h2 className={`${s.h2} ${f.longWord}`}>Questionnaires and check-ins, in the app</h2>
                 <p className={s.sub}>
                   Gather key client information, create your own check-ins, and send them whenever you need.
                 </p>

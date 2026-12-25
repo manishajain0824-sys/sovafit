@@ -276,6 +276,22 @@ test.describe('home: Follow one client', () => {
       }
     }
   });
+  test('at 200% text nothing runs past the edge of the page', async ({ page }) => {
+    await preview(page);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${SITE}/`);
+      await page.locator('[data-follow]').scrollIntoViewIfNeeded();
+      const cut = await page.evaluate(() => {
+        const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
+        for (const [el, size] of sizes) el.style.fontSize = `${size * 2}px`;
+        const edge = document.documentElement.clientWidth;
+        const texts = [...document.querySelectorAll<HTMLElement>('main h1, main h2, main h3, main p')];
+        return texts.filter((el) => !el.closest('[aria-hidden="true"]') && el.getBoundingClientRect().right > edge + 1).map((el) => el.textContent?.slice(0, 40));
+      });
+      expect(cut, `cut off at ${width}`).toEqual([]);
+    }
+  });
   test('the page does not move while it loads, at 390 and 1280', async ({ page }) => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
