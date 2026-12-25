@@ -6,14 +6,15 @@
 //
 // Defaults: library ~/sovafit-ops/exercise-drawings/library-2026-12-24, dest ~/sovafit-ops/exercise-drawings/upload-red.
 // Only exercises whose start AND end picture are marked "pass" (and whose PNGs exist), whose slug is a built-in
-// exercise (exercises.json of the library) and that are not in library-mismatch.csv are made. A rerun for the next wave
+// exercise (exercises.json of the library) and that are not on the short waiting list (WAITING) are made. A rerun for the next wave
 // only adds: an exercise already in dest is never rewritten. Nothing is written to the library folder.
 //
 // Pictures: "start" + "end" (two), or a single "hold" (status.csv picture = hold; one picture). An exercise with only a
 // start row is NOT guessed to be a hold: it is left out until the row says hold (or the end is drawn). Optional
 // library/shared.csv (slug,same_as): the exercise reuses the pictures of another exercise (no copy; same object paths).
-// Optional library/luis-check.md: each line under "## Luis's answers" is one wrong exercise ("<name> | <why>"); it is left
-// out. A line it cannot match, or no such section, stops the script (fail closed).
+// library/fable-check.md (required): its table (| slug | verdict | reason |) lists flagged exercises; a REDRAW verdict leaves
+// the exercise out, a slug not in the table counts as OK. A missing file or table, or a verdict it cannot read, stops
+// the script (fail closed).
 //
 // Object paths are NEW, beside the old ones: caltracker/red/<folder>/{0,1}.webp + -thumb.webp. The apps show every
 // path under caltracker/ (packages/shared own-images.ts), so no app update is needed.
@@ -38,31 +39,46 @@ export function neededPictures(pictures: readonly string[]): readonly string[] {
 }
 
 /**
- * Slugs Luis marked wrong: the lines under the heading "## Luis's answers" of luis-check.md, one per wrong exercise as
- * "<name or slug> | <why>" (":" also works, a leading "-" or "*" is fine). A line in parentheses, e.g. "(none yet)", and
- * blank lines are ignored; everything outside that section is ignored. Fails closed: no such section, or a line whose
- * exercise is not in `known` (name or slug -> slug), throws. Pure.
+ * Exercises whose picture and the app's own main-muscle label disagree (Fable check, 25 Dec): their picture is fine but they
+ * wait until the library label is decided (volume counts depend on it). Keys: status.csv slug; the caltracker: id also matches.
  */
-export function parseLuisCheck(text: string, known: ReadonlyMap<string, string>): Set<string> {
-  const byKey = new Map([...known].map(([k, v]) => [k.toLowerCase(), v]));
-  const wrong = new Set<string>();
-  let inSection = false;
-  let found = false;
+export const WAITING: ReadonlyMap<string, string> = new Map([
+  ['Barbell_Deadlift', 'the picture shows glutes, the app says lower back'],
+  ['Sumo_Deadlift', 'the picture shows glutes, the app says hamstrings'],
+  ['One-Arm_Kettlebell_Swings', 'the picture shows glutes, the app says hamstrings'],
+  ['Mountain_Climbers', 'the picture shows abs, the app says quadriceps'],
+  ['jumping-jack', 'the picture shows quads, the app says calves'],
+]);
+
+/**
+ * Slugs with a REDRAW verdict in the table of fable-check.md ("| slug | OK / REDRAW | reason |"; a cell may list several slugs
+ * separated by commas, a `caltracker:` prefix is dropped to match status.csv). Verdicts read: OK..., REDRAW..., "not drawn yet".
+ * Fails closed: no table, or a verdict it cannot read, throws. Slugs not in the table count as OK. Pure.
+ */
+export function parseFableCheck(text: string): Set<string> {
+  const redraw = new Set<string>();
+  let inTable = false;
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const line = raw.trim();
-    if (/^#{1,6}\s/.test(line)) {
-      inSection = /^#{1,6}\s+Luis'?s answers\s*$/i.test(line);
-      found ||= inSection;
+    if (!line.startsWith('|')) continue;
+    const cells = line.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    if (/^-+$/.test((cells[0] ?? '').replace(/[:\s]/g, ''))) continue;
+    if (/^slug$/i.test(cells[0] ?? '')) {
+      inTable = true;
       continue;
     }
-    if (!inSection || line === '' || /^\(.*\)$/.test(line)) continue;
-    const name = line.replace(/^[-*]\s*/, '').split(/[|:]/)[0]!.replace(/`/g, '').trim().toLowerCase();
-    const slug = byKey.get(name);
-    if (!slug) throw new Error(`luis-check.md line ${i + 1} cannot be read (unknown exercise): "${line.slice(0, 60)}"`);
-    wrong.add(slug);
+    if (!inTable) continue;
+    const verdict = (cells[1] ?? '').toLowerCase();
+    if (!/^(ok|redraw|not drawn yet)\b/.test(verdict)) throw new Error(`fable-check.md line ${i + 1}: verdict cannot be read: "${cells[1] ?? ''}"`);
+    if (verdict.startsWith('redraw')) {
+      for (const slug of (cells[0] ?? '').split(',').map((x) => x.replace(/`/g, '').trim().replace(/^caltracker:/, ''))) {
+        if (slug === '') throw new Error(`fable-check.md line ${i + 1}: no slug`);
+        redraw.add(slug);
+      }
+    }
   }
-  if (!found) throw new Error('luis-check.md has no "## Luis\'s answers" section');
-  return wrong;
+  if (!inTable) throw new Error('fable-check.md has no "| slug | ... |" table');
+  return redraw;
 }
 
 /** Rows of shared.csv (slug,same_as): slug -> the exercise whose pictures it uses. Throws on a bad row. Pure. */
@@ -150,16 +166,16 @@ export interface Selection {
 
 /**
  * Which exercises go in: all needed pictures (start + end, or a single hold) marked "pass" with their PNGs present, slug a
- * built-in external_id, not in the library-mismatch list, not marked wrong by Luis. A shared exercise needs no pictures of
+ * built-in external_id, not on the waiting list, not marked REDRAW in fable-check.md. A shared exercise needs no pictures of
  * its own but its source must be included. Pure; no I/O.
  */
 export function selectExercises(input: {
   status: readonly StatusRow[];
   builtIn: ReadonlySet<string>;
-  mismatch: ReadonlySet<string>;
+  waiting: ReadonlyMap<string, string>;
   hasSource: (slug: string, picture: string) => boolean;
   shared?: ReadonlyMap<string, string>;
-  wrong?: ReadonlySet<string>;
+  redraw?: ReadonlySet<string>;
 }): Selection {
   const bySlug = new Map<string, StatusRow[]>();
   for (const r of input.status) bySlug.set(r.slug, [...(bySlug.get(r.slug) ?? []), r]);
@@ -174,10 +190,10 @@ export function selectExercises(input: {
   const common = (slug: string): string | undefined =>
     !externalIdOf(slug)
       ? 'not a built-in exercise (external_id)'
-      : input.mismatch.has(slug) || input.mismatch.has(externalIdOf(slug)!)
-        ? 'in library-mismatch.csv: decide before it goes in'
-        : input.wrong?.has(slug)
-          ? 'Luis marked it wrong (luis-check.md)'
+      : (input.waiting.get(slug) ?? input.waiting.get(externalIdOf(slug)!.replace(/^caltracker:/, '')))
+        ? `waits: ${input.waiting.get(slug) ?? input.waiting.get(externalIdOf(slug)!.replace(/^caltracker:/, ''))}`
+        : input.redraw?.has(slug)
+          ? 'Fable check says REDRAW (fable-check.md)'
           : undefined;
   for (const [slug, rows] of bySlug) {
     if (input.shared?.has(slug)) continue; // handled below: its pictures are another exercise's
@@ -245,15 +261,15 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
   const allStatus = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as unknown as StatusRow[];
   // --batches 1,2: only these status.csv batches (a later batch must not slip into a wave).
   const status = opts.batches ? allStatus.filter((r) => opts.batches!.includes(r.batch ?? '')) : allStatus;
-  const mismatch = new Set(csvObjects(await readFile(path.join(library, 'library-mismatch.csv'), 'utf8')).map((r) => r.slug!));
   const builtIn = new Set((JSON.parse(await readFile(path.join(library, 'exercises.json'), 'utf8')) as { slug: string }[]).map((e) => e.slug));
   const src = (slug: string, picture: string) => path.join(library, 'out', `${slug}-${picture}.png`);
   const optional = async (f: string) => (existsSync(path.join(library, f)) ? readFile(path.join(library, f), 'utf8') : undefined);
   const sharedText = await optional('shared.csv');
-  const luisText = await optional('luis-check.md');
   const shared = sharedText === undefined ? new Map<string, string>() : parseShared(sharedText);
-  const wrong = luisText === undefined ? new Set<string>() : parseLuisCheck(luisText, new Map(status.flatMap((r) => [[r.slug, r.slug], [r.name, r.slug]] as [string, string][])));
-  const { include, skipped } = selectExercises({ status, builtIn, mismatch, hasSource: (s, p) => existsSync(src(s, p)), shared, wrong });
+  const fableFile = path.join(library, 'fable-check.md');
+  if (!existsSync(fableFile)) throw new Error('fable-check.md is missing in the library folder');
+  const redraw = parseFableCheck(await readFile(fableFile, 'utf8'));
+  const { include, skipped } = selectExercises({ status, builtIn, waiting: WAITING, hasSource: (s, p) => existsSync(src(s, p)), shared, redraw });
 
   const manifestFile = path.join(dest, 'manifest.tsv');
   const manifest = existsSync(manifestFile) ? parseManifest(await readFile(manifestFile, 'utf8')) : [];

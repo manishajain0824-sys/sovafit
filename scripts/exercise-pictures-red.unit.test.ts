@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { build, keepRedPictures, parseLuisCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+import { build, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
 
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
@@ -16,22 +16,22 @@ describe('parseCsv', () => {
 });
 
 describe('selectExercises', () => {
-  const base = { builtIn: new Set(['A', 'B', 'C', 'D', 'caltracker:x']), mismatch: new Set(['C']), hasSource: () => true };
-  it('takes only exercises whose pictures all pass, built-in, not in the mismatch list', () => {
+  const base = { builtIn: new Set(['A', 'B', 'C', 'D', 'caltracker:x']), waiting: new Map([['C', 'label differs']]), hasSource: () => true };
+  it('takes only exercises whose pictures all pass, built-in, not on the waiting list', () => {
     const r = selectExercises({
       ...base,
       status: [...both('A'), ...both('B'), row('B', 'x'), ...both('C'), ...both('Z'), row('D', 'start'), row('D', 'end', 'redo')],
     });
     expect(r.include.map((e) => e.slug)).toEqual(['A', 'B']);
     const why = Object.fromEntries(r.skipped.map((s) => [s.slug, s.reason]));
-    expect(why.C).toContain('library-mismatch');
+    expect(why.C).toContain('waits');
     expect(why.Z).toContain('not a built-in');
     expect(why.D).toContain('end picture');
   });
   it('finds our own extras: status slug "burpee" is the built-in "caltracker:burpee"', () => {
-    const r = selectExercises({ ...base, builtIn: new Set(['caltracker:burpee', 'caltracker:jj']), mismatch: new Set(['caltracker:jj']), status: [...both('burpee'), ...both('jj')] });
+    const r = selectExercises({ ...base, builtIn: new Set(['caltracker:burpee', 'caltracker:jj']), waiting: new Map([['jj', 'label differs']]), status: [...both('burpee'), ...both('jj')] });
     expect(r.include.map((i) => [i.slug, i.externalId])).toEqual([['burpee', 'caltracker:burpee']]);
-    expect(r.skipped[0]!.reason).toContain('library-mismatch');
+    expect(r.skipped[0]!.reason).toContain('waits');
   });
   it('leaves out an exercise with only one picture or a missing file', () => {
     expect(selectExercises({ ...base, status: [row('A', 'start')] }).include).toEqual([]);
@@ -69,7 +69,7 @@ describe('build', () => {
     await mkdir(path.join(lib, 'out'));
     const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#c33' } }).png().toBuffer();
     for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), png);
-    await writeFile(path.join(lib, 'library-mismatch.csv'), 'exercise,slug\n');
+    await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
     return lib;
   }
@@ -119,8 +119,8 @@ describe('keepRedPictures', () => {
   });
 });
 
-describe('holds, shared pictures and Luis check', () => {
-  const base = { builtIn: new Set(['H', 'A', 'S', 'P']), mismatch: new Set<string>(), hasSource: () => true };
+describe('holds, shared pictures and Fable check', () => {
+  const base = { builtIn: new Set(['H', 'A', 'S', 'P']), waiting: new Map<string, string>(), hasSource: () => true };
   it('takes a single hold picture, but never guesses a lone start picture is a hold', () => {
     const r = selectExercises({ ...base, status: [row('H', 'hold'), row('P', 'start')] });
     expect(r.include).toEqual([{ slug: 'H', externalId: 'H', name: 'H', pictures: ['hold'] }]);
@@ -133,27 +133,25 @@ describe('holds, shared pictures and Luis check', () => {
     expect(no.include).toEqual([]);
     expect(no.skipped.find((s) => s.slug === 'S')!.reason).toContain('not included');
   });
-  it('leaves out what Luis marked wrong, and fails closed on a line it cannot read', () => {
-    expect(selectExercises({ ...base, status: both('A'), wrong: new Set(['A']) }).skipped[0]!.reason).toContain('Luis');
-    const known = new Map([['A', 'A'], ['Arm Curl', 'A'], ['B', 'B']]);
-    const doc = (answers: string) => `# t\nStatus: x\nA: not an answer here\n\n## Luis's answers\n${answers}\n\n## Other\nwhatever`;
-    expect([...parseLuisCheck(doc('(none yet)'), known)]).toEqual([]);
-    expect([...parseLuisCheck(doc('- arm curl | start and end swapped\n* `B`: knees'), known)]).toEqual(['A', 'B']);
-    expect(() => parseLuisCheck(doc('Cable Row | wrong'), known)).toThrow(/line 6/);
-    expect(() => parseLuisCheck('# nothing here', known)).toThrow(/no "## Luis/);
+  it('leaves out a REDRAW, reads the table strictly and fails closed', () => {
+    expect(selectExercises({ ...base, status: both('A'), redraw: new Set(['A']) }).skipped[0]!.reason).toContain('REDRAW');
+    const doc = (rows: string) => `# t\n| slug | OK / REDRAW | reason |\n|---|---|---|\n${rows}\n\ntext | with | pipes`;
+    expect([...parseFableCheck(doc('| A | OK (KEEP) | fine |\n| `caltracker:jj` | REDRAW | colour |\n| B, C | REDRAW | x |\n| D | not drawn yet | - |'))]).toEqual(['jj', 'B', 'C']);
+    expect(() => parseFableCheck(doc('| A | maybe | x |'))).toThrow(/line 4/);
+    expect(() => parseFableCheck('# nothing here')).toThrow(/no "\| slug/);
   });
   it('reads shared.csv strictly', () => {
     expect(parseShared('slug,same_as\nS,A\n').get('S')).toBe('A');
     expect(() => parseShared('slug,same_as\nS,\n')).toThrow();
     expect(() => parseShared('slug,same_as\nS,A\nS,B\n')).toThrow();
   });
-  it('builds a hold as one picture and a shared exercise without copies, and stops on a bad luis-check.md', async () => {
+  it('builds a hold as one picture and a shared exercise without copies, and stops on a bad fable-check.md', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
     const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c33' } }).png().toBuffer();
     await writeFile(path.join(lib, 'out', 'H-hold.png'), png);
     await writeFile(path.join(lib, 'status.csv'), 'batch,slug,name,picture,result,redos,reason_for_redo\n1,H,H,hold,pass,0,\n');
-    await writeFile(path.join(lib, 'library-mismatch.csv'), 'exercise,slug\n');
+    await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'H' }, { slug: 'S' }]));
     await writeFile(path.join(lib, 'shared.csv'), 'slug,same_as\nS,H\n');
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
@@ -162,7 +160,7 @@ describe('holds, shared pictures and Luis check', () => {
     expect(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => m.objectPath)).toEqual(redObjectPaths('H', 1));
     const wave = JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string; paths: string[] }[];
     expect(wave).toEqual([{ external_id: 'H', paths: ['caltracker/red/h/0.webp'] }, { external_id: 'S', paths: ['caltracker/red/h/0.webp'] }]);
-    await writeFile(path.join(lib, 'luis-check.md'), "## Luis's answers\nwhat");
+    await writeFile(path.join(lib, 'fable-check.md'), '| slug | v | r |\n| H | REDRAWW | x |');
     await expect(build({ library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
   });
 });
@@ -175,7 +173,7 @@ describe('batches', () => {
     for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), png);
     const line = (b: number, s: string, p: string) => `${b},${s},${s},${p},pass,0,`;
     await writeFile(path.join(lib, 'status.csv'), ['batch,slug,name,picture,result,redos,reason_for_redo', line(1, 'A', 'start'), line(1, 'A', 'end'), line(3, 'B', 'start'), line(3, 'B', 'end')].join('\n') + '\n');
-    await writeFile(path.join(lib, 'library-mismatch.csv'), 'exercise,slug\n');
+    await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
     expect((await build({ library: lib, dest, batches: ['1', '2'] })).added).toEqual(['A']);
