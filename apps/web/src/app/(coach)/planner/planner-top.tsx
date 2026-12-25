@@ -146,7 +146,7 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
               ) : null}
             </div>
             <div className={styles.pickedText}>
-              <b className={styles.programName}>Picked workouts</b>
+              <b className={styles.pickedTitle}>Picked workouts</b>
               <span className={styles.weekCount}>{plural(workoutCount, 'workout')}</span>
             </div>
             {addWorkout}

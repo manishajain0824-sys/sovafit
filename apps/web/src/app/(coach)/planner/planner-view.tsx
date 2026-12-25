@@ -444,6 +444,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             library={library.filter((w) => !pickedSet.has(w.id))}
             full={picked.length >= pickedMax}
             fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
+            icon
             onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
           />
         }
@@ -704,6 +705,7 @@ function AddWorkout({
   fullHint,
   label = 'Add a workout',
   autoFocus = false,
+  icon = false,
   onAdd,
   onCancel,
 }: {
@@ -712,6 +714,8 @@ function AddWorkout({
   fullHint?: string;
   label?: string;
   autoFocus?: boolean;
+  /** A magnifier inside the box (the planner's top card). */
+  icon?: boolean;
   onAdd: (id: string) => void;
   onCancel?: () => void;
 }) {
@@ -735,10 +739,16 @@ function AddWorkout({
   }, [open]);
   return (
     <div ref={wrapRef} className={styles.add}>
+      {icon ? (
+        <svg className={styles.addIcon} aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4-4" />
+        </svg>
+      ) : null}
       <input
         ref={inputRef}
         type="search"
-        className={styles.search}
+        className={cx(styles.search, icon && styles.searchIcon)}
         placeholder={`${label}…`}
         aria-label={label}
         aria-controls={listId}

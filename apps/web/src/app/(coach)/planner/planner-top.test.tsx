@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { PlannerTop } from './planner-top';
@@ -59,5 +61,16 @@ describe('PlannerTop, no program', () => {
     const h = html({ program: null });
     expect(h).toContain('Pick a program…');
     for (const t of ['Back to program', 'Week 1', 'Jump to analytics', 'This Week']) expect(h).not.toContain(t);
+  });
+
+  it('the look of the drawing: links in the accent colour, a larger serif title, a magnifier in the search box', () => {
+    const css = readFileSync(join(__dirname, 'planner.module.css'), 'utf8');
+    const view = readFileSync(join(__dirname, 'planner-view.tsx'), 'utf8');
+    expect(css).toMatch(/\.heroLink, \.heroLinkButton \{[^}]*color: var\(--ct-copper-text\);/);
+    expect(css).toMatch(/\.pickedTitle \{[^}]*font-family: var\(--ct-font-serif\)[^}]*font-size: 20px;/);
+    expect(html({ mode: 'picked', pickedIds: ['a', 'b', 'c'], workoutCount: 3, program: null })).toContain('Picked workouts');
+    // Only the top card's box has the magnifier; a day card's own "Add a workout" stays as it was.
+    expect(view.match(/^ {12}icon$/gm)).toHaveLength(1);
+    expect(view).toContain('className={cx(styles.search, icon && styles.searchIcon)}');
   });
 });

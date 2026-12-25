@@ -510,7 +510,7 @@
 .hero { gap: var(--ct-space-3); padding: var(--ct-space-3) var(--ct-space-4); min-width: 0; }
 .heroHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-1) var(--ct-space-3); min-width: 0; }
 .heroLabel { min-width: 0; }
-.heroLink, .heroLinkButton { display: inline-flex; align-items: center; gap: var(--ct-space-1); min-height: var(--ct-tap-min); padding: 0; border: 0; background: transparent; color: var(--ct-text); font: inherit; font-weight: var(--ct-weight-button); white-space: nowrap; cursor: pointer; text-decoration: none; }
+.heroLink, .heroLinkButton { display: inline-flex; align-items: center; gap: var(--ct-space-1); min-height: var(--ct-tap-min); padding: 0; border: 0; background: transparent; color: var(--ct-copper-text); font: inherit; font-weight: var(--ct-weight-button); white-space: nowrap; cursor: pointer; text-decoration: none; }
 .heroLink:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
 .heroLinkButton { padding: 0 var(--ct-space-1); }
 .heroRule { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--ct-divider); }
@@ -519,10 +519,15 @@
 .weekArrow[aria-disabled='true'] { opacity: 0.4; cursor: default; }
 .weekMid { display: flex; align-items: center; justify-content: center; gap: var(--ct-space-3); min-width: 0; }
 .weekText { display: flex; flex-direction: column; min-width: 0; }
-.weekLabel { font-size: var(--ct-size-body); }
+.weekLabel { font-size: var(--ct-size-section-heading); line-height: 1.2; }
 .weekCount { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .ringPct { font-size: 11px; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
 .pickedText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* The drawing's title: a step above a workout card's own title (18px). */
+.pickedTitle { font-family: var(--ct-font-serif), Georgia, serif; font-size: 20px; font-weight: 700; line-height: 1.15; }
+/* The magnifier of the hero's search box (the drawing); the day cards' own add box has none. */
+.addIcon { position: absolute; left: var(--ct-space-3); top: calc(var(--ct-tap-min) / 2); transform: translateY(-50%); color: var(--ct-text2); pointer-events: none; }
+.searchIcon { padding-left: calc(var(--ct-space-3) + 20px + var(--ct-space-2)); }
 .hero .add { max-width: none; flex: none; width: 100%; }
 .toolbar .saveState { margin-right: auto; }
 @media (max-width: 359.98px) { .toolbar .saveState { flex-basis: 100%; } .toggles { margin-left: 0; } }
