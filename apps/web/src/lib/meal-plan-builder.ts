@@ -2,6 +2,7 @@
 // food, recipe or coach meal; the numbers kept here are only what the grid shows while building.
 // Wording rules: no fasting, skipping or "cheat"; a day with nothing planned is a "Free day".
 import {
+  parseDecimal,
   MEAL_PLAN_LIMITS,
   addDays,
   countedItems,
@@ -43,10 +44,10 @@ export type Cell = { week: number; day: number; slot: MealPlanSlot };
 const L = MEAL_PLAN_LIMITS;
 const MAX_PER_MEAL = L.maxPosition + 1;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-/** A typed number: "12,5" and "12.5" both read as 12.5; empty or unreadable text is 0 (the callers' own checks then stop it). */
+/** A typed number ("12,5" and "12.5" are 12.5, "1,200" is 1200); empty or unreadable text is 0 (the callers' own checks then stop it). */
 export const numOr0 = (s: string): number => {
-  const n = Number(s.replace(',', '.'));
-  return Number.isFinite(n) && s.trim() !== '' ? n : 0;
+  const n = parseDecimal(s);
+  return n === null || Number.isNaN(n) ? 0 : n;
 };
 
 export const dayName = (day: number): string => DAYS[day - 1] ?? '';

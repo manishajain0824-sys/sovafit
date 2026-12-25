@@ -216,6 +216,9 @@ describe('numOr0', () => {
     expect(numOr0(' 7 ')).toBe(7);
   });
   it('gives 0 for empty or unreadable text', () => {
+    expect(numOr0('1,200')).toBe(1200);
+    expect(numOr0('1,200.5')).toBe(1200.5);
+    expect(numOr0('0,125')).toBe(0.125);
     expect(numOr0('')).toBe(0);
     expect(numOr0('abc')).toBe(0);
   });
