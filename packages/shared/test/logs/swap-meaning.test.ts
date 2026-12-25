@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { logBests } from '../../src/awards/prs';
-import { activeSwap, completeSet, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
+import { activeSwap, completeSet, swapLogExercise, uncompleteSet, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { logVolumeKg } from '../../src/logs/summary';
@@ -45,7 +45,7 @@ describe('a free swap that changes what the weight means (total <-> each)', () =
     valid(out);
   });
 
-  it('a done set keeps its counted total: barbell 100 -> 50 each (and the volume and best stay equal)', () => {
+  it('a done set keeps its counted total: barbell 100 -> 50 each (and the volume stays equal)', () => {
     let l = plan(BAR, 100);
     l = done(l, 0, 100);
     const before = logVolumeKg(l);
@@ -53,8 +53,11 @@ describe('a free swap that changes what the weight means (total <-> each)', () =
     expect(kgs(out)).toEqual([50, null, null]);
     expect(logVolumeKg(out)).toBe(before);
     expect(logVolumeKg(out)).toBe(800);
-    // Bests compare the per-side number as entered: 50 each, not the 100 total.
-    expect(logBests(out).find((b) => b.kind === 'heaviest')?.valueKg).toBe(50);
+    // Done on the barbell, so it is no best for the dumbbells (swap-done-on.test.ts). Ticked again there it is, and bests
+    // compare the per-side number as entered: 50 each, not the 100 total.
+    expect(logBests(out)).toEqual([]);
+    const again = completeSet(uncompleteSet(out, sid(out, 0), T1), sid(out, 0), '2026-12-24T11:00:00.000Z');
+    expect(logBests(again).find((b) => b.kind === 'heaviest')?.valueKg).toBe(50);
     valid(out);
   });
 

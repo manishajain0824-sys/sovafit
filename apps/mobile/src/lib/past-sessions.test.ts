@@ -142,3 +142,40 @@ describe('pastNotes (logger v2 Notes sheet)', () => {
     expect(pastNotes([page('Sun 29 Nov', [])])).toEqual([]);
   });
 });
+
+describe('sets done on another exercise before a swap', () => {
+  const [A, B] = [LOG(101), LOG(102)];
+  const at = '2026-11-29T10:00:00Z';
+  /** 100 x 5 ticked on A, swapped to B, then 60 x 5 on B. */
+  const swapped = (done?: unknown[]) =>
+    row(1, '2026-11-29T11:00:00Z', [], {
+      log_blocks: [
+        {
+          position: 0,
+          log_exercises: [
+            {
+              position: 0,
+              exercise_id: B,
+              note: null,
+              swapped_from: { exerciseId: A, exerciseName: 'Squat', trackingType: 'weight_reps', swappedFromExerciseId: null, sets: [], ...(done ? { done } : {}) },
+              log_sets: [{ ...set(0, 'normal', 100, 5), id: LOG(201), completed_at: '2026-11-29T10:00:00+00:00' }, { ...set(1, 'normal', 60, 5), id: LOG(202), completed_at: '2026-11-29T10:09:00+00:00' }],
+            },
+          ],
+        },
+      ],
+    });
+  const earlier = row(2, '2026-11-22T11:00:00Z', [set(0, 'normal', 55, 5)]);
+  const pages = (r: unknown) => sheetPages({ trackingType: 'weight_reps', exerciseName: 'Row' }, parsePastSessions([r, earlier]), 'kg', null, new Date('2026-11-30T12:00:00'));
+
+  it('are listed and in the total, but never the best set or the trend', () => {
+    const [p] = pages(swapped([{ setId: LOG(201), exerciseId: A, completedAt: at }]));
+    expect(p.sets.map((x) => x.actualWeightKg)).toEqual([100, 60]);
+    expect(p.summary.rows.map((r) => r.best)).toEqual([false, true]);
+    expect(p.summary).toMatchObject({ bestKg: 60, total: { text: '800 kg' } });
+    expect(p.trend).toMatchObject({ dir: 'up' });
+    expect(p.trend?.text).toContain('5 kg');
+  });
+  it('without a mark (a log from an older build) reads as before', () => {
+    expect(pages(swapped())[0].summary.bestKg).toBe(100);
+  });
+});

@@ -1,3 +1,4 @@
+import { normalizeInstant } from '../awards/ladder';
 import { toTrackingType } from '../exercises/tracking';
 import { showsWeightPerSide } from '../workouts/measurements';
 import { targetFieldsFor } from '../workouts/targets';
@@ -161,5 +162,44 @@ export function swapMarks(sets: readonly LogSetDoc[], converted: (s: LogSetDoc) 
     delete rest.convertedKg;
     if (s.actualWeightKg !== null && converted(s)) return [{ ...rest, convertedKg: s.actualWeightKg }];
     return rest.exerciseId !== undefined || rest.completedAt !== undefined ? [rest] : [];
+  });
+}
+
+/** A saved time as ms: any spelling the server or the app writes, with the 1-2 digit fractions Postgres trims to filled in. */
+const instant = (iso: string): number => Date.parse(normalizeInstant(iso).replace(/\.(\d{1,2})(?=\D|$)/, (_, d: string) => `.${d.padEnd(3, '0')}`));
+
+/** The exercise a mark says this set was ticked on; null when it doesn't say, or the set was ticked again since. */
+function tickedOn(s: Pick<LogSetDoc, 'completedAt'>, mark: Mark | undefined): string | null {
+  if (s.completedAt === null || mark?.exerciseId === undefined || mark.completedAt === undefined) return null;
+  return instant(mark.completedAt) === instant(s.completedAt) ? mark.exerciseId : null;
+}
+
+/**
+ * The ticked sets that were done on another exercise, before a free swap to the one this is now: they never count for a
+ * best of either exercise (volume, set counts and streaks still count them). Only sets their mark (swappedFrom.done) says
+ * so about, with the same tick time: a set ticked again since was done on this exercise; no mark, as every log from before
+ * marks, means unknown and counts as it always did.
+ */
+export function doneBeforeSwapSetIds(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'> & { sets: readonly Pick<LogSetDoc, 'id' | 'completedAt'>[] }): ReadonlySet<string> {
+  const marks = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
+  const out = new Set<string>();
+  if (marks.size === 0) return out;
+  for (const s of ex.sets) {
+    const on = tickedOn(s, marks.get(s.id));
+    if (on !== null && on !== ex.exerciseId) out.add(s.id);
+  }
+  return out;
+}
+
+/**
+ * The marks of an exercise about to be swapped (`to`: the exercise it becomes), each ticked set with the exercise it was
+ * ticked on: what its mark says, else the exercise being left. One ticked on `to` needs none. A swap BACK over a swap
+ * without marks (`unknown`, older build) can't tell whose tick it was, so it says nothing.
+ */
+export function tickMarks(ex: LogExerciseDoc, to: string, unknown = false): Mark[] {
+  const earlier = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
+  return ex.sets.flatMap((s): Mark[] => {
+    const on = tickedOn(s, earlier.get(s.id)) ?? (unknown ? null : ex.exerciseId);
+    return s.completedAt === null || on === null || on === to ? [] : [{ setId: s.id, exerciseId: on, completedAt: s.completedAt }];
   });
 }

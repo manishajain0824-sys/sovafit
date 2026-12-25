@@ -1,5 +1,5 @@
-// FAILING ON PURPOSE (proof only, no fix yet). Plan: a set ticked before a free swap never counts as a personal best
-// for the NEW exercise. The "control" tests pass today; the "RULE" tests fail until the fix lands.
+// A set ticked before a free swap never counts as a personal best for the NEW exercise (nor the old one: it is in no
+// best). The "control" tests hold with or without the rule.
 import { describe, expect, it } from 'vitest';
 import { awardContext } from '../../src/awards/history';
 import { computeAward } from '../../src/awards/award';
@@ -39,7 +39,7 @@ const prsOfB = (log: WorkoutLogDoc) =>
 /** A ticked at 100, swapped to B (both barbell totals), then B's own set at 60. */
 const swapped = () => finishLog(tick(swap(tick(start(A, 8), 0, 100, at(8, 5)), B, at(8, 10)), 1, 60, at(8, 15)), at(8, 30));
 
-describe('FAILING ON PURPOSE: sets ticked before a free swap and the new exercise’s bests', () => {
+describe('sets ticked before a free swap and the new exercise’s bests', () => {
   it('control: the swap is same-meaning (100 stays 100) and B without the swap keeps its best of 60', () => {
     expect(ex(swapped()).sets.map((s) => s.actualWeightKg)).toEqual([100, 60, null]);
     const plain = finishLog(tick(start(B, 8), 0, 60, at(8, 5)), at(8, 30));
@@ -59,10 +59,10 @@ describe('FAILING ON PURPOSE: sets ticked before a free swap and the new exercis
     expect(prsOfB(swapped())).toEqual([]);
   });
 
-  it('RULE: B’s Strength history shows 60 and no "Heaviest yet"', () => {
+  it('RULE: B’s Strength history shows 60, and "Heaviest yet" stays on its real first session', () => {
     const sessions = heaviestSessions(strengthSeries([history(), swapped()], B.id), 'weight');
     expect(sessions.map((s) => s.heaviest.weightKg)).toEqual([60, 60]);
-    expect(sessions.some((s) => s.heaviestYet)).toBe(false);
+    expect(sessions.map((s) => s.heaviestYet)).toEqual([true, false]);
   });
 
   it('RULE: the workout summary’s best set of B is 60', () => {

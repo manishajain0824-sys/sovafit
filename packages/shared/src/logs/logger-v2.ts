@@ -602,16 +602,17 @@ const loadOf = (s: ResultSet) => s.actualWeightKg ?? 0;
 
 /**
  * A past session as the Last time sheet shows it: its rows (drops as ↓, BW / "BW +25" on a bodyweight exercise), the
- * best (top) set marked, and the total. The best set is the heaviest working set or drop (more reps breaks a tie); a
+ * best (top) set marked, and the total. A set done on another exercise before a swap (`beforeSwap`) is listed and in the
+ * total, never the best. The best set is the heaviest working set or drop (more reps breaks a tie); a
  * reps-only exercise without added weight, the most reps. Warm-ups are never the best set (they do count in the Total).
  */
-export function pastSummary(ex: Named, sets: readonly ResultSet[], units: Units): PastSummary {
+export function pastSummary(ex: Named, sets: readonly (ResultSet & { beforeSwap?: boolean })[], units: Units): PastSummary {
   const bw = isBodyweightLoad(ex);
   const fields = loggedFields(ex);
   const unitless = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
   let best = -1;
   sets.forEach((s, i) => {
-    if (s.setType === 'warmup') return;
+    if (s.setType === 'warmup' || s.beforeSwap) return;
     if (best < 0) return void (best = i);
     const b = sets[best]!;
     const better = loadOf(s) > loadOf(b) || (loadOf(s) === loadOf(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0));

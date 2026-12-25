@@ -4,7 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { clearedBySwap, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, type SwappedWeight } from './swap-weight';
+import { clearedBySwap, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -293,7 +293,7 @@ export function swapLogExercise(
   // Already that exercise (a swap back applied again after a lost reply, or made in two tabs): swapping it for itself
   // would only throw away the coach's options, Each side and Tempo.
   if (current?.exerciseId === ex.id) return log;
-  if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
+  if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwap(log, logExerciseId, nowIso, true);
   const used = usedFields(ex.trackingType);
   const { reps, weight, duration, distance, incline, level } = used;
   const perSide = weightIsEach(ex.equipment, ex.name);
@@ -337,13 +337,14 @@ export function swapLogExercise(
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       }));
       const original = first ?? swapSnapshot(old);
-      const { done: earlier, ...rest } = original;
+      const rest = { ...original };
+      delete rest.done;
       const cleared = clearedBySwap(original, used);
       const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
       const unmarked = first !== null && weight && oldWeighs && !meaningChanged && swapUnmarked(first, old);
-      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, earlier ?? old.swappedFrom?.done);
+      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, tickMarks(old, ex.id));
       return {
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
@@ -374,8 +375,15 @@ export function swapLogExercise(
  * the swap keep their place and take the original's last working-set target; sets removed since stay removed.
  * Refused (same object back) when the exercise has no active swap (activeSwap: not swapped, swapped on an older phone
  * build, or swapped back to the original there).
+ *
+ * Undo says the swap was a mistake, so every tick then counts for the original. Swapping back by the picker is a swap:
+ * sets ticked on the other exercise keep saying so (swappedFrom.done), and never count for the original's bests.
  */
 export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
+  return undoSwap(log, logExerciseId, nowIso, false);
+}
+
+function undoSwap(log: WorkoutLogDoc, logExerciseId: string, nowIso: string, keepTicks: boolean): WorkoutLogDoc {
   return mapExercise(
     log,
     logExerciseId,
@@ -443,8 +451,8 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
         swappedFrom: null,
       };
       // Sets whose kg is a converted one keep their mark, so they never pre-fill another set and the coach's planned number
-      // wins. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
-      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted);
+      // wins; with keepTicks so do sets ticked on the other exercise. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
+      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted, keepTicks ? tickMarks(cur, snap.exerciseId, snap.done === undefined) : []);
       if (marks.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: marks } };
       return restored;
     },

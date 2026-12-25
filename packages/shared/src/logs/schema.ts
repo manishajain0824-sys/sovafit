@@ -96,9 +96,11 @@ export const LogSwapSnapshot = z.object({
    * - `setId`: the set.
    * - `convertedKg`: the kg the swap, or an Undo, produced for this set by converting it; the set counts as converted
    *   while its weight is still exactly this (the client changing it makes it their own number). Never pre-fills.
-   * - `exerciseId`, `completedAt`: the exercise the set was ticked on and when (the "done on" mark for personal bests,
-   *   next piece; not written yet). Kept apart from convertedKg: an entry can have either or both.
-   * After Undo the snapshot may stay with only converted entries, naming the exercise being done (activeSwap reads
+   * - `exerciseId`, `completedAt`: the exercise the set was ticked on and when. While the set still has that tick and the
+   *   exercise is another one now, it counts for no personal best (doneBeforeSwapSetIds). Without them it is unknown and
+   *   counts as it always did. An entry can have convertedKg, these two, or both.
+   * A removed set's entry goes at the next swap (kept until then: a deleted set can be put back).
+   * After Undo or a swap back the snapshot may stay with only these entries, naming the exercise being done (activeSwap reads
    * that as no swap).
    */
   done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional() })).max(30).optional(),
