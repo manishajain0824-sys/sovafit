@@ -10,7 +10,7 @@ import { emptyForm, type FormQuestion } from '@caltracker/shared';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Seen = { dirty?: boolean; busy?: boolean; discardTitle?: string; discardText?: string };
+type Seen = { dirty?: boolean | undefined; busy?: boolean | undefined; discardTitle?: string | undefined; discardText?: string | undefined };
 const seen: { last: Seen } = { last: {} };
 
 vi.mock('@/components/ui', () => ({
