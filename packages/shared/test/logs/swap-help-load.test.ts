@@ -69,11 +69,11 @@ describe('help versus load, every pair of kinds', () => {
         const backPicker = swap(typed, { ...a.pick, id: ex(base).exerciseId }, T2);
         for (const back of [backUndo, backPicker]) {
           expect(ex(back).exerciseId).toBe(ex(base).exerciseId);
-          // The set ticked before the swap is the original's own: its number is back exactly.
+          // The set ticked before the swap is the original's own: its number is back exactly (help on an
+          // assisted original comes back as that help).
           expect(kgs(back)[0]).toBe(80);
-          // A number entered on the other kind never reads as the original's: the original's own comes back (62.5 typed
-          // for it, not ticked), never the 30 typed on the other kind.
-          if (a.assisted !== b.assisted) expect(kgs(back)[1]).toBe(62.5);
+          // A set ticked on the other kind never gets a number back that nobody took there: empty, not the 30 and not 62.5.
+          if (a.assisted !== b.assisted) expect(kgs(back)[1]).toBeNull();
           // Back on the original, help is never lifted.
           if (a.assisted) expect(lifted(back)).toBe(0);
           else expect(lifted(back)).toBeGreaterThanOrEqual(a.name === 'dumbbell' ? 800 : 400);

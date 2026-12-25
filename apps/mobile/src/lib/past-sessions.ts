@@ -185,7 +185,8 @@ export function pastNotes(pages: readonly SheetPage[]): Array<{ who: string; tex
 
 /** The line on the Last time sheet when "Use these numbers" has nothing to fill. */
 export function nothingToFillNote(sets: PastSession['sets']): string {
-  return sets.length > 0 && sets.every((s) => s.beforeSwap === true)
-    ? 'Those sets were for a different exercise.'
-    : 'Nothing to fill: every set is ticked already, or already has these numbers.';
+  if (sets.length > 0 && sets.every((s) => s.beforeSwap === true)) return 'Those sets were for a different exercise.';
+  // Some were for another exercise, the rest are filled already: nothing is left, whichever the reason.
+  if (sets.some((s) => s.beforeSwap === true)) return 'Nothing left to fill in.';
+  return 'Nothing to fill: every set is ticked already, or already has these numbers.';
 }

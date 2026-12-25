@@ -409,7 +409,8 @@ function undoSwap(log: WorkoutLogDoc, logExerciseId: string, nowIso: string, kee
         cur.sets.map((s): [string, SwappedWeight] => {
           const was = before.get(s.id);
           // A number typed on the other kind (help <-> load) goes; the original's own comes back, or the box is empty.
-          if (drops(s)) return [s.id, { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
+          // A set ticked with help (or load) of the other kind comes back empty: never a number nobody took there.
+          if (drops(s)) return [s.id, s.completedAt === null ? { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true } : { kg: null, converted: false, restored: true }];
           // Back to an exercise that measures no weight: only a set that had added weight gets one.
           return [s.id, weight || (was?.actualWeightKg ?? null) !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: false, restored: true }];
         }),

@@ -99,11 +99,13 @@ export const LogSwapSnapshot = z.object({
    * - `exerciseId`, `completedAt`: the exercise the set was ticked on and when. While the set still has that tick and the
    *   exercise is another one now, it counts for no personal best (doneBeforeSwapSetIds). Without them it is unknown and
    *   counts as it always did. An entry can have convertedKg, these two, or both.
+   * - `assisted`: whether that exercise was an assisted one (its weight is help, not load), saved with the tick so a swap
+   *   or Undo never has to guess the kind of a number from its size. Absent on marks from before it (swap-weight.ts guesses).
    * A removed set's entry goes at the next swap (kept until then: a deleted set can be put back).
    * After Undo or a swap back the snapshot may stay with only these entries, naming the exercise being done (activeSwap reads
    * that as no swap).
    */
-  done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional() })).max(30).optional(),
+  done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional(), assisted: z.boolean().optional() })).max(30).optional(),
   /**
    * The kinds of number that an exercise since the original doesn't measure, so the swap to it cleared them. After
    * more swaps an empty one is then the swap's doing, and Undo brings the original's back; without the entry it was

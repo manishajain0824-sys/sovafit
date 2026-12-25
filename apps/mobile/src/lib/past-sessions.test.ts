@@ -193,8 +193,11 @@ describe('nothingToFillNote', () => {
   it('every set was done before a swap: they were for a different exercise', () => {
     expect(nothingToFillNote([set(true), set(true)])).toBe('Those sets were for a different exercise.');
   });
+  it('some for another exercise, the rest filled already', () => {
+    expect(nothingToFillNote([set(), set(true)])).toBe('Nothing left to fill in.');
+  });
   it('otherwise the usual reason', () => {
-    expect(nothingToFillNote([set(true), set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
+    expect(nothingToFillNote([set(true), set()])).toBe('Nothing left to fill in.');
     expect(nothingToFillNote([set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
     expect(nothingToFillNote([])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
   });

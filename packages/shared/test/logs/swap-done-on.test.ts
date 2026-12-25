@@ -103,7 +103,7 @@ describe('doneBeforeSwapSetIds', () => {
 
   it('a converted weight and the exercise share one entry per set', () => {
     const l = swap(tick(start(A), 0, 100, at(5)), DB);
-    expect(ex(l).swappedFrom?.done).toEqual([{ setId: sid(l, 0), convertedKg: 50, exerciseId: A.id, completedAt: at(5) }]);
+    expect(ex(l).swappedFrom?.done).toEqual([{ setId: sid(l, 0), convertedKg: 50, exerciseId: A.id, completedAt: at(5), assisted: false }]);
     expect([...convertedWeightSetIds(ex(l))]).toEqual([sid(l, 0)]);
     expect(out(l)).toEqual([0]);
   });
