@@ -57,7 +57,7 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
     }
     const parsed = AcceptInviteRequest.safeParse(raw);
     if (!parsed.success) return refuse('invalid_request', 400);
-    const { token, password, firstName, lastName, dateOfBirth } = parsed.data;
+    const { token, password, firstName, lastName, dateOfBirth, agreement } = parsed.data;
     // Sovafit is for adults 18 and over (8 Dec 2026). Checked against tomorrow in UTC, so an 18th birthday that has
     // already begun in the client's time zone counts; the database trigger checks the same again.
     // No date of birth and no tick (the schema allows only both or neither): an app binary from before the age gate
@@ -85,6 +85,18 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
       if (row.user_is_coach) return refuse('coach_account');
       // Someone already uses this account: never change its password. Signing in links the coach.
       if (row.user_id && row.user_confirmed) return refuse('account_exists');
+
+      // A text or version we don't know is refused before anything is created. No agreement (an app without the
+      // question) joins as before; the app asks later.
+      if (agreement) {
+        const { data: known, error } = await admin.from('agreement_versions').select('kind, version');
+        if (error) {
+          logFailure('agreement versions', error);
+          return serverError();
+        }
+        const isKnown = ([kind, version]: [string, string]) => known.some((k) => k.kind === kind && k.version === version);
+        if (!Object.entries(agreement).every(isKnown)) return refuse('invalid_request', 400);
+      }
 
       let userId: string;
       let createdHere = false;
@@ -139,6 +151,26 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
           if (error) logFailure('remove unused account', error);
         }
         return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
+      }
+
+      // Same rule as the date of birth: not saved means not joined. A new account is removed and the invite stays open,
+      // so Join works again. An account that was only waiting for its email to be confirmed stays, with the new
+      // password: the next try says account_exists, and signing in links the coach.
+      if (agreement) {
+        const { error: agreementError } = await admin.rpc('record_agreements_for', {
+          p_user_id: userId,
+          p_agreements: agreement,
+          p_source: 'join',
+        });
+        if (agreementError) {
+          logFailure('agreement', agreementError);
+          if (createdHere) {
+            const { error } = await admin.auth.admin.deleteUser(userId);
+            if (error) logFailure('remove unused account', error);
+          }
+          // Another tap on Join got here first and is already signed in.
+          return agreementError.hint === 'account_in_use' ? refuse('account_exists') : serverError();
+        }
       }
 
       const { data: outcome, error: acceptError } = await admin.rpc('accept_invite_for', {
