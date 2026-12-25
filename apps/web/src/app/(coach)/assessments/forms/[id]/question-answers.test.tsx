@@ -54,7 +54,12 @@ afterEach(() => {
 
 const btn = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const tap = (el: HTMLElement) => act(() => el.click());
-const pick = (name: string) => tap(btn(`${name}, tap to move or rename`)!);
+const pick = (name: string) => tap(btn(`Rename ${name}`)!);
+const input = () => host.querySelector<HTMLInputElement>('input[aria-label="Answer"]')!;
+const rename = (el: HTMLInputElement, v: string) => act(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
 const save = async () => {
   await act(async () => {
     [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click();
@@ -100,15 +105,49 @@ describe('answers: tap for arrows', () => {
     pick('Never');
     expect(btn('Move Never left')!.disabled).toBe(true);
     expect(btn('Move Never right')!.disabled).toBe(false);
+    act(() => input().blur());
     pick('Every day');
     expect(btn('Move Every day right')!.disabled).toBe(true);
     expect(btn('Move Every day left')!.disabled).toBe(false);
     expect(host.querySelectorAll('[role="group"]').length).toBe(1);
   });
-  it('tapping the picked answer again renames it', () => {
+  it('one tap opens the rename field and shows the arrows together', () => {
     pick('Often');
-    tap(btn('Rename Often')!);
-    expect(host.querySelector('input[aria-label="Answer"]')).toBeTruthy();
+    expect(input().value).toBe('Often');
+    expect(document.activeElement).toBe(input());
+    expect(btn('Move Often left')).toBeTruthy();
+  });
+  it('type a new name, press an arrow, save: new name in the new place, and the box stays open', async () => {
+    pick('Often');
+    rename(input(), 'Usually');
+    act(() => void btn('Move Usually left')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    tap(btn('Move Usually left')!);
+    expect(input().value).toBe('Usually');
+    expect(btn('Move Usually right')).toBeTruthy();
+    await save();
+    expect(saved!.options!.map((o) => o.label)).toEqual(['Never', 'Usually', 'Sometimes', 'Every day']);
+  });
+  it('pressing an arrow does not take focus from the field (no keyboard flicker)', () => {
+    pick('Often');
+    const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => void btn('Move Often left')!.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(true);
+  });
+  it('the arrows can be reached by keyboard: focus moving from the field to an arrow keeps them open', () => {
+    pick('Often');
+    const left = btn('Move Often left')!;
+    act(() => left.focus());
+    expect(btn('Move Often left')).toBeTruthy();
+    act(() => left.blur());
+    expect(btn('Move Often left')).toBeNull();
+  });
+  it('they close when focus leaves, and on Enter', () => {
+    pick('Often');
+    act(() => input().blur());
+    expect(host.querySelector('[role="group"]')).toBeNull();
+    pick('Often');
+    act(() => void input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    expect(host.querySelector('[role="group"]')).toBeNull();
   });
   it('mouse drag still reorders', () => {
     const chips = [...host.querySelectorAll<HTMLElement>('[draggable="true"]')];

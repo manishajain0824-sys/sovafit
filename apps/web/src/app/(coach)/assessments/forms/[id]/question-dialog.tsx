@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useId, useRef, useState } from 'react';
+import { Fragment, useId, useRef, useState, type FocusEvent } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
@@ -61,7 +61,23 @@ export function QuestionDialog({
   const [q, setQ] = useState<FormQuestion>(question);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  // Set while an arrow moves the answer (the node moves in the page, which can blur it for a moment).
+  const moving = useRef(false);
+  const leaveGroup = (e: FocusEvent<HTMLElement>, id: string) => {
+    if (moving.current) return;
+    const next = e.relatedTarget;
+    if (next instanceof Element && next.closest(`[data-answer-group="${id}"]`)) return;
+    setEditing((cur) => (cur === id ? null : cur));
+  };
+  const moveBy = (list: NonNullable<FormQuestion['options']>, from: number, to: number) => {
+    const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    moving.current = true;
+    setOptions(moveOption(list, from, to));
+    requestAnimationFrame(() => {
+      if (el?.isConnected && document.activeElement !== el) el.focus();
+      moving.current = false;
+    });
+  };
   const [touched, setTouched] = useState(false);
   const parents = followUpParents(doc, q.id);
   const parent = q.showIf ? parents.find((p) => p.id === q.showIf!.questionId) : undefined;
@@ -195,7 +211,8 @@ export function QuestionDialog({
                 <Fragment key={o.id}>
                 <span
                   className={styles.answer}
-                  data-picked={picked === o.id ? '' : undefined}
+                  data-picked={editing === o.id ? '' : undefined}
+                  data-answer-group={o.id}
                   draggable={editing !== o.id}
                   data-dragging={dragFrom === i ? '' : undefined}
                   onDragStart={() => setDragFrom(i)}
@@ -215,7 +232,7 @@ export function QuestionDialog({
                       value={o.label}
                       maxLength={FORM_OPTION_MAX}
                       onChange={(e) => setOptions((q.options ?? []).map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)))}
-                      onBlur={() => setEditing(null)}
+                      onBlur={(e) => leaveGroup(e, o.id)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -227,13 +244,8 @@ export function QuestionDialog({
                     <button
                       type="button"
                       className={styles.answerLabel}
-                      aria-pressed={picked === o.id}
-                      onClick={() => {
-                        // First tap picks the answer (its arrows show); tapping the picked one again renames it.
-                        if (picked === o.id) setEditing(o.id);
-                        else setPicked(o.id);
-                      }}
-                      aria-label={picked === o.id ? `Rename ${o.label || 'answer'}` : `${o.label || 'Answer'}, tap to move or rename`}
+                      onClick={() => setEditing(o.id)}
+                      aria-label={`Rename ${o.label || 'answer'}`}
                     >
                       {o.label || 'Answer'}
                     </button>
@@ -242,20 +254,21 @@ export function QuestionDialog({
                     type="button"
                     className={styles.answerRemove}
                     aria-label={`Remove ${o.label || 'answer'}`}
+                    onBlur={(e) => leaveGroup(e, o.id)}
                     onClick={() => {
                       setOptions((q.options ?? []).filter((x) => x.id !== o.id));
-                      if (picked === o.id) setPicked(null);
+                      if (editing === o.id) setEditing(null);
                     }}
                   >
                     ✕
                   </button>
                 </span>
-                {picked === o.id && editing !== o.id ? (
-                  <span className={styles.answerMove} role="group" aria-label={`Move ${o.label || 'answer'}`}>
-                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} left`} disabled={i === 0} onClick={() => setOptions(moveOption(all, i, i - 1))}>
+                {editing === o.id ? (
+                  <span className={styles.answerMove} data-answer-group={o.id} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.preventDefault()} role="group" aria-label={`Move ${o.label || 'answer'}`}>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} left`} disabled={i === 0} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i - 1)}>
                       ‹
                     </button>
-                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} right`} disabled={i === all.length - 1} onClick={() => setOptions(moveOption(all, i, i + 1))}>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} right`} disabled={i === all.length - 1} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i + 1)}>
                       ›
                     </button>
                   </span>
