@@ -1,4 +1,4 @@
-import { addDays, contentsLine, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
+import { addDays, contentsLine, hiddenKey, laterOf, searchMeals, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
 /** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
@@ -60,9 +60,9 @@ const SAVED_LIMIT = 50;
 /** What the coach assigned: the coach's meals, in the order they were given. */
 export const assignedMeals = (items: readonly MealSearchItem[]): MealSearchItem[] => items.filter((i) => i.source === 'coach');
 
-/** The client's own logged meals, newest first, optionally narrowed by a typed name. */
-export function loggedMeals(items: readonly MealSearchItem[], query: string): MealSearchItem[] {
-  const own = items.filter((i) => i.source === 'own');
+/** The client's own logged meals, newest first, optionally narrowed by a typed name. `hidden`: rows removed from this list. */
+export function loggedMeals(items: readonly MealSearchItem[], query: string, hidden: (key: string, at: string | null) => boolean = () => false): MealSearchItem[] {
+  const own = items.filter((i) => i.source === 'own' && !hidden(hiddenKey(i.key), i.lastLoggedAt ?? i.lastEatenAt));
   if (query.trim() !== '') return searchMeals(own, query, SAVED_LIMIT);
   return [...own].sort((a, b) => (b.lastEatenAt ?? '').localeCompare(a.lastEatenAt ?? '') || a.name.localeCompare(b.name)).slice(0, SAVED_LIMIT);
 }
@@ -138,6 +138,48 @@ export const FOOD_TAG_CHIPS: readonly { key: 'all' | FoodTag; label: string }[] 
   { key: 'Scanned', label: 'Scanned' },
   { key: 'Created', label: 'Created' },
 ];
+
+/** Sort by on Saved > Foods (MJ, 24 Dec), in the menu's order. */
+export type FoodSort = 'recent' | 'most_used' | 'protein' | 'calories';
+export const FOOD_SORTS: readonly { key: FoodSort; label: string }[] = [
+  { key: 'recent', label: 'Recently added' },
+  { key: 'most_used', label: 'Most used' },
+  { key: 'protein', label: 'Protein (high to low)' },
+  { key: 'calories', label: 'Calories (low to high)' },
+];
+/** What a sort reads from a row: when it was added, the meals it was logged in, and the numbers shown on the row (null: none shown). */
+export type FoodSortFacts = { addedAt: string | null; uses: number; kcal: number | null; protein: number | null };
+
+/** Saved > Foods in the chosen order. Ties, and rows without the number, keep the newest-added order (those last). */
+export function sortSavedFoods<R>(rows: readonly R[], sort: FoodSort, facts: (row: R) => FoodSortFacts): R[] {
+  const list = rows.map((row) => ({ row, f: facts(row) }));
+  const added = (f: FoodSortFacts) => (f.addedAt === null ? -Infinity : Date.parse(f.addedAt));
+  const down = (a: number, b: number) => (a === b ? 0 : b > a ? 1 : -1);
+  const value = (f: FoodSortFacts): number =>
+    sort === 'most_used' ? f.uses : sort === 'protein' ? (f.protein ?? -Infinity) : sort === 'calories' ? -(f.kcal ?? Infinity) : 0;
+  return list.sort((a, b) => down(value(a.f), value(b.f)) || down(added(a.f), added(b.f))).map((x) => x.row);
+}
+
+/** How many meals each food was logged in (the client's recent items). */
+export function foodUses(logged: readonly LoggedItem[]): Map<string, number> {
+  const meals = new Map<string, Set<string>>();
+  for (const i of logged) meals.set(i.foodId, (meals.get(i.foodId) ?? new Set()).add(i.mealId));
+  return new Map([...meals].map(([id, m]) => [id, m.size]));
+}
+
+/** When each food was last logged in a meal: a removed Saved food comes back when it is logged again, not only scanned. */
+export function lastLoggedByFood(logged: readonly LoggedItem[]): Map<string, string> {
+  const at = new Map<string, string>();
+  for (const i of logged) at.set(i.foodId, laterOf(at.get(i.foodId), i.loggedAt ?? i.eatenAt) ?? i.eatenAt);
+  return at;
+}
+
+/** The Undo bar after Remove: "Poha removed from list". A meal's list of foods is cut to its first one. */
+export const removedMessage = (title: string): string => {
+  const first = title.split(',')[0].trim();
+  const name = first.length > 40 ? `${first.slice(0, 39).trimEnd()}…` : first;
+  return `${name} removed from list`;
+};
 
 /**
  * Saved > Foods: scanned foods (newest first) then the foods the person created, one row per food (Scanned wins when

@@ -61,7 +61,8 @@ export default defineConfig({
     },
     {
       // send-invite Edge Function (needs local Supabase running and supabase/functions/.env).
-      command: 'pnpm --dir ../.. functions:serve',
+      // On CI a crashed server is started again, with a warning (scripts/ci-functions-serve.sh).
+      command: isCI ? 'bash ../../scripts/ci-functions-serve.sh pnpm --dir ../.. functions:serve' : 'pnpm --dir ../.. functions:serve',
       // The API gateway answers 401 even before the runtime is up, so wait for the serve banner instead.
       wait: { stdout: /Serving functions on/ },
       reuseExistingServer: false,

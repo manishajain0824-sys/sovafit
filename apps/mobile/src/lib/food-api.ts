@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type Database, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
@@ -10,7 +11,7 @@ import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
 import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
-import { isNetworkFailure, isNoSignal } from './network-failure';
+import { isStorageSignedOut, isNetworkFailure, isNoSignal } from './network-failure';
 import { OutboxSendError } from './outbox';
 import { sendFoodOpWith, type FoodBackend } from './food-send';
 import { photoUri } from './outbox-files';
@@ -146,7 +147,7 @@ async function upload(path: string, uri: string, contentType: string): Promise<v
   const { error } = await supabase.storage.from(MEAL_PHOTO_BUCKET).upload(path, body, { contentType, upsert: false });
   // A repeat finds the file already there: each photo has its own name, so that is this same photo.
   if (error && !isAlreadyUploaded(error)) {
-    if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+    if (isNetworkFailure(error) || isStorageSignedOut(error, await hasSession())) throw new OutboxSendError('network', error.message);
     // Coach billing: the coach paused this account. The photo waits like no signal (never dropped).
     if (isPausedRefusal(error)) {
       reportPausedRefusal();
@@ -160,17 +161,17 @@ async function upload(path: string, uri: string, contentType: string): Promise<v
 
 const backend: FoodBackend = {
   async deleteMeal(id) {
-    const { error } = await supabase.from('meals').delete().eq('id', id);
-    return error;
+    const { error, status } = await supabase.from('meals').delete().eq('id', id);
+    return error && { ...error, status };
   },
   async insertMeal(row) {
     // client_id is filled by the database from the session (no client may set it).
-    const { error } = await supabase.from('meals').insert(row);
-    return error;
+    const { error, status } = await supabase.from('meals').insert(row);
+    return error && { ...error, status };
   },
   async updateMeal(id, fields) {
-    const { data, error } = await supabase.from('meals').update(fields).eq('id', id).select('id');
-    return { error, rows: data?.length ?? 0 };
+    const { data, error, status } = await supabase.from('meals').update(fields).eq('id', id).select('id');
+    return { error: error && { ...error, status }, rows: data?.length ?? 0 };
   },
   upload: (path, localValue, contentType) => upload(path, photoUri(localValue), contentType),
   async removeQuietly(paths) {

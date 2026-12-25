@@ -16,21 +16,24 @@ import {
 import { ConfirmedFindingsList } from '@/components/assessment-findings/findings-list';
 import { FindingsMap } from '@/components/assessment-findings/findings-map';
 import { MarkChip, muscleSidesLabel } from '@/components/assessment-findings/labels';
-import { ButtonLink, Card } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
-import { checkpointLabels, findingsFrom, loadMarks, loadPicks } from '@/lib/assessment-findings';
+import { checkpointLabels, findingsFrom, loadCorrectiveChoices, loadMarks, loadPicks } from '@/lib/assessment-findings';
+import { loadAssessmentFlags, loadClientFlags } from '@/lib/client-flag-rows';
 import { getClient } from '@/lib/page-data';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { CompareMapsCard } from './compare-columns';
 import type { AssessmentDetail } from './load';
-import { assessmentHref } from './links';
+import { assessmentHref, firstNameOf } from './links';
+import { SuggestedWorkoutCard } from './suggested-card';
+import { assessmentOptionGroups } from './suggested-groups';
 import styles from './assessments.module.css';
 
 /**
  * Step 2 in step 3's report (AS6) and Compare (AS7): the coach-confirmed findings. Server components; each loads its
  * own rows by assessment id under the coach's session (RLS) and renders a Card, or null when it has nothing to show.
  *
- *   report:  Priorities (under the score), the confirmed body map (top of the second column), Suggested workout
+ *   report:  Suggested workout (first), Priorities (under the score), the confirmed body map (top of the second column)
  *   compare: a body map per column, "Muscles · coach-confirmed" (what changed per muscle and side)
  */
 
@@ -97,25 +100,29 @@ export async function ReportBodyMap({ clientId, assessment, base }: ReportSlotPr
   );
 }
 
-/** Suggested workout: what is picked, and "Open in builder" (the exercises screen makes it in the normal builder). */
-export async function ReportSuggestedWorkout({ clientId, assessment }: ReportSlotProps) {
-  const client = await getClient(clientId);
-  if (!client || client.removedAt !== null) return null;
+/** Suggested workout, the report's first card: a client's, or (with `base`) a person's not in the app yet. */
+export async function ReportSuggestedWorkout({ clientId, assessment, base }: ReportSlotProps) {
   const { workspaceId } = await requireCoach();
   const supabase = await createServerSupabase();
-  const [{ marks }, { picks }] = await Promise.all([loadMarks(supabase, workspaceId, assessment.id), loadPicks(supabase, workspaceId, assessment.id)]);
-  if (confirmedGroups(marks).length === 0) return null;
-  const n = new Set(picks.map((p) => p.exerciseId)).size;
+  const person = assessment.clientId === null;
+  const client = person ? null : await getClient(clientId);
+  if (!person && (!client || client.removedAt !== null)) return null;
+  const [{ marks }, { picks }, choices, flags] = await Promise.all([
+    loadMarks(supabase, workspaceId, assessment.id),
+    loadPicks(supabase, workspaceId, assessment.id),
+    loadCorrectiveChoices(supabase, workspaceId),
+    person
+      ? loadAssessmentFlags(supabase, workspaceId, assessment.id)
+      : loadClientFlags(supabase, workspaceId, [clientId], { openOnly: true }).then((m) => m.get(clientId) ?? []),
+  ]);
   return (
-    <Card className={styles.card} aria-labelledby="suggested-heading" data-testid="report-suggested" data-print-hide="">
-      <h2 id="suggested-heading" className={styles.heading}>Suggested workout</h2>
-      <p className={styles.caption}>
-        {n > 0 ? `${n} corrective ${n === 1 ? 'exercise' : 'exercises'} picked for the confirmed muscles.` : 'Pick corrective exercises for the confirmed muscles.'}
-      </p>
-      <ButtonLink href={`${assessmentHref(clientId, assessment.id)}/exercises`} variant="secondary" phSafe>
-        {n > 0 ? 'Open in builder' : 'Pick exercises'}
-      </ButtonLink>
-    </Card>
+    <SuggestedWorkoutCard
+      groups={assessmentOptionGroups(assessment, marks, choices, checkpointLabels(assessment.tests.map((t) => t.definition)), flags)}
+      picks={picks}
+      firstName={client?.firstName ?? firstNameOf(assessment.personName ?? '')}
+      person={person}
+      href={`${base ? `${base}/${assessment.id}` : assessmentHref(clientId, assessment.id)}/exercises`}
+    />
   );
 }
 

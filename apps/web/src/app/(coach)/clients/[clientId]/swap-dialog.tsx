@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WorkoutHints } from '@caltracker/shared';
 import { WorkoutChoices, type ChoiceWorkout } from '@/components/assign/workout-choices';
 import { formatShortDay } from '@/components/calendar/format';
-import { calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
+import { calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/calendar-item';
 import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { swapChoices } from './actions';
 import type { CalendarEntry } from './client-calendar';
@@ -12,12 +12,12 @@ import styles from '@/components/calendar/calendar.module.css';
 import page from './client-page.module.css';
 
 /**
- * Focus back on a calendar card's ⋯ (the workout keeps its id when swapped), or the card itself, or its day's
- * "+N more" when it is folded away. The Last/Next and Today cards put focus on their own ⋯ after this.
+ * Focus back on a calendar workout's ⋯ (it keeps its id when swapped), or the workout itself. Home's Today cards put
+ * focus on their own ⋯ after this.
  */
 export function focusItemMenu(itemId: string): void {
   const handle = document.getElementById(calendarItemDomId(itemId));
-  const menu = handle?.parentElement?.querySelector<HTMLElement>('[data-item-controls] button[aria-haspopup="menu"]');
+  const menu = handle?.closest('[data-calendar-card]')?.querySelector<HTMLElement>('[data-item-controls] button[aria-haspopup="menu"]');
   if (menu && menu.getClientRects().length > 0) menu.focus();
   else focusCalendarItem(itemId);
 }

@@ -96,7 +96,7 @@ function GoButton({ title, testID, onPress, busy, plain = false }: { title: stri
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ busy, disabled: busy }}
-      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2] }, pressed && styles.pressed]}
     >
       {busy ? <ActivityIndicator color={plain ? colors.onPrimary : photoCard.onPrimary} /> : null}
       <Text style={[text('button'), styles.goText, plain && { color: colors.onPrimary }, bigLabel()]} maxFontSizeMultiplier={1.6}>
@@ -266,7 +266,30 @@ export function WorkoutCard({
             </View>
           )}
         </View>
-        <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+        {/* Side by side; at large text or on a narrow phone Preview wraps under Start (Swap drawing v7, 24 Dec 2026). */}
+        <View pointerEvents="box-none" style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
+          <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+          {going ? null : (
+            <Pressable
+              testID={`today-preview-${workout.id}`}
+              onPress={onCard}
+              accessibilityRole="button"
+              accessibilityLabel="Preview"
+              accessibilityHint="Shows the whole plan"
+              style={({ pressed }) => [
+                styles.previewPill,
+                { borderRadius: radius.pill, paddingHorizontal: space[4.5] },
+                photo && styles.photoPill,
+                plain && { backgroundColor: colors.card, borderColor: colors.line },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[text('button'), styles.onPhoto, photo && photoTextShadow, ink]} maxFontSizeMultiplier={1.6}>
+                Preview
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </>
   );
@@ -450,7 +473,7 @@ export function SwapLogCard({
 }
 
 /**
- * A workout logged today that isn't on the plan (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on
+ * A workout logged today that isn't on the plan (a rest day's "+ Add a workout", Workouts' "+ Log a workout not on
  * the plan"): done, the same row as a planned one ("Run done · … · View log ›"); still going, the quiet card with
  * Resume. It takes the rest day's place, so a client never thinks the workout was lost.
  */
@@ -502,15 +525,17 @@ export function RestCard({
 }: {
   next: WorkoutSummary | null;
   today: string;
-  /** (c) nothing planned: start an unplanned workout. Left out (no button) when the coach doesn't allow it. */
+  /** "+ Add a workout": opens the Log a workout sheet. Left out (no button) when the coach doesn't allow it. */
   onLogAnyway?: (() => void) | undefined;
-  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Log a workout anyway". */
+  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Add a workout". */
   compact?: boolean;
 }) {
   const { text, space, colors, lift, restyled } = useTheme();
   const push = usePushOnce();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
+  // The rest day itself: the filled button, with a next workout or not (approved 24 Dec 2026).
+  const addOnCard = compact ? undefined : onLogAnyway;
   const body = (
     <>
       {compact ? null : (
@@ -527,31 +552,38 @@ export function RestCard({
         </>
       )}
       {next ? (
-        <>
-          <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>
-            <Text style={styles.muted}>Next: </Text>
-            {restNextText(next.name, next.scheduledOn, today)}
-          </Text>
-          <Pressable
-            testID="today-next-preview"
-            onPress={() => push(previewHref(next.id))}
-            accessibilityRole="button"
-            accessibilityLabel={`View ${next.name}`}
-            style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
-          >
-            <Text style={text('sectionHeading')}>View</Text>
-          </Pressable>
-        </>
-      ) : onLogAnyway ? (
+        <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>
+          <Text style={styles.muted}>Next: </Text>
+          {restNextText(next.name, next.scheduledOn, today)}
+        </Text>
+      ) : null}
+      {addOnCard || next ? (
+        // Side by side; at large text sizes View goes under the first button.
+        <View style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
+          {addOnCard ? <AddPill label="Add a workout" testID="today-log-anyway" onPress={addOnCard} /> : null}
+          {next ? (
+            <Pressable
+              testID="today-next-preview"
+              onPress={() => push(previewHref(next.id))}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${next.name}`}
+              style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+            >
+              <Text style={text('sectionHeading')}>View</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {compact && !next && onLogAnyway ? (
         <Pressable
           testID="today-log-anyway"
           onPress={onLogAnyway}
           accessibilityRole="button"
-          accessibilityLabel="Log a workout anyway"
+          accessibilityLabel="Add a workout"
           style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), styles.row, { paddingHorizontal: space[4], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
         >
           <PlusIcon color={colors.text} />
-          <Text style={text('sectionHeading')}>Log a workout anyway</Text>
+          <Text style={text('sectionHeading')}>Add a workout</Text>
         </Pressable>
       ) : null}
     </>
@@ -885,6 +917,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { color: photoCard.onPrimary },
+  previewPill: { minHeight: 52, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   swapPill: {
     minHeight: tapTarget.min,
     flexDirection: 'row',

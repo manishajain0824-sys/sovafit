@@ -49,7 +49,7 @@ const yogurt = {
 const item = (o: Partial<LoggedItem>): LoggedItem => ({ id: 'i', versionId: 'v', mealId: 'm1', position: 0, foodId: 'f', name: 'Rice', servingLabel: 'g', quantity: 200, kcal: 243, protein: 4.8, carbs: 53.3, fat: 0.4, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', mealType: 'lunch', ...o });
 const kadhi = item({ id: 'k', versionId: 'vk', name: 'Kadhi', kcal: 168 });
 const rice = item({ position: 1 });
-const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi, Rice', kcal: 411 };
+const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi, Rice', kcal: 411 };
 const typedMeal: MealSearchItem = { key: 'k', source: 'own', name: 'Cafe lunch', unnamed: false, macros: { calories: 411, protein: 10, carbs: 66, fat: 11 }, coachMealId: null, count: 1, lastEatenAt: '2026-12-23T13:00:00Z', lastEatenOn: '2026-12-23', lastMealId: 'm1', lastMealType: 'lunch' };
 
 const wholeBox = pastMealBox(card, '2026-12-24', { id: 'm1', eatenOn: '2026-12-23', eatenAt: card.eatenAt, name: null, macros: { calories: 411, protein: null, carbs: null, fat: null }, hasPhoto: false, coachMealId: null })!;

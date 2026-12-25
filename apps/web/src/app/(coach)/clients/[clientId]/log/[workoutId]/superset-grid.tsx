@@ -12,9 +12,7 @@ import {
   heldHintForLogExercise,
   progressionHint,
   removalHasTicks,
-  removeLogSets,
   resolveSetValues,
-  setExerciseNote,
   setRemoval,
   showsWeightPerSide,
   stepName,
@@ -36,12 +34,13 @@ import {
   type UnitsLike,
   weightUnitOf,
 } from '@caltracker/shared';
-import { addRoundTap } from '@/lib/log-taps';
+import { addRoundTap, deleteSetsTap } from '@/lib/log-taps';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useWeightEachIds } from '@/components/weight-each';
 import type { LastTimes } from '@/lib/coach-session';
+import { useExerciseNote } from './exercise-note';
 import { actualOf, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import type { OnDeleted } from './session-logger';
 import { DropControls, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
@@ -171,9 +170,10 @@ export function SupersetGrid({
   const doDelete = (row: GridRow, removed: RemovedSets[]) => {
     const gone = removed.flatMap((r) => r.sets.map((s) => s.id));
     const next = neighbourRowKey(rows, row.key, gone);
-    edit((l) => removeLogSets(l, removed, nowIso()));
+    const cut = deleteSetsTap(removed, nowIso());
+    edit(cut.edit);
     const name = rowName(row);
-    onDeleted(removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`, next);
+    onDeleted(cut.removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`, next);
   };
   /** A round with ticked sets still asks first (approved board); everything else goes at once, with Undo. */
   const requestDelete = (row: GridRow) => {
@@ -332,7 +332,7 @@ function SupersetExerciseCard({
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
-  const [note, setNote] = useState(exercise.note ?? '');
+  const note = useExerciseNote(exercise, edit);
   const lastLine = last ?? (activeSwap(exercise) ? null : 'Last time: first time');
   const line = [plan ? `Coach: ${plan}` : null, lastLine].filter(Boolean).join(' · ');
   return (
@@ -362,9 +362,9 @@ function SupersetExerciseCard({
         aria-label={`Note on ${exercise.exerciseName}`}
         placeholder="Note"
         maxLength={500}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        onBlur={() => edit((l) => setExerciseNote(l, exercise.id, note.trim() ? note : null, nowIso()))}
+        value={note.value}
+        onChange={(e) => note.onChange(e.target.value)}
+        onBlur={note.onBlur}
       />
     </li>
   );
