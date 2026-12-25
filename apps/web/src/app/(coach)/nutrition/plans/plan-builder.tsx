@@ -120,7 +120,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The item the drawer is replacing (a tap on a one-meal cell opens the drawer in Swap with suggestions).
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [weekPending, setWeekPending] = useState<string | null>(null);
-  // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
+  // Running just after a key that can change the select's value (not Enter/Space/Tab/Esc): a change while it runs only moves the choice.
   const keyTimer = useRef<number | null>(null);
   const [weekAsk, setWeekAsk] = useState<number | null>(null);
   const [copying, setCopying] = useState<boolean>(false);
