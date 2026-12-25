@@ -171,6 +171,8 @@ for (const size of [
 }
 
 const DRAFTS = 'caltracker:session-draft:';
+/** The page's own saves and loads (server actions), not other POSTs such as the menu's unread count. */
+const isAction = (route: Route) => route.request().method() === 'POST' && !!route.request().headers()['next-action'];
 const draftKeys = (page: Page) => page.evaluate((prefix) => Object.keys(localStorage).filter((k) => k.startsWith(prefix)), DRAFTS);
 const firstSets = async (logId: string) =>
   (await admin.from('log_sets').select('actual_weight_kg, actual_reps, completed_at, position').eq('log_id', logId).order('position')).data ?? [];
@@ -194,7 +196,7 @@ test.describe('kept copies on the device', () => {
     let first = true;
     // Only the page's own saves: the app's background reads (unread counts) are POSTs to the database.
     await page.route('**/*', async (route) => {
-      if (reopened || route.request().method() !== 'POST' || !route.request().url().includes(url)) return route.continue();
+      if (reopened || !isAction(route)) return route.continue();
       if (!first) return route.abort();
       first = false;
       await route.fetch();
@@ -211,13 +213,16 @@ test.describe('kept copies on the device', () => {
     await expect.poll(() => firstWeight(log.data!.id), { timeout: 10_000 }).toBe(61);
   });
 
-  test('a save that reached the server but whose reply never came shows the saved weight when the session opens again', async ({ page }) => {
+  test('a save that reached the server but whose reply never came shows the saved weight when the session opens again', async ({ page, context }) => {
+    // The document is answered by this test (below), so Chrome treats it as coming from outside and blocks its socket to
+    // localhost; the dev server's pages never start without theirs (production has none).
+    await context.grantPermissions(['local-network-access']);
     const s = await startedSession(page, 'Arrived');
     const url = `/clients/${s.client}/log/${s.workoutId}`;
     // From here every save is held: none gets an answer on this page, so the typed weight stays kept on the device.
     const held: Route[] = [];
     let reopened = false;
-    await page.route('**/*', (route) => (reopened || route.request().method() !== 'POST' ? route.continue() : void held.push(route)));
+    await page.route('**/*', (route) => (reopened || !isAction(route) ? route.continue() : void held.push(route)));
     await page.getByLabel('KG, Barbell Squat Set 1 of 2').fill('52');
     await expect.poll(() => held.length).toBeGreaterThan(0);
     // The session opens again (a reload). The server renders its copy before the held save arrives there; the save

@@ -294,6 +294,8 @@ function validateZigzag(base: NutritionGoal, plan: ZigzagPlan, floorKcal: number
   const high = normalizeHighDays(plan.highDays);
   if (high.length < 1 || high.length > ZIGZAG_MAX_HIGH_DAYS || high.length !== plan.highDays.length) {
     out.errors.push(issue('bad_high_days', floorKcal));
+    // Out-of-range grams show beside the field even while the high-day count is wrong (frame 18b).
+    if (gramsOutOfBounds(plan.extra, 0)) out.errors.push(issue('bad_grams', floorKcal, { gramsProblem: 'out_of_range' }));
     return;
   }
   const outOfRange = gramsOutOfBounds(plan.extra, 0);
