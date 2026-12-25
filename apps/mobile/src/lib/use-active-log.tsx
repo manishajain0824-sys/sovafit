@@ -64,6 +64,7 @@ import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
+import { isSignedInAs } from './me';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
 import { useSession } from './session';
@@ -391,6 +392,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       save: saveLog,
       fetchLog,
       store,
+      // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.
+      writerSignedIn: () => isSignedInAs(userId),
       // Read the store again rather than using the doc passed in: an edit may already be queued behind it.
       onAdopt: (doc) => {
         if (mine()) replaced(doc);
