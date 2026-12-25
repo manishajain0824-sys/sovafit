@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseDemoUrl } from '@/lib/demo-link';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
+import { LayeredPhoto, coachFullSource, type CoachSource } from '@/components/log/coach-photo';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -37,14 +38,11 @@ export function ExerciseInfoSheet({
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
-  // The coach's own pictures replace the library's for this exercise; if one can't load, the library's show instead.
-  const [failedLinks, setFailedLinks] = useState<readonly string[]>([]);
+  // The coach's own pictures replace the library's for this exercise (start, then end). Each slot shows the library's
+  // picture until the coach's has loaded, and keeps it if the coach's can't load.
   const coach = detail?.coachPictures ?? [];
-  const coachFailed = coach.some((c) => failedLinks.includes(c.url));
-  const useCoach = coach.length > 0 && !coachFailed;
-  const photos = useCoach
-    ? coach.slice(0, 2).map((c) => c.url)
-    : (detail?.imagePaths ?? []).slice(0, 2).map((p) => exerciseImageUrl(p));
+  const library = (detail?.imagePaths ?? []).map((p) => exerciseImageUrl(p));
+  const slots = (coach.length > 0 ? coach : library).slice(0, 2).map((_, i) => ({ coach: coachFullSource(coach[i]), library: library[i] }));
 
   return (
     <Modal visible={name !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
@@ -61,14 +59,14 @@ export function ExerciseInfoSheet({
             <CloseButton testID="exercise-sheet-close" onPress={onClose} />
           </View>
 
-          {photos.length > 0 ? (
+          {slots.length > 0 ? (
             <View style={{ gap: space[2] }}>
-              {photos.map((uri, i, shown) => (
+              {slots.map((slot, i) => (
                 <SheetPhoto
-                  key={uri}
-                  uri={uri}
-                  onError={useCoach ? () => setFailedLinks((f) => [...f, uri]) : undefined}
-                  label={`${name ?? 'Exercise'} ${shown.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
+                  key={`${slot.library ?? ''}|${slot.coach?.cacheKey ?? ''}`}
+                  library={slot.library}
+                  coach={slot.coach}
+                  label={`${name ?? 'Exercise'} ${slots.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
                   borderRadius={radius.card}
                 />
               ))}
@@ -137,20 +135,21 @@ const DEFAULT_PHOTO_RATIO = 1.5;
  * One photo at its own shape, never cropped: library photos are 3:2 or portrait, our illustrations square, so a
  * fixed-height box cut heads and feet off (PO, 2026-11-24).
  */
-function SheetPhoto({ uri, label, borderRadius, onError }: { uri: string; label: string; borderRadius: number; onError?: () => void }) {
+function SheetPhoto({ library, coach, label, borderRadius }: { library: string | undefined; coach: CoachSource | undefined; label: string; borderRadius: number }) {
   const [ratio, setRatio] = useState(DEFAULT_PHOTO_RATIO);
   return (
-    <Image
-      source={{ uri }}
-      resizeMode="contain"
-      onError={onError}
-      onLoad={(e) => {
-        const { width, height } = e.nativeEvent.source;
-        if (width > 0 && height > 0) setRatio(width / height);
-      }}
-      accessibilityLabel={label}
-      style={[styles.photo, { aspectRatio: ratio, borderRadius }]}
-    />
+    <View style={[styles.photo, { aspectRatio: ratio, borderRadius, overflow: 'hidden' }]}>
+      <LayeredPhoto
+        library={library}
+        coach={coach}
+        fit="contain"
+        label={label}
+        placeholder={null}
+        onSize={(width, height) => {
+          if (width > 0 && height > 0) setRatio(width / height);
+        }}
+      />
+    </View>
   );
 }
 

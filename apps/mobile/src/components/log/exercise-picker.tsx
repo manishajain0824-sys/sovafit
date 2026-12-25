@@ -106,7 +106,7 @@ export function ExercisePicker({
   const [error, setError] = useState<ShownError | null>(null);
   // The coach's own small pictures for this workspace's exercises, loaded only while the list is open.
   const { session, workspace } = useSession();
-  const coachPictures = useCoachPictures(session?.user.id ?? null, workspace?.workspaceId ?? null, visible ? null : []);
+  const coachPictures = useCoachPictures(session?.user.id ?? null, workspace?.workspaceId ?? null, visible ? null : [], true);
 
   useEffect(() => {
     if (!visible) {

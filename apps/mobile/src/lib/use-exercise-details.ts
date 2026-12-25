@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
+import { startRenewal } from './coach-pictures-renew';
 import type { CoachPictureUrls } from './coach-pictures';
 import type { ExerciseDetail } from './exercise-detail';
 import { coachPicturesFor, exerciseDetailsFor, prefetchExerciseImages } from './exercise-detail-api';
@@ -57,30 +59,38 @@ const NONE: Record<string, CoachPictureUrls[]> = {};
 
 /**
  * The coach's pictures of these exercises in the client's workspace (null ids: all of that workspace's), signed.
- * Starts from what is already signed in memory, loads in the background, and keeps the last answer if a load
- * fails. Empty (library pictures) while loading, signed out, or without a workspace.
+ * Starts from what is already signed in memory, loads in the background, renews the links before they expire while the
+ * screen is open (and on return to the foreground), and keeps the last answer if a load fails. Empty (library
+ * pictures) while loading, signed out, or without a workspace. `thumbsOnly`: for long lists, signs only thumbnails.
  */
 export function useCoachPictures(
   userId: string | null,
   workspaceId: string | null,
   ids: readonly string[] | null,
+  thumbsOnly = false,
 ): Record<string, CoachPictureUrls[]> {
   const key = ids === null ? '*' : [...new Set(ids)].sort().join(',');
   const [found, setFound] = useState<{ scope: string; pictures: Record<string, CoachPictureUrls[]> }>({ scope: '', pictures: NONE });
   const scope = `${userId}/${workspaceId}/${key}`;
   useEffect(() => {
     if (!userId || !workspaceId || !key) return;
-    let alive = true;
     const pictures = coachPicturesFor(userId, workspaceId);
     const wanted = key === '*' ? null : key.split(',');
     const seen = pictures.peek(wanted);
     setFound({ scope, pictures: Object.keys(seen).length > 0 ? seen : NONE });
-    void pictures.load(wanted).then((next) => {
-      if (alive) setFound({ scope, pictures: Object.keys(next).length > 0 ? next : NONE });
+    return startRenewal({
+      pictures,
+      ids: wanted,
+      thumbsOnly,
+      onResult: (next) => setFound({ scope, pictures: Object.keys(next).length > 0 ? next : NONE }),
+      isActive: () => AppState.currentState === 'active',
+      onForeground: (cb) => {
+        const sub = AppState.addEventListener('change', (state) => {
+          if (state === 'active') cb();
+        });
+        return () => sub.remove();
+      },
     });
-    return () => {
-      alive = false;
-    };
-  }, [scope, userId, workspaceId, key]);
+  }, [scope, userId, workspaceId, key, thumbsOnly]);
   return found.scope === scope ? found.pictures : NONE; // another user's or workspace's pictures never linger
 }

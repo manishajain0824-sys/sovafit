@@ -24,8 +24,8 @@ describe('createCoachPictures', () => {
     const { c, signPaths } = make();
     const out = await c.load(['e1']);
     expect(out.e1).toEqual([
-      { url: 'https://signed/w/e1/a.webp?t=1', thumbUrl: 'https://signed/w/e1/a-thumb.webp?t=1' },
-      { url: 'https://signed/w/e1/b.webp?t=1', thumbUrl: 'https://signed/w/e1/b-thumb.webp?t=1' },
+      { url: 'https://signed/w/e1/a.webp?t=1', thumbUrl: 'https://signed/w/e1/a-thumb.webp?t=1', path: 'w/e1/a.webp', thumbPath: 'w/e1/a-thumb.webp' },
+      { url: 'https://signed/w/e1/b.webp?t=1', thumbUrl: 'https://signed/w/e1/b-thumb.webp?t=1', path: 'w/e1/b.webp', thumbPath: 'w/e1/b-thumb.webp' },
     ]);
     expect(signPaths).toHaveBeenCalledTimes(1);
   });
@@ -104,5 +104,66 @@ describe('createCoachPictures', () => {
   it('parseStoredPaths ignores junk', () => {
     expect(parseStoredPaths('nope')).toEqual({});
     expect(parseStoredPaths(JSON.stringify({ e1: [{ path: 1 }], e2: [{ path: 'a', thumbPath: 'b' }] }))).toEqual({ e2: [{ path: 'a', thumbPath: 'b' }] });
+  });
+
+  it('keeps a removed picture removed when another exercise loads, in memory and after a restart', async () => {
+    const storage = memoryStorage();
+    await make({ storage, fetchRows: () => Promise.resolve([row('A')]) }).c.load(['A']); // saved: A has a picture
+    await new Promise((r) => setTimeout(r, 0));
+    // The coach removes A's picture; a new session loads A (server: none), then B.
+    const rows = [row('B')];
+    const fetchRows = (ids: readonly string[] | null) => Promise.resolve(rows.filter((r) => !ids || ids.includes(r.exercise_id)));
+    const s2 = make({ storage, fetchRows }).c;
+    expect(await s2.load(['A'])).toEqual({});
+    const withB = await s2.load(['B']);
+    expect(withB.A).toBeUndefined();
+    expect(withB.B).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(parseStoredPaths(storage.map.get(coachPicturesKey('u1', 'w1')) ?? null).A).toBeUndefined(); // saved copy too
+    const restarted = make({ storage, fetchRows: () => Promise.reject(new Error('offline')) }).c;
+    const out = await restarted.load(['A', 'B']);
+    expect(out.A).toBeUndefined();
+    expect(out.B).toHaveLength(1);
+  });
+
+  it('keeps the last answer when a later load fails', async () => {
+    let broken = false;
+    const t = { now: 0 };
+    const { c } = make({
+      fetchRows: () => (broken ? Promise.reject(new Error('x')) : Promise.resolve([row('e1')])),
+      signPaths: (ps) => (broken ? Promise.reject(new Error('x')) : Promise.resolve(new Map(ps.map((p) => [p, `u/${p}`] as const)))),
+    }, t);
+    const good = await c.load(['e1']);
+    broken = true;
+    t.now = 55 * 60 * 1000; // links nearly out of date, and signing fails
+    expect(await c.load(['e1'])).toEqual(good);
+  });
+
+  it('signs only thumbnails when asked, for the picker', async () => {
+    const { c, signPaths } = make();
+    const out = await c.load(null, { thumbsOnly: true });
+    expect(signPaths.mock.calls[0][0]).toEqual(['w/e1/a-thumb.webp', 'w/e1/b-thumb.webp']);
+    expect(out.e1[0].thumbUrl).toContain('a-thumb');
+  });
+
+  it('gives each picture a stable key that does not change when only the link is renewed', async () => {
+    const t = { now: 0 };
+    const { c } = make({}, t);
+    const a = (await c.load(['e1'])).e1[0];
+    t.now = 55 * 60 * 1000;
+    const b = (await c.load(['e1'])).e1[0];
+    expect(b.url).toBe(a.url); // same fake token in this test...
+    expect(a.path).toBe('w/e1/a.webp');
+    expect(a.thumbPath).toBe('w/e1/a-thumb.webp');
+  });
+
+  it('says when the links need renewing', async () => {
+    const t = { now: 0 };
+    const { c } = make({}, t);
+    expect(c.renewInMs(['e1'])).toBeNull();
+    await c.load(['e1']);
+    expect(c.renewInMs(['e1'])).toBe(50 * 60 * 1000);
+    t.now = 51 * 60 * 1000;
+    expect(c.renewInMs(['e1'])).toBe(0);
   });
 });
