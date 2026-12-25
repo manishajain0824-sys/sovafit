@@ -28,6 +28,9 @@ export const HELD_BACK = ['Close-Grip_Barbell_Bench_Press', 'Barbell_Deadlift', 
 /** Exercises whose two pictures are shown in the other order (owner, 25 Dec): the library has start and end the wrong way round. */
 export const SWAP_ORDER = ['Triceps_Overhead_Extension_with_Rope'];
 
+/** The six held back in wave 2, released for wave 3 (Manager, 25 Dec): pictures only, no muscle label changes. Wave 3's list is wave-3-list.csv plus wave-3-extra.csv with these. */
+export const WAVE_3_RELEASED = ['Barbell_Deadlift', 'Sumo_Deadlift', 'One-Arm_Kettlebell_Swings', 'Mountain_Climbers', 'jumping-jack', 'Rope_Jumping'];
+
 export interface ListRow {
   slug: string;
   name: string;
@@ -72,14 +75,15 @@ export function nameDifferences(rows: readonly ListRow[], ids: ReadonlyMap<strin
 }
 
 /** Throws when the list holds a held-back, a coach-made or a wave-1 exercise. Pure. */
-export function checkExcluded(input: { ids: readonly string[]; names: ReadonlyMap<string, string>; coachNames: readonly string[]; wave1: ReadonlySet<string> }): void {
-  const held = new Set(HELD_BACK.map(key));
+export function checkExcluded(input: { ids: readonly string[]; names: ReadonlyMap<string, string>; coachNames: readonly string[]; wave1: ReadonlySet<string>; /** held-back exercises the Manager has released for this wave (slug, with or without caltracker:) */ released?: readonly string[] }): void {
+  const released = new Set((input.released ?? []).map(key));
+  const held = new Set(HELD_BACK.map(key).filter((k) => !released.has(k)));
   const coach = new Set(input.coachNames.map((n) => n.trim().toLowerCase()));
   const w1 = new Set([...input.wave1].map(key));
   const problems = input.ids.flatMap((id) => [
     ...(held.has(key(id)) ? [`${id} is held back`] : []),
     ...(coach.has((input.names.get(id) ?? '').trim().toLowerCase()) ? [`${id} has the name of a coach-made exercise`] : []),
-    ...(w1.has(key(id)) ? [`${id} is in wave 1`] : []),
+    ...(w1.has(key(id)) ? [`${id} is in an earlier wave`] : []),
   ]);
   if (problems.length > 0) throw new Error(`wave list: ${problems.join('; ')}`);
 }
@@ -154,19 +158,54 @@ export interface Wave2Result {
   alreadyThere: number;
 }
 
-export async function buildWave2(opts: { library: string; dest: string; wave1Dir: string; dryRun?: boolean; namesFile?: string; migrationFile?: string }): Promise<Wave2Result> {
+export interface BuildOptions {
+  library: string;
+  dest: string;
+  /** Wave 1's folder (only read). */
+  wave1Dir: string;
+  /** More earlier waves' folders (only read), e.g. wave 2 when building wave 3. */
+  priorDirs?: readonly string[];
+  /** Name of the list in the library folder (default wave-2-list.csv). */
+  listFile?: string;
+  /** Wave number, for the names file (default 2). */
+  waveNumber?: number;
+  /** Held-back exercises released for this wave. */
+  released?: readonly string[];
+  /** More list rows (same format) appended to the list, e.g. the exercises released from the hold. */
+  extraListFile?: string;
+  /** The list must hold exactly this many exercises. */
+  expectExercises?: number;
+  dryRun?: boolean;
+  namesFile?: string;
+  migrationFile?: string;
+}
+
+export async function buildWave2(opts: BuildOptions): Promise<Wave2Result> {
   const { library, dest } = opts;
-  if (path.resolve(dest) === path.resolve(opts.wave1Dir)) throw new Error('dest must not be the wave-1 folder');
-  const list = parseWaveList(await readFile(path.join(library, 'wave-2-list.csv'), 'utf8'));
+  const priorDirs = [opts.wave1Dir, ...(opts.priorDirs ?? [])];
+  if (priorDirs.some((d) => path.resolve(dest) === path.resolve(d))) throw new Error('dest must not be an earlier wave folder');
+  let list = parseWaveList(await readFile(path.join(library, opts.listFile ?? 'wave-2-list.csv'), 'utf8'));
+  if (opts.extraListFile) list = parseWaveList([await readFile(path.join(library, opts.listFile ?? 'wave-2-list.csv'), 'utf8'), (await readFile(opts.extraListFile, 'utf8')).split('\n').slice(1).join('\n')].join('\n'));
+  if (opts.expectExercises !== undefined && list.length !== opts.expectExercises) throw new Error(`wave list holds ${list.length} exercises, expected ${opts.expectExercises}`);
   const lib = JSON.parse(await readFile(path.join(library, 'exercises.json'), 'utf8')) as { slug: string; name: string }[];
   const names = new Map(lib.map((e) => [e.slug, e.name]));
   const ids = matchSlugs(list.map((r) => r.slug), new Set(names.keys()));
-  const wave1 = JSON.parse(await readFile(path.join(opts.wave1Dir, 'wave.json'), 'utf8')) as WaveEntry[];
+  const wave1: WaveEntry[] = [];
+  for (const d of priorDirs) wave1.push(...(JSON.parse(await readFile(path.join(d, 'wave.json'), 'utf8')) as WaveEntry[]));
   const coach = JSON.parse(await readFile(path.join(library, 'coach-made.json'), 'utf8')) as { name: string }[];
-  checkExcluded({ ids: [...ids.values()], names, coachNames: coach.map((c) => c.name), wave1: new Set(wave1.map((w) => w.external_id)) });
+  checkExcluded({ ids: [...ids.values()], names, coachNames: coach.map((c) => c.name), wave1: new Set(wave1.map((w) => w.external_id)), released: opts.released ?? [] });
   const status = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as { slug: string; picture: string; result: string }[];
-  const { sources, unknown } = reuseSources(list, status);
-  const src = (slug: string, picture: string) => path.join(library, 'out', `${bare(slug)}-${picture}.png`);
+  const reuse0 = reuseSources(list, status);
+  // A reuse row whose source is a library drawing that is not an exercise of its own: build its own files from that drawing.
+  const fileSlug = new Map<string, string>();
+  for (const [slug, source] of reuse0.sources) {
+    const isExercise = [source, `caltracker:${bare(source)}`].some((c) => names.has(c));
+    if (!isExercise && ['start', 'end'].every((p) => existsSync(path.join(library, 'out', `${bare(source)}-${p}.png`)))) fileSlug.set(slug, source);
+  }
+  list = list.map((r) => (fileSlug.has(r.slug) ? { ...r, pictures: 'start+end' as const } : r));
+  const sources = new Map([...reuse0.sources].filter(([k]) => !fileSlug.has(k)));
+  const unknown = reuse0.unknown;
+  const src = (slug: string, picture: string) => path.join(library, 'out', `${bare(fileSlug.get(slug) ?? slug)}-${picture}.png`);
 
   const manifestFile = path.join(dest, 'manifest.tsv');
   const manifest: ManifestRow[] = [];
@@ -209,12 +248,12 @@ export async function buildWave2(opts: { library: string; dest: string; wave1Dir
     await writeFile(path.join(dest, 'skipped.tsv'), ['slug\treason', ...unknown.map((u) => `${u}\tno source recorded in status.csv`), ...noSource.map((n) => `${n.slug}\t${n.why}`)].join('\n') + '\n');
     const nameOf = new Map(list.map((r) => [ids.get(r.slug)!, r]));
     await writeFile(
-      opts.namesFile ?? path.join(dest, 'wave-2-names.md'),
+      opts.namesFile ?? path.join(dest, `wave-${opts.waveNumber ?? 2}-names.md`),
       renderNames({
         included: wave.map((w) => ({ name: names.get(w.external_id) ?? w.external_id, slug: w.external_id, pictures: nameOf.get(w.external_id)?.pictures === 'hold' ? 1 : w.paths.length })),
         waiting: noSource.map((n) => ({ name: n.slug, reason: n.why })),
         recheck: new Set<string>(),
-      }).replace('# Wave 1:', '# Wave 2:'),
+      }).replace('# Wave 1:', `# Wave ${opts.waveNumber ?? 2}:`),
     );
     if (opts.migrationFile) await writeFile(opts.migrationFile, patchMigration(await readFile(opts.migrationFile, 'utf8'), wave));
   }
@@ -222,15 +261,22 @@ export async function buildWave2(opts: { library: string; dest: string; wave1Dir
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, wave1: { type: 'string' }, 'dry-run': { type: 'boolean' }, migration: { type: 'string' } } });
+  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, wave1: { type: 'string' }, wave: { type: 'string' }, 'dry-run': { type: 'boolean' }, migration: { type: 'string' } } });
   const home = os.homedir();
-  const library = values.library ?? path.join(home, 'sovafit-ops/exercise-drawings/library-2026-12-24');
-  const dest = values.dest ?? path.join(home, 'sovafit-ops/exercise-drawings/upload-red-wave-2');
-  const wave1Dir = values.wave1 ?? path.join(home, 'sovafit-ops/exercise-drawings/upload-red');
+  const ops = path.join(home, 'sovafit-ops/exercise-drawings');
+  const wave = Number(values.wave ?? '2');
+  if (wave !== 2 && wave !== 3) throw new Error('--wave 2|3');
+  const library = values.library ?? path.join(ops, 'library-2026-12-24');
+  const dest = values.dest ?? path.join(ops, wave === 2 ? 'upload-red-wave-2' : 'upload-red-wave-3');
+  const wave1Dir = values.wave1 ?? path.join(ops, 'upload-red');
   if (path.resolve(dest).startsWith(path.resolve(library))) throw new Error('dest must not be inside the library (read-only)');
   if (path.resolve(dest).startsWith(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))) throw new Error('dest must be outside the repo');
-  const r = await buildWave2({ library, dest, wave1Dir, dryRun: values['dry-run'] === true, ...(values.migration !== undefined && { migrationFile: values.migration }) });
-  console.log(`Wave 2: ${r.wave.length} exercises, ${r.files} files (${(r.bytes / 1048576).toFixed(1)} MB); added ${r.added}, already there ${r.alreadyThere}; left out ${r.noSource.length}; name differences ${r.nameDiffs.length}`);
+  const r = await buildWave2({
+    library, dest, wave1Dir, waveNumber: wave, listFile: `wave-${wave}-list.csv`, dryRun: values['dry-run'] === true,
+    ...(wave === 3 && { priorDirs: [path.join(ops, 'upload-red-wave-2')], expectExercises: 197, extraListFile: path.join(ops, 'wave-3-extra.csv'), released: WAVE_3_RELEASED }),
+    ...(values.migration !== undefined && { migrationFile: values.migration }),
+  });
+  console.log(`Wave ${wave}: ${r.wave.length} exercises, ${r.files} files (${(r.bytes / 1048576).toFixed(1)} MB); added ${r.added}, already there ${r.alreadyThere}; left out ${r.noSource.length}; name differences ${r.nameDiffs.length}`);
   for (const n of r.noSource) console.log(`  left out ${n.slug}: ${n.why}`);
   for (const d of r.nameDiffs) console.log(`  name differs ${d.slug}: list "${d.list}" / library "${d.library}"`);
 }
