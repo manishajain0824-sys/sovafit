@@ -1,4 +1,4 @@
--- Group chat actions, part 2: delete your own message. No table changes and no data rewritten.
+-- Group chat actions, part 2: delete your own message. No table changes; nothing is rewritten or deleted when this runs.
 --
 --   delete      delete_own_group_message(message): the sender only, at any time, also in an archived group. The row stays
 --               without its words and photos (so a phone's retry of the same client_msg_id cannot bring it back and a
@@ -6,8 +6,11 @@
 --               refused with message_gone; anything the caller cannot see, or did not send, is a plain 42501.
 --   members     now see an empty row for a message its own sender deleted (sender and time, no words). A message a
 --               coach removed from someone else stays hidden from members, as before.
---   earlier words (private.group_message_edits) go with the message unless it was ever reported; then they stay, for a
+--   earlier words (private.group_message_edits) go with the message, whether its sender deletes it or a coach removes it,
+--               unless it has a report, open or closed. Then they stay, and the last words are kept with them, for a
 --               coach, through chat_report_earlier_words.
+--   30 days     a nightly job deletes earlier words 30 days after the edit, and everything kept of a deleted message, when
+--               the message has no report (any more). Words of a message with a report are never touched.
 --   reports     the person who made a report can no longer read it back: it keeps the reported words, which are for the
 --               coach once the message is deleted. No app reads it as the reporter.
 --   photos      files are unreadable at once (links already issued work for up to 10 minutes more) and are deleted by the
@@ -55,6 +58,31 @@ begin
 end;
 $$;
 
+-- ---------- Emptying a message (its sender's delete, a coach's Remove, a report closed as removed) ----------
+
+-- Same as 20261214800100_group_chats.sql, plus the words: with a report, the last ones are kept next to the earlier ones;
+-- without one, the earlier ones go. The lock makes a report under way finish first (it holds a key share lock), so the
+-- check below sees it. A repeat keeps nothing new: the body is empty by then.
+create or replace function private.group_remove_message(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.group_messages gm where gm.id = p_id for update;
+  if exists (select 1 from public.chat_reports r where r.group_message_id = p_id) then
+    insert into private.group_message_edits (message_id, workspace_id, body)
+    select gm.id, gm.workspace_id, gm.body from public.group_messages gm where gm.id = p_id and gm.body ~ '\S';
+  else
+    delete from private.group_message_edits e where e.message_id = p_id;
+  end if;
+  insert into private.group_photo_trash (name)
+  select unnest(gm.image_paths) from public.group_messages gm where gm.id = p_id
+  on conflict (name) do nothing;
+  update public.group_messages gm
+  set deleted_at = coalesce(gm.deleted_at, now()), deleted_by = coalesce(gm.deleted_by, (select auth.uid())),
+      body = '', image_paths = '{}'
+  where gm.id = p_id;
+end;
+$$;
+
 -- ---------- Delete my own message ----------
 
 create function public.delete_own_group_message(p_message_id uuid) returns void
@@ -75,9 +103,6 @@ begin
   end if;
   perform private.group_remove_message(v_msg.id);
   delete from public.group_message_reactions r where r.message_id = v_msg.id;
-  delete from private.group_message_edits e
-  where e.message_id = v_msg.id
-    and not exists (select 1 from public.chat_reports r where r.group_message_id = v_msg.id);
 end;
 $$;
 revoke execute on function public.delete_own_group_message(uuid) from public, anon, authenticated, service_role;
@@ -133,6 +158,42 @@ begin
   return v_id;
 end;
 $$;
+
+-- ---------- Earlier words nobody reported: 30 days ----------
+
+-- Deletes kept words of messages without a report: 30 days after the edit, or at once when the message is deleted (its
+-- report went with the reporter's account). Up to 5,000 messages a night; the rest waits for the next. The messages are
+-- locked first and the reports checked again after that, so a report made at the same moment keeps its words; a message
+-- somebody is busy with is left for the next night. Returns how many versions went.
+create function private.group_words_expire() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ids uuid[];
+  v_n integer;
+begin
+  v_ids := array(
+    select gm.id from public.group_messages gm
+    where exists (select 1 from private.group_message_edits e
+                  where e.message_id = gm.id
+                    and (gm.deleted_at is not null or e.replaced_at < now() - interval '30 days'))
+      and not exists (select 1 from public.chat_reports r where r.group_message_id = gm.id)
+    limit 5000
+    for update of gm skip locked
+  );
+  delete from private.group_message_edits e
+  using public.group_messages gm
+  where gm.id = any (v_ids) and e.message_id = gm.id
+    and (gm.deleted_at is not null or e.replaced_at < now() - interval '30 days')
+    and not exists (select 1 from public.chat_reports r where r.group_message_id = gm.id);
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke execute on function private.group_words_expire() from public, anon, authenticated, service_role;
+
+-- 03:44 is shared with no other job.
+select cron.unschedule(jobid) from cron.job where jobname = 'group-words-expire';
+select cron.schedule('group-words-expire', '44 3 * * *', 'select private.group_words_expire()');
 
 -- ---------- Hourly photo prune ----------
 

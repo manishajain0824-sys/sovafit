@@ -1,9 +1,10 @@
 begin;
-select plan(125);
+select plan(160);
 
 -- Deleting your own group message (migration 20261224180000). The words, photos, reactions and unreported earlier words
 -- go for everyone; members keep an empty "deleted" line; a coach's removal stays hidden from members; a report keeps
--- its words for the coach only, no longer for the reporter; the photo files go with the next hourly prune.
+-- its words, also the last ones, for the coach only, no longer for the reporter; earlier words nobody reported go after
+-- 30 days; the photo files go with the next hourly prune.
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).
 create function tests.gd_err(p_sql text) returns text language plpgsql as $$
@@ -88,11 +89,12 @@ select ok(not has_function_privilege('anon', 'public.delete_own_group_message(uu
 select ok(not has_function_privilege(r, f, 'execute'), r || ' cannot run ' || f)
 from unnest(array['anon', 'authenticated', 'service_role']) r,
   unnest(array['private.group_message_locked(uuid)', 'private.group_message_for_action(uuid)',
-    'private.group_photo_prune_hourly()']) f;
+    'private.group_photo_prune_hourly()', 'private.group_remove_message(uuid)', 'private.group_words_expire()']) f;
 select ok(p.prosecdef and p.proconfig = array['search_path=""'], p.proname || ' is security definer with an empty search_path')
 from pg_proc p where p.oid in ('public.delete_own_group_message(uuid)'::regprocedure,
   'public.report_group_message(uuid, text, text)'::regprocedure, 'private.group_message_locked(uuid)'::regprocedure,
-  'private.group_message_for_action(uuid)'::regprocedure, 'private.group_photo_prune_hourly()'::regprocedure)
+  'private.group_message_for_action(uuid)'::regprocedure, 'private.group_photo_prune_hourly()'::regprocedure,
+  'private.group_remove_message(uuid)'::regprocedure, 'private.group_words_expire()'::regprocedure)
 order by p.proname;
 select ok(not has_function_privilege('anon', 'public.report_group_message(uuid, text, text)', 'execute')
   and has_function_privilege('authenticated', 'public.report_group_message(uuid, text, text)', 'execute'),
@@ -248,7 +250,8 @@ select tests.act_as(:'coach');
 select is(tests.gd_err(format('select public.remove_group_message(%L)', :'m_zed')), 'ok', 'the coach removes Zed''s message');
 select is(tests.gd_sees(:'m_zed'), 'line', 'the coach still sees that row');
 reset role;
-select is((select count(*)::int from private.group_message_edits where message_id = :'m_zed'), 1, 'a coach''s removal leaves earlier words alone, as today');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_zed'), 0,
+  'nobody reported it, so nothing of its words is left');
 select tests.act_as(:'kim');
 select is(tests.gd_sees(:'m_zed'), null, 'members see no row of a message the coach removed');
 reset role;
@@ -293,13 +296,14 @@ select is(tests.gd_delete(:'m_rep'), 'ok', 'and deletes it');
 select is(tests.gd_reports(), 0, 'the sender reads no report');
 select is(tests.gd_words(:'rep'), '42501:', 'nor the earlier words');
 reset role;
-select is((select count(*)::int from private.group_message_edits where message_id = :'m_rep'), 2, 'the earlier words of a reported message stay');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_rep'), 3,
+  'the earlier words of a reported message stay, with its last ones');
 select private.group_photo_expire();
-select is((select count(*)::int from private.group_message_edits where message_id = :'m_rep'), 2, 'also after the photo clean-up');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_rep'), 3, 'also after the photo clean-up');
 select tests.act_as(:'coach');
 select is((select target_body from public.chat_reports where id = :'rep'), 'Reported v1', 'the coach reads the words as reported');
 select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep')),
-  array['Reported v0', 'Reported v1'], 'and every earlier version');
+  array['Reported v0', 'Reported v1', 'Reported v2'], 'and every version, also the last one, written after the report');
 select is((select m.deleted_by = m.sender_id from public.chat_reports r join public.group_messages m on m.id = r.group_message_id
   where r.id = :'rep'), true, 'and can tell its sender deleted it');
 reset role;
@@ -322,7 +326,7 @@ select is(tests.gd_reports() || tests.gd_words(:'rep'), '042501:', 'nor a coach 
 reset role;
 select tests.act_as(:'coach');
 select is(tests.gd_err(format('select public.resolve_chat_report(%L, %L)', :'rep', 'removed')), 'ok', 'the coach can still close the report');
-select is((select count(*)::int from public.chat_report_earlier_words(:'rep')), 2, 'and read the words afterwards');
+select is((select count(*)::int from public.chat_report_earlier_words(:'rep')), 3, 'and read the words afterwards');
 reset role;
 select tests.act_as(:'kim');
 select is(tests.gd_sees(:'m_rep'), 'line', 'closing it leaves the sender''s line');
@@ -342,8 +346,88 @@ select tests.act_as(:'sam');
 select is(tests.gd_delete(:'m_kept'), 'ok', 'Sam deletes a message whose report was closed');
 reset role;
 select tests.act_as(:'coach');
-select is((select array_agg(body) from public.chat_report_earlier_words(:'rep_kept')), array['Kept v0'], 'its earlier words stay as well');
+select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_kept')), array['Kept v0', 'Kept v1'],
+  'its words stay as well');
 reset role;
+
+-- ---------- Reported, then removed by the coach ----------
+select tests.gd_msg(:'grp', :'zed', 'Rude v0', interval '1 minute') as m_rude \gset
+select tests.gd_msg(:'grp', :'zed', 'Rude too', interval '1 minute') as m_rude2 \gset
+select :'ws' || '/' || :'grp' || '/' || :'zed' || '/' || gen_random_uuid() || '.webp' as zed_file \gset
+select tests.gd_msg(:'grp', :'zed', '', interval '1 minute', array[:'zed_file']) as m_pic \gset
+select tests.act_as(:'kim');
+select public.report_group_message(:'m_rude', 'spam') as rep_rude \gset
+select public.report_group_message(:'m_rude2', 'spam') as rep_rude2 \gset
+select public.report_group_message(:'m_pic', 'spam') as rep_pic \gset
+reset role;
+select tests.act_as(:'zed');
+select is(tests.gd_edit(:'m_rude', 'Rude v1'), 'ok', 'Zed edits a reported message');
+select is(tests.gd_delete(:'m_pic'), 'ok', 'and deletes a reported photo without words');
+reset role;
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_pic'), 0, 'which has no last words to keep');
+select tests.act_as(:'coach');
+select is(tests.gd_err(format('select public.remove_group_message(%L)', :'m_rude')), 'ok', 'the coach removes the edited one');
+select is(tests.gd_err(format('select public.remove_group_message(%L)', :'m_rude')), 'ok', 'twice');
+select is(tests.gd_sees(:'m_rude'), 'line', 'the message itself is empty');
+select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_rude')), array['Rude v0', 'Rude v1'],
+  'its report still shows every version, the last one once');
+select is(tests.gd_err(format('select public.resolve_chat_report(%L, %L)', :'rep_rude2', 'removed')), 'ok', 'removing through the report');
+select is((select array_agg(body) from public.chat_report_earlier_words(:'rep_rude2')), array['Rude too'], 'keeps the last words too');
+reset role;
+select tests.act_as(:'zed');
+select is(tests.gd_words(:'rep_rude'), '42501:', 'the sender cannot read them');
+reset role;
+select tests.act_as(:'kim');
+select is(tests.gd_words(:'rep_rude'), '42501:', 'nor the reporter');
+select is(tests.gd_err('select * from private.group_message_edits'), '42501:', 'nor the table');
+reset role;
+select tests.act_as(:'coach2');
+select is(tests.gd_words(:'rep_rude'), '42501:', 'nor another workspace''s coach');
+reset role;
+
+-- ---------- Earlier words nobody reported go after 30 days ----------
+-- The insert trigger still reads the last caller's claims: make that the coach again.
+select tests.act_as(:'coach');
+reset role;
+select tests.create_user('gd-nia@t.local', 'Nia Moss') as nia \gset
+select tests.add_client(:'ws', :'nia');
+insert into public.group_chat_members (group_id, workspace_id, user_id, joined_at) values (:'grp', :'ws', :'nia', now() - interval '3 days');
+select tests.gd_msg(:'grp', :'sam', 'Plain', interval '2 days') as m_plain \gset
+select tests.gd_msg(:'grp', :'sam', 'Open report', interval '2 days') as m_open \gset
+select tests.gd_msg(:'grp', :'sam', 'Orphan', interval '2 days') as m_orph \gset
+select tests.gd_msg(:'grp', :'sam', 'Alive', interval '2 days') as m_alive \gset
+insert into private.group_message_edits (message_id, workspace_id, body, replaced_at)
+select m::uuid, :'ws', d || ' days', now() - make_interval(days => d)
+from unnest(array[:'m_plain', :'m_open', :'m_kept']) m, unnest(array[29, 31]) d;
+insert into private.group_message_edits (message_id, workspace_id, body)
+select m::uuid, :'ws', 'fresh' from unnest(array[:'m_orph', :'m_alive']) m;
+select tests.act_as(:'kim');
+select is(tests.gd_report(:'m_open'), 'ok', 'Kim reports one of them');
+reset role;
+select tests.act_as(:'nia');
+select is(tests.gd_report(:'m_orph') || tests.gd_report(:'m_alive'), 'okok', 'Nia reports two others');
+reset role;
+select tests.act_as(:'sam');
+select is(tests.gd_delete(:'m_orph'), 'ok', 'Sam deletes one of those');
+reset role;
+delete from auth.users where id = :'nia';
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_orph'), 2,
+  'the only reporter''s account is gone; the deleted message''s words are still there');
+select is(private.group_words_expire(), 3, 'the nightly job deletes three versions');
+select is((select array_agg(body) from private.group_message_edits where message_id = :'m_plain'), array['29 days'],
+  'unreported: the one of 31 days ago went, the one of 29 days ago stays');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_open'), 2, 'an open report keeps them all');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_kept'), 4, 'so does a closed one');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_orph'), 0,
+  'a deleted message without a report left keeps nothing, however new');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_alive'), 1,
+  'a live message that lost its report has the usual 30 days');
+select is((select count(*)::int from private.group_message_edits where message_id in (:'m_rep', :'m_rude', :'m_rude2')), 6,
+  'words of reported, deleted messages stay');
+select is(private.group_words_expire(), 0, 'running it again deletes nothing');
+select is((select body from public.group_messages where id = :'m_plain'), 'Plain', 'the message itself is untouched');
+select results_eq($$select schedule::text, command::text from cron.job where jobname = 'group-words-expire'$$,
+  $$values ('44 3 * * *', 'select private.group_words_expire()')$$, 'the job is scheduled once, nightly');
 
 -- ---------- Archived group ----------
 select tests.gd_msg(:'grp', :'zed', 'Before the archive', interval '1 minute') as m_arch \gset

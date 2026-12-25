@@ -410,7 +410,7 @@ select is((select count(*)::int from public.chat_report_earlier_words(:'rep_e'))
 select ok((select count(*) = 2 from public.chat_reports where id in (:'rep_c', :'rep_s')), 'and the coaches'' reports are in the queue');
 select is(tests.gr_err(format('select public.remove_group_message(%L)', :'m_e')), 'ok', 'the coach removes the reported message');
 select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e')),
-  array['Version 0', 'Version 1', 'Version 2'], 'its earlier words are still there for the report');
+  array['Version 0', 'Version 1', 'Version 2', 'Version 3'], 'its earlier words are still there for the report, with the last ones');
 reset role;
 
 -- Refused edits stored nothing.
@@ -444,7 +444,7 @@ select is((select count(*)::int from public.group_message_reactions where messag
 delete from public.group_messages where id = :'m_kim';
 select is((select count(*)::int from public.group_message_reactions where message_id = :'m_kim'), 0,
   'reactions go with their message');
-select is((select count(*)::int from private.group_message_edits where message_id in (:'m_sam', :'m_e')), 5,
+select is((select count(*)::int from private.group_message_edits where message_id in (:'m_sam', :'m_e')), 6,
   'Sam''s messages have earlier words');
 delete from auth.users where id = :'sam';
 select is((select count(*)::int from private.group_message_edits where message_id in (:'m_sam', :'m_e')), 0,
