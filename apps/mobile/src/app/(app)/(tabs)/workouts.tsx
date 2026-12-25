@@ -49,7 +49,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { chipOnFill, chipOnText, elevatedFill, onPhoto, palette, photoTextShadow, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, elevatedFill, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoTextShadow, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -758,10 +758,10 @@ function DayCard({
 }) {
   const theme = useTheme();
   const { text, space, lift } = theme;
-  // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
-  const done = status?.kind === 'done';
-  // A finished workout is a smaller, summarised card (no photo, counts, muscles or pictures), below the open ones (Luis #55).
-  const photo = useCardPhoto(done ? null : photoIn);
+  // The planned card is the screen's key (elevated) card; a done one (below) sits one step below it.
+  // A finished workout is a smaller, summarised card (no counts or muscles), below the open ones (Luis #55). It keeps
+  // the photo it had before it was finished (MJ, 24 Dec 2026).
+  const photo = useCardPhoto(photoIn);
   // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
   const totals = planTotals(workout.doc);
@@ -773,22 +773,23 @@ function DayCard({
     : planMeta(totals, true);
   if (status?.kind === 'done') {
     return (
-      <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[3], gap: space[2] }, lift('card')]}>
+      <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[3], gap: space[2] }, lift('card'), p && styles.photoEdge]}>
+        {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
         <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
-          <Text style={[text('caption'), styles.overline, styles.headText]}>{heading}</Text>
+          <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
         </View>
-        <Text style={text('sectionHeading')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+        <Text style={[text('sectionHeading'), p && [styles.onPhotoTitle, styles.photoName]]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {keepTailTogether(name)}
         </Text>
-        <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done]}>
+        <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done, p && [styles.onPhotoDone, styles.photoLine]]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
         <View style={[styles.row, { gap: space[2.5] }]}>
           <View style={styles.flex}>
-            <Button variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+            <Button onPhoto={p} variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           </View>
           <View>
-            <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
+            <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         </View>
       </View>
@@ -1005,6 +1006,8 @@ const styles = StyleSheet.create({
   headText: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   pushRight: { marginLeft: 'auto', flexShrink: 0 },
   onPhotoDone: { color: onPhoto.done, ...photoTextShadow },
+  photoName: { maxWidth: `${PHOTO_TITLE_EDGE * 100}%` },
+  photoLine: { maxWidth: `${PHOTO_TEXT_EDGE * 100}%` },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
   photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
   photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },
