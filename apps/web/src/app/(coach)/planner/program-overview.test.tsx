@@ -24,6 +24,9 @@ function render(docs: WorkoutDoc[], scope: 'picked' | 'week' = 'picked', label =
   return renderToStaticMarkup(<ProgramOverview analytics={analytics} scopeLabel={label} />);
 }
 
+/** Number of drawn arcs in the ring (the track is always there). */
+const html2 = (html: string) => (html.match(/data-arc=/g) ?? []).length;
+
 describe('ProgramOverview full program', () => {
   it('labels only the volume as an average; the tiles and ring are program totals', () => {
     const d = doc([ex('bench', [set('normal'), set('normal'), set('normal')])]);
@@ -47,7 +50,26 @@ describe('ProgramOverview', () => {
     expect(html).toMatch(/data-testid="vol-chest"[\s\S]*?>3<\/span>/);
     expect(html).toContain('3 sets, 2 working, 1 warm-up or other');
     expect(html).not.toContain('vol-triceps');
-    expect(html).toMatch(/data-testid="ov-ring-working">3 working/);
+    expect(html).toMatch(/data-testid="ov-ring-working">3</);
+    expect(html).toMatch(/data-testid="ov-ring-other">1</);
+    expect(html).toContain('Warm-up, cool-down, cardio');
+    expect(html).not.toContain('Warm-up, cool-down, cardio</p>');
+  });
+
+  it('closes the ring: working and the rest are two arcs, and the second line is hidden when all sets are working', () => {
+    const split = render([doc([ex('bench', [set('warmup'), set('normal')])])]);
+    expect(html2(split)).toBe(2);
+    const allWorking = render([doc([ex('bench', [set('normal'), set('normal')])])]);
+    expect(html2(allWorking)).toBe(1);
+    expect(allWorking).not.toContain('ov-ring-other');
+    expect(allWorking).not.toContain('Warm-up, cool-down, cardio');
+  });
+
+  it('shows an empty track and "0 sets" when there are no sets', () => {
+    const html = render([doc([])]);
+    expect(html).toMatch(/data-testid="ov-ring-total">0</);
+    expect(html2(html)).toBe(0);
+    expect(html).not.toContain('ov-ring-other');
   });
 
   it('collapses to "+N more" past six groups', () => {
