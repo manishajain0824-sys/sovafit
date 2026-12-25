@@ -4927,6 +4927,58 @@ export type Database = {
           },
         ]
       }
+      group_message_reactions: {
+        Row: {
+          group_id: string
+          id: string
+          message_id: string
+          reaction: string | null
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          group_id: string
+          id?: string
+          message_id: string
+          reaction?: string | null
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          group_id?: string
+          id?: string
+          message_id?: string
+          reaction?: string | null
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_message_reactions_group_fk"
+            columns: ["group_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "group_message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "group_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_message_reactions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       group_messages: {
         Row: {
           body: string
@@ -4934,6 +4986,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           deleted_by: string | null
+          edited_at: string | null
           group_id: string
           id: string
           image_paths: string[]
@@ -4949,6 +5002,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          edited_at?: string | null
           group_id: string
           id?: string
           image_paths?: string[]
@@ -4964,6 +5018,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          edited_at?: string | null
           group_id?: string
           id?: string
           image_paths?: string[]
@@ -9289,6 +9344,10 @@ export type Database = {
         Args: { p_body: string; p_comment_id: string }
         Returns: string
       }
+      edit_group_message: {
+        Args: { p_body: string; p_message_id: string }
+        Returns: undefined
+      }
       end_meal_plan: {
         Args: { p_assignment_id: string; p_last_day: string }
         Returns: undefined
@@ -10088,6 +10147,10 @@ export type Database = {
       }
       set_group_mute: {
         Args: { p_group_id: string; p_until: string }
+        Returns: undefined
+      }
+      set_group_reaction: {
+        Args: { p_message_id: string; p_reaction: string }
         Returns: undefined
       }
       set_invite_plan: {

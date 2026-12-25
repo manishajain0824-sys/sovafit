@@ -788,6 +788,18 @@ export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
 export { mergeOutbox } from './messages/outbox';
+export {
+  EDIT_WINDOW_MS,
+  MESSAGE_BODY_MAX,
+  MESSAGE_REACTION_KEYS,
+  applyMessageReaction,
+  canEditMessage,
+  editWindowLeftMs,
+  editedLabel,
+  messageReactionSummary,
+  nextReactionOnTap,
+} from './messages/actions';
+export type { EditableMessage, MessageReactionRow } from './messages/actions';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';

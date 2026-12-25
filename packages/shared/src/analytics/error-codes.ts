@@ -89,6 +89,8 @@ export const ERROR_CODES = {
   group_create_limit: 'You can create 10 groups a day. Try again tomorrow.',
   group_not_client: 'Only your current clients can be added. Reload the page and try again.',
   group_archived: 'This group is archived, so it can’t change.',
+  message_edit_too_late: 'You can only edit a message for 15 minutes after sending it.',
+  message_gone: 'That message was deleted, so it can’t be changed.',
   group_not_allowed: 'You can’t do that in this group any more. Reload the page.',
   group_save_failed: "Couldn't save the group. Please try again.",
   group_icon_invalid: 'That icon could not be used. Choose another picture.',
