@@ -12,23 +12,18 @@ export const scaledKg = (kg: number, factor: number): number => Math.min(MAX_WEI
 export const swapWeightFactor = (toEach: boolean): number => (toEach ? 0.5 : 2);
 
 /**
- * The sets whose weight a free swap converted (total <-> each) and the client has not changed since: the swap's
- * snapshot (swappedFrom) has the set with a weight, the meaning differs from now, and the set's weight is exactly that
- * weight converted. Worked out from what the log saves, so it holds after an offline save and re-read. A set the client
- * edited is their own number; one edited back to the converted value, or un-ticked and ticked again with it, cannot be
- * told apart and counts as converted (empty is safer than a wrong number). Empty after Undo or a swap back to the
- * starting meaning. Such a weight never pre-fills another set (prefill.ts).
+ * The sets whose weight a swap or an Undo converted (total <-> each) and the client has not changed since: the saved
+ * mark (swappedFrom.done, entry `convertedKg`) names the set and the kg it produced, and the set still has exactly that
+ * kg. Read from what the log saves, so it holds after an offline save and re-read. A set the client changed is their
+ * own number (it no longer equals the mark); one changed back to the same value, or un-ticked and ticked again with it,
+ * cannot be told apart and counts as converted (empty is safer than a wrong number). Such a weight never pre-fills
+ * another set (prefill.ts). No mark (an older log, a swap by an older build): none.
  */
-export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'exerciseId' | 'weightPerSide' | 'swappedFrom' | 'sets'>): ReadonlySet<string> {
-  const snap = ex.swappedFrom;
+export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'swappedFrom' | 'sets'>): ReadonlySet<string> {
   const out = new Set<string>();
-  if (!snap || snap.exerciseId === ex.exerciseId) return out;
-  const nowEach = ex.weightPerSide === true;
-  if ((snap.weightPerSide === true) === nowEach) return out;
-  const original = new Map(snap.sets.map((s) => [s.id, s.actualWeightKg]));
-  for (const s of ex.sets as readonly LogSetDoc[]) {
-    const was = original.get(s.id) ?? null;
-    if (was !== null && s.actualWeightKg === scaledKg(was, swapWeightFactor(nowEach))) out.add(s.id);
-  }
+  const done = ex.swappedFrom?.done;
+  if (!done) return out;
+  const kg = new Map((ex.sets as readonly LogSetDoc[]).map((s) => [s.id, s.actualWeightKg]));
+  for (const d of done) if (d.convertedKg !== undefined && kg.get(d.setId) === d.convertedKg) out.add(d.setId);
   return out;
 }

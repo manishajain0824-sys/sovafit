@@ -89,6 +89,19 @@ export const LogSwapSnapshot = z.object({
   tempo: z.string().max(40).nullable().optional(),
   substituteId: z.uuid().nullable().default(null),
   substituteOptions: z.array(LogSubstituteOption).max(4).default([]),
+  /**
+   * What the swap(s) did to the sets, one entry per set (max 30), read by swap-weight.ts. Optional: a snapshot from a
+   * build before it has none, and its swap converted nothing; one with the key (even empty) came from a build that
+   * converts a weight when the meaning (total <-> each) changes. Older builds drop the key when they save.
+   * - `setId`: the set.
+   * - `convertedKg`: the kg the swap, or an Undo, produced for this set by converting it; the set counts as converted
+   *   while its weight is still exactly this (the client changing it makes it their own number). Never pre-fills.
+   * - `exerciseId`, `completedAt`: the exercise the set was ticked on and when (the "done on" mark for personal bests,
+   *   next piece; not written yet). Kept apart from convertedKg: an entry can have either or both.
+   * After Undo the snapshot may stay with only converted entries, naming the exercise being done (activeSwap reads
+   * that as no swap).
+   */
+  done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional() })).max(30).optional(),
   sets: z
     .array(
       z.object({

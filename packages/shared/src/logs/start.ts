@@ -1,3 +1,4 @@
+import { withoutCopiedKg } from '../workouts/substitute-weight';
 import type { WorkoutDoc, WorkoutSetDoc } from '../workouts/schema';
 import { isOneImplement, weightIsEach } from '../workouts/weight-basis';
 import type { LogSetDoc, LogSetTarget, WorkoutLogDoc } from './schema';
@@ -91,7 +92,7 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
                   weightPerSide: planWeightPerSide({ exerciseName: sub.exerciseName, weightPerSide: false, ...(sub.equipment !== undefined ? { equipment: sub.equipment } : {}) }),
                   ...(sub.perSide !== undefined ? { perSide: sub.perSide } : {}),
                   tempo: null,
-                  sets: sub.sets,
+                  sets: withoutCopiedKg({ each: planWeightPerSide(e), sets: e.sets }, { each: planWeightPerSide({ exerciseName: sub.exerciseName, weightPerSide: false, ...(sub.equipment !== undefined ? { equipment: sub.equipment } : {}) }) }, sub.sets),
                 })),
               ].map((o) => ({ ...o, sets: o.sets.map((s) => planSnapshot(s)) })),
       })),

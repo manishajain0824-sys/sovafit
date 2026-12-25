@@ -328,27 +328,16 @@ export function swapLogExercise(
     (old) => {
       // The weight changes meaning (total <-> each): planned and typed-but-unticked kg are cleared (a number meant for the
       // other exercise must never be read as this one's); a done set keeps the load it counted (kg x factor).
-      const meaningChanged = weight && (old.weightPerSide === true) !== toEach;
+      const first = activeSwap(old);
+      // A swap already made by a build before this one kept its numbers as typed: nothing there was converted, so
+      // nothing is converted now either (its numbers keep whatever they meant to the client).
+      const legacy = first !== null && first.done === undefined;
+      const meaningChanged = weight && !legacy && (old.weightPerSide === true) !== toEach;
       const factor = swapWeightFactor(toEach);
       // Back to the meaning the first swap started from: a set not touched since gets its original number, so the
       // rounding of the halves never drifts the total over several swaps.
-      const first = activeSwap(old);
       const originals = first && (first.weightPerSide === true) === toEach ? new Map(first.sets.map((x) => [x.id, x.actualWeightKg])) : null;
-      return {
-      ...old,
-      swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
-      // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
-      swappedFrom: activeSwap(old) ?? swapSnapshot(old),
-      exerciseId: ex.id,
-      exerciseName: ex.name,
-      trackingType: ex.trackingType,
-      // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
-      eachSide: false,
-      weightPerSide: toEach,
-      tempo: null,
-      substituteId: null,
-      substituteOptions: [],
-      sets: old.sets.map((s) => ({
+      const swapped = old.sets.map((s) => ({
         ...s,
         target: {
           ...s.target,
@@ -376,7 +365,33 @@ export function swapLogExercise(
         actualDistanceM: distance ? s.actualDistanceM : null,
         ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
-      })),
+      }));
+      // Which sets' kg are converted now: the ones this swap converted (not those restored to their original), and the
+      // earlier marks whose number is untouched (swap-weight.ts).
+      const marks = legacy
+        ? undefined
+        : swapped.flatMap((s, i) => {
+            const was = old.sets[i]!;
+            if (meaningChanged) return s.actualWeightKg !== null && s.actualWeightKg !== was.actualWeightKg && !(originals && originals.get(s.id) === s.actualWeightKg) ? [{ setId: s.id, convertedKg: s.actualWeightKg }] : [];
+            const kept = first?.done?.find((d) => d.setId === s.id && d.convertedKg !== undefined && d.convertedKg === s.actualWeightKg);
+            return kept ? [kept] : [];
+          });
+      const snapshot = first ?? swapSnapshot(old);
+      return {
+      ...old,
+      swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
+      // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
+      swappedFrom: marks === undefined ? snapshot : { ...snapshot, done: marks },
+      exerciseId: ex.id,
+      exerciseName: ex.name,
+      trackingType: ex.trackingType,
+      // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
+      eachSide: false,
+      weightPerSide: toEach,
+      tempo: null,
+      substituteId: null,
+      substituteOptions: [],
+      sets: swapped,
       };
     },
     nowIso,
@@ -392,7 +407,7 @@ export function swapLogExercise(
 function undoneWeightKg(s: LogSetDoc, was: LogSwapSnapshot['sets'][number] | undefined, swapFactor: number): number | null {
   const originalKg = was?.actualWeightKg ?? null;
   if (s.actualWeightKg === null) return s.completedAt === null ? originalKg : null;
-  if (s.completedAt !== null && originalKg !== null && s.actualWeightKg === scaledKg(originalKg, swapFactor)) return originalKg;
+  if (originalKg !== null && s.actualWeightKg === scaledKg(originalKg, swapFactor)) return originalKg;
   return scaledKg(s.actualWeightKg, 1 / swapFactor);
 }
 
@@ -418,7 +433,8 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
       // The swap changed what a weight means (total <-> each): see swapLogExercise.
-      const meaningChanged = weight && now.weight && (snap.weightPerSide === true) !== (cur.weightPerSide === true);
+      // (A swap by a build before this one converted nothing: its numbers come back as typed.)
+      const meaningChanged = weight && now.weight && snap.done !== undefined && (snap.weightPerSide === true) !== (cur.weightPerSide === true);
       const swapFactor = swapWeightFactor(cur.weightPerSide === true);
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
@@ -471,6 +487,13 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
         // Null, not absent: the server clears its copy only when the doc says so.
         swappedFrom: null,
       };
+      // The sets whose kg this Undo converted back keep a mark, so they never pre-fill another set and the coach's planned
+      // number wins. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
+      const converted = sets.flatMap((s) => {
+        const was = before.get(s.id)?.actualWeightKg ?? null;
+        return meaningChanged && s.actualWeightKg !== null && s.actualWeightKg !== was ? [{ setId: s.id, convertedKg: s.actualWeightKg }] : [];
+      });
+      if (converted.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: converted } };
       return restored;
     },
     nowIso,

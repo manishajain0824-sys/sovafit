@@ -1,3 +1,4 @@
+import { withoutCopiedKg } from './substitute-weight';
 import type { PerSide, TrackingType } from '../exercises/tracking';
 import { MAX_SUPERSET_EXERCISES } from './superset-marks';
 import { MAX_SUBSTITUTES } from './schema';
@@ -643,8 +644,13 @@ export function addSubstitute(
     note: null,
     ...(ex.equipment !== undefined ? { equipment: ex.equipment } : {}),
     ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
-    // Substitute sets never auto-fill (the builder's auto-fill is for the planned exercise).
-    sets: e.sets.map((s) => withoutLink({ ...fitSet(s, allowed), id: makeId() })),
+    // Substitute sets never auto-fill (the builder's auto-fill is for the planned exercise). A kg copied from an
+    // exercise whose weight means something else (total <-> each) is not copied (substitute-weight.ts).
+    sets: withoutCopiedKg(
+      { each: e.weightPerSide === true, sets: e.sets },
+      { each: weightOf(ex).weightPerSide === true },
+      e.sets.map((s) => withoutLink({ ...fitSet(s, allowed), id: makeId() })),
+    ),
   };
   return mapExercise(doc, blockId, workoutExerciseId, (x) => ({ ...x, substitutes: [...x.substitutes, sub] }));
 }
