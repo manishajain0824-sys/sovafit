@@ -29,7 +29,7 @@ import { fetchPlannedBetween } from '@/lib/workouts-api';
 import { swapCalendarDays, type SwapCalendarDay } from '@/lib/workouts-plan';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { exerciseCountLabel, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
+import { exerciseCountLabel, swapConfirmShown, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -94,7 +94,7 @@ export function SwapSheet({
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | null>(null);
+  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program' | 'coach'; id: string; name: string; plan?: WorkoutDoc } | null>(null);
   // Swapping with the switch off: only the coach's picks, nothing else is read.
   const picksOnly = plannedName !== null && !allowAll;
 
@@ -200,7 +200,9 @@ export function SwapSheet({
   const confirm = () => {
     if (!selected) return;
     if (selected.kind === 'alternate') onAlternate?.(selected.id);
-    else onProgram?.(selected.id);
+    else if (selected.kind === 'coach') {
+      if (selected.plan) onCoachPlan(selected.plan);
+    } else onProgram?.(selected.id);
   };
   // Build my own: first when logging a workout, last (under Other options) when swapping.
   const buildOwn = (
@@ -415,13 +417,14 @@ export function SwapSheet({
                     <Pressable
                       key={c.plan.id}
                       testID={`picker-coach-${c.plan.id}`}
-                      onPress={() => onCoachPlan(c.plan)}
+                      // Swapping: a tap only selects, and the page's button swaps (as in the other lists).
+                      onPress={() => (swapping ? setSelected({ kind: 'coach', id: c.plan.id, name: c.plan.name, plan: c.plan }) : onCoachPlan(c.plan))}
                       disabled={starting !== null}
                       accessibilityRole="button"
                       accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
-                      accessibilityHint="Starts your coach’s workout as written"
-                      accessibilityState={{ busy, disabled: starting !== null }}
-                      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
+                      accessibilityHint={swapping ? 'Selects your coach’s workout' : 'Starts your coach’s workout as written'}
+                      accessibilityState={{ busy, disabled: starting !== null, selected: swapping && selected?.id === c.plan.id }}
+                      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), swapping && selected?.id === c.plan.id && styles.selectedRow, pressed && styles.pressed]}
                     >
                       <View style={[styles.flex, { gap: 2 }]}>
                         <Text style={[text('body'), styles.bold]} numberOfLines={2}>
@@ -575,7 +578,7 @@ export function SwapSheet({
             {swapping && !picksOnly ? buildOwn : null}
           </ScrollView>
         )}
-        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0) ? (
+        {step === 'choose' && swapConfirmShown({ swapping, picks: picks.length, program: programShown.length, coachRows: past.state === 'ready' && programShown.length === 0 ? shown.coach.length : 0 }) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
             <Divider edge="top" />
             <Button
