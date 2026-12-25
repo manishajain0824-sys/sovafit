@@ -46,6 +46,22 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
     return Boolean(row?.user_id);
   }
 
+  /**
+   * Removes the account this request just created, and keeps the invites sent to its email. Deleting an account erases
+   * every invite to its address (20261110000100_deletion_ready.sql), which is right for someone who leaves but would
+   * kill this link, and other coaches' links, after a failed join. So the account first gives the address up. If it
+   * can't, it stays: the client can still sign in with the password just chosen, which links the coach.
+   */
+  async function undoNewAccount(userId: string) {
+    const { error: emailError } = await admin.auth.admin.updateUserById(userId, {
+      email: `undone-${userId}@join.invalid`,
+      email_confirm: true,
+    });
+    if (emailError) return logFailure('release email of unused account', emailError);
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) logFailure('remove unused account', error);
+  }
+
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
@@ -134,9 +150,11 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
         : { error: null };
       if (dobError) {
         logFailure('date of birth', dobError);
-        if (createdHere) {
+        if (createdHere && dobError.hint === 'under_18') {
           const { error } = await admin.auth.admin.deleteUser(userId);
           if (error) logFailure('remove unused account', error);
+        } else if (createdHere) {
+          await undoNewAccount(userId);
         }
         return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
       }
@@ -150,8 +168,7 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
       if (acceptError) logFailure('accept', acceptError);
       if (createdHere) {
         // Don't leave behind an account nobody asked for.
-        const { error } = await admin.auth.admin.deleteUser(userId);
-        if (error) logFailure('remove unused account', error);
+        await undoNewAccount(userId);
       } else if (outcome === 'used' || outcome === 'expired' || outcome === 'not_found') {
         // The invite changed under us (another tap, a resend or a cancel), but the account is now confirmed with
         // the password just chosen. Signing in works, and links the coach if an open invite remains.
