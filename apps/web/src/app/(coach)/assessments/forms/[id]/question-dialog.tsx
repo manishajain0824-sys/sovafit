@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
@@ -24,6 +24,15 @@ const num = (v: string): number | undefined => {
   const n = Number(v.replace(',', '.'));
   return v.trim() !== '' && Number.isFinite(n) ? n : undefined;
 };
+
+/** Moves one answer to another place. Only the order changes: ids and labels (what sent forms' answers point at) stay. */
+export function moveOption<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return [...list];
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
 
 /**
  * Edit question (board QN3): the question, its type (one chip row of seven), answer chips for a choice (tap to rename,
@@ -52,6 +61,7 @@ export function QuestionDialog({
   const [q, setQ] = useState<FormQuestion>(question);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const parents = followUpParents(doc, q.id);
   const parent = q.showIf ? parents.find((p) => p.id === q.showIf!.questionId) : undefined;
@@ -177,14 +187,15 @@ export function QuestionDialog({
             <div className={styles.fieldHead}>
               <span className={styles.label}>Answers</span>
               <span className={styles.label} style={{ fontWeight: 'var(--ct-weight-caption)', color: 'var(--ct-ink-muted)', fontSize: 'var(--ct-size-caption)' }}>
-                tap to rename · drag to reorder
+                tap to rename or move
               </span>
             </div>
             <div className={styles.answers}>
-              {(q.options ?? []).map((o, i) => (
+              {(q.options ?? []).map((o, i, all) => (
+                <Fragment key={o.id}>
                 <span
-                  key={o.id}
                   className={styles.answer}
+                  data-picked={picked === o.id ? '' : undefined}
                   draggable={editing !== o.id}
                   data-dragging={dragFrom === i ? '' : undefined}
                   onDragStart={() => setDragFrom(i)}
@@ -192,10 +203,7 @@ export function QuestionDialog({
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
                     if (dragFrom === null || dragFrom === i) return;
-                    const list = [...(q.options ?? [])];
-                    const [moved] = list.splice(dragFrom, 1);
-                    list.splice(i, 0, moved!);
-                    setOptions(list);
+                    setOptions(moveOption(q.options ?? [], dragFrom, i));
                     setDragFrom(null);
                   }}
                 >
@@ -216,7 +224,17 @@ export function QuestionDialog({
                       }}
                     />
                   ) : (
-                    <button type="button" className={styles.answerLabel} onClick={() => setEditing(o.id)} aria-label={`Rename ${o.label || 'answer'}`}>
+                    <button
+                      type="button"
+                      className={styles.answerLabel}
+                      aria-pressed={picked === o.id}
+                      onClick={() => {
+                        // First tap picks the answer (its arrows show); tapping the picked one again renames it.
+                        if (picked === o.id) setEditing(o.id);
+                        else setPicked(o.id);
+                      }}
+                      aria-label={picked === o.id ? `Rename ${o.label || 'answer'}` : `${o.label || 'Answer'}, tap to move or rename`}
+                    >
                       {o.label || 'Answer'}
                     </button>
                   )}
@@ -224,11 +242,25 @@ export function QuestionDialog({
                     type="button"
                     className={styles.answerRemove}
                     aria-label={`Remove ${o.label || 'answer'}`}
-                    onClick={() => setOptions((q.options ?? []).filter((x) => x.id !== o.id))}
+                    onClick={() => {
+                      setOptions((q.options ?? []).filter((x) => x.id !== o.id));
+                      if (picked === o.id) setPicked(null);
+                    }}
                   >
                     ✕
                   </button>
                 </span>
+                {picked === o.id && editing !== o.id ? (
+                  <span className={styles.answerMove} role="group" aria-label={`Move ${o.label || 'answer'}`}>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} left`} disabled={i === 0} onClick={() => setOptions(moveOption(all, i, i - 1))}>
+                      ‹
+                    </button>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} right`} disabled={i === all.length - 1} onClick={() => setOptions(moveOption(all, i, i + 1))}>
+                      ›
+                    </button>
+                  </span>
+                ) : null}
+                </Fragment>
               ))}
               {(q.options ?? []).length < FORM_MAX_OPTIONS ? (
                 <button
