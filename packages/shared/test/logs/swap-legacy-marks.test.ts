@@ -86,12 +86,11 @@ describe('point 3: a converted set is marked in swappedFrom.done and never pre-f
   });
 
   it('a clean Undo (exact restore) leaves no swap data and pre-fills as before the swap', () => {
-    let l = done(plan(BAR), 0, 100);
+    const l = done(plan(BAR), 0, 100);
     const id = ex(l).id;
     const u = undoSwapLogExercise(swapLogExercise(l, id, DB, T1), id, T1);
     expect(u.blocks[0]!.exercises[0]!.swappedFrom).toBeNull();
     expect(fill(u, 1)).toBe(100);
-    l = u;
   });
 
   it('+ Drop under a converted set has an empty kg', () => {
