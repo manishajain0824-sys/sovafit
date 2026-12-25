@@ -22,7 +22,7 @@
 // path under caltracker/ (packages/shared own-images.ts), so no app update is needed.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -53,7 +53,15 @@ export function parseWaiting(text: string): WaitingFile {
   const raw = JSON.parse(text) as Partial<WaitingFile>;
   if (typeof raw.waiting !== 'object' || raw.waiting === null || !Array.isArray(raw.recheck)) throw new Error('waiting file: needs "waiting" and "recheck"');
   for (const [k, v] of Object.entries(raw.waiting)) if (typeof v !== 'string' || v === '') throw new Error(`waiting file: ${k} needs a reason`);
-  return { waiting: raw.waiting, recheck: raw.recheck };
+  // status.csv has our own extras without the prefix; both spellings mean the same exercise.
+  const slug = (k: string) => k.replace(/^caltracker:/, '');
+  return { waiting: Object.fromEntries(Object.entries(raw.waiting).map(([k, v]) => [slug(k), v])), recheck: raw.recheck.map(slug) };
+}
+
+/** Throws when a listed name is not a status.csv slug: a typing mistake must never let a waiting exercise through. Pure. */
+export function checkWaiting(file: WaitingFile, slugs: ReadonlySet<string>): void {
+  const unknown = [...Object.keys(file.waiting), ...file.recheck].filter((k) => !slugs.has(k));
+  if (unknown.length > 0) throw new Error(`waiting file: not in status.csv: ${unknown.join(', ')}`);
 }
 
 export async function loadWaiting(file: string = WAITING_FILE): Promise<WaitingFile> {
@@ -295,12 +303,19 @@ export interface BuildResult {
   shared: number;
   added: string[];
   alreadyThere: string[];
+  /** Were in dest with other pictures: replaced. */
+  redrawn: string[];
+  /** Were in dest but are not selected any more: files removed. */
+  removed: string[];
   skipped: Selection['skipped'];
   totalBytes: number;
 }
 
-/** Builds the pictures of every selected exercise that is not in dest yet, and rewrites manifest.tsv, wave.json, skipped.tsv. */
-export async function build(opts: { library: string; dest: string; dryRun?: boolean; batches?: readonly string[] | undefined; namesFile?: string | undefined; migrationFile?: string | undefined }): Promise<BuildResult> {
+/**
+ * Makes dest hold exactly the selected exercises: builds new ones, replaces a redrawn picture, removes the files of exercises
+ * no longer selected (dest holds only files made here), and rewrites manifest.tsv, wave.json, skipped.tsv.
+ */
+export async function build(opts: { library: string; dest: string; dryRun?: boolean; batches?: readonly string[] | undefined; namesFile?: string | undefined; migrationFile?: string | undefined; waiting?: WaitingFile }): Promise<BuildResult> {
   const { library, dest } = opts;
   const allStatus = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as unknown as StatusRow[];
   // --batches 1,2: only these status.csv batches (a later batch must not slip into a wave).
@@ -310,23 +325,21 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
   const optional = async (f: string) => (existsSync(path.join(library, f)) ? readFile(path.join(library, f), 'utf8') : undefined);
   const sharedText = await optional('shared.csv');
   const shared = sharedText === undefined ? new Map<string, string>() : parseShared(sharedText);
-  const waitingFile = await loadWaiting();
+  const waitingFile = opts.waiting ?? (await loadWaiting());
+  checkWaiting(waitingFile, new Set(allStatus.map((r) => r.slug)));
   const fableFile = path.join(library, 'fable-check.md');
   if (!existsSync(fableFile)) throw new Error('fable-check.md is missing in the library folder');
   const redraw = parseFableCheck(await readFile(fableFile, 'utf8'));
   const { include, skipped } = selectExercises({ status, builtIn, waiting: new Map(Object.entries(waitingFile.waiting)), hasSource: (s, p) => existsSync(src(s, p)), shared, redraw });
 
   const manifestFile = path.join(dest, 'manifest.tsv');
-  const manifest = existsSync(manifestFile) ? parseManifest(await readFile(manifestFile, 'utf8')) : [];
-  const done = new Set(manifest.map((m) => m.externalId));
+  const before = existsSync(manifestFile) ? parseManifest(await readFile(manifestFile, 'utf8')) : [];
+  const manifest: ManifestRow[] = [];
   const added: string[] = [];
   const alreadyThere: string[] = [];
+  const redrawn: string[] = [];
   for (const { slug, externalId, pictures, sameAs } of include) {
     if (sameAs) continue;
-    if (done.has(externalId)) {
-      alreadyThere.push(externalId);
-      continue;
-    }
     const rows: ManifestRow[] = [];
     const files: [string, Buffer][] = [];
     const paths = redObjectPaths(externalId, pictures.length);
@@ -338,22 +351,36 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
         rows.push({ externalId, objectPath: p, bytes: b.length, sha256: createHash('sha256').update(b).digest('hex') });
       }
     }
-    if (!opts.dryRun) {
-      for (const [p, b] of files) {
-        const file = path.join(dest, 'files', p);
-        if (existsSync(file)) throw new Error(`Refusing to overwrite ${file}`);
-        await mkdir(path.dirname(file), { recursive: true });
-        await writeFile(file, b);
-      }
-    }
+    const old = before.filter((m) => m.externalId === externalId);
+    const same = old.length === rows.length && rows.every((r) => old.some((o) => o.objectPath === r.objectPath && o.sha256 === r.sha256) && existsSync(path.join(dest, 'files', r.objectPath)));
     manifest.push(...rows);
-    added.push(externalId);
+    if (same) {
+      alreadyThere.push(externalId);
+      continue;
+    }
+    (old.length > 0 ? redrawn : added).push(externalId);
+    if (opts.dryRun) continue;
+    for (const [p, b] of files) {
+      const file = path.join(dest, 'files', p);
+      if (old.length === 0 && existsSync(file)) throw new Error(`Refusing to overwrite ${file}`);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, b);
+    }
+  }
+  const keep = new Set(manifest.map((m) => m.objectPath));
+  const gone = before.filter((m) => !keep.has(m.objectPath));
+  const removed = [...new Set(gone.map((m) => m.externalId))].filter((id) => !manifest.some((m) => m.externalId === id));
+  if (!opts.dryRun) {
+    for (const g of gone) {
+      if (!g.objectPath.startsWith('caltracker/red/') || g.objectPath.includes('..')) throw new Error(`manifest: unexpected path ${g.objectPath}`);
+      await rm(path.join(dest, 'files', g.objectPath), { force: true });
+    }
   }
   if (!opts.dryRun) {
     await mkdir(dest, { recursive: true });
     await writeFile(manifestFile, formatManifest(manifest));
     // The wave file the migration takes: external_id and the shown pictures (previews follow by name). Only exercises
-    // selected now; a shared exercise lists its source's paths. Files of an exercise no longer selected stay in dest.
+    // selected now; a shared exercise lists its source's paths.
     const shown = (id: string) => manifest.filter((m) => m.externalId === id && !m.objectPath.endsWith('-thumb.webp')).map((m) => m.objectPath);
     const wave = include.map((i) => ({ external_id: i.externalId, paths: shown(include.find((o) => o.slug === (i.sameAs ?? i.slug))!.externalId) })).filter((w) => w.paths.length > 0);
     await writeFile(path.join(dest, 'wave.json'), JSON.stringify(wave, null, 2) + '\n');
@@ -376,7 +403,7 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
     two: own.filter((i) => i.pictures.length === 2).length,
     one: own.filter((i) => i.pictures.length === 1).length,
     shared: include.length - own.length,
-    added, alreadyThere, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0),
+    added, alreadyThere, redrawn, removed, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0),
   };
 }
 
@@ -389,7 +416,7 @@ async function main(): Promise<void> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   if (path.resolve(dest).startsWith(path.resolve(here, '..'))) throw new Error('dest must be outside the repo');
   const r = await build({ library, dest, dryRun: values['dry-run'] === true, batches: values.batches?.split(',').map((b) => b.trim()), namesFile: values.names, migrationFile: values.migration });
-  console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
+  console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, redrawn ${r.redrawn.length}, removed ${r.removed.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
   for (const s of r.skipped) console.log(`  left out ${s.slug}: ${s.reason}`);
 }
 

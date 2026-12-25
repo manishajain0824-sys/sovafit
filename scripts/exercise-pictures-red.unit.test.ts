@@ -1,10 +1,12 @@
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { build, loadWaiting, parseWaiting, patchMigration, renderNames, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+import { build, checkWaiting, loadWaiting, parseWaiting, patchMigration, renderNames, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+
+const NONE = { waiting: {}, recheck: [] };
 
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
@@ -80,7 +82,7 @@ describe('build', () => {
     const lib = await library();
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
     await writeFile(path.join(lib, 'status.csv'), status(['A']));
-    const first = await build({ library: lib, dest });
+    const first = await build({ waiting: NONE, library: lib, dest });
     expect(first.added).toEqual(['A']);
     const m1 = parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8'));
     expect(m1.map((m) => m.objectPath)).toEqual(redObjectPaths('A'));
@@ -90,12 +92,12 @@ describe('build', () => {
     expect(thumb.width).toBe(320);
 
     await writeFile(path.join(lib, 'status.csv'), status(['A', 'B']));
-    const second = await build({ library: lib, dest });
+    const second = await build({ waiting: NONE, library: lib, dest });
     expect(second).toMatchObject({ added: ['B'], alreadyThere: ['A'] });
     const m2 = parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8'));
     expect(m2.slice(0, 4)).toEqual(m1);
     expect(m2).toHaveLength(8);
-    const third = await build({ library: lib, dest });
+    const third = await build({ waiting: NONE, library: lib, dest });
     expect(third.added).toEqual([]);
     expect((JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string }[]).map((w) => w.external_id)).toEqual(['A', 'B']);
   });
@@ -104,7 +106,7 @@ describe('build', () => {
     const lib = await library();
     const dest = path.join(await mkdtemp(path.join(os.tmpdir(), 'red-dest-')), 'x');
     await writeFile(path.join(lib, 'status.csv'), status(['A']));
-    expect((await build({ library: lib, dest, dryRun: true })).added).toEqual(['A']);
+    expect((await build({ waiting: NONE, library: lib, dest, dryRun: true })).added).toEqual(['A']);
     await expect(readFile(path.join(dest, 'manifest.tsv'))).rejects.toThrow();
   });
 });
@@ -156,13 +158,13 @@ describe('holds, shared pictures and Fable check', () => {
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'H' }, { slug: 'S' }]));
     await writeFile(path.join(lib, 'shared.csv'), 'slug,same_as\nS,H\n');
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
-    const r = await build({ library: lib, dest });
+    const r = await build({ waiting: NONE, library: lib, dest });
     expect([r.two, r.one, r.shared]).toEqual([0, 1, 1]);
     expect(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => m.objectPath)).toEqual(redObjectPaths('H', 1));
     const wave = JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string; paths: string[] }[];
     expect(wave).toEqual([{ external_id: 'H', paths: ['caltracker/red/h/0.webp'] }, { external_id: 'S', paths: ['caltracker/red/h/0.webp'] }]);
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | v | r |\n| H | REDRAWW | x |');
-    await expect(build({ library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
+    await expect(build({ waiting: NONE, library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
   });
 });
 
@@ -177,11 +179,43 @@ describe('batches', () => {
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
-    expect((await build({ library: lib, dest, batches: ['1', '2'] })).added).toEqual(['A']);
+    expect((await build({ waiting: NONE, library: lib, dest, batches: ['1', '2'] })).added).toEqual(['A']);
   });
 });
 
 describe('the one waiting list', () => {
+  it('stops on a name that is not in status.csv, and reads both spellings of our own extras', () => {
+    const f = parseWaiting('{"waiting":{"caltracker:jj":"why"},"recheck":["caltracker:twist"]}');
+    expect(f).toEqual({ waiting: { jj: 'why' }, recheck: ['twist'] });
+    expect(() => checkWaiting(f, new Set(['jj', 'twist']))).not.toThrow();
+    expect(() => checkWaiting(f, new Set(['twist']))).toThrow(/jj/);
+    expect(() => checkWaiting(f, new Set(['jj']))).toThrow(/twist/);
+  });
+  it('a rerun removes the files of an exercise that now waits, and replaces a redrawn picture', async () => {
+    const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
+    await mkdir(path.join(lib, 'out'));
+    const png = (background: string) => sharp({ create: { width: 800, height: 600, channels: 3, background } }).png().toBuffer();
+    for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), await png('#c33'));
+    await writeFile(path.join(lib, 'status.csv'), 'batch,slug,name,picture,result,redos,reason_for_redo\n1,A,A,start,pass,0,\n1,A,A,end,pass,0,\n1,B,B,start,pass,0,\n1,B,B,end,pass,0,\n');
+    await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
+    await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
+    const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
+    const files = async () => (await readdir(path.join(dest, 'files'), { recursive: true })).filter((f) => f.endsWith('.webp')).sort();
+    const shas = async () => new Map(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => [m.objectPath, m.sha256]));
+    await build({ waiting: NONE, library: lib, dest });
+    const first = await shas();
+    await writeFile(path.join(lib, 'out', 'A-end.png'), await png('#3c3'));
+    const waiting = { waiting: { B: 'being redrawn' }, recheck: [] };
+    const dry = await build({ waiting, library: lib, dest, dryRun: true });
+    expect([dry.redrawn, dry.removed, (await files()).length]).toEqual([['A'], ['B'], 8]);
+    const r = await build({ waiting, library: lib, dest });
+    expect([r.added, r.redrawn, r.removed]).toEqual([[], ['A'], ['B']]);
+    expect(await files()).toEqual([...redObjectPaths('A', 2)].sort());
+    const second = await shas();
+    expect([...second.keys()].sort()).toEqual(await files());
+    expect(second.get('caltracker/red/a/0.webp')).toBe(first.get('caltracker/red/a/0.webp'));
+    expect(second.get('caltracker/red/a/1.webp')).not.toBe(first.get('caltracker/red/a/1.webp'));
+  });
   it('rejects a bad file', () => {
     expect(() => parseWaiting('{"waiting":{"A":""},"recheck":[]}')).toThrow(/reason/);
     expect(() => parseWaiting('{"waiting":{}}')).toThrow();
