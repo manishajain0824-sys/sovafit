@@ -120,7 +120,8 @@ export type SheetPage = {
   /** "Top set ↑ 5 lb vs 22 Nov"; null without a session before it to compare with. */
   trend: { text: string; dir: 'up' | 'down' | 'same' } | null;
   notes: Array<{ who: string; text: string }>;
-  sets: LastResultSet[];
+  /** As in the session, `beforeSwap` included: "Use these numbers" leaves those out. */
+  sets: PastSession['sets'];
 };
 
 /** The phone's calendar day of a time ("2026-11-30"). */

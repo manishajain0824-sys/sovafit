@@ -1,4 +1,4 @@
-import { toKg } from '@caltracker/shared';
+import { addLogExercise, emptyLog, fillFromPast, toKg } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
 
@@ -174,6 +174,14 @@ describe('sets done on another exercise before a swap', () => {
     expect(p.summary).toMatchObject({ bestKg: 60, total: { text: '800 kg' } });
     expect(p.trend).toMatchObject({ dir: 'up' });
     expect(p.trend?.text).toContain('5 kg');
+  });
+  it('"Use these numbers" leaves them out; the set after keeps its place', () => {
+    let n = 300;
+    const id = () => LOG(n++);
+    const log = addLogExercise(emptyLog('W', id, at), { id: B, name: 'Row', trackingType: 'weight_reps' }, id, at);
+    const ex = log.blocks[0].exercises[0];
+    const [p] = pages(swapped([{ setId: LOG(201), exerciseId: A, completedAt: at }]));
+    expect(fillFromPast(log, ex.id, p.sets).log.blocks[0].exercises[0].sets.map((s) => s.actualWeightKg)).toEqual([null, 60, null]);
   });
   it('without a mark (a log from an older build) reads as before', () => {
     expect(pages(swapped())[0].summary.bestKg).toBe(100);

@@ -548,12 +548,13 @@ function loggedFields(ex: Named): {
  * one for one (today's 1st set gets its 1st set, and so on, warm-ups and drops included). When today has more sets, the
  * extras keep the coach's planned numbers; when that session had more, no set is added (the coach's plan decides the
  * count). A ticked set is never changed. Only the numbers the exercise logs are copied, and a number missing from
- * that session leaves today's as it is. Returns the same doc when nothing changes, with the sets filled.
+ * that session leaves today's as it is; so does a set done on another exercise before a swap (`beforeSwap`), and the
+ * sets after it keep their place. Returns the same doc when nothing changes, with the sets filled.
  */
 export function fillFromPast(
   log: WorkoutLogDoc,
   logExerciseId: string,
-  past: readonly ResultSet[],
+  past: readonly (ResultSet & { beforeSwap?: boolean })[],
 ): { log: WorkoutLogDoc; filledSetIds: string[] } {
   const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
   if (!ex) return { log, filledSetIds: [] };
@@ -562,7 +563,7 @@ export function fillFromPast(
   const filled: string[] = [];
   ex.sets.forEach((set, i) => {
     const from = past[i];
-    if (!from || set.completedAt !== null) return;
+    if (!from || from.beforeSwap || set.completedAt !== null) return;
     const patch: ActualPatch = {
       ...(fields.weight && from.actualWeightKg !== null ? { actualWeightKg: from.actualWeightKg } : {}),
       ...(fields.reps && from.actualReps !== null ? { actualReps: from.actualReps } : {}),
