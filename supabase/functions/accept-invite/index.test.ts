@@ -332,6 +332,127 @@ t('two taps on Join for an unconfirmed account: one joins, the other is sent to 
   assertEquals(await membership(userId), [{ workspace_id: ws, role: 'client' }]);
 });
 
+/**
+ * An admin client on the real database whose next date of birth save or accept_invite_for call sends values Postgres
+ * itself refuses. The refusal, the undo and the delete trigger that follow are all real, nothing is stubbed.
+ */
+function adminRefusedOnce(what: { dateOfBirth: string } | { accept: Record<string, string> }) {
+  const patched = patchableAdmin();
+  let armed = true;
+  if ('dateOfBirth' in what) {
+    const realFrom = patched.from.bind(patched);
+    patched.from = ((table: string) => {
+      const query = realFrom(table);
+      if (table === 'profiles' && armed) {
+        armed = false;
+        const realUpdate = query.update.bind(query);
+        query.update = ((values: Record<string, unknown>) =>
+          realUpdate({ ...values, date_of_birth: what.dateOfBirth })) as typeof query.update;
+      }
+      return query;
+    }) as typeof patched.from;
+  } else {
+    const realRpc = patched.rpc.bind(patched);
+    patched.rpc = ((fn: string, args: Record<string, unknown>) => {
+      if (fn !== 'accept_invite_for' || !armed) return realRpc(fn, args);
+      armed = false;
+      return realRpc(fn, { ...args, ...what.accept });
+    }) as typeof patched.rpc;
+  }
+  return patched;
+}
+const joinWith = (client: SupabaseClient, token: string) =>
+  createHandler({ supabaseAdmin: client })(
+    new Request('http://localhost/accept-invite', {
+      method: 'POST',
+      body: JSON.stringify({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', dateOfBirth: DOB, adult: true }),
+    }),
+  );
+async function linkStatus(token: string) {
+  const { data, error } = await admin.rpc('invite_for_join', { token }).single<{ status: string }>();
+  if (error) throw error;
+  return data.status;
+}
+async function invitesTo(address: string) {
+  const { data, error } = await admin.from('client_invites').select('id').eq('email', address);
+  if (error) throw error;
+  return data.map((i) => i.id as string).sort();
+}
+
+for (const [step, refusal] of [
+  ['saving the date of birth fails', { dateOfBirth: '1890-01-01' }],
+  ['accepting the invite fails', { accept: { p_invite_id: 'not-a-uuid' } }],
+  ['accepting the invite is refused', { accept: { p_user_id: crypto.randomUUID() } }],
+] as const) {
+  t(`${step}: the account is undone, the same link still joins, another coach's invite survives`, async () => {
+    const { ws, ownerId } = await makeWorkspace('Join Q');
+    const other = await makeWorkspace('Join Q2');
+    const to = email('retry');
+    const { token, inviteId } = await makeInvite(ws, ownerId, to);
+    const otherInvite = await makeInvite(other.ws, other.ownerId, to);
+
+    assertEquals((await joinWith(adminRefusedOnce(refusal), token)).status, 500);
+    assertEquals(await findUser(to), undefined, 'no account is left behind');
+    assertEquals(
+      { link: await linkStatus(token), otherCoach: await linkStatus(otherInvite.token) },
+      { link: 'valid', otherCoach: 'valid' },
+      'both links still open',
+    );
+
+    assertEquals(await (await join(token)).json(), { ok: true, email: to });
+    const user = await findUser(to);
+    assert(user);
+    assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+    assertEquals(await linkStatus(token), 'used');
+    assertEquals(await linkStatus(otherInvite.token), 'valid');
+
+    // Really deleting the account still erases every invite to the address: the used one and the other coach's open one.
+    assertEquals(await invitesTo(to), [inviteId, otherInvite.inviteId].sort());
+    const { error } = await admin.auth.admin.deleteUser(user.id);
+    assertEquals(error, null);
+    assertEquals(await invitesTo(to), []);
+  });
+}
+
+t('an invite cancelled or expired while the join runs does not come back', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join R');
+  for (const change of ['cancelled', 'expired'] as const) {
+    const to = email(change);
+    const { token, inviteId } = await makeInvite(ws, ownerId, to);
+    const patched = patchableAdmin();
+    const realRpc = patched.rpc.bind(patched);
+    patched.rpc = ((fn: string, args: Record<string, unknown>) => {
+      if (fn !== 'accept_invite_for') return realRpc(fn, args);
+      const invite = admin.from('client_invites');
+      const past = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+      return (async () => {
+        const { error } = await (change === 'cancelled'
+          ? invite.delete().eq('id', inviteId)
+          : invite.update({ sent_at: past(15), expires_at: past(1) }).eq('id', inviteId));
+        if (error) throw error;
+        return await realRpc(fn, args);
+      })();
+    }) as unknown as typeof patched.rpc;
+    const gone = change === 'cancelled' ? 'not_found' : 'expired';
+    assertEquals(await (await joinWith(patched, token)).json(), { ok: false, reason: gone });
+    assertEquals(await linkStatus(token), gone);
+    assertEquals(await findUser(to), undefined);
+  }
+});
+
+t('if the invites cannot be protected first, the account stays and signing in is offered', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join S');
+  const to = email('kept');
+  const { token } = await makeInvite(ws, ownerId, to);
+  const patched = adminRefusedOnce({ accept: { p_invite_id: 'not-a-uuid' } });
+  patched.auth.admin.updateUserById = () =>
+    Promise.resolve({ data: { user: null }, error: Object.assign(new Error('down'), { status: 500 }) }) as never;
+  assertEquals((await joinWith(patched, token)).status, 500);
+  assertEquals(await linkStatus(token), 'valid');
+  assertEquals(await (await join(token)).json(), { ok: false, reason: 'account_exists' });
+  assert(await canSignIn(to, PASSWORD));
+});
+
 t('a password Auth refuses comes back as weak_password, not a generic error', async () => {
   const { ws, ownerId } = await makeWorkspace('Join K');
   const to = email('weak');
