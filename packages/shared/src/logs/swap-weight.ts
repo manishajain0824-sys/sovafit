@@ -200,11 +200,14 @@ export const noCarryWeightSetIds = (ex: LogExerciseDoc): ReadonlySet<string> => 
  * ticked on: what its mark says, else the exercise being left. One ticked on `to` needs none. A swap BACK over a swap
  * without marks (`unknown`, older build) can't tell whose tick it was, so it says nothing.
  */
-export function tickMarks(ex: LogExerciseDoc, to: string, unknown = false): Mark[] {
+export function tickMarks(ex: LogExerciseDoc, to: string, unknown = false, toAssisted?: boolean): Mark[] {
   const earlier = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
   return ex.sets.flatMap((s): Mark[] => {
     const on = tickedOn(s, earlier.get(s.id)) ?? (unknown ? null : ex.exerciseId);
-    if (s.completedAt === null || on === null || on === to) return [];
+    if (s.completedAt === null || on === null) return [];
+    // Back on the exercise it was ticked on: no mark needed, unless its number was entered on the OTHER kind since (a
+    // corrected weight): the saved kind stays, or the number would read as this exercise's.
+    if (on === to && !(toAssisted !== undefined && earlier.get(s.id)?.assisted !== undefined && earlier.get(s.id)?.assisted !== toAssisted)) return [];
     // The kind goes with the tick: carried from the earlier mark, else the kind of the exercise it was ticked on (this one).
     const was = tickedOn(s, earlier.get(s.id)) !== null ? earlier.get(s.id)?.assisted : isAssistedName(ex.exerciseName);
     return [{ setId: s.id, exerciseId: on, completedAt: s.completedAt, ...(was !== undefined ? { assisted: was } : {}) }];
@@ -221,6 +224,14 @@ export function withTypedKind(ex: LogExerciseDoc, setId: string): LogExerciseDoc
   const kind = isAssistedName(ex.exerciseName);
   if (!ex.swappedFrom || !done || !done.some((d) => d.setId === setId && d.assisted !== kind)) return ex;
   return { ...ex, swappedFrom: { ...ex.swappedFrom, done: done.map((d) => (d.setId === setId ? { ...d, assisted: kind } : d)) } };
+}
+
+/** A ticked set's weight was emptied by hand: the swap's snapshot forgets the original's number for it. Same object back otherwise. */
+export function emptiedWeight(ex: LogExerciseDoc, setId: string): LogExerciseDoc {
+  const sf = ex.swappedFrom;
+  const done = ex.sets.find((x) => x.id === setId)?.completedAt !== null;
+  if (!sf || !done || !sf.sets.some((o) => o.id === setId && o.actualWeightKg !== null)) return ex;
+  return { ...ex, swappedFrom: { ...sf, sets: sf.sets.map((o) => (o.id === setId ? { ...o, actualWeightKg: null } : o)) } };
 }
 
 /** An assisted exercise's weight is help, not load (volume.ts). */
@@ -251,7 +262,8 @@ export function dropsAcrossKind(ex: LogExerciseDoc, snap: LogSwapSnapshot | null
     const on = tickedOn(s, mark);
     const before = on !== null && on !== ex.exerciseId;
     let survives: boolean;
-    if (before && mark?.assisted !== undefined) survives = mark.assisted === toAssisted;
+    // A mark naming the exercise it is on now is kept only when its kind differs from this exercise's: it speaks.
+    if (on !== null && mark?.assisted !== undefined) survives = mark.assisted === toAssisted;
     else if (!before) survives = now === toAssisted; // entered on this exercise (an unticked number always is)
     else {
       // A mark from before the kind was saved: the old guess from the numbers (this log has no better).

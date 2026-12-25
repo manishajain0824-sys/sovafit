@@ -4,7 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, withTypedKind, type SwappedWeight } from './swap-weight';
+import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, emptiedWeight, tickMarks, withTypedKind, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -123,9 +123,12 @@ export function updateActual(log: WorkoutLogDoc, setId: string, patch: ActualPat
   const r = mapSet(log, setId, (s) => ({ ...s, ...patch }));
   if (!r.found) return log;
   const typed = patch.actualWeightKg !== undefined && patch.actualWeightKg !== null;
+  const emptied = patch.actualWeightKg === null;
   // A weight typed on a set that was ticked before a swap is entered on the exercise it is on NOW: the saved kind (help or
   // load) follows it. Which exercise the set was ticked on (for bests) stays.
-  const blocks = !typed ? r.log.blocks : r.log.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (e.sets.some((x) => x.id === setId) ? withTypedKind(e, setId) : e)) }));
+  // Typed: the kind follows (withTypedKind). Emptied on a ticked set: the original's own number must not come back
+  // into it after Undo or a swap back, so the snapshot forgets it (emptiedWeight).
+  const blocks = !typed && !emptied ? r.log.blocks : r.log.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (!e.sets.some((x) => x.id === setId) ? e : typed ? withTypedKind(e, setId) : emptiedWeight(e, setId))) }));
   return { ...r.log, blocks, revision: log.revision + 1 };
 }
 
@@ -355,7 +358,7 @@ export function swapLogExercise(
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
       const unmarked = first !== null && weight && oldWeighs && !meaningChanged && swapUnmarked(first, old);
-      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, tickMarks(old, ex.id));
+      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, tickMarks(old, ex.id, false, isAssistedName(ex.name)));
       return {
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
@@ -467,7 +470,7 @@ function undoSwap(log: WorkoutLogDoc, logExerciseId: string, nowIso: string, kee
       };
       // Sets whose kg is a converted one keep their mark, so they never pre-fill another set and the coach's planned number
       // wins; with keepTicks so do sets ticked on the other exercise. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
-      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted, keepTicks ? tickMarks(cur, snap.exerciseId, snap.done === undefined) : []);
+      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted, keepTicks ? tickMarks(cur, snap.exerciseId, snap.done === undefined, isAssistedName(snap.exerciseName)) : []);
       if (marks.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: marks } };
       return restored;
     },

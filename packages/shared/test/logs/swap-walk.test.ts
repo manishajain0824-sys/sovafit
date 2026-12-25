@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeSet, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
+import { completeSet, swapLogExercise, uncompleteSet, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { WorkoutLogDoc as StrictLog, parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import type { LogExerciseDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
@@ -48,7 +48,7 @@ function start(from: Ex) {
 type Log = ReturnType<typeof start>;
 
 type Weighing = 'none' | 'start' | 'tick';
-type Scenario = { tickAt: number | null; weighing: Weighing; correctAt: number | null; typeAt: number };
+type Scenario = { tickAt: number | null; weighing: Weighing; correctAt: number | null; typeAt: number; retickAt?: number | null; clearAt?: number | null };
 
 /** The record kept here: the number on the set and the kind of exercise it was entered on. */
 type Num = { kg: number; kind: Kind } | null;
@@ -100,6 +100,19 @@ function walk(path: Ex[], sc: Scenario, nums: number[], back: 'picker' | 'undo')
       }
       tick(step, e);
     }
+    // Untick, then tick again here: the tick (and where it was done) is this exercise's now; a number still held is
+    // an unticked number again for a moment, so it belongs to the exercise it is on.
+    if (ticked && sc.retickAt === step) {
+      log = reread(uncompleteSet(log, setId, T(40 + step)));
+      if (num !== null) num = { kg: num.kg, kind: e.kind };
+      tick(step, e);
+    }
+    // An emptied weight on a ticked set stays empty, whatever the original had.
+    if (ticked && sc.clearAt === step) {
+      log = reread(updateActual(log, setId, { actualWeightKg: null }));
+      num = null;
+      origOwn = null;
+    }
     if (ticked && sc.correctAt === step && step > (sc.tickAt ?? 99)) {
       log = reread(updateActual(log, setId, { actualWeightKg: nums[step]! }));
       num = { kg: nums[step]!, kind: e.kind };
@@ -117,7 +130,12 @@ function walk(path: Ex[], sc: Scenario, nums: number[], back: 'picker' | 'undo')
   for (let i = 1; i < path.length; i++) {
     const e = path[i]!;
     log = reread(swapLogExercise(log, ex(log).id, e.pick, T(5 + i)));
-    num = settle(num, e.kind);
+    if (path[i - 1] === origin) origOwn = num; // leaving the original (again): a fresh copy of it is kept
+    if (e === origin) {
+      let b: Num = num !== null && num.kind === origin.kind ? num : null;
+      if (b === null && origOwn !== null && (!ticked || tickKind === origin.kind)) b = origOwn;
+      num = b;
+    } else num = settle(num, e.kind);
     at(`swap ${i} to ${e.pick.name}`, observe(log), want(e, num, 'there'));
     stepWork(i, e);
     at(`after step ${i}`, observe(log), want(e, num, 'there'));
@@ -125,6 +143,7 @@ function walk(path: Ex[], sc: Scenario, nums: number[], back: 'picker' | 'undo')
   const cur = path[path.length - 1]!;
   void cur;
   log = reread(back === 'undo' ? undoSwapLogExercise(log, ex(log).id, T(50)) : swapLogExercise(log, ex(log).id, { ...origin.pick }, T(50)));
+  if (cur === origin) return out; // already back
   // Back on the original a number must be of ITS kind: the shown-on-assisted exception is for swaps forward only.
   let n2: Num = num !== null && num.kind === origin.kind ? num : null;
   if (n2 === null && origOwn !== null && (!ticked || tickKind === origin.kind)) n2 = origOwn;
@@ -141,7 +160,13 @@ function scenarios(k: number): Scenario[] {
       if (weighing === 'start' && tickAt === 0) continue; // the same as 'tick' at step 0
       for (const correctAt of [null, ...(tickAt === null ? [] : steps.filter((s) => s > tickAt))]) {
         if (tickAt === null && weighing !== 'none') for (const typeAt of steps) out.push({ tickAt, weighing, correctAt, typeAt });
-        else out.push({ tickAt, weighing, correctAt, typeAt: 0 });
+        else {
+          out.push({ tickAt, weighing, correctAt, typeAt: 0 });
+          if (tickAt === null) continue;
+          const later = steps.filter((s) => s > tickAt);
+          for (const retickAt of later) out.push({ tickAt, weighing, correctAt, typeAt: 0, retickAt });
+          if (correctAt === null) for (const clearAt of later) out.push({ tickAt, weighing, correctAt, typeAt: 0, clearAt });
+        }
       }
     }
   }
@@ -153,7 +178,7 @@ function paths(): Ex[][] {
   const extend = (p: Ex[]) => {
     if (p.length > 1) out.push(p);
     if (p.length === 4) return;
-    for (const e of EXS) if (!p.includes(e)) extend([...p, e]);
+    for (const e of EXS) if (p[p.length - 1] !== e) extend([...p, e]);
   };
   for (const s of EXS) extend([s]);
   return out;
@@ -191,7 +216,7 @@ describe('the allowed exceptions, one by one', () => {
 
 describe('the walk: a number never counts for a kind it was not entered on', () => {
   const all = paths();
-  it('covers 60 paths', () => expect(all.length).toBe(60));
+  it('covers 156 paths', () => expect(all.length).toBe(156));
   for (const [setName, nums] of NUMBERS) {
     for (const back of ['picker', 'undo'] as const) {
       it(`${setName}, back by ${back}`, () => {
@@ -203,7 +228,7 @@ describe('the walk: a number never counts for a kind it was not entered on', () 
             for (const f of walk(p, sc, nums, back)) failures.push(`${p.map((e) => e.pick.name).join(' > ')} | ${JSON.stringify(sc)} | ${f}`);
           }
         }
-        if (failures.length > 0) console.log(`WALK ${setName}/${back}: ${n} scenarios, ${failures.length} differences\n${failures.slice(0, 6).join('\n')}`);
+        if (failures.length > 0) console.log(`WALK ${setName}/${back}: ${n} scenarios, ${failures.length} differences\n${failures.slice(0, 14).join('\n')}`);
         expect(failures).toEqual([]);
       });
     }
