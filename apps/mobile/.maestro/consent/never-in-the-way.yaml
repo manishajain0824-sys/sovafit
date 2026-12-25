@@ -62,7 +62,7 @@ onFlowComplete:
     timeout: 60000
 - runFlow: parts/close-warnings.yaml
 - runFlow:
-    file: ../helpers/start-first-section.yaml
+    file: ../helpers/logger-v2-start.yaml
     env: { NAME: 'E2E Log' }
 - runScript:
     file: ../helpers/call.js

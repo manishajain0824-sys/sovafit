@@ -149,6 +149,10 @@ appId: app.sovafit.client
 - tapOn:
     text: Not Now
     optional: true
+# It also matches the notifications card's "Not now", which can move the app to You: back to Today.
+- tapOn:
+    id: tab-today
+    optional: true
 - extendedWaitUntil:
     visible:
       id: today-greeting
