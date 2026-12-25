@@ -37,6 +37,15 @@ describe('AcceptInviteRequest', () => {
     expect(AcceptInviteRequest.safeParse({ ...valid, dateOfBirth: '1990-03-07', adult: false }).success).toBe(false);
   });
 
+  it('takes an agreement or none (an app from before the question), but never half of one', () => {
+    const agreement = { terms: 'v1', privacy: 'v1', health_data: 'v1' };
+    expect(AcceptInviteRequest.parse({ ...valid, agreement }).agreement).toEqual(agreement);
+    expect(AcceptInviteRequest.parse(valid)).not.toHaveProperty('agreement');
+    for (const bad of [null, {}, true, { terms: 'v1', privacy: 'v1' }, { ...agreement, health_data: false }]) {
+      expect(AcceptInviteRequest.safeParse({ ...valid, agreement: bad }).success).toBe(false);
+    }
+  });
+
   it('trims the names and keeps the password exactly as typed', () => {
     expect(AcceptInviteRequest.parse({ ...valid, password: ' pass word ' })).toEqual({
       token,
