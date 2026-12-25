@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to the local Mac's Xcode (xcodebuild -version: Xcode 27.2, build 27B52). The xcode-27 image ships 27.2.
+  # Pinned: Xcode 27.2, build 27B52. On the xcode-27 image (20261216.0451) as of 25 Dec 2026, where it is not the default.
   XCODE_APP: /Applications/Xcode_27.2.app
   XCODE_VERSION: '27.2'
   XCODE_BUILD: 27B52
@@ -178,6 +178,8 @@ jobs:
           for want in com.apple.developer.healthkit aps-environment "applinks:sovafit.app"; do
             grep -q "$want" "${ents[@]}" || fail "Entitlements missing HealthKit/push/associated domains ($want)"
           done
+          # Saved passwords (iCloud Keychain): the whole entry, so another host that only starts the same can't pass.
+          grep -qF "<string>webcredentials:sovafit.app</string>" "${ents[@]}" || fail "Entitlements missing webcredentials:sovafit.app"
           [ "${#wss[@]}" -ge 1 ] || fail "No .xcworkspace (pod install failed?)"
           WS="${wss[0]}"; SCHEME=$(basename "$WS" .xcworkspace)
           built="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "ios/$SCHEME/Info.plist")"
@@ -247,8 +249,9 @@ jobs:
           echo "$ENTS" | grep -Eq '"aps-environment" => "production"' || { echo "::error::IPA aps-environment is not production"; bad=1; }
           echo "$ENTS" | grep -q 'com.apple.developer.healthkit' || { echo "::error::IPA missing com.apple.developer.healthkit"; bad=1; }
           echo "$ENTS" | grep -q 'applinks:sovafit.app' || { echo "::error::IPA missing applinks:sovafit.app"; bad=1; }
+          echo "$ENTS" | grep -qF '"webcredentials:sovafit.app"' || { echo "::error::IPA missing webcredentials:sovafit.app"; bad=1; }
           [ "$bad" = 0 ] || exit 1
-          echo "IPA entitlements OK (aps-environment=production, HealthKit, applinks)."
+          echo "IPA entitlements OK (aps-environment=production, HealthKit, applinks, webcredentials)."
           echo "IPA=$IPA" >> "$GITHUB_ENV"
 
       - name: Upload IPA to App Store Connect
