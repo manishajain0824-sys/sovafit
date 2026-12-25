@@ -50,6 +50,8 @@ import {
   servingLine,
   stepServings,
   totalLine,
+  DESCRIPTION_LINES,
+  descriptionIsLong,
 } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
@@ -269,14 +271,18 @@ export default function RecipeDetailScreen() {
             </Text>
             {recipe.description ? (
               <View style={styles.gap4}>
+                {/* Counts the description's lines. The one below is cut to two lines, and iOS reports only the lines it draws. */}
                 <Text
-                  style={[font(500, 15), foodText.muted]}
-                  numberOfLines={descOpen ? undefined : 2}
-                  onTextLayout={(e) => {
-                    if (!descOpen && e.nativeEvent.lines.length > 2) setDescLong(true);
-                  }}
-                  testID="recipe-description"
+                  style={[font(500, 15), styles.measure]}
+                  onTextLayout={(e) => setDescLong(descriptionIsLong(e.nativeEvent.lines.length))}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  pointerEvents="none"
+                  testID="recipe-description-measure"
                 >
+                  {recipe.description}
+                </Text>
+                <Text style={[font(500, 15), foodText.muted]} numberOfLines={descOpen ? undefined : DESCRIPTION_LINES} testID="recipe-description">
                   {recipe.description}
                 </Text>
                 {descLong ? (
@@ -514,6 +520,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.fill,
   },
   gap4: { gap: 6 },
+  measure: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   notes: { gap: 6 },
   notesText: { lineHeight: 22 },
   sub: {

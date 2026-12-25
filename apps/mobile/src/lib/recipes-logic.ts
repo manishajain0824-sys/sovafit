@@ -206,3 +206,8 @@ export function servingsBoxWidth(text: string, fontScale: number = 1): number {
   for (const c of text) w += c >= '0' && c <= '9' ? 13 : 6;
   return Math.max(44, Math.ceil(w * Math.max(1, fontScale)) + 28);
 }
+
+/** How many lines of a recipe's description show before "See more". */
+export const DESCRIPTION_LINES = 2;
+/** Whether the whole description (its line count when nothing is cut off) needs "See more". */
+export const descriptionIsLong = (lines: number): boolean => lines > DESCRIPTION_LINES;
