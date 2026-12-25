@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { loadExtras } from './caltracker-extras';
 import { OWN_IMAGES_DIR, loadOwnImages, ownImageFiles, ownImageObjectPaths } from './caltracker-exercise-images';
+import { keepRedPictures } from './exercise-pictures-red';
 import { loadManifest, processExerciseImage, verifySha256, type ImageManifest, type ManifestImage } from './exercise-images';
 import {
   LIBRARY_TRACKING_TYPES,
@@ -231,9 +232,16 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
   }
 
   // 4. Upsert exercises by external_id, pointing only at pictures that are in the bucket.
+  // Rows already switched to the red-muscle pictures (caltracker/red/...) keep them: a re-import must not put the old ones back.
+  const { data: current, error: currentError } = await admin.from('exercises').select('external_id, image_paths').is('workspace_id', null).like('image_paths->>0', 'caltracker/red/%');
+  if (currentError) throw new Error(`Could not read current pictures: ${currentError.message}`);
+  const redNow = new Map((current ?? []).map((r) => [r.external_id as string, r.image_paths as string[]]));
   const imagePaths = (id: string) =>
-    ownPaths.get(id)?.filter((p) => !ownFailed.has(p)) ??
-    (pictures.get(id) ?? []).filter((i) => !failed.has(i.path)).map((i) => exerciseImageObjectPath(i.path));
+    keepRedPictures(
+      redNow.get(id),
+      ownPaths.get(id)?.filter((p) => !ownFailed.has(p)) ??
+        (pictures.get(id) ?? []).filter((i) => !failed.has(i.path)).map((i) => exerciseImageObjectPath(i.path)),
+    );
   // Exercises whose source has no steps: keep our written steps on a re-import (migration
   // 20261222400000 filled them; the link is not part of this upsert so it is left alone).
   const fixes = JSON.parse(await readFile(path.join(here, 'exercise-description-fixes.json'), 'utf8')) as Record<
