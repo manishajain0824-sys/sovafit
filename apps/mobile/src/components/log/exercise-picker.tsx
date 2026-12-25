@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -15,6 +15,7 @@ import {
 } from '@caltracker/shared';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { ErrorText, TextField } from '@/components/ui';
+import { useReduceMotion } from '@/components/ui/button';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
@@ -33,6 +34,8 @@ const NO_FAVOURITES: ReadonlySet<string> = new Set();
 const MAX_SHOWN = 50;
 /** Above this text size the title, search box and filters scroll with the results: fixed, they left the list no room. */
 const SCROLL_ALL_ABOVE = 1.3;
+/** The pinned "Remove exercise" stops growing here, so it stays on one line. */
+const REMOVE_MAX_SCALE = 1.3;
 
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
@@ -105,6 +108,24 @@ export function ExercisePicker({
   const [recent, setRecent] = useState<string[]>([]);
   const [error, setError] = useState<ShownError | null>(null);
 
+  // At large text, typing brings the search box to the top of the sheet, so the first result shows above the keyboard.
+  const list = useRef<FlatList<ReturnType<typeof searchExercises>[number]>>(null);
+  const calm = useReduceMotion();
+  const search = useRef({ focused: false, y: 0, height: 0, box: 0 });
+  const toSearchBox = () => {
+    const { focused, y, height, box } = search.current;
+    // The box is the last part of the field, under its label.
+    if (scrollAll && focused && box > 0) list.current?.scrollToOffset({ offset: Math.max(0, y + height - box), animated: !calm });
+  };
+  const toSearchBoxNow = useRef(toSearchBox);
+  toSearchBoxNow.current = toSearchBox;
+  // The list can only scroll that far once the keyboard has made its room and the results have changed.
+  useEffect(() => {
+    if (!visible || !scrollAll) return;
+    const shown = Keyboard.addListener('keyboardDidShow', () => toSearchBoxNow.current());
+    return () => shown.remove();
+  }, [visible, scrollAll]);
+
   useEffect(() => {
     if (!visible) {
       setQuery('');
@@ -139,6 +160,7 @@ export function ExercisePicker({
     () => (index ? searchExercises(index, query, filters, boosts).filter((h) => h.row.id !== excludeId).slice(0, MAX_SHOWN) : []),
     [index, query, filters, boosts, excludeId],
   );
+  useEffect(() => toSearchBoxNow.current(), [query]);
   // A search that finds nothing tells us which exercises to add or rename. Wait until typing settles.
   const noHits = index !== null && hits.length === 0;
   useEffect(() => {
@@ -172,17 +194,34 @@ export function ExercisePicker({
           {subtitle}
         </Text>
       ) : null}
-      <TextField
-        label="Search exercises"
-        testID="exercise-search"
-        value={query}
-        onChangeText={setQuery}
-        // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
-        autoFocus={!remove}
-        autoCorrect={false}
-        returnKeyType="search"
-        placeholder="Squat, push-up, row…"
-      />
+      <View
+        onLayout={(e) => {
+          search.current.y = e.nativeEvent.layout.y;
+          search.current.height = e.nativeEvent.layout.height;
+        }}
+      >
+        <TextField
+          label="Search exercises"
+          testID="exercise-search"
+          value={query}
+          onChangeText={setQuery}
+          onLayout={(e) => {
+            search.current.box = e.nativeEvent.layout.height;
+          }}
+          onFocus={() => {
+            search.current.focused = true;
+            toSearchBox();
+          }}
+          onBlur={() => {
+            search.current.focused = false;
+          }}
+          // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
+          autoFocus={!remove}
+          autoCorrect={false}
+          returnKeyType="search"
+          placeholder="Squat, push-up, row…"
+        />
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -221,6 +260,7 @@ export function ExercisePicker({
         <View style={[styles.fill, styles.column, { padding: space[4], gap: space[3] }]}>
           {scrollAll ? null : top}
           <FlatList
+            ref={list}
             data={hits}
             keyExtractor={(h) => h.row.id}
             keyboardShouldPersistTaps="handled"
@@ -256,7 +296,7 @@ export function ExercisePicker({
               </Pressable>
             )}
           />
-          {remove ? <RemoveExerciseButton onPress={remove} note={note} /> : null}
+          {remove ? <RemoveExerciseButton onPress={remove} note={note} maxScale={REMOVE_MAX_SCALE} /> : null}
         </View>
       </SafeAreaView>
     </Modal>
