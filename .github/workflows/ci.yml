@@ -60,14 +60,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # v2: results saved before turbo.json knew what each task reads must never be replayed. Raise it again if a
+      # wrong saved pass is ever found.
       - name: Restore the Turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
+          key: turbo-check-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-
-            turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            turbo-check-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-
+            turbo-check-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # Two PRs picking the same migration timestamp, or a PR whose migration is older than one already on main,
       # would apply in the wrong order. Seconds to run, so it goes first.
       - name: Migration versions are unique and newer than main
@@ -80,8 +82,10 @@ jobs:
           bash scripts/ci/test-plan-staging.sh
           bash scripts/ci/test-select-web-specs.sh
       - run: pnpm install --frozen-lockfile
-      # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
-      # config counts as changing everything. Pushes to main check everything.
+      - name: Saved results are never replayed after a change they depend on
+        run: node scripts/ci/test-turbo-inputs.mjs
+      # On a PR, only packages the PR changed (and the ones that depend on them, see turbo.json). A change to
+      # the lockfile or root config counts as changing everything. Pushes to main check everything.
       - name: Typecheck, lint and unit tests
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then

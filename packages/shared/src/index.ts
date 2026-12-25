@@ -998,6 +998,8 @@ export {
   LABEL_UNITS,
   labelNaturalSugar,
   labelProblems,
+  scaleLabel,
+  scaleMacros,
   parseLabelInput,
   typedLabel,
   shortDayLabel,
@@ -1071,7 +1073,7 @@ export {
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
-export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
+export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
