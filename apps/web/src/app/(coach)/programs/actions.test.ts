@@ -15,6 +15,8 @@ function query(table: string): unknown {
     delete: () => ((call.op = 'delete'), builder),
     eq: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     gt: () => builder,
+    gte: (col: string, v: unknown) => ((call.filters[`${col}>=`] = v), builder),
+    neq: (col: string, v: unknown) => ((call.filters[`${col}!=`] = v), builder),
     is: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     order: () => builder,
     limit: () => builder,
@@ -78,6 +80,32 @@ describe('addProgramWorkout retried with the same id', () => {
   it('still fails when no slot with that id can be seen', async () => {
     respond = answer(null);
     await expect(addProgramWorkout(input)).rejects.toThrow('Could not add the workout');
+  });
+});
+
+describe('addProgramWorkout putting a removed workout back', () => {
+  const input = { id: SLOT, programId: PROGRAM, week: 2, day: 3, workoutId: WORKOUT, position: 1 };
+
+  it('saves it at its old position and moves later workouts on that day down', async () => {
+    const later = [{ id: 'later-1', position: 1 }, { id: 'later-2', position: 2 }];
+    respond = (call) => {
+      if (call.table === 'programs') return { data: { weeks: 4 } };
+      if (call.op === 'select' && call.filters['position>=']) return { data: later };
+      return { data: [] };
+    };
+    await addProgramWorkout(input);
+    const insert = calls.find((c) => c.op === 'insert');
+    expect(insert?.payload).toMatchObject({ id: SLOT, week: 2, day: 3, position: 1, workout_id: WORKOUT });
+    const bumps = calls.filter((c) => c.op === 'update');
+    expect(bumps.map((c) => [c.filters.id, c.payload])).toEqual([
+      ['later-1', { position: 2 }],
+      ['later-2', { position: 3 }],
+    ]);
+  });
+
+  it('refuses a position that is not a whole number', async () => {
+    respond = () => ({ data: { weeks: 4 } });
+    await expect(addProgramWorkout({ ...input, position: -1 })).rejects.toThrow('Invalid slot');
   });
 });
 

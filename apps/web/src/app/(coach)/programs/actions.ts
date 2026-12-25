@@ -128,10 +128,19 @@ export async function addProgramWorkout(input: {
   week: number;
   day: number;
   workoutId: string;
+  /** Only to put a removed workout back (Undo): its old place on the day. Without it the workout goes last. */
+  position?: number;
 }): Promise<void> {
   const { workspaceId } = await requireCoach();
   const { id, programId, week, day, workoutId } = input;
-  if (!isUuid(id) || !isUuid(programId) || !isUuid(workoutId) || !isInt(day, 1, 7) || !isInt(week, 1, PROGRAM_WEEKS_MAX)) {
+  if (
+    !isUuid(id) ||
+    !isUuid(programId) ||
+    !isUuid(workoutId) ||
+    !isInt(day, 1, 7) ||
+    !isInt(week, 1, PROGRAM_WEEKS_MAX) ||
+    (input.position !== undefined && !isInt(input.position, 0, POSITION_MAX))
+  ) {
     throw new Error('Invalid slot');
   }
   const supabase = await createServerSupabase();
@@ -149,7 +158,7 @@ export async function addProgramWorkout(input: {
     .order('position', { ascending: false })
     .limit(1);
   if (lastError) throw new Error(`Could not read the day: ${lastError.message}`);
-  const position = Math.min((last[0]?.position ?? -1) + 1, POSITION_MAX);
+  const position = input.position ?? Math.min((last[0]?.position ?? -1) + 1, POSITION_MAX);
 
   // workspace_id is set from the program by a trigger (and the column isn't insertable), so it isn't sent; the
   // generated Insert type still lists it as required.
@@ -179,6 +188,28 @@ export async function addProgramWorkout(input: {
       }
     }
     throw new Error(`Could not add the workout: ${error.message}`);
+  }
+
+  // Undo: the workouts that sit at or after its old place move down one, so it keeps its order on the day.
+  if (input.position !== undefined) {
+    const { data: later, error: laterError } = await supabase
+      .from('program_workouts')
+      .select('id, position')
+      .eq('program_id', programId)
+      .eq('week', week)
+      .eq('day', day)
+      .gte('position', position)
+      .neq('id', id)
+      .order('position', { ascending: true });
+    if (laterError) throw new Error(`Could not put the workout back in order: ${laterError.message}`);
+    for (const row of later ?? []) {
+      const { error: bumpError } = await supabase
+        .from('program_workouts')
+        .update({ position: Math.min(row.position + 1, POSITION_MAX) })
+        .eq('id', row.id)
+        .eq('workspace_id', workspaceId);
+      if (bumpError) throw new Error(`Could not put the workout back in order: ${bumpError.message}`);
+    }
   }
 }
 
