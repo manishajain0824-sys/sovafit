@@ -110,6 +110,8 @@ export {
   JoinAgreement,
 } from './agreements/versions';
 export type { AgreementKind, AgreementSource } from './agreements/versions';
+export { currentAgreements, stillToAgree } from './agreements/check';
+export type { SavedAgreement } from './agreements/check';
 export {
   KG_PER_LB,
   M_PER_MILE,

@@ -24,6 +24,9 @@
   border: 1px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm);
 }
 .noteTitle { margin: 0; font-weight: var(--ct-weight-button); }
+/* The two links at the foot of the card (join consent). */
+.terms { display: flex; gap: 20px; margin: 0; padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.terms a { display: flex; align-items: center; min-height: 48px; padding: 0 2px; font-weight: 700; color: var(--ct-text); }
 
 /* QR code of this invite, for computers. Hidden on phones so the page stays exactly as it was there. */
 .qr { display: none; margin: 0; flex-direction: column; align-items: center; gap: var(--ct-space-2); }

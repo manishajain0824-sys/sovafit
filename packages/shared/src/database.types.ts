@@ -161,6 +161,7 @@ export type Database = {
           ios_latest_build: number
           ios_min_build: number
           ios_update_url: string
+          join_consent_enabled: boolean
           new_stickers_min_build: number | null
           one_sticker_from: string | null
           one_sticker_min_build: number | null
@@ -183,6 +184,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          join_consent_enabled?: boolean
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
@@ -205,6 +207,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          join_consent_enabled?: boolean
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null

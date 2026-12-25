@@ -1,6 +1,7 @@
 import 'server-only';
 import { siteServiceClient } from './service';
 import { errorSummary } from '@caltracker/shared';
+import { recordSignupAgreement } from '@/lib/join-consent';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
@@ -98,7 +99,7 @@ export type CreateAccountResult = { ok: true; userId: string } | { ok: false; re
 /**
  * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
  * optional date of birth goes on the profile (never in user_metadata, which every session token carries); the database
- * refuses under 18, and then the account is removed again.
+ * refuses under 18, and then the account is removed again. The same if the agreement can't be recorded.
  */
 export async function createCoachAccount(a: {
   email: string;
@@ -129,6 +130,11 @@ export async function createCoachAccount(a: {
         await deleteAccount(data.user.id);
         return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : 'unavailable' };
       }
+    }
+    // The form said "By signing up you agree to …": no account without the record of it (nothing while the switch is off).
+    if (!(await recordSignupAgreement(db, data.user.id))) {
+      await deleteAccount(data.user.id);
+      return { ok: false, reason: 'unavailable' };
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {

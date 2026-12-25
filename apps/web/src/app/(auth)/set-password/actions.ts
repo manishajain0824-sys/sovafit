@@ -2,10 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { PASSWORD_MIN_LENGTH, type ErrorCode } from '@caltracker/shared';
+import { SHOWN_FIELD } from '@/lib/agreement-texts';
 import { landingPath } from '@/lib/coach-security/landing';
 import { linkSignInFresh } from '@/lib/coach-security/rule';
 import { sessionClaims } from '@/lib/coach-security/server';
 import { bumpEpoch, logEvent } from '@/lib/coach-security/store';
+import { saveSetPasswordAgreement } from '@/lib/join-consent';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 export type SetPasswordState = { code: ErrorCode | null };
@@ -32,6 +34,8 @@ export async function setPassword(_prev: SetPasswordState, formData: FormData): 
     if (error.code === 'insufficient_aal') return { code: 'two_step_code_needed' };
     return { code: error.code === 'same_password' ? 'password_reused' : 'password_save_failed' };
   }
+  // Only now: a refused password records nothing. If it can't be saved, the coach still goes on with the new password.
+  await saveSetPasswordAgreement(supabase, signedIn.userId, formData.get(SHOWN_FIELD));
   // Whoever knew the old password is out: every OTHER session and trusted device ends (this one, just signed in by the
   // email link, stays). Harmless for a brand-new coach from an invite, who has no other sessions.
   await supabase.auth.signOut({ scope: 'others' });

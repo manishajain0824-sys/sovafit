@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(27);
 
 select tests.create_user('ac-user@t.local', 'App Config User') as u \gset
 
@@ -33,11 +33,16 @@ select results_eq($$select android_min_build, android_latest_build, android_upda
   $$values (null::int, null::int, null::text)$$, 'the Android gate starts empty (no gate)');
 select throws_ok($$update public.app_config set android_min_build = -1$$, '23514', null, 'a negative Android build is refused');
 
+-- The join consent switch ships off, for the website and the phone alike.
+select is((select join_consent_enabled from public.app_config), false, 'the join consent switch starts off');
+
 -- Signed out (anon)
 select tests.act_as_anon();
 select is((select ios_min_build from public.app_config), 0, 'anon reads the config');
 select is(tests.ac_rows($$update public.app_config set ios_min_build = 99$$), '42501', 'anon cannot update');
 select is((select android_min_build from public.app_config), null::int, 'anon reads the Android gate');
+select is((select join_consent_enabled from public.app_config), false, 'anon reads the join consent switch (the join screen asks before sign-in)');
+select is(tests.ac_rows($$update public.app_config set join_consent_enabled = true$$), '42501', 'anon cannot turn join consent on');
 select is(tests.ac_rows($$insert into public.app_config (id) values (true)$$), '42501', 'anon cannot insert');
 select is(tests.ac_rows($$delete from public.app_config$$), '42501', 'anon cannot delete');
 reset role;
@@ -47,8 +52,15 @@ select tests.act_as(:'u');
 select is((select ios_latest_build from public.app_config), 0, 'a signed-in user reads the config');
 select is(tests.ac_rows($$update public.app_config set ios_min_build = 99$$), '42501', 'a signed-in user cannot update');
 select is(tests.ac_rows($$update public.app_config set android_min_build = 99$$), '42501', 'a signed-in user cannot update the Android gate');
+select is((select join_consent_enabled from public.app_config), false, 'a signed-in user reads the join consent switch');
+select is(tests.ac_rows($$update public.app_config set join_consent_enabled = true$$), '42501', 'a signed-in user cannot turn join consent on');
 select is(tests.ac_rows($$insert into public.app_config (id) values (true)$$), '42501', 'a signed-in user cannot insert');
 select is(tests.ac_rows($$delete from public.app_config$$), '42501', 'a signed-in user cannot delete');
+reset role;
+
+-- Our server can turn it on.
+set local role service_role;
+select is(tests.ac_rows($$update public.app_config set join_consent_enabled = true where id$$), '1', 'the server turns join consent on');
 reset role;
 
 -- The runbook's statement (as postgres) moves both numbers and the timestamp.

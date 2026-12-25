@@ -1,9 +1,8 @@
-import { mkdirSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomInt, randomUUID } from 'node:crypto';
+import { CURRENT_AGREEMENT_VERSIONS } from '@caltracker/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
+import { releaseSwitchLock, setJoinConsent, takeSwitchLock } from './switch-lock';
 
 // Coach self sign-up (billing step 2) on the public site (127.0.0.1 = the root domain, playwright.config.ts). While
 // app_config.billing_enabled is false the page is the "Request access" form; switched on, a coach signs up with an
@@ -16,29 +15,14 @@ const E2E_PREVIEW_TOKEN = process.env.E2E_PREVIEW_TOKEN ?? 'e2e-preview-token-01
 
 test.describe.configure({ mode: 'serial' });
 
-// app_config.billing_enabled is one switch for the whole database: runs of this file on other workers (--repeat-each,
-// retries) must not flip it under each other. A directory is created atomically, so it works as a lock across
-// workers; one older than 5 minutes is left over from a killed run and is taken over.
-const SWITCH_LOCK = join(tmpdir(), 'sovafit-e2e-billing-switch.lock');
+// One run of this file at a time: the switches are shared by the whole database.
 // eslint-disable-next-line no-empty-pattern -- Playwright needs the destructured fixtures argument before testInfo
 test.beforeAll(async ({}, testInfo) => {
   // Waiting for another run of this file can take a couple of minutes.
   testInfo.setTimeout(300_000);
-  for (;;) {
-    try {
-      mkdirSync(SWITCH_LOCK);
-      return;
-    } catch {
-      try {
-        if (Date.now() - statSync(SWITCH_LOCK).mtimeMs > 5 * 60_000) rmSync(SWITCH_LOCK, { recursive: true, force: true });
-      } catch {
-        // Released meanwhile: try again.
-      }
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  }
+  await takeSwitchLock();
 });
-test.afterAll(() => rmSync(SWITCH_LOCK, { recursive: true, force: true }));
+test.afterAll(releaseSwitchLock);
 
 async function preview(page: Page) {
   await page.goto(`${SITE}/?preview=${E2E_PREVIEW_TOKEN}`);
@@ -127,6 +111,7 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
   const visitor = `198.51.100.${randomInt(1, 255)}`;
   await page.route(`${SITE}/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': visitor } }));
   await setBilling(true);
+  await setJoinConsent(true);
   try {
     await preview(page);
     await page.goto(`${SITE}/signup`);
@@ -157,6 +142,11 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
     const { data: owner } = await admin.from('workspace_members').select('user_id').eq('workspace_id', ws!.id).eq('role', 'owner').single();
     const { data: profile } = await admin.from('profiles').select('date_of_birth').eq('id', owner!.user_id).single();
     expect(profile?.date_of_birth).toBe('1988-06-01');
+    // Join consent is on: the three texts the form named are recorded with the account.
+    const { data: agreed } = await admin.from('user_agreements').select('kind, version, source').eq('user_id', owner!.user_id).order('kind');
+    expect(agreed).toEqual(
+      (['privacy', 'refunds', 'terms'] as const).map((kind) => ({ kind, version: CURRENT_AGREEMENT_VERSIONS[kind], source: 'coach_signup' })),
+    );
     const { data: billing } = await admin.from('workspace_billing').select('status, market, trial_ends_at').eq('workspace_id', ws!.id).single();
     expect(billing).toMatchObject({ status: 'trialing', market: 'usd' });
     const days = (Date.parse(billing!.trial_ends_at!) - Date.now()) / 86_400_000;
@@ -179,6 +169,7 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
     expect(await mailText(email, 'You already have a Sovafit account', again)).toContain('/sign-in');
   } finally {
     await setBilling(false);
+    await setJoinConsent(false);
     const { data: ws } = await admin.from('workspaces').select('id').like('name', `E2E Signup ${stamp}%`);
     for (const w of ws ?? []) await admin.from('workspaces').delete().eq('id', w.id);
     const { data: users } = await admin.auth.admin.listUsers({ perPage: 1000 });

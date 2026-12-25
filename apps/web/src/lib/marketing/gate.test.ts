@@ -89,6 +89,25 @@ describe('decideSite: public', () => {
   });
 });
 
+// Coach sign-up records a yes to the texts its form links to (lib/agreement-texts.ts), so whoever can open /signup must be
+// able to open each of them. If this fails, the record would be false: fix the gate, or SIGNUP_TEXTS and the form.
+describe('the texts named on /signup open whenever /signup does', () => {
+  const envs: SiteEnv[] = [hidden, live, { ...hidden, previewToken: null }, { ...live, previewToken: null }];
+  const cookies = ['', 'nope', TOKEN];
+  it.each(['/terms', '/privacy', '/refund'])('%s', (text) => {
+    expect(ask(live, '/signup').kind).toBe('render');
+    for (const env of envs) {
+      for (const cookie of cookies) {
+        if (ask(env, '/signup', { cookie }).kind !== 'render') continue;
+        expect(ask(env, text, { cookie })).toMatchObject({ kind: 'render', rewrite: `/marketing${text}` });
+      }
+    }
+  });
+  it('/refund and /signup are open or shut together', () => {
+    for (const env of envs) for (const cookie of cookies) expect(ask(env, '/refund', { cookie }).kind).toBe(ask(env, '/signup', { cookie }).kind);
+  });
+});
+
 describe('decideSite: everything else', () => {
   it('other hosts are not the site', () => {
     expect(ask(live, '/', { host: 'coach.sovafit.app' })).toEqual({ kind: 'not-site' });

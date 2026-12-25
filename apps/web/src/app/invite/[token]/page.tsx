@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { inviteAppLinks } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { joinConsentOn } from '@/lib/join-consent';
 import { inviteUrlFrom, isMobileUserAgent, qrSvg, storeLinks } from '@/lib/invite-page';
 import { AuthShell } from '@/components/ui';
 import styles from './invite.module.css';
@@ -66,6 +67,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     const computer = !isMobileUserAgent(h.get('user-agent'));
     const links = inviteAppLinks(token);
     const stores = storeLinks(process.env.NEXT_PUBLIC_APP_STORE_URL || undefined, process.env.NEXT_PUBLIC_PLAY_STORE_URL || undefined);
+    const consent = await createServerSupabase().then(joinConsentOn).catch(() => false);
     return (
       <AuthShell title={`${preview.workspace_name} invited you to Sovafit`} note="Let's get moving!">
         {inviteUrl ? <InviteQr url={inviteUrl} computer={computer} /> : null}
@@ -103,6 +105,12 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
             <p className={styles.lead}>Sovafit isn&apos;t in the app stores yet. Ask your coach and they&apos;ll show you how to install it.</p>
           </div>
         )}
+        {consent ? (
+          <p className={styles.terms}>
+            <a href="/terms">Terms</a>
+            <a href="/privacy">Privacy Policy</a>
+          </p>
+        ) : null}
       </AuthShell>
     );
   }
