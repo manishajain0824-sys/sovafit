@@ -41,4 +41,28 @@ describe('AdaptiveDialog discard question', () => {
     expect(html).toContain('Keep editing');
     expect(html).toContain('Discard');
   });
+  it('discardTitle: its own question instead of "Discard changes?"', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} dirty discardTitle="Close without saving your codes?" discardText="They're shown only once.">body</AdaptiveDialog>);
+    });
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    expect(el.innerHTML).toContain('Close without saving your codes?');
+    expect(el.innerHTML).not.toContain('Discard changes?');
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
+  it('confirmBox: its scrim is not pulled down with the sheet (the question stays on screen)', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} confirmBox={{ title: 'Copy week?', text: 'x', cancelLabel: 'No', goLabel: 'Yes', onGo: () => undefined }}>body</AdaptiveDialog>);
+    });
+    expect(el.querySelector('.discardScrim')?.hasAttribute('data-no-sheet-pull')).toBe(true);
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
 });
