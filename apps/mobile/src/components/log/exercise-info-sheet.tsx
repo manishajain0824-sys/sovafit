@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseDemoUrl } from '@/lib/demo-link';
+import { coachPairOk } from '@/lib/coach-photo-layers';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { LayeredPhoto, coachFullSource, type CoachSource } from '@/components/log/coach-photo';
 import { openDemo } from '@/lib/open-demo';
@@ -43,7 +44,7 @@ export function ExerciseInfoSheet({
   // The pair is shown together: if either of the coach's links failed, both fall back to the library's.
   const [failedLinks, setFailedLinks] = useState<readonly string[]>([]);
   const coach = (detail?.coachPictures ?? []).slice(0, 2).map(coachFullSource);
-  const coachOk = coach.length > 0 && coach.every((c) => c !== undefined && !failedLinks.includes(c.uri));
+  const coachOk = coachPairOk(coach.map((c) => c?.uri), failedLinks);
   const library = (detail?.imagePaths ?? []).map((p) => exerciseImageUrl(p));
   const slots = (coachOk ? coach : library).map((_, i) => ({ coach: coachOk ? coach[i] : undefined, library: library[i] }));
 

@@ -23,6 +23,7 @@ export function startRenewal(deps: {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let failures = 0; // in a row
   let lastOk = false;
+  let running = false;
 
   const clear = () => {
     if (timer !== null) clearTimeout(timer);
@@ -30,8 +31,18 @@ export function startRenewal(deps: {
   };
 
   async function run(): Promise<void> {
+    // One run at a time (a timer and a foreground event can arrive together after the phone wakes): a second
+    // timer would be lost and keep polling after the screen is gone.
+    if (running || !alive) return;
+    running = true;
     clear();
-    const { pictures: found, ok } = await pictures.loadWithStatus(ids, { thumbsOnly: deps.thumbsOnly });
+    let result: Awaited<ReturnType<CoachPictures['loadWithStatus']>>;
+    try {
+      result = await pictures.loadWithStatus(ids, { thumbsOnly: deps.thumbsOnly });
+    } finally {
+      running = false;
+    }
+    const { pictures: found, ok } = result;
     if (!alive) return;
     onResult(found);
     lastOk = ok;
@@ -39,6 +50,7 @@ export function startRenewal(deps: {
     // Success with nothing signed (the coach has no pictures of these): nothing to renew, so no timer at all.
     const wait = ok ? pictures.renewInMs(ids, deps.thumbsOnly) : RETRY_BACKOFF_MS[Math.min(failures, RETRY_BACKOFF_MS.length) - 1];
     if (wait === null) return;
+    clear();
     timer = setTimeout(() => {
       timer = null;
       if (deps.isActive()) void run(); // in the background the foreground event renews instead

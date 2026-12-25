@@ -5,6 +5,7 @@
 // queues, form answers and workouts), the queued photo files and the scheduled local notifications. A sign-out that
 // didn't take wipes nothing and returns false, so the screen can say "Couldn't sign out. Try again."
 // Only this explicit action wipes: a failed offline token refresh must keep the saved data usable.
+import { clearPhotoCaches } from './clear-photo-cache';
 import { clearRecipeMediaCache } from './recipe-media-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { keysToForget, unsentCount } from './device-cache-keys';
@@ -30,6 +31,8 @@ export async function forgetThisPhone(): Promise<void> {
   } catch {
     // best effort
   }
+  // The image cache keeps pictures on disk (coach exercise pictures among them). Never throws, and never stops the rest.
+  await clearPhotoCaches().catch(() => undefined);
   try {
     deleteAllLocalPhotos();
   } catch {

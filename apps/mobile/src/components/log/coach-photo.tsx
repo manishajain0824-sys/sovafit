@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Image as CachedImage } from 'expo-image';
 import type { CoachPicture } from '@/lib/coach-pictures';
+import { initialSlot, onCoachError as coachFailed, onCoachLoad, onLibraryError, slotLayers, type Slot } from '@/lib/coach-photo-layers';
 
 /** What to show for one coach picture: the signed link, and the stable key the image cache files it under. */
 export type CoachSource = { uri: string; cacheKey: string };
@@ -37,12 +38,8 @@ export function LayeredPhoto({
   /** The coach's picture failed to load at this link. */
   onCoachError?: (uri: string) => void;
 }) {
-  const [coachLoaded, setCoachLoaded] = useState(false);
-  // Which link failed, not just that one did: a renewed link (new uri, same picture) is tried again.
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const coachFailed = coach !== undefined && coach.uri === failedUri;
-  const [libraryFailed, setLibraryFailed] = useState(false);
-  const showLibrary = !!library && !libraryFailed && !coachLoaded;
+  const [state, setState] = useState<Slot>(initialSlot);
+  const { showLibrary, showPlaceholder, mountCoach, coachVisible } = slotLayers({ ...state, coachUri: coach?.uri, libraryUri: library });
   return (
     <>
       {showLibrary ? (
@@ -51,17 +48,17 @@ export function LayeredPhoto({
           style={styles.fill}
           resizeMode={fit}
           accessibilityLabel={label}
-          onError={() => setLibraryFailed(true)}
+          onError={() => setState(onLibraryError)}
           onLoad={(e) => onSize?.(e.nativeEvent.source.width, e.nativeEvent.source.height)}
         />
       ) : null}
-      {!showLibrary && !coachLoaded ? placeholder : null}
-      {coach && !coachFailed ? (
+      {showPlaceholder ? placeholder : null}
+      {coach && mountCoach ? (
         <View
-          style={[styles.fill, !coachLoaded && styles.hidden]}
+          style={[styles.fill, !coachVisible && styles.hidden]}
           pointerEvents="none"
-          accessibilityElementsHidden={!coachLoaded}
-          importantForAccessibility={coachLoaded ? 'auto' : 'no-hide-descendants'}
+          accessibilityElementsHidden={!coachVisible}
+          importantForAccessibility={coachVisible ? 'auto' : 'no-hide-descendants'}
         >
           <CachedImage
             source={{ uri: coach.uri, cacheKey: coach.cacheKey }}
@@ -70,11 +67,11 @@ export function LayeredPhoto({
             accessibilityLabel={label}
             accessibilityIgnoresInvertColors
             onLoad={(e) => {
-              setCoachLoaded(true);
+              setState(onCoachLoad);
               onSize?.(e.source.width, e.source.height);
             }}
             onError={() => {
-              setFailedUri(coach.uri);
+              setState((st) => coachFailed(st, coach.uri));
               onCoachError?.(coach.uri);
             }}
           />

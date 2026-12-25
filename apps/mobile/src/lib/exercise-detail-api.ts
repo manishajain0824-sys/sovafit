@@ -6,6 +6,7 @@ import { EXERCISE_OVERRIDE_PHOTO_BUCKET, OVERRIDE_PICTURE_COLUMNS, ownExerciseIm
 import { COACH_PICTURE_LINK_SECONDS, createCoachPictures, type CoachPictures } from './coach-pictures';
 import { demoUrl } from './demo-link';
 import { createDetailCache, type DetailCache, type ExerciseDetail } from './exercise-detail';
+import { isSignedInAs } from './me';
 import { supabase } from './supabase';
 
 const BUCKET = 'exercise-images';
@@ -73,6 +74,7 @@ export function coachPicturesFor(userId: string, workspaceId: string): CoachPict
         storage: AsyncStorage,
         userId,
         workspaceId,
+        isSignedInAs,
         async fetchRows(ids) {
           let q = supabase
             .from('exercise_overrides')

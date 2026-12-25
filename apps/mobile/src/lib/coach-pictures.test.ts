@@ -192,4 +192,29 @@ describe('createCoachPictures', () => {
     expect((await make({ signPaths: () => Promise.reject(new Error('x')) }).c.loadWithStatus(['e1'])).ok).toBe(false);
     expect((await make({ signPaths: () => Promise.resolve(new Map()) }).c.loadWithStatus(['e1'])).ok).toBe(false);
   });
+
+  it('returns nothing for an exercise when one of its two pictures cannot be signed (the end picture must not pose as the start)', async () => {
+    const noStart = (ps: string[]) => Promise.resolve(new Map(ps.filter((p) => !p.includes('/a')).map((p) => [p, `u/${p}`] as const)));
+    expect(await make({ signPaths: noStart }).c.load(['e1'])).toEqual({});
+    expect(await make({ signPaths: noStart }).c.load(['e1'], { thumbsOnly: true })).toEqual({});
+  });
+
+  it('does not save paths when another account is signed in by the time the write happens', async () => {
+    let me = 'u1';
+    const storage = memoryStorage();
+    const { c } = make({ storage, isSignedInAs: (id: string) => id === me });
+    const loading = c.load(['e1']);
+    me = 'u2'; // signed out / switched while the answer was on its way
+    await loading;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(storage.map.get(coachPicturesKey('u1', 'w1'))).toBeUndefined();
+  });
+
+  it('a replaced picture shows under its new path (so a new image cache key)', async () => {
+    let rows = [row('e1')];
+    const { c } = make({ fetchRows: () => Promise.resolve(rows) });
+    expect(((await c.load(['e1'])).e1[0] as CoachPictureUrls).path).toBe('w/e1/a.webp');
+    rows = [{ ...row('e1'), start_photo_path: 'w/e1/z.webp', start_thumb_path: 'w/e1/z-thumb.webp' }];
+    expect(((await c.load(['e1'])).e1[0] as CoachPictureUrls).path).toBe('w/e1/z.webp');
+  });
 });

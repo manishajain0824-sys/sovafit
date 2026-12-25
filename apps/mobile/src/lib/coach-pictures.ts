@@ -67,6 +67,8 @@ export function createCoachPictures(deps: {
   fetchRows: (ids: readonly string[] | null) => Promise<CoachPictureRow[]>;
   /** One signed link per path, in one request. A path missing from the answer has no link. */
   signPaths: (paths: string[]) => Promise<Map<string, string>>;
+  /** False once another account (or nobody) is signed in: nothing is saved then. Defaults to always true. */
+  isSignedInAs?: (userId: string) => boolean;
   now?: () => number;
 }): CoachPictures {
   const { storage, userId, workspaceId, fetchRows, signPaths } = deps;
@@ -95,8 +97,10 @@ export function createCoachPictures(deps: {
   function view(ids: readonly string[] | null, thumbsOnly = false): Record<string, CoachPicture[]> {
     const out: Record<string, CoachPicture[]> = {};
     for (const id of ids ?? Object.keys(paths)) {
-      const signed = signedFor(paths[id] ?? [], thumbsOnly);
-      if (signed.length > 0) out[id] = signed;
+      const ps = paths[id] ?? [];
+      const signed = signedFor(ps, thumbsOnly);
+      // All or nothing per exercise: with one picture missing, an end picture must not pose as the start.
+      if (signed.length > 0 && signed.length === ps.length) out[id] = signed;
     }
     return out;
   }
@@ -136,7 +140,9 @@ export function createCoachPictures(deps: {
           if (ps.length > 0) paths[r.exercise_id] = ps;
         }
         const snapshot = JSON.stringify(paths);
-        writes = writes.then(() => storage.setItem(key, snapshot)).catch(() => undefined);
+        // Checked again right before the write: an answer landing after Sign out must not save this person's paths.
+        const stillMe = deps.isSignedInAs ?? (() => true);
+        writes = writes.then(() => (stillMe(userId) ? storage.setItem(key, snapshot) : undefined)).catch(() => undefined);
       }
       const signedAll = await sign(ids, thumbsOnly);
       return { pictures: view(ids, thumbsOnly), ok: rows !== null && signedAll };
