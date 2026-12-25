@@ -79,7 +79,7 @@ export const MESSAGES = {
   resetRetry: 'Two-step sign-in was only partly reset. Please press Reset again.',
   createFailed: 'Couldn’t add the coach. Please try again.',
   notUndone:
-    'The coach’s account was made without a workspace, and it couldn’t be removed. Adding them again won’t work: ask support to finish it.',
+    'The coach’s account may have been made without a workspace, and it couldn’t be removed. It has to be checked by hand before you can add them again.',
 } as const;
 
 const json = (body: unknown, status = 200) =>

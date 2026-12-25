@@ -93,7 +93,11 @@ export async function checkSignupCode(id: string, codeHash: string): Promise<Che
   }
 }
 
-export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'under_18' | 'not_undone' | 'unavailable' };
+export type CreateAccountResult =
+  | { ok: true; userId: string }
+  | { ok: false; reason: 'exists' | 'weak_password' | 'not_undone' | 'unavailable' }
+  /** accountStays: the account couldn't be removed again. The person reads the same answer; the action reports it. */
+  | { ok: false; reason: 'under_18'; accountStays?: true };
 
 /**
  * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
@@ -127,13 +131,25 @@ export async function createCoachAccount(a: {
       if (dobError) {
         logFailure('date of birth', dobError);
         const undone = await deleteAccount(data.user.id);
-        return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : undone ? 'unavailable' : 'not_undone' };
+        if (!undone) await markDobPending(data.user.id);
+        if (dobError.hint === 'under_18') return { ok: false, reason: 'under_18', ...(undone ? {} : { accountStays: true as const }) };
+        return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
       }
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {
     logFailure('create account', e);
     return { ok: false, reason: 'unavailable' };
+  }
+}
+
+/** The account stays without its date of birth: the app then asks for it and can't be told "later" (accept-invite does the same). */
+async function markDobPending(userId: string): Promise<void> {
+  try {
+    const { error } = (await siteServiceClient()?.auth.admin.updateUserById(userId, { app_metadata: { dob_pending: true } })) ?? {};
+    if (error) logFailure(`mark account ${userId} without date of birth`, error);
+  } catch (e) {
+    logFailure(`mark account ${userId} without date of birth`, e);
   }
 }
 

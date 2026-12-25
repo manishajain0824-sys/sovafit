@@ -67,7 +67,8 @@ vi.mock('@/lib/marketing/mailer', () => ({
     return send(m);
   },
 }));
-vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
+const report = vi.hoisted(() => vi.fn<(e: { code: string }) => void>());
+vi.mock('@/lib/analytics/server', () => ({ reportServerError: report }));
 
 import { finishSignup, startSignup, type SignupState } from './actions';
 
@@ -287,6 +288,16 @@ describe('finishSignup', () => {
     db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'not_undone' });
     expect((await finishSignup(AT_CODE, code())).message).toMatch(/couldn’t finish creating your account/);
     db.deleteAccount.mockResolvedValue(true);
+  });
+
+  it('under 18 and the account can’t be removed again: the same answer, and it is reported', async () => {
+    report.mockClear();
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'under_18' });
+    const answer = await finishSignup(AT_CODE, code());
+    expect(report).not.toHaveBeenCalled();
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'under_18', accountStays: true });
+    expect((await finishSignup(AT_CODE, code())).message).toBe(answer.message);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'signup_undo_failed' }));
   });
 
   it('an email that got an account meanwhile is sent to sign in', async () => {

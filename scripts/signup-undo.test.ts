@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // The website's coach sign-up undo (apps/web/src/lib/marketing/signup-db.ts) on the real database: it must not erase
 // client invites sent to the same email. Here because apps/web's own tests have no database.
-type Account = { ok: true; userId: string } | { ok: false; reason: string };
+type Account = { ok: true; userId: string } | { ok: false; reason: string; accountStays?: true };
 type SignupDb = {
   createCoachAccount(a: { email: string; password: string; firstName: string; lastName: string; dateOfBirth: string | null }): Promise<Account>;
   deleteAccount(userId: string): Promise<boolean>;
@@ -104,6 +104,21 @@ describe('coach sign-up undo', () => {
       refused.mockRestore();
     }
     expect(await hasAccount(email)).toBe(true);
+    expect(await invites(email)).toBe(1);
+  });
+
+  it('under 18 and the address can’t be released: same answer, the caller is told, and the account is marked without its date', async () => {
+    const email = await invited();
+    const refused = vi
+      .spyOn(service.siteServiceClient()!.auth.admin, 'updateUserById')
+      .mockResolvedValueOnce({ data: { user: null }, error: Object.assign(new Error('down'), { status: 500 }) } as never);
+    try {
+      expect(await create(email, `${new Date().getUTCFullYear() - 10}-01-01`)).toEqual({ ok: false, reason: 'under_18', accountStays: true });
+    } finally {
+      refused.mockRestore();
+    }
+    const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    expect(data.users.find((u) => u.email === email)?.app_metadata.dob_pending).toBe(true);
     expect(await invites(email)).toBe(1);
   });
 });

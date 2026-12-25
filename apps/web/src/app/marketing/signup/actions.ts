@@ -191,7 +191,10 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
     dateOfBirth: dob.date,
   });
   if (!account.ok) {
-    if (account.reason === 'under_18') return fail(UNDER_18_MESSAGE, 'dob', 'details');
+    if (account.reason === 'under_18') {
+      if (account.accountStays) reportServerError({ code: 'signup_undo_failed', where: WHERE });
+      return fail(UNDER_18_MESSAGE, 'dob', 'details');
+    }
     if (account.reason === 'exists') return fail('This email already has an account. Sign in instead.');
     if (account.reason === 'weak_password') return fail('Choose a longer or less common password.', 'password', 'details');
     if (account.reason === 'not_undone') {
