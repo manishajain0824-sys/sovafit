@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -19,6 +19,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { chipStyle } from '@/components/ui/painter-style';
@@ -30,6 +31,8 @@ import type { ShownError } from '@/lib/error-shown';
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
 const NO_FAVOURITES: ReadonlySet<string> = new Set();
 const MAX_SHOWN = 50;
+/** Above this text size the title, search box and filters scroll with the results: fixed, they left the list no room. */
+const SCROLL_ALL_ABOVE = 1.3;
 
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
@@ -95,6 +98,7 @@ export function ExercisePicker({
   excludeId?: string;
 }) {
   const { text, space, radius, sheetTitle, scheme } = useTheme();
+  const scrollAll = useWindowDimensions().fontScale > SCROLL_ALL_ABOVE;
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [data, setData] = useState<LoadedExerciseIndex | null>(null);
@@ -155,66 +159,75 @@ export function ExercisePicker({
       ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
     });
 
+  const top = (
+    <>
+      <View style={styles.headerRow}>
+        <Text style={[text('screenTitle'), sheetTitle(), styles.fill]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          {title}
+        </Text>
+        <CloseButton testID="picker-close" onPress={onClose} />
+      </View>
+      {subtitle ? (
+        <Text testID="picker-subtitle" style={[text('body'), styles.soft]}>
+          {subtitle}
+        </Text>
+      ) : null}
+      <TextField
+        label="Search exercises"
+        testID="exercise-search"
+        value={query}
+        onChangeText={setQuery}
+        // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
+        autoFocus={!remove}
+        autoCorrect={false}
+        returnKeyType="search"
+        placeholder="Squat, push-up, row…"
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.chipRow}
+        contentContainerStyle={{ gap: space[2], alignItems: 'center' }}
+        accessibilityLabel="Filters"
+      >
+        {MUSCLE_CHIPS.map((m) => (
+          <Chip
+            key={m}
+            label={m}
+            active={filters.muscles.includes(m)}
+            onPress={() => setFilters((f) => ({ ...f, muscles: toggle(f.muscles, m) }))}
+          />
+        ))}
+        {EQUIPMENT_CHIPS.map((q) => (
+          <Chip
+            key={q}
+            label={q}
+            active={filters.equipment.includes(q)}
+            onPress={() => setFilters((f) => ({ ...f, equipment: toggle(f.equipment, q) }))}
+          />
+        ))}
+      </ScrollView>
+      {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
+      {data?.refreshFailed ? <Text style={text('caption')}>Using saved library</Text> : null}
+      {loading ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
+      {index && hits.length === 0 ? <Text style={text('body')}>No exercises match.</Text> : null}
+    </>
+  );
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
         <View style={[styles.fill, styles.column, { padding: space[4], gap: space[3] }]}>
-          <View style={styles.headerRow}>
-            <Text style={[text('screenTitle'), sheetTitle(), styles.fill]} accessibilityRole="header">
-              {title}
-            </Text>
-            <CloseButton testID="picker-close" onPress={onClose} />
-          </View>
-          {subtitle ? (
-            <Text testID="picker-subtitle" style={[text('body'), styles.soft]}>
-              {subtitle}
-            </Text>
-          ) : null}
-          <TextField
-            label="Search exercises"
-            testID="exercise-search"
-            value={query}
-            onChangeText={setQuery}
-            // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
-            autoFocus={!remove}
-            autoCorrect={false}
-            returnKeyType="search"
-            placeholder="Squat, push-up, row…"
-          />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={styles.chipRow}
-            contentContainerStyle={{ gap: space[2], alignItems: 'center' }}
-            accessibilityLabel="Filters"
-          >
-            {MUSCLE_CHIPS.map((m) => (
-              <Chip
-                key={m}
-                label={m}
-                active={filters.muscles.includes(m)}
-                onPress={() => setFilters((f) => ({ ...f, muscles: toggle(f.muscles, m) }))}
-              />
-            ))}
-            {EQUIPMENT_CHIPS.map((q) => (
-              <Chip
-                key={q}
-                label={q}
-                active={filters.equipment.includes(q)}
-                onPress={() => setFilters((f) => ({ ...f, equipment: toggle(f.equipment, q) }))}
-              />
-            ))}
-          </ScrollView>
-          {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {data?.refreshFailed ? <Text style={text('caption')}>Using saved library</Text> : null}
-          {loading ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
-          {index && hits.length === 0 ? <Text style={text('body')}>No exercises match.</Text> : null}
+          {scrollAll ? null : top}
           <FlatList
             data={hits}
             keyExtractor={(h) => h.row.id}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: space[2] }}
+            ListHeaderComponent={scrollAll ? <View style={{ gap: space[3], paddingBottom: space[1] }}>{top}</View> : undefined}
+            // The keyboard covers most of a small phone: the last results must still scroll clear of it.
+            automaticallyAdjustKeyboardInsets={scrollAll}
             renderItem={({ item, index: i }) => (
               <Pressable
                 testID={`exercise-result-${i}`}
