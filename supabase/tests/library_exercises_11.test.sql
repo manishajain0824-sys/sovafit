@@ -32,7 +32,7 @@ select is((select tracking_type::text || ' ' || equipment || ' ' || category || 
   from public.exercises where external_id = 'caltracker:star-side-plank'), 'time body only strength abdominals side', 'Star Side Plank is a timed hold per side');
 select is((select tracking_type::text || ' ' || equipment || ' ' || category || ' ' || coalesce(per_side, '-')
   from public.exercises where external_id = 'caltracker:wall-ball'), 'weight_reps medicine ball plyometrics -', 'Wall Ball tracks weight and reps');
-select is((select tracking_type::text || ' ' || equipment || ' ' || coalesce(per_side, '-') from public.exercises where external_id = 'caltracker:plank-pull-through'), 'reps dumbbell -', 'Plank Pull Through is reps with one dumbbell');
+select is((select tracking_type::text || ' ' || equipment || ' ' || coalesce(per_side, '-') from public.exercises where external_id = 'caltracker:plank-pull-through'), 'weight_reps dumbbell -', 'Plank Pull Through logs weight and reps, with one dumbbell');
 select is((select count(*)::int from public.exercises where external_id like 'caltracker:%' and per_side = 'side' and name in
   ('Copenhagen Plank', 'Hanging Oblique Raise', 'Lizard Lunge with Rotation', 'Standing Hip Shift at Wall', 'Star Side Plank', 'Thread the Needle')), 6, 'six are per side');
 select is((select min(cardinality(instructions)) >= 4 from public.exercises where external_id in ('caltracker:wall-ball', 'caltracker:thread-the-needle', 'caltracker:fan-bike')), true, 'each has its how-to steps');
@@ -78,7 +78,7 @@ from (values
      'Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.',
      'Finish with a few minutes of slow pedaling to bring your breathing down.'
    ], null, 1),
-  ('caltracker:plank-pull-through', 'Plank Pull Through', 'reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
+  ('caltracker:plank-pull-through', 'Plank Pull Through', 'weight_reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
    array[
      'Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.',
      'Place one dumbbell on the floor just outside one hand.',
@@ -191,7 +191,7 @@ from (values
      'Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.',
      'Finish with a few minutes of slow pedaling to bring your breathing down.'
    ], null, 1),
-  ('caltracker:plank-pull-through', 'Plank Pull Through', 'reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
+  ('caltracker:plank-pull-through', 'Plank Pull Through', 'weight_reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
    array[
      'Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.',
      'Place one dumbbell on the floor just outside one hand.',
@@ -304,7 +304,7 @@ from (values
      'Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.',
      'Finish with a few minutes of slow pedaling to bring your breathing down.'
    ], null, 1),
-  ('caltracker:plank-pull-through', 'Plank Pull Through', 'reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
+  ('caltracker:plank-pull-through', 'Plank Pull Through', 'weight_reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
    array[
      'Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.',
      'Place one dumbbell on the floor just outside one hand.',
@@ -413,7 +413,7 @@ from (values
      'Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.',
      'Finish with a few minutes of slow pedaling to bring your breathing down.'
    ], null, 1),
-  ('caltracker:plank-pull-through', 'Plank Pull Through', 'reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
+  ('caltracker:plank-pull-through', 'Plank Pull Through', 'weight_reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
    array[
      'Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.',
      'Place one dumbbell on the floor just outside one hand.',

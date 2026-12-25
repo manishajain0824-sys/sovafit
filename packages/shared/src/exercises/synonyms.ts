@@ -26,9 +26,9 @@ export const EXERCISE_OTHER_NAMES: Readonly<Record<string, readonly string[]>> =
   'Dumbbell Flyes': ['Dumbbell Chest Fly', 'Dumbbell Fly', 'Chest Fly'],
   Pushups: ['Push Up', 'Push Ups'],
   'Push-Ups - Close Triceps Position': ['Diamond Push Up', 'Diamond Push Ups'],
-  'Dips - Chest Version': ['Chest Dips', 'Chest Dip', 'Weighted Dips', 'Weighted Dip'],
+  'Dips - Chest Version': ['Chest Dips', 'Chest Dip', 'Dips Weighted'],
   'Straight-Arm Dumbbell Pullover': ['Dumbbell Pullover'],
-  'Straight-Arm Pulldown': ['Lat Pullover', 'Cable Lat Pullover', 'Cable Pullover'],
+  'Straight-Arm Pulldown': ['Lat Pullover'],
   // Back
   'Barbell Deadlift': ['Deadlift', 'Conventional Deadlift'],
   'Trap Bar Deadlift': ['Hex Bar Deadlift'],

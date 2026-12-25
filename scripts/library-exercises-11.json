@@ -42,7 +42,7 @@
     "name": "Plank Pull Through",
     "equipment": "dumbbell",
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "trackingTypeV2": null,
     "primaryMuscles": ["abdominals"],
     "secondaryMuscles": ["shoulders", "lats", "glutes"],

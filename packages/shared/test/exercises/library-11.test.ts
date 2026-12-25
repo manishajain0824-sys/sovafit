@@ -151,6 +151,16 @@ describe('other names for exercises the library already has', () => {
     expect(top(q)).toBe(name);
   });
 
+  it('"pullover" keeps the dumbbell pullover first', () => {
+    expect(top('pullover')).toBe('Straight-Arm Dumbbell Pullover');
+    expect(search('pullover').indexOf('Straight-Arm Pulldown')).toBeGreaterThan(search('pullover').indexOf('Straight-Arm Dumbbell Pullover'));
+  });
+
+  it('"weighted" does not put Dips first', () => {
+    expect(top('weighted')).not.toBe('Dips - Chest Version');
+    expect(search('weighted').slice(0, 4)).toEqual(['Weighted Squat', 'Weighted Crunches', 'Weighted Pull Ups', 'Weighted Bench Dip']);
+  });
+
   it('"air bike" finds the new Fan Bike and still the ab exercise, the ab exercise first', () => {
     const hits = search('air bike');
     expect(hits[0]).toBe('Air Bike');

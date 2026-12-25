@@ -19,6 +19,7 @@
 -- sets it once the files arrive. AFTER DEPLOY: select * from private.exercise_image_skips where wave = 'library-11'; returns no rows.
 -- Going back, pictures only: select * from private.undo_exercise_image_wave('library-11');
 -- (the exercises themselves stay; to remove them: delete from public.exercises where external_id in (...) and they are not in any workout).
+-- Note: deleting an exercise also deletes the favourites and awards tied to it (they cascade), so do not delete these once clients use them.
 
 set local lock_timeout = '5s';
 
@@ -45,7 +46,7 @@ from (values
      'Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.',
      'Finish with a few minutes of slow pedaling to bring your breathing down.'
    ], null, 1),
-  ('caltracker:plank-pull-through', 'Plank Pull Through', 'reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
+  ('caltracker:plank-pull-through', 'Plank Pull Through', 'weight_reps', null, array['abdominals'], array['shoulders', 'lats', 'glutes'], 'dumbbell', 'strength',
    array[
      'Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.',
      'Place one dumbbell on the floor just outside one hand.',
