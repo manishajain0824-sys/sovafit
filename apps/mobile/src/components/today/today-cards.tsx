@@ -45,6 +45,7 @@ import {
 } from '@/lib/today-logic';
 import { fetchAwardBatched } from '@/lib/awards';
 import { newBestCount } from '@/lib/awards-logic';
+import { awardRetryDelayMs } from '@/lib/awards-retry';
 import { fetchLog } from '@/lib/log-api';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -347,12 +348,29 @@ function DoneRow({
   useEffect(() => {
     let alive = true;
     if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    void fetchAwardBatched(logId).then((a) => alive && setBests(a ? newBestCount(a) : null));
     return () => {
       alive = false;
     };
   }, [logId, local]);
   const log = local ?? remote;
+  // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
+  const finishedAt = log?.finishedAt ?? null;
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (attempt: number) =>
+      void fetchAwardBatched(logId).then((a) => {
+        if (!alive) return;
+        setBests(a ? newBestCount(a) : null);
+        const wait = a ? null : awardRetryDelayMs(finishedAt, Date.now(), attempt);
+        if (wait !== null) timer = setTimeout(() => read(attempt + 1), wait);
+      });
+    read(0);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [logId, finishedAt]);
   const counts = log ? logSetCount(log) : null;
   const line = doneLine(counts ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS), withTime);
   const summary = (
