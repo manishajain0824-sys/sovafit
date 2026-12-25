@@ -266,11 +266,18 @@ for (const { size, use } of SIZES) {
           ['suggested-main', 'share-without-a-day'].map((id) => {
             const button = document.querySelector(`[data-testid="${id}"]`)!;
             const box = button.getBoundingClientRect();
-            const words = document.createRange();
-            words.selectNodeContents(button.querySelector(':scope span')!);
-            // The words only a screen reader hears are clipped to a pixel in place, so they never widen this.
-            const text = words.getBoundingClientRect();
-            return { width: box.width, left: text.left - box.left, right: box.right - text.right };
+            // Only the words on screen: those just for a screen reader sit in a one-pixel box but still measure full width.
+            const lefts: number[] = [];
+            const rights: number[] = [];
+            const walk = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+              if (!node.textContent?.trim() || node.parentElement!.getBoundingClientRect().width <= 1) continue;
+              const words = document.createRange();
+              words.selectNodeContents(node);
+              lefts.push(words.getBoundingClientRect().left);
+              rights.push(words.getBoundingClientRect().right);
+            }
+            return { width: box.width, left: Math.min(...lefts) - box.left, right: box.right - Math.max(...rights) };
           }),
         );
         expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
