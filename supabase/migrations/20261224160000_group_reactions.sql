@@ -15,9 +15,10 @@
 --           removed members, new joiners and a paused client see nothing), and never one of a blocked member's own.
 --   earlier words (MJ, 24 Dec 22:17): when an edit really changes the words, the old words are kept in
 --           private.group_message_edits (no rights for any app role, not in Realtime). They are readable only through
---           chat_report_earlier_words(report), by a coach of the report's workspace, and only the versions replaced
---           before the report was made (later ones are already in chat_reports.target_body). Nothing is deleted
---           automatically here (retention is a proposal in the plan notes); a deleted account or message takes them.
+--           chat_report_earlier_words(report), by a coach of the report's workspace, and only for a report made by a
+--           member: a coach's own report never opens a client's earlier words. Every version comes back with its time,
+--           also those replaced after the report, because a second report by the same person returns the open one.
+--           Nothing is deleted automatically here; a deleted account or message takes them.
 -- Refusals: 42501 for anything the caller may not see; 22023 with a hint for what they can see but not do:
 --   message_gone, group_archived, edit_too_late, bad_body, bad_reaction.
 
@@ -169,20 +170,24 @@ begin
 end;
 $$;
 
--- Coach: the words a reported message had before it was edited, oldest first, up to the moment of the report.
--- 42501 unless the report exists and the caller is a coach of its workspace (is_coach_of carries the two-step rule).
+-- Coach: all the words a reported message had before it was edited, oldest first; replaced_at shows which came after
+-- the report. 42501 unless the report exists, the caller is a coach of its workspace (is_coach_of carries the two-step
+-- rule) and the reporter is not an owner or staff member of it.
 create function public.chat_report_earlier_words(p_report_id uuid) returns table (body text, replaced_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
 declare
   r public.chat_reports%rowtype;
 begin
   select * into r from public.chat_reports x where x.id = p_report_id;
-  if not found or not public.is_coach_of(r.workspace_id) then
+  if not found or not public.is_coach_of(r.workspace_id) or exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = r.workspace_id and m.user_id = r.reporter_id and m.role in ('owner', 'staff')
+  ) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
   return query
     select e.body, e.replaced_at from private.group_message_edits e
-    where e.message_id = r.group_message_id and e.replaced_at <= r.created_at
+    where e.message_id = r.group_message_id
     order by e.replaced_at, e.id;
 end;
 $$;

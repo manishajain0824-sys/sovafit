@@ -1,5 +1,5 @@
 begin;
-select plan(149);
+select plan(155);
 
 -- Group chat reactions and editing (migration 20261224160000; plan ~/sovafit-ops/plans/chat-actions.md §2, §4).
 -- Only the functions write reactions; a reaction is visible exactly when its message is; edit is the sender's, for 15
@@ -390,12 +390,27 @@ select is(tests.gr_err('select * from private.group_message_edits'), '42501:', '
 select is(tests.gr_err(format('select * from public.chat_report_earlier_words(%L)', gen_random_uuid())), '42501:',
   'no report, no way to read');
 select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e')),
-  array['Version 0', 'Version 1'], 'the coach reads the earlier words in order, up to the report (the later one is in the report itself)');
-select is((select count(*)::int from public.chat_report_earlier_words((select id from public.chat_reports where group_message_id = :'m_z'))), 0,
-  'a message edited only after its report has none (the report holds the words)');
+  array['Version 0', 'Version 1', 'Version 2'], 'the coach reads every earlier version in order, also one replaced after the report');
+select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e') where replaced_at > (
+    select created_at from public.chat_reports where id = :'rep_e')), array['Version 2'], 'and its time shows it came after the report');
+select is((select count(*)::int from public.chat_report_earlier_words((select id from public.chat_reports where group_message_id = :'m_z'))), 10,
+  'words changed after a report cannot be hidden by changing them back');
+-- A coach's own report works, but never opens the earlier words.
+select is(tests.gr_err(format('select public.report_group_message(%L, %L)', :'m_e', 'spam')), 'ok', 'the coach can report it too');
+reset role;
+select id as rep_c from public.chat_reports where group_message_id = :'m_e' and reporter_id = :'coach' \gset
+select tests.create_user('gr-staff@t.local', 'Staff Member') as staff \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'staff', 'staff');
+insert into public.chat_reports (workspace_id, group_id, group_message_id, reporter_id, target_author_id, reason)
+  values (:'ws', :'grp', :'m_e', :'staff', :'sam', 'spam') returning id as rep_s \gset
+select tests.act_as(:'coach');
+select is(tests.gr_err(format('select * from public.chat_report_earlier_words(%L)', :'rep_c')), '42501:', 'an owner''s own report opens nothing');
+select is(tests.gr_err(format('select * from public.chat_report_earlier_words(%L)', :'rep_s')), '42501:', 'nor does a staff member''s');
+select is((select count(*)::int from public.chat_report_earlier_words(:'rep_e')), 3, 'the member''s report still does');
+select ok((select count(*) = 2 from public.chat_reports where id in (:'rep_c', :'rep_s')), 'and the coaches'' reports are in the queue');
 select is(tests.gr_err(format('select public.remove_group_message(%L)', :'m_e')), 'ok', 'the coach removes the reported message');
 select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e')),
-  array['Version 0', 'Version 1'], 'its earlier words are still there for the report');
+  array['Version 0', 'Version 1', 'Version 2'], 'its earlier words are still there for the report');
 reset role;
 
 -- Refused edits stored nothing.
