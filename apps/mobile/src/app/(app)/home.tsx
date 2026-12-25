@@ -16,6 +16,7 @@ import { askToSignOut } from '@/lib/sign-out-prompt';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 
 /**
  * Shown only while the client has no coach: never invited, or removed. With a coach they get the tabs. A coach's own
@@ -108,7 +109,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
       ) : null}
       {question && ask ? (
         <Card variant="hero" style={authCardStyle(scheme)} testID="join-invite-question">
-          <Text style={authTitleStyle(scheme)} accessibilityRole="header">
+          <Text style={authTitleStyle(scheme)} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             {question.title}
           </Text>
           <Text style={authLeadStyle(scheme)}>{question.body}</Text>

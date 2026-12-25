@@ -25,28 +25,28 @@ onFlowComplete:
     env: { ACTION: sim-look, EMAIL: light, NAME: large }
 - runFlow:
     file: parts/join-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light, THEME: light, SIZE: large }
 - runFlow:
     file: parts/question-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light, THEME: light, SIZE: large }
 - runFlow:
     file: parts/delete-link-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light, THEME: light, SIZE: large }
 - runFlow:
     file: parts/home-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light, THEME: light, SIZE: large }
 - runScript:
     file: ../helpers/call.js
     env: { ACTION: sim-look, EMAIL: dark, NAME: large }
 - runFlow:
     file: parts/join-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark, THEME: dark, SIZE: large }
 - runFlow:
     file: parts/question-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark, THEME: dark, SIZE: large }
 - runFlow:
     file: parts/delete-link-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark, THEME: dark, SIZE: large }
 - runFlow:
     file: parts/home-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark, THEME: dark, SIZE: large }

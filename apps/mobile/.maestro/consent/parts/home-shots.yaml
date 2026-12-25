@@ -1,5 +1,5 @@
 # Pictures others-6 (an email that already has an account) and others-7 (the question on Home), then joins from Home.
-# Inputs (env): EMAIL, PASSWORD, LOOK.
+# Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
 appId: app.sovafit.client
 ---
 - runScript:
@@ -37,8 +37,20 @@ appId: app.sovafit.client
 - extendedWaitUntil:
     visible: 'Join Demo Coaching.*'
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: toggle-password
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: toggle-password
+- scrollUntilVisible:
+    element:
+      id: password-input
+    direction: UP
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: password-input
 - inputText: ${PASSWORD}
@@ -47,9 +59,16 @@ appId: app.sovafit.client
       id: dob-day
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: dob-day
 - inputText: '14'
+- scrollUntilVisible:
+    element:
+      id: dob-month
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: dob-month
 - inputText: '03'
@@ -58,6 +77,7 @@ appId: app.sovafit.client
       id: dob-year
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: dob-year
 - inputText: '1992'
@@ -66,6 +86,7 @@ appId: app.sovafit.client
       id: adult-tick
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: adult-tick
 - scrollUntilVisible:
@@ -73,6 +94,7 @@ appId: app.sovafit.client
       id: health-tick
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: health-tick
 - scrollUntilVisible:
@@ -80,6 +102,7 @@ appId: app.sovafit.client
       id: join-button
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: join-button
 - extendedWaitUntil:
@@ -91,12 +114,16 @@ appId: app.sovafit.client
       id: go-sign-in
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-6-account-exists
 - assertNotVisible:
     id: health-tick
 # A fresh open, signed in, with the invite waiting on Home.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: large }
 - launchApp:
     clearState: true
     permissions: { notifications: allow }
@@ -119,6 +146,9 @@ appId: app.sovafit.client
     visible:
       id: health-tick
     timeout: 30000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: '${SIZE}' }
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-7-home
@@ -127,6 +157,7 @@ appId: app.sovafit.client
       id: join-invite
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: join-invite
 - scrollUntilVisible:
@@ -134,6 +165,7 @@ appId: app.sovafit.client
       id: health-tick-error
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - assertVisible:
     id: health-tick-error
 - scrollUntilVisible:
@@ -141,6 +173,7 @@ appId: app.sovafit.client
       id: health-tick
     direction: UP
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: health-tick
 - scrollUntilVisible:
@@ -148,6 +181,7 @@ appId: app.sovafit.client
       id: join-invite
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-7-ticked

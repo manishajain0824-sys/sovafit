@@ -22,28 +22,28 @@ onFlowComplete:
     env: { ACTION: sim-look, EMAIL: light, NAME: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/join-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/question-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/delete-link-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/home-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
 - runScript:
     file: ../helpers/call.js
     env: { ACTION: sim-look, EMAIL: dark, NAME: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/join-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/question-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/delete-link-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
 - runFlow:
     file: parts/home-shots.yaml
-    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark }
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }

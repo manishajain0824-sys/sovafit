@@ -1,5 +1,5 @@
 # Pictures others-1 to others-4 and sizes-2: "One quick thing", asked of a client who joined before. The client signs in with
-# the switch off (as today), and the question comes at the next open. Inputs (env): EMAIL, PASSWORD, LOOK.
+# the switch off (as today), and the question comes at the next open. Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
 appId: app.sovafit.client
 ---
 - runScript:
@@ -11,9 +11,16 @@ appId: app.sovafit.client
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+# Signs in at the normal text size: the shared step can't reach the boxes at the largest one.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: large }
 - runFlow:
     file: ../../helpers/fresh-sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: '${SIZE}' }
 - assertNotVisible:
     id: agreement-question
 - runScript:
@@ -35,6 +42,7 @@ appId: app.sovafit.client
       id: agreement-continue
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: agreement-continue
 - assertVisible:
@@ -44,6 +52,7 @@ appId: app.sovafit.client
       id: health-tick-error
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-missing
@@ -52,6 +61,7 @@ appId: app.sovafit.client
       id: agreement-sign-out
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-end
@@ -60,6 +70,7 @@ appId: app.sovafit.client
       id: health-tick
     direction: UP
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: health-tick
 - scrollUntilVisible:
@@ -67,6 +78,7 @@ appId: app.sovafit.client
       id: agreement-sign-out
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-3-ticked
@@ -74,6 +86,12 @@ appId: app.sovafit.client
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: net-down, EMAIL: '-' }
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: UP
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: agreement-continue
 - extendedWaitUntil:
@@ -85,9 +103,16 @@ appId: app.sovafit.client
       id: agreement-sign-out
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-4-offline
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: UP
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: agreement-continue
 - extendedWaitUntil:

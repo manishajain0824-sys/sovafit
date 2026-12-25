@@ -1,6 +1,6 @@
 # Pictures of the "Delete account" link on "One quick thing" (drawn in ~/sovafit-ops/feedback/2026-12-25-ask-once-delete-account):
 # the question with the link, the delete screen it opens, and the question again after "Keep my account" and after ‹.
-# NEVER deletes: it types nothing and never taps delete-account-confirm. Inputs (env): EMAIL, PASSWORD, LOOK.
+# NEVER deletes: it types nothing and never taps delete-account-confirm. Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
 appId: app.sovafit.client
 ---
 - runScript:
@@ -12,9 +12,16 @@ appId: app.sovafit.client
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+# Signs in at the normal text size: the shared step can't reach the boxes at the largest one.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: large }
 - runFlow:
     file: ../../helpers/fresh-sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: '${SIZE}' }
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: consent-switch, EMAIL: 'on' }
@@ -32,6 +39,7 @@ appId: app.sovafit.client
       id: agreement-delete-account
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-ask-1-link
@@ -40,6 +48,7 @@ appId: app.sovafit.client
       id: agreement-delete-account
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: agreement-delete-account
 - extendedWaitUntil:
@@ -71,6 +80,7 @@ appId: app.sovafit.client
       id: agreement-delete-account
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: agreement-delete-account
 - extendedWaitUntil:

@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { Card, Logo, Screen } from '@/components/ui';
 import { AUTH_TITLE_GAP, authCardStyle, authNoteStyle, authTitleStyle } from '@/components/ui/painter-auth';
 import { useTheme } from '@/theme/use-theme';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 
 /**
  * Branded frame for the signed-out screens: logo, then the form card. No sample stat tiles (product owner,
@@ -17,7 +18,7 @@ export function AuthShell({ title, note, below, children }: { title: string; not
       <Logo size="lg" />
       <Card variant="hero" style={authCardStyle(scheme)}>
         <View style={{ gap: AUTH_TITLE_GAP }}>
-          <Text style={authTitleStyle(scheme)} accessibilityRole="header">
+          <Text style={authTitleStyle(scheme)} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             {title}
           </Text>
           {note ? <Text style={authNoteStyle(scheme)}>{note}</Text> : null}
