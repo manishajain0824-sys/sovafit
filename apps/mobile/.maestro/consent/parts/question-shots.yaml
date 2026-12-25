@@ -43,6 +43,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: agreement-continue
 - assertVisible:
@@ -71,6 +72,7 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: health-tick
 - scrollUntilVisible:
@@ -92,6 +94,7 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: agreement-continue
 - extendedWaitUntil:
@@ -113,6 +116,7 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: agreement-continue
 - extendedWaitUntil:

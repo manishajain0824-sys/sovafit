@@ -43,6 +43,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: toggle-password
 - scrollUntilVisible:
@@ -51,6 +52,7 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: password-input
 - inputText: ${PASSWORD}
@@ -60,6 +62,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: dob-day
 - inputText: '14'
@@ -69,6 +72,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: dob-month
 - inputText: '03'
@@ -78,6 +82,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: dob-year
 - inputText: '1992'
@@ -88,6 +93,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: join-button
 - scrollUntilVisible:
@@ -116,8 +122,11 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: adult-tick
+- assertNotVisible:
+    id: adult-tick-error
 - scrollUntilVisible:
     element:
       id: health-tick-error

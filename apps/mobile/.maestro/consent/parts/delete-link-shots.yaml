@@ -49,6 +49,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: agreement-delete-account
 - extendedWaitUntil:
@@ -81,6 +82,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: agreement-delete-account
 - extendedWaitUntil:
