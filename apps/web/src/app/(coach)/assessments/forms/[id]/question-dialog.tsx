@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
@@ -24,6 +24,23 @@ const num = (v: string): number | undefined => {
   const n = Number(v.replace(',', '.'));
   return v.trim() !== '' && Number.isFinite(n) ? n : undefined;
 };
+
+function Chevron({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === 'left' ? 'M9 2.5 4.5 7 9 11.5' : 'M5 2.5 9.5 7 5 11.5'} />
+    </svg>
+  );
+}
+
+/** Moves one answer to another place. Only the order changes: ids and labels (what sent forms' answers point at) stay. */
+export function moveOption<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return [...list];
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
 
 /**
  * Edit question (board QN3): the question, its type (one chip row of seven), answer chips for a choice (tap to rename,
@@ -52,6 +69,64 @@ export function QuestionDialog({
   const [q, setQ] = useState<FormQuestion>(question);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  // Set while an arrow moves the answer (the node moves in the page, which can blur it for a moment).
+  const moving = useRef(false);
+  // A press on another answer, an X or "+ Answer" takes the focus before its click arrives. Closing at once would take the
+  // arrows away, slide that target from under the pointer and lose the click, so the group closes after the press.
+  const pressing = useRef(false);
+  const closeAfterPress = useRef<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const down = () => {
+      clearTimeout(timer);
+      pressing.current = true;
+    };
+    const up = () => {
+      clearTimeout(timer);
+      // The click comes in the same turn as the release, so a timer runs after it.
+      timer = setTimeout(() => {
+        pressing.current = false;
+        const id = closeAfterPress.current;
+        closeAfterPress.current = null;
+        if (id) setEditing((cur) => (cur === id ? null : cur));
+      }, 0);
+    };
+    // A mouse drag also cancels the pointer; that press ends with dragend. A touch that turns into a scroll ends here.
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') up();
+    };
+    // Touch sends its own mousedown after the pointer is up, so both kinds of press count.
+    const downs = ['pointerdown', 'mousedown'] as const;
+    const ups = ['pointerup', 'mouseup', 'dragend'] as const;
+    downs.forEach((t) => document.addEventListener(t, down, true));
+    ups.forEach((t) => document.addEventListener(t, up, true));
+    document.addEventListener('pointercancel', cancel, true);
+    return () => {
+      clearTimeout(timer);
+      downs.forEach((t) => document.removeEventListener(t, down, true));
+      ups.forEach((t) => document.removeEventListener(t, up, true));
+      document.removeEventListener('pointercancel', cancel, true);
+    };
+  }, []);
+  const leaveGroup = (e: FocusEvent<HTMLElement>, id: string) => {
+    if (moving.current) return;
+    const next = e.relatedTarget;
+    if (next instanceof Element && next.closest(`[data-answer-group="${id}"]`)) return;
+    if (pressing.current) closeAfterPress.current = id;
+    else setEditing((cur) => (cur === id ? null : cur));
+  };
+  const moveBy = (list: NonNullable<FormQuestion['options']>, from: number, to: number) => {
+    const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    moving.current = true;
+    setOptions(moveOption(list, from, to));
+    requestAnimationFrame(() => {
+      // At either end the pressed arrow switches off and can't keep the focus: it goes back to the answer's own field.
+      const off = el instanceof HTMLButtonElement && el.disabled;
+      const target = off ? document.querySelector<HTMLElement>(`input[data-answer="${list[from]!.id}"]`) : el;
+      if (target?.isConnected && document.activeElement !== target) target.focus();
+      moving.current = false;
+    });
+  };
   const [touched, setTouched] = useState(false);
   const parents = followUpParents(doc, q.id);
   const parent = q.showIf ? parents.find((p) => p.id === q.showIf!.questionId) : undefined;
@@ -177,14 +252,16 @@ export function QuestionDialog({
             <div className={styles.fieldHead}>
               <span className={styles.label}>Answers</span>
               <span className={styles.label} style={{ fontWeight: 'var(--ct-weight-caption)', color: 'var(--ct-ink-muted)', fontSize: 'var(--ct-size-caption)' }}>
-                tap to rename · drag to reorder
+                tap to rename or move
               </span>
             </div>
             <div className={styles.answers}>
-              {(q.options ?? []).map((o, i) => (
+              {(q.options ?? []).map((o, i, all) => (
+                <Fragment key={o.id}>
                 <span
-                  key={o.id}
                   className={styles.answer}
+                  data-picked={editing === o.id ? '' : undefined}
+                  data-answer-group={o.id}
                   draggable={editing !== o.id}
                   data-dragging={dragFrom === i ? '' : undefined}
                   onDragStart={() => setDragFrom(i)}
@@ -192,22 +269,22 @@ export function QuestionDialog({
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
                     if (dragFrom === null || dragFrom === i) return;
-                    const list = [...(q.options ?? [])];
-                    const [moved] = list.splice(dragFrom, 1);
-                    list.splice(i, 0, moved!);
-                    setOptions(list);
+                    setOptions(moveOption(q.options ?? [], dragFrom, i));
                     setDragFrom(null);
                   }}
                 >
                   {editing === o.id ? (
+                    <span className={styles.answerField} data-text={o.label}>
                     <input
                       className={styles.answerInput}
+                      size={1}
                       aria-label="Answer"
+                      data-answer={o.id}
                       autoFocus
                       value={o.label}
                       maxLength={FORM_OPTION_MAX}
                       onChange={(e) => setOptions((q.options ?? []).map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)))}
-                      onBlur={() => setEditing(null)}
+                      onBlur={(e) => leaveGroup(e, o.id)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -215,8 +292,14 @@ export function QuestionDialog({
                         }
                       }}
                     />
+                    </span>
                   ) : (
-                    <button type="button" className={styles.answerLabel} onClick={() => setEditing(o.id)} aria-label={`Rename ${o.label || 'answer'}`}>
+                    <button
+                      type="button"
+                      className={styles.answerLabel}
+                      onClick={() => setEditing(o.id)}
+                      aria-label={`Rename ${o.label || 'answer'}`}
+                    >
                       {o.label || 'Answer'}
                     </button>
                   )}
@@ -224,11 +307,26 @@ export function QuestionDialog({
                     type="button"
                     className={styles.answerRemove}
                     aria-label={`Remove ${o.label || 'answer'}`}
-                    onClick={() => setOptions((q.options ?? []).filter((x) => x.id !== o.id))}
+                    onBlur={(e) => leaveGroup(e, o.id)}
+                    onClick={() => {
+                      setOptions((q.options ?? []).filter((x) => x.id !== o.id));
+                      if (editing === o.id) setEditing(null);
+                    }}
                   >
                     ✕
                   </button>
                 </span>
+                {editing === o.id ? (
+                  <span className={styles.answerMove} data-answer-group={o.id} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.preventDefault()} role="group" aria-label={`Move ${o.label || 'answer'}`}>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} left`} disabled={i === 0} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i - 1)}>
+                      <Chevron dir="left" />
+                    </button>
+                    <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} right`} disabled={i === all.length - 1} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i + 1)}>
+                      <Chevron dir="right" />
+                    </button>
+                  </span>
+                ) : null}
+                </Fragment>
               ))}
               {(q.options ?? []).length < FORM_MAX_OPTIONS ? (
                 <button
