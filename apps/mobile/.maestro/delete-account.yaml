@@ -47,6 +47,13 @@ env:
     visible:
       id: settings-account
     timeout: 10000
+- runFlow: helpers/close-debug-bar.yaml
+# The row is further down the page; wait for the scroll to stop before tapping.
+- scrollUntilVisible:
+    element:
+      id: settings-privacy-delete
+    direction: DOWN
+- waitForAnimationToEnd
 - tapOn:
     id: settings-privacy-delete
 - tapOn:

@@ -63,7 +63,7 @@ env:
     visible: "You're no longer connected to Demo Coaching. If that's a mistake, ask your coach to invite you again."
     timeout: 20000
 - takeScreenshot: removed-1-ask-your-coach
-# The coach re-invites them: tapping the new link while still signed in accepts it and goes straight in
+# The coach re-invites them: tapping the new link while still signed in asks once, then goes straight in
 # (no "Check again" needed).
 - runScript:
     file: helpers/invite-link.js
@@ -72,12 +72,15 @@ env:
 - repeat:
     times: 3
     while:
-      notVisible:
-        id: today-greeting
+      notVisible: 'Join Demo Coaching?'
     commands:
       - tapOn:
           text: Open
           optional: true
+- extendedWaitUntil:
+    visible: 'Join Demo Coaching?'
+    timeout: 20000
+- tapOn: 'Join Demo Coaching'
 - extendedWaitUntil:
     visible:
       id: today-greeting
