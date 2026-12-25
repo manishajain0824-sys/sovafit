@@ -2,6 +2,7 @@
 
 import type { ErrorCode } from '@caltracker/shared';
 import { useState, useTransition } from 'react';
+import { DiscardPrompt } from '@/lib/use-unsaved-guard';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextAreaField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -13,7 +14,8 @@ import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
 export type CommentView = { id: string; body: string; createdAt: string; authorName: string; mine: boolean };
 
-export function Comments({ logId, comments }: { logId: string; comments: CommentView[] }) {
+export function Comments({ logId, clientName, comments }: { logId: string; clientName: string; comments: CommentView[] }) {
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
@@ -54,9 +56,7 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
                 type="button"
                 className={styles.smallButton}
                 disabled={pending}
-                onClick={() => {
-                  if (window.confirm('Delete this comment?')) run(() => deleteComment(c.id));
-                }}
+                onClick={() => setDeleting(c.id)}
               >
                 Delete comment
               </button>
@@ -72,6 +72,20 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
           {pending ? 'Posting…' : 'Post comment'}
         </Button>
       </div>
+      {deleting ? (
+        <DiscardPrompt
+          historyId="delete-comment"
+          title="Delete this comment?"
+          message={`${clientName.trim().split(/\s+/)[0] || 'The client'} won’t see it any more.`}
+          keepLabel="Keep it"
+          goLabel="Delete"
+          onAnswer={(go) => {
+            const id = deleting;
+            setDeleting(null);
+            if (go) run(() => deleteComment(id));
+          }}
+        />
+      ) : null}
     </section>
   );
 }
