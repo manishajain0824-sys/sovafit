@@ -1,7 +1,7 @@
 // Label photo screens (drawing-v2 in the owner's notes, MJ 24 Dec 2026): the Not found card, "Photograph the label",
 // its result cards and the filled Create a food form. The rules and the words are tested in label-flow.test.ts and
 // custom-food-fields.test.tsx; this file pins how the screens are wired, read as text.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -54,7 +54,8 @@ describe('Photograph the label', () => {
       'Try again in good light, with the whole table in the frame. You can also type the numbers in.',
       'Some numbers weren&apos;t clear',
       'Part of the label is missing',
-      'We found two columns but couldn&apos;t read their headings. Look at the pack and pick one.',
+      // "We found two columns but couldn't read their headings. …": the drawn sentence, word for word in label-flow.test.ts.
+      '{columnNote(phase.left.columns)}',
       'title="Left column"',
       'title="Right column"',
       'title="Neither one"',
@@ -85,6 +86,8 @@ describe('Photograph the label', () => {
   it('"Use this column" waits for a pick; "Neither one" goes to typing it in', () => {
     expect(label).toContain('<Button title="Use this column" testID="label-column-use" disabled={phase.pick === null} onPress={() => pickColumn(phase)} />');
     expect(label).toMatch(/if \(p\.pick === 'neither'\) typeItIn\(\);\s*else settle\(merged\(p\.pick === 0 \? p\.left : p\.right\)\);/);
+    expect(label).toContain('{columnNote(phase.left.columns)}');
+    expect(label).not.toContain('We found two columns');
     expect(label).toContain("readLabel(read, { column: 0 })");
     expect(label).toContain("readLabel(read, { column: 1 })");
     expect(label).toContain('{columnQuestion(phase.left.unit)}');
@@ -98,7 +101,8 @@ describe('Photograph the label', () => {
 
   it('opens Create a food filled in, or empty for "Type it in": always with the barcode, never saving by itself', () => {
     expect(label).toMatch(/const openForm = \(draft: LabelDraft\) => \{\s*setLabelDraft\(draft\);\s*router\.replace\(\{ pathname: '\/food\/custom', params: \{ \.\.\.formParams, label: '1' \} \}\);/);
-    expect(label).toContain("const typeItIn = () => router.replace({ pathname: '/food/custom', params: formParams });");
+    // After a first photo that was read ("Add another photo"), "Type it in" and "Neither one" keep that photo's numbers.
+    expect(label).toContain("const typeItIn = () => (kept.current ? openForm(kept.current) : router.replace({ pathname: '/food/custom', params: formParams }));");
     expect(label).toContain('const formParams = barcode ? { barcode } : {};');
     expect(label).not.toMatch(/saveCustomFood|customFoodPayload/);
   });
@@ -169,5 +173,29 @@ describe('Create a food, filled from the photo', () => {
     expect(custom).not.toContain('custom-barcode');
     // `start` is never set from the photo, so the filled form counts as changed.
     expect(custom).not.toMatch(/setStart\(filled/);
+  });
+});
+
+describe('review fixes (24 Dec): the flash and a photo left behind', () => {
+  it('the flash stays on for the photo and goes off right after, also when no photo came back', () => {
+    const shoot = label.slice(label.indexOf('const shoot = async'), label.indexOf('const again = '));
+    expect(shoot.split('setTorch(false)').length).toBe(2);
+    expect(shoot).toMatch(/takePictureAsync\(\{ quality: 1, shutterSound: false \}\)\.finally\(\(\) => \{\s*if \(alive\.current\) setTorch\(false\);\s*\}\);/);
+    expect(shoot.indexOf('setTorch(false)')).toBeGreaterThan(shoot.indexOf('takePictureAsync'));
+  });
+
+  it('only the label screen takes photos with this camera, so its cache folder never holds a photo waiting to upload', () => {
+    const files = (dir: string): string[] =>
+      readdirSync(join(__dirname, '..', dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
+    const takers = files('.').filter((f) => /takePictureAsync|recordAsync|takePicture\(/.test(read(f)));
+    expect(takers).toEqual([join('app', '(app)', 'food', 'label.tsx')]);
+    // Queued photos are copied into the documents folder (outbox-files.ts), never left in the cache.
+    expect(read('lib/outbox-files.ts')).toContain("new Directory(Paths.document, 'message-outbox')");
+  });
+
+  it('the app clears that folder when it starts', () => {
+    const root = read('app/_layout.tsx');
+    expect(root).toContain("import { clearLabelPhotos } from '@/lib/outbox-files';");
+    expect(root).toMatch(/useEffect\(\(\) => \{\s*clearLabelPhotos\(\);\s*\}, \[\]\);/);
   });
 });

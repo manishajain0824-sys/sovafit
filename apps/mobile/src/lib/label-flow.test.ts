@@ -1,9 +1,9 @@
 // The label photo's decisions (which card shows, what the form is filled with), from readings like the shared rules give.
 import { describe, expect, it } from 'vitest';
 import type { LabelReading } from '@caltracker/shared';
-import { columnLine, columnQuestion, draftFrom, formFromDraft, labelNote, labelOutcome, marksAfterChange, mergeDrafts, missingLine, NO_MARKS, unclearLine } from './label-flow';
+import { columnLine, columnNote, columnQuestion, draftFrom, formFromDraft, labelNote, labelOutcome, marksAfterChange, mergeDrafts, missingLine, NO_MARKS, unclearLine } from './label-flow';
 
-const reading = (p: Partial<LabelReading>): LabelReading => ({ basis: 100, basisCheck: false, vals: {}, check: [], flags: [], kj: null, unit: 'g', named: [], low: [], ...p });
+const reading = (p: Partial<LabelReading>): LabelReading => ({ basis: 100, basisCheck: false, vals: {}, check: [], flags: [], kj: null, unit: 'g', columns: 0, named: [], low: [], ...p });
 const FULL = { kcal: 424, protein: 8, carbs: 62, fat: 16 };
 const NAMES = ['carbs', 'fat', 'kcal', 'protein'] as const;
 
@@ -116,6 +116,19 @@ describe('mergeDrafts: "Add another photo" only fills blanks', () => {
     expect([m.vals.fat, m.basis, m.basisCheck, m.check]).toEqual([16, 100, false, ['fat']]);
   });
 
+  it('a first photo with no amount, a second with one: the first photo’s numbers are marked too', () => {
+    const noAmount = draftFrom(reading({ basis: null, basisCheck: true, vals: { kcal: 424, protein: 8, carbs: 62 }, named: ['carbs', 'kcal', 'protein'] }));
+    const m = mergeDrafts(noAmount, draftFrom(reading({ basis: 100, vals: { fat: 16 }, named: ['fat'] })));
+    expect([m.vals, m.basis, m.unit]).toEqual([{ kcal: 424, protein: 8, carbs: 62, fat: 16 }, 100, 'g']);
+    expect([m.check, m.basisCheck]).toEqual([['kcal', 'protein', 'carbs'], true]);
+  });
+
+  it('neither photo has an amount: nothing more is marked than before', () => {
+    const noAmount = draftFrom(reading({ basis: null, basisCheck: true, vals: { kcal: 424, protein: 8, carbs: 62 }, named: ['carbs', 'kcal', 'protein'] }));
+    const m = mergeDrafts(noAmount, draftFrom(reading({ basis: null, basisCheck: true, vals: { fat: 16 }, named: ['fat'] })));
+    expect([m.basis, m.check]).toEqual([null, []]);
+  });
+
   it('still missing after the second photo: says so again; unclear on either stays unclear', () => {
     const m = mergeDrafts(first, draftFrom(reading({ vals: { sodium: 280 }, named: ['fibre', 'sodium'] })));
     expect(labelOutcome(m)).toEqual({ kind: 'missing', names: ['fat'] });
@@ -133,6 +146,12 @@ describe('the column question', () => {
   it('asks about 100 g, or 100 ml for a drink', () => {
     expect(columnQuestion('g')).toBe('Which column is for 100 g?');
     expect(columnQuestion('ml')).toBe('Which column is for 100 ml?');
+  });
+
+  it('says "two columns", or "several" when the table has more (Left and Right are then the outer two)', () => {
+    expect(columnNote(2)).toBe("We found two columns but couldn't read their headings. Look at the pack and pick one.");
+    expect(columnNote(3)).toBe("We found several columns but couldn't read their headings. Look at the pack and pick one.");
+    expect(columnNote(0)).toBe(columnNote(2));
   });
 
   it('shows each column’s calories, carbs and fat so the person can tell them apart', () => {

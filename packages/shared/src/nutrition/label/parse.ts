@@ -70,17 +70,24 @@ export function parseLabel(passes: readonly LabelPass[], options: LabelOptions =
 }
 
 /** parseLabel, plus the names printed as "less than" ("<0.5 g", left empty by the rules). For the screens (reading.ts). */
-export function parseWithLow(passes: readonly LabelPass[], options: LabelOptions = {}): { result: LabelResult; low: LabelNutrient[] } {
+export function parseWithLow(passes: readonly LabelPass[], options: LabelOptions = {}): Combined {
   try {
     return combine(passes, options.column);
   } catch (e) {
-    if (e instanceof LabelNotRead) return { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [] };
+    if (e instanceof LabelNotRead) return { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [], columns: 0 };
     throw e;
   }
 }
 
-function combine(passes: readonly LabelPass[], column?: 0 | 1): { result: LabelResult; low: LabelNutrient[] } {
-  const none = { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [] };
+/** The rules' result, plus what only the screens use: the "less than" names and the table's number columns (0 = no guess). */
+interface Combined {
+  result: LabelResult;
+  low: LabelNutrient[];
+  columns: number;
+}
+
+function combine(passes: readonly LabelPass[], column?: 0 | 1): Combined {
+  const none = { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [], columns: 0 };
   const ps = passes.map((p) => readPass(p, column)).filter((r) => r.vals.size > 0);
   const flags = new Set<string>();
   if (!ps.length) return none;
@@ -90,6 +97,9 @@ function combine(passes: readonly LabelPass[], column?: 0 | 1): { result: LabelR
   let ok = ps.filter((r) => r.basis === basis || r.basis === null);
   const allFlags = new Set(ok.flatMap((r) => [...r.flags]));
   for (const f of allFlags) if (ok.filter((r) => r.flags.has(f)).length * 2 >= ok.length) flags.add(f);
+  // Screens only: how many number columns the readings that guessed (or used the person's pick) saw; the most common count.
+  const cs = ok.map((r) => r.cols ?? 0).filter((c) => c > 0);
+  const columns = cs.length && (flags.has('column guessed') || flags.has('column picked')) ? maxBy(pySetOrder(cs), (c) => cs.filter((x) => x === c).length) : 0;
 
   let vals = new Map<string, number>();
   const opts = new Map<string, Map<number, number>>();
@@ -187,5 +197,5 @@ function combine(passes: readonly LabelPass[], column?: 0 | 1): { result: LabelR
     check: [...chk].filter((k) => vals.has(k)).sort() as LabelNutrient[],
     flags: [...flags].sort(),
   };
-  return { result, low: ([...low].filter((k) => !vals.has(k)) as LabelNutrient[]).sort() };
+  return { result, low: ([...low].filter((k) => !vals.has(k)) as LabelNutrient[]).sort(), columns };
 }

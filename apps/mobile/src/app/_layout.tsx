@@ -10,6 +10,7 @@ import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
 import { useForegroundUpdateCheck } from '@/lib/ota-updates';
+import { clearLabelPhotos } from '@/lib/outbox-files';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useFollowPhoneTheme } from '@/theme/android-follow-phone';
 import { START } from '@/theme/android-start';
@@ -112,6 +113,11 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), FONT_TIMEOUT_MS);
     return () => clearTimeout(t);
+  }, []);
+
+  // A label photo left in the camera's cache folder when the app was closed while reading: deleted at every start.
+  useEffect(() => {
+    clearLabelPhotos();
   }, []);
 
   // The welcome (WelcomeOverlay) is drawn in the same frame, with the splash's logo in the same spot, so the hand-over

@@ -71,6 +71,7 @@ export function draftFrom(r: LabelReading): LabelDraft {
  * "Add another photo": the second photo only fills boxes the first left empty. Where both read a number and they
  * differ, the box is left empty and marked. A second photo for another amount (30 g beside 100 g) fills nothing, and
  * the amount itself is left empty and marked.
+ * Numbers from a photo with no amount, used with the other photo's amount, are marked: they may be for another amount.
  */
 export function mergeDrafts(a: LabelDraft, b: LabelDraft): LabelDraft {
   const clash = a.basis !== null && b.basis !== null && (a.basis !== b.basis || a.unit !== b.unit);
@@ -78,6 +79,8 @@ export function mergeDrafts(a: LabelDraft, b: LabelDraft): LabelDraft {
   const differ = new Set(a.differ);
   const unsure = new Set(a.unsure);
   let kj = a.kj;
+  // The first photo had no amount and the second names one: the first photo's numbers may be for another amount.
+  if (!clash && a.basis === null && b.basis !== null) for (const k of ORDER) if (a.vals[k] !== undefined) unsure.add(k);
   if (!clash) {
     for (const k of ORDER) {
       const x = a.vals[k];
@@ -137,6 +140,11 @@ export const unclearLine = (names: readonly LabelNutrient[]): string =>
   `We couldn't read ${anyOf(names)}. Take the photo again, or use the rest and fill ${names.length === 1 ? 'it' : 'those'} in yourself.`;
 export const missingLine = (names: readonly LabelNutrient[]): string => `We didn't find ${anyOf(names)}. If the label goes on to another side, photograph that side too.`;
 export const columnQuestion = (unit: PerUnit): string => `Which column is for 100 ${unit}?`;
+/**
+ * Under the column question. Left and Right are the table's outer columns: with three or more (not in the drawing, an
+ * undrawn choice) the line says "several", and a column in the middle is "Neither one".
+ */
+export const columnNote = (columns: number): string => `We found ${columns > 2 ? 'several' : 'two'} columns but couldn't read their headings. Look at the pack and pick one.`;
 
 const shown = (n: number): string => groupThousands(String(n));
 

@@ -28,6 +28,8 @@ export interface Part {
   flags: Set<string>;
   conf: Set<string>;
   bad: Set<string>;
+  /** Not in the Python rules: the number columns of the table, set only where the column had to be guessed or was picked. */
+  cols?: number;
 }
 export const emptyPart = (flags: string[] = []): Part => ({
   vals: new Map(),
@@ -321,6 +323,7 @@ export function table(ls: Line[], pick?: 0 | 1): Part {
       col = nos.length ? nos[0]! : val[0]!;
       b = 100;
       if (!(servhead && nos.length === 1)) {
+        res.cols = val.length;
         if (pick === undefined) res.flags.add('column guessed');
         else {
           col = pick === 0 ? val[0]! : val[val.length - 1]!;

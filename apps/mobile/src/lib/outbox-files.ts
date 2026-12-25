@@ -47,11 +47,33 @@ export function deletePhotoFiles(photos: OutboxPhoto[]): void {
 }
 
 /**
+ * The camera's own cache folder. A label photo is written here before we get it, and stays if the app is closed while
+ * it is being read. Only the label screen takes photos with this camera (pinned in label-screens.test.ts); a photo
+ * waiting to upload is always a copy in the documents folder (above), so clearing this folder loses nothing.
+ */
+const cameraFolder = (): Directory => new Directory(Paths.cache, 'Camera');
+
+/** App start: deletes a label photo left behind. Sign-out clears the same folder (below). Never throws. */
+export function clearLabelPhotos(): void {
+  try {
+    const dir = cameraFolder();
+    if (dir.exists) dir.delete();
+  } catch {
+    // In use or already gone: the next start tries again.
+  }
+}
+
+/**
  * Sign out / Delete account: removes every queued photo (messages and meals) and the shrunk copies waiting in the
- * cache (ImageManipulator / ImagePicker output). Never throws.
+ * cache (ImageManipulator / ImagePicker output, and the camera's own folder). Never throws.
  */
 export function deleteAllLocalPhotos(): void {
-  const dirs = [new Directory(Paths.document, 'message-outbox'), new Directory(Paths.cache, 'ImageManipulator'), new Directory(Paths.cache, 'ImagePicker')];
+  const dirs = [
+    new Directory(Paths.document, 'message-outbox'),
+    new Directory(Paths.cache, 'ImageManipulator'),
+    new Directory(Paths.cache, 'ImagePicker'),
+    cameraFolder(),
+  ];
   for (const dir of dirs) {
     try {
       if (dir.exists) dir.delete();

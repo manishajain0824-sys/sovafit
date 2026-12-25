@@ -23,7 +23,7 @@ export async function readLabelPhoto(uri: string, region: string | null, deps: D
     try {
       deps.drop(uri);
     } catch {
-      // Already gone, or the system's to clear: the camera writes to the cache folder, which iOS empties by itself.
+      // Already gone. A photo left behind (the app closed while reading) goes at the next start: clearLabelPhotos.
     }
   }
 }

@@ -13,7 +13,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
 import { deviceRegion } from '@/lib/device-region';
 import { setLabelDraft } from '@/lib/label-draft-store';
-import { columnLine, columnQuestion, draftFrom, labelOutcome, mergeDrafts, missingLine, unclearLine, type LabelDraft, type LabelOutcome } from '@/lib/label-flow';
+import { columnLine, columnNote, columnQuestion, draftFrom, labelOutcome, mergeDrafts, missingLine, unclearLine, type LabelDraft, type LabelOutcome } from '@/lib/label-flow';
 import { readLabelPhoto } from '@/lib/label-photo';
 import { labelReader } from '@/lib/label-reader-native';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -69,7 +69,8 @@ export default function LabelPhotoScreen() {
     setLabelDraft(draft);
     router.replace({ pathname: '/food/custom', params: { ...formParams, label: '1' } });
   };
-  const typeItIn = () => router.replace({ pathname: '/food/custom', params: formParams });
+  // "Type it in" / "Neither one": an empty form, or the first photo's numbers when "Add another photo" came before.
+  const typeItIn = () => (kept.current ? openForm(kept.current) : router.replace({ pathname: '/food/custom', params: formParams }));
   const merged = (r: LabelReading): LabelDraft => (kept.current ? mergeDrafts(kept.current, draftFrom(r)) : draftFrom(r));
 
   /** Where one reading leads: the form, or the card that says what is wrong with it. */
@@ -82,10 +83,12 @@ export default function LabelPhotoScreen() {
   const shoot = async () => {
     if (busy.current || !camera.current) return;
     busy.current = true;
-    setTorch(false);
     setPhase({ kind: 'reading' });
     try {
-      const photo = await camera.current.takePictureAsync({ quality: 1, shutterSound: false });
+      // The flash stays on for the photo itself and goes off right after, also when no photo came back.
+      const photo = await camera.current.takePictureAsync({ quality: 1, shutterSound: false }).finally(() => {
+        if (alive.current) setTorch(false);
+      });
       const read = await readLabelPhoto(photo.uri, deviceRegion());
       if (!alive.current) return;
       const first = draftFrom(readLabel(read));
@@ -160,7 +163,7 @@ export default function LabelPhotoScreen() {
         <Text style={font(800, 18)} accessibilityRole="header">
           {columnQuestion(phase.left.unit)}
         </Text>
-        <Text style={[font(500, 15), foodText.muted]}>We found two columns but couldn&apos;t read their headings. Look at the pack and pick one.</Text>
+        <Text style={[font(500, 15), foodText.muted]}>{columnNote(phase.left.columns)}</Text>
         <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={columnQuestion(phase.left.unit)}>
           <ColumnOption title="Left column" line={columnLine(phase.left)} selected={phase.pick === 0} onPress={() => pick(0)} scheme={scheme} testID="label-column-left" />
           <ColumnOption title="Right column" line={columnLine(phase.right)} selected={phase.pick === 1} onPress={() => pick(1)} scheme={scheme} testID="label-column-right" />
