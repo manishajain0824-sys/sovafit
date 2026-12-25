@@ -127,6 +127,30 @@ describe('the recipe page', () => {
     expect(flat(words.props.style).textDecorationLine).toBeUndefined();
   });
 
+  // Fable look 1 (24 Dec 2026), measured against the drawing's own numbers (drawing-v1/g.py).
+  it('the spacing of the picture: everything 14 apart, labels 18 after what is above and 8 over their card, the total line 10 under the tiles', () => {
+    const els = page();
+    const column = els.find((e) => e.props.testID === 'recipe-page')!;
+    expect(flat(column.props.style).gap).toBe(14);
+    // The whole page is in that one column, so the screen's own 24 gap never shows between its cards.
+    const inside = ids(walk(column.props.children));
+    expect(inside).toEqual(expect.arrayContaining(['recipe-back', 'recipe-hero', 'recipe-servings-card', 'recipe-kcal-card', 'recipe-total-line', 'recipe-how-to', 'recipe-notes', 'recipe-edit']));
+    // Ingredients (shown once loaded) use the same group style.
+    expect(flat(els.find((e) => e.props.testID === 'recipe-how-to')!.props.style)).toMatchObject({ gap: 8, marginTop: 4 });
+    expect(flat(els.find((e) => e.props.testID === 'recipe-total-line')!.props.style).marginTop).toBe(-4);
+    // "Mine" to "Makes 2 servings": 8.
+    const hero = els.find((e) => e.props.testID === 'recipe-hero')!;
+    const row = walk(hero.props.children).find((e) => e.type === 'View' && text(e).startsWith('MineMakes'))!;
+    expect(flat(row.props.style).gap).toBe(8);
+  });
+
+  it('Edit recipe: 44 tall to tap, yet its words sit 18 under the card above and 20 over the Log button bar, as drawn', () => {
+    const edit = page().find((e) => e.props.testID === 'recipe-edit')!;
+    const style = flat((edit.props.style as (s: { pressed: boolean }) => unknown)({ pressed: false }));
+    // Words are a 20 line in a 44 box: 12 above and below. 12 - 8 + the column's 14 = 18; 12 - 16 + the screen's 24 = 20.
+    expect(style).toMatchObject({ minHeight: 44, marginTop: -8, marginBottom: -16 });
+  });
+
   it('no tags, no times, no notes, no steps: those lines and cards are absent, the rest stays', () => {
     recipe = { ...full, categories: [], prepMinutes: null, cookMinutes: null, notes: null, howTo: '', howToMarks: [] };
     const got = ids(page());

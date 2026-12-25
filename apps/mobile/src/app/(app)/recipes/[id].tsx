@@ -198,6 +198,8 @@ export default function RecipeDetailScreen() {
         ) : undefined
       }
     >
+      {/* One column, 14 apart as drawn (the screen's own gap is 24). */}
+      <View style={styles.page} testID="recipe-page">
       <View style={styles.top}>
         <BackButton
           testID="recipe-back"
@@ -412,7 +414,7 @@ export default function RecipeDetailScreen() {
           </View>
           {shown ? (
             <Text
-              style={[font(500, 14), foodText.muted, styles.label]}
+              style={[font(500, 14), foodText.muted, styles.label, styles.total]}
               testID="recipe-total-line"
             >
               {totalLine(shown.grams)}
@@ -489,6 +491,7 @@ export default function RecipeDetailScreen() {
           ) : null}
         </>
       )}
+      </View>
       <AddToCard
         visible={cardOpen}
         suggested={suggestedMealForDate(new Date())}
@@ -516,7 +519,7 @@ const styles = StyleSheet.create({
   sub: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     flexWrap: 'wrap',
   },
   chip: {
@@ -529,14 +532,19 @@ const styles = StyleSheet.create({
   // The page's pills carry a hairline (approved drawing, 24 Dec 2026).
   chipEdge: { borderWidth: 1, borderColor: palette.divider },
   // The drawing's link: bold accent words, no underline; 44 pt tall to tap.
-  edit: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  editText: { color: palette.copperText },
+  // Its 20 pt line sits 18 under the card above and 20 over the button bar (drawn), so the 44 pt box reaches into both gaps.
+  edit: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', marginTop: -8, marginBottom: -16 },
+  editText: { color: palette.copperText, lineHeight: 20 },
   kcal: { gap: 4 },
   kcalNum: { lineHeight: 36, fontVariant: ['lining-nums', 'tabular-nums'] },
   // The accent line sits in the first 16 px: the words start clear of it.
   servRow: { gap: 12, padding: 14, paddingLeft: 18 },
-  group: { gap: 8 },
+  // A label sits 18 after what is above it (14 + 4) and 8 over its own card.
+  group: { gap: 8, marginTop: 4 },
   label: { marginHorizontal: 4 },
+  // 10 under the tiles.
+  total: { marginTop: -4 },
+  page: { gap: 14 },
   list: { gap: 0, paddingVertical: 4 },
   steps: { gap: 10 },
   // No gap: the servings box itself keeps the number 14 px from each button (servingsBoxWidth).
