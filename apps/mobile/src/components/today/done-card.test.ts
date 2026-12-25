@@ -40,6 +40,17 @@ describe("Today's done card", () => {
     expect(upNext).toContain('insetEnd={space[4.5]}');
     expect(upNext).toContain('{ left: space[4.5], right: space[4.5] }');
   });
+  it('look fixes after the first phone pictures (24 Dec): a drawn tick, the photo never past its shade, title 22 on 28', () => {
+    // The text tick had about 30% less ink than drawn (stroke 1.7 to 2.0; drawn about 2.6): 14 pt icon, stroke 4.2 of 24 = 2.45 pt.
+    expect(done).not.toContain('\u2713');
+    expect(done).toContain('<TickIcon size={14} strokeWidth={4.2} color={palette.onSuccess} />');
+    expect(read('../ui/icons.tsx')).toContain('strokeWidth={strokeWidth}');
+    // The photo is taller than the card and used to show, unshaded, in the card's 1 pt border rows (top and bottom).
+    const photo = read('../ui/card-photo.tsx');
+    expect(photo).toContain('style={[StyleSheet.absoluteFill, styles.clip]}');
+    expect(photo).toContain("clip: { overflow: 'hidden' },");
+    expect(cards).toContain("doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22, lineHeight: 28 },");
+  });
   it('has its own shade, stronger at the right; the other photo cards keep theirs', () => {
     expect(done.match(/<CardPhoto wide /g)).toHaveLength(2);
     expect(cards.match(/<CardPhoto wide /g)).toHaveLength(2);

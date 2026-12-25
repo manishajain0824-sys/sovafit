@@ -59,7 +59,7 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
-import { SwapIcon } from '@/components/ui/icons';
+import { SwapIcon, TickIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
@@ -372,7 +372,7 @@ function DoneRow({
       {photo && !upNext ? <CardPhoto wide photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       <View style={[styles.row, styles.top, { gap: space[2.5] }]}>
         <View style={styles.doneTick}>
-          <Text style={[text('sectionHeading'), styles.doneTickMark]} maxFontSizeMultiplier={1.3}>✓</Text>
+          <TickIcon size={14} strokeWidth={4.2} color={palette.onSuccess} />
         </View>
         <Text
           testID={`done-${workout.id}`}
@@ -926,7 +926,6 @@ const styles = StyleSheet.create({
   restTitle: { fontSize: 32, letterSpacing: -0.3 },
   restText: { fontSize: 15.5 },
   doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
-  doneTickMark: { color: palette.onSuccess, fontSize: 13 },
   clip: { overflow: 'hidden' },
   /** The done card with Up next under it: the two rows carry the padding (18), so the card's own 16 and its 8 gap go. */
   doneShell: { padding: 0, gap: 0 },
@@ -971,5 +970,5 @@ const styles = StyleSheet.create({
   /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow); dark: charcoal. */
   whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */
-  doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22 },
+  doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22, lineHeight: 28 },
 });

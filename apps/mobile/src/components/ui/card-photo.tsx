@@ -25,7 +25,8 @@ export function useCardPhoto<T>(photo: T | null): T | null {
 /**
  * A workout photo across the whole card (cover, its subject placed by workout-photos.ts photoFrame) under the subtle
  * left-to-right shade (theme.ts, photoShade). Decorative: hidden from VoiceOver and never catches taps. The card clips
- * it (overflow: 'hidden') and draws its content on top. Only for a photo from useCardPhoto. `wide`: the words run across
+ * it (overflow: 'hidden') and draws its content on top. It also clips itself: the photo is larger than the card, and
+ * without that it showed unshaded in a bordered card's 1 pt border rows (a bright line at the top and bottom edge). Only for a photo from useCardPhoto. `wide`: the words run across
  * the whole card (Today's done card), so the shade is stronger at the right.
  */
 export function CardPhoto({ photo, testID, wide = false }: { photo: WorkoutPhoto; testID?: string; wide?: boolean }) {
@@ -38,7 +39,7 @@ export function CardPhoto({ photo, testID, wide = false }: { photo: WorkoutPhoto
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, styles.clip]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         if (!size || size.w !== width || size.h !== height) setSize({ w: width, h: height });
@@ -54,4 +55,5 @@ export function CardPhoto({ photo, testID, wide = false }: { photo: WorkoutPhoto
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute' },
+  clip: { overflow: 'hidden' },
 });
