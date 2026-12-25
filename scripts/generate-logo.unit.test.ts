@@ -52,7 +52,7 @@ describe('generate-logo', () => {
     );
   });
 
-  it('the Dark icon is the shiny owl and opaque (the tinted one stays the flat white owl)', async () => {
+  it('the Dark icon is the shiny owl and opaque (the tinted one stays the flat white owl)', () => {
     const dark = OUTPUTS.find((o) => o.path.endsWith('/icon-dark.png'));
     expect(dark).toMatchObject({ size: 1024, opaque: true });
     expect(dark?.svg()).toBe(shinyIconSvg());
