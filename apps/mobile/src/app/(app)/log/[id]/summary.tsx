@@ -28,6 +28,7 @@ import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
+import { SummaryLoading } from '@/components/log/summary-loading';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
@@ -225,7 +226,13 @@ export default function SummaryScreen() {
   if (units === null || (log === null && remote.kind === 'loading')) {
     return (
       <Screen maxWidth={maxWidth}>
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+        <SummaryLoading
+          back={
+            <IconButton testID="summary-back" accessibilityLabel="Back" onPress={done}>
+              <ChevronIcon direction="left" size={20} color={palette.ink} />
+            </IconButton>
+          }
+        />
       </Screen>
     );
   }
