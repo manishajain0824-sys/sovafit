@@ -12,7 +12,7 @@ import {
   type Database,
   type ReportReason,
 } from '@caltracker/shared';
-import { hasSession } from './me';
+import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { latestMessageByGroup } from './batch-logic';

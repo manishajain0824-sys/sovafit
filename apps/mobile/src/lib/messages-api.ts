@@ -6,7 +6,8 @@ import { confirmPaused } from './access-check';
 import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
-import { hasSession, requireMyId } from './me';
+import { hasSession } from './has-session';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 
 type MessageInsert = Database['public']['Tables']['messages']['Insert'];

@@ -3,7 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type Database, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
-import { hasSession } from './me';
+import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
