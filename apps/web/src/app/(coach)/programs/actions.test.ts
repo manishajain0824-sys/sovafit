@@ -43,7 +43,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
 import { addStraightBlock, emptyWorkout } from '@caltracker/shared';
-import { addProgramWorkout, copyProgramWeek, duplicateProgram, saveSlotCopy, updateProgram } from './actions';
+import { addProgramWorkout, copyProgramWeek, duplicateProgram, removeProgramWorkout, saveSlotCopy, updateProgram } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -138,6 +138,22 @@ describe('addProgramWorkout putting a removed workout back', () => {
   it('refuses a position that is not a whole number', async () => {
     respond = () => ({ data: { weeks: 4 } });
     await expect(addProgramWorkout({ ...input, position: -1 })).rejects.toThrow('Invalid slot');
+  });
+});
+
+describe('removeProgramWorkout', () => {
+  it('returns the row that was deleted', async () => {
+    respond = (call) => {
+      if (call.op === 'delete') return { data: [{ week: 2, day: 5, position: 3, workout_id: WORKOUT }] };
+      if (call.table === 'workouts') return { data: { name: 'Lower A' } };
+      return {};
+    };
+    await expect(removeProgramWorkout(SLOT)).resolves.toEqual({ week: 2, day: 5, position: 3, workoutId: WORKOUT, workoutName: 'Lower A' });
+    expect(calls.find((c) => c.op === 'delete')?.filters).toMatchObject({ id: SLOT, workspace_id: WS });
+  });
+  it('returns null when the slot was already gone', async () => {
+    respond = () => ({ data: [] });
+    await expect(removeProgramWorkout(SLOT)).resolves.toBeNull();
   });
 });
 

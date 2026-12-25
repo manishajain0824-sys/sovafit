@@ -25,7 +25,7 @@ import { ReloadButton } from '@/components/reload-button';
 import { Button, ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { STALE_DEPLOY_MESSAGE, failureMessage } from '@/lib/action-errors';
-import { addProgramWorkout, copyProgramWeek, moveProgramWorkout, removeProgramWorkout, setProgramDayAlternates, updateProgram } from '../actions';
+import { addProgramWorkout, copyProgramWeek, moveProgramWorkout, removeProgramWorkout, setProgramDayAlternates, updateProgram, type RemovedSlot } from '../actions';
 import { dayAlternates, replaceDayAlternates, sameEveryWeek, type Alternate } from './alternates';
 import { AutoProgressionPanel } from './auto-progression-panel';
 import { CopyWeekDialog } from './copy-week-dialog';
@@ -46,7 +46,7 @@ import type { LiveSyncState } from '@/lib/live-sync';
 import { MoveSlotDialog } from './move-slot-dialog';
 import { ProgramDetails } from './program-details';
 import { WorkoutPicker } from './workout-picker';
-import { UNDO_SECONDS, removedMessage, restoreSlot } from './undo-remove';
+import { UNDO_SECONDS, removedMessage, restoreSlot, slotToRestore, undoFailedMessage } from './undo-remove';
 import type { ExercisePrefs, WorkoutHints } from '@caltracker/shared';
 import { SlotSummary } from './slot-summary';
 import { usePhone } from './use-phone';
@@ -191,8 +191,12 @@ export function ProgramGrid({
     setSaves((n) => n + 1);
   };
   const [toast, setToast] = useState<string | null>(justCopied ? `Copied. ${DUPLICATE_NOTE}` : null);
-  // The bar that offers Undo for 5 seconds after a removal: the slot as it was, and the removal's save (true = saved).
-  const [undoBar, setUndoBar] = useState<{ slot: Slot; saving: Promise<boolean> } | null>(null);
+  // The bar that offers Undo for 5 seconds after a removal: the slot it shows, and the removal's save, which gives the
+  // row the database really deleted (null: nothing to put back).
+  const [undoBar, setUndoBar] = useState<{ slot: Slot; saving: Promise<Slot | null> } | null>(null);
+  // The bar waits while the pointer or focus is on it, then goes 3 seconds after (the same as the form's UndoToast).
+  const [barHeld, setBarHeld] = useState(false);
+  const [barLeft, setBarLeft] = useState(false);
   const [addingWeek, setAddingWeek] = useState(false);
   // The details as last saved, so "+ Add week" doesn't save half-typed edits.
   const savedDetails = useRef({ name: program.name, description: program.description });
@@ -224,16 +228,26 @@ export function ProgramGrid({
   }, [toast]);
 
   useEffect(() => {
-    if (!undoBar) return;
-    const timer = setTimeout(() => setUndoBar(null), UNDO_SECONDS * 1000);
+    if (!undoBar || barHeld) return;
+    const timer = setTimeout(() => setUndoBar(null), (barLeft ? 3 : UNDO_SECONDS) * 1000);
     return () => clearTimeout(timer);
-  }, [undoBar]);
+  }, [undoBar, barHeld, barLeft]);
+  const holdBar = () => setBarHeld(true);
+  const releaseBar = () => {
+    setBarHeld(false);
+    setBarLeft(true);
+  };
 
   // Any message replaces the Undo bar.
   if (toast && undoBar) setUndoBar(null);
 
   /** Show the change now; save it; undo it and say so if saving fails. Resolves true once saved, false if it was undone. */
-  function optimistic(apply: (s: Slot[]) => Slot[], save: () => Promise<void>, undo: (s: Slot[]) => Slot[]): Promise<boolean> {
+  function optimistic(
+    apply: (s: Slot[]) => Slot[],
+    save: () => Promise<unknown>,
+    undo: (s: Slot[]) => Slot[],
+    failText = SAVE_ERROR,
+  ): Promise<boolean> {
     setSlots(apply);
     setInFlight((n) => n + 1);
     return save()
@@ -243,7 +257,7 @@ export function ProgramGrid({
       })
       .catch((e: unknown) => {
         setSlots(undo);
-        setToast(failureMessage(e, SAVE_ERROR));
+        setToast(failureMessage(e, failText));
         return false;
       })
       .finally(() => setInFlight((n) => n - 1));
@@ -334,16 +348,23 @@ export function ProgramGrid({
 
   function removeSlot(slot: Slot) {
     if (isLocked(slot.week)) return;
+    const result: { row: RemovedSlot | null } = { row: null };
     const saving = optimistic(
       (s) => s.filter((x) => x.id !== slot.id),
-      () => removeProgramWorkout(slot.id),
+      () =>
+        removeProgramWorkout(slot.id).then((row) => {
+          result.row = row;
+        }),
       (s) => (s.some((x) => x.id === slot.id) ? s : [...s, slot]),
-    );
-    // The removal is saved at once; Undo puts the same slot back (the workout itself is never deleted).
+    ).then((saved) => (saved ? slotToRestore(slot, result.row) : null));
+    // The bar shows at once from the page's copy; once saved, its words and the place Undo restores to follow the row
+    // the database deleted. Nothing deleted (already gone elsewhere) or not saved: no bar.
     setToast(null);
+    setBarHeld(false);
+    setBarLeft(false);
     setUndoBar({ slot, saving });
-    void saving.then((saved) => {
-      if (!saved) setUndoBar((u) => (u?.slot.id === slot.id ? null : u));
+    void saving.then((restore) => {
+      setUndoBar((u) => (u?.slot.id === slot.id ? (restore ? { ...u, slot: restore } : null) : u));
     });
   }
 
@@ -352,15 +373,16 @@ export function ProgramGrid({
     const bar = undoBar;
     if (!bar) return;
     setUndoBar(null);
-    const { slot } = bar;
-    void bar.saving.then((saved) => {
-      // Not saved means it was already put back; a chip with this id means Undo already ran.
-      if (!saved || slotsRef.current.some((x) => x.id === slot.id) || isLocked(slot.week)) return;
+    void bar.saving.then((restore) => {
+      // Null: nothing to put back (not saved, so already back, or already gone elsewhere). A chip with this id means
+      // Undo already ran.
+      if (!restore || slotsRef.current.some((x) => x.id === restore.id) || isLocked(restore.week)) return;
       void optimistic(
-        (s) => restoreSlot(s, slot),
+        (s) => restoreSlot(s, restore),
         () =>
-          addProgramWorkout({ id: slot.id, programId: program.id, week: slot.week, day: slot.day, workoutId: slot.workoutId, position: slot.position }),
-        (s) => s.filter((x) => x.id !== slot.id),
+          addProgramWorkout({ id: restore.id, programId: program.id, week: restore.week, day: restore.day, workoutId: restore.workoutId, position: restore.position }),
+        (s) => s.filter((x) => x.id !== restore.id),
+        undoFailedMessage(restore.workoutName),
       );
     });
   }
@@ -812,7 +834,7 @@ export function ProgramGrid({
 
       {undoBar ? (
         <div className={styles.undoRegion} role="status">
-          <div className={styles.undoBar}>
+          <div className={styles.undoBar} onPointerEnter={holdBar} onPointerLeave={releaseBar} onFocus={holdBar} onBlur={releaseBar}>
             <span>{removedMessage(undoBar.slot.workoutName, undoBar.slot.week, undoBar.slot.day)}</span>
             <button type="button" className={styles.undoButton} onClick={undoRemove}>
               Undo

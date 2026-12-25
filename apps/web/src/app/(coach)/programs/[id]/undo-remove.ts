@@ -1,3 +1,4 @@
+import type { RemovedSlot } from '../actions';
 import type { Slot } from './program-grid';
 
 /** How long the bar offers Undo after a workout is removed from a program. */
@@ -16,4 +17,16 @@ export function restoreSlot(slots: Slot[], slot: Slot): Slot[] {
   const taken = slots.some((s) => inCell(s) && s.position === slot.position);
   const shifted = taken ? slots.map((s) => (inCell(s) && s.position >= slot.position ? { ...s, position: s.position + 1 } : s)) : slots;
   return [...shifted, slot];
+}
+
+/** What Undo says when putting the workout back fails. */
+export const undoFailedMessage = (name: string) => `Couldn't put ${name} back. Add it again from the Library.`;
+
+/**
+ * The slot to put back: the row the database actually deleted, not the page's copy (another window may have moved it).
+ * Null when nothing was deleted (it was already gone), or the saved row has no workout name to show.
+ */
+export function slotToRestore(page: Slot, removed: RemovedSlot | null): Slot | null {
+  if (!removed || !removed.workoutName) return null;
+  return { id: page.id, week: removed.week, day: removed.day, position: removed.position, workoutId: removed.workoutId, workoutName: removed.workoutName };
 }

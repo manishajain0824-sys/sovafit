@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { removedMessage, restoreSlot, UNDO_SECONDS } from './undo-remove';
+import { removedMessage, restoreSlot, slotToRestore, undoFailedMessage, UNDO_SECONDS } from './undo-remove';
 
 const slot = (id: string, position: number, week = 2, day = 3) => ({ id, week, day, position, workoutId: `w-${id}`, workoutName: id });
 
@@ -42,5 +42,25 @@ describe('restoreSlot', () => {
     const a = slot('a', 0);
     const list = [a];
     expect(restoreSlot(list, a)).toBe(list);
+  });
+});
+
+describe('undoFailedMessage', () => {
+  it('names the workout and says where to add it again', () => {
+    expect(undoFailedMessage('Lower A')).toBe("Couldn't put Lower A back. Add it again from the Library.");
+  });
+});
+
+describe('slotToRestore', () => {
+  const page = slot('a', 0, 2, 3);
+  it('follows the row the database deleted, including a different place and workout', () => {
+    const restored = slotToRestore(page, { week: 1, day: 5, position: 4, workoutId: 'w-new', workoutName: 'Upper B' });
+    expect(restored).toEqual({ id: 'a', week: 1, day: 5, position: 4, workoutId: 'w-new', workoutName: 'Upper B' });
+  });
+  it('is null when nothing was deleted (already gone elsewhere)', () => {
+    expect(slotToRestore(page, null)).toBeNull();
+  });
+  it('is null rather than show a wrong or empty name', () => {
+    expect(slotToRestore(page, { week: 2, day: 3, position: 0, workoutId: 'w-a', workoutName: '' })).toBeNull();
   });
 });

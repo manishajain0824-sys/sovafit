@@ -284,13 +284,27 @@ export async function setProgramDayAlternates(input: {
   if (error) throw new Error(`Could not save the alternates: ${error.message}`);
 }
 
-export async function removeProgramWorkout(id: string): Promise<void> {
+/** The slot as it was in the database when it was deleted (the page's copy can be old if another window moved it). */
+export type RemovedSlot = { week: number; day: number; position: number; workoutId: string; workoutName: string };
+
+/** Deletes the slot and returns the row that was deleted, or null if it was already gone (deleted elsewhere). */
+export async function removeProgramWorkout(id: string): Promise<RemovedSlot | null> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(id)) throw new Error('Invalid slot');
   const supabase = await createServerSupabase();
   // Removing a slot that's already gone is fine: the coach wanted it gone.
-  const { error } = await supabase.from('program_workouts').delete().eq('id', id).eq('workspace_id', workspaceId);
+  const { data, error } = await supabase
+    .from('program_workouts')
+    .delete()
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .select('week, day, position, workout_id');
   if (error) throw new Error(`Could not remove the workout: ${error.message}`);
+  const row = data?.[0];
+  if (!row) return null;
+  // The name of the workout the slot really held, so Undo never shows the page's (possibly old) name.
+  const { data: workout } = await supabase.from('workouts').select('name').eq('id', row.workout_id).eq('workspace_id', workspaceId).maybeSingle();
+  return { week: row.week, day: row.day, position: row.position, workoutId: row.workout_id, workoutName: workout?.name ?? '' };
 }
 
 export type DuplicateProgramOutcome = { ok: true; id: string } | ActionFailure;

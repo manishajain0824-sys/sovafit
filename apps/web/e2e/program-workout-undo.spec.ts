@@ -93,7 +93,7 @@ test('when saving the Undo fails, the workout goes away again, a message shows, 
   // The Undo's save never reaches the server.
   await page.route('**/programs/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
   await bar.getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByText("Couldn't save that change, so it was undone. Please try again.")).toBeVisible();
+  await expect(page.getByText(`Couldn't put ${name} back. Add it again from the Library.`, { exact: true })).toBeVisible();
   await expect(cell.getByRole('button', { name: name, exact: true })).toHaveCount(0);
   expect(await slotCount()).toBe(0);
 
@@ -101,4 +101,93 @@ test('when saving the Undo fails, the workout goes away again, a message shows, 
   await page.reload();
   await expect(cell.getByRole('button', { name: name, exact: true })).toHaveCount(0);
   expect(await slotCount()).toBe(0);
+});
+
+/** A one-workout program and the helpers the cases below share. */
+async function oneWorkoutProgram(page: import('@playwright/test').Page, label: string, weeks = 2) {
+  const name = `Lower A ${unique()}`;
+  const program = `${label} ${unique()}`;
+  created.workouts.push(name);
+  created.programs.push(program);
+  await signInAsCoach(page);
+  await createWorkout(page, name);
+  await createProgram(page, program, weeks, [{ week: 1, day: 2, workoutName: name }]);
+  const programId = /\/programs\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? '';
+  const remove = async () => {
+    const cell = programCell(page, 1, 2);
+    await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await cell.getByRole('menuitem', { name: 'Remove' }).click();
+  };
+  const row = async () => {
+    const { data, error } = await admin.from('program_workouts').select('id, week, day, position, workout_id').eq('program_id', programId);
+    if (error) throw error;
+    return data;
+  };
+  return { name, programId, remove, row };
+}
+
+test('the bar stays while the pointer or focus is on it, then goes', async ({ page }) => {
+  test.slow();
+  const name = `Lower A ${unique()}`;
+  const program = `Undo hold ${unique()}`;
+  created.workouts.push(name);
+  created.programs.push(program);
+  await signInAsCoach(page);
+  await createWorkout(page, name);
+  await createProgram(page, program, 1, [
+    { week: 1, day: 2, workoutName: name },
+    { week: 1, day: 3, workoutName: name },
+  ]);
+  const removeOn = async (day: number) => {
+    const cell = programCell(page, 1, day);
+    await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await cell.getByRole('menuitem', { name: 'Remove' }).click();
+  };
+
+  const first = page.getByRole('status').filter({ hasText: `${name} removed from Week 1, Day 2` });
+  await removeOn(2);
+  await expect(first).toBeVisible();
+  await first.hover();
+  await page.waitForTimeout(6500);
+  await expect(first).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(first).toBeHidden({ timeout: 6000 });
+
+  const second = page.getByRole('status').filter({ hasText: `${name} removed from Week 1, Day 3` });
+  await removeOn(3);
+  await expect(second).toBeVisible();
+  await second.getByRole('button', { name: 'Undo' }).focus();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(6500);
+  await expect(second).toBeVisible();
+  await second.getByRole('button', { name: 'Undo' }).blur();
+  await expect(second).toBeHidden({ timeout: 6000 });
+});
+
+test('Undo puts the workout back where the database had it, when another window moved it', async ({ page }) => {
+  test.slow();
+  const { name, remove, row } = await oneWorkoutProgram(page, 'Undo moved');
+  const [saved] = await row();
+  // Another window moves it to Week 2, Day 5 while this page still shows it on Week 1, Day 2.
+  const { error } = await admin.from('program_workouts').update({ week: 2, day: 5, position: 0 }).eq('id', saved?.id ?? '');
+  expect(error).toBeNull();
+  await remove();
+  const bar = page.getByRole('status').filter({ hasText: `${name} removed from Week 2, Day 5` });
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: 'Undo' }).click();
+  await expect(programCell(page, 2, 5).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(programCell(page, 1, 2).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  expect(await row()).toEqual([{ ...saved, week: 2, day: 5, position: 0 }]);
+});
+
+test('no Undo bar when the workout was already deleted in another window', async ({ page }) => {
+  test.slow();
+  const { remove, row } = await oneWorkoutProgram(page, 'Undo gone');
+  const [saved] = await row();
+  await admin.from('program_workouts').delete().eq('id', saved?.id ?? '');
+  await remove();
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  expect(await row()).toEqual([]);
 });
