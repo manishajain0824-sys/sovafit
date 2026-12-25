@@ -4,10 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { authLeadStrongStyle, authLeadStyle, authSpinnerColor } from '@/components/ui/painter-auth';
+import { ADULT_MISSING, AgreementAsk, ConsentBanner, ConsentTick, QuietButton } from '@/components/consent/consent-parts';
 import { BirthDateFields, TickBox } from '@/components/profile/birth-date-fields';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { joinCode, joinInvite, joinMessage, loadInvite, type InviteDetails, type JoinFailure } from '@/lib/join-invite';
 import { joinQuestion } from '@/lib/claim';
+import { agreementShown, tickNow } from '@/lib/join-consent';
+import { agreementQueue, askOnJoin, joinConsentOn } from '@/lib/join-consent-api';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { supabase } from '@/lib/supabase';
@@ -35,9 +38,13 @@ export default function JoinInvite() {
   // Age gate (8 Dec 2026): date of birth required, and the "I'm 18 or older" box ticked.
   const [dob, setDob] = useState<BirthDateParts>({ day: '', month: '', year: '' });
   const [adult, setAdult] = useState(false);
+  // Join consent (lib/join-consent.ts): read with the invite, so the box never appears under someone's finger. Off or
+  // unreadable: today's screen. Once the box is on the screen it stays.
+  const [consentOn, setConsentOn] = useState(false);
+  const [health, setHealth] = useState(false);
   const [underAge, setUnderAge] = useState(false);
   // Errors checked on the phone, each shown under its field.
-  const [fieldErrors, setFieldErrors] = useState<{ firstName?: ErrorCode; lastName?: ErrorCode; password?: ErrorCode; dob?: ErrorCode; adult?: ErrorCode }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ firstName?: ErrorCode; lastName?: ErrorCode; password?: ErrorCode; dob?: ErrorCode; adult?: ErrorCode; health?: ErrorCode }>({});
   const lastRef = useRef<TextFieldHandle>(null);
   const passwordRef = useRef<TextFieldHandle>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +54,8 @@ export default function JoinInvite() {
 
   const load = useCallback(async () => {
     setInvite(null);
-    const details = await loadInvite(supabase, token);
+    const [details, on] = await Promise.all([loadInvite(supabase, token), joinConsentOn()]);
+    setConsentOn(on);
     setInvite(details);
     if (details.status === 'valid') {
       setFirstName(details.firstName);
@@ -79,13 +87,15 @@ export default function JoinInvite() {
         password.length < PASSWORD_MIN_LENGTH ? ('password_too_short' as const) : passwordBytes(password) > PASSWORD_MAX_LENGTH ? ('password_too_long' as const) : undefined,
       dob: birth.ok ? undefined : birth.reason === 'missing' ? ('dob_missing' as const) : ('dob_invalid' as const),
       adult: adult ? undefined : ('adult_confirm_required' as const),
+      health: !consentOn || health ? undefined : ('health_consent_required' as const),
     };
     setFieldErrors(found);
     setError(null);
-    if (!first.success || !last.success || found.password || !birth.ok || !adult) return;
+    if (!first.success || !last.success || found.password || !birth.ok || !adult || found.health) return;
     setBusy(true);
     setError(null);
     setFailure(null);
+    const tick = consentOn ? tickNow('join') : null;
     const result = await joinInvite(supabase, {
       token: token ?? '',
       password,
@@ -93,6 +103,7 @@ export default function JoinInvite() {
       lastName: last.data,
       dateOfBirth: birth.date,
       adult: true,
+      ...(tick ? { agreement: agreementShown() } : {}),
     });
     setBusy(false);
     if (!result.ok && result.reason === 'under_18') {
@@ -101,6 +112,9 @@ export default function JoinInvite() {
     }
     if (result.ok) {
       // Signed in: accept-invite already linked the coach, and "/" routes to Today.
+      // Their yes is kept here too and sent once more (safe twice): an older server, or one that couldn't save it, must
+      // not make the app ask again. Counted before the app opens.
+      if (tick) void agreementQueue.add(result.userId, tick);
       setJoined(true);
       router.replace('/');
       return;
@@ -110,11 +124,7 @@ export default function JoinInvite() {
   }
 
   if (joined || invite === null) {
-    return (
-      <AuthShell title="Your invite">
-        <ActivityIndicator size="large" color={authSpinnerColor(scheme)} accessibilityLabel="Loading your invite" />
-      </AuthShell>
-    );
+    return <LoadingInvite />;
   }
 
   if (invite.status === 'offline' || invite.status === 'server') {
@@ -152,7 +162,7 @@ export default function JoinInvite() {
   }
   // Already signed in with the invited email (e.g. a removed client tapping a new invite): ask "Join <business>?"
   // first; opening the app on its own never joins a coach.
-  if (session) return <AcceptAndEnter workspaceName={invite.workspaceName} />;
+  if (session) return <AcceptAndEnter workspaceName={invite.workspaceName} userId={session.user.id} consentOn={consentOn} />;
 
   if (underAge) {
     return (
@@ -165,6 +175,10 @@ export default function JoinInvite() {
     );
   }
 
+  const toggleAdult = () => {
+    setAdult((a) => !a);
+    setFieldErrors((f) => ({ ...f, adult: undefined }));
+  };
   const offerSignIn = failure !== null && SIGN_IN_REASONS.includes(failure.reason);
   return (
     <AuthShell title={`Join ${invite.workspaceName}`} note="Your coach is waiting!">
@@ -232,20 +246,41 @@ export default function JoinInvite() {
         }}
         error={fieldErrors.dob}
         hint="Only you and your coach can see it."
+        wrapWhenLarge={consentOn}
       />
-      <View style={{ gap: space[1] }}>
-        <TickBox
+      {consentOn ? (
+        <ConsentTick
           testID="adult-tick"
-          label="I'm 18 or older"
+          label="I’m 18 or older"
           on={adult}
-          onToggle={() => {
-            setAdult((a) => !a);
-            setFieldErrors((f) => ({ ...f, adult: undefined }));
-          }}
+          onToggle={toggleAdult}
+          {...(fieldErrors.adult ? { error: { code: fieldErrors.adult, text: ADULT_MISSING } } : {})}
         />
-        {fieldErrors.adult ? <ErrorText testID="adult-tick-error" code={fieldErrors.adult} /> : null}
-      </View>
-      {error ? <ErrorText testID="join-error" code={error.code}>{error.text}</ErrorText> : null}
+      ) : (
+        <View style={{ gap: space[1] }}>
+          <TickBox testID="adult-tick" label="I'm 18 or older" on={adult} onToggle={toggleAdult} />
+          {fieldErrors.adult ? <ErrorText testID="adult-tick-error" code={fieldErrors.adult} /> : null}
+        </View>
+      )}
+      {/* Not under "Go to sign in": nothing is agreed there. */}
+      {consentOn && !offerSignIn ? (
+        <AgreementAsk
+          when="join"
+          on={health}
+          onToggle={() => {
+            setHealth((h) => !h);
+            setFieldErrors((f) => ({ ...f, health: undefined }));
+          }}
+          missing={fieldErrors.health !== undefined}
+        />
+      ) : null}
+      {!error ? null : consentOn && (failure?.reason === 'offline' || failure?.reason === 'account_exists') ? (
+        <ConsentBanner testID="join-error" tone={failure.reason === 'offline' ? 'error' : 'plain'} code={error.code}>
+          {joinMessage(failure.reason, invite.workspaceName)}
+        </ConsentBanner>
+      ) : (
+        <ErrorText testID="join-error" code={error.code}>{error.text}</ErrorText>
+      )}
       {offerSignIn ? (
         <Button
           testID="go-sign-in"
@@ -260,7 +295,7 @@ export default function JoinInvite() {
 }
 
 /** Accepts the pending invite for the signed-in email once, then enters the app. */
-function AcceptAndEnter({ workspaceName }: { workspaceName: string }) {
+function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: string; userId: string; consentOn: boolean }) {
   // Opening the invite link is the client's choice, but joining still waits for a tap on "Join <business>", with what
   // the coach will see spelled out (same question as Home).
   const { join } = useSession();
@@ -268,22 +303,68 @@ function AcceptAndEnter({ workspaceName }: { workspaceName: string }) {
   const { scheme } = useTheme();
   const [joining, setJoining] = useState(false);
   const [done, setDone] = useState(false);
+  // Join consent: null while we look whether this person agreed before (only with the switch on).
+  const [ask, setAsk] = useState<boolean | null>(consentOn ? null : false);
+  const [health, setHealth] = useState(false);
+  const [missing, setMissing] = useState(false);
   const question = joinQuestion(workspaceName);
 
+  useEffect(() => {
+    if (!consentOn) return;
+    let alive = true;
+    void askOnJoin(userId).then((v) => {
+      if (alive) setAsk(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [consentOn, userId]);
+
   async function accept() {
+    if (ask && !health) {
+      setMissing(true);
+      return;
+    }
     setJoining(true);
-    await join();
+    const tick = ask ? tickNow('join') : null;
+    // Agreed "by joining": only when a coach really was linked.
+    if ((await join()) && tick) void agreementQueue.add(userId, tick);
     setDone(true);
   }
 
   if (done) return <Redirect href="/" />;
+  if (ask === null) return <LoadingInvite />;
   return (
     <AuthShell title={question.title}>
       <Text style={authLeadStyle(scheme)} testID="join-invite-question">
         {question.body}
       </Text>
+      {ask ? (
+        <AgreementAsk
+          when="join"
+          on={health}
+          onToggle={() => {
+            setHealth((h) => !h);
+            setMissing(false);
+          }}
+          missing={missing}
+        />
+      ) : null}
       <Button testID="join-invite" title={question.button} onPress={() => void accept()} busy={joining} />
-      <TextButton testID="join-invite-not-now" title="Not now" onPress={() => router.replace('/')} />
+      {ask ? (
+        <QuietButton testID="join-invite-not-now" title="Not now" onPress={() => router.replace('/')} />
+      ) : (
+        <TextButton testID="join-invite-not-now" title="Not now" onPress={() => router.replace('/')} />
+      )}
+    </AuthShell>
+  );
+}
+
+function LoadingInvite() {
+  const { scheme } = useTheme();
+  return (
+    <AuthShell title="Your invite">
+      <ActivityIndicator size="large" color={authSpinnerColor(scheme)} accessibilityLabel="Loading your invite" />
     </AuthShell>
   );
 }

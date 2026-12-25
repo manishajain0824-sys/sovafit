@@ -28,8 +28,8 @@ type SessionState = {
   claimError: string | null;
   /** "Check again": re-reads the coach link and any waiting invite. Read only: it never joins a coach. */
   recheck: () => Promise<void>;
-  /** Joins the invited coach (claimWorkspace). Only on the client's say-so: "Join" or opening an invite link. */
-  join: () => Promise<void>;
+  /** Joins the invited coach (claimWorkspace). Only on the client's say-so: "Join" or opening an invite link. True: a coach is linked. */
+  join: () => Promise<boolean>;
 };
 
 const SessionContext = createContext<SessionState | null>(null);
@@ -81,30 +81,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    * current link and any waiting invite. Opening the app, signing in and "Check again" are all read only, so no coach
    * is ever linked without the client agreeing (security review 2026-11-28, L3).
    */
-  const runCheck = useCallback(async (id: string, mode: 'claim' | 'read') => {
+  const runCheck = useCallback(async (id: string, mode: 'claim' | 'read'): Promise<boolean> => {
     const ticket = ++latest.current;
     try {
       const workspace = mode === 'claim' ? await claimWorkspace() : await currentWorkspace();
       const [removed, coachAccount, pending] = workspace
         ? [null, null, null]
         : await Promise.all([removedFrom(), coachAccountOf(id), pendingInvite()]);
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return workspace !== null;
       setClaimError(null);
       setClaimed({ userId: id, workspace, removedFrom: removed, coachAccount, pendingInvite: coachAccount ? null : pending });
       // The next launch draws the app from this answer at once (and none when there is no coach).
       void cacheClaim(id, workspace);
+      return workspace !== null;
     } catch (e) {
       const forget = forgetsSavedClaim(mode, e);
       if (!isNetworkFailure(e)) reportError('auth', e, { step: `claim_${mode}` });
       // Only for now (no signal, an outage): the saved link is read here too, because an offline check can fail
       // before the launch's own read of it has finished, and it must still keep the client in.
       const saved = forget ? null : await readCachedClaim(id);
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return false;
       setClaimError('Could not check your invite. Try again.');
       // Transient failures never disconnect a client who was connected; a definitive refusal of the read-only check
       // moves them out and forgets the saved link (claimedAfterFailure).
       setClaimed((prev) => claimedAfterFailure(prev, id, mode, e, saved).claimed);
       if (forget) void cacheClaim(id, null);
+      return false;
     }
   }, []);
 
@@ -125,9 +127,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (userId) await runCheck(userId, 'read');
   }, [userId, runCheck]);
 
-  const join = useCallback(async () => {
-    if (userId) await runCheck(userId, 'claim');
-  }, [userId, runCheck]);
+  const join = useCallback(async () => (userId ? runCheck(userId, 'claim') : false), [userId, runCheck]);
 
   // Re-read the coach link (and the phone's time zone) whenever the app comes back to the foreground, so a client
   // the coach removed sees it without signing out. Read only: it never joins a coach. Access itself is enforced by the database either way.
