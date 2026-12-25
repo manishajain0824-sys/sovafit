@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signInAsCoach } from './helpers';
 
-// The meal plan builder against the agreed mockup (mockup 3). Phone width 390: one day per screen with a Mon to Sun
-// picker, the week tabs and the day target on the page, the "Add to ..." panel under the day, and one row of actions at
+// The meal plan builder against Version 24 (look B). Phone width 390: one day per screen with a Mon to Sun
+// strip that shows each day's target, the week pills and Daily calories on the page, the "Add to ..." panel under the day, and one row of actions at
 // the end of the page (no stuck bar over the day total). Wider: the full week grid with the panel beside it, and no
 // sideways scroll on a tablet. MEAL_PLAN_SHOTS=<folder> also saves Light and Dark screenshots at each width.
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -75,13 +75,15 @@ const DAY_NAMES =['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** Picks the meal, then adds a quick line from the panel on the page (optionally as a choice). */
 async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false) {
   await page.getByTestId(`cell-${day}-${slot}`).click();
-  const add = page.getByRole('region', { name: `Add to ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
+  // A filled single-meal cell opens in Swap (drawn g4), where Offer a choice adds the next option.
+  const add = page.getByRole('region', { name: `${asChoice ? 'Swap' : 'Add to'} ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   if (asChoice) await add.getByTestId('offer-choice').check();
   await add.getByTestId('line-name').fill(name);
   await add.getByTestId('line-kcal').fill(kcal);
   await add.getByTestId('line-add').click();
   await expect(page.getByTestId(`cell-${day}-${slot}`)).toContainText(name);
+  await page.getByRole('dialog').getByLabel('Close').click();
 }
 
 test('the meal plan builder fits a phone: one day per screen, nothing wraps, clips or hides', async ({ page }) => {
@@ -91,19 +93,17 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await page.getByTestId('plan-cycle').selectOption('4');
 
   // The builder starts at "All meal plans": no Nutrition title or tabs above it, and no stuck action bar.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Steady week');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('New meal plan');
   await expect(page.getByRole('link', { name: 'Recipes', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-phone-action-bar]')).toHaveCount(0);
 
-  // The day target is one field on the page: "Check fit against Day target ... kcal", optional until typed.
-  const target = page.getByLabel('Day target in kcal');
-  await expect(target).toHaveAttribute('placeholder', 'optional');
-  await expect(page.getByTestId('plan-target-field')).toContainText('Check fit against');
-  await expect(page.getByTestId('plan-target-field')).toContainText('kcal');
-  expect((await box(page.getByTestId('plan-target-field'))).height).toBeGreaterThanOrEqual(44);
+  // A template (no client in For) has Daily calories in the Weekly plan header.
+  const target = page.getByTestId('plan-daily');
+  await expect(target).toBeVisible();
+  expect((await box(target)).height).toBeGreaterThanOrEqual(36);
 
   // Four week tabs: one line, none wrapped (36 px drawn as in the mockup; the tap area is 44 px).
-  const weeks = page.getByRole('tablist', { name: 'Week of the cycle' }).getByRole('tab');
+  const weeks = page.getByRole('group', { name: 'Week of the plan' }).getByRole('button');
   await expect(weeks).toHaveCount(4);
   const weekBoxes = await Promise.all([0, 1, 2, 3].map((i) => box(weeks.nth(i))));
   for (const b of weekBoxes) {
@@ -111,11 +111,11 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
     expect(b.height).toBeGreaterThanOrEqual(36);
     expect(b.x + b.width).toBeLessThanOrEqual(390);
   }
-  await expect(page.getByText('Repeats every 4 weeks')).toBeVisible();
+  await expect(page.getByTestId('plan-cycle')).toHaveValue('4');
 
   // All seven days are in reach at once: a day picker across the card, every day inside the screen.
   const days = page.getByRole('tablist', { name: 'Day of the week' }).getByRole('tab');
-  await expect(days).toHaveText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  await expect(days).toHaveText([/^Mon/, /^Tue/, /^Wed/, /^Thu/, /^Fri/, /^Sat/, /^Sun/]);
   for (let i = 0; i < 7; i++) {
     const b = await box(days.nth(i));
     expect(b.x).toBeGreaterThanOrEqual(0);
@@ -127,8 +127,8 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await expect(page.getByTestId('cell-1-Lunch')).toBeVisible();
   await expect(page.getByTestId('cell-2-Lunch')).toBeHidden();
 
-  // Nothing to copy yet: Copy day is off.
-  await expect(page.getByTestId('copy-open')).toHaveAttribute('aria-disabled', 'true');
+  // Copy day is a quiet pill under the week table.
+  await expect(page.getByTestId('copy-day')).toBeVisible();
   await auditSizes(page, 'phone, empty plan');
   await shoot(page, '01-empty');
 
@@ -142,21 +142,18 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await target.fill('1800');
   await expect(page.getByTestId('total-3')).toContainText('1,380 kcal');
   await expect(page.getByTestId('total-1')).toBeHidden();
-  await expect(page.getByTestId('copy-open')).not.toHaveAttribute('aria-disabled', 'true');
 
-  // The panel sits under the day card, with its four sources two by two.
+  // Nothing sits under the day card until a meal is tapped; then the add panel is a full-screen sheet with its four sources.
+  await expect(page.getByTestId('add-panel')).toHaveCount(0);
+  await page.getByTestId('cell-3-Snack').click();
   const panel = page.getByTestId('add-panel');
-  const total = await box(page.getByTestId('total-3'));
-  expect((await box(panel)).y).toBeGreaterThanOrEqual(total.y + total.height);
   const sources = panel.getByRole('tab');
   await expect(sources).toHaveText(['Recipes', 'Foods', 'Coach meals', 'Quick line']);
-  expect(Math.round((await box(sources.nth(0))).y)).toBe(Math.round((await box(sources.nth(1))).y));
-  expect((await box(sources.nth(2))).y).toBeGreaterThan((await box(sources.nth(0))).y);
+  await page.getByRole('dialog').getByLabel('Close').click();
 
   // The actions are one group at the end of the page, under the panel: every button fits the screen at 44 px.
   const acts = page.getByRole('group', { name: 'Meal plan actions' });
-  await expect(acts.getByRole('button')).toHaveText(['Save plan', 'Save and assign', 'Copy day', 'Discard changes']);
-  expect((await box(acts)).y).toBeGreaterThanOrEqual((await box(panel)).y + (await box(panel)).height);
+  await expect(acts.getByRole('button')).toHaveText(['Save plan']);
   for (const b of await acts.getByRole('button').all()) {
     const r = await box(b);
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -171,7 +168,7 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await shoot(page, '02-wednesday');
 
   // Copy Wednesday to Thursday, then see it on Thursday.
-  await page.getByTestId('copy-open').click();
+  await page.getByTestId('copy-day').click();
   const copy = page.getByRole('dialog', { name: 'Copy' });
   await copy.getByLabel('From day').selectOption('3');
   await copy.getByLabel('To day').selectOption('4');
@@ -184,7 +181,7 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
 test.describe('wider than a phone', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('the week grid sits beside the Add panel, a meal swaps from its pop-over, and a tablet never scrolls sideways', async ({ page }) => {
+  test('the week grid sits beside the Add panel, a meal swaps from the drawer, and a tablet never scrolls sideways', async ({ page }) => {
     await signInAsCoach(page);
     await page.goto('/nutrition/plans/new');
     await page.getByTestId('plan-name').fill('Lean week');
@@ -194,53 +191,56 @@ test.describe('wider than a phone', () => {
     await expect(grid).toBeVisible();
     await expect(grid.getByRole('columnheader')).toHaveText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
 
-    // The panel is on the page beside the grid, named after the meal picked.
+    // Nothing sits under the table until a meal is tapped; then the panel is a right-hand drawer named after the meal.
     const panel = page.getByTestId('add-panel');
+    await expect(panel).toHaveCount(0);
+    await page.getByTestId('cell-1-Breakfast').click();
     await expect(page.getByRole('region', { name: 'Add to Monday breakfast' })).toBeVisible();
-    const g = await box(grid);
-    const p = await box(panel);
-    expect(p.x).toBeGreaterThanOrEqual(g.x + g.width);
-    expect(Math.round(p.width)).toBe(330);
+    await page.waitForTimeout(500);
+    const drawer = await box(page.getByRole('dialog'));
+    expect(Math.round(drawer.x + drawer.width)).toBe(1280);
+    await page.getByRole('dialog').getByLabel('Close').click();
 
     await addQuickLine(page, 1, 'Breakfast', 'Greek yoghurt bowl', '380');
     await addQuickLine(page, 1, 'Lunch', 'Chicken rice bowl', '457');
     await addQuickLine(page, 1, 'Dinner', 'Paneer bowl', '520');
     await addQuickLine(page, 1, 'Dinner', 'Lentil soup', '430', true);
     await addQuickLine(page, 2, 'Lunch', 'Tuna wrap', '480');
-    await page.getByLabel('Day target in kcal').fill('1800');
+    await page.getByTestId('plan-daily').fill('1800');
     await expect(page.getByTestId('cell-1-Dinner')).toContainText('Choose 1');
     await auditSizes(page, 'desktop, week with a choice');
-    await expect(page.getByTestId('total-1').getByTestId('day-chip')).toHaveAttribute('data-fit', 'down');
+    await expect(page.getByTestId('mark-1')).toBeVisible();
 
-    // Swap: the picked meal shows a swap button; its pop-over offers the plan's other lunches with the calorie difference.
+    // Swap: a tap on the filled cell opens the drawer in Swap; it offers the plan's other lunches with the calorie difference.
     await page.getByTestId('cell-1-Lunch').click();
-    await page.getByTestId('swap-open').click();
-    const pop = page.getByTestId('cell-pop');
-    await expect(pop).toContainText('Swap Mon lunch');
-    await expect(pop.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
-    await expect(pop.getByRole('button', { name: 'Search all recipes' })).toBeVisible();
-    await auditSizes(page, 'desktop, swap pop-over open');
+    const swapDrawer = page.getByRole('dialog');
+    await expect(swapDrawer).toContainText('Swap Monday lunch');
+    await expect(swapDrawer).toContainText('Suggestions for Chicken rice bowl');
+    await expect(swapDrawer.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
+    await page.waitForTimeout(500); // let the drawer finish sliding in before measuring
+    await auditSizes(page, 'desktop, swap drawer open');
     if (shots) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await shoot(page, '03-desktop-swap', 1440);
       await page.setViewportSize({ width: 1280, height: 800 });
     }
-    await pop.getByTestId('swap-suggestion').click();
+    await swapDrawer.getByTestId('swap-suggestion').click();
     await expect(page.getByTestId('cell-1-Lunch')).toContainText('Tuna wrap');
-    await expect(pop).toBeHidden();
 
-    // "Search all recipes" turns the panel into the swap for that meal; Cancel turns it back.
-    await page.getByTestId('swap-open').click();
-    await page.getByTestId('swap-item').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // A tap on the cell opens the drawer in Swap for that meal (all recipes by typing); Cancel turns it into Add.
+    await page.getByTestId('cell-1-Lunch').click();
     await expect(page.getByRole('region', { name: 'Swap Monday lunch' })).toContainText('Pick what replaces Tuna wrap.');
     await page.getByTestId('swap-cancel').click();
     await expect(page.getByRole('region', { name: 'Add to Monday lunch' })).toBeVisible();
+    await page.getByRole('dialog').getByLabel('Close').click();
 
     // Fill the week out for the screenshots.
     if (shots) {
       await addQuickLine(page, 1, 'Snack', 'Apple and nuts', '210');
       for (const to of ['3', '4', '5']) {
-        await page.getByTestId('copy-open').click();
+        await page.getByTestId('copy-day').click();
         const copy = page.getByRole('dialog', { name: 'Copy' });
         await copy.getByLabel('From day').selectOption('1');
         await copy.getByLabel('To day').selectOption(to);
@@ -268,9 +268,7 @@ test.describe('wider than a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(820);
     expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const total = await box(page.getByTestId('total-1'));
-    const tabletPanel = await box(panel);
-    expect(tabletPanel.y).toBeGreaterThanOrEqual(total.y + total.height);
-    expect((await box(page.getByRole('group', { name: 'Meal plan actions' }))).y).toBeGreaterThanOrEqual(tabletPanel.y + tabletPanel.height);
+    expect((await box(page.getByRole('group', { name: 'Meal plan actions' }))).y).toBeGreaterThanOrEqual(total.y + total.height);
     await expect(page.locator('[data-phone-action-bar]')).toHaveCount(0);
     await shoot(page, '05-tablet', 820);
   });

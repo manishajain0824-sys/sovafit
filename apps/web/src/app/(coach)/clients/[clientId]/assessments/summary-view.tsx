@@ -84,6 +84,8 @@ export function SummaryView({
       <p className={styles.printOnly}>
         {client.name} · Movement assessment
       </p>
+      {/* The workout first, full width; the other cards as they were (Final A). */}
+      {slots.suggestedWorkout}
       <div className={styles.summaryGrid}>
         <div className={styles.summaryCol}>
           <ScoreCard score={assessment.score ?? scores.overall} tests={scores.tests} names={names} />
@@ -162,7 +164,6 @@ export function SummaryView({
             </Card>
           ) : null}
           {slots.limitations}
-          {slots.suggestedWorkout}
         </div>
       </div>
     </div>

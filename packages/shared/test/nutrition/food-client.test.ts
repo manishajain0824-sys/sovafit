@@ -6,6 +6,7 @@ import {
   parseNutrient,
   emptyCustomFoodForm,
   foodErrorMessage,
+  foodRemoveErrorMessage,
   foodLoadErrorMessage,
   foodFromVersionRow,
   parseAmount,
@@ -120,6 +121,10 @@ describe('customFoodPayload', () => {
 describe('foodErrorMessage', () => {
   it('speaks plainly', () => {
     expect(foodErrorMessage('54000')).toMatch(/30 foods/);
+    // Remove on a list row at the 1,000-marker cap says nothing about meals.
+    expect(foodRemoveErrorMessage('54000')).toBe(foodErrorMessage(null));
+    expect(foodRemoveErrorMessage('PT429')).toBe(foodErrorMessage('PT429'));
+    expect(foodRemoveErrorMessage(null, true)).toBe(foodErrorMessage(null, true));
     expect(foodErrorMessage('PT429')).toMatch(/Too many/);
     expect(foodErrorMessage('x', true)).toMatch(/No signal/);
     expect(foodErrorMessage(undefined)).toMatch(/try again/);
