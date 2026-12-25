@@ -8,6 +8,8 @@ export const PULL_SLOP_PX = 8;
 export const PULL_CLOSE_PX = 90;
 /** Or letting go while still moving down faster than this (a quick flick). */
 export const FLICK_PX_PER_MS = 1;
+/** Letting go this long after the last move counts as no speed at all. */
+const REST_MS = 100;
 /** After a drag the browser may still send a click: ignore clicks for this long. */
 const CLICK_QUIET_MS = 400;
 
@@ -21,10 +23,10 @@ export function isPullDown(dx: number, dy: number): boolean {
   return dy > 0 && dy > Math.abs(dx);
 }
 
-const FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], [data-no-sheet-pull]';
+const FIELD = 'input, textarea, select, [draggable="true"], [contenteditable=""], [contenteditable="true"], [role="slider"], [data-no-sheet-pull]';
 const TEXT_FIELD = 'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable=""], [contenteditable="true"]';
 
-/** A touch that starts on a field or slider is theirs (typing, selecting, sliding), never a pull. */
+/** A touch that starts on a field, slider, draggable row or marked drag handle is theirs (typing, sliding, reordering), never a pull. */
 export function startsOnField(target: Element): boolean {
   return target.closest(FIELD) !== null;
 }
@@ -157,7 +159,9 @@ export function attachSheetPull(dialog: HTMLDialogElement, o: SheetPullOptions):
     g = null;
     if (done.state !== 'pulling') return;
     quietUntil = performance.now() + CLICK_QUIET_MS;
-    const close = e.type === 'touchend' && pullCloses(done.dy, done.speed);
+    // No move for a while: the finger is resting, so the last quick move is old news, not a flick.
+    const speed = e.timeStamp - done.lastT > REST_MS ? 0 : done.speed;
+    const close = e.type === 'touchend' && pullCloses(done.dy, speed);
     springBack();
     if (close) o.onPull();
   };

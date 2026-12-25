@@ -452,6 +452,7 @@ export function CustomizeSheet({
                         type="button"
                         aria-label={`Reorder ${t.def.label}`}
                         className={cx(pin.dragHandle, styles.onHold)}
+                        data-no-sheet-pull=""
                         {...onHold}
                         aria-describedby={locked ? `${hintId} ${lockId}` : hintId}
                         onPointerDown={onHandleDown(t.def.key, g.id)}

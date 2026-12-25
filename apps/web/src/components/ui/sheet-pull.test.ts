@@ -92,6 +92,31 @@ describe('attachSheetPull', () => {
     drag(150, 30);
     expect(onPull).toHaveBeenCalledTimes(1);
   });
+  it('a quick pull, then a pause with the finger resting, then letting go springs back (old speed does not count)', () => {
+    const { dialog, onPull, h } = setup();
+    touch(dialog, 'touchstart', [{ x: 50, y: 100 }], h, 0);
+    touch(dialog, 'touchmove', [{ x: 50, y: 110 }], h, 10);
+    touch(dialog, 'touchmove', [{ x: 50, y: 120 }], h, 20); // 1 px/ms... then faster:
+    touch(dialog, 'touchmove', [{ x: 50, y: 140 }], h, 30); // 2 px/ms
+    touch(dialog, 'touchend', [], h, 1030); // a second later
+    expect(onPull).not.toHaveBeenCalled();
+    expect(dialog.style.transform).toBe('');
+  });
+  it('the same quick pull let go at once still closes', () => {
+    const { dialog, onPull, h } = setup();
+    touch(dialog, 'touchstart', [{ x: 50, y: 100 }], h, 0);
+    touch(dialog, 'touchmove', [{ x: 50, y: 110 }], h, 10);
+    touch(dialog, 'touchmove', [{ x: 50, y: 120 }], h, 20);
+    touch(dialog, 'touchmove', [{ x: 50, y: 140 }], h, 30);
+    touch(dialog, 'touchend', [], h, 60);
+    expect(onPull).toHaveBeenCalledTimes(1);
+  });
+  it('a row you drag (draggable) or a marked handle keeps its own touches', () => {
+    const { dialog, onPull, drag } = setup('<h2 id="h">T</h2><ul><li draggable="true"><span id="d">row</span></li></ul><span data-no-sheet-pull><b id="m">⠿</b></span>');
+    drag(300, 100, dialog.querySelector('#d')!);
+    drag(300, 100, dialog.querySelector('#m')!);
+    expect(onPull).not.toHaveBeenCalled();
+  });
   it('a short slow pull springs back and does not close', () => {
     const { dialog, onPull, drag } = setup();
     drag(160, 900);
