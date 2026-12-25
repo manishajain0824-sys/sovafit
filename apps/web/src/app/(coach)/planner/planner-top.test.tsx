@@ -1,0 +1,63 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { PlannerTop } from './planner-top';
+
+vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
+
+const programs = [{ id: 'p1', name: 'Back In Business', weeks: 4 }];
+const base = {
+  programs,
+  program: programs[0]!,
+  week: 1,
+  scope: 'week' as const,
+  workoutCount: 5,
+  pickedIds: [] as string[],
+  addWorkout: <input aria-label="Add a workout" />,
+  onGo: () => {},
+  onJump: () => {},
+};
+const html = (over: Partial<Parameters<typeof PlannerTop>[0]>) => renderToStaticMarkup(<PlannerTop mode="program" {...base} {...over} />);
+
+/** The opening tag of the button with this label. */
+const tag = (h: string, label: string) => h.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))![0];
+
+describe('PlannerTop, Program', () => {
+  const h = html({});
+  it('puts Picked | Program first, then one hero card', () => {
+    expect(h.indexOf('>Picked<')).toBeLessThan(h.indexOf('card-hero'));
+    expect(h).toContain('aria-current="page"');
+  });
+  it('has the program label, back link, select, week row and analytics switch', () => {
+    for (const t of ['Program</label>', 'Back to program', 'Back In Business', 'Week 1 of 4', '5 workouts', 'Analytics for', 'Jump to analytics', 'This Week', 'Full Program']) expect(h).toContain(t);
+    expect(h).toContain('aria-label="Analytics scope"');
+    expect(h).toContain('href="/programs/p1?week=1"');
+  });
+  it('dims the previous arrow in week 1 and the next arrow in the last week', () => {
+    expect(tag(h, 'Previous week')).toContain('aria-disabled="true"');
+    expect(tag(h, 'Next week')).not.toContain('aria-disabled');
+    expect(tag(html({ week: 4 }), 'Next week')).toContain('aria-disabled="true"');
+  });
+  it('shows the 25% ring', () => {
+    expect(h).toContain('25%');
+  });
+});
+
+describe('PlannerTop, Picked', () => {
+  it('shows Compare, the picked count, the search box and Jump to analytics, with no scope switch', () => {
+    const h = html({ mode: 'picked', program: null, workoutCount: 3, pickedIds: ['a', 'b', 'c'] });
+    for (const t of ['Compare', 'Clear all', 'Picked workouts', '3 workouts', 'Add a workout', 'Analytics', 'Jump to analytics']) expect(h).toContain(t);
+    expect(h).not.toContain('Analytics scope');
+    expect(h).not.toContain('This Week');
+  });
+  it('hides Clear all without picks', () => {
+    expect(html({ mode: 'picked', program: null, workoutCount: 0 })).not.toContain('Clear all');
+  });
+});
+
+describe('PlannerTop, no program', () => {
+  it('shows only the label and the select', () => {
+    const h = html({ program: null });
+    expect(h).toContain('Pick a program…');
+    for (const t of ['Back to program', 'Week 1', 'Jump to analytics', 'This Week']) expect(h).not.toContain(t);
+  });
+});
