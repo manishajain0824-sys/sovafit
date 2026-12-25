@@ -61,6 +61,14 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 
 /* ---------- header ---------- */
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 96%,transparent);-webkit-backdrop-filter:saturate(1.2) blur(14px);backdrop-filter:saturate(1.2) blur(14px)}
+/* Larger text on a phone (200%): the sign-up button gets its own row. In em, so normal text never gets here. */
+.top{container-type:inline-size}
+@container (max-width:17em){
+  .topIn.topIn{flex-wrap:wrap;height:auto;padding-block:10px}
+  .topIn .actions{display:contents}
+  .topIn .menu,.topIn .login{margin-left:auto}
+  .topIn .topBtn{order:1;flex:1 0 100%}
+}
 .topIn{display:flex;align-items:center;gap:8px;height:72px}
 .logo{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:none}
 .logo svg{height:32px;width:auto;display:block}
@@ -405,7 +413,7 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .livePhone .phone{aspect-ratio:640/1020;border-radius:26px 26px 0 0}
   .note{position:static;max-width:none;margin:0 0 20px;order:-1;width:100%;font-size:15px}
 
-  .metrics{grid-template-columns:1fr 1fr;column-gap:16px;margin-top:16px}
+  .metrics{grid-template-columns:repeat(auto-fit,minmax(max(7em,40%),1fr));column-gap:16px;margin-top:16px}
   .metrics li{padding:12px 0}
   .metrics b{font-size:17px}
   .metrics span{font-size:14px;line-height:1.4}

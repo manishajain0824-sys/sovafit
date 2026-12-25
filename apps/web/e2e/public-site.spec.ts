@@ -319,6 +319,44 @@ test.describe('home: Follow one client', () => {
       expect(cut, `cut off at ${width}`).toEqual([]);
     }
   });
+  test('at 200% text no words sit on each other in the header, the five steps and the progress cards', async ({ page }) => {
+    await preview(page);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${SITE}/`);
+      await page.locator('#progress').scrollIntoViewIfNeeded();
+      const bad = await page.evaluate(() => {
+        const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
+        for (const [el, size] of sizes) el.style.fontSize = `${size * 2}px`;
+        const edge = document.documentElement.clientWidth;
+        const out: string[] = [];
+        for (const root of document.querySelectorAll('header, [data-follow] [role=tablist], [data-follow] [id$=-panel], #progress [data-move]')) {
+          // Every visible line of text, with the element it belongs to.
+          const lines: { text: string; el: Element; r: DOMRect }[] = [];
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            const el = n.parentElement!;
+            if (!n.textContent?.trim() || getComputedStyle(el).visibility === 'hidden') continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects()) if (r.width > 1) lines.push({ text: n.textContent.trim().slice(0, 20), el, r });
+          }
+          lines.forEach((a, i) => {
+            if (a.r.right > edge + 1 || a.r.left < -1) out.push(`off the page: ${a.text}`);
+            for (const b of lines.slice(i + 1)) {
+              const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+              const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+              // Line boxes are taller than their letters, so a third of a line may touch.
+              if (a.el !== b.el && x > 1 && y > Math.min(a.r.height, b.r.height) * 0.35) out.push(`${a.text} / ${b.text}`);
+            }
+          });
+          if (lines.length === 0 && root.getBoundingClientRect().width > 0 && !root.matches('[id$=-panel]')) out.push('no words found');
+        }
+        return out;
+      });
+      expect(bad, `at ${width}`).toEqual([]);
+    }
+  });
   test('the page does not move while it loads, at 390 and 1280', async ({ page }) => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });

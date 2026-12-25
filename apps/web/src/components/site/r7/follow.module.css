@@ -2,9 +2,9 @@
    from the site's own variables (r7.module.css). The phone is the layout from the first paint (hydration changes no sizes);
    only with scripting off (@media (scripting:none)) are the five steps laid one under another, every word and picture visible. */
 /* ---- the phone: the layout from the first paint ---- */
-.body{margin-top:36px}
-.rail{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-.seg{position:absolute;top:21px;height:2px;width:20%;background:var(--line);overflow:hidden}
+.body{margin-top:36px;container-type:inline-size}
+.rail{position:relative;display:grid;grid-template-columns:var(--steps,repeat(5,minmax(0,1fr)))}
+.seg{display:var(--line-on,block);position:absolute;top:21px;height:2px;width:20%;background:var(--line);overflow:hidden}
 .seg i{position:absolute;inset:0;background:var(--ct-accent-small-line,var(--btn));transform:scaleX(0);transform-origin:left}
 .segDone i{transform:none}
 .segNext i{transform:none;opacity:.5}
@@ -65,13 +65,13 @@
 @media (max-width:640px){
   .body{margin-top:22px}
   .tab{font-size:16px;letter-spacing:-.01em;min-height:60px}
-  .stage{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"says says" "phone phone" "hint go";gap:12px 14px;margin-top:8px}
+  .stage{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"says says" "phone phone" var(--under,"hint go");gap:12px 14px;margin-top:8px}
   .phone{width:100%;max-width:352px;justify-self:center;padding:7px;border-radius:32px}
   .view{border-radius:25px}
-  .hint{text-align:left;font-size:15px}
+  .hint{text-align:var(--mid,left);font-size:15px}
   .says{justify-self:stretch;max-width:none;text-align:center}
   .say{font-size:18px;line-height:1.35}
-  .go{justify-self:end;flex-wrap:nowrap}
+  .go{justify-self:var(--mid,end);text-align:var(--mid,left);flex-wrap:nowrap}
   .next{min-height:48px;padding:0 18px}
   .ask{min-height:48px;padding-inline:18px;white-space:nowrap}
   .last .hint{visibility:hidden;height:0}
@@ -79,6 +79,12 @@
 }
 @media (max-width:640px) and (max-height:760px){.phone{max-width:clamp(280px,calc((100svh - 318px)*.82 + 14px),352px)}}
 @media (max-width:359px){.tab{font-size:13px}}
+
+/* ---- larger text (200%): the five names no longer fit in one row, so they wrap and the line between them goes; on phones
+   the hint and the button go one under the other. The widths are in em, the text's own size: at normal text none applies. ---- */
+@container (max-width:15em){.rail,.stage{--steps:repeat(auto-fit,minmax(4.2em,1fr));--line-on:none;--under:"hint hint" "go go";--mid:center}}
+@media (min-width:360px) and (max-width:640px){@container (max-width:20em){.rail,.stage{--steps:repeat(auto-fit,minmax(4.2em,1fr));--line-on:none;--under:"hint hint" "go go";--mid:center}}}
+@media (min-width:641px){@container (max-width:25em){.rail{--steps:repeat(auto-fit,minmax(5em,1fr));--line-on:none}}}
 
 /* ---- without JavaScript (scripting: none): the five steps one under another, every word and picture visible ---- */
 @media (scripting:none){
@@ -112,15 +118,21 @@
 .pg svg{display:block;overflow:visible}
 .pg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .serif{font-family:var(--ct-font-serif,"Playfair Display"),"Playfair Display",serif;font-weight:700}
-.pgw>div{position:relative;aspect-ratio:725/247}
-.pgw span,.pgw svg{position:absolute;line-height:1;white-space:nowrap}
+/* Three lines at fixed heights (the picture's shape is 725:247); with larger text each line pushes the next one down. */
+.pgw>div{min-height:34.068966cqw;padding:4.258621cqw 3.8cqw 0 4.4cqw;line-height:1}
+.pgwTop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25em .5em;min-height:9.709655cqw;font-size:max(12px,3.4cqw)}
+.pgwMid{position:relative;min-height:11.072414cqw;white-space:nowrap}
+/* The size sits on the number itself: inherited from the line, Chrome sometimes paints it too small in a full-page picture. */
+.pgwMid span{display:block;font-size:7.9cqw}
+.pgwMid svg{position:absolute;left:59.6cqw;top:max(-2.044138cqw,1.3em - 9.709655cqw);font-size:max(12px,3.4cqw);width:30.6cqw;height:9.198621cqw}
+.pgwBy{min-height:9.028276cqw;padding-bottom:2cqw;font-size:max(12px,3.4cqw);font-weight:500;color:var(--muted)}
 .unit{font:500 max(12px,3.6cqw) var(--ct-font-sans);color:var(--muted)}
 .pgsB{padding:3.2cqw 1.6cqw 1.6cqw}
 .pgsH{display:flex;align-items:baseline;gap:1.7cqw;padding:0 0 1.5cqw .2cqw}
 .pgsH b{font-size:4.2cqw;line-height:1}
 .pgsH span{font-size:max(12px,1.65cqw);color:var(--muted)}
 .pgsL{background:var(--card);border-radius:3.4cqw;padding:.6cqw 1cqw}
-.pgsR{display:grid;grid-template-columns:minmax(0,1fr) 8cqw max(11.4cqw,60px);align-items:center;gap:0 1.8cqw;padding:1.55cqw 1.1cqw;border-top:1px solid var(--line)}
+.pgsR{display:grid;grid-template-columns:minmax(0,1fr) 8cqw minmax(max(11.4cqw,60px),max-content);align-items:center;gap:0 1.8cqw;padding:1.55cqw 1.1cqw;border-top:1px solid var(--line)}
 .pgsR:first-child{border-top:0}
 /* Safari gives an svg without a height the default 150 px or more: fix the shape. */
 .pgsR svg{width:100%;height:auto;aspect-ratio:3/1}

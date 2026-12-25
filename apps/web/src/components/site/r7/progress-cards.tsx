@@ -47,18 +47,22 @@ export function ProgressCards() {
       <div className={s.shot}>
         <div className={`${f.pg} ${f.pgw} ${f.draw}`} data-move="draw" role="img" aria-label="Weight card: 178.5 lb, down 1.5 lb, yesterday, logged by Dana">
           <div aria-hidden="true">
-            <span style={{ left: '4.4%', top: '12.5%', fontSize: 'max(12px,3.4cqw)', fontWeight: 600 }}>Weight</span>
-            <span style={{ right: '3.8%', top: '12.5%', fontSize: 'max(12px,3.4cqw)', fontWeight: 700 }}>-1.5 lb</span>
-            <span className={f.serif} style={{ left: '4.4%', top: '41%', fontSize: '7.9cqw' }}>
-              <i data-from={180} data-to={178.5} data-dp={1}>
-                178.5
-              </i>
-              <small className={f.unit}> lb</small>
-            </span>
-            <span style={{ left: '4.4%', top: '73.5%', fontSize: 'max(12px,3.4cqw)', fontWeight: 500, color: 'var(--muted)' }}>Yesterday · logged by Dana</span>
-            <svg style={{ left: '64%', top: '35%', width: '30.6%', height: '27%' }} viewBox="0 0 222 67" preserveAspectRatio="none">
-              <path pathLength={1} d="M0 0Q60 22 126 42T222 67" stroke="var(--ct-primary)" strokeWidth={7} />
-            </svg>
+            <div className={f.pgwTop}>
+              <span style={{ fontWeight: 600 }}>Weight</span>
+              <span style={{ fontWeight: 700 }}>-1.5 lb</span>
+            </div>
+            <div className={f.pgwMid}>
+              <span className={f.serif}>
+                <i data-from={180} data-to={178.5} data-dp={1}>
+                  178.5
+                </i>
+                <small className={f.unit}> lb</small>
+              </span>
+              <svg viewBox="0 0 222 67" preserveAspectRatio="none">
+                <path pathLength={1} d="M0 0Q60 22 126 42T222 67" stroke="var(--ct-primary)" strokeWidth={7} />
+              </svg>
+            </div>
+            <div className={f.pgwBy}>Yesterday · logged by Dana</div>
           </div>
         </div>
       </div>
