@@ -59,6 +59,14 @@ describe('paging on the screen', () => {
     expect(footer).toContain('title="Try again"');
     expect(footer).toMatch(/return null;\n\}/);
   });
+  it('the failed row wraps by itself: Try again drops under the line when the two do not fit', () => {
+    expect(footer).toContain('<View testID="community-older-failed" style={[styles.row, styles.wrap, { gap: space[3] }]}>');
+    // The line grows to fill the row when both fit (the button stays at the right edge), and is never squeezed: no flex: 1.
+    expect(footer).toContain("<Text style={[text('caption'), styles.grow]}");
+    expect(footer).toContain("wrap: { flexWrap: 'wrap' },");
+    expect(footer).toContain('grow: { flexGrow: 1 },');
+    expect(footer).not.toContain('useLargeText');
+  });
   it('“No posts yet” and the empty filter line wait until there is nothing more to read', () => {
     expect(screen).toContain("{posts !== null && visible.length === 0 && older === 'end' ? (");
     expect(screen).toContain("{posts !== null && visible.length > 0 && shown.length === 0 && older === 'end' ? (");
