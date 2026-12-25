@@ -26,8 +26,11 @@ export function createRefSearchGate(search: (q: string, regions: readonly string
 }
 
 export type SearchCallbacks = {
-  /** Regional matches (possibly none). Called once, as soon as the local search answers. */
-  onLocal: (foods: RefFood[]) => void;
+  /**
+   * Regional matches (possibly none). Called once, as soon as the local search answers. `answered` is false when it
+   * failed or was still out after 8 s: then `foods` is empty and nobody knows whether Sovafit has the food.
+   */
+  onLocal: (foods: RefFood[], answered: boolean) => void;
   /** USDA / branded matches, appended below the local ones. */
   onUsda: (hits: FoodHit[]) => void;
   onUsdaError: (e: unknown) => void;
@@ -39,8 +42,8 @@ export type SearchCallbacks = {
  * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
  * failing never holds back the local results. A USDA answer that comes in first is kept until the local one is in, so
  * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). A local
- * search still out after `localGiveUpMs` (8 s) is reported as no regional foods and its late answer is dropped, so USDA
- * rows never wait longer and a late regional row never pushes them down. Returns when both have finished (the screen
+ * search that fails, or is still out after `localGiveUpMs` (8 s), is reported as "did not answer" and its late answer
+ * is dropped, so USDA rows never wait longer and a late regional row never pushes them down. Returns when both have finished (the screen
  * does not wait for it).
  */
 export function runLocalFirstSearch(
@@ -52,17 +55,17 @@ export function runLocalFirstSearch(
 ): Promise<void> {
   const local = new Promise<void>((done) => {
     let told = false;
-    // Told once: the answer, or nothing (a failure, or still out after `localGiveUpMs`). Whatever comes later is dropped.
-    const tell = (foods: RefFood[]) => {
+    // Told once: the answer, or "did not answer" (a failure, or still out after `localGiveUpMs`). Whatever comes later is dropped.
+    const tell = (foods: RefFood[], answered: boolean) => {
       if (told) return;
       told = true;
       clearTimeout(giveUp);
-      if (cb.alive()) cb.onLocal(foods);
+      if (cb.alive()) cb.onLocal(foods, answered);
       done();
     };
-    const giveUp = setTimeout(() => tell([]), localGiveUpMs);
-    // Regional search is a bonus: if it fails the list simply has no regional section.
-    searches.ref(term).then(tell, () => tell([]));
+    const giveUp = setTimeout(() => tell([], false), localGiveUpMs);
+    // A failed regional search never hides USDA: the list has no regional rows, and the screen knows it was not an answer.
+    searches.ref(term).then((foods) => tell(foods, true), () => tell([], false));
   });
   // USDA is sometimes slow on a first search: one silent second try for a lost signal or a 502/504, then the error shows.
   const usdaOnce = (): Promise<FoodHit[]> =>
@@ -85,14 +88,30 @@ export function runLocalFirstSearch(
   return Promise.all([local, usda]).then(() => undefined);
 }
 
-export type SearchPhase = { localDone: boolean; usdaDone: boolean; usdaError: boolean; localCount: number; usdaCount: number };
+export type SearchPhase = { localDone: boolean; usdaDone: boolean; usdaError: boolean; localCount: number; usdaCount: number; /** The Sovafit search did not answer (failed or timed out). */ localFailed?: boolean };
 
-/** What the list shows under the local rows: the "Searching more…" row, the USDA rows, an error, or the empty line. */
+/**
+ * What the list shows under the local rows: the "Searching more…" row, the USDA rows, an error, or the empty line.
+ * When the Sovafit search did not answer and USDA found nothing, that is an error (with Retry), never "no matches":
+ * nobody looked in the Sovafit foods.
+ */
 export function usdaState(p: SearchPhase): 'searching' | 'error' | 'results' | 'empty' | 'none' {
   if (p.usdaError) return 'error';
   if (!p.usdaDone) return 'searching';
   if (p.usdaCount > 0) return 'results';
+  if (p.localFailed) return 'error';
   return p.localCount === 0 ? 'empty' : 'none';
+}
+
+export const SEARCH_FAILED = "Couldn't search foods. Please try again.";
+
+/**
+ * The line beside Retry when the search state is 'error'. `usdaError`: USDA's own message, when USDA failed.
+ * "USDA foods didn't answer." is only said when the Sovafit search DID answer; when it did not, the whole search failed.
+ */
+export function searchFailureLine(p: { localFailed: boolean; rowsShown: boolean; usdaError: string | null }): string {
+  if (p.localFailed) return p.rowsShown || p.usdaError === null ? SEARCH_FAILED : p.usdaError;
+  return p.rowsShown ? 'USDA foods didn’t answer.' : (p.usdaError ?? "Couldn't search foods.");
 }
 
 /** The regions as one stable string (so an effect only re-runs when the choice really changes, not on a new array with the same codes). */
@@ -231,10 +250,11 @@ export const stepIconSize = (fontScale: number): number => Math.round(18 * Math.
 
 /**
  * Whether the steps show in place of "Searching…". Every tick is a search that really finished, so they show only when
- * the person's own foods and the Sovafit foods are both in and USDA is the one thing still out. Never in the first second.
+ * the person's own foods and the Sovafit foods are both in and USDA is the one thing still out. Never in the first second,
+ * and never when the Sovafit search did not answer (`localFailed`): its tick would not be true.
  */
-export function searchStepsShown(p: { waited: boolean; ownReady: boolean; localDone: boolean; usdaPending: boolean }): boolean {
-  return p.waited && p.ownReady && p.localDone && p.usdaPending;
+export function searchStepsShown(p: { waited: boolean; ownReady: boolean; localDone: boolean; localFailed?: boolean; usdaPending: boolean }): boolean {
+  return p.waited && p.ownReady && p.localDone && !p.localFailed && p.usdaPending;
 }
 
 export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'; ref: RefFood } | { kind: 'hit'; hit: FoodHit };

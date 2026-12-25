@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { foodErrorMessage, orderRefFoods, type FoodHit, type RefFood } from '@caltracker/shared';
 import { FoodCallError, searchFoods, searchRefFoods } from '@/lib/food-items-api';
-import { createRefSearchGate, regionsKey, runLocalFirstSearch, searchStepsShown, usdaState, SEARCH_STEPS_AFTER_MS } from '@/lib/food-search-flow';
+import { createRefSearchGate, regionsKey, runLocalFirstSearch, searchFailureLine, searchStepsShown, usdaState, SEARCH_FAILED, SEARCH_STEPS_AFTER_MS } from '@/lib/food-search-flow';
 
 /** A search still loading after this long says so (the server gives up after 8 s). */
 const SLOW_AFTER_MS = 3000;
-const SEARCH_FAILED = "Couldn't search foods. Please try again.";
 const SEARCH_BUSY = 'Lots of people searching. Try again in a minute.';
 const SEARCH_SLOW = 'The food database is slow. Try again.';
 export const searchErrorText = (e: unknown) => {
@@ -35,12 +34,15 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
   const [usdaPending, setUsdaPending] = useState(false);
   // True until THIS search's regional foods are in (`refHits` may still hold the previous search's rows meanwhile).
   const [localPending, setLocalPending] = useState(false);
+  // True when THIS search's Sovafit lookup failed or timed out: no steps, and "nothing found" is never said.
+  const [localFailed, setLocalFailed] = useState(false);
   // True once this search has been out for SEARCH_STEPS_AFTER_MS: from then on its steps may show.
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     setSearchError(null);
     setSlow(false);
     setWaited(false);
+    setLocalFailed(false);
     if (!searching) {
       setRefHits(null);
       setHits(null);
@@ -61,7 +63,8 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
         term,
         { ref: (q) => refGate.search(q, () => alive, regions), usda: searchFoods },
         {
-          onLocal: (foods) => {
+          onLocal: (foods, answered) => {
+            setLocalFailed(!answered);
             setRefHits(foods);
             // The last search's USDA rows go with its regional rows: never the old word's foods under the new word's.
             setHits(null);
@@ -89,8 +92,10 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
     // `regions` is read through its joined key so a refocus does not re-search (USDA quota).
   }, [term, searching, tick, regionsKey(regions)]);
   const retry = () => setTick((n) => n + 1);
-  const phase = (localCount: number, usdaCount: number) => usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount, usdaCount });
+  const phase = (localCount: number, usdaCount: number) => usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount, usdaCount, localFailed });
   /** Whether the steps show now. `ownReady`: the screen's own lists (favorites, recent, my foods) have been read. */
-  const steps = (ownReady: boolean) => searchStepsShown({ waited, ownReady, localDone: !localPending, usdaPending: usdaPending && searchError === null });
-  return { searching, refHits, hits, searchError, slow, retry, phase, steps };
+  const steps = (ownReady: boolean) => searchStepsShown({ waited, ownReady, localDone: !localPending, localFailed, usdaPending: usdaPending && searchError === null });
+  /** The line beside Retry in the 'error' state. `rowsShown`: any food row is on screen (own, Sovafit or USDA). */
+  const failureLine = (rowsShown: boolean) => searchFailureLine({ localFailed, rowsShown, usdaError: searchError });
+  return { searching, refHits, hits, searchError, slow, retry, phase, steps, failureLine, localFailed };
 }

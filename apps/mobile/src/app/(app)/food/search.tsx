@@ -129,7 +129,7 @@ export default function SearchFoodScreen() {
   const suggested = suggestFoodRegion(suggest);
   const [chipError, setChipError] = useState(false);
 
-  const { refHits, hits, searchError, slow, retry, phase, steps } = useFoodSearch(term, regions, { known: LOCAL_DELAY_MS, unknown: SEARCH_DELAY_MS });
+  const { refHits, hits, slow, retry, phase, steps, failureLine } = useFoodSearch(term, regions, { known: LOCAL_DELAY_MS, unknown: SEARCH_DELAY_MS });
 
   // The lists as shown: at the amounts the main page shows, without the rows removed here or there.
   const {
@@ -443,7 +443,7 @@ export default function SearchFoodScreen() {
               {state === 'error' ? (
                 <View style={styles.quiet} testID="food-search-error">
                   <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
-                    {merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? "Couldn't search foods.")}
+                    {failureLine(merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0)}
                   </Text>
                   <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
                     <Text style={font(700, 14)}>Retry</Text>

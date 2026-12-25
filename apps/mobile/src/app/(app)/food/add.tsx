@@ -1181,7 +1181,7 @@ export default function AddMealScreen() {
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
               Search above or scan a barcode
             </Text>
-          ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
+          ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' && !(foodState === 'error' && foodSearch.localFailed) ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
               {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Try Search all foods below, or Create.'}
             </Text>
@@ -1235,9 +1235,10 @@ export default function AddMealScreen() {
               <Text style={[font(500, 15), foodText.muted]} accessibilityLiveRegion="polite">{foodSearch.slow ? 'Still searching…' : 'Searching foods…'}</Text>
             </View>
           ) : null}
-          {foodState === 'error' && foodRows.length > 0 ? (
+          {/* USDA failed under rows on screen; or the Sovafit search did not answer and nothing more came: say so, with Retry. */}
+          {foodState === 'error' && (foodRows.length > 0 || foodSearch.localFailed) ? (
             <View style={styles.more} testID="meal-food-error">
-              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">USDA foods didn’t answer.</Text>
+              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">{foodSearch.failureLine(foodRows.length > 0)}</Text>
               <Pressable onPress={foodSearch.retry} accessibilityRole="button" accessibilityLabel="Retry" testID="meal-food-retry" style={styles.retryBtn}>
                 <Text style={font(700, 14)}>Retry</Text>
               </Pressable>

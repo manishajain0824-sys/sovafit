@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, LOCAL_GIVE_UP_MS, initialQuery, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
+import { inlineFoodRows, LOCAL_GIVE_UP_MS, searchFailureLine, usdaState as stateOf, initialQuery, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -14,7 +14,7 @@ function harness() {
     log,
     kill: () => (alive = false),
     cb: {
-      onLocal: (f: RefFood[]) => log.push(`local:${f.map((x) => x.snapshot.name).join(',')}`),
+      onLocal: (f: RefFood[], answered: boolean) => log.push(answered ? `local:${f.map((x) => x.snapshot.name).join(',')}` : 'local-out'),
       onUsda: (h: FoodHit[]) => log.push(`usda:${h.length}`),
       onUsdaError: () => log.push('usda-error'),
       alive: () => alive,
@@ -68,10 +68,10 @@ describe('runLocalFirstSearch', () => {
       await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS - 1);
       expect(h.log).toEqual([]);
       await vi.advanceTimersByTimeAsync(1);
-      expect(h.log).toEqual(['local:', 'usda:1']);
+      expect(h.log).toEqual(['local-out', 'usda:1']);
       releaseLocal([ref('Dal tadka')]);
       await p;
-      expect(h.log).toEqual(['local:', 'usda:1']);
+      expect(h.log).toEqual(['local-out', 'usda:1']);
       expect(LOCAL_GIVE_UP_MS).toBe(8000);
     } finally {
       vi.useRealTimers();
@@ -91,7 +91,7 @@ describe('runLocalFirstSearch', () => {
   it('a failed regional search still shows USDA, and a failed USDA keeps local', async () => {
     const a = harness();
     await runLocalFirstSearch('x', { ref: () => Promise.reject(new Error('no')), usda: () => Promise.resolve([hit('A')]) }, a.cb);
-    expect(a.log).toEqual(['local:', 'usda:1']);
+    expect(a.log).toEqual(['local-out', 'usda:1']);
     const b = harness();
     await runLocalFirstSearch('x', { ref: () => Promise.resolve([ref('R')]), usda: () => Promise.reject(new Error('busy')) }, b.cb);
     expect(b.log).toEqual(['local:R', 'usda-error']);
@@ -105,6 +105,105 @@ describe('runLocalFirstSearch', () => {
 });
 
 const failure = (code: string | null, offline = false) => Object.assign(new Error(code ?? 'x'), { code, offline });
+
+describe('a Sovafit search that did not answer (it failed, or was still out after 8 s)', () => {
+  const FAILED = "Couldn't search foods. Please try again.";
+  // What the screen shows after the search's events, from the same pure pieces the hook and the two screens use.
+  function screen(own: number) {
+    const s = { localDone: false, localFailed: false, usdaDone: false, usdaError: false, usda: 0 };
+    const cb = {
+      onLocal: (_f: RefFood[], answered: boolean) => {
+        s.localDone = true;
+        s.localFailed = !answered;
+      },
+      onUsda: (h: FoodHit[]) => {
+        s.usdaDone = true;
+        s.usda = h.length;
+      },
+      onUsdaError: () => {
+        s.usdaDone = true;
+        s.usdaError = true;
+      },
+      alive: () => true,
+    };
+    const view = () => ({
+      state: stateOf({ localDone: s.localDone, usdaDone: s.usdaDone, usdaError: s.usdaError, localCount: own, usdaCount: s.usda, localFailed: s.localFailed }),
+      steps: searchStepsShown({ waited: true, ownReady: true, localDone: s.localDone, localFailed: s.localFailed, usdaPending: !s.usdaDone }),
+      line: searchFailureLine({ localFailed: s.localFailed, rowsShown: own + s.usda > 0, usdaError: null }),
+    });
+    return { cb, view };
+  }
+  const failing = () => Promise.reject<RefFood[]>(new Error('no'));
+
+  it.each([0, 2])('failed, USDA found nothing (own foods on screen: %i): "Couldn’t search foods", never "no matches" or a tick', async (own) => {
+    const sc = screen(own);
+    await runLocalFirstSearch('dal', { ref: failing, usda: () => Promise.resolve([]) }, sc.cb);
+    expect(sc.view()).toEqual({ state: 'error', steps: false, line: FAILED });
+  });
+
+  it('failed, USDA still out: keeps searching, and no steps (Sovafit foods would be ticked)', async () => {
+    const sc = screen(1);
+    void runLocalFirstSearch('dal', { ref: failing, usda: () => never<FoodHit[]>() }, sc.cb);
+    await tick();
+    expect(sc.view()).toMatchObject({ state: 'searching', steps: false });
+  });
+
+  it.each([0, 2])('timed out, USDA found nothing (own foods on screen: %i): "Couldn’t search foods"', async (own) => {
+    vi.useFakeTimers();
+    try {
+      const sc = screen(own);
+      void runLocalFirstSearch('dal', { ref: () => never<RefFood[]>(), usda: () => Promise.resolve([]) }, sc.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS - 1);
+      expect(sc.view().state).toBe('searching');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sc.view()).toEqual({ state: 'error', steps: false, line: FAILED });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('timed out, USDA still out: keeps searching, and no steps', async () => {
+    vi.useFakeTimers();
+    try {
+      const sc = screen(0);
+      void runLocalFirstSearch('dal', { ref: () => never<RefFood[]>(), usda: () => never<FoodHit[]>() }, sc.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS);
+      expect(sc.view()).toMatchObject({ state: 'searching', steps: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('USDA found foods: they show, with no line', async () => {
+    const sc = screen(0);
+    await runLocalFirstSearch('dal', { ref: failing, usda: () => Promise.resolve([hit('Lentils')]) }, sc.cb);
+    expect(sc.view()).toMatchObject({ state: 'results', steps: false });
+  });
+
+  it('an answer with no foods is still an answer: "no matches" and the steps stay as they were', async () => {
+    const sc = screen(0);
+    await runLocalFirstSearch('dal', { ref: () => Promise.resolve([]), usda: () => Promise.resolve([]) }, sc.cb);
+    expect(sc.view()).toMatchObject({ state: 'empty' });
+    const out = screen(0);
+    void runLocalFirstSearch('dal', { ref: () => Promise.resolve([]), usda: () => never<FoodHit[]>() }, out.cb);
+    await tick();
+    expect(out.view()).toMatchObject({ state: 'searching', steps: true });
+  });
+
+  it('the line: never "USDA foods didn’t answer." when Sovafit did not answer', () => {
+    expect(searchFailureLine({ localFailed: true, rowsShown: true, usdaError: 'The food database is slow. Try again.' })).toBe(FAILED);
+    expect(searchFailureLine({ localFailed: true, rowsShown: true, usdaError: null })).toBe(FAILED);
+    expect(searchFailureLine({ localFailed: true, rowsShown: false, usdaError: null })).toBe(FAILED);
+    // Nothing on screen and USDA said why: its own words, as before.
+    expect(searchFailureLine({ localFailed: true, rowsShown: false, usdaError: 'Lots of people searching. Try again in a minute.' })).toBe('Lots of people searching. Try again in a minute.');
+  });
+
+  it('the line when only USDA failed is as before', () => {
+    expect(searchFailureLine({ localFailed: false, rowsShown: true, usdaError: 'The food database is slow. Try again.' })).toBe('USDA foods didn’t answer.');
+    expect(searchFailureLine({ localFailed: false, rowsShown: false, usdaError: 'The food database is slow. Try again.' })).toBe('The food database is slow. Try again.');
+    expect(searchFailureLine({ localFailed: false, rowsShown: false, usdaError: null })).toBe("Couldn't search foods.");
+  });
+});
 
 describe('isRetryableSearchError', () => {
   it('retries a lost signal and a 502/504 only', () => {

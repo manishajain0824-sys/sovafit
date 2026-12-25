@@ -8,6 +8,7 @@ const read = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import
 const add = read('app/(app)/food/add.tsx');
 const search = read('app/(app)/food/search.tsx');
 const hook = read('lib/use-food-search.ts');
+const flow = read('lib/food-search-flow.ts');
 const steps = read('components/food/search-steps.tsx');
 const group = read('components/food/food-ui.tsx');
 
@@ -52,11 +53,14 @@ describe('both screens', () => {
     expect(search).toContain('mergeSearchResults(term, refHits ?? [], hits ?? [], [...matchFavs, ...matchRecent, ...matchMine].map((r) => r.food))');
   });
   it('a new word never keeps the last word\'s USDA rows under it', () => {
-    expect(hook).toMatch(/onLocal: \(foods\) => \{\s*setRefHits\(foods\);[^}]*setHits\(null\);/);
+    expect(hook).toMatch(/onLocal: \(foods, answered\) => \{[^}]*setRefHits\(foods\);[^}]*setHits\(null\);/);
   });
   it('USDA failing with foods on screen: one short line with Retry, on both', () => {
-    expect(add).toContain('USDA foods didn’t answer.');
-    expect(search).toContain("merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? \"Couldn't search foods.\")");
+    // The words come from searchFailureLine (tested in food-search-flow.test.ts): both screens ask it, counting every row on screen.
+    expect(flow).toContain("return p.rowsShown ? 'USDA foods didn’t answer.' : (p.usdaError ?? \"Couldn't search foods.\");");
+    expect(add).toContain('{foodSearch.failureLine(foodRows.length > 0)}');
+    expect(search).toContain('{failureLine(merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0)}');
+    expect(add + search).not.toContain('USDA foods didn’t answer.');
     expect(add + search).not.toContain("Couldn't load more foods.");
     expect(add).toContain('testID="meal-food-retry"');
     expect(search).toContain('testID="food-search-retry"');
@@ -74,8 +78,18 @@ describe('the hook', () => {
     expect(hook).toMatch(/setSlow\(false\);\s*setWaited\(false\);/);
   });
   it('ticks "Sovafit foods" only for THIS search, and shows no steps once USDA failed', () => {
-    expect(hook).toMatch(/onLocal: \(foods\) => \{\s*setRefHits\(foods\);[^}]*setLocalPending\(false\);/);
-    expect(hook).toContain('searchStepsShown({ waited, ownReady, localDone: !localPending, usdaPending: usdaPending && searchError === null })');
+    expect(hook).toMatch(/onLocal: \(foods, answered\) => \{[^}]*setRefHits\(foods\);[^}]*setLocalPending\(false\);/);
+    expect(hook).toContain('searchStepsShown({ waited, ownReady, localDone: !localPending, localFailed, usdaPending: usdaPending && searchError === null })');
+  });
+  it('a Sovafit search that did not answer: no tick, never "no matches", and Retry on both screens', () => {
+    expect(hook).toMatch(/onLocal: \(foods, answered\) => \{\s*setLocalFailed\(!answered\);/);
+    // A new search starts clean.
+    expect(hook).toMatch(/setWaited\(false\);\s*setLocalFailed\(false\);/);
+    expect(hook).toContain('usdaCount, localFailed })');
+    expect(hook).toContain('searchFailureLine({ localFailed, rowsShown, usdaError: searchError })');
+    // Add a meal: the line with Retry shows even with no row on screen, in place of "No matches".
+    expect(add).toContain("foodState !== 'searching' && !(foodState === 'error' && foodSearch.localFailed) ? (");
+    expect(add).toContain("{foodState === 'error' && (foodRows.length > 0 || foodSearch.localFailed) ? (");
   });
 });
 
