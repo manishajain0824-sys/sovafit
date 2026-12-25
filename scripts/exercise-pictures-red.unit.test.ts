@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { build, keepRedPictures, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+import { build, keepRedPictures, parseLuisCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
 
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
@@ -27,6 +27,11 @@ describe('selectExercises', () => {
     expect(why.C).toContain('library-mismatch');
     expect(why.Z).toContain('not a built-in');
     expect(why.D).toContain('end picture');
+  });
+  it('finds our own extras: status slug "burpee" is the built-in "caltracker:burpee"', () => {
+    const r = selectExercises({ ...base, builtIn: new Set(['caltracker:burpee', 'caltracker:jj']), mismatch: new Set(['caltracker:jj']), status: [...both('burpee'), ...both('jj')] });
+    expect(r.include.map((i) => [i.slug, i.externalId])).toEqual([['burpee', 'caltracker:burpee']]);
+    expect(r.skipped[0]!.reason).toContain('library-mismatch');
   });
   it('leaves out an exercise with only one picture or a missing file', () => {
     expect(selectExercises({ ...base, status: [row('A', 'start')] }).include).toEqual([]);
@@ -111,5 +116,53 @@ describe('keepRedPictures', () => {
     expect(keepRedPictures(['caltracker/red/a/0.webp', 'free-exercise-db/a/1.webp'], ['x'])).toEqual(['x']);
     expect(keepRedPictures(undefined, ['x'])).toEqual(['x']);
     expect(keepRedPictures([], ['x'])).toEqual(['x']);
+  });
+});
+
+describe('holds, shared pictures and Luis check', () => {
+  const base = { builtIn: new Set(['H', 'A', 'S', 'P']), mismatch: new Set<string>(), hasSource: () => true };
+  it('takes a single hold picture, but never guesses a lone start picture is a hold', () => {
+    const r = selectExercises({ ...base, status: [row('H', 'hold'), row('P', 'start')] });
+    expect(r.include).toEqual([{ slug: 'H', externalId: 'H', name: 'H', pictures: ['hold'] }]);
+    expect(r.skipped[0]!.slug).toBe('P');
+  });
+  it('lets an exercise share another one\'s pictures, only when that one is included', () => {
+    const ok = selectExercises({ ...base, status: both('A'), shared: new Map([['S', 'A']]) });
+    expect(ok.include.map((i) => [i.slug, i.sameAs])).toEqual([['A', undefined], ['S', 'A']]);
+    const no = selectExercises({ ...base, status: both('A', 'redo'), shared: new Map([['S', 'A']]) });
+    expect(no.include).toEqual([]);
+    expect(no.skipped.find((s) => s.slug === 'S')!.reason).toContain('not included');
+  });
+  it('leaves out what Luis marked wrong, and fails closed on a line it cannot read', () => {
+    expect(selectExercises({ ...base, status: both('A'), wrong: new Set(['A']) }).skipped[0]!.reason).toContain('Luis');
+    const known = new Map([['A', 'A'], ['Arm Curl', 'A'], ['B', 'B']]);
+    const doc = (answers: string) => `# t\nStatus: x\nA: not an answer here\n\n## Luis's answers\n${answers}\n\n## Other\nwhatever`;
+    expect([...parseLuisCheck(doc('(none yet)'), known)]).toEqual([]);
+    expect([...parseLuisCheck(doc('- arm curl | start and end swapped\n* `B`: knees'), known)]).toEqual(['A', 'B']);
+    expect(() => parseLuisCheck(doc('Cable Row | wrong'), known)).toThrow(/line 6/);
+    expect(() => parseLuisCheck('# nothing here', known)).toThrow(/no "## Luis/);
+  });
+  it('reads shared.csv strictly', () => {
+    expect(parseShared('slug,same_as\nS,A\n').get('S')).toBe('A');
+    expect(() => parseShared('slug,same_as\nS,\n')).toThrow();
+    expect(() => parseShared('slug,same_as\nS,A\nS,B\n')).toThrow();
+  });
+  it('builds a hold as one picture and a shared exercise without copies, and stops on a bad luis-check.md', async () => {
+    const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
+    await mkdir(path.join(lib, 'out'));
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c33' } }).png().toBuffer();
+    await writeFile(path.join(lib, 'out', 'H-hold.png'), png);
+    await writeFile(path.join(lib, 'status.csv'), 'batch,slug,name,picture,result,redos,reason_for_redo\n1,H,H,hold,pass,0,\n');
+    await writeFile(path.join(lib, 'library-mismatch.csv'), 'exercise,slug\n');
+    await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'H' }, { slug: 'S' }]));
+    await writeFile(path.join(lib, 'shared.csv'), 'slug,same_as\nS,H\n');
+    const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
+    const r = await build({ library: lib, dest });
+    expect([r.two, r.one, r.shared]).toEqual([0, 1, 1]);
+    expect(parseManifest(await readFile(path.join(dest, 'manifest.tsv'), 'utf8')).map((m) => m.objectPath)).toEqual(redObjectPaths('H', 1));
+    const wave = JSON.parse(await readFile(path.join(dest, 'wave.json'), 'utf8')) as { external_id: string; paths: string[] }[];
+    expect(wave).toEqual([{ external_id: 'H', paths: ['caltracker/red/h/0.webp'] }, { external_id: 'S', paths: ['caltracker/red/h/0.webp'] }]);
+    await writeFile(path.join(lib, 'luis-check.md'), "## Luis's answers\nwhat");
+    await expect(build({ library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
   });
 });

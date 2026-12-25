@@ -1,6 +1,6 @@
 -- Migration 20261224145000: private.apply_exercise_image_wave / undo_exercise_image_wave and their history tables.
 begin;
-select plan(28);
+select plan(32);
 
 select tests.create_user('coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_workspace('Workspace A', :'coach_a') as ws_a \gset
@@ -10,13 +10,15 @@ select tests.create_workspace('Workspace A', :'coach_a') as ws_a \gset
 insert into public.exercises (workspace_id, source, external_id, name, tracking_type, image_paths) values
   (null, 'builtin', 'zz_red_a', 'ZZ Red Alpha', 'weight_reps', array['free-exercise-db/zz_red_a/0.webp', 'free-exercise-db/zz_red_a/1.webp']),
   (null, 'builtin', 'zz_red_b', 'ZZ Red Beta', 'weight_reps', array['caltracker/old-b/0.webp', 'caltracker/old-b/1.webp']),
-  (null, 'builtin', 'zz_red_c', 'ZZ Red Gamma', 'weight_reps', '{}');
+  (null, 'builtin', 'zz_red_c', 'ZZ Red Gamma', 'weight_reps', '{}'),
+  (null, 'builtin', 'zz_red_d', 'ZZ Red Hold', 'time', array['free-exercise-db/zz_red_d/0.webp']),
+  (null, 'builtin', 'zz_red_e', 'ZZ Red Hold Twin', 'time', '{}');
 insert into public.exercises (workspace_id, source, external_id, name, tracking_type, image_paths) values
   (:'ws_a', 'custom', null, 'ZZ Red Alpha', 'weight_reps', array['custom/mine/0.webp']),
   (:'ws_a', 'custom', 'zz_red_coach', 'ZZ Red Coach', 'weight_reps', array['custom/mine/1.webp']);
 
 select md5(string_agg(id::text || image_paths::text, ',' order by id)) as others_before
-  from public.exercises where coalesce(external_id, '') not in ('zz_red_a', 'zz_red_b', 'zz_red_c') \gset
+  from public.exercises where coalesce(external_id, '') not in ('zz_red_a', 'zz_red_b', 'zz_red_c', 'zz_red_d', 'zz_red_e') \gset
 
 -- 1. No access for the app roles ---------------------------------------------------------------------------------------
 select is(
@@ -90,8 +92,20 @@ select is((select array_agg(image_paths::text order by external_id) from public.
   array['{free-exercise-db/zz_red_a/0.webp,free-exercise-db/zz_red_a/1.webp}', '{caltracker/old-b/0.webp,caltracker/old-b/1.webp}'], 'both have their old pictures again');
 select is((select count(*)::int from private.exercise_image_history), 0, 'the history is cleared');
 select is((select count(*)::int from private.apply_exercise_image_wave('t1') where outcome = 'set'), 2, 'applying again after an undo works and saves the old value again');
+-- 5. One picture (a hold) and one picture shared by two exercises ----------------------------------------------------------
+insert into storage.objects (bucket_id, name) values
+  ('exercise-images', 'caltracker/red/zz-red-d/0.webp'), ('exercise-images', 'caltracker/red/zz-red-d/0-thumb.webp');
+select is((select count(*)::int from private.apply_exercise_image_wave('t3',
+  '[{"external_id":"zz_red_d","paths":["caltracker/red/zz-red-d/0.webp"]},{"external_id":"zz_red_e","paths":["caltracker/red/zz-red-d/0.webp"]}]')
+  where outcome = 'set'), 2, 'a single picture and a picture shared by two exercises are both set');
+select is((select array_agg(image_paths::text order by external_id) from public.exercises where external_id in ('zz_red_d', 'zz_red_e')),
+  array['{caltracker/red/zz-red-d/0.webp}', '{caltracker/red/zz-red-d/0.webp}'], 'each holds the one path');
+select is((select count(*)::int from private.undo_exercise_image_wave('t3')), 2, 'undo of that wave restores both');
+select is((select array_agg(image_paths::text order by external_id) from public.exercises where external_id in ('zz_red_d', 'zz_red_e')),
+  array['{free-exercise-db/zz_red_d/0.webp}', '{}'], 'with their old values');
+
 select is((select md5(string_agg(id::text || image_paths::text, ',' order by id)) from public.exercises
-  where coalesce(external_id, '') not in ('zz_red_a', 'zz_red_b', 'zz_red_c')), :'others_before', 'no other exercise changed');
+  where coalesce(external_id, '') not in ('zz_red_a', 'zz_red_b', 'zz_red_c', 'zz_red_d', 'zz_red_e')), :'others_before', 'no other exercise changed');
 
 select * from finish();
 rollback;

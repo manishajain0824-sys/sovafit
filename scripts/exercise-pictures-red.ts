@@ -9,6 +9,12 @@
 // exercise (exercises.json of the library) and that are not in library-mismatch.csv are made. A rerun for the next wave
 // only adds: an exercise already in dest is never rewritten. Nothing is written to the library folder.
 //
+// Pictures: "start" + "end" (two), or a single "hold" (status.csv picture = hold; one picture). An exercise with only a
+// start row is NOT guessed to be a hold: it is left out until the row says hold (or the end is drawn). Optional
+// library/shared.csv (slug,same_as): the exercise reuses the pictures of another exercise (no copy; same object paths).
+// Optional library/luis-check.md: each line under "## Luis's answers" is one wrong exercise ("<name> | <why>"); it is left
+// out. A line it cannot match, or no such section, stops the script (fail closed).
+//
 // Object paths are NEW, beside the old ones: caltracker/red/<folder>/{0,1}.webp + -thumb.webp. The apps show every
 // path under caltracker/ (packages/shared own-images.ts), so no app update is needed.
 import { createHash } from 'node:crypto';
@@ -25,6 +31,50 @@ import { folderFor } from './caltracker-exercise-images';
 /** Bucket folder of the red-muscle pictures; the apps show everything under caltracker/. */
 export const RED_PREFIX = 'caltracker/red/';
 export const PICTURES = ['start', 'end'] as const;
+
+/** Which pictures an exercise needs: a hold has the single "hold" picture, anything else start and end. */
+export function neededPictures(pictures: readonly string[]): readonly string[] {
+  return pictures.includes('hold') ? ['hold'] : PICTURES;
+}
+
+/**
+ * Slugs Luis marked wrong: the lines under the heading "## Luis's answers" of luis-check.md, one per wrong exercise as
+ * "<name or slug> | <why>" (":" also works, a leading "-" or "*" is fine). A line in parentheses, e.g. "(none yet)", and
+ * blank lines are ignored; everything outside that section is ignored. Fails closed: no such section, or a line whose
+ * exercise is not in `known` (name or slug -> slug), throws. Pure.
+ */
+export function parseLuisCheck(text: string, known: ReadonlyMap<string, string>): Set<string> {
+  const byKey = new Map([...known].map(([k, v]) => [k.toLowerCase(), v]));
+  const wrong = new Set<string>();
+  let inSection = false;
+  let found = false;
+  for (const [i, raw] of text.split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (/^#{1,6}\s/.test(line)) {
+      inSection = /^#{1,6}\s+Luis'?s answers\s*$/i.test(line);
+      found ||= inSection;
+      continue;
+    }
+    if (!inSection || line === '' || /^\(.*\)$/.test(line)) continue;
+    const name = line.replace(/^[-*]\s*/, '').split(/[|:]/)[0]!.replace(/`/g, '').trim().toLowerCase();
+    const slug = byKey.get(name);
+    if (!slug) throw new Error(`luis-check.md line ${i + 1} cannot be read (unknown exercise): "${line.slice(0, 60)}"`);
+    wrong.add(slug);
+  }
+  if (!found) throw new Error('luis-check.md has no "## Luis\'s answers" section');
+  return wrong;
+}
+
+/** Rows of shared.csv (slug,same_as): slug -> the exercise whose pictures it uses. Throws on a bad row. Pure. */
+export function parseShared(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of csvObjects(text)) {
+    if (!r.slug || !r.same_as || r.slug === r.same_as) throw new Error(`shared.csv: bad row ${JSON.stringify(r)}`);
+    if (out.has(r.slug)) throw new Error(`shared.csv: ${r.slug} listed twice`);
+    out.set(r.slug, r.same_as);
+  }
+  return out;
+}
 
 /**
  * The import's image_paths for a built-in exercise: what the row holds now if that is red-muscle pictures only
@@ -84,46 +134,71 @@ export function redFolder(slug: string): string {
   return folderFor(slug);
 }
 
-/** The four object paths of an exercise: start, start preview, end, end preview. */
-export function redObjectPaths(slug: string): string[] {
+/** The object paths of an exercise: picture, its preview, then the same for the second picture (count 2, the default). */
+export function redObjectPaths(slug: string, count = 2): string[] {
   const folder = redFolder(slug);
-  return [0, 1].flatMap((i) => [`${RED_PREFIX}${folder}/${i}.webp`, thumbPathOf(`${RED_PREFIX}${folder}/${i}.webp`)]);
+  return Array.from({ length: count }, (_, i) => i).flatMap((i) => [`${RED_PREFIX}${folder}/${i}.webp`, thumbPathOf(`${RED_PREFIX}${folder}/${i}.webp`)]);
 }
 
 export interface Selection {
-  /** Exercises to build, in status.csv order. */
-  include: { slug: string; name: string }[];
+  /** Exercises to build or reuse, in status.csv order. `sameAs` is set for an exercise that shares another's pictures. */
+  include: { slug: string; externalId: string; name: string; pictures: string[]; sameAs?: string }[];
   /** Everything left out, with the reason. */
   skipped: { slug: string; reason: string }[];
 }
 
 /**
- * Which exercises go in: both pictures (start and end) marked "pass", both PNGs present, slug a built-in
- * external_id, not in the library-mismatch list. Pure; no I/O.
+ * Which exercises go in: all needed pictures (start + end, or a single hold) marked "pass" with their PNGs present, slug a
+ * built-in external_id, not in the library-mismatch list, not marked wrong by Luis. A shared exercise needs no pictures of
+ * its own but its source must be included. Pure; no I/O.
  */
 export function selectExercises(input: {
   status: readonly StatusRow[];
   builtIn: ReadonlySet<string>;
   mismatch: ReadonlySet<string>;
   hasSource: (slug: string, picture: string) => boolean;
+  shared?: ReadonlyMap<string, string>;
+  wrong?: ReadonlySet<string>;
 }): Selection {
   const bySlug = new Map<string, StatusRow[]>();
   for (const r of input.status) bySlug.set(r.slug, [...(bySlug.get(r.slug) ?? []), r]);
+  // status.csv slugs of our own extras ("burpee") are built in as "caltracker:burpee".
+  const externalIdOf = (slug: string): string | undefined =>
+    input.builtIn.has(slug) ? slug : input.builtIn.has(`caltracker:${slug}`) ? `caltracker:${slug}` : undefined;
+  const names = new Map<string, string>();
+  for (const [slug, rows] of bySlug) names.set(slug, rows[0]!.name);
   const include: Selection['include'] = [];
   const skipped: Selection['skipped'] = [];
   const folders = new Map<string, string>();
+  const common = (slug: string): string | undefined =>
+    !externalIdOf(slug)
+      ? 'not a built-in exercise (external_id)'
+      : input.mismatch.has(slug) || input.mismatch.has(externalIdOf(slug)!)
+        ? 'in library-mismatch.csv: decide before it goes in'
+        : input.wrong?.has(slug)
+          ? 'Luis marked it wrong (luis-check.md)'
+          : undefined;
   for (const [slug, rows] of bySlug) {
+    if (input.shared?.has(slug)) continue; // handled below: its pictures are another exercise's
+    const need = neededPictures(rows.map((r) => r.picture));
     const state = (p: string) => rows.filter((r) => r.picture === p).map((r) => r.result);
-    const bad = PICTURES.find((p) => state(p).length !== 1 || state(p)[0] !== 'pass');
-    if (bad) skipped.push({ slug, reason: `${bad} picture is not "pass"` });
-    else if (!input.builtIn.has(slug)) skipped.push({ slug, reason: 'not a built-in exercise (external_id)' });
-    else if (input.mismatch.has(slug)) skipped.push({ slug, reason: 'in library-mismatch.csv: decide before it goes in' });
-    else if (PICTURES.some((p) => !input.hasSource(slug, p))) skipped.push({ slug, reason: 'picture file missing in out/' });
-    else if (folders.has(redFolder(slug))) skipped.push({ slug, reason: `same folder as ${folders.get(redFolder(slug))}` });
+    const bad = need.find((p) => state(p).length !== 1 || state(p)[0] !== 'pass');
+    const other = common(slug);
+    if (bad) skipped.push({ slug, reason: `${bad} picture is not "pass"${bad === 'end' && state('start').length ? ' (a hold needs a "hold" row)' : ''}` });
+    else if (other) skipped.push({ slug, reason: other });
+    else if (need.some((p) => !input.hasSource(slug, p))) skipped.push({ slug, reason: 'picture file missing in out/' });
+    else if (folders.has(redFolder(externalIdOf(slug)!))) skipped.push({ slug, reason: `same folder as ${folders.get(redFolder(externalIdOf(slug)!))}` });
     else {
-      folders.set(redFolder(slug), slug);
-      include.push({ slug, name: rows[0]!.name });
+      folders.set(redFolder(externalIdOf(slug)!), slug);
+      include.push({ slug, externalId: externalIdOf(slug)!, name: rows[0]!.name, pictures: [...need] });
     }
+  }
+  for (const [slug, sameAs] of input.shared ?? []) {
+    const source = include.find((i) => i.slug === sameAs && !i.sameAs);
+    const other = common(slug);
+    if (!source) skipped.push({ slug, reason: `shares pictures with ${sameAs}, which is not included` });
+    else if (other) skipped.push({ slug, reason: other });
+    else include.push({ slug, externalId: externalIdOf(slug)!, name: names.get(slug) ?? slug, pictures: source.pictures, sameAs });
   }
   return { include, skipped };
 }
@@ -153,6 +228,10 @@ export function parseManifest(text: string): ManifestRow[] {
 }
 
 export interface BuildResult {
+  /** Counts of the selection: two pictures, one picture (hold), sharing another exercise's pictures. */
+  two: number;
+  one: number;
+  shared: number;
   added: string[];
   alreadyThere: string[];
   skipped: Selection['skipped'];
@@ -166,26 +245,33 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
   const mismatch = new Set(csvObjects(await readFile(path.join(library, 'library-mismatch.csv'), 'utf8')).map((r) => r.slug!));
   const builtIn = new Set((JSON.parse(await readFile(path.join(library, 'exercises.json'), 'utf8')) as { slug: string }[]).map((e) => e.slug));
   const src = (slug: string, picture: string) => path.join(library, 'out', `${slug}-${picture}.png`);
-  const { include, skipped } = selectExercises({ status, builtIn, mismatch, hasSource: (s, p) => existsSync(src(s, p)) });
+  const optional = async (f: string) => (existsSync(path.join(library, f)) ? readFile(path.join(library, f), 'utf8') : undefined);
+  const sharedText = await optional('shared.csv');
+  const luisText = await optional('luis-check.md');
+  const shared = sharedText === undefined ? new Map<string, string>() : parseShared(sharedText);
+  const wrong = luisText === undefined ? new Set<string>() : parseLuisCheck(luisText, new Map(status.flatMap((r) => [[r.slug, r.slug], [r.name, r.slug]] as [string, string][])));
+  const { include, skipped } = selectExercises({ status, builtIn, mismatch, hasSource: (s, p) => existsSync(src(s, p)), shared, wrong });
 
   const manifestFile = path.join(dest, 'manifest.tsv');
   const manifest = existsSync(manifestFile) ? parseManifest(await readFile(manifestFile, 'utf8')) : [];
   const done = new Set(manifest.map((m) => m.externalId));
   const added: string[] = [];
   const alreadyThere: string[] = [];
-  for (const { slug } of include) {
-    if (done.has(slug)) {
-      alreadyThere.push(slug);
+  for (const { slug, externalId, pictures, sameAs } of include) {
+    if (sameAs) continue;
+    if (done.has(externalId)) {
+      alreadyThere.push(externalId);
       continue;
     }
     const rows: ManifestRow[] = [];
     const files: [string, Buffer][] = [];
-    for (const [i, picture] of PICTURES.entries()) {
+    const paths = redObjectPaths(externalId, pictures.length);
+    for (const [i, picture] of pictures.entries()) {
       const { full, thumb } = await processExerciseImage(await readFile(src(slug, picture)));
-      const [objectPath, thumbPath] = [redObjectPaths(slug)[i * 2]!, redObjectPaths(slug)[i * 2 + 1]!];
+      const [objectPath, thumbPath] = [paths[i * 2]!, paths[i * 2 + 1]!];
       for (const [p, b] of [[objectPath, full], [thumbPath, thumb]] as const) {
         files.push([p, b]);
-        rows.push({ externalId: slug, objectPath: p, bytes: b.length, sha256: createHash('sha256').update(b).digest('hex') });
+        rows.push({ externalId, objectPath: p, bytes: b.length, sha256: createHash('sha256').update(b).digest('hex') });
       }
     }
     if (!opts.dryRun) {
@@ -197,20 +283,25 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
       }
     }
     manifest.push(...rows);
-    added.push(slug);
+    added.push(externalId);
   }
   if (!opts.dryRun) {
     await mkdir(dest, { recursive: true });
     await writeFile(manifestFile, formatManifest(manifest));
-    const ids = [...new Set(manifest.map((m) => m.externalId))];
-    // The wave file the migration function takes: external_id and the two shown pictures (previews follow by name).
-    await writeFile(
-      path.join(dest, 'wave.json'),
-      JSON.stringify(ids.map((id) => ({ external_id: id, paths: [redObjectPaths(id)[0], redObjectPaths(id)[2]] })), null, 2) + '\n',
-    );
+    // The wave file the migration takes: external_id and the shown pictures (previews follow by name). Only exercises
+    // selected now; a shared exercise lists its source's paths. Files of an exercise no longer selected stay in dest.
+    const shown = (id: string) => manifest.filter((m) => m.externalId === id && !m.objectPath.endsWith('-thumb.webp')).map((m) => m.objectPath);
+    const wave = include.map((i) => ({ external_id: i.externalId, paths: shown(include.find((o) => o.slug === (i.sameAs ?? i.slug))!.externalId) })).filter((w) => w.paths.length > 0);
+    await writeFile(path.join(dest, 'wave.json'), JSON.stringify(wave, null, 2) + '\n');
     await writeFile(path.join(dest, 'skipped.tsv'), ['external_id\treason', ...skipped.map((s) => `${s.slug}\t${s.reason}`)].join('\n') + '\n');
   }
-  return { added, alreadyThere, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0) };
+  const own = include.filter((i) => !i.sameAs);
+  return {
+    two: own.filter((i) => i.pictures.length === 2).length,
+    one: own.filter((i) => i.pictures.length === 1).length,
+    shared: include.length - own.length,
+    added, alreadyThere, skipped, totalBytes: manifest.reduce((n, m) => n + m.bytes, 0),
+  };
 }
 
 async function main(): Promise<void> {
@@ -222,7 +313,7 @@ async function main(): Promise<void> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   if (path.resolve(dest).startsWith(path.resolve(here, '..'))) throw new Error('dest must be outside the repo');
   const r = await build({ library, dest, dryRun: values['dry-run'] === true });
-  console.log(`Added ${r.added.length}, already there ${r.alreadyThere.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
+  console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
   for (const s of r.skipped) console.log(`  left out ${s.slug}: ${s.reason}`);
 }
 
