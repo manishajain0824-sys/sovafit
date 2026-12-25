@@ -472,7 +472,7 @@
 }
 .undoButton { min-height: 44px; margin: -12px -8px; padding: 0 var(--ct-space-2); border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
 /* The site's focus ring is ink, the same as the bar. */
-.undoButton:focus-visible { outline-color: currentColor; }
+.undoButton:focus-visible { outline-color: currentColor; outline-offset: -4px; border-radius: 6px; }
 
 /* ---------- Dialogs ---------- */
 .dialog {
