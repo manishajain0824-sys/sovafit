@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { BellIcon, PhotoIcon } from '@/components/community/icons';
@@ -9,6 +9,7 @@ import { PostItem, ProfileTap, type PostContext } from '@/components/community/p
 import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { CommunityFeedShapes } from '@/components/ui/loading-shapes';
 import { CountBadge } from '@/components/ui/count-badge';
 import { shareBoxStyle } from '@/components/ui/painter-community';
 import { chipStyle, iconButtonStyle, ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
@@ -207,7 +208,7 @@ export default function CommunityScreen() {
         ) : null}
       </View>
 
-      {!ready ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
+      {!ready ? <CommunityFeedShapes label="Loading" /> : null}
       {ready && removed ? (
         <Card>
           <Text style={text('sectionHeading')} testID="community-removed">
@@ -274,7 +275,7 @@ export default function CommunityScreen() {
           </View>
 
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {posts === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading posts" /> : null}
+          {posts === null && !error ? <CommunityFeedShapes /> : null}
           {posts !== null && visible.length === 0 ? (
             <Text style={text('body')} testID="community-empty">
               No posts yet. Say hello!

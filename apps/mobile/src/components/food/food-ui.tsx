@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Children, Fragment } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { foodChipStyle, foodHeroStyle, groupListStyle } from '@/components/ui/painter-food';
-import { addPillStyle, pillStyle, sectionRuleStyle, skeletonStyle } from '@/components/ui/painter-style';
+import { addPillStyle, pillStyle, sectionRuleStyle } from '@/components/ui/painter-style';
+import { Skeleton } from '@/components/ui/skeleton';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -82,11 +83,10 @@ export function FoodHero({ children, style, testID }: { children: ReactNode; sty
 
 /** Loading skeleton (plan section 6): `rows` grey bars instead of a spinner. */
 export function FoodSkeleton({ rows = 3, testID }: { rows?: number; testID?: string }) {
-  const { scheme } = useTheme();
   return (
     <View style={styles.skeleton} accessible accessibilityLabel="Loading" testID={testID}>
       {Array.from({ length: rows }, (_, i) => (
-        <View key={i} style={skeletonStyle(scheme, i === rows - 1 ? '60%' : '100%', 16)} />
+        <Skeleton key={i} width={i === rows - 1 ? '60%' : '100%'} height={16} />
       ))}
     </View>
   );
