@@ -51,6 +51,11 @@ describe('setsCard', () => {
     expect(both.pills).toEqual(['Weight per hand', 'Each side']);
     expect(setsCard(ex(logWith('Dumbbell Curl', 'weight_reps', [set()])), 'lb', []).pills).toEqual([]);
   });
+  it('a reps-only exercise carrying the flag: no Weight per hand pill, its added weight reads once (item 2)', () => {
+    const card = setsCard(ex(logWith('Plyo Kettlebell Pushups', 'reps', [set('normal', null)], { weightPerSide: true })), 'lb', []);
+    expect(card.pills).toEqual([]);
+    expect(card.headings).toEqual(['SET', '+LB', 'REPS']);
+  });
   it('the first open set is the one outlined', () => {
     const l = logWith('Bench Press', 'weight_reps', [set(), set()]);
     const card = setsCard(ex(l), 'lb', []);
