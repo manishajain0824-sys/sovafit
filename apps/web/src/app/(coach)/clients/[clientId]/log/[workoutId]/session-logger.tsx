@@ -1337,7 +1337,6 @@ export function SessionLogger({
         <UntickedSheet
           {...untickedSets(log)}
           clientName={client.firstName || 'your client'}
-          busy={finishing}
           onMarkAllAndFinish={() => void finish(true)}
           onFinishAnyway={() => void finish(false)}
           onKeepLogging={() => setSheet(null)}

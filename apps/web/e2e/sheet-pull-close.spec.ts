@@ -31,17 +31,23 @@ test.use({ ...iphone13 });
 type Pt = { x: number; y: number };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A finger: down at `from`, moves to `to` in `steps` over `ms`, optionally holds, then up (or cancel). */
+/**
+ * A finger: down at `from`, moves to `to` in `steps` over `ms`, optionally holds, then up (or cancel). The events carry
+ * their own times (a virtual clock), so how fast the finger moved does not depend on how slow this machine is.
+ */
 async function finger(cdp: CDPSession, from: Pt, to: Pt, ms: number, o: { hold?: () => Promise<void>; end?: 'up' | 'cancel'; steps?: number } = {}) {
   const steps = o.steps ?? 8;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+  const t0 = Date.now() / 1000;
+  const at = (i: number) => t0 + (i * ms) / steps / 1000;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: at(0) });
   for (let i = 1; i <= steps; i++) {
-    await sleep(ms / steps);
+    await sleep(Math.min(ms / steps, 50));
     const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p], timestamp: at(i) });
   }
   if (o.hold) await o.hold();
-  await cdp.send('Input.dispatchTouchEvent', o.end === 'cancel' ? { type: 'touchCancel', touchPoints: [] } : { type: 'touchEnd', touchPoints: [] });
+  const end = o.end === 'cancel' ? 'touchCancel' : 'touchEnd';
+  await cdp.send('Input.dispatchTouchEvent', { type: end, touchPoints: [], timestamp: at(steps) + 0.001 });
 }
 
 async function boxOf(l: Locator) {
@@ -80,6 +86,7 @@ async function openFinish(page: Page) {
   await page.getByRole('button', { name: 'Finish session' }).click();
   const sheet = page.getByRole('dialog', { name: "3 sets aren't ticked" });
   await expect(sheet).toBeVisible();
+  await sleep(500); // settled
   return sheet;
 }
 
@@ -127,9 +134,10 @@ test.describe('Finish sheet', () => {
     expect(midTransform).toMatch(/translateY\(\d+(\.\d+)?px\)/);
     await expect(sheet).toBeVisible();
     await expect.poll(() => transformOf(sheet)).toBe('');
-    expect(Math.round((await boxOf(sheet)).y)).toBe(Math.round(b.y));
+    await expect.poll(async () => Math.round((await boxOf(sheet)).y)).toBe(Math.round(b.y));
+    await sleep(500);
     // A quick flick: short but fast.
-    await finger(cdp, { x: 195, y: b.y + 12 }, { x: 195, y: b.y + 70 }, 40, { steps: 4 });
+    await finger(cdp, { x: 195, y: b.y + 12 }, { x: 195, y: b.y + 70 }, 30, { steps: 4 });
     await expect(sheet).toBeHidden();
   });
 
@@ -148,28 +156,9 @@ test.describe('Finish sheet', () => {
     await expect(sheet).toBeVisible();
     await expect.poll(() => transformOf(sheet)).toBe('');
     // The dimmed page above it still means Keep logging.
+    await sleep(500);
     await page.touchscreen.tap(195, 20);
     await expect(sheet).toBeHidden();
-  });
-
-  test('it does not close while the session is being saved', async ({ page }) => {
-    test.slow();
-    const { workoutId } = await startSession(page);
-    const cdp = await page.context().newCDPSession(page);
-    const sheet = await openFinish(page);
-    const b = await boxOf(sheet);
-    // Hold the save: the finish request never answers until released.
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    await page.route(/rest\/v1|\/api\//, async (route) => {
-      if (route.request().method() !== 'GET') await held;
-      await route.continue();
-    });
-    await sheet.getByRole('button', { name: 'Finish anyway (1 set)' }).click();
-    await finger(cdp, { x: 195, y: b.y + 12 }, { x: 195, y: b.y + 260 }, 400);
-    await expect(sheet).toBeVisible();
-    release();
-    await expect.poll(async () => (await logs(workoutId)).map((l) => l.status), { timeout: 30_000 }).toEqual(['completed']);
   });
 
   test('Light and Dark pictures: at rest and half pulled', async ({ page }) => {
@@ -206,6 +195,7 @@ test.describe('Other sheets (the one pop-up)', () => {
     await page.getByRole('button', { name: `Assign ${name}`, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: `Assign ${name}` });
     await expect(dialog).toBeVisible();
+    await sleep(600); // slid in
     return { dialog, last };
   }
 
@@ -215,10 +205,15 @@ test.describe('Other sheets (the one pop-up)', () => {
     const cdp = await page.context().newCDPSession(page);
     const b = await boxOf(dialog);
     // Scrolling up and down inside the body: nothing closes.
+    const scrolled = () => dialog.evaluate((d) => Math.max(0, ...[...d.querySelectorAll('*')].map((e) => e.scrollTop)));
     await finger(cdp, { x: 195, y: b.y + b.height / 2 }, { x: 195, y: b.y + b.height / 2 - 150 }, 300);
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    // Down again, slowly and far (past the close distance): content that was scrolled goes back, the sheet stays.
     await finger(cdp, { x: 195, y: b.y + b.height / 2 - 150 }, { x: 195, y: b.y + b.height / 2 + 20 }, 600);
     await expect(dialog).toBeVisible();
-    await finger(cdp, { x: 195, y: b.y + 30 }, { x: 195, y: b.y + 120 }, 40, { steps: 4 });
+    await dialog.evaluate((d) => d.querySelectorAll('*').forEach((e) => (e.scrollTop = 0)));
+    await expect.poll(scrolled).toBe(0);
+    await finger(cdp, { x: 195, y: b.y + 30 }, { x: 195, y: b.y + 90 }, 30, { steps: 4 });
     await expect(dialog).toBeHidden();
   });
 

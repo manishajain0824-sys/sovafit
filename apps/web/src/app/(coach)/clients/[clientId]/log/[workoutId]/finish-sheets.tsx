@@ -12,20 +12,17 @@ const sets = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
 
 /** Below this width the sheet is a bottom sheet (matches session.module.css). */
 const PHONE = '(max-width: 599.98px)';
+const alwaysTrue = () => true;
 const isPhone = () => window.matchMedia(PHONE).matches;
 
 /**
  * A modal sheet: slides up from the bottom on a phone, a centred box on wider screens. Escape, a tap on the dimmed page
- * or (on a phone, by touch) pulling it down = Keep logging. A tap inside it never closes it. While `busy` (saving) it
- * stays put.
+ * or (on a phone, by touch) pulling it down = Keep logging. A tap inside it never closes it. (Finish and Discard close
+ * it themselves before they save, so there is no saving state to guard.)
  */
-function LoggerSheet({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
+function LoggerSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const busyRef = useRef(busy);
-  useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
   useEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -36,7 +33,7 @@ function LoggerSheet({ title, onClose, busy = false, children }: { title: string
   }, []);
   useSheetPull(ref, {
     isSheet: isPhone,
-    canPull: useCallback(() => !busyRef.current, []),
+    canPull: alwaysTrue,
     onPull: useCallback(() => ref.current?.close(), []),
   });
   // A tap on the dimmed page closes it; one that starts or ends on the sheet itself (even on its empty edges) never does.
@@ -80,7 +77,6 @@ export function UntickedSheet({
   onMarkAllAndFinish,
   onFinishAnyway,
   onKeepLogging,
-  busy = false,
 }: {
   open: number;
   done: number;
@@ -89,12 +85,10 @@ export function UntickedSheet({
   onMarkAllAndFinish: () => void;
   onFinishAnyway: () => void;
   onKeepLogging: () => void;
-  /** Finishing is saving: the sheet cannot be pulled away. */
-  busy?: boolean;
 }) {
   const unpicked = rows.some((r) => r.needsPick);
   return (
-    <LoggerSheet title={`${sets(open)} ${open === 1 ? "isn't" : "aren't"} ticked`} onClose={onKeepLogging} busy={busy}>
+    <LoggerSheet title={`${sets(open)} ${open === 1 ? "isn't" : "aren't"} ticked`} onClose={onKeepLogging}>
       <ul className={styles.untickedList} aria-label="Exercises with sets not ticked">
         {rows.map((r) => (
           <li key={r.key} className={styles.untickedRow}>

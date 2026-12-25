@@ -18,14 +18,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function show(busy = false) {
+async function show() {
   const el = document.createElement('div');
   document.body.append(el);
   const root = createRoot(el);
   const calls = { keep: 0, all: 0, anyway: 0 };
   await act(async () => {
     root.render(
-      <UntickedSheet open={2} done={4} rows={[]} clientName="Dana" busy={busy}
+      <UntickedSheet open={2} done={4} rows={[]} clientName="Dana"
         onMarkAllAndFinish={() => { calls.all += 1; }} onFinishAnyway={() => { calls.anyway += 1; }} onKeepLogging={() => { calls.keep += 1; }} />,
     );
   });
@@ -78,16 +78,6 @@ describe('Finish sheet (UntickedSheet)', () => {
     });
     expect(calls.keep).toBe(0);
     expect(dialog.hasAttribute('open')).toBe(true);
-  });
-  it('a sheet that is saving does not pull closed', async () => {
-    const { dialog, calls } = await show(true);
-    const title = dialog.querySelector('h2')!;
-    await act(async () => {
-      touch(title, 'touchstart', 100, 0);
-      touch(title, 'touchmove', 300, 100);
-      touch(title, 'touchend', 300, 101);
-    });
-    expect(calls.keep).toBe(0);
   });
   it('on a wide screen (centred box) a pull does nothing', async () => {
     phone = false;
