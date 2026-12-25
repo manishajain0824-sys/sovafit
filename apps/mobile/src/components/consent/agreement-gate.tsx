@@ -1,7 +1,7 @@
 import { usePathname } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
-import { mayInterrupt } from '../../lib/join-consent';
+import { questionPlace } from '../../lib/join-consent';
 import { agreementQueue, askExistingClient } from '@/lib/join-consent-api';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
@@ -15,7 +15,7 @@ const RESEND_MS = 60_000;
  * Join consent for clients who have already joined (lib/join-consent.ts): covers the app with "One quick thing" when the
  * app is opened, or a coach was just linked, and the server says something is missing. Never offline (the reads fail),
  * during a workout or with one unsent: then it waits for the next open. The app stays mounted underneath in the same
- * tree, so nothing typed is lost and a workout is never touched.
+ * tree, so nothing typed is lost and a workout is never touched. On Delete account it steps aside but stays asked.
  */
 export function AgreementGate({ children }: { children: ReactNode }) {
   const { session, workspace } = useSession();
@@ -24,17 +24,18 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const signedIn = session?.user.id ?? null;
   // Only a client with a coach is asked; a coach's own account never is.
   const client = workspace ? signedIn : null;
-  const calm = mayInterrupt({ ready, hasLog: log !== null, unsent: pending.length, pathname });
-  const calmNow = useRef(calm);
+  const place = questionPlace({ ready, hasLog: log !== null, unsent: pending.length, pathname });
+  const placeNow = useRef(place);
   // Each open of the app: launch, then every return from the background.
   const [opens, setOpens] = useState(0);
-  const [asking, setAsking] = useState<string | null>(null);
+  // Who is being asked; `kept` once their yes is on the phone and the question says "No connection".
+  const [asking, setAsking] = useState<{ userId: string; kept: boolean } | null>(null);
 
   useEffect(() => {
-    calmNow.current = calm;
-    // A workout appeared (e.g. the coach started one): step aside until the next open.
-    if (!calm) setAsking(null);
-  }, [calm]);
+    placeNow.current = place;
+    // A workout appeared (e.g. the coach started one): gone until the next open. On Delete account it only steps aside.
+    if (place === 'drop') setAsking(null);
+  }, [place]);
 
   useEffect(() => {
     let left = false;
@@ -49,11 +50,13 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!client || !ready || !calmNow.current) return;
+    if (!client || !ready || placeNow.current !== 'cover') return;
     let current = true;
     // Also while the question is up: with no signal now, or agreed elsewhere, it goes away.
     void askExistingClient(client).then((ask) => {
-      if (current) setAsking(ask && calmNow.current ? client : null);
+      // They went to Delete account meanwhile: a question that was up stays asked, a new one never comes up there.
+      if (!current || placeNow.current === 'aside') return;
+      setAsking((a) => (!ask || placeNow.current !== 'cover' ? null : a?.userId === client ? a : { userId: client, kept: false }));
     });
     return () => {
       current = false;
@@ -69,7 +72,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [signedIn, opens]);
 
-  const shown = asking !== null && asking === client && calm;
+  const shown = asking !== null && asking.userId === client && place === 'cover';
   return (
     <View style={styles.fill}>
       <View style={styles.fill} accessibilityElementsHidden={shown} importantForAccessibility={shown ? 'no-hide-descendants' : 'auto'}>
@@ -77,7 +80,12 @@ export function AgreementGate({ children }: { children: ReactNode }) {
       </View>
       {shown ? (
         <View style={[StyleSheet.absoluteFill, styles.page]} accessibilityViewIsModal testID="agreement-question">
-          <AgreementQuestion userId={asking} onDone={() => setAsking(null)} />
+          <AgreementQuestion
+            userId={asking.userId}
+            kept={asking.kept}
+            onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
+            onDone={() => setAsking(null)}
+          />
         </View>
       ) : null}
     </View>

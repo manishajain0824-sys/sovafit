@@ -216,6 +216,114 @@ describe('AgreementGate', () => {
   });
 });
 
+describe('AgreementGate and Delete account', () => {
+  const go = (pathname: string) => {
+    app.pathname = pathname;
+    return render();
+  };
+  const asked = async () => {
+    render();
+    expect(question(await settle())).not.toBeNull();
+  };
+
+  it('steps aside there, usable by screen readers too, and covers whatever screen comes next', async () => {
+    await asked();
+    for (const next of ['/', '/privacy', '/messages']) {
+      const there = go('/delete-account');
+      expect(question(there)).toBeNull();
+      expect(parts(there)[0].props).toMatchObject({ accessibilityElementsHidden: false, importantForAccessibility: 'auto' });
+      expect(question(go(next))?.props.userId, next).toBe('u1');
+    }
+    expect(app.ask).toHaveBeenCalledTimes(1);
+  });
+
+  // With no screen to go back to, both ways out of Delete account open Privacy (the wiring test below holds that).
+  it.each(['‹', 'Keep my account'])('%s with nothing to go back to: Privacy opens under the question', async () => {
+    await asked();
+    go('/delete-account');
+    const el = go('/privacy');
+    expect(question(el)?.props.userId).toBe('u1');
+    expect(parts(el)[0].props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' });
+  });
+
+  it('opened from Settings with no question up, they go back to Privacy as today', async () => {
+    app.ask.mockResolvedValue(false);
+    render();
+    await settle();
+    for (const pathname of ['/privacy', '/delete-account', '/privacy']) {
+      const el = go(pathname);
+      expect(parts(el)[1]).toBeNull();
+      expect(parts(el)[0].props).toMatchObject({ accessibilityElementsHidden: false });
+    }
+  });
+
+  it('stays asked when the app comes back from the background there, even with no signal', async () => {
+    await asked();
+    go('/delete-account');
+    app.ask.mockResolvedValue(false);
+    reopen();
+    render();
+    expect(question(await settle())).toBeNull();
+    expect(question(go('/'))).not.toBeNull();
+  });
+
+  it.each([true, false])('stays asked when a check answers %s after they went there', async (answer) => {
+    await asked();
+    app.ask.mockResolvedValue(answer);
+    reopen();
+    render();
+    go('/delete-account');
+    expect(question(await settle())).toBeNull();
+    expect(question(go('/'))).not.toBeNull();
+  });
+
+  it('never comes up on top when it was not up, nor straight after', async () => {
+    render();
+    go('/delete-account');
+    expect(question(await settle())).toBeNull();
+    reopen();
+    render();
+    expect(question(await settle())).toBeNull();
+    expect(question(go('/'))).toBeNull();
+  });
+
+  it.each([
+    ['a workout', { log: {}, pending: [], ready: true }],
+    ['an unsent workout', { log: null, pending: [{}], ready: true }],
+  ])('%s appearing there still drops it until the next open', async (_what, activeLog) => {
+    await asked();
+    go('/delete-account');
+    app.activeLog = activeLog;
+    render();
+    app.activeLog = { log: null, pending: [], ready: true };
+    render();
+    expect(question(go('/'))).toBeNull();
+  });
+
+  it('is gone once the account is deleted, before and after the sign-out', async () => {
+    await asked();
+    go('/delete-account');
+    expect(question(go('/account-deleted'))).toBeNull();
+    app.session = null;
+    app.workspace = null;
+    expect(question(await settle())).toBeNull();
+    expect(question(go('/sign-in'))).toBeNull();
+  });
+
+  it('comes back as they left it when the yes is already kept: ticked, no new question', async () => {
+    render();
+    const el = question(await settle());
+    expect(el?.props.kept).toBe(false);
+    (el?.props.onKept as () => void)();
+    expect(question(render())?.props.kept).toBe(true);
+    go('/delete-account');
+    const back = question(go('/'));
+    expect(back?.props.kept).toBe(true);
+    (back?.props.onDone as () => void)();
+    expect(question(render())).toBeNull();
+  });
+});
+
 describe('where it sits', () => {
   const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
   it('wraps every signed-in screen, inside the workout in progress', () => {
@@ -223,6 +331,25 @@ describe('where it sits', () => {
     const order = ['<ActiveLogProvider>', '<AgreementGate>', '<Stack\n', '</Stack>', '</AgreementGate>', '</ActiveLogProvider>'].map((t) => src.indexOf(t));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order[0]).toBeGreaterThan(-1);
+  });
+
+  it('the question itself is taken away when it steps aside, so its box starts empty and Android’s Back is free', () => {
+    const src = read('components/consent/agreement-question.tsx');
+    expect(src).toContain('return () => sub.remove();');
+    // Ticked again only for a yes already recorded.
+    expect(src).toContain('const [ticked, setTicked] = useState(kept);');
+  });
+
+  it('Delete account’s two ways out go back, or to Privacy', () => {
+    const src = read('app/(app)/delete-account.tsx');
+    expect(src).toContain("const back = () => (router.canGoBack() ? router.back() : router.replace('/privacy'));");
+    expect(src).toContain('title="Keep my account" onPress={back}');
+    expect(src).toContain('<BackCircle testID="delete-account-back" label="Back to Privacy" fallback="/privacy" />');
+  });
+
+  it('the deleted screen is outside the signed-in area, and replaces it', () => {
+    expect(read('app/_layout.tsx')).toContain('<Stack.Screen name="account-deleted"');
+    expect(read('app/(app)/delete-account.tsx')).toContain("router.replace('/account-deleted')");
   });
 
   it('a yes is recorded only by the screens that draw the whole agreement', () => {

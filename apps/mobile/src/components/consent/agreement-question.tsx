@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Keyboard } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
@@ -6,15 +7,18 @@ import { pressContinue, tickNow } from '@/lib/join-consent';
 import { agreementQueue } from '@/lib/join-consent-api';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { useAppearanceKey } from '@/theme/use-appearance';
-import { AgreementAsk, ConsentBanner, QuietButton } from './consent-parts';
+import { AgreementAsk, ConsentBanner, PageLink, QuietButton } from './consent-parts';
 
-/** "One quick thing": asked once of a client who joined before the box existed (or in an older app). */
-export function AgreementQuestion({ userId, onDone }: { userId: string; onDone: () => void }) {
-  const [ticked, setTicked] = useState(false);
+/**
+ * "One quick thing": asked once of a client who joined before the box existed (or in an older app). `kept`: Continue
+ * was pressed with no signal, so the yes and its time are on the phone and the next Continue carries on. The gate holds it,
+ * because this goes away while Delete account is open and must come back as it was. An unrecorded tick comes back empty.
+ */
+export function AgreementQuestion({ userId, kept, onKept, onDone }: { userId: string; kept: boolean; onKept: () => void; onDone: () => void }) {
+  const router = useRouter();
+  const [ticked, setTicked] = useState(kept);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Continue was pressed with no signal: the yes and its time are on the phone. The next Continue carries on.
-  const [kept, setKept] = useState(false);
   // Drawn again when the Appearance changes, as the navigator is; the tick above stays.
   const appearanceKey = useAppearanceKey();
 
@@ -39,12 +43,22 @@ export function AgreementQuestion({ userId, onDone }: { userId: string; onDone: 
     });
     setBusy(false);
     if (result === 'missing') setMissing(true);
-    else if (result === 'offline') setKept(true);
+    else if (result === 'offline') onKept();
     else onDone();
   }
 
+  function openDelete() {
+    if (busy) return; // Continue is being answered (4 s at most)
+    router.push('/delete-account'); // the gate steps aside there; nothing is deleted by this tap
+  }
+
   return (
-    <AuthShell key={appearanceKey} title="One quick thing" note="We now ask everyone for this, so you know what your coach can see and use. We only ask once.">
+    <AuthShell
+      key={appearanceKey}
+      title="One quick thing"
+      note="We now ask everyone for this, so you know what your coach can see and use. We only ask once."
+      below={<PageLink testID="agreement-delete-account" title="Delete account" onPress={openDelete} />}
+    >
       <AgreementAsk
         when="continue"
         on={ticked}

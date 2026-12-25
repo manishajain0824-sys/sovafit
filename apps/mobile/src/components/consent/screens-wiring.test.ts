@@ -31,13 +31,27 @@ describe('the drawn words of "One quick thing"', () => {
     'No connection. You can carry on: we’ll save your answer when you’re back online.',
     'title="Continue"',
     'title="Sign out"',
+    'title="Delete account"',
   ])('%s', (words) => {
     expect(question).toContain(words);
   });
 
   it('starts with the box empty', () => {
-    expect(question).toContain('const [ticked, setTicked] = useState(false);');
+    expect(question).toContain('const [ticked, setTicked] = useState(kept);');
     expect(invite).toContain('const [health, setHealth] = useState(false);');
     expect(home).toContain('const [health, setHealth] = useState(false);');
+  });
+});
+
+describe('Delete account on "One quick thing" (approved 25 Dec 2026)', () => {
+  const shell = read('components/auth-shell.tsx');
+  it('sits on the page under the card, in every state, and only opens today’s delete screen', () => {
+    expect(question).toContain('below={<PageLink testID="agreement-delete-account" title="Delete account" onPress={openDelete} />}');
+    expect(question).toContain("router.push('/delete-account')");
+    expect(shell).toMatch(/<\/Card>\s+\{below\}\s+<\/Screen>/);
+  });
+  it('is nowhere on the join screens', () => {
+    expect(invite).not.toContain('PageLink');
+    expect(home).not.toContain('PageLink');
   });
 });

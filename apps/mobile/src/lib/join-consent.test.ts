@@ -4,10 +4,10 @@ import {
   agreementKey,
   agreementShown,
   createAgreementQueue,
-  mayInterrupt,
   missingAgreement,
   parseTicks,
   pressContinue,
+  questionPlace,
   readSwitch,
   shouldAsk,
   tickNow,
@@ -221,17 +221,23 @@ describe('shouldAsk', () => {
   });
 });
 
-describe('mayInterrupt', () => {
+describe('questionPlace', () => {
   const calm = { ready: true, hasLog: false, unsent: 0, pathname: '/' };
-  it('is true only with no workout anywhere on the phone', () => {
-    expect(mayInterrupt(calm)).toBe(true);
-    expect(mayInterrupt({ ...calm, ready: false })).toBe(false);
-    expect(mayInterrupt({ ...calm, hasLog: true })).toBe(false);
-    expect(mayInterrupt({ ...calm, unsent: 1 })).toBe(false);
+  it('covers only with no workout anywhere on the phone', () => {
+    expect(questionPlace(calm)).toBe('cover');
+    expect(questionPlace({ ...calm, ready: false })).toBe('drop');
+    expect(questionPlace({ ...calm, hasLog: true })).toBe('drop');
+    expect(questionPlace({ ...calm, unsent: 1 })).toBe('drop');
   });
-  it('is false on the logging, reveal and summary screens, and on Delete account', () => {
-    for (const pathname of ['/log/abc', '/log/abc/reveal', '/log/abc/summary', '/delete-account']) expect(mayInterrupt({ ...calm, pathname })).toBe(false);
-    expect(mayInterrupt({ ...calm, pathname: '/logbook' })).toBe(true);
+  it('drops on the logging, reveal and summary screens, and once the account is deleted', () => {
+    for (const pathname of ['/log/abc', '/log/abc/reveal', '/log/abc/summary', '/account-deleted']) expect(questionPlace({ ...calm, pathname })).toBe('drop');
+    expect(questionPlace({ ...calm, pathname: '/logbook' })).toBe('cover');
+  });
+  it('steps aside on Delete account, but a workout still drops it there', () => {
+    const there = { ...calm, pathname: '/delete-account' };
+    expect(questionPlace(there)).toBe('aside');
+    expect(questionPlace({ ...there, hasLog: true })).toBe('drop');
+    expect(questionPlace({ ...there, unsent: 1 })).toBe('drop');
   });
 });
 

@@ -85,9 +85,14 @@ export function shouldAsk(
   );
 }
 
-/** Nothing on this phone that the question may not cover: a workout in progress or unsent, its screens, Delete account. */
-export function mayInterrupt(now: { ready: boolean; hasLog: boolean; unsent: number; pathname: string }): boolean {
-  return now.ready && !now.hasLog && now.unsent === 0 && !/^\/(log|delete-account)(\/|$)/.test(now.pathname);
+/**
+ * Where "One quick thing" may be right now. `drop`: a workout in progress or unsent, its screens, or the account is
+ * gone: not until the next open. `aside`: Delete account, which it never covers, but a question that was up stays asked
+ * and covers whatever screen comes next. `cover`: anywhere else.
+ */
+export function questionPlace(now: { ready: boolean; hasLog: boolean; unsent: number; pathname: string }): 'cover' | 'aside' | 'drop' {
+  if (!now.ready || now.hasLog || now.unsent > 0 || /^\/(log|account-deleted)(\/|$)/.test(now.pathname)) return 'drop';
+  return /^\/delete-account(\/|$)/.test(now.pathname) ? 'aside' : 'cover';
 }
 
 export const CONTINUE_TIMEOUT_MS = 4000;

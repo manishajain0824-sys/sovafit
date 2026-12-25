@@ -23,7 +23,7 @@ vi.mock('@/theme/theme', () => ({
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: (role: string) => ({ role }), scheme: 'light', space: { 1: 4, 2: 8, 3: 12, 4: 16 } }) }));
 vi.mock('@/components/ui/painter-style', () => ({ ladderText: (role: string) => ({ ladder: role }) }));
 
-const { AgreementAsk, ConsentBanner, ConsentTick, QuietButton } = await import('./consent-parts');
+const { AgreementAsk, ConsentBanner, ConsentTick, PageLink, QuietButton } = await import('./consent-parts');
 
 type El = { type: unknown; props: Record<string, unknown> };
 /** Every element, with function components called. */
@@ -111,4 +111,17 @@ it('Not now and Sign out are bold, not underlined, and 44 tall', () => {
   const els = all(QuietButton({ title: 'Sign out', onPress: vi.fn(), testID: 'q' }));
   expect(flat((byId(els, 'q').props.style as (s: { pressed: boolean }) => unknown)({ pressed: false })).minHeight).toBe(44);
   expect(flat(els.find((e) => e.type === 'Text')!.props.style).textDecorationLine).toBeUndefined();
+});
+
+it('the link under the card is quiet: small, grey, underlined, with a 44 pt tap area', () => {
+  const onPress = vi.fn();
+  const els = all(PageLink({ title: 'Delete account', onPress, testID: 'p' }));
+  const link = byId(els, 'p');
+  expect(link.props.accessibilityRole).toBe('link');
+  const box = flat((link.props.style as (s: { pressed: boolean }) => unknown)({ pressed: false }));
+  expect(box).toMatchObject({ minHeight: 44, alignSelf: 'center', paddingHorizontal: 12 });
+  expect(box.backgroundColor).toBeUndefined();
+  expect(flat(els.find((e) => e.type === 'Text')!.props.style)).toMatchObject({ textDecorationLine: 'underline', fontSize: 14 });
+  (link.props.onPress as () => void)();
+  expect(onPress).toHaveBeenCalledTimes(1);
 });

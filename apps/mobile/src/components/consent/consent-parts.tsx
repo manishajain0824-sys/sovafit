@@ -167,6 +167,16 @@ export function QuietButton({ title, onPress, testID }: { title: string; onPress
   );
 }
 
+/** A quiet link on the page itself, under the card: small, text2, underlined (drawn 25 Dec 2026). */
+export function PageLink({ title, onPress, testID }: { title: string; onPress: () => void; testID: string }) {
+  const { scheme } = useTheme();
+  return (
+    <Pressable testID={testID} onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.pageLink, pressed && styles.pressed]}>
+      <Text style={[ladderText('secondary', scheme), styles.pageLinkText]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   pressed: { opacity: pressedOpacity },
@@ -187,4 +197,7 @@ const styles = StyleSheet.create({
   bannerText: { fontFamily: fontFamilyFor('sans', 700), lineHeight: 21 },
   quiet: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 8 },
   centre: { textAlign: 'center' },
+  pageLink: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 12 },
+  // 14, as drawn: a step up from the ladder's 13.
+  pageLinkText: { fontSize: 14, lineHeight: 20, textAlign: 'center', textDecorationLine: 'underline' },
 });

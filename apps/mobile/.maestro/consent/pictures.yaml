@@ -30,6 +30,9 @@ onFlowComplete:
     file: parts/question-shots.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
 - runFlow:
+    file: parts/delete-link-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
+- runFlow:
     file: parts/home-shots.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: light }
 - runScript:
@@ -40,6 +43,9 @@ onFlowComplete:
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
 - runFlow:
     file: parts/question-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
+- runFlow:
+    file: parts/delete-link-shots.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: dark }
 - runFlow:
     file: parts/home-shots.yaml

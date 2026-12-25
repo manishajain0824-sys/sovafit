@@ -1,0 +1,92 @@
+# Pictures of the "Delete account" link on "One quick thing" (drawn in ~/sovafit-ops/feedback/2026-12-25-ask-once-delete-account):
+# the question with the link, the delete screen it opens, and the question again after "Keep my account" and after ‹.
+# NEVER deletes: it types nothing and never taps delete-account-confirm. Inputs (env): EMAIL, PASSWORD, LOOK.
+appId: app.sovafit.client
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- runFlow:
+    file: ../../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-ask-1-top
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-ask-1-link
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- assertNotVisible:
+    id: agreement-question
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-delete-1-opened
+# The delete button stays off: nothing is typed.
+- assertVisible:
+    id: delete-account-confirm
+    enabled: false
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+- assertNotVisible:
+    id: today-greeting
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-ask-after-keep
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- assertNotVisible:
+    id: agreement-question
+- tapOn:
+    id: delete-account-back
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+- assertNotVisible:
+    id: today-greeting
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-ask-after-back
+# Looking at Delete account agreed to nothing and deleted nobody.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '0' }
+- assertTrue: '${output.call == "0"}'
