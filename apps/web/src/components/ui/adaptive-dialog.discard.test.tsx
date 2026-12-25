@@ -95,4 +95,32 @@ describe('AdaptiveDialog discard question', () => {
     await act(async () => { root.unmount(); });
     el.remove();
   });
+  async function askThen(touch: (el: HTMLElement) => void) {
+    const onClose = vi.fn();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    const render = (dirty: boolean) =>
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={onClose} dirty={dirty}><input aria-label="f" /><button type="button">Panel cancel</button></AdaptiveDialog>);
+    await act(async () => render(true));
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    await act(async () => touch(el));
+    await act(async () => render(false));
+    const closed = onClose.mock.calls.length;
+    await act(async () => { root.unmount(); });
+    el.remove();
+    return closed;
+  }
+
+  it('stays open when the coach carries on after the question (typing back to the old value)', async () => {
+    expect(await askThen((el) => el.querySelector('input')?.dispatchEvent(new Event('input', { bubbles: true })))).toBe(0);
+  });
+
+  it('stays open when the coach presses a button in the pop-up after the question (a panel Cancel)', async () => {
+    expect(await askThen((el) => el.querySelector('button:not([aria-label])')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))).toBe(0);
+  });
+
+  it('stays open when a key is pressed after the question', async () => {
+    expect(await askThen((el) => el.querySelector('input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })))).toBe(0);
+  });
 });

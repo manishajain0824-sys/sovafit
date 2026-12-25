@@ -135,4 +135,18 @@ test.describe('Invite window', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: 6000 });
   });
+
+  test('a name typed and then x, when the save fails: the window stays with the typed name and the error', async ({ page }) => {
+    const { tag, dialog } = await seedInvite(page, 'Ola');
+    await page.route('**/*', (route) =>
+      route.request().method() === 'POST' && route.request().headers()['next-action'] ? route.abort() : route.continue(),
+    );
+    const typed = `Ola Maria Pull ${tag}`;
+    await dialog.getByLabel('Name').fill(typed);
+    await dialog.getByRole('button', { name: 'Close' }).click({ force: true });
+    await sleep(1500);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Name')).toHaveValue(typed);
+    await expect(dialog.getByRole('alert')).toBeVisible();
+  });
 });

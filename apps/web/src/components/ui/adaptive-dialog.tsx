@@ -130,6 +130,8 @@ export function AdaptiveDialog({
     state.current.onClose();
   }, []);
 
+  // True from the moment × (Esc, pull) asked until the coach touches anything else in the pop-up.
+  const quiet = useRef(false);
   const { release } = useHistoryLayer({
     id: historyId,
     onBack: () => {
@@ -137,6 +139,7 @@ export function AdaptiveDialog({
       const { dirty: isDirty, busy: isBusy } = state.current;
       if (isBusy) return false;
       if (isDirty) {
+        quiet.current = true;
         setAsking(true);
         return false;
       }
@@ -157,6 +160,7 @@ export function AdaptiveDialog({
   const requestClose = useCallback(() => {
     if (closed.current || state.current.busy) return;
     if (state.current.dirty) {
+      quiet.current = true;
       setAsking(true);
       return;
     }
@@ -185,7 +189,7 @@ export function AdaptiveDialog({
   // × was pressed while there was unsaved work, and then the work got saved (a field saves when it loses focus, which
   // the × press itself does): nothing is left to ask about, so close instead of leaving the window open.
   useEffect(() => {
-    if (asking && !dirty && !busy) void close();
+    if (asking && !dirty && !busy && quiet.current) void close();
   }, [asking, dirty, busy, close]);
   // The question takes focus, so a keyboard or screen reader user meets it.
   useEffect(() => {
@@ -239,7 +243,11 @@ export function AdaptiveDialog({
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
       data-adaptive-dialog=""
+      onInput={() => {
+        quiet.current = false;
+      }}
       onKeyDown={(e: KeyboardEvent<HTMLDialogElement>) => {
+        quiet.current = false;
         // A control inside already handled it (SearchBox clears its text or asks the dialog to close via cancel).
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         // Ours to decide (busy, unsaved changes), not the browser's.
@@ -265,6 +273,7 @@ export function AdaptiveDialog({
         void release().then(() => state.current.onClose());
       }}
       onPointerDown={(e) => {
+        if (!(e.target instanceof Node && discardRef.current?.contains(e.target))) quiet.current = false;
         pressedOutside.current = e.target === e.currentTarget && outside(e);
       }}
       onClick={(e: MouseEvent<HTMLDialogElement>) => {
