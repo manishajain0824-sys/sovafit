@@ -1,5 +1,6 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { weightIsEach } from '../workouts/weight-basis';
+import { loadStyleOf } from '../awards/load-style';
 import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
@@ -310,8 +311,12 @@ export function swapLogExercise(
       const oldWeighs = usedFields(old.trackingType).weight;
       const meaningChanged = weight && weightReadsEach(old) !== toEach;
       const weigh = swappedWeight(old, first, toEach);
+      // An assisted exercise's weight is help, not load (volume.ts): on any other exercise it would count as lifted, so
+      // it is left off (Undo gives it back, via `cleared` below).
+      const helpDropped = weight && oldWeighs && loadStyleOf(old.exerciseName) === 'assisted' && loadStyleOf(ex.name) !== 'assisted';
       const weights = new Map(
         old.sets.map((s): [string, SwappedWeight] => {
+          if (helpDropped) return [s.id, { kg: null, converted: false, restored: false }];
           const w = weight && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
           return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
         }),
@@ -341,6 +346,7 @@ export function swapLogExercise(
       const rest = { ...original };
       delete rest.done;
       const cleared = clearedBySwap(original, used);
+      if (helpDropped && !cleared.includes('weight') && old.sets.some((s) => s.actualWeightKg !== null)) cleared.push('weight');
       const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
