@@ -29,7 +29,7 @@ export const AGREEMENT_SOURCES = [
   'coach_signup',
   /** A coach whose account we made: they agree on /set-password. */
   'coach_invite',
-  /** A coach who already had an account. No screen asks this yet. */
+  /** A coach who already had an account, asked on /set-password when they reset their password. */
   'existing_coach',
 ] as const;
 export type AgreementSource = (typeof AGREEMENT_SOURCES)[number];

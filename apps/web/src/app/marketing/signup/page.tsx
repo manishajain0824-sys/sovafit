@@ -5,6 +5,7 @@ import { SiteShell } from '@/components/site/r7/shell';
 import { SignupForm } from '@/components/site/signup-form';
 import { SiteForm } from '@/components/site/site-form';
 import { loadSite, type SitePageProps } from '@/components/site/site';
+import { SIGNUP_TEXTS, shownValue } from '@/lib/agreement-texts';
 import { turnstileSiteKey } from '@/lib/coach-security/turnstile';
 import { billingEnabled } from '@/lib/marketing/signup-db';
 
@@ -41,7 +42,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <>
                 <h1 className={s.h1s}>Start your free trial</h1>
                 <p className={s.signLede}>{TRIAL_LENGTH}, every feature, up to 15 clients. No card.</p>
-                <SignupForm siteKey={turnstileSiteKey()} country={site.country} legal={legal('By signing up')} />
+                <SignupForm siteKey={turnstileSiteKey()} country={site.country} legal={legal('By signing up')} shown={shownValue(SIGNUP_TEXTS)} />
               </>
             ) : (
               <>

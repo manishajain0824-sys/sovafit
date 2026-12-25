@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const calls: string[] = [];
 const now = Math.floor(Date.now() / 1000);
 let passwordError: { code: string } | null = null;
+const INVITED = '2026-12-25T10:00:00Z';
 const step = <T>(name: string, value: T): Promise<T> => {
   calls.push(name);
   return Promise.resolve(value);
@@ -18,19 +19,20 @@ vi.mock('@/lib/supabase/server', () => ({
     Promise.resolve({
       auth: {
         getClaims: () => Promise.resolve({ data: { claims: { sub: 'u1', session_id: 's1', amr: [{ method: 'otp', timestamp: now }] } } }),
-        updateUser: () => step('password', { error: passwordError }),
+        updateUser: () => step('password', { data: { user: { invited_at: INVITED } }, error: passwordError }),
         signOut: () => step('sign out others', { error: null }),
       },
     }),
 }));
-vi.mock('@/lib/coach-security/landing', () => ({ landingPath: () => Promise.resolve('/security/setup') }));
-vi.mock('@/lib/coach-security/store', () => ({ bumpEpoch: () => Promise.resolve(), logEvent: () => Promise.resolve() }));
+vi.mock('@/lib/coach-security/landing', () => ({ landingPath: () => step('next page', '/security/setup') }));
+vi.mock('@/lib/coach-security/store', () => ({ bumpEpoch: () => step('end trusted devices', undefined), logEvent: () => step('log', undefined) }));
 vi.mock('@/lib/coach-security/server', () => ({
   sessionClaims: (c: { sub: string; session_id: string; amr: unknown }) => ({ userId: c.sub, sessionId: c.session_id, amr: c.amr }),
 }));
 vi.mock('@/lib/coach-security/rule', () => ({ linkSignInFresh: () => true }));
 vi.mock('@/lib/join-consent', () => ({
-  saveSetPasswordAgreement: (_db: unknown, id: string, shown: unknown) => step(`agreement ${id} ${String(shown)}`, undefined),
+  setPasswordSource: (_db: unknown, id: string, invitedAt: unknown) => step(`source ${id} ${String(invitedAt)}`, 'coach_invite'),
+  saveSetPasswordAgreement: (_db: unknown, id: string, shown: unknown, source: unknown) => step(`agreement ${id} ${String(shown)} ${String(source)}`, undefined),
 }));
 
 import { SHOWN_FIELD } from '@/lib/agreement-texts';
@@ -50,13 +52,21 @@ beforeEach(() => {
 });
 
 describe('setPassword', () => {
-  it('saves the agreement right after the password, before the two-step step', async () => {
+  it('saves the agreement last, once every other session is out; who they are is read before our own step changes it', async () => {
     await expect(setPassword({ code: null }, form({ shown: 'S' }))).rejects.toThrow('REDIRECT /security/setup');
-    expect(calls).toEqual(['password', 'agreement u1 S', 'sign out others']);
+    expect(calls).toEqual([
+      'password',
+      `source u1 ${INVITED}`,
+      'sign out others',
+      'end trusted devices',
+      'log',
+      'next page',
+      'agreement u1 S coach_invite',
+    ]);
   });
-  it('a page without the sentence passes nothing on', async () => {
+  it('a page without the sentence saves nothing', async () => {
     await expect(setPassword({ code: null }, form())).rejects.toThrow('REDIRECT');
-    expect(calls).toContain('agreement u1 null');
+    expect(calls).toEqual(['password', 'sign out others', 'end trusted devices', 'log', 'next page']);
   });
   it('a refused password records nothing', async () => {
     expect(await setPassword({ code: null }, form({ shown: 'S', confirm: 'different-password' }))).toEqual({ code: 'password_mismatch' });

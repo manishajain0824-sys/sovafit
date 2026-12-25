@@ -99,7 +99,7 @@ export type CreateAccountResult = { ok: true; userId: string } | { ok: false; re
 /**
  * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
  * optional date of birth goes on the profile (never in user_metadata, which every session token carries); the database
- * refuses under 18, and then the account is removed again. The same if the agreement can't be recorded.
+ * refuses under 18, and then the account is removed again. The same if saving the agreement fails.
  */
 export async function createCoachAccount(a: {
   email: string;
@@ -107,6 +107,8 @@ export async function createCoachAccount(a: {
   firstName: string;
   lastName: string;
   dateOfBirth: string | null;
+  /** The form's own note of the texts it showed (SHOWN_FIELD), as it came in. */
+  agreementShown: unknown;
 }): Promise<CreateAccountResult> {
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
@@ -131,8 +133,9 @@ export async function createCoachAccount(a: {
         return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : 'unavailable' };
       }
     }
-    // The form said "By signing up you agree to …": no account without the record of it (nothing while the switch is off).
-    if (!(await recordSignupAgreement(db, data.user.id))) {
+    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Three cases keep the
+    // account without a record: the switch is off, the form sent no usable note, or it named a version we don't know.
+    if (!(await recordSignupAgreement(db, data.user.id, a.agreementShown))) {
       await deleteAccount(data.user.id);
       return { ok: false, reason: 'unavailable' };
     }
