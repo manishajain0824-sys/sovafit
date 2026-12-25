@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type AccessibilityState, type StyleProp, type ViewStyle } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { elevatedFill, palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -13,11 +13,13 @@ import { ChevronIcon, CloseIcon } from './icons';
 type RoundProps = {
   onPress: () => void;
   accessibilityLabel: string;
+  accessibilityState?: AccessibilityState;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-function Round({ onPress, accessibilityLabel, testID, style, children }: RoundProps & { children: ReactNode }) {
+/** The round 44 pt button itself (white with a hairline in the refresh), for a header button that is neither ‹ nor ×. */
+export function RoundButton({ onPress, accessibilityLabel, accessibilityState, testID, style, children }: RoundProps & { children: ReactNode }) {
   const { restyled, lift } = useTheme();
   return (
     <Pressable
@@ -25,6 +27,7 @@ function Round({ onPress, accessibilityLabel, testID, style, children }: RoundPr
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
       hitSlop={4}
       style={({ pressed }) => [styles.round, restyled && styles.roundWhite, lift('outline'), pressed && styles.pressed, style]}
     >
@@ -54,23 +57,23 @@ export function BackButton({
 }) {
   const router = useRouter();
   return (
-    <Round
+    <RoundButton
       testID={testID}
       accessibilityLabel={accessibilityLabel}
       style={style}
       onPress={onPress ?? (() => (router.canGoBack() ? router.back() : router.replace(fallback)))}
     >
       <ChevronIcon direction="left" />
-    </Round>
+    </RoundButton>
   );
 }
 
 /** Grey circle × for a sheet (top-right) or a full-screen flow (top-left). */
 export function CloseButton({ onPress, accessibilityLabel = 'Close', testID = 'close', style }: Omit<RoundProps, 'accessibilityLabel'> & { accessibilityLabel?: string }) {
   return (
-    <Round testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} style={style}>
+    <RoundButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} style={style}>
       <CloseIcon size={16} />
-    </Round>
+    </RoundButton>
   );
 }
 

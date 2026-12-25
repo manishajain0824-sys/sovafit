@@ -29,7 +29,7 @@ import { font, foodText, runFont } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
 import { accentWashImage } from '@/components/ui/painter-style';
-import { BackButton } from '@/components/ui/nav-buttons';
+import { BackButton, RoundButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import {
   FoodCallError,
@@ -206,9 +206,8 @@ export default function RecipeDetailScreen() {
         />
         <Text style={[font(800, 15), styles.flex]}>Recipes</Text>
         {recipe ? (
-          <Pressable
+          <RoundButton
             onPress={() => toggleStar(recipe.id)}
-            accessibilityRole="button"
             accessibilityLabel={
               favourites.has(recipe.id)
                 ? 'Remove from favourites'
@@ -216,14 +215,9 @@ export default function RecipeDetailScreen() {
             }
             accessibilityState={{ selected: favourites.has(recipe.id) }}
             testID="recipe-star"
-            hitSlop={4}
-            style={({ pressed }) => [
-              styles.round,
-              pressed && { opacity: pressedOpacity },
-            ]}
           >
             <StarIcon filled={favourites.has(recipe.id)} />
-          </Pressable>
+          </RoundButton>
         ) : null}
       </View>
 
@@ -294,7 +288,7 @@ export default function RecipeDetailScreen() {
               </View>
             ) : null}
             <View style={styles.sub}>
-              <View style={styles.chip}>
+              <View style={[styles.chip, styles.chipEdge]}>
                 <Text style={font(800, 12)}>
                   {mine ? 'Mine' : 'From your coach'}
                 </Text>
@@ -303,7 +297,7 @@ export default function RecipeDetailScreen() {
                 {makesLine(recipe.yieldServings)}
               </Text>
             </View>
-            <CategoryChips categories={recipe.categories} />
+            <CategoryChips categories={recipe.categories} outlined />
             {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes) ? (
               <Text style={[font(500, 14), foodText.muted]} testID="recipe-times">
                 {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
@@ -478,16 +472,20 @@ export default function RecipeDetailScreen() {
           ) : null}
 
           {mine ? (
-            <TextButton
-              title="Edit recipe"
+            <Pressable
               testID="recipe-edit"
+              accessibilityRole="button"
+              hitSlop={4}
               onPress={() =>
                 router.push({
                   pathname: '/recipes/edit',
                   params: { id: recipe.id },
                 })
               }
-            />
+              style={({ pressed }) => [styles.edit, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text style={[font(800, 15), styles.editText]}>Edit recipe</Text>
+            </Pressable>
           ) : null}
         </>
       )}
@@ -505,14 +503,6 @@ export default function RecipeDetailScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  round: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: palette.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   hero: {
     height: 180,
@@ -536,6 +526,11 @@ const styles = StyleSheet.create({
     backgroundColor: palette.fill,
     justifyContent: 'center',
   },
+  // The page's pills carry a hairline (approved drawing, 24 Dec 2026).
+  chipEdge: { borderWidth: 1, borderColor: palette.divider },
+  // The drawing's link: bold accent words, no underline; 44 pt tall to tap.
+  edit: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  editText: { color: palette.copperText },
   kcal: { gap: 4 },
   kcalNum: { lineHeight: 36, fontVariant: ['lining-nums', 'tabular-nums'] },
   // The accent line sits in the first 16 px: the words start clear of it.

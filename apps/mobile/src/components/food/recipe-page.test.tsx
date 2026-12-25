@@ -33,7 +33,7 @@ vi.mock('@/components/food/food-type', () => import('./food-type'));
 vi.mock('@/components/food/icons', () => ({ StarIcon: 'StarIcon' }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', Screen: 'Screen', TextButton: 'TextButton' }));
 vi.mock('@/components/ui/painter-style', () => ({ accentWashImage: () => 'wash' }));
-vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton' }));
+vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton', RoundButton: 'RoundButton' }));
 vi.mock('@/lib/add-food-flow', () => ({ addFoodToDayWithRetry: () => undefined }));
 vi.mock('@/lib/food-items-api', () => ({ FoodCallError: class extends Error {}, addFoodToMeal: () => undefined, fetchMealRefs: () => undefined }));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({}) }));
@@ -42,7 +42,7 @@ vi.mock('@/lib/recipes-logic', () => import('../../lib/recipes-logic'));
 vi.mock('@/lib/use-recipes', () => ({ useRecipes: () => ({ recipes: [recipe], favourites: new Set<string>(), status: 'ready', reload: () => undefined, toggleStar: () => undefined }) }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: { user: { id: 'me' } }, workspace: { workspaceId: 'w' } }) }));
 vi.mock('@/lib/use-food', () => ({ useFood: () => null }));
-vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: { card: 20 } }));
+vi.mock('@/theme/theme', () => ({ palette: { divider: 'divider', copperText: 'accentWords', text: 'text' }, pressedOpacity: 0.75, radius: { card: 20 } }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
 
 const { default: RecipeDetailScreen } = await import('../../app/(app)/recipes/[id]');
@@ -109,6 +109,22 @@ describe('the recipe page', () => {
     expect(flat(stepper.props.style).gap).toBeUndefined();
     const tile = els.find((e) => e.props.testID === 'recipe-macro-protein')!;
     expect(flat(walk(tile.props.children)[0].props.style).size).toBe(19);
+  });
+
+  it('the star is the same round button as Back, the pills have a hairline, and Edit recipe is bold accent words without an underline (approved drawing)', () => {
+    recipe = full;
+    const els = page();
+    expect(els.find((e) => e.props.testID === 'recipe-star')!.type).toBe('RoundButton');
+    const hero = els.find((e) => e.props.testID === 'recipe-hero')!;
+    const mine = walk(hero.props.children).find((e) => e.type === 'View' && text(e) === 'Mine')!;
+    expect(flat(mine.props.style)).toMatchObject({ borderWidth: 1, borderColor: 'divider' });
+    expect(flat(els.find((e) => e.props.testID === 'recipe-category-breakfast')!.props.style)).toMatchObject({ borderWidth: 1, borderColor: 'divider' });
+    const edit = els.find((e) => e.props.testID === 'recipe-edit')!;
+    expect(edit.type).toBe('Pressable');
+    const words = walk(edit.props.children)[0];
+    expect(text(words)).toBe('Edit recipe');
+    expect(flat(words.props.style)).toMatchObject({ w: 800, size: 15, color: 'accentWords' });
+    expect(flat(words.props.style).textDecorationLine).toBeUndefined();
   });
 
   it('no tags, no times, no notes, no steps: those lines and cards are absent, the rest stays', () => {
