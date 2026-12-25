@@ -1,19 +1,21 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
+import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, recentDayLabel, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodChip, FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { BarcodeIcon, SearchIcon } from '@/components/food/icons';
+import { ServingSheet, type ServingTarget } from '@/components/food/serving-sheet';
 import { undoBarStyle } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood, type NewItem } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import type { QuickItem } from '@/lib/quick-add';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
 import { initialQuery, mergeSearchResults, myFoodQuickAdd, quickAddDay, recentQuickAdd, undoQuickAddSafely, UNDO_MS } from '@/lib/food-search-flow';
@@ -131,14 +133,23 @@ export default function SearchFoodScreen() {
   const quickBusy = useRef(false);
   // One key per add, kept for a retry after a lost reply; cleared on success so adding it again logs it again.
   const quickKeys = useRef(new Map<string, string>());
-  // My foods rows build their item with myFoodQuickAdd (they carry no last amount); everything else is the same add.
-  async function quickAdd(f: LoggableFood, toItem: (f: LoggableFood, key: string) => NewItem | null = recentQuickAdd) {
+  // "+" opens the serving box (MJ, 24 Dec), starting at the amount used last time; its button adds.
+  const [box, setBox] = useState<Extract<ServingTarget, { kind: 'food' }> | null>(null);
+  const openBox = (f: LoggableFood, start: NewItem | null) => {
+    if (quickBusy.current || !start) return;
+    Keyboard.dismiss();
+    setAddError(null);
+    setBox({ kind: 'food', key: f.versionId, name: f.snapshot.name, food: { ...f, last: { servingLabel: start.servingLabel, quantity: start.quantity } }, loadError: null });
+  };
+  const boxMeal = getFoodTarget()?.meal ?? suggestedMealForDate(new Date());
+  async function quickAdd(f: LoggableFood, chosen: QuickItem) {
     if (quickBusy.current || !me || !workspaceId) return;
     const target = getFoodTarget();
-    const keyId = quickKeys.current.get(f.versionId) ?? randomUUID();
-    quickKeys.current.set(f.versionId, keyId);
-    const item = toItem(f, keyId);
-    if (!item) return;
+    // The amount is part of the key: another amount after a lost reply is another add, not a retry.
+    const keyAt = `${f.versionId}|${chosen.servingLabel}|${chosen.quantity}`;
+    const keyId = quickKeys.current.get(keyAt) ?? randomUUID();
+    quickKeys.current.set(keyAt, keyId);
+    const item: NewItem = { ...chosen, key: keyId };
     quickBusy.current = true;
     setAddingId(f.versionId);
     setAddError(null);
@@ -148,7 +159,8 @@ export default function SearchFoodScreen() {
     const addDay = quickAddDay(params.day, target?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success);
     try {
       const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
-      quickKeys.current.delete(f.versionId);
+      quickKeys.current.delete(keyAt);
+      setBox(null);
       setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay, meal });
       clearTimeout(undoTimer.current);
       undoTimer.current = setTimeout(() => setAdded(null), UNDO_MS);
@@ -172,7 +184,6 @@ export default function SearchFoodScreen() {
   }
   // Recent and Favourite rows give a My foods row the amount it was last logged with.
   const logged = useMemo(() => [...(recent ?? []), ...(favs ?? [])], [recent, favs]);
-  const mineItem = (f: LoggableFood, key: string) => myFoodQuickAdd(f, logged, key);
   const loaded = mine !== null && recent !== null && favs !== null;
   const state = phase((refHits?.length ?? 0) + matchFavs.length + matchRecent.length + matchMine.length, merged.filter((m) => m.hit).length);
 
@@ -258,9 +269,9 @@ export default function SearchFoodScreen() {
               ))}
             </View>
           ) : null}
-          {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && myFoodQuickAdd(f, logged, '') ? () => void quickAdd(f, mineItem) : undefined} addLabel={`Add ${f.snapshot.name}`} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.favs && matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => openBox(f, recentQuickAdd(f, '')) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.recent && matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : matchFavs.length > 0 ? 'Recent' : null}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => openBox(f, recentQuickAdd(f, '')) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {show.mine && matchMine.length > 0 ? <Section title={searching ? 'My foods' : null}>{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && myFoodQuickAdd(f, logged, '') ? () => openBox(f, myFoodQuickAdd(f, logged, '')) : undefined} addLabel={`Add ${f.snapshot.name}`} adding={addingId === f.versionId} />)}</Section> : null}
 
           {searching ? (
             <View style={styles.section}>
@@ -322,6 +333,23 @@ export default function SearchFoodScreen() {
           ) : null}
         </View>
       </ScrollView>
+      <ServingSheet
+        target={box}
+        mealWord={boxMeal}
+        dayWord={recentDayLabel(quickAddDay(params.day, getFoodTarget()?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success), localToday()).replace(/^./, (c) => c.toUpperCase())}
+        busy={addingId !== null}
+        error={addError}
+        onClose={() => {
+          // Stays open while adding, so a failed add is always seen.
+          if (quickBusy.current) return;
+          setBox(null);
+          setAddError(null);
+        }}
+        onAddFood={(item) => box?.food && void quickAdd(box.food, item)}
+        onAddMeal={() => undefined}
+        onRetry={() => undefined}
+        onOneByOne={() => undefined}
+      />
     </SafeAreaView>
   );
 }
