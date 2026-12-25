@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { keepRedPictures, parseManifest } from './exercise-pictures-red';
 import { buildWave2, checkExcluded, composeWave, expectedFileCount, matchSlugs, nameDifferences, orderPaths, parseWaveList, reuseSources, HELD_BACK, SWAP_ORDER, WAVE_3_RELEASED } from './exercise-pictures-wave-2';
 
+// These tests encode real 1600 px and 320 px pictures. Measured 25 Dec 2026: 0.3 s on a Mac, but 2.2 to 3.9 s on GitHub's
+// runners and once 5.03 s, over vitest's 5 s limit. Nothing hangs; the runner is just slower at encoding.
+const PICTURES = { timeout: 20_000 };
+
 describe('parseWaveList', () => {
   it('reads quoted names and refuses a bad picture kind or a repeated slug', () => {
     expect(parseWaveList('slug,name,pictures\nA,"Run, Treadmill",hold\nB,B,reuse\n')).toEqual([
@@ -89,7 +93,7 @@ describe('composeWave', () => {
   });
 });
 
-describe('expectedFileCount and buildWave2', () => {
+describe('expectedFileCount and buildWave2', PICTURES, () => {
   it('counts a picture and a preview for each own picture', () => {
     expect(expectedFileCount(new Map([['A', ['a/0.webp', 'a/1.webp']], ['H', ['h/0.webp']]]))).toBe(6);
   });
@@ -142,7 +146,7 @@ describe('expectedFileCount and buildWave2', () => {
   });
 });
 
-describe('wave 3 (extra rows, released exercises, earlier waves, drawings without an exercise)', () => {
+describe('wave 3 (extra rows, released exercises, earlier waves, drawings without an exercise)', PICTURES, () => {
   async function fixture3() {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'w3-lib-'));
     await mkdir(path.join(lib, 'out'));
