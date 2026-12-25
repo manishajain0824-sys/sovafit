@@ -1,90 +1,198 @@
-// Proves the SQL of coach-exercise-pictures.ts against a real local database. Skipped unless COACH_PICTURES_PROOF_DB_URL
-// names a LOCAL database (127.0.0.1/localhost). Creates its own marked workspace and exercises and deletes them again.
+// Proves coach-exercise-pictures.ts against a real LOCAL Supabase (REST API and storage). Skipped unless
+// COACH_PICTURES_PROOF_URL (a 127.0.0.1/localhost address) and COACH_PICTURES_PROOF_KEY are set. Creates its own marked
+// workspace, exercises and files, and removes them again.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { psqlDb, psqlRunner, type PlanItem } from './coach-exercise-pictures';
+import { restDb, runApply, runUndo, tolerantBucket, type Db, type PlanItem } from './coach-exercise-pictures';
+import { supabaseBucket } from './exercise-pictures-red-upload';
 
-const url = process.env.COACH_PICTURES_PROOF_DB_URL;
-const local = url !== undefined && /@(127\.0\.0\.1|localhost)[:/]/.test(url);
+const url = process.env.COACH_PICTURES_PROOF_URL;
+const key = process.env.COACH_PICTURES_PROOF_KEY;
+const local = url !== undefined && key !== undefined && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
 
-describe.skipIf(!local)('coach exercise pictures: SQL on a real database', () => {
-  const run = psqlRunner(url ?? 'postgresql://x@127.0.0.1/x');
-  const db = psqlDb(run);
+describe.skipIf(!local)('coach exercise pictures on a real local Supabase', () => {
+  const admin = createClient(url ?? 'http://127.0.0.1:1', key ?? 'x', { auth: { persistSession: false } });
+  const db = restDb(url ?? 'http://127.0.0.1:1', key ?? 'x');
   const ws = randomUUID();
-  const mk = () => ({ id: randomUUID(), paths: [`custom/${ws}/x/${randomUUID()}.webp`] });
-  const rows = { ok: mk(), renamed: mk(), hasPicture: mk(), deleted: mk(), second: mk() };
-  const item = (k: keyof typeof rows, name: string): PlanItem => ({ id: rows[k].id, name, workspace: ws, createdBy: null, paths: rows[k].paths });
-  const pathsOf = async (id: string) => (await run(`select image_paths::text from public.exercises where id = '${id}';`)).trim();
+  const made: string[] = [];
+  const uploaded: string[] = [];
+  const pathFor = (id: string) => `custom/${ws}/${id}/${randomUUID()}.webp`;
+  const get = async (id: string) => (await admin.from('exercises').select('image_paths').eq('id', id).single()).data!.image_paths as string[];
+  const mkRow = async (name: string, image_paths: string[] = []) => {
+    const id = randomUUID();
+    const { error } = await admin.from('exercises').insert({ id, workspace_id: ws, source: 'custom', name, tracking_type: 'reps', image_paths });
+    expect(error).toBeNull();
+    made.push(id);
+    return id;
+  };
+  const item = (id: string, name: string): PlanItem => ({ id, name, workspace: ws, createdBy: null, paths: [pathFor(id)] });
 
   beforeAll(async () => {
-    await run(`insert into public.workspaces (id, name) values ('${ws}', 'zz-proof-marker');`);
-    for (const [k, v] of Object.entries(rows)) {
-      if (k === 'deleted') continue;
-      const pics = k === 'hasPicture' ? `array['custom/own.webp']` : `'{}'`;
-      await run(`insert into public.exercises (id, workspace_id, source, name, tracking_type, image_paths) values ('${v.id}', '${ws}', 'custom', 'proof ${k}', 'reps', ${pics});`);
-    }
+    const { error } = await admin.from('workspaces').insert({ id: ws, name: 'zz-proof-marker' });
+    expect(error).toBeNull();
   });
   afterAll(async () => {
-    await run(`delete from public.exercises where workspace_id = '${ws}'; delete from public.workspaces where id = '${ws}';`);
+    if (uploaded.length > 0) await admin.storage.from('exercise-images').remove(uploaded);
+    await admin.from('exercises').delete().eq('workspace_id', ws);
+    await admin.from('workspaces').delete().eq('id', ws);
   });
 
-  it('applies matching rows in one transaction and skips renamed, picture-holding and deleted rows', async () => {
-    const r = await db.apply([item('ok', 'proof ok'), item('renamed', 'proof OTHER'), item('hasPicture', 'proof hasPicture'), item('deleted', 'proof deleted'), item('second', 'proof second')]);
-    expect(r).toEqual({ applied: 2, skipped: 3 });
-    expect(await pathsOf(rows.ok.id)).toBe(`{${rows.ok.paths[0]}}`);
-    expect(await pathsOf(rows.renamed.id)).toBe('{}');
-    expect(await pathsOf(rows.hasPicture.id)).toBe('{custom/own.webp}');
+  it('applies matching rows and skips renamed, picture-holding and deleted ones', async () => {
+    const ok = await mkRow('proof ok');
+    const renamed = await mkRow('proof renamed');
+    const has = await mkRow('proof has', ['custom/own.webp']);
+    const gone = randomUUID();
+    expect(await db.apply(item(ok, 'proof ok'))).toBe('done');
+    expect(await db.apply(item(renamed, 'proof OTHER'))).toBe('skipped');
+    expect(await db.apply(item(has, 'proof has'))).toBe('skipped');
+    expect(await db.apply(item(gone, 'proof gone'))).toBe('skipped');
+    expect(await get(ok)).toHaveLength(1);
+    expect(await get(renamed)).toEqual([]);
+    expect(await get(has)).toEqual(['custom/own.webp']);
   });
 
-  it('a second run changes nothing', async () => {
-    expect(await db.apply([item('ok', 'proof ok'), item('second', 'proof second')])).toEqual({ applied: 0, skipped: 2 });
+  it('a second update on the same row changes nothing', async () => {
+    const id = await mkRow('proof twice');
+    expect(await db.apply(item(id, 'proof twice'))).toBe('done');
+    expect(await db.apply(item(id, 'proof twice'))).toBe('skipped');
   });
 
-  it('a name with quotes and dollar signs cannot break the statement', async () => {
-    const tricky: PlanItem = { ...item('renamed', "proof 'x' $$ ; drop"), id: rows.renamed.id };
-    expect(await db.apply([tricky])).toEqual({ applied: 0, skipped: 1 });
+  it('matches names exactly: quotes, commas, parentheses, dots, backslash, *, %, _, emoji, spaces', async () => {
+    const odd = ["q'uote", 'a,b', '(p)', 'a.b', 'back\\slash', 'a*c', 'a%c', 'a_c', 'emoji \u{1F642}', ' lead', 'trail ', 'a"b', 'a&b=c', 'a+b', 'a#b', 'x;y', 'a|b', '{a,b}', 'not.eq.x', 'in.(1,2)'];
+    const decoys = await Promise.all(['abc', 'axc', 'lead', 'trail', 'emoji', 'a b', 'a', 'x', 'y', 'not', 'in'].map((n) => mkRow(`decoy ${n}`).then((id) => id)));
+    const decoys2 = await Promise.all(['abc', 'axc', 'lead', 'trail', 'a_c', 'a%c', 'a*c'].map((n) => mkRow(n)));
+    for (const n of odd) {
+      const id = await mkRow(n);
+      const trimmed = n.trim();
+      const wrong = trimmed !== n ? trimmed : `${n} `; // a different spelling must not match
+      expect(await db.apply(item(id, wrong))).toBe('skipped');
+      expect(await get(id)).toEqual([]);
+      expect(await db.apply(item(id, n))).toBe('done');
+      expect(await get(id)).toHaveLength(1);
+    }
+    for (const d of [...decoys, ...decoys2]) expect(await get(d)).toEqual([]);
   });
 
-  it('a failing statement rolls everything back', async () => {
-    const bad = { ...item('renamed', 'proof renamed'), workspace: 'not-a-uuid' };
-    await expect(db.apply([item('hasPicture', 'proof hasPicture'), bad])).rejects.toThrow(/--dry-run/);
-    expect(await pathsOf(rows.renamed.id)).toBe('{}');
+  it('a request that cannot be answered is unknown, never done', async () => {
+    const bad = restDb('http://127.0.0.1:1', key!);
+    const id = await mkRow('proof offline');
+    expect(await bad.apply(item(id, 'proof offline'))).toBe('unknown');
+    expect(await get(id)).toEqual([]);
   });
 
-  it('undo clears only what is still exactly ours', async () => {
-    await run(`update public.exercises set image_paths = array['custom/coach-later.webp'] where id = '${rows.second.id}';`);
-    const r = await db.undo([item('ok', 'proof ok'), item('second', 'proof second'), item('deleted', 'x')]);
-    expect(r).toEqual({ cleared: 1, skipped: 2 });
-    expect(await pathsOf(rows.ok.id)).toBe('{}');
-    expect(await pathsOf(rows.second.id)).toBe('{custom/coach-later.webp}');
-    expect(await db.undo([item('ok', 'proof ok')])).toEqual({ cleared: 0, skipped: 1 });
+  it('undo clears only what is still exactly ours; after a coach upload it leaves the row alone', async () => {
+    const a = await mkRow('proof undo a');
+    const b = await mkRow('proof undo b');
+    const ia = item(a, 'proof undo a');
+    const ib = item(b, 'proof undo b');
+    expect(await db.apply(ia)).toBe('done');
+    expect(await db.apply(ib)).toBe('done');
+    await admin.from('exercises').update({ image_paths: [`custom/${ws}/${b}/${randomUUID()}.webp`] }).eq('id', b);
+    expect(await db.undo(ia)).toBe('cleared');
+    expect(await db.undo(ib)).toBe('skipped');
+    expect(await get(a)).toEqual([]);
+    expect(await get(b)).toHaveLength(1);
+    expect(await db.undo(ia)).toBe('skipped');
   });
 
-  it('reads rows back for the check before the upload', async () => {
-    const got = await db.fetchExercises([rows.ok.id, rows.deleted.id]);
-    expect(got).toHaveLength(1);
-    expect(got[0]).toMatchObject({ id: rows.ok.id, name: 'proof ok', workspace_id: ws, source: 'custom', image_paths: [] });
+  it('refuses to use a path that is not an exercise picture path', async () => {
+    const id = await mkRow('proof badpath');
+    await expect(db.apply({ ...item(id, 'proof badpath'), paths: ['custom/own.webp,other'] })).rejects.toThrow();
+    expect(await get(id)).toEqual([]);
   });
 
-  it('the command line runs a dry run against the database and changes nothing', async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'cep-cli-'));
+  async function listAndDrawings(names: string[]) {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'cep-real-'));
     await mkdir(path.join(dir, 'out'));
-    const img = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#888' } }).png().toBuffer();
-    await writeFile(path.join(dir, 'out/coach-proof-ok-hold.png'), img);
-    await writeFile(path.join(dir, 'list.json'), JSON.stringify([{ id: rows.ok.id, name: 'proof ok' }, { id: rows.renamed.id, name: 'proof ok' }]));
-    await writeFile(path.join(dir, 'aliases.json'), JSON.stringify({ 'proof ok': 'coach-proof-ok' }));
+    const img = await sharp({ create: { width: 30, height: 20, channels: 3, background: '#a33' } }).png().toBuffer();
+    const ids: string[] = [];
+    const list: { id: string; name: string }[] = [];
+    for (const [i, n] of names.entries()) {
+      const id = await mkRow(n);
+      ids.push(id);
+      list.push({ id, name: n });
+      await writeFile(path.join(dir, `out/coach-real-${i}-hold.png`), img);
+    }
+    await writeFile(path.join(dir, 'list.json'), JSON.stringify(list));
+    await writeFile(path.join(dir, 'aliases.json'), JSON.stringify(Object.fromEntries(names.map((n, i) => [n, `coach-real-${i}`]))));
+    return { dir, ids, list };
+  }
+  const real = (dir: string, list: { id: string; name: string }[], plan: string, wrap?: (d: Db) => Db) => ({
+    coachJson: path.join(dir, 'list.json'),
+    expectExercises: list.length,
+    drawingsDir: path.join(dir, 'out'),
+    aliases: Object.fromEntries(list.map((l, i) => [l.name, `coach-real-${i}`])),
+    planFile: plan,
+    db: wrap ? wrap(db) : db,
+    bucket: tolerantBucket(supabaseBucket(url!, key!)),
+  });
+  const track = async (ids: string[]) => {
+    for (const id of ids) for (const p of await get(id)) uploaded.push(p);
+  };
+
+  it('two runs at the same time: every exercise is changed exactly once, nothing is overwritten', async () => {
+    const { dir, ids, list } = await listAndDrawings(['proof race 1', 'proof race 2', 'proof race 3']);
+    const [a, b] = await Promise.all([runApply(real(dir, list, path.join(dir, 'planA.json'))), runApply(real(dir, list, path.join(dir, 'planB.json')))]);
+    await track(ids);
+    expect(a.applied + b.applied).toBe(3);
+    expect(a.failed + b.failed).toBe(0);
+    for (const id of ids) expect(await get(id)).toHaveLength(1);
+    const again = await runApply(real(dir, list, path.join(dir, 'planA.json')));
+    expect(again).toMatchObject({ applied: 0, candidates: 0, uploaded: 0 });
+  });
+
+  it('a lost answer: the update happened, the next run settles it without a second update', async () => {
+    const { dir, ids, list } = await listAndDrawings(['proof lost 1', 'proof lost 2']);
     const plan = path.join(dir, 'plan.json');
-    const before = await pathsOf(rows.ok.id);
-    const r = spawnSync(path.join(process.cwd(), 'node_modules/.bin/tsx'), ['coach-exercise-pictures.ts', '--target', 'local', '--dry-run', '--coach-json', path.join(dir, 'list.json'), '--drawings', path.join(dir, 'out'), '--aliases', path.join(dir, 'aliases.json'), '--plan-file', plan], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
+    const lose = (d: Db): Db => ({ ...d, fetchExercises: (i) => d.fetchExercises(i), undo: (i) => d.undo(i), apply: async (i) => (await d.apply(i), 'unknown' as const) });
+    const first = await runApply(real(dir, list, plan, lose));
+    await track(ids);
+    expect(first).toMatchObject({ applied: 0, failed: 2 });
+    const before = await Promise.all(ids.map(get));
+    expect(await runApply(real(dir, list, plan))).toMatchObject({ candidates: 0, applied: 0, failed: 0 });
+    expect(await Promise.all(ids.map(get))).toEqual(before);
+    await admin.from('exercises').update({ image_paths: [] }).eq('id', ids[0]!);
+    expect(await runApply(real(dir, list, plan))).toMatchObject({ candidates: 0 }); // settled: the coach's removal stays
+  });
+
+  it('run, coach removes our picture, undo, run again: it stays removed', async () => {
+    const { dir, ids, list } = await listAndDrawings(['proof s1 a', 'proof s1 b']);
+    const plan = path.join(dir, 'plan.json');
+    await runApply(real(dir, list, plan));
+    await track(ids);
+    await admin.from('exercises').update({ image_paths: [] }).eq('id', ids[0]!);
+    expect(await runUndo({ planFile: plan, db })).toMatchObject({ cleared: 1, skipped: 1 });
+    expect(await runApply(real(dir, list, plan))).toMatchObject({ candidates: 1, applied: 1 });
+    expect(await get(ids[0]!)).toEqual([]);
+    expect(await get(ids[1]!)).toHaveLength(1);
+    await track(ids);
+  });
+
+  it('the command line: a dry run reads, uploads and changes nothing; a wrong count stops first', async () => {
+    const { dir, ids, list } = await listAndDrawings(['proof cli 1', 'proof cli 2']);
+    const env = { ...process.env, SUPABASE_URL: url!, SUPABASE_SECRET_KEY: key! };
+    const args = ['coach-exercise-pictures.ts', '--target', 'local', '--coach-json', path.join(dir, 'list.json'), '--drawings', path.join(dir, 'out'), '--aliases', path.join(dir, 'aliases.json'), '--plan-file', path.join(dir, 'plan.json')];
+    const tsx = path.join(process.cwd(), 'node_modules/.bin/tsx');
+    const r = spawnSync(tsx, [...args, '--expect-exercises', String(list.length), '--dry-run'], { env, encoding: 'utf8' });
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/2 exercises listed, 1 to do, 1 skipped/);
+    expect(r.stdout).toMatch(/2 exercises listed, 2 to do, 0 skipped/);
     expect(r.stdout).not.toMatch(/proof|custom\//);
-    expect(await pathsOf(rows.ok.id)).toBe(before);
+    for (const id of ids) expect(await get(id)).toEqual([]);
+    const bad = spawnSync(tsx, [...args, '--expect-exercises', '5'], { env, encoding: 'utf8' });
+    expect(bad.status).toBe(1);
+    for (const id of ids) expect(await get(id)).toEqual([]);
+    const live = spawnSync(tsx, [...args, '--expect-exercises', '2'], { env, encoding: 'utf8' });
+    expect(live.status).toBe(0);
+    expect(live.stdout).toMatch(/2 exercises changed/);
+    expect(live.stdout + live.stderr).not.toContain(key!);
+    await track(ids);
+    expect((JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8')) as { items: unknown[] }).items).toHaveLength(2);
   });
 });
