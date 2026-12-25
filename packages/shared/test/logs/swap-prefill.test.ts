@@ -72,10 +72,11 @@ describe('a weight converted by a swap never pre-fills another set', () => {
     expect(fill(l, 2)).toBe(45);
   });
 
-  it('a converted set the client edited counts as their own number', () => {
+  it('a set done before the swap still never carries when the client edits its number and keeps the tick', () => {
     let l = swapped100();
     l = updateActual(l, sid(l, 0), { actualWeightKg: 55 });
-    expect(fill(l, 1)).toBe(55);
+    expect(fill(l, 1)).toBeNull();
+    expect(fill(l, 1, LAST)).toBe(22);
   });
 
   it('un-ticked and ticked again with the converted number stays converted (empty is safer than a wrong number)', () => {
@@ -90,7 +91,7 @@ describe('a weight converted by a swap never pre-fills another set', () => {
     expect(fill(once, 1)).toBeNull();
     const twice = json(swapLogExercise(once, ex(base).id, BAR2, T1)); // each -> total: 100 again, meaning back to the start
     expect(ex(twice).sets[0]!.actualWeightKg).toBe(100);
-    expect(fill(twice, 1)).toBe(100); // the original meaning is back: pre-fill works as before the swap
+    expect(fill(twice, 1)).toBeNull(); // the same 100 kg again, but done on another exercise
     const thrice = json(swapLogExercise(twice, ex(base).id, DB, T1));
     expect(fill(thrice, 1)).toBeNull();
   });
@@ -102,10 +103,11 @@ describe('a weight converted by a swap never pre-fills another set', () => {
     expect(fill(swapLogExercise(swapped, ex(base).id, BAR, T1), 1)).toBe(100);
   });
 
-  it('a same-meaning swap pre-fills as today, and a log without swappedFrom has no converted sets', () => {
+  it('a same-meaning swap converts nothing but takes last time of the new exercise too, and a log without swappedFrom has no converted sets', () => {
     const base = done(plan(BAR), 0, 100);
     const same = swapLogExercise(base, ex(base).id, BAR2, T1);
-    expect(fill(same, 1)).toBe(100);
+    expect(fill(same, 1)).toBeNull();
+    expect(fill(same, 1, LAST)).toBe(22);
     expect(convertedWeightSetIds(ex(same)).size).toBe(0);
     const old = { ...ex(base) };
     delete old.swappedFrom;

@@ -84,8 +84,6 @@ const note = (what: string) => known.set(what, (known.get(what) ?? 0) + 1);
 const KNOWN = {
   /** Follow-up (Manager, 24 Dec 2026): reps-only to reps-only drops the added weight until Undo. */
   added: 'added weight is dropped on another reps-only exercise until Undo',
-  /** Follow-up (Manager, 24 Dec 2026): it should be empty, or last time's number. */
-  prefill: 'added weight carried to an exercise with a total weight pre-fills the next set',
   /** By design, as always: 80 kg on a barbell is not 80 kg added to a push-up. */
   toReps: 'a weight is dropped on a reps-only exercise until Undo',
 };
@@ -130,11 +128,10 @@ describe('every kind of exercise swapped to every other', () => {
       for (const b of KINDS) {
         const there = swap(base, PICKS2.get(b)!);
         checkSwap(ex(base), ex(there), ex(base), a, b, `${nameOf(a)} > ${nameOf(b)}`);
-        // Set 7 is empty: only a number typed for the exercise as it is may pre-fill it (0 is 0 on any).
+        // Set 7 is empty: only a set done on the exercise as it is, or the coach's plan, may pre-fill it.
         const last = ex(there).sets[6]!;
         const fill = usesWeight(b) ? resolveSetValues({ ...ex(there), sets: ex(there).sets.filter((_, i) => i === 0 || i === 6) }, last.id, []).weightKg : null;
-        if (fill !== null && takesAdded(a)) note(KNOWN.prefill);
-        else if (fill !== null && showsWeightPerSide(ex(base)) !== showsWeightPerSide(ex(there))) fail('a converted weight pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
+        if (fill !== null && fill !== last.target.weightKg) fail('a set done before the swap pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
         const back = undo(there);
         checkUndone(ex(back), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo`);
         checkUndone(ex(undo(swap(back, PICKS2.get(b)!))), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo > ${nameOf(b)} > Undo`);
@@ -173,6 +170,6 @@ describe('every kind of exercise swapped to every other', () => {
     }
     expect([...failures].map(([what, f]) => `${what}: ${f.n} times, first ${f.first}`)).toEqual([]);
     // Nothing else is let through: exactly these, and they all really happen.
-    expect([...known.keys()].sort()).toEqual([KNOWN.added, KNOWN.prefill, KNOWN.toReps].sort());
+    expect([...known.keys()].sort()).toEqual([KNOWN.added, KNOWN.toReps].sort());
   }, 60_000);
 });

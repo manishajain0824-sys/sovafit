@@ -20,7 +20,8 @@ import { uuid } from './fixture';
  * what the code did when it was written:
  * 1. A ticked set's total never changes: not on a swap, a swap back, a third exercise, Undo or any order of them.
  * 2. A weight a swap or Undo converted never pre-fills another set or a drop; the coach's planned weight wins, else empty.
- * 3. A weight the client typed is their own number, and carries to the next set as always.
+ * 3. A weight the client typed is their own number, and carries to the next set as always; but a set ticked on another
+ *    exercise before a swap never carries, whatever it weighs or is changed to (last time's number, else empty).
  * 4. No mark (an older build made the swap, or saved over it): a kg equal to the original stays that original; any other
  *    kg converts as normal.
  * Each row runs twice: in memory, and saved and read back after every step.
@@ -109,13 +110,13 @@ const ROWS: Row[] = [
   row('back by the picker', BAR, 100, [tick(100), swap(DB), swap(BAR)], '100 kg', 100, 800, 100),
   row('back by the picker, from dumbbells', DB, 50, [tick(50), swap(BAR), swap(DB)], '50 kg each', 50, 800, 50),
   // To a third exercise.
-  row('third exercise: back to a total', BAR, null, [tick(100), swap(DB), swap(BAR2)], '100 kg', 100, 800, 100),
+  row('third exercise: back to a total', BAR, null, [tick(100), swap(DB), swap(BAR2)], '100 kg', 100, 800, null),
   row('third exercise: still each', BAR, null, [tick(100), swap(DB), swap(DB2)], '50 kg each', 50, 800, null),
   row('third exercise, then Undo', BAR, 100, [tick(100), swap(DB), swap(DB2), undo], '100 kg', 100, 800, 100),
   // Undo.
   row('Undo', BAR, 100, [tick(100), swap(DB), undo], '100 kg', 100, 800, 100),
   row('Undo of an odd number is exact', BAR, 40, [tick(33.333), swap(DB), swap(DB2), undo], '33.3 kg', 33.333, 266.7, 33.333),
-  row('changed after the swap', BAR, 100, [tick(100), swap(DB), type(60)], '60 kg each', 60, 960, 60),
+  row('changed after the swap', BAR, 100, [tick(100), swap(DB), type(60)], '60 kg each', 60, 960, null),
   row('changed after the swap, Undo', BAR, 100, [tick(100), swap(DB), type(60), undo], '120 kg', 120, 960, 100),
   row('changed after the swap, Undo, from dumbbells', DB, 50, [tick(50), swap(BAR), type(120), undo], '60 kg each', 60, 960, 50),
   row('changed after the swap, Undo, then typed over', BAR, 100, [tick(100), swap(DB), type(60), undo, type(110)], '110 kg', 110, 880, 110),
@@ -143,7 +144,7 @@ const ROWS: Row[] = [
   row('old build swap, Undo', BAR, 100, [tick(100), oldBuildSwap(DB), undo], '100 kg', 100, 800, 100),
   row('old build swap, back by the picker', BAR, 100, [tick(100), oldBuildSwap(DB), swap(BAR)], '100 kg', 100, 800, 100),
   row('old build swap, Undo, from dumbbells', DB, 50, [tick(50), oldBuildSwap(BAR), undo], '50 kg each', 50, 800, 50),
-  row('old build swap, another barbell', BAR, null, [tick(100), oldBuildSwap(DB), swap(BAR2)], '100 kg', 100, 800, 100),
+  row('old build swap, another barbell', BAR, null, [tick(100), oldBuildSwap(DB), swap(BAR2)], '100 kg', 100, 800, null),
   row('old build swap, another barbell, dumbbells', BAR, null, [tick(100), oldBuildSwap(DB), swap(BAR2), swap(DB2)], '50 kg each', 50, 800, null),
   row('old build swap, other dumbbells, Undo', BAR, 100, [tick(100), oldBuildSwap(DB), swap(DB2), undo], '100 kg', 100, 800, 100),
   row('old build swap, the kept number never pre-fills as each', BAR, null, [tick(100), oldBuildSwap(DB), swap(DB2)], '100 kg each', 100, 1600, null),
@@ -154,7 +155,7 @@ const ROWS: Row[] = [
   row('stripped, nothing else', BAR, null, [tick(100), swap(DB), oldBuildSaves], '50 kg each', 50, 800, null),
   row('stripped, Undo', BAR, 100, [tick(100), swap(DB), oldBuildSaves, undo], '100 kg', 100, 800, 100),
   row('stripped, Undo, from dumbbells', DB, 50, [tick(50), swap(BAR), oldBuildSaves, undo], '50 kg each', 50, 800, 50),
-  row('stripped, another barbell', BAR, null, [tick(100), swap(DB), oldBuildSaves, swap(BAR2)], '100 kg', 100, 800, 100),
+  row('stripped, another barbell', BAR, null, [tick(100), swap(DB), oldBuildSaves, swap(BAR2)], '100 kg', 100, 800, null),
   row('stripped, other dumbbells', BAR, null, [tick(100), swap(DB), oldBuildSaves, swap(DB2)], '50 kg each', 50, 800, null),
   row('stripped, other dumbbells, Undo', BAR, 100, [tick(100), swap(DB), oldBuildSaves, swap(DB2), undo], '100 kg', 100, 800, 100),
   row('stripped after a tick, Undo', BAR, 100, [swap(DB), tick(30), oldBuildSaves, undo], '60 kg', 60, 480, 100),
@@ -165,7 +166,7 @@ const ROWS: Row[] = [
   row('limit: stripped after Undo', BAR, 100, [tick(100), swap(DB), type(60), undo, oldBuildSaves], '120 kg', 120, 960, 120),
   // Bodyweight with ADDED weight (+25): it counts like any other weight, so the ticked load stays too.
   // (resolveSetValues never pre-fills a bodyweight exercise; the box's own pre-fill for it is tested below.)
-  row('added weight, to a barbell', PUSH, null, [tick(25), swap(BAR)], '25 kg', 25, 200, 25),
+  row('added weight, to a barbell', PUSH, null, [tick(25), swap(BAR)], '25 kg', 25, 200, null),
   row('added weight, to a barbell, Undo', PUSH, null, [tick(25), swap(BAR), undo], '25 kg', 25, 200, null),
   row('added weight, to dumbbells', PUSH, null, [tick(25), swap(DB)], '12.5 kg each', 12.5, 200, null),
   row('added weight, to dumbbells, Undo', PUSH, null, [tick(25), swap(DB), undo], '25 kg', 25, 200, null),
@@ -179,7 +180,7 @@ const ROWS: Row[] = [
   row('added after the swap, to dumbbells', BAR, 100, [swap(PUSH), tick(10), swap(DB)], '5 kg each', 5, 80, null),
   row('no added weight, to a barbell, Undo', PUSH, null, [swap(BAR), tick(60), undo], '-', null, 0, null),
   // "each" is how these exercises read before any swap too (the stored flag); their load counts once.
-  row('kettlebell push-ups, to a barbell', PLYO, null, [tick(20), swap(BAR)], '20 kg', 20, 160, 20),
+  row('kettlebell push-ups, to a barbell', PLYO, null, [tick(20), swap(BAR)], '20 kg', 20, 160, null),
   row('kettlebell push-ups, to a barbell, Undo', PLYO, null, [tick(20), swap(BAR), undo], '20 kg each', 20, 160, null),
   row('kettlebell push-ups, to dumbbells', PLYO, null, [tick(20), swap(DB)], '10 kg each', 10, 160, null),
   row('kettlebell push-ups, to dumbbells, Undo', PLYO, null, [tick(20), swap(DB), undo], '20 kg each', 20, 160, null),

@@ -176,7 +176,7 @@ function tickedOn(s: Pick<LogSetDoc, 'completedAt'>, mark: Mark | undefined): st
 
 /**
  * The ticked sets that were done on another exercise, before a free swap to the one this is now: they never count for a
- * best of either exercise (volume, set counts and streaks still count them). Only sets their mark (swappedFrom.done) says
+ * best of either exercise, and never pre-fill another set (volume, set counts and streaks still count them). Only sets their mark (swappedFrom.done) says
  * so about, with the same tick time: a set ticked again since was done on this exercise; no mark, as every log from before
  * marks, means unknown and counts as it always did.
  */
@@ -190,6 +190,9 @@ export function doneBeforeSwapSetIds(ex: Pick<LogExerciseDoc, 'exerciseId' | 'sw
   }
   return out;
 }
+
+/** The sets whose weight never starts another set's: done on another exercise before a swap, or converted by one. */
+export const noCarryWeightSetIds = (ex: LogExerciseDoc): ReadonlySet<string> => new Set([...convertedWeightSetIds(ex), ...doneBeforeSwapSetIds(ex)]);
 
 /**
  * The marks of an exercise about to be swapped (`to`: the exercise it becomes), each ticked set with the exercise it was
