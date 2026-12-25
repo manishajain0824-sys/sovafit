@@ -249,7 +249,8 @@
 .answerField[data-text='']::before { min-width: 4ch; }
 .answerField[data-text='']::after { content: ''; position: absolute; right: 0; bottom: 10px; left: 0; border-bottom: 1px solid var(--ct-text); }
 .answerInput { grid-area: 1 / 1; width: 100%; min-width: 0; min-height: var(--ct-tap-min); padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 599.98px) { .answerField { font-size: 16px; } }
+/* Same condition as the 16 px rule for fields in globals.css, so the hidden copy is measured in the size the field shows. */
+@media (max-width: 899.98px), (hover: none) and (pointer: coarse) { .answerField { font-size: 16px; } }
 .answerInput:focus-visible { outline: none; }
 .answerRemove { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ct-radius-pill); background: none; color: var(--ct-text2); cursor: pointer; }
 .answerRemove:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); }
