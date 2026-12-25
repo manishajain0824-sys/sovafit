@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// No renderer in these tests: how the gallery is put together is checked in the source. The sizes and the words are
+// lib/exercise-gallery.test.ts; the page from a scroll offset is lib/photo-carousel.test.ts (carouselPage).
+const SRC = join(__dirname, '..', '..');
+const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
+const sheet = read('components/log/exercise-info-sheet.tsx');
+const gallery = read('components/log/exercise-gallery.tsx');
+const feed = read('components/community/photo-carousel.tsx');
+
+describe('pictures on the exercise details sheet', () => {
+  it('the sheet shows one gallery of at most two pictures, start first, above Watch demo', () => {
+    expect(sheet).toContain('<ExerciseGallery');
+    expect(sheet).toContain('detail.imagePaths.slice(0, 2)');
+    expect(sheet).not.toContain('maxHeight: 360');
+    expect(sheet.indexOf('<ExerciseGallery')).toBeLessThan(sheet.indexOf('testID="exercise-sheet-demo"'));
+  });
+  it('swipes one picture at a time and never crops', () => {
+    expect(gallery).toContain('horizontal');
+    expect(gallery).toContain('pagingEnabled');
+    expect(gallery).toContain('resizeMode="contain"');
+    expect(gallery).not.toMatch(/resizeMode="cover"/);
+    expect(gallery).toContain('exerciseGalleryFrame(');
+  });
+  it('one picture has no dots and nothing to swipe', () => {
+    expect(gallery).toContain('if (uris.length === 1)');
+    const single = gallery.slice(gallery.indexOf('if (uris.length === 1)'), gallery.indexOf('// Two pictures'));
+    expect(single).not.toContain('<PageDots');
+    expect(single).not.toContain('<ScrollView');
+  });
+  it('VoiceOver reads the picture and its place, and changes picture without a swipe', () => {
+    expect(gallery).toContain('accessibilityRole="adjustable"');
+    expect(gallery).toContain('accessibilityLabel={exercisePhotoLabel(name, page, uris.length)}');
+    expect(gallery).toContain('accessibilityValue={{ text: exercisePhotoPosition(page, uris.length) }}');
+    expect(gallery).toContain("accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}");
+    expect(gallery).toContain("go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1))");
+  });
+  it('respects Reduce Motion when it changes picture itself', () => {
+    expect(gallery).toContain('animated: !reduceMotion');
+  });
+  it('uses the same dots as a Community post', () => {
+    expect(gallery).toContain('<PageDots');
+    expect(feed).toContain('<PageDots');
+    expect(feed).toContain('testID="post-photo-dots"');
+  });
+});
