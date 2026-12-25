@@ -66,6 +66,7 @@ describe('the added card', () => {
   it('View only when there is something to view, Start only on its day', () => {
     const hero = between(card, 'export function AddedHeroCard', 'export function AddedDayCard');
     expect(hero).toContain('{view.canView ? <WhitePill label="View"');
+    expect(hero.match(/disabled=\{removing\}/g)).toHaveLength(2); // both are dimmed while it is being removed
     expect(hero).toContain('label="Remove"');
     expect(hero).not.toMatch(/onStart|added-start-/);
     expect(workouts).toContain('return a.day > today || !view.canStart ? (');

@@ -60,7 +60,7 @@ export function AddedHeroCard({ added, view, heading, removing, onView, onRemove
         </Text>
       ) : null}
       <View style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
-        {view.canView ? <WhitePill label="View" spoken={`View ${view.name}`} testID={`added-view-${added.id}`} onPress={onView} /> : null}
+        {view.canView ? <WhitePill label="View" spoken={`View ${view.name}`} testID={`added-view-${added.id}`} onPress={onView} disabled={removing} /> : null}
         <WhitePill trash label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing} />
       </View>
     </Card>

@@ -561,9 +561,9 @@ describe('where the Workouts tab offers "+ Add a workout" (24 Dec 2026)', () => 
   it('on a workout day, or once something is logged today, it is the pill lower down', () => expect(place(today, false)).toBe('pill'));
   const coming = (p: { rest: boolean; onlyAdded?: boolean; canAdd?: boolean; allowSwap?: boolean }) =>
     addWorkoutPlace({ selected: '2026-12-27', today, allowSwap: true, canAdd: true, ...p });
-  it('on a coming rest day it is on the card, unless the day is too far ahead', () => {
+  it('on a coming rest day it is on the card; more than 4 weeks ahead there is no button at all, as drawn', () => {
     expect(coming({ rest: true })).toBe('card');
-    expect(coming({ rest: true, canAdd: false })).toBe('pill');
+    expect(coming({ rest: true, canAdd: false })).toBeNull();
     expect(coming({ rest: true, allowSwap: false })).toBeNull();
   });
   it('a coming day with only an added workout has neither; with a planned one the pill stays', () => {

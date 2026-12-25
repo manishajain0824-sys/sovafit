@@ -126,13 +126,13 @@ export const logUnplannedVisible = (allowSwap: boolean): boolean => allowSwap;
  * Where the Workouts tab offers a workout that isn't planned (approved 24 Dec 2026): on today's rest day and on a coming
  * one, "+ Add a workout" on the day's card; on every other day the "Add a Different Workout" pill lower down. Never both,
  * and neither when the coach doesn't allow swapping. `rest`: the day is loaded and has nothing planned, added or logged.
- * `canAdd`: a workout can be put on that coming day (canAddTo). `onlyAdded`: all it has is what the client added to it; a
- * coming one then has neither, as drawn.
+ * `canAdd`: a workout can be put on that coming day (canAddTo); a coming rest day without it has neither. `onlyAdded`: all
+ * it has is what the client added to it; a coming one then has neither, as drawn.
  */
 export function addWorkoutPlace(day: { selected: string; today: string; rest: boolean; allowSwap: boolean; canAdd?: boolean; onlyAdded?: boolean }): 'card' | 'pill' | null {
   if (!logUnplannedVisible(day.allowSwap)) return null;
   if (day.rest && (day.selected === day.today || day.canAdd)) return 'card';
-  return day.onlyAdded && day.selected > day.today ? null : 'pill';
+  return (day.rest || day.onlyAdded) && day.selected > day.today ? null : 'pill';
 }
 
 /** A log done instead of a planned workout, as the phone knows it. */
