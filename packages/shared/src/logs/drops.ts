@@ -7,6 +7,7 @@ import { liveExercises } from './flow';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
 import { resolveSetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import { convertedWeightSetIds } from './swap-weight';
 
 /**
  * Drop sets added from the logger's "↓ Drop set" button (approved logger board, 2026-11-28), on the client's phone and
@@ -21,7 +22,7 @@ export type DropPlan = {
   parentId: string;
   /** The set the new drop goes straight after: the parent, or its last drop. */
   afterId: string;
-  /** Null when the set above has no weight to start from (the drop's weight box starts empty). */
+  /** Null when the set above has no weight to start from, or one a swap converted (the drop's weight box starts empty). */
   weightKg: number | null;
   reps: number | null;
 };
@@ -49,6 +50,8 @@ export function dropPlan(ex: LogExerciseDoc, setId: string, units: Units, lastSe
   const baseKg = above.actualWeightKg ?? planned.weightKg;
   if (baseKg === null) return { parentId: parent.id, afterId: above.id, weightKg: null, reps };
   if (baseKg <= 0) return null;
+  // A weight a swap converted is not a number to drop from: the drop starts empty.
+  if (convertedWeightSetIds(ex).has(above.id)) return { parentId: parent.id, afterId: above.id, weightKg: null, reps };
   const weightKg = dropSetWeightKg(baseKg, units);
   return weightKg === null ? null : { parentId: parent.id, afterId: above.id, weightKg, reps };
 }

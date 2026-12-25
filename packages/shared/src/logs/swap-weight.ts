@@ -1,4 +1,4 @@
-import type { LogExerciseDoc, LogSetDoc } from './schema';
+import type { LogExerciseDoc, LogSetDoc, LogSwapSnapshot } from './schema';
 
 const MAX_WEIGHT_KG = 1000;
 /** A weight times a factor, rounded to the 3 decimals a saved log keeps (so the doc and the saved log agree) and within the schema's limit. */
@@ -11,19 +11,110 @@ export const scaledKg = (kg: number, factor: number): number => Math.min(MAX_WEI
  */
 export const swapWeightFactor = (toEach: boolean): number => (toEach ? 0.5 : 2);
 
+const each = (x: { weightPerSide?: boolean | undefined }): boolean => x.weightPerSide === true;
+
 /**
- * The sets whose weight a swap or an Undo converted (total <-> each) and the client has not changed since: the saved
- * mark (swappedFrom.done, entry `convertedKg`) names the set and the kg it produced, and the set still has exactly that
- * kg. Read from what the log saves, so it holds after an offline save and re-read. A set the client changed is their
- * own number (it no longer equals the mark); one changed back to the same value, or un-ticked and ticked again with it,
- * cannot be told apart and counts as converted (empty is safer than a wrong number). Such a weight never pre-fills
- * another set (prefill.ts). No mark (an older log, a swap by an older build): none.
+ * The swap was made or last saved by a build that doesn't write marks, and the exercise now means the other thing than
+ * its original did. Then a kg equal to the original was kept as typed (still the original's meaning); any other kg is
+ * read as what it says now.
  */
-export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'swappedFrom' | 'sets'>): ReadonlySet<string> {
+export const swapUnmarked = (snap: LogSwapSnapshot, ex: { weightPerSide?: boolean | undefined }): boolean => snap.done === undefined && each(snap) !== each(ex);
+
+/**
+ * The sets whose weight was not typed for the exercise as it is now: a swap or an Undo converted it (total <-> each), or
+ * an older build carried it over, and the client has not changed it since. Such a weight never pre-fills another set
+ * (prefill.ts) or a drop (drops.ts). Read from what the log saves, so it holds after an offline save and re-read:
+ * - marked (swappedFrom.done, `convertedKg`): the set still has exactly the kg its mark names;
+ * - no marks (swapUnmarked): the set has its original's kg, or that kg converted.
+ * A set the client changed is their own number; one changed back to the same value, or un-ticked and ticked again with
+ * it, cannot be told apart and counts as converted (empty is safer than a wrong number). 0 kg means the same either way.
+ */
+export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide' | 'sets'>): ReadonlySet<string> {
   const out = new Set<string>();
-  const done = ex.swappedFrom?.done;
-  if (!done) return out;
-  const kg = new Map((ex.sets as readonly LogSetDoc[]).map((s) => [s.id, s.actualWeightKg]));
-  for (const d of done) if (d.convertedKg !== undefined && kg.get(d.setId) === d.convertedKg) out.add(d.setId);
+  const snap = ex.swappedFrom;
+  if (!snap) return out;
+  const kg = new Map(ex.sets.map((s) => [s.id, s.actualWeightKg]));
+  const add = (id: string, ...from: number[]) => {
+    const now = kg.get(id);
+    if (now && from.includes(now)) out.add(id);
+  };
+  for (const d of snap.done ?? []) if (d.convertedKg !== undefined) add(d.setId, d.convertedKg);
+  if (swapUnmarked(snap, ex)) for (const s of snap.sets) if (s.actualWeightKg !== null) add(s.id, s.actualWeightKg, scaledKg(s.actualWeightKg, swapWeightFactor(each(ex))));
   return out;
+}
+
+/** The exercise as it is now, for Undo of the swap about to happen. */
+export function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
+  const converted = convertedWeightSetIds(ex);
+  return {
+    exerciseId: ex.exerciseId,
+    exerciseName: ex.exerciseName,
+    trackingType: ex.trackingType,
+    swappedFromExerciseId: ex.swappedFromExerciseId,
+    ...(ex.eachSide !== undefined ? { eachSide: ex.eachSide } : {}),
+    ...(ex.weightPerSide !== undefined ? { weightPerSide: ex.weightPerSide } : {}),
+    ...(ex.tempo !== undefined ? { tempo: ex.tempo } : {}),
+    substituteId: ex.substituteId,
+    substituteOptions: ex.substituteOptions,
+    sets: ex.sets.map((s) => ({
+      id: s.id,
+      setType: s.setType,
+      target: { ...s.target },
+      actualReps: s.actualReps,
+      actualWeightKg: s.actualWeightKg,
+      actualDurationS: s.actualDurationS,
+      actualDistanceM: s.actualDistanceM,
+      ...(s.actualInclinePct !== undefined ? { actualInclinePct: s.actualInclinePct } : {}),
+      ...(s.actualLevel !== undefined ? { actualLevel: s.actualLevel } : {}),
+      ...(converted.has(s.id) ? { converted: true } : {}),
+    })),
+  };
+}
+
+/** A set's weight after a swap or an Undo. `restored`: it is the original's own number, not worked out. */
+export type SwappedWeight = { kg: number | null; converted: boolean; restored: boolean };
+
+/**
+ * THE one rule for a weight when the exercise changes from `ex` to one whose weight is `toEach` (swaps and Undo alike),
+ * worked out from the original (`snap`, null on a first swap) and what the number means now:
+ * - the meaning stays: the number stays, and so does its mark;
+ * - back to the original's meaning, and the number is the original's untouched (converted; or kept as it was by an older
+ *   build, see swapUnmarked; or cleared by the swap on a set not ticked): the original number exactly, so halves never
+ *   drift, converted only if it already was before the swap;
+ * - anything else: the same load in the new meaning, converted.
+ */
+export function swappedWeight(ex: LogExerciseDoc, snap: LogSwapSnapshot | null, toEach: boolean): (s: LogSetDoc) => SwappedWeight {
+  const converted = convertedWeightSetIds(ex);
+  const originals = new Map(snap?.sets.map((s) => [s.id, s]));
+  return (s) => {
+    const kg = s.actualWeightKg;
+    if (each(ex) === toEach) return { kg, converted: converted.has(s.id), restored: false };
+    if (snap && each(snap) === toEach) {
+      const was = originals.get(s.id);
+      const original = was?.actualWeightKg ?? null;
+      const untouched =
+        kg === null
+          ? s.completedAt === null
+          : original !== null && (kg === scaledKg(original, swapWeightFactor(each(ex))) || (swapUnmarked(snap, ex) && kg === original));
+      if (untouched) return { kg: original, converted: was?.converted === true, restored: true };
+    }
+    if (kg === null) return { kg, converted: false, restored: false };
+    return { kg: scaledKg(kg, swapWeightFactor(toEach)), converted: kg !== 0, restored: false };
+  };
+}
+
+type Mark = NonNullable<LogSwapSnapshot['done']>[number];
+
+/**
+ * The marks to save for these sets: one entry at most per set there is (so never more than the 30 a snapshot may hold,
+ * and none for a removed set), with the converted kg where `converted` says so. What else an earlier entry says is kept.
+ */
+export function swapMarks(sets: readonly LogSetDoc[], converted: (s: LogSetDoc) => boolean, earlier: readonly Mark[] = []): Mark[] {
+  const before = new Map(earlier.map((d) => [d.setId, d]));
+  return sets.flatMap((s): Mark[] => {
+    const rest: Mark = { ...before.get(s.id), setId: s.id };
+    delete rest.convertedKg;
+    if (s.actualWeightKg !== null && converted(s)) return [{ ...rest, convertedKg: s.actualWeightKg }];
+    return rest.exerciseId !== undefined || rest.completedAt !== undefined ? [rest] : [];
+  });
 }

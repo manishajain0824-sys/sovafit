@@ -95,6 +95,8 @@ export function chooseSubstitute(
       substituteId,
       swappedFromExerciseId: substituteId === null ? null : planned.exerciseId,
       sets,
+      // What an Undo left there is about the old sets, and would now read as a swap to undo. Null: the server clears its copy.
+      ...(ex.swappedFrom ? { swappedFrom: null } : {}),
     };
     return { ...b, exercises: b.exercises.map((e, ei) => (ei === i ? chosen : e)) };
   });

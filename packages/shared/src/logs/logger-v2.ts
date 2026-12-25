@@ -9,6 +9,7 @@ import { addDropSet, dropPlan, lastTickedSetId } from './drops';
 import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
 import type { ResultSet } from './format';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
+import { convertedWeightSetIds } from './swap-weight';
 import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { completedSetCount, openSetCount } from './summary';
@@ -112,7 +113,8 @@ export function bodyweightDropPlan(
   if (!hasAddedWeight(ex)) return null;
   const chain = chainEnd(ex, setId);
   if (!chain) return null;
-  const base = chain.above.actualWeightKg;
+  // A weight a swap converted is not a number to drop from (as dropPlan).
+  const base = convertedWeightSetIds(ex).has(chain.above.id) ? null : chain.above.actualWeightKg;
   const weightKg = base !== null && base > 0 ? dropSetWeightKg(base, units) : null;
   const reps = chain.above.actualReps ?? resolveSetValues(ex, chain.above.id, [], units).reps;
   return { parentId: chain.parent.id, afterId: chain.above.id, weightKg, reps };

@@ -90,9 +90,9 @@ export const LogSwapSnapshot = z.object({
   substituteId: z.uuid().nullable().default(null),
   substituteOptions: z.array(LogSubstituteOption).max(4).default([]),
   /**
-   * What the swap(s) did to the sets, one entry per set (max 30), read by swap-weight.ts. Optional: a snapshot from a
-   * build before it has none, and its swap converted nothing; one with the key (even empty) came from a build that
-   * converts a weight when the meaning (total <-> each) changes. Older builds drop the key when they save.
+   * What the swap(s) did to the sets, at most one entry per set there is (max 30), read and written by swap-weight.ts.
+   * With the key (even empty) every number means what the exercise now says. Without it an older build made the swap or
+   * saved over it: a kg equal to the original's is then still the original's (swapUnmarked).
    * - `setId`: the set.
    * - `convertedKg`: the kg the swap, or an Undo, produced for this set by converting it; the set counts as converted
    *   while its weight is still exactly this (the client changing it makes it their own number). Never pre-fills.
@@ -114,6 +114,8 @@ export const LogSwapSnapshot = z.object({
         actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
         actualInclinePct: InclinePct,
         actualLevel: Level,
+        /** The kg here was itself a converted one (an earlier swap and Undo), so it is again when it comes back. */
+        converted: z.boolean().optional(),
       }),
     )
     .max(30),

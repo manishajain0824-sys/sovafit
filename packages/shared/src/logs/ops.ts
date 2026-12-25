@@ -4,7 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { scaledKg, swapWeightFactor } from './swap-weight';
+import { swapMarks, swappedWeight, swapSnapshot, swapUnmarked, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -253,32 +253,6 @@ export function removeLogSet(
   );
 }
 
-/** The exercise as it is now, for Undo of the swap about to happen. */
-function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
-  return {
-    exerciseId: ex.exerciseId,
-    exerciseName: ex.exerciseName,
-    trackingType: ex.trackingType,
-    swappedFromExerciseId: ex.swappedFromExerciseId,
-    ...(ex.eachSide !== undefined ? { eachSide: ex.eachSide } : {}),
-    ...(ex.weightPerSide !== undefined ? { weightPerSide: ex.weightPerSide } : {}),
-    ...(ex.tempo !== undefined ? { tempo: ex.tempo } : {}),
-    substituteId: ex.substituteId,
-    substituteOptions: ex.substituteOptions,
-    sets: ex.sets.map((s) => ({
-      id: s.id,
-      setType: s.setType,
-      target: { ...s.target },
-      actualReps: s.actualReps,
-      actualWeightKg: s.actualWeightKg,
-      actualDurationS: s.actualDurationS,
-      actualDistanceM: s.actualDistanceM,
-      ...(s.actualInclinePct !== undefined ? { actualInclinePct: s.actualInclinePct } : {}),
-      ...(s.actualLevel !== undefined ? { actualLevel: s.actualLevel } : {}),
-    })),
-  };
-}
-
 /**
  * The exercise's free swap that Undo can take back, or null. A snapshot naming the exercise being done is stale (an older
  * phone build, which doesn't know the snapshot, swapped back to the original): that is no swap.
@@ -327,16 +301,18 @@ export function swapLogExercise(
     logExerciseId,
     (old) => {
       // The weight changes meaning (total <-> each): planned and typed-but-unticked kg are cleared (a number meant for the
-      // other exercise must never be read as this one's); a done set keeps the load it counted (kg x factor).
+      // other exercise must never be read as this one's), unless it is the original's own number coming back; a done set
+      // keeps the load it counted. The rule is swappedWeight's (swap-weight.ts).
       const first = activeSwap(old);
-      // A swap already made by a build before this one kept its numbers as typed: nothing there was converted, so
-      // nothing is converted now either (its numbers keep whatever they meant to the client).
-      const legacy = first !== null && first.done === undefined;
-      const meaningChanged = weight && !legacy && (old.weightPerSide === true) !== toEach;
-      const factor = swapWeightFactor(toEach);
-      // Back to the meaning the first swap started from: a set not touched since gets its original number, so the
-      // rounding of the halves never drifts the total over several swaps.
-      const originals = first && (first.weightPerSide === true) === toEach ? new Map(first.sets.map((x) => [x.id, x.actualWeightKg])) : null;
+      const bothWeigh = weight && usedFields(old.trackingType).weight;
+      const meaningChanged = bothWeigh && (old.weightPerSide === true) !== toEach;
+      const weigh = swappedWeight(old, first, toEach);
+      const weights = new Map(
+        old.sets.map((s): [string, SwappedWeight] => {
+          const w = bothWeigh ? weigh(s) : { kg: null, converted: false, restored: false };
+          return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
+        }),
+      );
       const swapped = old.sets.map((s) => ({
         ...s,
         target: {
@@ -351,37 +327,22 @@ export function swapLogExercise(
           ...(s.target.level !== undefined ? { level: level ? s.target.level : null } : {}),
         },
         actualReps: reps ? s.actualReps : null,
-        actualWeightKg: !weight
-          ? null
-          : !meaningChanged
-            ? s.actualWeightKg
-            : s.completedAt !== null && s.actualWeightKg !== null
-              ? (() => {
-                  const original = originals?.get(s.id) ?? null;
-                  return original !== null && s.actualWeightKg === scaledKg(original, swapWeightFactor(!toEach)) ? original : scaledKg(s.actualWeightKg, factor);
-                })()
-              : null,
+        actualWeightKg: weights.get(s.id)!.kg,
         actualDurationS: duration ? s.actualDurationS : null,
         actualDistanceM: distance ? s.actualDistanceM : null,
         ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       }));
-      // Which sets' kg are converted now: the ones this swap converted (not those restored to their original), and the
-      // earlier marks whose number is untouched (swap-weight.ts).
-      const marks = legacy
-        ? undefined
-        : swapped.flatMap((s, i) => {
-            const was = old.sets[i]!;
-            if (meaningChanged) return s.actualWeightKg !== null && s.actualWeightKg !== was.actualWeightKg && !(originals && originals.get(s.id) === s.actualWeightKg) ? [{ setId: s.id, convertedKg: s.actualWeightKg }] : [];
-            const kept = first?.done?.find((d) => d.setId === s.id && d.convertedKg !== undefined && d.convertedKg === s.actualWeightKg);
-            return kept ? [kept] : [];
-          });
-      const snapshot = first ?? swapSnapshot(old);
+      const { done: earlier, ...snapshot } = first ?? swapSnapshot(old);
+      // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
+      // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
+      const unmarked = first !== null && bothWeigh && !meaningChanged && swapUnmarked(first, old);
+      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, earlier ?? old.swappedFrom?.done);
       return {
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
       // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
-      swappedFrom: marks === undefined ? snapshot : { ...snapshot, done: marks },
+      swappedFrom: unmarked ? snapshot : { ...snapshot, done: marks },
       exerciseId: ex.id,
       exerciseName: ex.name,
       trackingType: ex.trackingType,
@@ -396,19 +357,6 @@ export function swapLogExercise(
     },
     nowIso,
   );
-}
-
-/**
- * A set's weight when Undo brings back a meaning it had before the swap changed it (total <-> each): a done set the
- * client didn't touch since gets its original number back exactly (from the snapshot, not recomputed); one they changed
- * keeps its load (converted back, so no typed number is lost); an unticked set the swap cleared gets its original back
- * unless they typed one since (that is converted back like a done set).
- */
-function undoneWeightKg(s: LogSetDoc, was: LogSwapSnapshot['sets'][number] | undefined, swapFactor: number): number | null {
-  const originalKg = was?.actualWeightKg ?? null;
-  if (s.actualWeightKg === null) return s.completedAt === null ? originalKg : null;
-  if (originalKg !== null && s.actualWeightKg === scaledKg(originalKg, swapFactor)) return originalKg;
-  return scaledKg(s.actualWeightKg, 1 / swapFactor);
 }
 
 /**
@@ -432,10 +380,14 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
       const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
-      // The swap changed what a weight means (total <-> each): see swapLogExercise.
-      // (A swap by a build before this one converted nothing: its numbers come back as typed.)
-      const meaningChanged = weight && now.weight && snap.done !== undefined && (snap.weightPerSide === true) !== (cur.weightPerSide === true);
-      const swapFactor = swapWeightFactor(cur.weightPerSide === true);
+      const weigh = swappedWeight(cur, snap, snap.weightPerSide === true);
+      const weights = new Map(
+        cur.sets.map((s): [string, SwappedWeight] => {
+          const was = before.get(s.id);
+          if (!weight) return [s.id, { kg: null, converted: false, restored: false }];
+          return [s.id, now.weight ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
+        }),
+      );
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
         const was = before.get(s.id);
@@ -453,13 +405,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
           actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
-          actualWeightKg: weight
-            ? meaningChanged
-              ? undoneWeightKg(s, was, swapFactor)
-              : now.weight
-                ? s.actualWeightKg
-                : (was?.actualWeightKg ?? null)
-            : null,
+          actualWeightKg: weights.get(s.id)!.kg,
           actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
           actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
           ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
@@ -487,13 +433,10 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
         // Null, not absent: the server clears its copy only when the doc says so.
         swappedFrom: null,
       };
-      // The sets whose kg this Undo converted back keep a mark, so they never pre-fill another set and the coach's planned
-      // number wins. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
-      const converted = sets.flatMap((s) => {
-        const was = before.get(s.id)?.actualWeightKg ?? null;
-        return meaningChanged && s.actualWeightKg !== null && s.actualWeightKg !== was ? [{ setId: s.id, convertedKg: s.actualWeightKg }] : [];
-      });
-      if (converted.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: converted } };
+      // Sets whose kg is a converted one keep their mark, so they never pre-fill another set and the coach's planned number
+      // wins. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
+      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted);
+      if (marks.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: marks } };
       return restored;
     },
     nowIso,
