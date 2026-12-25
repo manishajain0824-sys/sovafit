@@ -63,6 +63,8 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
         {
           onLocal: (foods) => {
             setRefHits(foods);
+            // The last search's USDA rows go with its regional rows: never the old word's foods under the new word's.
+            setHits(null);
             setLocalPending(false);
           },
           onUsda: (h) => {

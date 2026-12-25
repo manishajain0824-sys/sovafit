@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, localThenUsda, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
+import { inlineFoodRows, LOCAL_GIVE_UP_MS, initialQuery, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -58,6 +58,35 @@ describe('runLocalFirstSearch', () => {
     releaseLocal([ref('Dal tadka')]);
     await p;
     expect(h.log).toEqual(['local:Dal tadka', 'usda-error']);
+  });
+  it('Sovafit search that hangs: USDA rows wait 8 s at most, then show; the late Sovafit answer is dropped so no row moves', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      let releaseLocal: (v: RefFood[]) => void = () => undefined;
+      const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.resolve([hit('Lentils')]) }, h.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS - 1);
+      expect(h.log).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.log).toEqual(['local:', 'usda:1']);
+      releaseLocal([ref('Dal tadka')]);
+      await p;
+      expect(h.log).toEqual(['local:', 'usda:1']);
+      expect(LOCAL_GIVE_UP_MS).toBe(8000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('Sovafit search that answers in time leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      await runLocalFirstSearch('dal', { ref: () => Promise.resolve([ref('Dal tadka')]), usda: () => Promise.resolve([]) }, h.cb);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(h.log).toEqual(['local:Dal tadka', 'usda:0']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('a failed regional search still shows USDA, and a failed USDA keeps local', async () => {
     const a = harness();
@@ -347,20 +376,35 @@ describe('withPacketServing', () => {
   });
 });
 
-describe('localThenUsda (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
-  const m = (r: string | null, h: string | null): MergedFood => ({ ref: r ? ref(r) : null, hit: h ? hit(h) : null });
-  it('keeps every local row first and in its order, then the USDA rows in theirs', () => {
-    const out = localThenUsda([m(null, 'Oat bran'), m('Oats, cooked', null), m(null, 'Oatmeal'), m('Rolled oats', null)]);
-    expect(out.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`)).toEqual(['Oats, cooked', 'Rolled oats', 'usda:Oat bran', 'usda:Oatmeal']);
+describe('mergeSearchResults (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
+  const names = (rows: MergedFood[]) => rows.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`);
+  const local = (name: string, id: string): RefFood => ({ ...ref(name), sourceId: `sov-in:${id}` });
+  const usda = (name: string, id: string): FoodHit => ({ ...hit(name), fdcId: id });
+  it('every Sovafit row first, then the USDA rows, each group ranked by itself', () => {
+    const out = mergeSearchResults('oat', [local('Rolled oats', 'a'), local('Oats, cooked', 'b')], [usda('Oatmeal', '11'), usda('Oat', '12')], []);
+    expect(names(out)).toEqual(['Oats, cooked', 'Rolled oats', 'usda:Oat', 'usda:Oatmeal']);
   });
-  it('adding USDA rows never changes where a local row is', () => {
-    const local = [ref('Oats, cooked'), { ...ref('Rolled oats'), sourceId: 'sov-in:y' }];
-    const before = localThenUsda(mergeSearchResults('oats', local, [], []));
-    const after = localThenUsda(mergeSearchResults('oats', local, [{ ...hit('Oats'), fdcId: '11' }, { ...hit('Oat bran, raw'), fdcId: '12' }], []));
+  it('adding USDA rows never changes where a Sovafit row is', () => {
+    const rows = [local('Oats, cooked', 'a'), local('Rolled oats', 'b')];
+    const before = mergeSearchResults('oats', rows, [], []);
+    const after = mergeSearchResults('oats', rows, [usda('Oats', '11'), usda('Oat bran, raw', '12')], []);
     expect(before).toHaveLength(2);
     expect(after).toHaveLength(4);
     expect(after.slice(0, before.length)).toEqual(before);
     expect(after.slice(before.length).every((x) => x.hit !== null)).toBe(true);
+  });
+  it('two words: Sovafit rows that match one word stay when a USDA row matches both (they were on screen first)', () => {
+    const rows = [local('Peanut, raw', 'a'), local('Butter, salted', 'b')];
+    const before = mergeSearchResults('peanut butter', rows, [], []);
+    expect(names(before)).toEqual(['Peanut, raw', 'Butter, salted']);
+    const after = mergeSearchResults('peanut butter', rows, [usda('Peanut butter, smooth', '11'), usda('Butter cookies', '12')], []);
+    expect(after.slice(0, 2)).toEqual(before);
+    // The USDA rows are still trimmed as before: one that matches a single word goes when another matches both.
+    expect(names(after)).toEqual(['Peanut, raw', 'Butter, salted', 'usda:Peanut butter, smooth']);
+  });
+  it('two words: a Sovafit row matching both still drops the USDA rows that match only one', () => {
+    const after = mergeSearchResults('peanut butter', [local('Peanut butter', 'a')], [usda('Butter cookies', '12')], []);
+    expect(names(after)).toEqual(['Peanut butter']);
   });
 });
 

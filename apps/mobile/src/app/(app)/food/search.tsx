@@ -21,7 +21,7 @@ import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import type { QuickItem } from '@/lib/quick-add';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
-import { initialQuery, localThenUsda, mergeSearchResults, quickAddDay, undoQuickAddSafely, withPacketsRead, UNDO_MS } from '@/lib/food-search-flow';
+import { initialQuery, mergeSearchResults, quickAddDay, undoQuickAddSafely, withPacketsRead, UNDO_MS } from '@/lib/food-search-flow';
 import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { SearchSteps } from '@/components/food/search-steps';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
@@ -161,10 +161,10 @@ export default function SearchFoodScreen() {
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: openParams });
   };
-  // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
-  // A food already under Recent matches, or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
+  // One list, no source headings: the regional rows, then the USDA rows, each ranked by how well the name matches.
+  // A food already listed above (Favorite, Recent or My foods matches), or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
   // Local rows first, USDA rows added below them: a row on screen never moves when USDA answers (search steps, MJ 24 Dec).
-  const merged = useMemo(() => localThenUsda(mergeSearchResults(term, refHits ?? [], hits ?? [], matchRecent.map((r) => r.food))), [refHits, hits, term, matchRecent]);
+  const merged = useMemo(() => mergeSearchResults(term, refHits ?? [], hits ?? [], [...matchFavs, ...matchRecent, ...matchMine].map((r) => r.food)), [refHits, hits, term, matchFavs, matchRecent, matchMine]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
   const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate; meal: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -268,7 +268,8 @@ export default function SearchFoodScreen() {
   // Browsing waits for what was removed, so a removed row never flashes up.
   const listsReady = loaded && marksReady;
   // The steps take the place of "Searching more…" once USDA is the only search still out (after about a second).
-  const stepsShown = steps(loaded);
+  // "Your foods" is ticked only when those lists were really read: after a failed read the steps stay away.
+  const stepsShown = steps(loaded && listError === null);
   const state = phase((refHits?.length ?? 0) + matchFavs.length + matchRecent.length + matchMine.length, merged.filter((m) => m.hit).length);
 
   // One row, the same on every list here and on the main page. No `onRemove`: it does not swipe.
@@ -442,7 +443,7 @@ export default function SearchFoodScreen() {
               {state === 'error' ? (
                 <View style={styles.quiet} testID="food-search-error">
                   <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
-                    {merged.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? "Couldn't search foods.")}
+                    {merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? "Couldn't search foods.")}
                   </Text>
                   <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
                     <Text style={font(700, 14)}>Retry</Text>

@@ -6,6 +6,8 @@ import { createOneAtATime } from './one-at-a-time';
 
 /** Pause before the one silent retry of the USDA search. */
 export const SEARCH_RETRY_PAUSE_MS = 600;
+/** The regional (Sovafit) search is given this long, like the server's own 8 s; after that the list goes on without it. */
+export const LOCAL_GIVE_UP_MS = 8000;
 
 /**
  * Worth one more silent try: a lost signal, or the function's 502 (upstream_unavailable | cache_failed) / a gateway 504.
@@ -36,8 +38,9 @@ export type SearchCallbacks = {
 /**
  * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
  * failing never holds back the local results. A USDA answer that comes in first is kept until the local one is in, so
- * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). The local
- * search always ends (it answers, fails, or the server gives up after 8 s). Returns when both have finished (the screen
+ * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). A local
+ * search still out after `localGiveUpMs` (8 s) is reported as no regional foods and its late answer is dropped, so USDA
+ * rows never wait longer and a late regional row never pushes them down. Returns when both have finished (the screen
  * does not wait for it).
  */
 export function runLocalFirstSearch(
@@ -45,16 +48,22 @@ export function runLocalFirstSearch(
   searches: { ref: (q: string) => Promise<RefFood[]>; usda: (q: string) => Promise<FoodHit[]> },
   cb: SearchCallbacks,
   retryPauseMs: number = SEARCH_RETRY_PAUSE_MS,
+  localGiveUpMs: number = LOCAL_GIVE_UP_MS,
 ): Promise<void> {
-  const local = searches.ref(term).then(
-    (foods) => {
+  const local = new Promise<void>((done) => {
+    let told = false;
+    // Told once: the answer, or nothing (a failure, or still out after `localGiveUpMs`). Whatever comes later is dropped.
+    const tell = (foods: RefFood[]) => {
+      if (told) return;
+      told = true;
+      clearTimeout(giveUp);
       if (cb.alive()) cb.onLocal(foods);
-    },
-    () => {
-      // Regional search is a bonus: if it fails the list simply has no regional section.
-      if (cb.alive()) cb.onLocal([]);
-    },
-  );
+      done();
+    };
+    const giveUp = setTimeout(() => tell([]), localGiveUpMs);
+    // Regional search is a bonus: if it fails the list simply has no regional section.
+    searches.ref(term).then(tell, () => tell([]));
+  });
   // USDA is sometimes slow on a first search: one silent second try for a lost signal or a 502/504, then the error shows.
   const usdaOnce = (): Promise<FoodHit[]> =>
     searches.usda(term).catch(async (e: unknown) => {
@@ -188,7 +197,10 @@ export async function undoFoodsSafely(
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
 
 /**
- * One list of regional and USDA rows, ranked by how well the name matches (local first on ties, shared ranking rules).
+ * One list: every regional (Sovafit) row first, then the USDA rows, each group ranked by how well the name matches
+ * (shared ranking rules). The regional rows are chosen and ranked WITHOUT the USDA rows, so the rows on screen neither
+ * move nor leave when USDA answers (search steps, MJ 24 Dec); the USDA rows are still trimmed with the regional rows in
+ * view (two words: a row matching one word goes when any row matches both).
  * A food already shown above (`shown`: the client's own foods) or listed twice (a local ref row and the USDA hit for the
  * same fdcId) appears once; the local row wins.
  */
@@ -196,12 +208,11 @@ export function mergeSearchResults(term: string, refHits: readonly RefFood[], hi
   const items: MergedFood[] = [...refHits.map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates([...refHits], [...hits]).map((hit) => ({ ref: null as RefFood | null, hit }))];
   const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
   const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
-  return rankSearchResults(term, dropShownDuplicates(items, keys, shownKeys), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
-}
-
-/** The merged rows as the list shows them: every local row first, then the USDA rows, each group in its ranked order. USDA rows arriving later never move a local row. */
-export function localThenUsda(merged: readonly MergedFood[]): MergedFood[] {
-  return [...merged.filter((m) => m.ref !== null), ...merged.filter((m) => m.ref === null)];
+  const kept = dropShownDuplicates(items, keys, shownKeys);
+  const pick = (m: MergedFood) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null });
+  const local = rankSearchResults(term, kept.filter((m) => m.ref !== null), pick);
+  const usda = rankSearchResults(term, kept, pick).filter((m) => m.ref === null);
+  return [...local, ...usda];
 }
 
 /** A search still waiting for USDA after this long shows its steps ("Your foods", "Sovafit foods", "Checking USDA foods"). */

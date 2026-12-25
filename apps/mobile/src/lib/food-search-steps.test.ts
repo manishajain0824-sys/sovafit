@@ -42,15 +42,21 @@ describe('both screens', () => {
   it('Add food: the steps sit inside the card under the foods; "Searching more…" shows only without them', () => {
     expect(search).toMatch(/\{state === 'searching' && stepsShown \? <SearchSteps noLineAbove testID="food-search-steps" \/> : null\}\s*<\/FoodGroup>/);
     expect(search).toContain("state === 'searching' && stepsShown ? null : state === 'searching' ? (");
-    expect(search).toContain('const stepsShown = steps(loaded);');
+    // "Your foods" is ticked only when those lists really loaded: not after a failed read.
+    expect(search).toContain('const stepsShown = steps(loaded && listError === null);');
     expect(search).toContain("{slow ? 'Still searching…' : 'Searching more…'}");
   });
   it('Add food: local rows first, USDA rows below (no ranking across the two)', () => {
-    expect(search).toContain('localThenUsda(mergeSearchResults(term, refHits ?? [], hits ?? [], matchRecent.map((r) => r.food)))');
+    expect(search).not.toContain('localThenUsda');
+    // A food already listed above (Favorites, Recent or My foods matches) is not listed again below.
+    expect(search).toContain('mergeSearchResults(term, refHits ?? [], hits ?? [], [...matchFavs, ...matchRecent, ...matchMine].map((r) => r.food))');
+  });
+  it('a new word never keeps the last word\'s USDA rows under it', () => {
+    expect(hook).toMatch(/onLocal: \(foods\) => \{\s*setRefHits\(foods\);[^}]*setHits\(null\);/);
   });
   it('USDA failing with foods on screen: one short line with Retry, on both', () => {
     expect(add).toContain('USDA foods didn’t answer.');
-    expect(search).toContain("merged.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? \"Couldn't search foods.\")");
+    expect(search).toContain("merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? \"Couldn't search foods.\")");
     expect(add + search).not.toContain("Couldn't load more foods.");
     expect(add).toContain('testID="meal-food-retry"');
     expect(search).toContain('testID="food-search-retry"');
@@ -68,7 +74,7 @@ describe('the hook', () => {
     expect(hook).toMatch(/setSlow\(false\);\s*setWaited\(false\);/);
   });
   it('ticks "Sovafit foods" only for THIS search, and shows no steps once USDA failed', () => {
-    expect(hook).toMatch(/onLocal: \(foods\) => \{\s*setRefHits\(foods\);\s*setLocalPending\(false\);/);
+    expect(hook).toMatch(/onLocal: \(foods\) => \{\s*setRefHits\(foods\);[^}]*setLocalPending\(false\);/);
     expect(hook).toContain('searchStepsShown({ waited, ownReady, localDone: !localPending, usdaPending: usdaPending && searchError === null })');
   });
 });
