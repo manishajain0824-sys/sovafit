@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Children, Fragment } from 'react';
+import { Children, Fragment, isValidElement } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { foodChipStyle, foodHeroStyle, groupListStyle } from '@/components/ui/painter-food';
 import { addPillStyle, pillStyle, sectionRuleStyle, skeletonStyle } from '@/components/ui/painter-style';
@@ -53,12 +53,13 @@ export function FoodSectionLabel({ children, style }: { children: ReactNode; sty
 
 /** A grouped list: one card, the rows inside it separated by hairlines (rules 14, 26). */
 /** `insetRight` stops the row dividers short of the card's right edge too (the add sheet, board 3). */
+/** A child with `noLineAbove` (the search steps) gets no separator above it. */
 export function FoodGroup({ children, style, testID, insetRight = false, clip = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; insetRight?: boolean; clip?: boolean }) {
   const { scheme } = useTheme();
   const g = groupListStyle(scheme);
   const rows = Children.toArray(children).map((r, i) => (
     <Fragment key={i}>
-      {i > 0 ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
+      {i > 0 && !(isValidElement<{ noLineAbove?: boolean }>(r) && r.props.noLineAbove) ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
       {r}
     </Fragment>
   ));

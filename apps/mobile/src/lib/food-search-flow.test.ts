@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
+import { inlineFoodRows, initialQuery, localThenUsda, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -38,6 +38,26 @@ describe('runLocalFirstSearch', () => {
     release([hit('Lentils')]);
     await p;
     expect(h.log).toEqual(['local:Dal tadka', 'usda:1']);
+  });
+  it('USDA that answers first waits for the regional foods, so its rows are added below and nothing moves', async () => {
+    const h = harness();
+    let releaseLocal: (v: RefFood[]) => void = () => undefined;
+    const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.resolve([hit('Lentils')]) }, h.cb);
+    await tick();
+    expect(h.log).toEqual([]);
+    releaseLocal([ref('Dal tadka')]);
+    await p;
+    expect(h.log).toEqual(['local:Dal tadka', 'usda:1']);
+  });
+  it('a USDA failure that comes first is also told after the regional foods', async () => {
+    const h = harness();
+    let releaseLocal: (v: RefFood[]) => void = () => undefined;
+    const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.reject(new Error('busy')) }, h.cb);
+    await tick();
+    expect(h.log).toEqual([]);
+    releaseLocal([ref('Dal tadka')]);
+    await p;
+    expect(h.log).toEqual(['local:Dal tadka', 'usda-error']);
   });
   it('a failed regional search still shows USDA, and a failed USDA keeps local', async () => {
     const a = harness();
@@ -324,5 +344,38 @@ describe('withPacketServing', () => {
     expect(withPacketServing(f, 'f', {})).toBe(f);
     const listed = withPacketServing(f, 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
     expect(withPacketServing(listed, 'f', { f: { label: 'packet (34 g)', grams: 34 } })).toBe(listed);
+  });
+});
+
+describe('localThenUsda (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
+  const m = (r: string | null, h: string | null): MergedFood => ({ ref: r ? ref(r) : null, hit: h ? hit(h) : null });
+  it('keeps every local row first and in its order, then the USDA rows in theirs', () => {
+    const out = localThenUsda([m(null, 'Oat bran'), m('Oats, cooked', null), m(null, 'Oatmeal'), m('Rolled oats', null)]);
+    expect(out.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`)).toEqual(['Oats, cooked', 'Rolled oats', 'usda:Oat bran', 'usda:Oatmeal']);
+  });
+  it('adding USDA rows never changes where a local row is', () => {
+    const local = [ref('Oats, cooked'), { ...ref('Rolled oats'), sourceId: 'sov-in:y' }];
+    const before = localThenUsda(mergeSearchResults('oats', local, [], []));
+    const after = localThenUsda(mergeSearchResults('oats', local, [{ ...hit('Oats'), fdcId: '11' }, { ...hit('Oat bran, raw'), fdcId: '12' }], []));
+    expect(before).toHaveLength(2);
+    expect(after).toHaveLength(4);
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length).every((x) => x.hit !== null)).toBe(true);
+  });
+});
+
+describe('searchStepsShown: the steps show only when USDA is the one thing still out, after about a second', () => {
+  const on = { waited: true, ownReady: true, localDone: true, usdaPending: true };
+  it('shows once the wait is over, your foods and Sovafit foods are in and USDA is still out', () => {
+    expect(SEARCH_STEPS_AFTER_MS).toBe(1000);
+    expect(searchStepsShown(on)).toBe(true);
+  });
+  it('never in the first second, never when USDA has answered or failed', () => {
+    expect(searchStepsShown({ ...on, waited: false })).toBe(false);
+    expect(searchStepsShown({ ...on, usdaPending: false })).toBe(false);
+  });
+  it('never ticks a step that has not finished: no steps while your foods or Sovafit foods are still loading', () => {
+    expect(searchStepsShown({ ...on, ownReady: false })).toBe(false);
+    expect(searchStepsShown({ ...on, localDone: false })).toBe(false);
   });
 });

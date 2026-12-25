@@ -35,7 +35,10 @@ export type SearchCallbacks = {
 
 /**
  * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
- * failing never holds back the local results. Returns when both have finished (the screen does not wait for it).
+ * failing never holds back the local results. A USDA answer that comes in first is kept until the local one is in, so
+ * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). The local
+ * search always ends (it answers, fails, or the server gives up after 8 s). Returns when both have finished (the screen
+ * does not wait for it).
  */
 export function runLocalFirstSearch(
   term: string,
@@ -61,10 +64,12 @@ export function runLocalFirstSearch(
       return searches.usda(term);
     });
   const usda = usdaOnce().then(
-    (hits) => {
+    async (hits) => {
+      await local;
       if (cb.alive()) cb.onUsda(hits);
     },
-    (e: unknown) => {
+    async (e: unknown) => {
+      await local;
       if (cb.alive()) cb.onUsdaError(e);
     },
   );
@@ -192,6 +197,33 @@ export function mergeSearchResults(term: string, refHits: readonly RefFood[], hi
   const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
   const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
   return rankSearchResults(term, dropShownDuplicates(items, keys, shownKeys), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+}
+
+/** The merged rows as the list shows them: every local row first, then the USDA rows, each group in its ranked order. USDA rows arriving later never move a local row. */
+export function localThenUsda(merged: readonly MergedFood[]): MergedFood[] {
+  return [...merged.filter((m) => m.ref !== null), ...merged.filter((m) => m.ref === null)];
+}
+
+/** A search still waiting for USDA after this long shows its steps ("Your foods", "Sovafit foods", "Checking USDA foods"). */
+export const SEARCH_STEPS_AFTER_MS = 1000;
+
+/** The steps as drawn (2026-12-24-search-steps). A step is listed as done only when `searchStepsShown` says its search finished. */
+export const SEARCH_STEPS = [
+  { label: 'Your foods', done: true },
+  { label: 'Sovafit foods', done: true },
+  { label: 'Checking USDA foods', done: false },
+] as const;
+/** What VoiceOver and TalkBack read for the whole block. */
+export const SEARCH_STEPS_LABEL = 'Your foods, done. Sovafit foods, done. Checking USDA foods.';
+/** The tick and ring grow with the text, up to twice their 18 px (drawing 8, largest text). */
+export const stepIconSize = (fontScale: number): number => Math.round(18 * Math.min(Math.max(fontScale, 1), 2));
+
+/**
+ * Whether the steps show in place of "Searching…". Every tick is a search that really finished, so they show only when
+ * the person's own foods and the Sovafit foods are both in and USDA is the one thing still out. Never in the first second.
+ */
+export function searchStepsShown(p: { waited: boolean; ownReady: boolean; localDone: boolean; usdaPending: boolean }): boolean {
+  return p.waited && p.ownReady && p.localDone && p.usdaPending;
 }
 
 export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'; ref: RefFood } | { kind: 'hit'; hit: FoodHit };

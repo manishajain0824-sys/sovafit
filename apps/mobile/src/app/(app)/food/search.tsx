@@ -21,8 +21,9 @@ import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import type { QuickItem } from '@/lib/quick-add';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
-import { initialQuery, mergeSearchResults, quickAddDay, undoQuickAddSafely, withPacketsRead, UNDO_MS } from '@/lib/food-search-flow';
+import { initialQuery, localThenUsda, mergeSearchResults, quickAddDay, undoQuickAddSafely, withPacketsRead, UNDO_MS } from '@/lib/food-search-flow';
 import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
+import { SearchSteps } from '@/components/food/search-steps';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
@@ -128,7 +129,7 @@ export default function SearchFoodScreen() {
   const suggested = suggestFoodRegion(suggest);
   const [chipError, setChipError] = useState(false);
 
-  const { refHits, hits, searchError, slow, retry, phase } = useFoodSearch(term, regions, { known: LOCAL_DELAY_MS, unknown: SEARCH_DELAY_MS });
+  const { refHits, hits, searchError, slow, retry, phase, steps } = useFoodSearch(term, regions, { known: LOCAL_DELAY_MS, unknown: SEARCH_DELAY_MS });
 
   // The lists as shown: at the amounts the main page shows, without the rows removed here or there.
   const {
@@ -162,7 +163,8 @@ export default function SearchFoodScreen() {
   };
   // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
   // A food already under Recent matches, or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
-  const merged = useMemo(() => mergeSearchResults(term, refHits ?? [], hits ?? [], matchRecent.map((r) => r.food)), [refHits, hits, term, matchRecent]);
+  // Local rows first, USDA rows added below them: a row on screen never moves when USDA answers (search steps, MJ 24 Dec).
+  const merged = useMemo(() => localThenUsda(mergeSearchResults(term, refHits ?? [], hits ?? [], matchRecent.map((r) => r.food))), [refHits, hits, term, matchRecent]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
   const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate; meal: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -265,6 +267,8 @@ export default function SearchFoodScreen() {
   const loaded = mine !== null && recent !== null && favs !== null;
   // Browsing waits for what was removed, so a removed row never flashes up.
   const listsReady = loaded && marksReady;
+  // The steps take the place of "Searching more…" once USDA is the only search still out (after about a second).
+  const stepsShown = steps(loaded);
   const state = phase((refHits?.length ?? 0) + matchFavs.length + matchRecent.length + matchMine.length, merged.filter((m) => m.hit).length);
 
   // One row, the same on every list here and on the main page. No `onRemove`: it does not swipe.
@@ -433,17 +437,18 @@ export default function SearchFoodScreen() {
                   />
                 ),
               )}
+              {state === 'searching' && stepsShown ? <SearchSteps noLineAbove testID="food-search-steps" /> : null}
               </FoodGroup>
               {state === 'error' ? (
                 <View style={styles.quiet} testID="food-search-error">
                   <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
-                    {merged.length > 0 ? "Couldn't load more foods." : (searchError ?? "Couldn't search foods.")}
+                    {merged.length > 0 ? 'USDA foods didn’t answer.' : (searchError ?? "Couldn't search foods.")}
                   </Text>
                   <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
                     <Text style={font(700, 14)}>Retry</Text>
                   </Pressable>
                 </View>
-              ) : state === 'searching' ? (
+              ) : state === 'searching' && stepsShown ? null : state === 'searching' ? (
                 <View style={styles.more} testID="food-search-loading" accessibilityRole="progressbar" accessibilityLabel="Searching more">
                   <View style={styles.flex}>
                     <FoodSkeleton rows={1} />

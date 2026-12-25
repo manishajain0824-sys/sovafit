@@ -82,6 +82,7 @@ import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
 import { useFoodRegions } from '@/lib/use-food-regions';
 import { useFoodSearch } from '@/lib/use-food-search';
+import { SearchSteps } from '@/components/food/search-steps';
 import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
@@ -181,6 +182,8 @@ export default function AddMealScreen() {
   const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
+  // True once favorites, recent and my foods have all been read: only then is the "Your foods" search step ticked.
+  const [ownRead, setOwnRead] = useState(false);
   // Favorites: the Favorites list, and which foods get a filled heart (use-food-hearts.ts, shared with Search foods).
   const hearts = useFoodHearts(session?.user.id ?? null, (text) => setError(text === null ? null : { code: 'favourite_save_failed', text }));
   const { favs, isFav, toggle: toggleHeart, setRead: setFavsRead } = hearts;
@@ -310,6 +313,7 @@ export default function AddMealScreen() {
         // One row per food (favourites win), whichever saved version a list holds.
         const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
         setOwnFoods([...(fav ?? []), ...(rec ?? []), ...(mine ?? [])].filter((f) => !seen.has(idOf(f)) && !!seen.add(idOf(f))));
+        setOwnRead(fav !== null && rec !== null && mine !== null);
       });
     },
     [me, workspaceId],
@@ -1221,7 +1225,9 @@ export default function AddMealScreen() {
                 </Pressable>
             );
           })}
-          {foodSearch.searching && foodState === 'searching' ? (
+          {foodSearch.searching && foodState === 'searching' && foodSearch.steps(ownRead) ? (
+            <SearchSteps noLineAbove testID="meal-food-steps" />
+          ) : foodSearch.searching && foodState === 'searching' ? (
             <View style={styles.more} testID="meal-food-loading" accessibilityRole="progressbar" accessibilityLabel="Searching foods">
               <View style={styles.flex}>
                 <FoodSkeleton rows={1} />
@@ -1231,7 +1237,7 @@ export default function AddMealScreen() {
           ) : null}
           {foodState === 'error' && foodRows.length > 0 ? (
             <View style={styles.more} testID="meal-food-error">
-              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load more foods.</Text>
+              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">USDA foods didn’t answer.</Text>
               <Pressable onPress={foodSearch.retry} accessibilityRole="button" accessibilityLabel="Retry" testID="meal-food-retry" style={styles.retryBtn}>
                 <Text style={font(700, 14)}>Retry</Text>
               </Pressable>

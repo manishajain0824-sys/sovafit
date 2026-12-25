@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { foodErrorMessage, orderRefFoods, type FoodHit, type RefFood } from '@caltracker/shared';
 import { FoodCallError, searchFoods, searchRefFoods } from '@/lib/food-items-api';
-import { createRefSearchGate, regionsKey, runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
+import { createRefSearchGate, regionsKey, runLocalFirstSearch, searchStepsShown, usdaState, SEARCH_STEPS_AFTER_MS } from '@/lib/food-search-flow';
 
 /** A search still loading after this long says so (the server gives up after 8 s). */
 const SLOW_AFTER_MS = 3000;
@@ -33,26 +33,38 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
   const [tick, setTick] = useState(0);
   // True from the start of a search until USDA answers; the previous rows stay on screen meanwhile (no flicker while typing).
   const [usdaPending, setUsdaPending] = useState(false);
+  // True until THIS search's regional foods are in (`refHits` may still hold the previous search's rows meanwhile).
+  const [localPending, setLocalPending] = useState(false);
+  // True once this search has been out for SEARCH_STEPS_AFTER_MS: from then on its steps may show.
+  const [waited, setWaited] = useState(false);
   useEffect(() => {
     setSearchError(null);
     setSlow(false);
+    setWaited(false);
     if (!searching) {
       setRefHits(null);
       setHits(null);
       setUsdaPending(false);
+      setLocalPending(false);
       return;
     }
     setUsdaPending(true);
+    setLocalPending(true);
     let alive = true;
     let slowTimer: ReturnType<typeof setTimeout> | undefined;
+    let stepsTimer: ReturnType<typeof setTimeout> | undefined;
     // USDA is never waited for: the regional rows show as soon as they answer, USDA rows are added below when they arrive.
     const t = setTimeout(() => {
       slowTimer = setTimeout(() => alive && setSlow(true), SLOW_AFTER_MS);
+      stepsTimer = setTimeout(() => alive && setWaited(true), SEARCH_STEPS_AFTER_MS);
       void runLocalFirstSearch(
         term,
         { ref: (q) => refGate.search(q, () => alive, regions), usda: searchFoods },
         {
-          onLocal: setRefHits,
+          onLocal: (foods) => {
+            setRefHits(foods);
+            setLocalPending(false);
+          },
           onUsda: (h) => {
             setHits(h);
             setUsdaPending(false);
@@ -70,10 +82,13 @@ export function useFoodSearch(term: string, regions: readonly string[] | null | 
       alive = false;
       clearTimeout(t);
       clearTimeout(slowTimer);
+      clearTimeout(stepsTimer);
     };
     // `regions` is read through its joined key so a refocus does not re-search (USDA quota).
   }, [term, searching, tick, regionsKey(regions)]);
   const retry = () => setTick((n) => n + 1);
   const phase = (localCount: number, usdaCount: number) => usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount, usdaCount });
-  return { searching, refHits, hits, searchError, slow, retry, phase };
+  /** Whether the steps show now. `ownReady`: the screen's own lists (favorites, recent, my foods) have been read. */
+  const steps = (ownReady: boolean) => searchStepsShown({ waited, ownReady, localDone: !localPending, usdaPending: usdaPending && searchError === null });
+  return { searching, refHits, hits, searchError, slow, retry, phase, steps };
 }
