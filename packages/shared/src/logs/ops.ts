@@ -279,7 +279,7 @@ function usedFields(trackingType: LogExerciseDoc['trackingType']) {
  * Swaps the exercise for any library exercise (the client's own choice, not a coach-added substitute). Keeps
  * swappedFromExerciseId pointing at the planned exercise and drops the coach's substitutes for this exercise. Allowed
  * before and after ticks: ticked sets stay ticked with their numbers, and numbers (and targets) the new exercise doesn't
- * use are cleared. The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
+ * use are cleared, the planned weight always (it was the planned exercise's). The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
  * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too. Picking the exercise it
  * already is changes nothing (same object back).
  */
@@ -302,7 +302,7 @@ export function swapLogExercise(
     log,
     logExerciseId,
     (old) => {
-      // The weight changes meaning (total <-> each): planned and typed-but-unticked kg are cleared (a number meant for the
+      // The weight changes meaning (total <-> each): typed-but-unticked kg are cleared (a number meant for the
       // other exercise must never be read as this one's), unless it is the original's own number coming back; a done set
       // keeps the load it counted, a bodyweight set's added weight (push-ups +25 kg) too. The rule is swappedWeight's
       // (swap-weight.ts).
@@ -322,7 +322,8 @@ export function swapLogExercise(
           ...s.target,
           repsMin: reps ? s.target.repsMin : null,
           repsMax: reps ? s.target.repsMax : null,
-          weightKg: weight && !meaningChanged ? s.target.weightKg : null,
+          // The coach typed it for the planned exercise: never this one's, whatever the weight means. The snapshot keeps it.
+          weightKg: null,
           durationS: duration ? s.target.durationS : null,
           distanceM: distance ? s.target.distanceM : null,
           // Incline is optional on the doc: cleared where it is present and the new exercise has none.

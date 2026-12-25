@@ -128,10 +128,10 @@ describe('every kind of exercise swapped to every other', () => {
       for (const b of KINDS) {
         const there = swap(base, PICKS2.get(b)!);
         checkSwap(ex(base), ex(there), ex(base), a, b, `${nameOf(a)} > ${nameOf(b)}`);
-        // Set 7 is empty: only a set done on the exercise as it is, or the coach's plan, may pre-fill it.
+        // Set 7 is empty: only a set done on the exercise as it is may pre-fill it.
         const last = ex(there).sets[6]!;
         const fill = usesWeight(b) ? resolveSetValues({ ...ex(there), sets: ex(there).sets.filter((_, i) => i === 0 || i === 6) }, last.id, []).weightKg : null;
-        if (fill !== null && fill !== last.target.weightKg) fail('a set done before the swap pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
+        if (fill !== null) fail('a set done before the swap pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
         const back = undo(there);
         checkUndone(ex(back), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo`);
         checkUndone(ex(undo(swap(back, PICKS2.get(b)!))), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo > ${nameOf(b)} > Undo`);

@@ -22,7 +22,8 @@ import { uuid } from './fixture';
  * 2. A weight a swap or Undo converted never pre-fills another set or a drop; the coach's planned weight wins, else empty.
  * 3. A weight the client typed is their own number, and carries to the next set as always; but a set ticked on another
  *    exercise before a swap never carries, whatever it weighs or is changed to (last time's number, else empty).
- * 4. No mark (an older build made the swap, or saved over it): a kg equal to the original stays that original; any other
+ * 4. A swap drops the coach's planned weight, whatever the new exercise's weight means; Undo or a swap back returns it.
+ * 5. No mark (an older build made the swap, or saved over it): a kg equal to the original stays that original; any other
  *    kg converts as normal.
  * Each row runs twice: in memory, and saved and read back after every step.
  */
@@ -105,7 +106,7 @@ const ROWS: Row[] = [
   row('there: barbell to dumbbells', BAR, null, [tick(100), swap(DB)], '50 kg each', 50, 800, null),
   row('there: barbell to dumbbells, planned 100', BAR, 100, [tick(100), swap(DB)], '50 kg each', 50, 800, null),
   row('there: dumbbells to barbell', DB, null, [tick(50), swap(BAR)], '100 kg', 100, 800, null),
-  row('there: same meaning', BAR, 100, [tick(100), swap(BAR2)], '100 kg', 100, 800, 100),
+  row('there: same meaning', BAR, 100, [tick(100), swap(BAR2)], '100 kg', 100, 800, null),
   // Back.
   row('back by the picker', BAR, 100, [tick(100), swap(DB), swap(BAR)], '100 kg', 100, 800, 100),
   row('back by the picker, from dumbbells', DB, 50, [tick(50), swap(BAR), swap(DB)], '50 kg each', 50, 800, 50),
@@ -123,7 +124,7 @@ const ROWS: Row[] = [
   // Undo then swap again.
   row('Undo, swap again', BAR, 100, [tick(100), swap(DB), undo, swap(DB)], '50 kg each', 50, 800, null),
   row('Undo, swap again, Undo', BAR, 100, [tick(100), swap(DB), undo, swap(DB), undo], '100 kg', 100, 800, 100),
-  row('changed, Undo, swap to another barbell', BAR, 100, [tick(100), swap(DB), type(60), undo, swap(BAR2)], '120 kg', 120, 960, 100),
+  row('changed, Undo, swap to another barbell', BAR, 100, [tick(100), swap(DB), type(60), undo, swap(BAR2)], '120 kg', 120, 960, null),
   row('changed, Undo, another barbell, Undo', BAR, 100, [tick(100), swap(DB), type(60), undo, swap(BAR2), undo], '120 kg', 120, 960, 100),
   row('changed, Undo, swap to dumbbells', BAR, 100, [tick(100), swap(DB), type(60), undo, swap(DB)], '60 kg each', 60, 960, null),
   row('changed, Undo, dumbbells, Undo', BAR, 100, [tick(100), swap(DB), type(60), undo, swap(DB), undo], '120 kg', 120, 960, 100),
@@ -133,7 +134,7 @@ const ROWS: Row[] = [
   row('ticked after, Undo', BAR, 100, [swap(DB), tick(30), undo], '60 kg', 60, 480, 100),
   row('ticked after, another barbell', BAR, 100, [swap(DB), tick(30), swap(BAR2)], '60 kg', 60, 480, null),
   row('ticked after, another barbell, Undo', BAR, 100, [swap(DB), tick(30), swap(BAR2), undo], '60 kg', 60, 480, 100),
-  row('ticked after, another barbell, Undo, that barbell again', BAR, 100, [swap(DB), tick(30), swap(BAR2), undo, swap(BAR2)], '60 kg', 60, 480, 100),
+  row('ticked after, another barbell, Undo, that barbell again', BAR, 100, [swap(DB), tick(30), swap(BAR2), undo, swap(BAR2)], '60 kg', 60, 480, null),
   row('ticked after, another barbell, other dumbbells', BAR, 100, [swap(DB), tick(30), swap(BAR2), swap(DB2)], '30 kg each', 30, 480, null),
   // Not ticked: a typed number is cleared by the swap and comes back with Undo.
   row('typed, not ticked: swap clears it', BAR, null, [type(90), swap(DB)], '-', null, 0, null),

@@ -84,17 +84,17 @@ describe('a free swap that changes what the weight means (total <-> each)', () =
     expect(logVolumeKg(out)).toBe(60 * 8);
   });
 
-  it('the same meaning (barbell to barbell, dumbbell to dumbbell) is exactly as before', () => {
+  it('the same meaning (barbell to barbell, dumbbell to dumbbell) keeps every logged number; only the planned weight goes', () => {
     let l = plan(BAR, 100);
     l = typed(done(l, 0, 100), 1, 90);
     const out = swapLogExercise(l, ex(l).id, BAR2, T1);
     expect(kgs(out)).toEqual([100, 90, null]);
-    expect(tgs(out)).toEqual([100, 100, 100]);
+    expect(tgs(out)).toEqual([null, null, null]);
     let d = plan(DB, 20);
     d = done(d, 0, 20);
     const out2 = swapLogExercise(d, ex(d).id, DB2, T1);
     expect(kgs(out2)).toEqual([20, null, null]);
-    expect(tgs(out2)).toEqual([20, 20, 20]);
+    expect(tgs(out2)).toEqual([null, null, null]);
   });
 
   it('a one-implement kettlebell (goblet) is a total weight, so barbell <-> goblet is the same meaning', () => {
