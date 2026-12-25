@@ -160,7 +160,7 @@ EXPO_NO_DOTENV=1 CI=1 \
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}" \
   EXPO_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-}" \
   EXPO_PUBLIC_E2E=1 \
-  NODE_OPTIONS="--require $MOBILE/scripts/e2e-no-devtools.js${NODE_OPTIONS:+ $NODE_OPTIONS}" \
+  NODE_OPTIONS="--require \"$MOBILE/scripts/e2e-no-devtools.js\"${NODE_OPTIONS:+ $NODE_OPTIONS}" \
   pnpm exec expo start --port "$METRO_PORT" --localhost >"$MOBILE/.expo-e2e-metro.log" 2>&1 &
 PIDS+=($!)
 cd "$ROOT"

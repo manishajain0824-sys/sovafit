@@ -1,8 +1,9 @@
 // mobile-e2e.sh loads scripts/e2e-no-devtools.js into Metro, so a tap on the app's "Open debugger" bar during a
 // simulator run cannot open a React Native DevTools window on the Mac. Proved here on a plain Node server, which
 // is what Metro is: the ask is answered without reaching the server, and everything else still gets through.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -72,7 +73,27 @@ describe('mobile-e2e.sh', () => {
   const script = readFileSync(join(__dirname, 'mobile-e2e.sh'), 'utf8');
 
   it('starts Metro with it', () => {
-    expect(script).toMatch(/NODE_OPTIONS="--require \$MOBILE\/scripts\/e2e-no-devtools\.js[^\n]*\\\n(?:[^\n]*\\\n)*\s*pnpm exec expo start/);
+    expect(script).toMatch(/NODE_OPTIONS="--require \\"\$MOBILE\/scripts\/e2e-no-devtools\.js\\"[^\n]*\\\n(?:[^\n]*\\\n)*\s*pnpm exec expo start/);
+  });
+
+  it('Node still starts when the checkout path has a space in it (the path is quoted inside NODE_OPTIONS)', () => {
+    const line = /^\s*(NODE_OPTIONS="--require [^\n]*") \\$/m.exec(script)?.[1];
+    expect(line).toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), 'e2e no devtools '));
+    try {
+      mkdirSync(join(dir, 'scripts'));
+      cpSync(PRELOAD, join(dir, 'scripts', 'e2e-no-devtools.js'));
+      // The script's own line, run by bash with MOBILE set to a folder whose name has spaces.
+      const run = (earlier: string) =>
+        execFileSync('bash', ['-c', `${line} "$NODE" -e "console.log(Object.keys(require.cache).some((k) => k.endsWith('e2e-no-devtools.js')) ? 'loaded' : 'missing', process.env.NODE_OPTIONS.endsWith('--no-warnings') ? 'kept' : 'alone')"`], {
+          env: { ...process.env, MOBILE: dir, NODE: process.execPath, NODE_OPTIONS: earlier },
+          encoding: 'utf8',
+        }).trim();
+      expect(run('')).toBe('loaded alone');
+      expect(run('--no-warnings')).toBe('loaded kept'); // options already set stay, after ours
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('closes, when it ends, only a DevTools window started from its own checkout', () => {
