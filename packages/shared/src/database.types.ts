@@ -5809,6 +5809,58 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: {
+          conversation_id: string
+          id: string
+          message_id: string
+          reaction: string | null
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          conversation_id: string
+          id?: string
+          message_id: string
+          reaction?: string | null
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          conversation_id?: string
+          id?: string
+          message_id?: string
+          reaction?: string | null
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           body: string
@@ -5816,6 +5868,8 @@ export type Database = {
           client_msg_id: string
           conversation_id: string
           created_at: string
+          deleted_at: string | null
+          edited_at: string | null
           id: string
           image_paths: string[]
           sender_id: string
@@ -5827,6 +5881,8 @@ export type Database = {
           client_msg_id?: string
           conversation_id: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
           image_paths?: string[]
           sender_id?: string
@@ -5838,6 +5894,8 @@ export type Database = {
           client_msg_id?: string
           conversation_id?: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
           image_paths?: string[]
           sender_id?: string
@@ -9355,6 +9413,10 @@ export type Database = {
         Args: { p_body: string; p_message_id: string }
         Returns: undefined
       }
+      edit_message: {
+        Args: { p_body: string; p_message_id: string }
+        Returns: undefined
+      }
       end_meal_plan: {
         Args: { p_assignment_id: string; p_last_day: string }
         Returns: undefined
@@ -10178,6 +10240,10 @@ export type Database = {
           p_slot: string
         }
         Returns: Json
+      }
+      set_message_reaction: {
+        Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
       }
       set_my_client_flag_healed: {
         Args: { p_flag_id: string; p_healed: boolean; p_on: string }
