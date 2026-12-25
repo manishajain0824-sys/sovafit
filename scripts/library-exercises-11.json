@@ -1,0 +1,211 @@
+[
+  {
+    "externalId": "caltracker:incline-treadmill-walk",
+    "name": "Incline Treadmill Walk",
+    "equipment": "machine",
+    "category": "cardio",
+    "trackingType": "distance",
+    "trackingTypeV2": "cardio_incline",
+    "primaryMuscles": ["glutes"],
+    "secondaryMuscles": ["hamstrings", "calves", "quadriceps"],
+    "perSide": null,
+    "defaultRows": 1,
+    "instructions": [
+      "Step onto the treadmill and start at a slow walking speed, then raise the incline to a setting you can hold comfortably. Start low, around 1 to 2 percent, and build up over several sessions.",
+      "Walk tall with your chest up and your hips under your shoulders. Do not lean forward from the waist.",
+      "Let your arms swing naturally and keep your hands off the rails. Use a light touch for balance only if you need it.",
+      "Take full steps, pressing through the whole foot so your glutes and hamstrings do the work of climbing.",
+      "Change only one thing at a time (incline, speed or time). You should be able to talk but not sing."
+    ]
+  },
+  {
+    "externalId": "caltracker:fan-bike",
+    "name": "Fan Bike",
+    "equipment": "machine",
+    "category": "cardio",
+    "trackingType": "distance",
+    "trackingTypeV2": "cardio_level",
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings", "calves", "shoulders"],
+    "perSide": null,
+    "defaultRows": 1,
+    "instructions": [
+      "Set the seat so your knee has a slight bend with the pedal at its lowest point, and sit tall with your feet in the pedals.",
+      "Take a handle in each hand. The handles move back and forth and drive the fan together with the pedals.",
+      "Start pedaling and push and pull the handles in rhythm with your legs. The faster you go, the harder the fan resists.",
+      "Keep your back long and your shoulders relaxed. You can work in steady rounds or in short hard efforts with rest between.",
+      "Finish with a few minutes of slow pedaling to bring your breathing down."
+    ]
+  },
+  {
+    "externalId": "caltracker:plank-pull-through",
+    "name": "Plank Pull Through",
+    "equipment": "dumbbell",
+    "category": "strength",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["shoulders", "lats", "glutes"],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Get into a high plank with your hands under your shoulders and your feet a little wider than your hips. Your body is one straight line from head to heels.",
+      "Place one dumbbell on the floor just outside one hand.",
+      "Reach your other hand under your chest, grab the dumbbell and pull it along the floor to the other side.",
+      "Keep your hips level and square to the floor. Do not let them rotate or rise, and keep the supporting arm straight.",
+      "Place the dumbbell down, then reach back with the other hand and pull it across the other way. Each pull is one rep."
+    ]
+  },
+  {
+    "externalId": "caltracker:copenhagen-plank",
+    "name": "Copenhagen Plank",
+    "equipment": "other",
+    "category": "strength",
+    "trackingType": "time",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["adductors"],
+    "secondaryMuscles": ["abdominals", "abductors"],
+    "perSide": "side",
+    "defaultRows": 1,
+    "instructions": [
+      "Set a flat bench beside you. Lie on your side with your forearm on the floor and your elbow directly under your shoulder.",
+      "Rest the inner side of your top foot and ankle on the bench with that leg straight. Let your bottom leg hang under the bench.",
+      "Press your top leg into the bench and lift your hips until your body is one straight line from head to feet. Your bottom leg stays off the floor.",
+      "Hold with your hips high and your top hand on your hip. Do not let your hips sag.",
+      "Lower with control, then repeat on the other side."
+    ]
+  },
+  {
+    "externalId": "caltracker:hanging-oblique-raise",
+    "name": "Hanging Oblique Raise",
+    "equipment": "body only",
+    "category": "strength",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["forearms", "lats"],
+    "perSide": "side",
+    "defaultRows": null,
+    "instructions": [
+      "Hang from a bar with an overhand grip and straight arms, legs straight and together.",
+      "Bend your knees and pull them up toward one side, lifting that hip toward your armpit.",
+      "Pause at the top, then lower your legs with control back to the hang.",
+      "Do not swing. Keep your torso still and your knees and feet together.",
+      "Repeat to the same side for your reps, then switch sides."
+    ]
+  },
+  {
+    "externalId": "caltracker:thread-the-needle",
+    "name": "Thread the Needle",
+    "equipment": "body only",
+    "category": "stretching",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["middle back"],
+    "secondaryMuscles": ["shoulders", "lats"],
+    "perSide": "side",
+    "defaultRows": null,
+    "instructions": [
+      "Start on your hands and knees on a mat, with your hands under your shoulders and your knees under your hips.",
+      "Lift one hand and slide it along the floor under your chest toward the other side, palm up.",
+      "Let that shoulder and the side of your head rest on the mat as your upper back rotates. Keep your hips high over your knees.",
+      "Hold for a breath or two, only as far as is comfortable.",
+      "Press your hand into the floor and come back up slowly. Repeat on the other side."
+    ]
+  },
+  {
+    "externalId": "caltracker:star-side-plank",
+    "name": "Star Side Plank",
+    "equipment": "body only",
+    "category": "strength",
+    "trackingType": "time",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["shoulders", "abductors"],
+    "perSide": "side",
+    "defaultRows": 1,
+    "instructions": [
+      "Lie on your side with your legs straight and stacked. Place your forearm on the floor with your elbow directly under your shoulder.",
+      "Press through your forearm and the side of your bottom foot to lift your hips until your body is one straight line.",
+      "Raise your top arm straight up toward the ceiling and lift your top leg high, so your body makes a star shape.",
+      "Squeeze your core and hold, keeping your hips up and your leg in line with your body.",
+      "Lower with control and repeat on the other side."
+    ]
+  },
+  {
+    "externalId": "caltracker:wall-ball",
+    "name": "Wall Ball",
+    "equipment": "medicine ball",
+    "category": "plyometrics",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "shoulders", "triceps"],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Stand facing a wall, about an arm's length plus a step away, with a target marked high on the wall. Hold a medicine ball at your chest with your elbows under it.",
+      "Squat down with your chest up and your heels flat until your thighs are at least parallel to the floor.",
+      "Drive up through your legs and, as you straighten, throw the ball up at the target with both arms.",
+      "Catch the ball as it comes back and sink straight into the next squat, taking it back to your chest.",
+      "Pick a ball you can control. Do not squat shallow or push with your arms before your legs have finished."
+    ]
+  },
+  {
+    "externalId": "caltracker:rope-flow-figure-eight",
+    "name": "Rope Flow Figure Eight",
+    "equipment": "other",
+    "category": "strength",
+    "trackingType": "time",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["shoulders"],
+    "secondaryMuscles": ["abdominals", "forearms"],
+    "perSide": null,
+    "defaultRows": 1,
+    "instructions": [
+      "Stand with your feet shoulder-width apart and your knees soft. Hold one end of a flow rope in each hand, with your hands close together.",
+      "Swing the rope in a big loop past one side of your body, letting your chest turn a little toward that side.",
+      "Pass your hands across to the other side so the rope makes a loop there. The two loops together trace a figure eight.",
+      "Let the turn come from your hips and ribs, with your arms guiding the rope. Do not force it.",
+      "Start slow and keep it smooth. A few taps of the rope on your legs are normal while you learn the timing."
+    ]
+  },
+  {
+    "externalId": "caltracker:lizard-lunge-with-rotation",
+    "name": "Lizard Lunge with Rotation",
+    "equipment": "body only",
+    "category": "stretching",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings", "middle back"],
+    "perSide": "side",
+    "defaultRows": null,
+    "instructions": [
+      "Start in a deep lunge on a mat with one foot flat in front, your knee over your ankle and your back leg long behind you on its toes with the knee off the floor.",
+      "Place both hands on the floor beside your front foot with your back long.",
+      "Keep one hand pressed into the floor under your shoulder. Turn your chest open toward your front knee and reach your other arm straight up to the ceiling.",
+      "Look at your raised hand. The twist comes from your upper back, not your lower back, and your hips stay down.",
+      "Return your hand to the floor and repeat, then switch legs."
+    ]
+  },
+  {
+    "externalId": "caltracker:standing-hip-shift-at-wall",
+    "name": "Standing Hip Shift at Wall",
+    "equipment": "body only",
+    "category": "stretching",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abductors"],
+    "secondaryMuscles": ["glutes", "adductors"],
+    "perSide": "side",
+    "defaultRows": null,
+    "instructions": [
+      "Stand sideways to a wall, one long step away from it, with your feet together. Place your forearm high on the wall and your other hand on your hip.",
+      "Keep your legs straight and your feet in place. Push your hips sideways toward the wall so your body makes a gentle curve.",
+      "Keep your shoulders and pelvis level and your head and chest above your feet. Do not lean your upper body away from the wall.",
+      "Hold for a moment, then return to standing straight.",
+      "Repeat for your reps, then turn around and do the other side."
+    ]
+  }
+]
