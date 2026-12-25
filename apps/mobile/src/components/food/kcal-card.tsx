@@ -54,7 +54,7 @@ export function KcalCard({
   const line = kcalLeftLine(eaten, kcalTarget);
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
-  const footer = loading ? null : card.hasTargets ? byYou : "Your coach hasn't set targets yet";
+  const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
   // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">

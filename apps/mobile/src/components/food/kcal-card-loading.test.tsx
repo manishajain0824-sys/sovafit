@@ -45,6 +45,11 @@ describe('KcalCard loading', () => {
     expect(all.filter((e) => e.type === 'Skeleton')).toEqual([]);
   });
 
+  it('leaves the line under the card as it is today while loading (not in the picture, and it would jump in afterwards)', () => {
+    const texts = (c: unknown) => walk(KcalCard({ card: c as never, loading: true })).filter((e) => e.type === 'Text').map((e) => e.props.children);
+    expect(texts({ hasTargets: false, bars })).toContain("Your coach hasn't set targets yet");
+  });
+
   it('keeps the add row while loading', () => {
     const all = walk(KcalCard({ card, loading: true, children: { type: 'AddRow', props: { testID: 'add-row' } } as never }));
     expect(ids(all)).toContain('add-row');
