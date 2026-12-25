@@ -88,7 +88,7 @@ describe('buildLibrary11', () => {
     const dest = await mkdtemp(path.join(os.tmpdir(), 'lib11-dest-'));
     const drawings = await drawingsIn(src);
     await expect(buildLibrary11({ defs, drawings: { ...drawings, 'caltracker:nope': { hold: 'x' } }, dest })).rejects.toThrow(/unknown/);
-    const { 'caltracker:wall-ball': _w, ...rest } = drawings;
+    const rest = Object.fromEntries(Object.entries(drawings).filter(([k]) => k !== 'caltracker:wall-ball'));
     await expect(buildLibrary11({ defs, drawings: rest, dest })).rejects.toThrow(/no drawing for Wall Ball/);
     await expect(buildLibrary11({ defs, drawings: { ...drawings, 'caltracker:wall-ball': { hold: path.join(src, 'gone.png') } }, dest })).rejects.toThrow(/missing/);
     await mkdir(path.join(dest, 'x'), { recursive: true });
