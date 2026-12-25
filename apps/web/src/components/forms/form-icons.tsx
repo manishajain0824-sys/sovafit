@@ -101,6 +101,25 @@ export const CheckIcon = ({ size = 13 }: { size?: number }) => (
   </Svg>
 );
 
+/** Questionnaire fill-in drawing (1798034734-41ec): ‹ Forms and Back, Next →, and the "…" menu button. */
+export const ChevronLeftIcon = ({ size = 18 }: { size?: number }) => (
+  <Svg size={size} width={2.6}>
+    <path d="M15 5l-7 7 7 7" />
+  </Svg>
+);
+export const ArrowRightIcon = ({ size = 18 }: { size?: number }) => (
+  <Svg size={size} width={2.6}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </Svg>
+);
+export const DotsIcon = ({ size = 22 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    <circle cx="5" cy="12" r="2" />
+    <circle cx="12" cy="12" r="2" />
+    <circle cx="19" cy="12" r="2" />
+  </svg>
+);
+
 export function TypeIcon({ type, size = 13 }: { type: FormQuestionType; size?: number }) {
   switch (type) {
     case 'single':

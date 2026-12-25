@@ -71,6 +71,15 @@ describe('swapLogExercise keeps the exercise before the swap', () => {
     expect(squat(undone).exerciseName).toBe('Barbell Squat');
   });
 
+  it('picking the exercise it already is changes nothing: a swap back applied twice keeps the plan', () => {
+    const log = start();
+    const id = squat(log).id;
+    expect(swapLogExercise(log, id, SQUAT, T1)).toBe(log);
+    const back = swapLogExercise(swapLogExercise(log, id, HACK, T1), id, SQUAT, T2);
+    expect(swapLogExercise(back, id, SQUAT, T2)).toBe(back);
+    expect(squat(back).tempo).toBe('3-1-1-0');
+  });
+
   it('swapping back to the original exercise is an Undo', () => {
     const log = start();
     const id = squat(log).id;
