@@ -9094,6 +9094,13 @@ export type Database = {
       can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
+      chat_report_earlier_words: {
+        Args: { p_report_id: string }
+        Returns: {
+          body: string
+          replaced_at: string
+        }[]
+      }
       choose_active_clients: {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined

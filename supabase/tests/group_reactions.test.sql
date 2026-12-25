@@ -1,5 +1,5 @@
 begin;
-select plan(109);
+select plan(149);
 
 -- Group chat reactions and editing (migration 20261224160000; plan ~/sovafit-ops/plans/chat-actions.md §2, §4).
 -- Only the functions write reactions; a reaction is visible exactly when its message is; edit is the sender's, for 15
@@ -27,6 +27,12 @@ $$;
 create function tests.gr_seen() returns int language sql as $$ select count(*)::int from public.group_message_reactions $$;
 create function tests.gr_seen_of(p_msg uuid) returns int language sql as $$
   select count(*)::int from public.group_message_reactions where message_id = p_msg and reaction is not null $$;
+-- The earlier-words table and function both refused (a mismatch shows which one answered).
+create function tests.gr_edits_closed(p_report uuid) returns text language sql as $$
+  select tests.gr_err(format('select * from public.chat_report_earlier_words(%L)', p_report)) || '|'
+    || tests.gr_err('select * from private.group_message_edits');
+$$;
+grant execute on function tests.gr_edits_closed(uuid) to anon, authenticated;
 grant execute on function tests.gr_err(text), tests.gr_react(uuid, text), tests.gr_edit(uuid, text), tests.gr_seen(),
   tests.gr_seen_of(uuid) to anon, authenticated;
 
@@ -39,17 +45,21 @@ select tests.create_user('gr-sam@t.local', 'Sam Lee') as sam \gset
 select tests.create_user('gr-kim@t.local', 'Kim Park') as kim \gset
 select tests.create_user('gr-zed@t.local', 'Zed Ray') as zed \gset
 select tests.create_user('gr-ana@t.local', 'Ana Ruiz') as ana \gset
+select tests.create_user('gr-rex@t.local', 'Rex Gone') as rex \gset
 select tests.create_user('gr-lee@t.local', 'Lee Other') as lee \gset
 select tests.add_client(:'ws', :'sam');
 select tests.add_client(:'ws', :'kim');
 select tests.add_client(:'ws', :'zed');
 select tests.add_client(:'ws', :'ana');
+select tests.add_client(:'ws', :'rex');
 select tests.add_client(:'ws2', :'lee');
 select tests.act_as(:'coach');
 select public.create_group_chat(:'ws', 'Runners', array[:'sam', :'kim', :'zed']::uuid[]) as grp \gset
 reset role;
+insert into public.group_chat_members (group_id, workspace_id, user_id, joined_at, removed_at)
+  values (:'grp', :'ws', :'rex', now() - interval '2 hours', now() - interval '1 hour');
 -- Members joined two hours ago; the messages sit after that (created_at is set by hand: the test runs in one transaction).
-update public.group_chat_members set joined_at = now() - interval '2 hours' where group_id = :'grp';
+update public.group_chat_members set joined_at = now() - interval '2 hours' where group_id = :'grp' and removed_at is null;
 insert into public.group_messages (group_id, workspace_id, sender_id, body, created_at) values
   (:'grp', :'ws', :'sam', 'Sam says hi', now() - interval '1 hour'),
   (:'grp', :'ws', :'kim', 'Kim says hi', now() - interval '1 hour'),
@@ -73,6 +83,14 @@ select ok(not has_table_privilege('authenticated', 'public.group_message_reactio
 select ok(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'),
   f || ': signed-in users only')
 from unnest(array['public.set_group_reaction(uuid, text)', 'public.edit_group_message(uuid, text)']) f;
+select ok(not has_table_privilege(r, 'private.group_message_edits', 'select,insert,update,delete'), r || ' has no rights on the earlier words')
+from unnest(array['anon', 'authenticated', 'service_role']) r;
+select ok((select c.relrowsecurity from pg_class c where c.oid = 'private.group_message_edits'::regclass), 'row level security is on for the earlier words');
+select is((select count(*)::int from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'group_message_edits'), 0,
+  'the earlier words are not in Realtime');
+select ok(not has_function_privilege('anon', 'public.chat_report_earlier_words(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.chat_report_earlier_words(uuid)', 'execute'),
+  'chat_report_earlier_words: signed-in users only');
 select ok(not has_function_privilege('authenticated', 'private.group_message_for_action(uuid)', 'execute'),
   'the shared loader is private');
 select policies_are('public', 'group_message_reactions', array['group_message_reactions_select', 'coach_two_step'],
@@ -285,6 +303,109 @@ select is((select count(*)::int from generate_series(1, 29) g where tests.gr_rea
 select is(tests.gr_react(:'m_rate', 'clap'), 'PT429:Wait a minute and try again.', 'the 31st in a minute is refused');
 reset role;
 
+-- ---------- Reported, then edited; edit rate limit ----------
+insert into public.group_messages (group_id, workspace_id, sender_id, body)
+  values (:'grp', :'ws', :'zed', 'Original words');
+update public.group_messages set created_at = now() - interval '30 seconds' where body = 'Original words';
+select id as m_z from public.group_messages where body = 'Original words' \gset
+select tests.act_as(:'kim');
+select is(tests.gr_err(format('select public.report_group_message(%L, %L)', :'m_z', 'spam')), 'ok', 'Kim reports Zed''s message');
+reset role;
+select tests.act_as(:'zed');
+select is(tests.gr_edit(:'m_z', 'Changed words'), 'ok', 'Zed then edits it');
+reset role;
+select tests.act_as(:'coach');
+select is((select target_body from public.chat_reports where group_message_id = :'m_z'), 'Original words',
+  'the coach still reads the original words in the report');
+reset role;
+select tests.act_as(:'zed');
+select is((select count(*)::int from public.chat_reports), 0, 'the sender cannot read the report');
+reset role;
+select tests.act_as(:'sam');
+select is((select count(*)::int from public.chat_reports), 0, 'nor can another member');
+reset role;
+select tests.act_as(:'zed');
+select is((select count(*)::int from generate_series(1, 9) g where tests.gr_edit(:'m_z', 'Words ' || g) = 'ok'), 9,
+  'ten edits in a minute pass (one made above)');
+select is(tests.gr_edit(:'m_z', 'One too many'), 'PT429:Wait a minute and try again.', 'the 11th is refused');
+reset role;
+select is((select body from public.group_messages where id = :'m_z'), 'Words 9', 'the refused edit changed nothing');
+
+-- ---------- Earlier words ----------
+insert into public.group_messages (group_id, workspace_id, sender_id, body)
+  values (:'grp', :'ws', :'sam', 'Version 0');
+update public.group_messages set created_at = now() - interval '30 seconds' where body = 'Version 0';
+select id as m_e from public.group_messages where body = 'Version 0' \gset
+select tests.act_as(:'sam');
+select is(tests.gr_edit(:'m_e', 'Version 1'), 'ok', 'Sam edits (1)');
+select is(tests.gr_edit(:'m_e', 'Version 2'), 'ok', 'and again (2)');
+reset role;
+update private.group_message_edits set replaced_at = now() - interval '3 minutes' where message_id = :'m_e' and body = 'Version 0';
+update private.group_message_edits set replaced_at = now() - interval '2 minutes' where message_id = :'m_e' and body = 'Version 1';
+select tests.act_as(:'kim');
+select is(tests.gr_err(format('select public.report_group_message(%L, %L)', :'m_e', 'spam')), 'ok', 'Kim reports it');
+reset role;
+select id as rep_e from public.chat_reports where group_message_id = :'m_e' \gset
+update public.chat_reports set created_at = now() - interval '1 minute' where id = :'rep_e';
+select tests.act_as(:'sam');
+select is(tests.gr_edit(:'m_e', 'Version 3'), 'ok', 'Sam edits again after the report (3)');
+select is(tests.gr_edit(:'m_e', 'Version 3'), 'ok', 'saving the same words again');
+reset role;
+update private.group_message_edits set replaced_at = now() where message_id = :'m_e' and body = 'Version 2';
+select is((select array_agg(body order by replaced_at) from private.group_message_edits where message_id = :'m_e'),
+  array['Version 0', 'Version 1', 'Version 2'], 'each real change stored the words it replaced, the unchanged save nothing');
+
+-- Nobody but the coach reads them: not from the table, not through the function.
+select tests.act_as(:'sam');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'the sender cannot read them');
+reset role;
+select tests.act_as(:'kim');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor the reporter');
+reset role;
+select tests.act_as(:'zed');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor another member');
+reset role;
+insert into public.community_blocks (workspace_id, blocker_id, blocked_id) values (:'ws', :'zed', :'sam');
+select tests.act_as(:'zed');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor a member who blocked the sender');
+reset role;
+delete from public.community_blocks where blocker_id = :'zed';
+select tests.act_as(:'rex');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor a removed member');
+reset role;
+select tests.act_as(:'lee');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor a client of another workspace');
+reset role;
+select tests.act_as(:'coach2');
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor another workspace''s coach');
+reset role;
+select tests.act_as_anon();
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor anon');
+reset role;
+select tests.act_as_session(:'coach', gen_random_uuid());
+select is(tests.gr_edits_closed(:'rep_e'), '42501:|42501:', 'nor a coach who has not done two-step');
+reset role;
+select tests.act_as(:'coach');
+select is(tests.gr_err('select * from private.group_message_edits'), '42501:', 'the coach cannot read the table either');
+select is(tests.gr_err(format('select * from public.chat_report_earlier_words(%L)', gen_random_uuid())), '42501:',
+  'no report, no way to read');
+select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e')),
+  array['Version 0', 'Version 1'], 'the coach reads the earlier words in order, up to the report (the later one is in the report itself)');
+select is((select count(*)::int from public.chat_report_earlier_words((select id from public.chat_reports where group_message_id = :'m_z'))), 0,
+  'a message edited only after its report has none (the report holds the words)');
+select is(tests.gr_err(format('select public.remove_group_message(%L)', :'m_e')), 'ok', 'the coach removes the reported message');
+select is((select array_agg(body order by replaced_at) from public.chat_report_earlier_words(:'rep_e')),
+  array['Version 0', 'Version 1'], 'its earlier words are still there for the report');
+reset role;
+
+-- Refused edits stored nothing.
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_sam'), 2,
+  'late and not-the-sender attempts stored nothing');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_kim'), 2,
+  'refused texts stored nothing');
+select is((select count(*)::int from private.group_message_edits where message_id = :'m_z'), 10,
+  'the edit over the limit stored nothing');
+
 -- ---------- Archived: reactions frozen both ways, reading stays ----------
 select tests.act_as(:'sam');
 select is(tests.gr_react(:'m_kim', 'fire'), 'ok', 'Sam has a reaction before the archive');
@@ -308,7 +429,11 @@ select is((select count(*)::int from public.group_message_reactions where messag
 delete from public.group_messages where id = :'m_kim';
 select is((select count(*)::int from public.group_message_reactions where message_id = :'m_kim'), 0,
   'reactions go with their message');
+select is((select count(*)::int from private.group_message_edits where message_id in (:'m_sam', :'m_e')), 5,
+  'Sam''s messages have earlier words');
 delete from auth.users where id = :'sam';
+select is((select count(*)::int from private.group_message_edits where message_id in (:'m_sam', :'m_e')), 0,
+  'deleting his account removes them with his messages');
 select is((select count(*)::int from public.group_message_reactions where user_id = :'sam'), 0,
   'a deleted account takes its reactions with it');
 

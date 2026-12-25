@@ -13,8 +13,15 @@
 --           text of 1 to 4000 characters. Photos never change.
 --   read    a reaction is visible exactly when its message is (the exists runs under group_messages' own policy, so
 --           removed members, new joiners and a paused client see nothing), and never one of a blocked member's own.
+--   earlier words (MJ, 24 Dec 22:17): when an edit really changes the words, the old words are kept in
+--           private.group_message_edits (no rights for any app role, not in Realtime). They are readable only through
+--           chat_report_earlier_words(report), by a coach of the report's workspace, and only the versions replaced
+--           before the report was made (later ones are already in chat_reports.target_body). Nothing is deleted
+--           automatically here (retention is a proposal in the plan notes); a deleted account or message takes them.
 -- Refusals: 42501 for anything the caller may not see; 22023 with a hint for what they can see but not do:
 --   message_gone, group_archived, edit_too_late, bad_body, bad_reaction.
+
+set local lock_timeout = '5s';
 
 alter table public.group_messages add column edited_at timestamptz;
 
@@ -57,6 +64,21 @@ create trigger billing_client_lock before insert or update or delete on public.g
   for each row execute function private.billing_client_lock_guard();
 create trigger billing_client_lock_delete before delete on public.group_message_reactions
   for each statement execute function private.billing_client_lock_guard();
+
+-- ---------- Earlier words (private) ----------
+
+create table private.group_message_edits (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.group_messages on delete cascade,
+  workspace_id uuid not null references public.workspaces on delete cascade,
+  -- The words that an edit replaced.
+  body text not null,
+  replaced_at timestamptz not null default clock_timestamp()
+);
+create index group_message_edits_message_idx on private.group_message_edits (message_id, replaced_at);
+create index group_message_edits_workspace_idx on private.group_message_edits (workspace_id);
+revoke all on private.group_message_edits from public, anon, authenticated, service_role;
+alter table private.group_message_edits enable row level security;
 
 -- ---------- Functions ----------
 
@@ -128,18 +150,47 @@ begin
   if v_msg.created_at <= clock_timestamp() - interval '15 minutes' then
     raise exception 'Too late to edit' using errcode = '22023', hint = 'edit_too_late';
   end if;
+  if not private.rate_take('group_edit:' || (select auth.uid())::text, interval '1 minute', 10) then
+    raise exception 'rate_limited' using errcode = 'PT429',
+      detail = 'Too many edits right now. Try again in a minute.', hint = 'Wait a minute and try again.';
+  end if;
   if p_body is null or p_body !~ '\S' or char_length(p_body) > 4000 then
     raise exception 'Bad message text' using errcode = '22023', hint = 'bad_body';
   end if;
   if p_body = v_msg.body then
     return;
   end if;
+  -- The words being replaced stay private, for a report of this message. Nothing for a photo-only message.
+  if v_msg.body ~ '\S' then
+    insert into private.group_message_edits (message_id, workspace_id, body)
+    values (v_msg.id, v_msg.workspace_id, v_msg.body);
+  end if;
   update public.group_messages gm set body = p_body, edited_at = clock_timestamp() where gm.id = v_msg.id;
 end;
 $$;
 
-revoke execute on function public.set_group_reaction(uuid, text), public.edit_group_message(uuid, text) from public, anon;
-grant execute on function public.set_group_reaction(uuid, text), public.edit_group_message(uuid, text) to authenticated;
+-- Coach: the words a reported message had before it was edited, oldest first, up to the moment of the report.
+-- 42501 unless the report exists and the caller is a coach of its workspace (is_coach_of carries the two-step rule).
+create function public.chat_report_earlier_words(p_report_id uuid) returns table (body text, replaced_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  r public.chat_reports%rowtype;
+begin
+  select * into r from public.chat_reports x where x.id = p_report_id;
+  if not found or not public.is_coach_of(r.workspace_id) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  return query
+    select e.body, e.replaced_at from private.group_message_edits e
+    where e.message_id = r.group_message_id and e.replaced_at <= r.created_at
+    order by e.replaced_at, e.id;
+end;
+$$;
+
+revoke execute on function public.set_group_reaction(uuid, text), public.edit_group_message(uuid, text),
+  public.chat_report_earlier_words(uuid) from public, anon;
+grant execute on function public.set_group_reaction(uuid, text), public.edit_group_message(uuid, text),
+  public.chat_report_earlier_words(uuid) to authenticated;
 
 -- ---------- Realtime (idempotent; a no-op where the publication does not exist) ----------
 
