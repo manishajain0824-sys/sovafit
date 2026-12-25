@@ -508,8 +508,8 @@ test.describe('logged workout page', () => {
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toBeVisible();
-    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Delete comment' }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this comment?' }).getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toHaveCount(0);
