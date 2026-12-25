@@ -60,8 +60,9 @@ reset role;
 
 -- Our server can turn it on.
 set local role service_role;
-select is(tests.ac_rows($$update public.app_config set join_consent_enabled = true where id$$), '1', 'the server turns join consent on');
+update public.app_config set join_consent_enabled = true where id;
 reset role;
+select is((select join_consent_enabled from public.app_config), true, 'the server turns join consent on');
 
 -- The runbook's statement (as postgres) moves both numbers and the timestamp.
 update public.app_config set ios_latest_build = 4, ios_min_build = 4, updated_at = '2000-01-01';

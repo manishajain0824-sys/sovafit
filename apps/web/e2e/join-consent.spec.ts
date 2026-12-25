@@ -146,7 +146,8 @@ test('the invite page has the two links only while the switch is on, and only on
         first_name: 'Invitee',
         last_name: 'Person',
         token_hash: createHash('sha256').update(token).digest('hex'),
-        sent_at: new Date(Date.now() - 20 * 86_400_000).toISOString(),
+        // An invite lasts at most 14 days.
+        sent_at: new Date(Date.now() + (expiresInDays - 14) * 86_400_000).toISOString(),
         expires_at: new Date(Date.now() + expiresInDays * 86_400_000).toISOString(),
         created_by: coachId,
       })
