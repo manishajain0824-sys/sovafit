@@ -384,11 +384,13 @@ async function inviteOpen(inviteId: string) {
   return data?.accepted_at === null;
 }
 /** A handler whose agreement save fails; everything else is real. */
-function handlerWithFailingSave(error: Record<string, unknown>) {
+function handlerWithFailingSave() {
   const patched = patchableAdmin();
   const realRpc = patched.rpc.bind(patched);
   patched.rpc = ((name: string, args: never) =>
-    name === 'record_agreements_for' ? Promise.resolve({ data: null, error }) : realRpc(name, args)) as never;
+    name === 'record_agreements_for'
+      ? Promise.resolve({ data: null, error: { message: 'connection lost' } })
+      : realRpc(name, args)) as never;
   return createHandler({ supabaseAdmin: patched });
 }
 const joinBody = (token: string) =>
@@ -460,38 +462,38 @@ t('a confirmed account: account_exists, and no agreement is saved for it', async
   assertEquals(await agreements(userId), []);
 });
 
-t('the save fails for a new account: the account is removed, and Join works again', async () => {
+t('the save fails for a new account: still joins (the app asks later), nothing half-saved', async () => {
   const { ws, ownerId } = await makeWorkspace('Agree F');
   const to = email('save-fails');
   const { token, inviteId } = await makeInvite(ws, ownerId, to);
-  const res = await handlerWithFailingSave({ message: 'connection lost' })(joinBody(token));
-  assertEquals(res.status, 500);
-  await res.body?.cancel();
-  assertEquals(await findUser(to), undefined, 'no half-made account');
-  assert(await inviteOpen(inviteId));
-  assertEquals(await (await join(token, { agreement: AGREEMENT })).json(), { ok: true, email: to });
-  assertEquals((await agreements((await findUser(to))!.id)).length, 3);
+  assertEquals(await (await handlerWithFailingSave()(joinBody(token))).json(), { ok: true, email: to });
+  const user = await findUser(to);
+  assert(user);
+  assert(await canSignIn(to, PASSWORD));
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+  assertEquals(await agreements(user.id), []);
+  assert(!(await inviteOpen(inviteId)));
 });
 
-t('the save fails for an unconfirmed account: not locked out, signing in with the new password still works', async () => {
+t('the save fails for an unconfirmed account: still joins', async () => {
   const { ws, ownerId } = await makeWorkspace('Agree G');
   const to = email('save-fails-unconfirmed');
   const userId = await makeUser(to, { confirmed: false });
-  const { token, inviteId } = await makeInvite(ws, ownerId, to);
-  const res = await handlerWithFailingSave({ message: 'connection lost' })(joinBody(token));
-  assertEquals(res.status, 500);
-  await res.body?.cancel();
-  assert(await inviteOpen(inviteId), 'so signing in links the coach');
-  assertEquals(await (await join(token, { agreement: AGREEMENT })).json(), { ok: false, reason: 'account_exists' });
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await handlerWithFailingSave()(joinBody(token))).json(), { ok: true, email: to });
   assert(await canSignIn(to, PASSWORD));
+  assertEquals(await membership(userId), [{ workspace_id: ws, role: 'client' }]);
   assertEquals(await agreements(userId), []);
 });
 
-t('another tap already joined and signed in: account_exists, never an error', async () => {
+t('an unconfirmed account and two taps at once: one joins, each text is saved once', async () => {
   const { ws, ownerId } = await makeWorkspace('Agree H');
-  const to = email('in-use');
-  await makeUser(to, { confirmed: false });
+  const to = email('agree-race');
+  const userId = await makeUser(to, { confirmed: false });
   const { token } = await makeInvite(ws, ownerId, to);
-  const res = await handlerWithFailingSave({ message: 'in use', hint: 'account_in_use' })(joinBody(token));
-  assertEquals(await res.json(), { ok: false, reason: 'account_exists' });
+  const both = [join(token, { agreement: AGREEMENT }), join(token, { agreement: AGREEMENT })];
+  const results = await Promise.all(both.map(async (r) => (await r).json()));
+  assertEquals(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
+  for (const r of results.filter((r) => !r.ok)) assert(['account_exists', 'used'].includes(r.reason), JSON.stringify(r));
+  assertEquals((await agreements(userId)).length, 3);
 });

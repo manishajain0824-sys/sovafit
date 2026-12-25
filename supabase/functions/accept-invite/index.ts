@@ -90,12 +90,9 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
       // question) joins as before; the app asks later.
       if (agreement) {
         const { data: known, error } = await admin.from('agreement_versions').select('kind, version');
-        if (error) {
-          logFailure('agreement versions', error);
-          return serverError();
-        }
-        const isKnown = ([kind, version]: [string, string]) => known.some((k) => k.kind === kind && k.version === version);
-        if (!Object.entries(agreement).every(isKnown)) return refuse('invalid_request', 400);
+        if (error) logFailure('agreement versions', error);
+        const isKnown = ([kind, version]: [string, string]) => known?.some((k) => k.kind === kind && k.version === version);
+        if (!error && !Object.entries(agreement).every(isKnown)) return refuse('invalid_request', 400);
       }
 
       let userId: string;
@@ -153,24 +150,16 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
         return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
       }
 
-      // Same rule as the date of birth: not saved means not joined. A new account is removed and the invite stays open,
-      // so Join works again. An account that was only waiting for its email to be confirmed stays, with the new
-      // password: the next try says account_exists, and signing in links the coach.
+      // Not saved: join anyway, like an app without the question, and the app asks later. Undoing the account as above
+      // would lock the client out: deleting an account also deletes the open invites to its email
+      // (20261110000100_deletion_ready.sql), so their link would stop working.
       if (agreement) {
-        const { error: agreementError } = await admin.rpc('record_agreements_for', {
+        const { error } = await admin.rpc('record_agreements_for', {
           p_user_id: userId,
           p_agreements: agreement,
           p_source: 'join',
         });
-        if (agreementError) {
-          logFailure('agreement', agreementError);
-          if (createdHere) {
-            const { error } = await admin.auth.admin.deleteUser(userId);
-            if (error) logFailure('remove unused account', error);
-          }
-          // Another tap on Join got here first and is already signed in.
-          return agreementError.hint === 'account_in_use' ? refuse('account_exists') : serverError();
-        }
+        if (error) logFailure('agreement', error);
       }
 
       const { data: outcome, error: acceptError } = await admin.rpc('accept_invite_for', {

@@ -208,6 +208,7 @@ select ok((select count(*) = 3 and bool_and(agreed_at = now() and recorded_at = 
   'the join has three rows, with the server''s time');
 
 -- Gone with the account; a used version stays ------------------------------------------------------------------------------
+select set_config('request.jwt.claims', '', true); -- Auth deletes accounts, not a signed-in person
 delete from auth.users where id = :'newbie';
 select is((select count(*)::int from public.user_agreements where user_id = :'newbie'), 0, 'deleting the account deletes its rows');
 select throws_ok($$delete from public.agreement_versions where kind = 'terms' and version = 'test-1'$$, '23503', null,
