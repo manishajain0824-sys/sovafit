@@ -6,6 +6,7 @@ export { prefillWeightKg };
 import type { ResultSet } from './format';
 import type { ActualPatch } from './ops';
 import type { LogExerciseDoc, LogSetDoc } from './schema';
+import { convertedWeightSetIds } from './swap-weight';
 
 export type SetValues = {
   reps: number | null;
@@ -96,15 +97,21 @@ function lastOf(r: ResultSet | null, f: Field): number | null {
   }
 }
 
-function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastTime: readonly ResultSet[]): number | null {
+/** The converted-weight sets of an exercise when the caller passed the swap fields (an object without them has none). */
+function convertedOf(ex: Pick<LogExerciseDoc, 'sets'> & Partial<Pick<LogExerciseDoc, 'exerciseId' | 'weightPerSide' | 'swappedFrom'>>): ReadonlySet<string> {
+  return ex.swappedFrom && ex.exerciseId !== undefined ? convertedWeightSetIds({ exerciseId: ex.exerciseId, weightPerSide: ex.weightPerSide, swappedFrom: ex.swappedFrom, sets: ex.sets }) : new Set();
+}
+
+function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastTime: readonly ResultSet[], converted: ReadonlySet<string>): number | null {
   const set = sets[index]!;
   // 1. What the client already entered on this set.
   const own = actualOf(set, f);
   if (own !== null) return own;
 
   const earlier = sets.slice(0, index);
+  // A weight a swap converted (total <-> each) is never carried to another set (swap-weight.ts).
   const nearestSame = (pred: (s: LogSetDoc) => boolean) => {
-    for (let i = earlier.length - 1; i >= 0; i--) if (pred(earlier[i]!)) return earlier[i]!;
+    for (let i = earlier.length - 1; i >= 0; i--) if (pred(earlier[i]!) && !(f === 'weightKg' && converted.has(earlier[i]!.id))) return earlier[i]!;
     return null;
   };
   const coach = targetOf(set, f);
@@ -113,8 +120,8 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
     if (set.setType === 'drop') {
       // 3. The coach's drop weight, else the step above (main set or previous drop).
       if (coach !== null) return coach;
-      if (index > 0 && sets[index - 1]!.setType !== 'warmup') {
-        const above = resolveField(sets, index - 1, f, lastTime);
+      if (index > 0 && sets[index - 1]!.setType !== 'warmup' && !converted.has(sets[index - 1]!.id)) {
+        const above = resolveField(sets, index - 1, f, lastTime, converted);
         if (above !== null) return above;
       }
     } else {
@@ -139,17 +146,18 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
  * (prefillWeightKg), so ticking it logs that number; the coach site passes none and gets the exact value.
  */
 export function resolveSetValues(
-  ex: Pick<LogExerciseDoc, 'sets' | 'trackingType'>,
+  ex: Pick<LogExerciseDoc, 'sets' | 'trackingType'> & Partial<Pick<LogExerciseDoc, 'exerciseId' | 'weightPerSide' | 'swappedFrom'>>,
   setId: string,
   lastTime: readonly ResultSet[],
   units?: Units,
 ): SetValues {
+  const converted = convertedOf(ex);
   const index = ex.sets.findIndex((s) => s.id === setId);
   if (index < 0) return { ...EMPTY_VALUES };
   const tracked = targetFieldsFor(ex.trackingType);
   const out: SetValues = { ...EMPTY_VALUES };
   for (const f of FIELDS) {
-    if (tracked.includes(TRACK_KEY[f])) out[f] = resolveField(ex.sets, index, f, lastTime);
+    if (tracked.includes(TRACK_KEY[f])) out[f] = resolveField(ex.sets, index, f, lastTime, converted);
   }
   const own = ex.sets[index]!.actualWeightKg;
   if (units && out.weightKg !== null && own === null) out.weightKg = prefillWeightKg(out.weightKg, units);
@@ -161,10 +169,10 @@ export function resolveSetValues(
  * exercise pre-fills the way a weight does: the client's own, carried forward, the plan's, then last time's). Rounded
  * like resolveSetValues with `units`. Null for an unknown set or nothing to go on.
  */
-export function resolveWeightKg(ex: Pick<LogExerciseDoc, 'sets'>, setId: string, lastTime: readonly ResultSet[], units?: Units): number | null {
+export function resolveWeightKg(ex: Pick<LogExerciseDoc, 'sets'> & Partial<Pick<LogExerciseDoc, 'exerciseId' | 'weightPerSide' | 'swappedFrom'>>, setId: string, lastTime: readonly ResultSet[], units?: Units): number | null {
   const index = ex.sets.findIndex((s) => s.id === setId);
   if (index < 0) return null;
-  const w = resolveField(ex.sets, index, 'weightKg', lastTime);
+  const w = resolveField(ex.sets, index, 'weightKg', lastTime, convertedOf(ex));
   if (units && w !== null && ex.sets[index]!.actualWeightKg === null) return prefillWeightKg(w, units);
   return w;
 }

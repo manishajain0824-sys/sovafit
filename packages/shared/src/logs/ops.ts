@@ -4,6 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
+import { scaledKg, swapWeightFactor } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -286,17 +287,6 @@ export function activeSwap(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'
   const snap = ex.swappedFrom ?? null;
   return snap && snap.exerciseId !== ex.exerciseId ? snap : null;
 }
-
-const MAX_WEIGHT_KG = 1000;
-/** A weight times a factor, rounded to the 3 decimals a saved log keeps (so the doc and the saved log agree) and within the schema's limit. */
-const scaledKg = (kg: number, factor: number): number => Math.min(MAX_WEIGHT_KG, Math.round(kg * factor * 1000) / 1000);
-
-/**
- * What one weight means when a swap changes between a total (barbell, machine) and a per-dumbbell weight ("each"):
- * the same load is half the number each, so going to each halves and going to a total doubles. (A pair of dumbbells
- * counts twice the entry, logs/volume.ts.)
- */
-const swapWeightFactor = (toEach: boolean): number => (toEach ? 0.5 : 2);
 
 /** Which numbers an exercise of this tracking type uses. */
 function usedFields(trackingType: LogExerciseDoc['trackingType']) {
