@@ -4,6 +4,7 @@
  */
 export function pillsBelow(m: { header: number; title: number; pills: number; markAll: number; gap: number }): boolean {
   if (m.header <= 0 || m.pills <= 0) return false;
-  const markAll = m.markAll > 0 ? m.markAll + m.gap : 0;
-  return m.title + m.gap + m.pills + markAll > m.header;
+  // The row is title, pills, a spacer and (when shown) Mark all, with a gap between each: 3 gaps with Mark all, else 2.
+  const gaps = m.markAll > 0 ? 3 : 2;
+  return m.title + m.pills + m.markAll + gaps * m.gap > m.header;
 }

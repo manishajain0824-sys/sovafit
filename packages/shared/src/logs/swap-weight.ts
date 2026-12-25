@@ -1,4 +1,5 @@
 import { normalizeInstant } from '../awards/ladder';
+import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
 import { showsWeightPerSide } from '../workouts/measurements';
 import { targetFieldsFor } from '../workouts/targets';
@@ -205,4 +206,33 @@ export function tickMarks(ex: LogExerciseDoc, to: string, unknown = false): Mark
     const on = tickedOn(s, earlier.get(s.id)) ?? (unknown ? null : ex.exerciseId);
     return s.completedAt === null || on === null || on === to ? [] : [{ setId: s.id, exerciseId: on, completedAt: s.completedAt }];
   });
+}
+
+/** An assisted exercise's weight is help, not load (volume.ts). */
+export const isAssistedName = (name: string): boolean => loadStyleOf(name) === 'assisted';
+
+/**
+ * THE one rule for help versus load when an exercise changes between assisted and not (swaps, Undo and swapping back
+ * alike): which sets lose their weight. `ex` is the exercise as it is, `snap` its original (null on a first swap),
+ * `toAssisted` what it becomes, `undoing` going back to `snap`.
+ * A weight survives only if it was entered on an exercise of the kind it is going to: a set ticked before the swap whose
+ * mark names such an exercise (a mark naming one nobody knows the kind of is kept), or one still holding the
+ * original's own number when the original is of that kind. Any other number was typed for the other kind: it goes
+ * (Undo brings the original's own back, via `cleared` and the snapshot). Not dropped: a ticked set going to assisted on
+ * a plain swap (it keeps the total it had, as before), and anything on a swap that older builds saved without marks.
+ */
+export function dropsAcrossKind(ex: LogExerciseDoc, snap: LogSwapSnapshot | null, toAssisted: boolean, undoing: boolean): (s: LogSetDoc) => boolean {
+  if (isAssistedName(ex.exerciseName) === toAssisted || (snap !== null && snap.done === undefined)) return () => false;
+  const marks = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
+  const originals = new Map(snap?.sets.map((o) => [o.id, o]));
+  const originalAssisted = snap ? isAssistedName(snap.exerciseName) : null;
+  return (s) => {
+    const kg = s.actualWeightKg;
+    if (kg === null) return false;
+    const original = originals.get(s.id)?.actualWeightKg ?? null;
+    if (originalAssisted === toAssisted && original !== null && (kg === original || kg === scaledKg(original, 0.5) || kg === scaledKg(original, 2))) return false;
+    const on = tickedOn(s, marks.get(s.id));
+    if (on !== null && on !== ex.exerciseId && (on !== snap?.exerciseId || originalAssisted === toAssisted)) return false;
+    return undoing || !toAssisted || s.completedAt === null;
+  };
 }

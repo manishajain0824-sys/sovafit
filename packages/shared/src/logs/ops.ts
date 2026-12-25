@@ -1,11 +1,10 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { weightIsEach } from '../workouts/weight-basis';
-import { loadStyleOf } from '../awards/load-style';
 import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { clearedBySwap, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, type SwappedWeight } from './swap-weight';
+import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -311,14 +310,12 @@ export function swapLogExercise(
       const oldWeighs = usedFields(old.trackingType).weight;
       const meaningChanged = weight && weightReadsEach(old) !== toEach;
       const weigh = swappedWeight(old, first, toEach);
-      // An assisted exercise's weight is help, not load (volume.ts): on any other exercise it would count as lifted, so
-      // it is left off (Undo gives it back, via `cleared` below).
       // Two reps-only exercises both take the body's added weight (push-ups +25): it stays, as typed.
       const addedKept = old.trackingType === 'reps' && ex.trackingType === 'reps';
-      const helpDropped = weight && oldWeighs && loadStyleOf(old.exerciseName) === 'assisted' && loadStyleOf(ex.name) !== 'assisted';
+      const drops = dropsAcrossKind(old, first, isAssistedName(ex.name), false);
       const weights = new Map(
         old.sets.map((s): [string, SwappedWeight] => {
-          if (helpDropped) return [s.id, { kg: null, converted: false, restored: false }];
+          if (drops(s)) return [s.id, { kg: null, converted: false, restored: false }];
           const w = (weight || addedKept) && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
           return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
         }),
@@ -348,7 +345,7 @@ export function swapLogExercise(
       const rest = { ...original };
       delete rest.done;
       const cleared = clearedBySwap(original, used);
-      if (helpDropped && !cleared.includes('weight') && old.sets.some((s) => s.actualWeightKg !== null)) cleared.push('weight');
+      if (old.sets.some(drops) && !cleared.includes('weight')) cleared.push('weight');
       const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
@@ -407,9 +404,12 @@ function undoSwap(log: WorkoutLogDoc, logExerciseId: string, nowIso: string, kee
         now[k] && ((v ?? null) !== null || !snap.cleared?.includes(k)) ? (v ?? null) : (was ?? null);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
       const weigh = undoneWeight(cur, snap);
+      const drops = dropsAcrossKind(cur, snap, isAssistedName(snap.exerciseName), true);
       const weights = new Map(
         cur.sets.map((s): [string, SwappedWeight] => {
           const was = before.get(s.id);
+          // A number typed on the other kind (help <-> load) goes; the original's own comes back, or the box is empty.
+          if (drops(s)) return [s.id, { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
           // Back to an exercise that measures no weight: only a set that had added weight gets one.
           return [s.id, weight || (was?.actualWeightKg ?? null) !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: false, restored: true }];
         }),
