@@ -85,22 +85,54 @@ describe('addProgramWorkout retried with the same id', () => {
 
 describe('addProgramWorkout putting a removed workout back', () => {
   const input = { id: SLOT, programId: PROGRAM, week: 2, day: 3, workoutId: WORKOUT, position: 1 };
+  const answer = (later: unknown[], extra?: (call: Call) => Result | undefined) => (call: Call): Result => {
+    const special = extra?.(call);
+    if (special) return special;
+    if (call.table === 'programs') return { data: { weeks: 4 } };
+    if (call.op === 'select' && call.filters['position>=' ] !== undefined) return { data: later };
+    return { data: [] };
+  };
+  const writes = () => calls.filter((c) => c.op === 'update' || c.op === 'insert').map((c) => c.op);
 
-  it('saves it at its old position and moves later workouts on that day down', async () => {
-    const later = [{ id: 'later-1', position: 1 }, { id: 'later-2', position: 2 }];
-    respond = (call) => {
-      if (call.table === 'programs') return { data: { weeks: 4 } };
-      if (call.op === 'select' && call.filters['position>=']) return { data: later };
-      return { data: [] };
-    };
+  it('saves it at its old position', async () => {
+    respond = answer([]);
     await addProgramWorkout(input);
-    const insert = calls.find((c) => c.op === 'insert');
-    expect(insert?.payload).toMatchObject({ id: SLOT, week: 2, day: 3, position: 1, workout_id: WORKOUT });
+    expect(calls.find((c) => c.op === 'insert')?.payload).toMatchObject({ id: SLOT, week: 2, day: 3, position: 1, workout_id: WORKOUT });
+  });
+
+  it('writes no moves when its old place is free (after a plain Remove)', async () => {
+    respond = answer([{ id: 'later-1', position: 2 }]);
+    await addProgramWorkout(input);
+    expect(writes()).toEqual(['insert']);
+  });
+
+  it('moves the workouts at and after its place down one, before it saves, when the place is taken', async () => {
+    respond = answer([{ id: 'later-2', position: 2 }, { id: 'later-1', position: 1 }]);
+    await addProgramWorkout(input);
+    expect(writes()).toEqual(['update', 'update', 'insert']);
     const bumps = calls.filter((c) => c.op === 'update');
     expect(bumps.map((c) => [c.filters.id, c.payload])).toEqual([
-      ['later-1', { position: 2 }],
       ['later-2', { position: 3 }],
+      ['later-1', { position: 2 }],
     ]);
+  });
+
+  it('saves nothing when a move fails', async () => {
+    respond = answer([{ id: 'later-1', position: 1 }], (call) => (call.op === 'update' ? { error: { message: 'boom' } } : undefined));
+    await expect(addProgramWorkout(input)).rejects.toThrow('Could not put the workout back in order');
+    expect(calls.some((c) => c.op === 'insert')).toBe(false);
+  });
+
+  it('moves nothing again on a retry whose first try was saved', async () => {
+    // The first try saved the slot and moved the others, so only its own row is left at that place (and it is excluded).
+    respond = answer([{ id: 'later-1', position: 2 }], (call) => {
+      if (call.op === 'insert') return { error: DUPLICATE };
+      if (call.op === 'select' && call.filters.id === SLOT) return { data: { program_id: PROGRAM, week: 2, day: 3, workout_id: WORKOUT } };
+      return undefined;
+    });
+    await expect(addProgramWorkout(input)).resolves.toBeUndefined();
+    expect(calls.some((c) => c.op === 'update')).toBe(false);
+    expect(calls.find((c) => c.op === 'select' && c.filters['position>='] !== undefined)?.filters['id!=']).toBe(SLOT);
   });
 
   it('refuses a position that is not a whole number', async () => {

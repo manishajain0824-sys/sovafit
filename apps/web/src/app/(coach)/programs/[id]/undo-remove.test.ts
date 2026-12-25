@@ -14,11 +14,20 @@ describe('restoreSlot', () => {
   it('puts the slot back in its old place among the others on that day', () => {
     const a = slot('a', 0);
     const b = slot('b', 1);
-    const c = slot('c', 2);
+    const c = slot('c', 1);
     const after = restoreSlot([a, c], b);
     const order = [...after].sort((x, y) => x.position - y.position).map((s) => s.id);
     expect(order).toEqual(['a', 'b', 'c']);
+    expect(after.find((s) => s.id === 'c')?.position).toBe(2);
     expect(after.find((s) => s.id === 'b')).toEqual(b);
+  });
+  it('moves nothing when its old place is free (after a plain Remove)', () => {
+    const a = slot('a', 0);
+    const c = slot('c', 2);
+    const b = slot('b', 1);
+    const after = restoreSlot([a, c], b);
+    expect(after.find((s) => s.id === 'c')).toEqual(c);
+    expect(after.find((s) => s.id === 'a')).toEqual(a);
   });
   it('goes before a workout added into its old place, and leaves other days alone', () => {
     const removed = slot('r', 1);

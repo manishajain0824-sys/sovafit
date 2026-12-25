@@ -160,6 +160,32 @@ export async function addProgramWorkout(input: {
   if (lastError) throw new Error(`Could not read the day: ${lastError.message}`);
   const position = input.position ?? Math.min((last[0]?.position ?? -1) + 1, POSITION_MAX);
 
+  // Undo: if another workout already sits in its old place, the ones at or after it move down one first, so it keeps
+  // its order. Done before the insert: if a move fails nothing is added (only a harmless gap is left). A free place
+  // writes nothing, and a retry of a saved add finds its own row only (excluded), so it moves nothing again.
+  if (input.position !== undefined) {
+    const { data: later, error: laterError } = await supabase
+      .from('program_workouts')
+      .select('id, position')
+      .eq('program_id', programId)
+      .eq('week', week)
+      .eq('day', day)
+      .gte('position', position)
+      .neq('id', id)
+      .order('position', { ascending: false });
+    if (laterError) throw new Error(`Could not put the workout back in order: ${laterError.message}`);
+    if ((later ?? []).some((r) => r.position === position)) {
+      for (const row of later ?? []) {
+        const { error: bumpError } = await supabase
+          .from('program_workouts')
+          .update({ position: Math.min(row.position + 1, POSITION_MAX) })
+          .eq('id', row.id)
+          .eq('workspace_id', workspaceId);
+        if (bumpError) throw new Error(`Could not put the workout back in order: ${bumpError.message}`);
+      }
+    }
+  }
+
   // workspace_id is set from the program by a trigger (and the column isn't insertable), so it isn't sent; the
   // generated Insert type still lists it as required.
   const row = { id, program_id: programId, week, day, position, workout_id: workoutId } as Omit<
@@ -190,27 +216,6 @@ export async function addProgramWorkout(input: {
     throw new Error(`Could not add the workout: ${error.message}`);
   }
 
-  // Undo: the workouts that sit at or after its old place move down one, so it keeps its order on the day.
-  if (input.position !== undefined) {
-    const { data: later, error: laterError } = await supabase
-      .from('program_workouts')
-      .select('id, position')
-      .eq('program_id', programId)
-      .eq('week', week)
-      .eq('day', day)
-      .gte('position', position)
-      .neq('id', id)
-      .order('position', { ascending: true });
-    if (laterError) throw new Error(`Could not put the workout back in order: ${laterError.message}`);
-    for (const row of later ?? []) {
-      const { error: bumpError } = await supabase
-        .from('program_workouts')
-        .update({ position: Math.min(row.position + 1, POSITION_MAX) })
-        .eq('id', row.id)
-        .eq('workspace_id', workspaceId);
-      if (bumpError) throw new Error(`Could not put the workout back in order: ${bumpError.message}`);
-    }
-  }
 }
 
 export async function moveProgramWorkout(input: { id: string; week: number; day: number; position: number }): Promise<void> {
