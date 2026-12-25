@@ -344,7 +344,9 @@ function DoneRow({
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
-  const [bests, setBests] = useState<number | null>(null);
+  // Kept with its workout, so another workout's count can never show for a moment.
+  const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
+  const bests = shown?.logId === logId ? shown.n : null;
   useEffect(() => {
     let alive = true;
     if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
@@ -361,7 +363,7 @@ function DoneRow({
     const read = (attempt: number) =>
       void fetchAwardBatched(logId).then((a) => {
         if (!alive) return;
-        setBests(a ? newBestCount(a) : null);
+        setBests({ logId, n: a ? newBestCount(a) : null });
         const wait = a ? null : awardRetryDelayMs(finishedAt, Date.now(), attempt);
         if (wait !== null) timer = setTimeout(() => read(attempt + 1), wait);
       });
