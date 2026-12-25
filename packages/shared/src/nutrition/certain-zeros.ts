@@ -50,7 +50,8 @@ const RULES: readonly Rule[] = [
 // A word that says something was added or done to the food. Vitamins A and D in milk are the only additions that are fine.
 const NOT_PLAIN =
   /bread|batter|flour|breadcrumb|stuff|season|marinat|sauce|gravy|glaze|flavou?r|cured|smoked|canned|bacon|sausage|patt(y|ies)|nugget|\bsticks?\b|\broll|loaf|deli|luncheon|imitation|surimi|substitute|additive|solution|enhanced|added|contains|mix|blend|spread|salad|chocolate|cocoa|dry|dried|powder|condensed|evaporated|filled|malted|omelet|scrambled|restaurant/i;
-const VITAMINS = /,?\s*(with|without) added (nonfat milk solids(, without added)?|vitamins?)( a)?( and)?( vitamin)?( d)?\b/gi;
+// At most one space in front: an open-ended run of spaces makes this slow on a long blank name.
+const VITAMINS = /,?\s?(with|without) added (nonfat milk solids(, without added)?|vitamins?)( a)?( and)?( vitamin)?( d)?\b/gi;
 
 /** The numbers that are certainly 0 in this food when USDA does not give them. */
 export function certainZeros(food: UsdaFood): readonly CertainZero[] {

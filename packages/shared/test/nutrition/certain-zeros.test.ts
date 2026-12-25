@@ -51,6 +51,11 @@ describe('certainZeros', () => {
   ])('%s: %s stays unknown', (category, name, carbs) => {
     expect(zeros(category, name, carbs)).toEqual([]);
   });
+  it('a very long blank name takes no time', () => {
+    const start = performance.now();
+    expect(zeros('Dairy and Egg Products', `Milk,${' '.repeat(100_000)}x`)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
   it('needs the category, the plain name and the carbs together', () => {
     expect(zeros('', 'Chicken, breast, raw')).toEqual([]);
     expect(zeros('Snacks', 'Beef, jerky')).toEqual([]);
