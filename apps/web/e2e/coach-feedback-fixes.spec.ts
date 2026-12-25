@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { answerBlankExercises, serviceClient, settle, showInvites, showPhoneCalendar, signInAsCoach } from './helpers';
+import { answerBlankExercises, serviceClient, settle, showInvites, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
@@ -141,8 +141,6 @@ for (const { size, use } of SIZES) {
       await page.getByRole('dialog', { name: 'Add a workout' }).getByRole('button', { name: libName }).click();
       await expect(page.getByText(`Added ${libName} to`)).toBeVisible();
       await page.reload();
-      // On a phone the reloaded tab opens compact (last / next workout cards): open the calendar first.
-      await showPhoneCalendar(page);
       await menuFor(page, libName).click();
       const inLibrary = page.getByRole('menuitem', { name: /In Library/ });
       await expect(inLibrary).toHaveAttribute('aria-disabled', 'true');
@@ -155,7 +153,6 @@ for (const { size, use } of SIZES) {
       await admin.from('workout_sets').update({ target_reps_min: 12, target_reps_max: 12 }).eq('id', setRow.data!.id);
       await admin.from('workouts').update({ customised_at: new Date().toISOString() }).eq('id', copy.data!.id);
       await page.reload();
-      await showPhoneCalendar(page);
       await menuFor(page, libName).click();
       const items = page.getByRole('menuitem');
       await expect(items.nth((await items.count()) - 2)).toHaveText('Save to Library');

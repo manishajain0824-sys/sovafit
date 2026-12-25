@@ -269,6 +269,8 @@
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
+/* A workout's menu: as wide as its longest line, so none wraps (drawn 204 px wide). */
+.itemMenu.itemMenu { width: max-content; min-width: 12.75rem; max-width: min(18rem, calc(100vw - 2rem)); }
 /* Out of a grid box too short for it (placeMenu): top and right are set on the element from the button. */
 .menu[data-placement='fixed'] { position: fixed; bottom: auto; margin: 0; }
 .menuItem {

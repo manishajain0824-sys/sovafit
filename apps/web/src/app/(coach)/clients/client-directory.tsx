@@ -21,6 +21,7 @@ import {
   type IsoDate,
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
+import { startNavProgress } from '@/components/nav-progress';
 import { StableImg } from '@/components/stable-img';
 import { useRefreshWhenNotificationsRead } from '../notifications/use-coach-notifications';
 import { Button, buttonClassName, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
@@ -230,7 +231,10 @@ function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, pause
               label: c.label,
               hint: c.hint,
               icon: c.kind === 'program' ? NAV_ICONS.programs : NAV_ICONS.workouts,
-              onSelect: () => router.push(c.href),
+              onSelect: () => {
+                startNavProgress(c.href);
+                router.push(c.href);
+              },
             }))}
           />
         ) : (
