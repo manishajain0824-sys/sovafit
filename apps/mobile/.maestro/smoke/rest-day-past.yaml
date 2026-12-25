@@ -1,5 +1,5 @@
 # Smoke: on a rest day (nothing planned, nothing coming up) Today's rest card offers "+ Add a workout". It opens
-# the Log a workout sheet: Build my own, and Do a past workout listing the client's finished "E2E Past Squat"
+# the Log a workout sheet: Build my own, and Repeat what you did listing the client's finished "E2E Past Squat"
 # (seeded two days ago). Tapping it starts that workout; it is then discarded and the rows removed.
 appId: app.sovafit.client
 name: rest-day-past
@@ -26,7 +26,8 @@ env:
 - assertVisible: 'Log a workout'
 - assertVisible:
     id: swap-build-own
-- assertVisible: 'Do a past workout'
+- assertVisible:
+    id: picker-repeat-header
 - extendedWaitUntil:
     visible:
       id: 'swap-past-.*'
@@ -42,8 +43,8 @@ env:
       id: pages-title
     timeout: 20000
 - assertVisible:
-    id: exercise-name-0
-    text: 'Barbell Squat'
+    id: classic-name
+    text: 'Barbell Squat.*'
 - tapOn:
     id: close-section
 - tapOn: 'Discard workout'
