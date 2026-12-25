@@ -182,3 +182,10 @@ export function pastNotes(pages: readonly SheetPage[]): Array<{ who: string; tex
   const page = pages.find((p) => p.notes.length > 0);
   return page ? page.notes.map((n) => ({ who: `${n.who} · ${page.when}`, text: n.text })) : [];
 }
+
+/** The line on the Last time sheet when "Use these numbers" has nothing to fill. */
+export function nothingToFillNote(sets: PastSession['sets']): string {
+  return sets.length > 0 && sets.every((s) => s.beforeSwap === true)
+    ? 'Those sets were for a different exercise.'
+    : 'Nothing to fill: every set is ticked already, or already has these numbers.';
+}

@@ -1,6 +1,6 @@
 import { addLogExercise, emptyLog, fillFromPast, toKg } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
+import { nothingToFillNote, parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
 
 const LOG = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const set = (position: number, set_type: string, w: number | string | null, reps: number | null, done = true) => ({
@@ -185,5 +185,17 @@ describe('sets done on another exercise before a swap', () => {
   });
   it('without a mark (a log from an older build) reads as before', () => {
     expect(pages(swapped())[0].summary.bestKg).toBe(100);
+  });
+});
+
+describe('nothingToFillNote', () => {
+  const set = (beforeSwap = false) => ({ setType: 'normal', actualReps: 8, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null, ...(beforeSwap ? { beforeSwap: true as const } : {}) }) as PastSession['sets'][number];
+  it('every set was done before a swap: they were for a different exercise', () => {
+    expect(nothingToFillNote([set(true), set(true)])).toBe('Those sets were for a different exercise.');
+  });
+  it('otherwise the usual reason', () => {
+    expect(nothingToFillNote([set(true), set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
+    expect(nothingToFillNote([set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
+    expect(nothingToFillNote([])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
   });
 });
