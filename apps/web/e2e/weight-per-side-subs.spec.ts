@@ -256,11 +256,11 @@ test('swap to dumbbells, tick, reload, Undo: the converted weight stays marked i
   // Barbell Squat, 3 sets planned at 100 kg.
   const workoutId = await seedLoggerWorkout(admin, { workspaceId, clientId: client.id, scheduledOn: await browserToday(page) });
   created.workouts.push(workoutId);
-  /** The first exercise as the server has it. */
+  /** The first exercise as the server has it (a position counts within its block, so the block is named too). */
   const saved = async () => {
     const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
     if (!l.data) return null;
-    const e = await admin.from('log_exercises').select('weight_per_side, swapped_from, log_sets(position, actual_weight_kg, completed_at)').eq('log_id', l.data.id).order('position').limit(1).single();
+    const e = await admin.from('log_exercises').select('weight_per_side, swapped_from, log_blocks!inner(position), log_sets(position, actual_weight_kg, completed_at)').eq('log_id', l.data.id).eq('log_blocks.position', 0).eq('position', 0).single();
     if (e.error) throw e.error;
     const snap = e.data.swapped_from as { exerciseName?: string; done?: { convertedKg?: number }[] } | null;
     return {
