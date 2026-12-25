@@ -76,10 +76,15 @@ describe('PlannerTop, no program', () => {
 
   it('wide screens: two halves with a divider, nothing stretched; the select shows the drawn chevron', () => {
     const css = readFileSync(join(__dirname, 'planner.module.css'), 'utf8');
-    // Program with a program picked and Picked have the analytics half; no program has one half only.
+    // Program with a program picked has the analytics half beside it; Picked keeps its divider; no program has one half only.
     expect(html({}).match(/<hr/g)).toHaveLength(1);
     expect(html({ mode: 'picked', program: null, workoutCount: 3, pickedIds: ['a'] }).match(/<hr/g)).toHaveLength(1);
     expect(html({ program: null })).not.toContain('<hr');
+    // Picked has no switch, so no two halves: one column, at most 640 px wide where the halves would start.
+    expect(html({})).toContain('heroSplit');
+    expect(html({ mode: 'picked', program: null, workoutCount: 3, pickedIds: ['a'] })).not.toContain('heroSplit');
+    expect(html({ mode: 'picked', program: null, workoutCount: 3, pickedIds: ['a'] })).toContain('heroNarrow');
+    expect(css).toMatch(/@media \(min-width: 900px\) \{[^@]*\n {2}\.heroNarrow \{ max-width: 640px; \}\n\}/);
     expect(html({})).toContain('M6 9l6 6 6-6');
     expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.heroSplit \{ display: grid; grid-template-columns: minmax\(0, 1fr\) 1px minmax\(0, 1fr\);/);
     expect(css).toMatch(/@media \(min-width: 600px\) \{\s*\.modeSeg \{ display: inline-flex; width: auto;/);

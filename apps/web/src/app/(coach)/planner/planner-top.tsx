@@ -52,7 +52,8 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
     </button>
   );
   // Two halves (side by side on a wide screen) whenever the analytics half exists: always for Picked, with a program picked for Program.
-  const split = mode === 'picked' || program !== null;
+  // Two halves only where the right half has a switch to hold: Program with a program picked.
+  const split = mode === 'program' && program !== null;
   return (
     <>
       <div role="group" aria-label="Planner view" className={cx(styles.seg, styles.modeSeg)}>
@@ -68,7 +69,7 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
           Program
         </Link>
       </div>
-      <PainterCard variant="hero" className={cx(styles.hero, split && styles.heroSplit)} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'} role="region">
+      <PainterCard variant="hero" className={cx(styles.hero, split && styles.heroSplit, mode === 'picked' && styles.heroNarrow)} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'} role="region">
         {mode === 'program' ? (
           <>
             <div className={styles.heroHalf}>

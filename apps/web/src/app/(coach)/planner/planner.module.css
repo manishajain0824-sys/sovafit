@@ -548,6 +548,8 @@
 @media (min-width: 900px) {
   .heroSplit { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: var(--ct-space-6); align-items: start; }
   .heroSplit > .heroRule { width: 1px; height: 100%; border-top: 0; border-left: 1px solid var(--ct-divider); }
+  /* Picked has no switch: one column at its own width, left, in place of a half-empty right side. */
+  .heroNarrow { max-width: 640px; }
 }
 .toolbar .saveState { margin-right: auto; }
 @media (max-width: 359.98px) { .toolbar .saveState { flex-basis: 100%; } .toggles { margin-left: 0; } }
