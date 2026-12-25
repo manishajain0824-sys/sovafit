@@ -1,4 +1,4 @@
-# Smoke: on a rest day (nothing planned, nothing coming up) Today's rest card offers "Log a workout anyway". It opens
+# Smoke: on a rest day (nothing planned, nothing coming up) Today's rest card offers "+ Add a workout". It opens
 # the Log a workout sheet: Build my own, and Do a past workout listing the client's finished "E2E Past Squat"
 # (seeded two days ago). Tapping it starts that workout; it is then discarded and the rows removed.
 appId: app.sovafit.client

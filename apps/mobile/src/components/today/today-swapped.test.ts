@@ -32,6 +32,15 @@ describe('Today: no separate Swapped card', () => {
     expect(cards).toContain('`Swapped from ${swappedFrom.name}`');
   });
 
+  it('has a Preview pill beside Start workout, wrapping under it, and none while the workout is going (Swap drawing v7)', () => {
+    const at = cards.indexOf('testID={`today-preview-${workout.id}`}');
+    expect(at).toBeGreaterThan(cards.indexOf('testID={`start-${workout.id}`}'));
+    const row = cards.slice(cards.lastIndexOf('<View pointerEvents="box-none"', at), at);
+    expect(row).toContain('styles.wrap');
+    expect(row).toContain('{going ? null : (');
+    expect(cards.slice(at, at + 200)).toContain('onPress={onCard}');
+  });
+
   it('uses the one kit Add pill for Add meal, Add scan and Add (date of birth), and the section labels', () => {
     const tasks = read('./tasks-tile.tsx');
     const dob = read('./dob-card.tsx');
