@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const calls: string[] = [];
 const auth = { createUser: vi.fn(), deleteUser: vi.fn() };
 vi.mock('./service', () => ({ siteServiceClient: () => ({ auth: { admin: auth } }) }));
-const record = vi.hoisted(() => vi.fn<(db: unknown, userId: string) => Promise<boolean>>());
+const record = vi.hoisted(() => vi.fn<(db: unknown, userId: string, shown: unknown) => Promise<boolean>>());
 vi.mock('@/lib/join-consent', () => ({ recordSignupAgreement: record }));
 
 import { createCoachAccount } from './signup-db';
 
-const input = { email: 'a@t.local', password: 'a-good-long-password', firstName: 'A', lastName: 'B', dateOfBirth: null };
+const input = { email: 'a@t.local', password: 'a-good-long-password', firstName: 'A', lastName: 'B', dateOfBirth: null, agreementShown: 'S' };
 
 beforeEach(() => {
   calls.length = 0;
@@ -21,16 +21,16 @@ beforeEach(() => {
     calls.push(`delete ${id}`);
     return Promise.resolve({ error: null });
   });
-  record.mockImplementation((_db, id) => {
-    calls.push(`record ${id}`);
+  record.mockImplementation((_db, id, shown) => {
+    calls.push(`record ${id} ${String(shown)}`);
     return Promise.resolve(true);
   });
 });
 
 describe('createCoachAccount', () => {
-  it('records the agreement for the new account', async () => {
+  it('records what the form showed for the new account', async () => {
     expect(await createCoachAccount(input)).toEqual({ ok: true, userId: 'u1' });
-    expect(calls).toEqual(['create', 'record u1']);
+    expect(calls).toEqual(['create', 'record u1 S']);
   });
   it('removes the account again when the agreement can’t be recorded, so the same email can try again', async () => {
     record.mockImplementation(() => Promise.resolve(false));

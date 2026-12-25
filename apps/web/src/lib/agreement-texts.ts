@@ -13,3 +13,18 @@ export const SET_PASSWORD_TEXTS: readonly AgreementKind[] = ['terms', 'privacy']
 /** The hidden field that says which texts, at which version, were on the page. */
 export const SHOWN_FIELD = 'agreement_shown';
 export const shownValue = (kinds: readonly AgreementKind[]): string => JSON.stringify(currentAgreements(kinds));
+
+/** The note back from a form: a version for each of exactly these texts, as it was shown. Null: no such note. */
+export function parseShown(value: unknown, kinds: readonly AgreementKind[]): Partial<Record<AgreementKind, string>> | null {
+  if (typeof value !== 'string') return null;
+  let note: unknown;
+  try {
+    note = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (typeof note !== 'object' || note === null || Array.isArray(note)) return null;
+  const versions = Object.entries(note);
+  const complete = versions.length === kinds.length && kinds.every((kind) => versions.some(([k, v]) => k === kind && typeof v === 'string' && v !== '' && v.length <= 40));
+  return complete ? Object.fromEntries(versions) : null;
+}

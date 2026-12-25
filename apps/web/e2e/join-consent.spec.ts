@@ -112,6 +112,39 @@ test('switch on: a coach with nothing recorded is asked at a password reset', as
   });
 });
 
+test('switch on: a coach who already had a password agrees as an existing coach', async ({ page }) => {
+  await setJoinConsent(false);
+  await withCoach(async ({ email, userId }) => {
+    await openLink(page, await emailLinkFor(email));
+    await submit(page, PASSWORD);
+    await expect(page).toHaveURL(/\/security\/setup$/);
+    expect(await rows(userId)).toEqual([]);
+
+    await setJoinConsent(true);
+    await openLink(page, await resetLink(email));
+    await expect(page.getByText(SENTENCE)).toBeVisible();
+    await submit(page, `${PASSWORD}-2`);
+    await expect(page).toHaveURL(/\/security\/setup$/);
+    expect(await rows(userId)).toEqual(AGREED.map((r) => ({ ...r, source: 'existing_coach' })));
+  });
+});
+
+test('the database names an unknown version the way coach sign-up expects, and saves none of the texts', async () => {
+  const { data, error } = await admin.auth.admin.createUser({ email: `consent-version-${randomUUID()}@example.test`, email_confirm: true });
+  if (error) throw error;
+  try {
+    const refused = await admin.rpc('record_agreements_for', {
+      p_user_id: data.user.id,
+      p_agreements: { terms: 'made-up', privacy: CURRENT_AGREEMENT_VERSIONS.privacy },
+      p_source: 'coach_signup',
+    });
+    expect(refused.error?.hint).toBe('unknown_version');
+    expect(await rows(data.user.id)).toEqual([]);
+  } finally {
+    await admin.auth.admin.deleteUser(data.user.id);
+  }
+});
+
 test('switch on: a client who resets a password here is not asked and never recorded', async ({ page }) => {
   await setJoinConsent(true);
   const email = `consent-client-${randomUUID()}@example.test`;
