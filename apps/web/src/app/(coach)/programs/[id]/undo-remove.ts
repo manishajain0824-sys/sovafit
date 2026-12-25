@@ -24,9 +24,12 @@ export const undoFailedMessage = (name: string) => `Couldn't put ${name} back. A
 
 /**
  * The slot to put back: the row the database actually deleted, not the page's copy (another window may have moved it).
- * Null when nothing was deleted (it was already gone), or the saved row has no workout name to show.
+ * Null when nothing was deleted (it was already gone). If the workout's name couldn't be read, the page's name is used
+ * when it is the same workout; a different workout without a name gives null too.
  */
 export function slotToRestore(page: Slot, removed: RemovedSlot | null): Slot | null {
-  if (!removed || !removed.workoutName) return null;
-  return { id: page.id, week: removed.week, day: removed.day, position: removed.position, workoutId: removed.workoutId, workoutName: removed.workoutName };
+  if (!removed) return null;
+  const workoutName = removed.workoutName || (removed.workoutId === page.workoutId ? page.workoutName : '');
+  if (!workoutName) return null;
+  return { id: page.id, week: removed.week, day: removed.day, position: removed.position, workoutId: removed.workoutId, workoutName };
 }

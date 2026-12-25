@@ -156,6 +156,8 @@ test('the bar stays while the pointer or focus is on it, then goes', async ({ pa
   const second = page.getByRole('status').filter({ hasText: `${name} removed from Week 1, Day 3` });
   await removeOn(3);
   await expect(second).toBeVisible();
+  // The pointer leaves while the keyboard is still on Undo: the bar must stay.
+  await second.hover();
   await second.getByRole('button', { name: 'Undo' }).focus();
   await page.mouse.move(5, 5);
   await page.waitForTimeout(6500);

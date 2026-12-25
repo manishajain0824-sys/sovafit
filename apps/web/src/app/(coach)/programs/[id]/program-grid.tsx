@@ -195,7 +195,10 @@ export function ProgramGrid({
   // row the database really deleted (null: nothing to put back).
   const [undoBar, setUndoBar] = useState<{ slot: Slot; saving: Promise<Slot | null> } | null>(null);
   // The bar waits while the pointer or focus is on it, then goes 3 seconds after (the same as the form's UndoToast).
-  const [barHeld, setBarHeld] = useState(false);
+  // Kept apart, so the pointer leaving doesn't close the bar while the keyboard is still on Undo (and the other way round).
+  const [barHovered, setBarHovered] = useState(false);
+  const [barFocused, setBarFocused] = useState(false);
+  const barHeld = barHovered || barFocused;
   const [barLeft, setBarLeft] = useState(false);
   const [addingWeek, setAddingWeek] = useState(false);
   // The details as last saved, so "+ Add week" doesn't save half-typed edits.
@@ -232,11 +235,6 @@ export function ProgramGrid({
     const timer = setTimeout(() => setUndoBar(null), (barLeft ? 3 : UNDO_SECONDS) * 1000);
     return () => clearTimeout(timer);
   }, [undoBar, barHeld, barLeft]);
-  const holdBar = () => setBarHeld(true);
-  const releaseBar = () => {
-    setBarHeld(false);
-    setBarLeft(true);
-  };
 
   // Any message replaces the Undo bar.
   if (toast && undoBar) setUndoBar(null);
@@ -360,7 +358,8 @@ export function ProgramGrid({
     // The bar shows at once from the page's copy; once saved, its words and the place Undo restores to follow the row
     // the database deleted. Nothing deleted (already gone elsewhere) or not saved: no bar.
     setToast(null);
-    setBarHeld(false);
+    setBarHovered(false);
+    setBarFocused(false);
     setBarLeft(false);
     setUndoBar({ slot, saving });
     void saving.then((restore) => {
@@ -834,7 +833,19 @@ export function ProgramGrid({
 
       {undoBar ? (
         <div className={styles.undoRegion} role="status">
-          <div className={styles.undoBar} onPointerEnter={holdBar} onPointerLeave={releaseBar} onFocus={holdBar} onBlur={releaseBar}>
+          <div
+            className={styles.undoBar}
+            onPointerEnter={() => setBarHovered(true)}
+            onPointerLeave={() => {
+              setBarHovered(false);
+              setBarLeft(true);
+            }}
+            onFocus={() => setBarFocused(true)}
+            onBlur={() => {
+              setBarFocused(false);
+              setBarLeft(true);
+            }}
+          >
             <span>{removedMessage(undoBar.slot.workoutName, undoBar.slot.week, undoBar.slot.day)}</span>
             <button type="button" className={styles.undoButton} onClick={undoRemove}>
               Undo

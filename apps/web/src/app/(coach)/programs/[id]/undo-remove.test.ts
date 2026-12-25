@@ -60,7 +60,11 @@ describe('slotToRestore', () => {
   it('is null when nothing was deleted (already gone elsewhere)', () => {
     expect(slotToRestore(page, null)).toBeNull();
   });
+  it('uses the page\'s name when the name could not be read and it is the same workout', () => {
+    const restored = slotToRestore(page, { week: 2, day: 3, position: 0, workoutId: page.workoutId, workoutName: '' });
+    expect(restored).toEqual(page);
+  });
   it('is null rather than show a wrong or empty name', () => {
-    expect(slotToRestore(page, { week: 2, day: 3, position: 0, workoutId: 'w-a', workoutName: '' })).toBeNull();
+    expect(slotToRestore(page, { week: 2, day: 3, position: 0, workoutId: 'w-other', workoutName: '' })).toBeNull();
   });
 });
