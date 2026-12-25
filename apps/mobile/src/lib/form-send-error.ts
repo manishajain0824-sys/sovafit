@@ -1,7 +1,7 @@
 // Which server answers to a queued form operation are final (drop it) and which may pass (keep it and retry).
 // Losing a health answer is worse than retrying, so only an answer that definitely says "no, to this one" is a
-// refusal; timeouts, 5xx, 408, 429, an expired sign-in (401), connection / pool errors and anything unknown are
-// temporary. The queue retries those with its own backoff (form-queue.ts).
+// refusal; timeouts, 5xx, 408, 429, a lost or expired sign-in (HTTP 401, whatever the code), connection / pool errors
+// and anything unknown are temporary. The queue retries those with its own backoff (form-queue.ts).
 
 /** Database / PostgREST codes that say the server rejected this operation for good. */
 function refusalCode(code: string): boolean {
@@ -14,12 +14,17 @@ function refusalCode(code: string): boolean {
 
 const refusalStatus = (s: number) => s === 400 || s === 403 || s === 404 || s === 409 || s === 410 || s === 422;
 
-export function isDefiniteRefusal(error: { code?: unknown; status?: unknown; message?: unknown }): boolean {
+/**
+ * `httpStatus` is the response's own status. 401 is never a refusal: when the sign-in could not be refreshed the
+ * request goes out signed out, and the database answers "no permission" (42501) to nobody in particular; the same
+ * code with 403 is a real, signed-in refusal. Only database codes refuse: a gateway page (403 / 404 without a code)
+ * says nothing about this answer.
+ */
+export function isDefiniteRefusal(error: { code?: unknown; message?: unknown }, httpStatus?: number): boolean {
+  if (httpStatus === 401) return false;
   const code = typeof error.code === 'string' ? error.code : '';
   if (refusalCode(code)) return true;
-  // PostgREST passes through HTTP statuses as PT<status> (PT429 is the rate limit / paused marker).
+  // The database passes an HTTP status through as PT<status> (PT429 is the rate limit / paused marker).
   const pt = /^PT(\d{3})$/.exec(code);
-  if (pt && refusalStatus(Number(pt[1]))) return true;
-  if (typeof error.status === 'number' && refusalStatus(error.status)) return true;
-  return false;
+  return pt !== null && refusalStatus(Number(pt[1]));
 }

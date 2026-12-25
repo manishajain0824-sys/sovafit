@@ -6,13 +6,7 @@ const e = (code: string, extra: Record<string, unknown> = {}) => ({ code, messag
 describe('form send errors: temporary stays queued', () => {
   it.each([
     ['timeout (no code)', { message: 'AbortError: The operation was aborted', code: '' }],
-    ['408 request timeout', e('', { status: 408 })],
-    ['500', e('', { status: 500 })],
-    ['502 gateway page (no code)', { message: '<html>Bad Gateway</html>', code: '', status: 502 }],
-    ['503', e('', { status: 503 })],
-    ['429 rate limit', e('', { status: 429 })],
     ['PT429 not paused', e('PT429')],
-    ['401 expired sign-in', e('', { status: 401 })],
     ['PGRST301 JWT expired', e('PGRST301')],
     ['PGRST303 JWT claims', e('PGRST303')],
     ['PGRST000 no database connection', e('PGRST000')],
@@ -32,10 +26,23 @@ describe('form send errors: temporary stays queued', () => {
   });
 });
 
+describe('form send errors: a lost sign-in (HTTP 401) is never a refusal', () => {
+  it.each(['42501', '23514', 'PGRST116', 'PT403', ''])('code %s with 401 is temporary', (code) => {
+    expect(isDefiniteRefusal(e(code), 401)).toBe(false);
+  });
+
+  it('the same permission code with 403 (signed in) is a refusal', () => {
+    expect(isDefiniteRefusal(e('42501'), 403)).toBe(true);
+  });
+
+  it('a status alone never refuses (a gateway page has no database code)', () => {
+    for (const status of [400, 403, 404, 409, 410, 422]) expect(isDefiniteRefusal({ message: '<html>' }, status)).toBe(false);
+  });
+});
+
 describe('form send errors: real refusals are dropped', () => {
   it.each([
     ['42501 permission / RLS', e('42501')],
-    ['403', e('', { status: 403 })],
     ['23514 check violation', e('23514')],
     ['23503 foreign key (form gone)', e('23503')],
     ['23505 unique violation', e('23505')],
@@ -43,7 +50,6 @@ describe('form send errors: real refusals are dropped', () => {
     ['PGRST116 not found', e('PGRST116')],
     ['PT403', e('PT403')],
     ['PT404', e('PT404')],
-    ['404', e('', { status: 404 })],
   ])('%s is a refusal', (_name, err) => {
     expect(isDefiniteRefusal(err)).toBe(true);
   });
