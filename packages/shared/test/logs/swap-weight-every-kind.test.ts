@@ -82,8 +82,6 @@ const fail = (what: string, where: string) => {
 };
 const note = (what: string) => known.set(what, (known.get(what) ?? 0) + 1);
 const KNOWN = {
-  /** Follow-up (Manager, 24 Dec 2026): reps-only to reps-only drops the added weight until Undo. */
-  added: 'added weight is dropped on another reps-only exercise until Undo',
   /** By design, as always: 80 kg on a barbell is not 80 kg added to a push-up. */
   toReps: 'a weight is dropped on a reps-only exercise until Undo',
 };
@@ -104,8 +102,11 @@ const checkSwap = (from: LogExerciseDoc, to: LogExerciseDoc, original: LogExerci
       return;
     }
     if (!usesWeight(kTo)) {
-      if (b.actualWeightKg !== null) fail('a weight on an exercise without weight', at);
-      else if (a.actualWeightKg > 0 && takesAdded(kTo)) note(takesAdded(kFrom) ? KNOWN.added : KNOWN.toReps);
+      // Two reps-only exercises both take the body's added weight: it stays as typed (follow-up 5, 25 Dec 2026).
+      if (takesAdded(kFrom) && takesAdded(kTo)) {
+        if (b.actualWeightKg !== a.actualWeightKg) fail('an added weight did not stay on another reps-only exercise', at);
+      } else if (b.actualWeightKg !== null) fail('a weight on an exercise without weight', at);
+      else if (a.actualWeightKg > 0 && takesAdded(kTo)) note(KNOWN.toReps);
       return;
     }
     if (b.actualWeightKg === null || !near(load(to, b.actualWeightKg), load(from, a.actualWeightKg))) fail('a ticked set changed its load', at);
@@ -170,6 +171,6 @@ describe('every kind of exercise swapped to every other', () => {
     }
     expect([...failures].map(([what, f]) => `${what}: ${f.n} times, first ${f.first}`)).toEqual([]);
     // Nothing else is let through: exactly these, and they all really happen.
-    expect([...known.keys()].sort()).toEqual([KNOWN.added, KNOWN.toReps].sort());
+    expect([...known.keys()].sort()).toEqual([KNOWN.toReps]);
   }, 60_000);
 });

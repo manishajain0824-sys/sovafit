@@ -313,11 +313,13 @@ export function swapLogExercise(
       const weigh = swappedWeight(old, first, toEach);
       // An assisted exercise's weight is help, not load (volume.ts): on any other exercise it would count as lifted, so
       // it is left off (Undo gives it back, via `cleared` below).
+      // Two reps-only exercises both take the body's added weight (push-ups +25): it stays, as typed.
+      const addedKept = old.trackingType === 'reps' && ex.trackingType === 'reps';
       const helpDropped = weight && oldWeighs && loadStyleOf(old.exerciseName) === 'assisted' && loadStyleOf(ex.name) !== 'assisted';
       const weights = new Map(
         old.sets.map((s): [string, SwappedWeight] => {
           if (helpDropped) return [s.id, { kg: null, converted: false, restored: false }];
-          const w = weight && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
+          const w = (weight || addedKept) && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
           return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
         }),
       );
