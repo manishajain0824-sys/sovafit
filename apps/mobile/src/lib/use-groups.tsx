@@ -12,6 +12,7 @@ import { loadGroups, sendGroupEntry, type GroupSummary } from './groups-api';
 import { createOutbox, type Outbox, type OutboxEntry } from './outbox';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { onPushReceived } from './push';
+import { sendAsOutbox } from './send-as';
 import { useSession } from './session';
 import type { Draft } from './use-messages';
 
@@ -78,10 +79,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       storage: AsyncStorage,
       // Its own key under the messageOutbox prefix, so Sign out counts and forgets it like the 1:1 queue.
       userId: `${me}.groups`,
-      send: async (entry) => {
+      send: sendAsOutbox(me, async (entry) => {
         const row = await sendGroupEntry(entry, workspaceId, me);
         for (const l of listeners.current) l(entry.conversationId, toGroupMessage(row));
-      },
+      }),
       onChange: setEntries,
       onSent: (entry) => deletePhotoFiles(entry.photos),
       onRemoved: (entry) => deletePhotoFiles(entry.photos),

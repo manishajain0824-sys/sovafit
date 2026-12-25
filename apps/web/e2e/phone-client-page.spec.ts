@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout } from './assign-helpers';
-import { COACH_EMAIL, seedLog, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { COACH_EMAIL, seedLog, openDay, serviceClient, signInAsCoach } from './helpers';
 import { slowDatabase } from './slow-db';
 
 // The client page on an iPhone (approved redesign, rows 2A and 3A): one small bar (back, initials, name, Message, ⋯)
@@ -101,7 +101,7 @@ test('the bar and the tabs stay at the top while scrolling; ⋯ has Client setti
   await expect(page.getByRole('button', { name: 'Remove client…' })).toBeVisible();
 });
 
-test('Training: the two buttons share a row, programs fold into one line, and the calendar is on the first screen', async ({ page }) => {
+test('Training: the two buttons share a row, programs fold into one line, and the week is on the first screen', async ({ page }) => {
   test.slow();
   const client = await newClient('Cally');
   await signInAsCoach(page);
@@ -111,9 +111,7 @@ test('Training: the two buttons share a row, programs fold into one line, and th
   const add = page.getByRole('button', { name: '+ Add workout', exact: true });
   const [a, b] = [(await assign.boundingBox())!, (await add.boundingBox())!];
   expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-  // The calendar opens compact on a phone (date bar, last and next workout); one tap on the bar shows it. Its view
-  // switch and its first day are then on screen without scrolling.
-  await showPhoneCalendar(page);
+  // The calendar's view switch and its days are on screen without scrolling.
   await expect(page.getByRole('navigation', { name: 'Calendar view' })).toBeInViewport({ ratio: 1 });
   const firstDay = (await page.locator('[data-date]').first().boundingBox())!;
   expect(firstDay.y).toBeLessThan(page.viewportSize()!.height - 40);
@@ -219,7 +217,7 @@ test('a calendar card\'s ⋯ menu stays clear of the stuck bar and of the toast'
 
   // Today's card a little under the bar, with a bit less room below it than its menu needs and more above it if the
   // bar were not there: the menu must not flip up under the bar. (317: its menu has seven items, Swap… included.)
-  const card = page.locator(`[data-date="${today}"]`).getByRole('listitem').filter({ hasText: near });
+  const card = (await openDay(page, today)).getByRole('listitem').filter({ hasText: near });
   await expect(card).toBeVisible();
   const box = (await card.boundingBox())!;
   await page.evaluate((dy) => window.scrollBy(0, dy), box.y + box.height - 317);
@@ -230,13 +228,13 @@ test('a calendar card\'s ⋯ menu stays clear of the stuck bar and of the toast'
   // A workout added six days on shows the "Added …" toast; with its card just above the toast, the menu flips up.
   const day = addDays(today, 6);
   const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`));
-  await page.locator(`[data-date="${day}"]`).getByRole('button', { name: `Add workout to ${fmt}`, exact: true }).click();
+  await (await openDay(page, day)).getByRole('button', { name: `Add workout to ${fmt}`, exact: true }).click();
   const picker = page.getByRole('dialog', { name: `Add a workout to ${fmt}` });
   await picker.getByLabel('Search workouts').fill(later);
   await picker.getByRole('button', { name: later, exact: true }).click();
   const toast = page.getByText(`Added ${later} to`);
   await expect(toast).toBeVisible();
-  const lower = page.locator(`[data-date="${day}"]`).getByRole('listitem').filter({ hasText: later });
+  const lower = (await openDay(page, day)).getByRole('listitem').filter({ hasText: later });
   const toastTop = (await toast.boundingBox())!.y;
   const c = (await lower.boundingBox())!;
   await page.evaluate((dy) => window.scrollBy(0, dy), c.y + c.height - (toastTop - 12));

@@ -15,6 +15,8 @@ import {
   canStartSessionOn,
   completeAllOpenSets,
   completeAllSets,
+  markedSets,
+  undoMarked,
   completeSetWith,
   completedSetCount,
   discardLog,
@@ -36,10 +38,8 @@ import {
   setProgressText,
   type SetRange,
   pickChoice,
-  rebaseEdits,
   planSummary,
   removeLogExercise,
-  removeLogSets,
   restoreFits,
   restoreLogSets,
   MAX_LOG_SETS,
@@ -49,7 +49,6 @@ import {
   heldHintForLogExercise,
   progressionHint,
   resolveSetValues,
-  setExerciseNote,
   setLogNotes,
   startLogFromWorkout,
   suggestionForLogExercise,
@@ -70,6 +69,7 @@ import {
   type LogExerciseDoc,
   type LogSetDoc,
   type ProgressionHistory,
+  type MarkedSet,
   type RemovedSets,
   type WorkoutDoc,
   type WorkoutLogDoc,
@@ -77,7 +77,7 @@ import {
   weightUnitOf,
   type ClientFlag,
 } from '@caltracker/shared';
-import { addExerciseTap, addSetTap, switchTap } from '@/lib/log-taps';
+import { addExerciseTap, addSetTap, deleteSetsTap, switchTap } from '@/lib/log-taps';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
@@ -91,7 +91,6 @@ import {
   clearSessionDrafts,
   draftKey,
   mergeDrafts,
-  ownSaveLanded,
   readAllDrafts,
   removeDraftIfUnchanged,
   removeDraftKey,
@@ -105,8 +104,10 @@ import { useWeightEach } from '@/components/weight-each';
 import { swipeBlockedBy, swipeDirection, swipePath, type TouchPoint } from '@/lib/swipe';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
+import { useExerciseNote } from './exercise-note';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
+import { adopt, applyEdit, hasUnsaved, keptCopy, landed, openCopy, refused, sending, startCopy } from './session-copy';
 import { SupersetGrid } from './superset-grid';
 import { FlagReminder } from './flag-reminder';
 import styles from './session.module.css';
@@ -127,6 +128,8 @@ const UNDO_FOCUS = '\u0000undo';
 const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 
+/** Mark all ticked these sets: what each was and now is, with the words for the Undo bar. */
+export type OnMarked = (marked: MarkedSet[], text: string) => void;
 /** Sets were deleted: the Undo toast's words, and the row whose ··· gets focus (null: the toast's Undo). */
 export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
@@ -188,7 +191,7 @@ function ExerciseTable({
   const prefillLast = withSuggestion(lastTime ?? [], suggestion, weightUnitOf(units));
   const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
   const name = exercise.exerciseName;
-  const [note, setNote] = useState(exercise.note ?? '');
+  const note = useExerciseNote(exercise, edit);
   const coarse = useCoarsePointer();
   const { root, focusNext } = useFocusNewDrop<HTMLElement>(exercise.sets);
   const drop = dropButtonState(exercise, weightUnitOf(units), prefillLast);
@@ -210,8 +213,9 @@ function ExerciseTable({
     // Focus goes to the next row's ··· (else the row before), never lost to the page.
     const end = removal.index + removal.sets.length;
     const next = exercise.sets[end]?.id ?? exercise.sets[removal.index - 1]?.id ?? null;
-    edit((l) => removeLogSets(l, [removal], nowIso()));
-    onDeleted([removal], numbers ? `${what} · ${numbers}` : what, next);
+    const cut = deleteSetsTap([removal], nowIso());
+    edit(cut.edit);
+    onDeleted(cut.removed, numbers ? `${what} · ${numbers}` : what, next);
   };
 
   return (
@@ -294,9 +298,9 @@ function ExerciseTable({
           className={styles.note}
           rows={2}
           maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => edit((l) => setExerciseNote(l, exercise.id, note.trim() ? note : null, nowIso()))}
+          value={note.value}
+          onChange={(e) => note.onChange(e.target.value)}
+          onBlur={note.onBlur}
         />
       </label>
     </section>
@@ -418,10 +422,12 @@ function BlockPage({
   edit,
   workspaceId,
   onDeleted,
+  onMarked,
   onAddExercise,
   onRemoveExercise,
 }: {
   onDeleted: OnDeleted;
+  onMarked: OnMarked;
   /** The whole session: whether an exercise counts as added (a planned session) and the picker's "after …" line. */
   log: WorkoutLogDoc;
   /** A library exercise for this session only, right after this page. */
@@ -477,7 +483,16 @@ function BlockPage({
           </div>
         )}
         {needsPick(block) ? null : (
-          <Button variant="secondary" className={styles.big} onClick={() => edit((l) => completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso()))}>
+          <Button variant="secondary" className={styles.big} onClick={() => {
+            // Undo needs what each set was: taken from the log this edit is applied to.
+            let marked: MarkedSet[] = [];
+            edit((l) => {
+              const next = completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso());
+              marked = markedSets(l, next);
+              return next;
+            });
+            if (marked.length > 0) onMarked(marked, marked.length === 1 ? 'Marked 1 set done' : `Marked ${marked.length} sets done`);
+          }}>
             Mark all
           </Button>
         )}
@@ -674,6 +689,13 @@ export function SessionLogger({
   };
   // Bumped when the server's copy replaces this page's, so the exercise note boxes start again from it.
   const [reloads, setReloads] = useState(0);
+  // Not while the coach is in one of them: starting again would take the cursor, the phone's keyboard and half-typed
+  // text ("1:"). Every box not being typed in shows the new copy without it.
+  const restartBoxes = useCallback(() => {
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.matches('input, textarea') && currentRef.current?.contains(at)) return;
+    setReloads((n) => n + 1);
+  }, []);
   const today = useBrowserToday();
   const [handingBack, setHandingBack] = useState(false);
   // Set before the last save of a hand back, so nothing typed meanwhile is lost or sent after the hand back.
@@ -681,18 +703,8 @@ export function SessionLogger({
   // Sets already ticked when this page opened: after a take over, some were logged on the client's phone.
   const [earlierSets] = useState(() => (initialLog ? completedSetCount(initialLog) : 0));
 
-  const logRef = useRef<WorkoutLogDoc | null>(initialLog);
-  // The edits since the last saved revision, so a refused (stale) save can re-apply them on the server's copy.
-  const unsaved = useRef<{ edit: Op; revision: number }[]>([]);
-  const savedRevision = useRef(initialLog?.revision ?? 0);
-  // The server's copy as last saved (or loaded): what this page's kept copy on the device grew from.
-  const savedDoc = useRef<WorkoutLogDoc | null>(initialLog);
-  // The copy Start session is sending. Until the server confirms it, it is the base edits are kept on the device
-  // against: the session already exists on the server by then, and a set typed in that moment must not be lost if the
-  // page closes before the reply arrives.
-  const startedDoc = useRef<WorkoutLogDoc | null>(null);
-  // A kept copy taken whole added or removed sets (or made a pick): a refused save can only redo its numbers.
-  const shapeUnsaved = useRef(false);
+  // This page's copy, the server's, and the edits between them (session-copy has the revision rule).
+  const copy = useRef(openCopy(initialLog));
   // This device's kept copies of the session (from tabs closed or left mid-save), read once as the page opens,
   // before anything typed here can replace this tab's own. Merged in once the server's copy arrives.
   const [keptAtOpen] = useState(() =>
@@ -702,18 +714,13 @@ export function SessionLogger({
    * Keeps the page's copy on the device while it has edits the server doesn't (lib/session-draft), and drops it once
    * saved. Every edit writes it straight away, so leaving the page at any moment loses nothing.
    */
-  const keepOnDevice = useCallback(
-    (doc: WorkoutLogDoc | null) => {
-      if (!doc) return;
-      const base = savedDoc.current ?? startedDoc.current;
-      if (doc.status === 'in_progress' && base && base.id === doc.id && doc.revision > Math.max(savedRevision.current, base.revision)) {
-        writeDraft({ userId: coachId, tabId: tabId(), savedAt: Date.now(), base, doc });
-      } else {
-        removeDraftKey(draftKey(doc.id, tabId()));
-      }
-    },
-    [coachId],
-  );
+  const keepOnDevice = useCallback(() => {
+    const doc = copy.current.doc;
+    if (!doc) return;
+    const kept = keptCopy(copy.current);
+    if (kept) writeDraft({ userId: coachId, tabId: tabId(), savedAt: Date.now(), ...kept });
+    else removeDraftKey(draftKey(doc.id, tabId()));
+  }, [coachId]);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopped = useRef(false);
@@ -723,10 +730,11 @@ export function SessionLogger({
   const sendLatest = useCallback(async (): Promise<boolean> => {
     // Round again while edits arrived during a save, until the server has the latest.
     for (;;) {
-      const doc = logRef.current;
+      const doc = copy.current.doc;
       if (!doc || stopped.current) return false;
-      if (doc.revision <= savedRevision.current) return true;
+      if (!hasUnsaved(copy.current)) return true;
       setSave({ kind: 'saving' });
+      copy.current = sending(copy.current);
       try {
         const outcome = await saveSession({ clientId: client.id, doc });
         if (!outcome.ok) {
@@ -741,11 +749,8 @@ export function SessionLogger({
           return false;
         }
         if (outcome.applied) {
-          if (doc.revision >= savedRevision.current) savedDoc.current = doc;
-          shapeUnsaved.current = false;
-          savedRevision.current = Math.max(savedRevision.current, doc.revision);
-          unsaved.current = unsaved.current.filter((u) => u.revision > savedRevision.current);
-          keepOnDevice(logRef.current);
+          copy.current = landed(copy.current, doc);
+          keepOnDevice();
           setSave({ kind: 'saved' });
           continue;
         }
@@ -764,39 +769,30 @@ export function SessionLogger({
           setSave({ kind: 'saved' });
           return false;
         }
-        // Our own earlier save landed (its reply was lost) and this retry was refused as stale by it: nothing changed
-        // elsewhere, so no notice and nothing to rebase.
-        // Only while in progress: a lost reply to Finish or Discard must still go through the normal path below.
-        if (doc.status === 'in_progress' && ownSaveLanded(server, doc)) {
-          savedDoc.current = doc;
-          shapeUnsaved.current = false;
-          savedRevision.current = Math.max(savedRevision.current, doc.revision);
-          unsaved.current = unsaved.current.filter((u) => u.revision > savedRevision.current);
-          keepOnDevice(logRef.current);
+        // A session note typed but not yet saved (the box not left) is kept; otherwise the box shows the server's.
+        const typing = notesRef.current !== (copy.current.doc?.notes ?? '');
+        const shapeLost = copy.current.shape;
+        const result = refused(copy.current, server);
+        copy.current = result.copy;
+        keepOnDevice();
+        // Our own earlier save landed (its reply was lost) and this one was refused as stale by it: nothing changed
+        // elsewhere, so no notice and nothing to redo. What was typed since goes next.
+        if (result.own) {
           setSave({ kind: 'saved' });
           continue;
         }
-        // A session note typed but not yet saved (the box not left) is kept; otherwise the box shows the server's.
-        const typing = notesRef.current !== (logRef.current?.notes ?? '');
-        const rebased = rebaseEdits(server, unsaved.current.map((u) => u.edit));
-        unsaved.current = rebased.unsaved;
-        logRef.current = rebased.doc;
-        savedRevision.current = server.revision;
-        savedDoc.current = server;
-        keepOnDevice(rebased.doc);
-        setLog(rebased.doc);
-        if (!typing) setNotes(rebased.doc.notes ?? '');
-        setReloads((n) => n + 1);
-        const shapeLost = shapeUnsaved.current;
-        shapeUnsaved.current = false;
+        const now = result.copy.doc ?? server;
+        setLog(now);
+        if (!typing) setNotes(now.notes ?? '');
+        restartBoxes();
         setNotice(
-          rebased.doc.status === 'in_progress' && shapeLost
+          now.status === 'in_progress' && shapeLost
             ? 'This session changed somewhere else, so you now see the latest copy with your numbers and ticks added back. Sets added or removed on this device before it closed could not be added back: check the sets below.'
-            : rebased.doc.status === 'in_progress'
+            : now.status === 'in_progress'
             ? `This session changed somewhere else (for example sets ${client.firstName || 'your client'} ticked on their phone just before you took over). You now see the latest copy, with your own changes kept.`
             : 'This session was changed somewhere else, so you now see the latest saved copy.',
         );
-        if (rebased.doc !== server) continue; // send the re-applied edits
+        if (hasUnsaved(copy.current)) continue; // send the re-applied edits
         setSave({ kind: 'saved' });
         return server.status === doc.status;
       } catch (e) {
@@ -807,7 +803,7 @@ export function SessionLogger({
         return false;
       }
     }
-  }, [client.id, client.firstName, refresh, keepOnDevice]);
+  }, [client.id, client.firstName, refresh, keepOnDevice, restartBoxes]);
 
   const flush = useCallback((): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
@@ -855,21 +851,22 @@ export function SessionLogger({
   useEffect(() => {
     if (!opening || opening.status !== 'in_progress') return;
     let live = true;
-    const merge = (server: WorkoutLogDoc) => {
-      const current = logRef.current;
+    const merge = (loaded: WorkoutLogDoc) => {
+      const current = copy.current.doc;
       if (!current || current.status !== 'in_progress' || stopped.current) return;
-      const local = unsaved.current.map((u) => u.edit);
+      // A save made here while it was loading may be newer than what was loaded.
+      const known = copy.current.server;
+      const server = known && known.revision > loaded.revision ? known : loaded;
+      const local = copy.current.unsaved;
       // Nothing to add on this page, but the server is ahead of the copy it opened with: show the server's.
       const showServer = () => {
-        if (local.length > 0 || server.revision <= current.revision) return;
+        if (hasUnsaved(copy.current) || server.revision <= current.revision) return;
         // A session note typed but not yet saved (the box not left) is kept; otherwise the box shows the server's.
         const typing = notesRef.current !== (current.notes ?? '');
-        logRef.current = server;
-        savedRevision.current = server.revision;
-        savedDoc.current = server;
+        copy.current = adopt(copy.current, server);
         setLog(server);
         if (!typing) setNotes(server.notes ?? '');
-        setReloads((n) => n + 1);
+        restartBoxes();
       };
       if (keptAtOpen.length === 0) {
         showServer();
@@ -891,26 +888,22 @@ export function SessionLogger({
         if (m.partial) setNotice(PARTIAL_NOTICE);
         return;
       }
-      shapeUnsaved.current = m.shapeChanged;
       const typing = notesRef.current !== (current.notes ?? '');
-      savedRevision.current = server.revision;
-      savedDoc.current = server;
-      unsaved.current = m.unsaved;
-      logRef.current = m.doc;
-      keepOnDevice(m.doc);
+      copy.current = adopt(copy.current, server, { doc: m.doc, unsaved: m.unsaved.map((u) => u.edit), shape: m.shapeChanged });
+      keepOnDevice();
       setLog(m.doc);
       if (!typing) setNotes(m.doc.notes ?? '');
-      setReloads((n) => n + 1);
+      restartBoxes();
       if (m.partial) setNotice(PARTIAL_NOTICE);
       void flushRef.current();
     };
     const end = (server: WorkoutLogDoc) => {
       clearSessionDrafts(server.id);
-      if (logRef.current?.status !== 'in_progress') return;
+      if (copy.current.doc?.status !== 'in_progress') return;
       stopped.current = true;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      logRef.current = server;
+      copy.current = adopt(copy.current, server);
       setLog(server);
       setNotice(server.status === 'discarded' ? 'This session was discarded.' : 'This session has ended.');
       refresh();
@@ -935,26 +928,24 @@ export function SessionLogger({
       live = false;
       window.removeEventListener('pageshow', onShow);
     };
-  }, [opening, keptAtOpen, refresh, keepOnDevice]);
+  }, [opening, keptAtOpen, refresh, keepOnDevice, restartBoxes]);
 
   /** Applies one operation to this page's copy and remembers it until saved. False when it changed nothing. */
   const applyLocal = useCallback((fn: Op): boolean => {
-    const current = logRef.current;
-    if (!current) return false;
-    const next = fn(current);
-    if (next === current) return false;
-    logRef.current = next;
-    unsaved.current.push({ edit: fn, revision: next.revision });
+    const before = copy.current;
+    const next = applyEdit(before, fn);
+    if (next === before) return false;
+    copy.current = next;
     // On the device at once (synchronously), before the save's short wait.
-    if (next.status === 'in_progress') keepOnDevice(next);
-    setLog(next);
+    if (next.doc?.status === 'in_progress') keepOnDevice();
+    setLog(next.doc);
     return true;
   }, [keepOnDevice]);
 
   /** Every edit goes through a shared log operation; a refused edit (the same doc back) saves nothing. */
   const edit = useCallback(
     (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => {
-      const current = logRef.current;
+      const current = copy.current.doc;
       if (!current || current.status !== 'in_progress' || stopped.current || handingBackRef.current) return;
       if (!applyLocal(fn)) return;
       if (timer.current) clearTimeout(timer.current);
@@ -964,7 +955,7 @@ export function SessionLogger({
   );
 
   // Deleting a set asks nothing; this Undo toast puts it back (approved logger board). A newer delete replaces it.
-  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[]; blocked: boolean } | null>(null);
+  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[]; marked?: MarkedSet[]; blocked: boolean } | null>(null);
   // The one permanent live region's words (UndoAnnouncer): only its text changes.
   const [announce, setAnnounce] = useState('');
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -975,6 +966,11 @@ export function SessionLogger({
     setAnnounce(`${text}. Undo is in the bar at the bottom.`);
     focusAfter.current = focusRowId ?? UNDO_FOCUS;
   }, []);
+  const onMarked = useCallback<OnMarked>((marked, text) => {
+    setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed: [], marked, blocked: false }));
+    // Focus stays on Mark all: the button is still there, and the live region says where Undo is.
+    setAnnounce(`${text}. Undo is in the bar at the bottom.`);
+  }, []);
   useEffect(() => {
     const id = focusAfter.current;
     if (!id) return;
@@ -983,8 +979,16 @@ export function SessionLogger({
     (row instanceof HTMLElement ? row : undoButton.current)?.focus();
   }, [log, undo]);
   const undoDelete = () => {
-    const current = logRef.current;
+    const current = copy.current.doc;
     if (!undo || !current) return;
+    if (undo.marked) {
+      // Mark all: the sets it ticked go back as they were; later edits to other sets stay.
+      const marked = undo.marked;
+      edit((l) => undoMarked(l, marked));
+      setUndo(null);
+      setAnnounce('Undone: the sets are as they were.');
+      return;
+    }
     const removed = undo.removed;
     const fits = restoreFits(current, removed);
     if (!fits.ok) {
@@ -1010,19 +1014,15 @@ export function SessionLogger({
   }, [onProgress, progressDone, progressMin, progressMax]);
 
   function start() {
-    // The server needs revision 1 or more; this is the session's first version.
-    const doc = { ...startLogFromWorkout(workout, uuid, nowIso()), revision: 1 };
-    logRef.current = doc;
-    startedDoc.current = doc;
-    unsaved.current = [];
-    setLog(doc);
+    copy.current = startCopy(startLogFromWorkout(workout, uuid, nowIso()));
+    setLog(copy.current.doc);
     setPage(0);
     void flush();
   }
 
   /** Finish: with sets still open it first asks (Mark all done and finish, Finish anyway, Keep logging). */
   function requestFinish() {
-    const current = logRef.current;
+    const current = copy.current.doc;
     if (!current) return;
     if (untickedSets(current).open > 0) setSheet('unticked');
     else void finish(false);
@@ -1037,7 +1037,7 @@ export function SessionLogger({
 
   async function finish(markAll: boolean) {
     setSheet(null);
-    const current = logRef.current;
+    const current = copy.current.doc;
     if (!current) return;
     // A note typed but not yet left (no blur) still goes with the finish, and Mark all done with it. One operation,
     // so a stale save re-applies all of it on the server's copy too.
@@ -1055,9 +1055,9 @@ export function SessionLogger({
     }
     setFinishing(true);
     applyLocal(finishOp);
-    const finished = logRef.current!;
+    const finished = copy.current.doc!;
     const saved = await flush();
-    if (!saved || logRef.current?.status !== 'completed') {
+    if (!saved || copy.current.doc?.status !== 'completed') {
       setFinishing(false);
       return;
     }
@@ -1072,18 +1072,18 @@ export function SessionLogger({
   /** Discard session, after "Discard this session?". */
   async function cancel() {
     setSheet(null);
-    if (!logRef.current) return;
+    if (!copy.current.doc) return;
     const at = nowIso();
     applyLocal((l) => discardLog(l, at));
     if (!(await flush())) return;
-    clearSessionDrafts(logRef.current.id);
+    clearSessionDrafts(copy.current.doc.id);
     // Back to the calendar it was opened from (same week and view), else to the calendar, in place of this page.
     backOrReplace(router, `/clients/${client.id}/training`);
   }
 
   /** Gives the workout back to the client's phone; they carry on from what is saved, and the coach watches it live. */
   async function handBack() {
-    const current = logRef.current;
+    const current = copy.current.doc;
     if (!current) return;
     // Stop edits first, then send what is typed so far: the client carries on from exactly that.
     handingBackRef.current = true;
@@ -1167,18 +1167,18 @@ export function SessionLogger({
   };
   /** + Exercise: right after this page, then straight to it (nothing moves when the edit is refused: 30 pages). */
   const addExerciseAfter = (pick: ExercisePick) => {
-    const before = logRef.current;
+    const before = copy.current.doc;
     const after = block?.id ?? null;
     edit(addExerciseTap(pick, after, uuid, nowIso()));
-    if (logRef.current === before) return;
+    if (copy.current.doc === before) return;
     focusHeading.current = true;
     turnPage(page + 1);
   };
   /** Remove exercise (an added one): back to the page it was added after. */
   const removeAddedExercise = (ex: LogExerciseDoc) => {
-    const before = logRef.current;
+    const before = copy.current.doc;
     edit((l) => removeLogExercise(l, ex.id, nowIso()));
-    if (logRef.current === before) return;
+    if (copy.current.doc === before) return;
     focusHeading.current = true;
     turnPage(Math.max(0, page - 1));
   };
@@ -1240,6 +1240,7 @@ export function SessionLogger({
               edit={edit}
               workspaceId={workspaceId}
               onDeleted={onDeleted}
+              onMarked={onMarked}
               onAddExercise={addExerciseAfter}
               onRemoveExercise={removeAddedExercise}
             />

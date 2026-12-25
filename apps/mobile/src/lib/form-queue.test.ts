@@ -128,6 +128,32 @@ describe('form queue', () => {
     expect(saveState(q.items(), 'f1', q.offline())).toBe('saved');
   });
 
+  it('keeps an answer after a temporary server error (not a refusal) and sends it on the next try', async () => {
+    const { storage, timers, q } = setup();
+    const sent: string[] = [];
+    let fail = true;
+    const q2 = createFormQueue({
+      storage,
+      userId: 'u2',
+      newId,
+      send: (op) => {
+        if (fail) return Promise.reject(new Error('temporary'));
+        sent.push(describeOp(op));
+        return Promise.resolve();
+      },
+      schedule: (fn) => (timers.push(fn), () => undefined),
+    });
+    void q;
+    await q2.answer('f1', 'a', { n: 1 });
+    await q2.flush();
+    expect(q2.items().map(describeOp)).toEqual(['a={"n":1}']);
+    fail = false;
+    timers.pop()!();
+    await q2.flush();
+    expect(sent).toEqual(['a={"n":1}']);
+    expect(q2.items()).toEqual([]);
+  });
+
   it('drops a refused operation and reports it, so the queue never sticks', async () => {
     const storage = memory();
     const refused: string[] = [];

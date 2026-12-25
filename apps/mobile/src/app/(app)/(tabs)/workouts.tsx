@@ -1,13 +1,14 @@
 import { useFocusEffect } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
-import { SwapSheet } from '@/components/log/swap-sheet';
+import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { AddPill } from '@/components/ui/kit-parts';
+import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
@@ -20,19 +21,19 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
 import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
-import { fetchAlternateWorkout, swapWorkoutDays } from '@/lib/workout-swap-api';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
+import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
+import { useDayDrag } from '@/lib/use-day-drag';
+import type { DayTrade, DayTradeResult } from '@/lib/day-trade';
+import { useDayTrade } from '@/lib/use-day-trade';
 import {
-  dayAt,
   dayMoveOptions,
-  daySwapFailure,
   daySwapMessage,
   moveOptionDate,
   dragBlock,
-  dayUndoWindowMs,
   dropBlock,
   lockedWorkoutIds,
   swapDays,
-  type DayBox,
   type DayDragContext,
 } from '@/lib/day-swap-logic';
 import {
@@ -58,11 +59,12 @@ import { UndoBar } from '@/components/today/tasks-tile';
 import {
   cardSwapState,
   chosenPreviewRoute,
-  logUnplannedVisible,
+  addWorkoutPlace,
   pickerExcludeId,
   swapButtonVisible,
   hasSwapChoice,
   swapSourceKey,
+  swapTargetId,
   type PlannedSwap,
   type SwapCardView,
   type SwapLog,
@@ -122,7 +124,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 }
 
 export default function Workouts() {
-  const { text, space, lift, scheme } = useTheme();
+  const { text, space, lift, scheme, colors } = useTheme();
   const push = usePushOnce();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
@@ -136,7 +138,9 @@ export default function Workouts() {
   const [refreshing, setRefreshing] = useState(false);
   // The swap sheet's open state: swapping `planned`, or (planned null) "+ Log a workout not on the plan", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
-  const [sheet, setSheet] = useState<{ planned: PlannedWorkout | null } | null>(null);
+  const [sheet, setSheet] = useState<{ planned: PlannedWorkout | null; swaps: number } | null>(null);
+  const sheetOpen = useRef(false);
+  sheetOpen.current = sheet !== null;
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const latest = useRef(0);
@@ -185,6 +189,7 @@ export default function Workouts() {
   }
 
   const shown = data?.weekStart === weekStart ? data : null;
+  const weekSettled = shown !== null || (error !== null && !loading);
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
@@ -245,39 +250,48 @@ export default function Workouts() {
     }),
     [today, allowSwap, week, statuses, swaps],
   );
-  const [dayUndo, setDayUndo] = useState<{ a: IsoDate; b: IsoDate; message: string } | null>(null);
-  const dayUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dayBusy = useRef(false);
-  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
+  const dayTrade = useDayTrade();
+  const dayUndo = dayTrade.undo;
+  const { startUndoTimer } = dayTrade;
+  // Leaving the tab with a failed Undo's pop-up still open: its Undo goes in time all the same.
+  useFocusEffect(useCallback(() => startUndoTimer, [startUndoTimer]));
+  async function runTrade(p: DayTrade): Promise<DayTradeResult | null> {
     const before = data;
-    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
-    if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
-    dayBusy.current = true;
-    const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
-    if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
-    setDayUndo(null);
-    // Shown at once; the server's answer (or the reload below) is the truth.
-    setData({ ...before, week: swapDays(before.week, a, b) });
-    try {
-      await swapWorkoutDays(a, b);
-      if (!undoing) {
-        setDayUndo({ a, b, message });
-        const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
-        dayUndoTimer.current = setTimeout(() => setDayUndo(null), dayUndoWindowMs(screenReader));
-        if (screenReader) AccessibilityInfo.announceForAccessibility(`${message}. Undo is available.`);
-      }
-    } catch (e) {
-      setData(before);
-      Alert.alert(daySwapFailure(e, undoing));
-    } finally {
-      dayBusy.current = false;
+    if (!before) return null;
+    return dayTrade.trade({
+      ...p,
+      // Shown at once; the server's answer (or the reload below) is the truth.
+      show: () => {
+        setData({ ...before, week: swapDays(before.week, p.a, p.b) });
+        return () => setData(before);
+      },
       // A stored swap on a moved workout is gone on the server: read them again with the week.
-      setRefreshKey((k) => k + 1);
-      void load(weekStart);
-    }
+      after: () => {
+        setRefreshKey((k) => k + 1);
+        void load(weekStart);
+      },
+    });
+  }
+  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
+    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
+    if (!undoing && dropBlock(a, b, dragCtx) !== null) return;
+    const result = await runTrade({
+      a,
+      b,
+      undoing,
+      message: daySwapMessage(a, b, dragCtx.week, weekdayShort),
+      before: dragCtx.week,
+      undo: undoing ? dayUndo : null,
+      picks: Object.values(planned),
+      restore: swapState.restore,
+    });
+    // A failed Undo stays while its pop-up is open; its time starts when that closes.
+    if (result && !result.ok) Alert.alert(result.message, undefined, [{ text: 'OK', onPress: startUndoTimer }], { cancelable: true, onDismiss: startUndoTimer });
   }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
+  const isRest = shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0;
+  const addPlace = addWorkoutPlace({ selected, today, rest: isRest, allowSwap });
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
   const dayIds = dayWorkouts.map((w) => w.doc.id);
   const extraIds = dayExtras.map((x) => x.id);
@@ -299,41 +313,64 @@ export default function Workouts() {
   const openPreview = (id: string) => push({ pathname: '/plan/[id]', params: { id } });
 
   function openSwap(w: PlannedWorkout) {
-    if (isFree()) setSheet({ planned: w });
+    if (isFree()) setSheet({ planned: w, swaps: 0 });
   }
   // Swapping (a planned workout given): a pick only changes the day's card (stored, with Undo); nothing starts. The
-  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once).
+  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once), and the page stays open.
   const [picking, setPicking] = useState<string | null>(null);
+  // What the page swaps now: the workout it was opened for, or today's new one once days were traded there.
+  const todays = week.filter((x) => x.scheduledOn === today);
+  const swapId = sheet?.planned ? swapTargetId(todays.map((x) => x.doc.id), sheet.planned.doc.id) : null;
+  const swapNow = todays.find((x) => x.doc.id === swapId) ?? null;
+  // Every swap is stored at once, so closing keeps it; the page's Undo goes with it.
+  function closeSwap() {
+    if (sheet?.planned) {
+      dayTrade.dismissUndo();
+      swapState.dismissUndo();
+    }
+    setSheet(null);
+  }
+  const swapMade = () => setSheet((s) => s && { ...s, swaps: s.swaps + 1 });
   async function choose(p: SwapPick) {
-    const w = sheet?.planned;
+    const w = swapNow;
     if (!w || picking !== null) return;
     setPicking(`${p.kind}:${p.id}`);
     const ok = await swapState.choose(w.doc.id, p, w.doc.name);
     setPicking(null);
-    if (ok) setSheet(null);
+    if (!ok) return;
+    // Only the last swap can be undone, and only on the page.
+    dayTrade.dismissUndo();
+    if (sheetOpen.current) swapMade();
+    else swapState.dismissUndo();
+  }
+  async function tradeOnPage(p: SwapPageTrade): Promise<DayTradeResult | null> {
+    const result = await runTrade({ ...p, picks: Object.values(planned), restore: swapState.restore, keepUndo: true });
+    if (!sheetOpen.current) dayTrade.dismissUndo();
+    else if (result?.ok && !p.undoing) swapMade();
+    return result;
   }
   async function buildOwn(name: string) {
     if (!sheet) return;
-    const plannedId = sheet.planned?.doc.id ?? null;
+    const plannedId = swapId;
     if (!(await startUnplanned(name, plannedId))) return;
-    setSheet(null);
+    closeSwap();
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
     if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
     if (!sheet) return;
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
-    if (await startPast(logId, sheet.planned?.doc.id ?? null)) setSheet(null);
+    if (await startPast(logId, swapId)) closeSwap();
   }
   async function doCoachPlan(plan: WorkoutDoc) {
     if (!sheet) return;
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
-    if (await startCoachPlan(plan, sheet.planned?.doc.id ?? null)) setSheet(null);
+    if (await startCoachPlan(plan, swapId)) closeSwap();
   }
   // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
   // swap-without-start off, read and started at once as the coach's workout.
   async function doAlternate(id: string) {
-    const plannedId = sheet?.planned?.doc.id;
+    const plannedId = swapId;
     if (!plannedId) return;
     if (withoutStart) return choose({ kind: 'alternate', id });
     const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
@@ -352,32 +389,24 @@ export default function Workouts() {
     if (route) push(route);
   }
 
+  const openUnplanned = () => {
+    if (isFree()) setSheet({ planned: null, swaps: 0 });
+  };
+
   return (
     <Screen
       inTabs
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={
-        dayUndo ? (
+        dayUndo && sheet === null ? (
           <UndoBar
             message={dayUndo.message}
             onUndo={() => void tradeDays(dayUndo.a, dayUndo.b, true)}
-            onDismiss={() => {
-              if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
-              setDayUndo(null);
-            }}
+            onDismiss={dayTrade.dismissUndo}
             testID="day-swap-undo-bar"
             undoTestID="day-swap-undo"
             undoLabel="Undo day swap"
-          />
-        ) : swapState.undoVisible ? (
-          <UndoBar
-            message={`Swapped to ${swapState.undoName ?? ''}`}
-            onUndo={() => void swapState.undo()}
-            onDismiss={swapState.dismissUndo}
-            testID="swap-undo-bar"
-            undoTestID="swap-undo"
-            undoLabel="Undo swap"
           />
         ) : undefined
       }
@@ -417,12 +446,24 @@ export default function Workouts() {
 
       {shown === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
-      {shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0 ? (
-        <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
-          <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
-          <Text style={text('screenTitle')}>Rest day</Text>
-          <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
-        </View>
+      {isRest ? (
+        selected === today ? (
+          <Card variant="hero" testID="selected-rest" style={{ padding: space[4.5], gap: space[2] }}>
+            <Overline color={colors.copperText}>{selectedHeading(selected, today)}</Overline>
+            <Text style={text('screenTitle')}>Rest day</Text>
+            <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
+            {addPlace === 'card' ? (
+              // As wide as its words, on the left: the same button as on Today's rest day card.
+              <AddPill label="Add a workout" testID="rest-add-workout" onPress={openUnplanned} style={{ marginTop: space[2], alignSelf: 'flex-start' }} />
+            ) : null}
+          </Card>
+        ) : (
+          <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
+            <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
+            <Text style={text('screenTitle')}>Rest day</Text>
+            <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
+          </View>
+        )
       ) : null}
 
       {doneLast(dayWorkouts, (w) => statuses[w.doc.id]?.kind === 'done').map((w) => {
@@ -485,29 +526,30 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {/* This build: only when the coach allows swapping (older builds keep showing it). */}
-      {logUnplannedVisible(allowSwap) ? (
-        <AddPill
-          label="Add a Different Workout"
-          testID="log-unplanned"
-          onPress={() => isFree() && setSheet({ planned: null })}
-        />
+      {/* Once the week is here, or couldn't be read. This build: only when the coach allows swapping (older builds keep
+          showing it), and not on today's rest day, whose card has the button. */}
+      {weekSettled && addPlace === 'pill' ? (
+        <AddPill label="Add a Different Workout" testID="log-unplanned" onPress={openUnplanned} />
       ) : null}
 
       <SwapSheet
         visible={sheet !== null}
-        plannedName={sheet?.planned?.doc.name ?? null}
+        plannedName={swapNow?.doc.name ?? sheet?.planned?.doc.name ?? null}
         starting={picking ?? (sheet?.planned && swapState.busy ? 'saving' : starting)}
         onBuild={(name) => void buildOwn(name)}
-        plannedId={sheet?.planned ? pickerExcludeId(sheet.planned.doc.id, planned[sheet.planned.doc.id] ?? null) : null}
+        plannedId={swapId ? pickerExcludeId(swapId, planned[swapId] ?? null) : null}
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
-        onClose={() => setSheet(null)}
-        swappingId={sheet?.planned?.doc.id ?? null}
-        alternates={sheet?.planned ? (alternates[sheet.planned.doc.id] ?? []) : []}
+        onClose={closeSwap}
+        swappingId={swapId}
+        alternates={swapId ? (alternates[swapId] ?? []) : []}
         allowAll={!sheet?.planned || allowSwap}
         onAlternate={(id) => void doAlternate(id)}
         onProgram={(id) => void doProgram(id)}
+        dayTrade={{ trade: tradeOnPage, undo: dayTrade.undo, dismissUndo: dayTrade.dismissUndo }}
+        chosenName={swapId ? (planned[swapId]?.name ?? null) : null}
+        swaps={sheet?.swaps ?? 0}
+        pickUndo={swapState.undoVisible ? { name: swapState.undoName ?? '', undo: () => void swapState.undo(), dismiss: swapState.dismissUndo } : null}
       />
     </Screen>
   );
@@ -559,12 +601,6 @@ const DAY_MAX_SCALE = 1.4;
  * on the card colour; a small copper dot marks days with a workout (✓ once done) and today's date is bold copper-free
  * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
-/** What a chip's ref gives: its place in the window (View.measureInWindow). */
-type Measurable = { measureInWindow: (cb: (x: number, y: number, width: number, height: number) => void) => void };
-
-/** Touch and hold this long on a day with a workout to pick it up. */
-const DRAG_HOLD_MS = 350;
-
 /**
  * The seven day chips. Touch and hold a day with a workout to pick it up (day-swap-logic.ts: only when the coach allows
  * swapping, and never a past or done day), drag it onto another day (outlined while it can take it) and let go: the two
@@ -582,79 +618,17 @@ function DayStrip({
   onDrop: (a: IsoDate, b: IsoDate) => void;
 }) {
   const { space } = useTheme();
-  const [from, setFrom] = useState<IsoDate | null>(null);
-  const [over, setOver] = useState<IsoDate | null>(null);
-  const fromRef = useRef<IsoDate | null>(null);
-  const overRef = useRef<IsoDate | null>(null);
-  const panning = useRef(false);
-  const boxes = useRef<DayBox[]>([]);
-  const chips = useRef<Record<string, Measurable | null>>({});
-  const live = useRef({ ctx, onDrop });
-  live.current = { ctx, onDrop };
-
-  const end = useCallback(() => {
-    fromRef.current = null;
-    overRef.current = null;
-    panning.current = false;
-    setFrom(null);
-    setOver(null);
-  }, []);
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      // Once a day is picked up, the finger moves the drag (the chip's own press responder lets go).
-      onMoveShouldSetPanResponderCapture: () => fromRef.current !== null,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        panning.current = true;
-      },
-      onPanResponderMove: (_, g) => {
-        const f = fromRef.current;
-        const d = f ? dayAt(g.moveX, g.moveY, boxes.current) : null;
-        const next = f && d && dropBlock(f, d, live.current.ctx) === null ? d : null;
-        if (next !== overRef.current) {
-          overRef.current = next;
-          setOver(next);
-        }
-      },
-      onPanResponderRelease: () => {
-        const f = fromRef.current;
-        const t = overRef.current;
-        end();
-        if (f && t) live.current.onDrop(f, t);
-      },
-      onPanResponderTerminate: end,
-    }),
-  ).current;
-
-  function pickUp(date: IsoDate) {
-    if (dragBlock(date, live.current.ctx) !== null) return;
-    const measured: DayBox[] = [];
-    let pending = 0;
-    for (const d of days) {
-      const ref = chips.current[d.date];
-      if (!ref) continue;
-      pending++;
-      ref.measureInWindow((x, y, width, height) => {
-        measured.push({ date: d.date, x, y, width, height });
-        if (--pending === 0) boxes.current = measured;
-      });
-    }
-    fromRef.current = date;
-    setFrom(date);
-  }
-
-  // A hold released without moving never starts the pan: the chip's press end ends the drag (after a pan has begun it is
-  // the pan's release that does).
-  const letGo = () => {
-    setTimeout(() => {
-      if (fromRef.current !== null && !panning.current) end();
-    }, 60);
-  };
+  const { from, over, panHandlers, chipRef, pickUp, letGo, refresh } = useDayDrag({
+    days: () => days.map((d) => d.date),
+    canLift: (d) => dragBlock(d, ctx) === null,
+    canDrop: (a, b) => dropBlock(a, b, ctx) === null,
+    onDrop,
+  });
+  // The week reloaded under a lifted day: check it (and the day under the finger) again.
+  useEffect(refresh, [ctx, refresh]);
 
   return (
-    <View style={[styles.row, { gap: space[1] }]} {...pan.panHandlers}>
+    <View style={[styles.row, { gap: space[1] }]} {...panHandlers}>
       {days.map((d) => (
         <DayButton
           key={d.date}
@@ -667,9 +641,7 @@ function DayStrip({
             const to = moveOptionDate(name);
             if (to) onDrop(d.date, to);
           }}
-          chipRef={(v) => {
-            chips.current[d.date] = v;
-          }}
+          chipRef={chipRef(d.date)}
           dragging={from === d.date}
           target={over === d.date}
         />
