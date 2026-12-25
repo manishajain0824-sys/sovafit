@@ -25,6 +25,7 @@ appId: app.sovafit.client
       id: agreement-question
     timeout: 60000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-ask-1-top
 - scrollUntilVisible:
     element:
@@ -32,6 +33,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-ask-1-link
 - scrollUntilVisible:
     element:
@@ -47,6 +49,7 @@ appId: app.sovafit.client
 - assertNotVisible:
     id: agreement-question
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-delete-1-opened
 # The delete button stays off: nothing is typed.
 - assertVisible:
@@ -61,6 +64,7 @@ appId: app.sovafit.client
 - assertNotVisible:
     id: today-greeting
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-ask-after-keep
 - scrollUntilVisible:
     element:
@@ -84,6 +88,7 @@ appId: app.sovafit.client
 - assertNotVisible:
     id: today-greeting
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-ask-after-back
 # Looking at Delete account agreed to nothing and deleted nobody.
 - runScript:

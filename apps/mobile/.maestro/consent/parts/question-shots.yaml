@@ -27,6 +27,7 @@ appId: app.sovafit.client
     timeout: 60000
 - assertVisible: 'One quick thing'
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-1-top
 # Not ticked: Continue says what is missing and nothing is saved.
 - scrollUntilVisible:
@@ -44,6 +45,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-missing
 - scrollUntilVisible:
     element:
@@ -51,6 +53,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-end
 - scrollUntilVisible:
     element:
@@ -65,6 +68,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-3-ticked
 # The connection drops after ticking: they carry on, and the yes goes later with its own time.
 - runScript:
@@ -82,6 +86,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-4-offline
 - tapOn:
     id: agreement-continue

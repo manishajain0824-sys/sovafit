@@ -92,6 +92,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-6-account-exists
 - assertNotVisible:
     id: health-tick
@@ -119,6 +120,7 @@ appId: app.sovafit.client
       id: health-tick
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-7-home
 - scrollUntilVisible:
     element:
@@ -147,6 +149,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-7-ticked
 - tapOn:
     id: join-invite

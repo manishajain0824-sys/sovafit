@@ -60,6 +60,7 @@ onFlowComplete:
     visible:
       id: today-greeting
     timeout: 60000
+- runFlow: parts/close-warnings.yaml
 - runFlow:
     file: ../helpers/start-first-section.yaml
     env: { NAME: 'E2E Log' }
@@ -77,6 +78,7 @@ onFlowComplete:
     timeout: 8000
 - assertNotVisible:
     id: agreement-question
+- runFlow: parts/close-warnings.yaml
 - tapOn: 'Continue'
 - extendedWaitUntil:
     visible:
@@ -84,6 +86,7 @@ onFlowComplete:
     timeout: 20000
 - assertNotVisible:
     id: agreement-question
+- runFlow: parts/close-warnings.yaml
 - tapOn:
     id: close-section
 - tapOn: 'Discard workout'

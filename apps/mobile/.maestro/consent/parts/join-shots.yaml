@@ -34,6 +34,7 @@ appId: app.sovafit.client
     visible: 'Join Demo Coaching.*'
     timeout: 20000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-1-top
 # Show the password: iOS's "Use Strong Password?" sheet swallows text typed in a hidden box.
 - tapOn:
@@ -76,6 +77,7 @@ appId: app.sovafit.client
 - assertVisible:
     id: health-tick-error
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-2-boxes
 - scrollUntilVisible:
     element:
@@ -83,6 +85,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-2-end
 - scrollUntilVisible:
     element:
@@ -97,6 +100,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-3-health-missing
 - tapOn:
     id: health-tick
@@ -108,6 +112,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-4-ready
 # No connection: everything typed and ticked stays.
 - runScript:
@@ -125,6 +130,7 @@ appId: app.sovafit.client
     direction: DOWN
     timeout: 30000
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-6-offline
 - assertVisible: 'No connection. Check your internet and try again.'
 - runScript:
@@ -135,6 +141,7 @@ appId: app.sovafit.client
     start: 50%,45%
     end: 50%,20%
 - waitForAnimationToEnd
+- runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-7-above-keys
 - tapOn:
     id: join-button
