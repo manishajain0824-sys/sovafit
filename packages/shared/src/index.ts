@@ -1675,6 +1675,7 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { certainZeros, partsOfZero } from './nutrition/certain-zeros';
 export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
 export { pieceWord } from './nutrition/piece-word';
 export type { FoodMode, PieceChoice } from './nutrition/piece-word';
