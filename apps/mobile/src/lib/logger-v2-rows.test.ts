@@ -36,13 +36,20 @@ describe('setsCard', () => {
     expect(card.rows.map((r) => r.tag)).toEqual(['1', '2', '↓']);
     expect(card.rows.every((r) => r.last === null)).toBe(true);
     expect(card.bodyweight).toBe(false);
-    expect(card.pill).toBeNull();
+    expect(card.pills).toEqual([]);
   });
   it('each side: the pill says it, the headings stay short', () => {
     const l = logWith('Split Squat', 'weight_reps', [set(), set()], { eachSide: true });
     const card = setsCard(ex(l), 'lb', []);
     expect(card.headings).toEqual(['SET', 'LB', 'REPS']);
-    expect(card.pill).toBe('Each side');
+    expect(card.pills).toEqual(['Each side']);
+  });
+  it('weight per hand: its own pill, before Each side; the flag decides, not the name', () => {
+    const one = setsCard(ex(logWith('Dumbbell Bench Press', 'weight_reps', [set()], { weightPerSide: true })), 'lb', []);
+    expect(one.pills).toEqual(['Weight per hand']);
+    const both = setsCard(ex(logWith('Dumbbell Split Squat', 'weight_reps', [set()], { weightPerSide: true, eachSide: true })), 'lb', []);
+    expect(both.pills).toEqual(['Weight per hand', 'Each side']);
+    expect(setsCard(ex(logWith('Dumbbell Curl', 'weight_reps', [set()])), 'lb', []).pills).toEqual([]);
   });
   it('the first open set is the one outlined', () => {
     const l = logWith('Bench Press', 'weight_reps', [set(), set()]);
