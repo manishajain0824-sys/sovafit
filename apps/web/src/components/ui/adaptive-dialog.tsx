@@ -48,6 +48,8 @@ export type AdaptiveDialogProps = {
   dirty?: boolean;
   /** Extra words after "Discard changes?" (what would be lost). */
   discardText?: string;
+  /** Replaces the "Discard changes?" words when losing the changes needs its own question (recovery codes). */
+  discardTitle?: string;
   /** Saving: nothing closes it until done. */
   busy?: boolean;
   /** Centred width on iPad and desktop: medium 560, wide 800. */
@@ -90,6 +92,7 @@ export function AdaptiveDialog({
   onClose,
   dirty = false,
   discardText,
+  discardTitle,
   busy = false,
   size = 'medium',
   role = 'dialog',
@@ -276,7 +279,7 @@ export function AdaptiveDialog({
         {children}
       </div>
       {confirmBox ? (
-        <div className={styles.discardScrim} onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+        <div className={styles.discardScrim} data-no-sheet-pull="" onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
           <div ref={discardRef} className={cx(styles.discard, styles.discardCard)} role="group" aria-labelledby={discardId}>
             <p id={discardId} className={styles.discardText} data-ph-safe="">
               <strong>{confirmBox.title}</strong>
@@ -293,7 +296,7 @@ export function AdaptiveDialog({
         <div className={discardBox ? styles.discardScrim : styles.discardPlain}>
         <div ref={discardRef} className={cx(styles.discard, discardBox && styles.discardCard)} role="group" aria-labelledby={discardId}>
           <p id={discardId} className={styles.discardText} data-ph-safe="">
-            <strong>Discard changes?</strong>
+            <strong>{discardTitle ?? 'Discard changes?'}</strong>
             {discardText ? ` ${discardText}` : null}
           </p>
           <div className={styles.discardActions}>

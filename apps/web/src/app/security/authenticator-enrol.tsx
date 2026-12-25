@@ -17,11 +17,12 @@ const grouped = (secret: string) => secret.replace(/(.{4})/g, '$1 ').trim();
  * Same flow as the admin site's two-step set-up. Runs in the browser so the session cookies update in place (AAL2);
  * then the server approves this authenticator for the coach site.
  */
-export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onBack?: () => void }) {
+export function AuthenticatorEnrol({ onDone, onBack, onPending }: { onDone: () => void; onBack?: () => void; /** Tells a pop-up around it when the code is being checked, so it can't be closed mid-save. */ onPending?: (pending: boolean) => void }) {
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, setPending] = useState(false);
+  useEffect(() => onPending?.(pending), [pending, onPending]);
   // Enrol once per mount (React runs effects twice in development; two enrolments would race).
   const started = useRef(false);
 

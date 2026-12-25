@@ -346,6 +346,7 @@ export function CustomizeSheet({
       subtitle="Choose which metrics show on the Metrics tab, and their order."
       onClose={onClose}
       dirty={panelDirty}
+      busy={adding}
       discardText={panel?.kind === 'rename' ? 'The new name isn’t saved yet.' : 'The metric you typed isn’t added yet.'}
       noKeyboardOnTouch
       footer={

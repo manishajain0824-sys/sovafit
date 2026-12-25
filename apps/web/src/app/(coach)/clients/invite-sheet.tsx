@@ -46,6 +46,8 @@ export function InviteSheet({
   // Its step of history keeps the id it opened with (a new email gives the invite a new id while this stays open).
   const [historyId] = useState(() => `invite-${invite.id}`);
   const [planPending, setPlanPending] = useState(false);
+  const [detailsBusy, setDetailsBusy] = useState(false);
+  const [detailsDirty, setDetailsDirty] = useState(false);
   const sentLabel = today ? invitedLabel(localDateOf(invite.sentAt), today) : 'Invited';
   return (
     <AdaptiveDialog
@@ -54,7 +56,8 @@ export function InviteSheet({
       title={view === 'plan' ? 'Change plan' : invite.name || invite.email}
       subtitle={view === 'plan' ? invite.name : undefined}
       onClose={onClose}
-      busy={planPending}
+      busy={planPending || detailsBusy}
+      dirty={view === 'details' && detailsDirty}
       fullScreenOnPhone={view === 'plan'}
       footer={
         view === 'plan' ? (
@@ -77,6 +80,8 @@ export function InviteSheet({
           today={today}
           sentLabel={sentLabel}
           onMoved={onMoved}
+          onBusy={setDetailsBusy}
+          onDirty={setDetailsDirty}
           onChangePlan={() => setView('plan')}
           onCancelInvite={() => void ref.current?.close().then(onCancelInvite)}
         />
@@ -90,6 +95,8 @@ function Details({
   today,
   sentLabel,
   onMoved,
+  onBusy,
+  onDirty,
   onChangePlan,
   onCancelInvite,
 }: {
@@ -97,6 +104,10 @@ function Details({
   today: IsoDate | null;
   sentLabel: string;
   onMoved: (newId: string, email: string) => void;
+  /** Resending or moving the invite to a new email: the pop-up can't be closed meanwhile. */
+  onBusy: (busy: boolean) => void;
+  /** A name or email typed but not saved yet. */
+  onDirty: (dirty: boolean) => void;
   onChangePlan: () => void;
   onCancelInvite: () => void;
 }) {
@@ -111,6 +122,13 @@ function Details({
   const planText = invitePlanText(invite.plan) ?? 'Nothing yet';
   const newEmail = email.trim().toLowerCase();
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
+  const busy = moving || resending;
+  const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedName.current;
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
 
   async function saveName() {
     const typed = name.trim().replace(/\s+/g, ' ');

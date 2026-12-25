@@ -260,21 +260,22 @@ function Confirm({ historyId, title, body, confirmLabel, onConfirm, onFreshNeede
 }
 
 /** Authenticator app on: the same QR + code steps as the set-up, in the one pop-up. */
-function AuthenticatorOn({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function AuthenticatorOn({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
+  const [verifying, setVerifying] = useState(false);
   async function finished() {
     await ref.current?.close();
     onDone();
   }
   return (
-    <AdaptiveDialog ref={ref} historyId="authenticator-on" title="Authenticator app" titleSafe onClose={onClose}>
-      <AuthenticatorEnrol onDone={() => void finished()} />
+    <AdaptiveDialog ref={ref} historyId="authenticator-on" title="Authenticator app" titleSafe busy={verifying} onClose={onClose}>
+      <AuthenticatorEnrol onDone={() => void finished()} onPending={setVerifying} />
     </AdaptiveDialog>
   );
 }
 
 /** "New codes" (SEC3 note 3): asks first, then the new codes replace the old ones and show like the set-up's. */
-function NewCodes({ email, onClose, onDone }: { email: string; onClose: () => void; onDone: () => void }) {
+export function NewCodes({ email, onClose, onDone }: { email: string; onClose: () => void; onDone: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -286,6 +287,9 @@ function NewCodes({ email, onClose, onDone }: { email: string; onClose: () => vo
       title={codes ? 'Recovery codes' : 'Make new recovery codes?'}
       titleSafe
       busy={pending}
+      dirty={codes !== null}
+      discardTitle="Close without saving your codes?"
+      discardText="They're shown only once, and your old codes no longer work."
       onClose={() => {
         if (codes) onDone();
         onClose();

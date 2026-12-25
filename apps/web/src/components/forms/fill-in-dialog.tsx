@@ -83,6 +83,7 @@ export function FillInDialog({
       subtitle={client ? `${client.firstName} ${client.lastName}`.trim() : formName}
       onClose={onClose}
       busy={pending}
+      dirty={query.trim() !== '' || personName.trim() !== ''}
       footer={
         <>
           <Button variant="secondary" onClick={() => ref.current?.requestClose()} disabled={pending} phSafe>

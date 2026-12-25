@@ -94,7 +94,7 @@ export function QuestionDialog({
       titleSafe
       subtitle={sectionTitle}
       onClose={onClose}
-      dirty={dirty && !isNew}
+      dirty={dirty}
       size="wide"
       fullScreenOnPhone
       footer={
