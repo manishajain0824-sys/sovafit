@@ -138,8 +138,12 @@ function servingSize(ls: readonly Line[], valueLines: ReadonlySet<Line>): number
   return null;
 }
 
-/** Python `table`: read a nutrition table from one pass's lines. */
-export function table(ls: Line[]): Part {
+/**
+ * Python `table`: read a nutrition table from one pass's lines.
+ * `pick` (not in the Python rules): where the rules could only guess which of two columns is for 100 g, the person's
+ * own choice, 0 = the left column, 1 = the right one. Without it the result is exactly the tested rules'.
+ */
+export function table(ls: Line[], pick?: 0 | 1): Part {
   const res = emptyPart();
   let named: [Kind, Line][] = [];
   for (const o of ls) {
@@ -316,7 +320,13 @@ export function table(ls: Line[]): Part {
       const nos = val.filter((c) => !c.h.has('serv'));
       col = nos.length ? nos[0]! : val[0]!;
       b = 100;
-      if (!(servhead && nos.length === 1)) res.flags.add('column guessed');
+      if (!(servhead && nos.length === 1)) {
+        if (pick === undefined) res.flags.add('column guessed');
+        else {
+          col = pick === 0 ? val[0]! : val[val.length - 1]!;
+          res.flags.add('column picked');
+        }
+      }
     } else {
       col = val[0]!;
       b = sz;

@@ -15,8 +15,14 @@ export interface LabelResult {
   vals: Partial<Record<LabelNutrient, number>>;
   /** Names whose number the person should check, sorted. */
   check: LabelNutrient[];
-  /** 'linear' (running text), 'prepared', 'column guessed', 'mixed basis'; sorted. */
+  /** 'linear' (running text), 'prepared', 'column guessed' (or 'column picked', see LabelOptions), 'mixed basis'; sorted. */
   flags: string[];
+}
+
+/** Not in the Python rules. Without options the result is exactly the tested rules'. */
+export interface LabelOptions {
+  /** The person's answer to "Which column is for 100 g?": 0 = left, 1 = right. Used only where the rules had to guess. */
+  column?: 0 | 1;
 }
 
 const valuesOf = (r: Part): Map<string, Val> => new Map([...r.vals].map(([k, v]) => [k, v[0]] as const));
@@ -29,9 +35,9 @@ const DIGIT = new PyRe(String.raw`\d`);
 const namesIn = (t: string): number => new Set(KP.finditer(fold(t)).map((m) => kpKind(m.g))).size;
 
 /** Python `one`: read one pass as a table and as running text; running text wins only when it clearly finds more. */
-export function readPass(p: LabelPass): Part {
+export function readPass(p: LabelPass, column?: 0 | 1): Part {
   const ls = lines(p);
-  const a = table(ls);
+  const a = table(ls, column);
   const b = linear(ls);
   const same = ls.filter((o) => NUMBER.test(o.t) && namesIn(o.t) >= 1).length;
   const many = ls.filter((o) => namesIn(o.t) >= 2 && DIGIT.count(o.t) >= 3).length;
@@ -59,19 +65,25 @@ function rounded(r: Part, k: string): number | null {
  * Where the Python rules raise (fibre read as "<" next to the four main numbers; never on a tested photo) the answer
  * is the empty "not read" result, so the app never sees an error from a photo.
  */
-export function parseLabel(passes: readonly LabelPass[]): LabelResult {
+export function parseLabel(passes: readonly LabelPass[], options: LabelOptions = {}): LabelResult {
+  return parseWithLow(passes, options).result;
+}
+
+/** parseLabel, plus the names printed as "less than" ("<0.5 g", left empty by the rules). For the screens (reading.ts). */
+export function parseWithLow(passes: readonly LabelPass[], options: LabelOptions = {}): { result: LabelResult; low: LabelNutrient[] } {
   try {
-    return combine(passes);
+    return combine(passes, options.column);
   } catch (e) {
-    if (e instanceof LabelNotRead) return { basis: null, basisCheck: true, vals: {}, check: [], flags: [] };
+    if (e instanceof LabelNotRead) return { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [] };
     throw e;
   }
 }
 
-function combine(passes: readonly LabelPass[]): LabelResult {
-  const ps = passes.map(readPass).filter((r) => r.vals.size > 0);
+function combine(passes: readonly LabelPass[], column?: 0 | 1): { result: LabelResult; low: LabelNutrient[] } {
+  const none = { result: { basis: null, basisCheck: true, vals: {}, check: [], flags: [] }, low: [] };
+  const ps = passes.map((p) => readPass(p, column)).filter((r) => r.vals.size > 0);
   const flags = new Set<string>();
-  if (!ps.length) return { basis: null, basisCheck: true, vals: {}, check: [], flags: [] };
+  if (!ps.length) return none;
   const bs = ps.map((r) => r.basis).filter((b): b is number => !!b);
   const countOf = (b: number) => bs.filter((x) => x === b).length;
   const basis = bs.length ? maxBy(pySetOrder(bs), countOf) : null;
@@ -168,11 +180,12 @@ function combine(passes: readonly LabelPass[]): LabelResult {
   if (flags.has('column guessed')) for (const k of vals.keys()) chk.add(k);
   const out: Partial<Record<LabelNutrient, number>> = {};
   for (const [k, v] of vals) out[k as LabelNutrient] = v;
-  return {
+  const result: LabelResult = {
     basis,
     basisCheck: basis === null || countOf(basis) < 0.7 * bs.length,
     vals: out,
     check: [...chk].filter((k) => vals.has(k)).sort() as LabelNutrient[],
     flags: [...flags].sort(),
   };
+  return { result, low: ([...low].filter((k) => !vals.has(k)) as LabelNutrient[]).sort() };
 }

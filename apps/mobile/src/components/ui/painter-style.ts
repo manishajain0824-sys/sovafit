@@ -19,6 +19,12 @@ export function tileWashImage(scheme: ThemeName): string {
   return `linear-gradient(0deg, ${w.from}, ${w.to} ${Math.round(w.end * 100)}%)`;
 }
 
+/** The small accent card's gradient (rules 1, 4): the accent from the left, gone by `gradientEnd` of the width. Drawn under the accent line. */
+export function accentWashImage(scheme: ThemeName): string {
+  const a = accentSmall[scheme];
+  return `linear-gradient(90deg, ${a.gradientFrom} 0%, ${a.gradientTo} ${Math.round(a.gradientEnd * 100)}%)`;
+}
+
 /** Which cards draw an overlay: hero = glow, tile = wash. */
 export function cardOverlay(variant: PainterCardVariant, scheme: ThemeName): { backgroundImage: string } | null {
   if (variant === 'hero') return { backgroundImage: heroGlowImage(scheme) };

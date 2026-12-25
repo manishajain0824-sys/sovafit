@@ -95,6 +95,7 @@ export default function AppLayout() {
         <Stack.Screen name="food/logged-meal" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/custom" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/scan" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/label" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/notes" />
         <Stack.Screen name="recipes/index" />
