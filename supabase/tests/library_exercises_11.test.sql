@@ -1,7 +1,7 @@
 -- Migration 20261224148000: 11 new built-in exercises with pictures through the wave functions (wave name 'library-11').
 -- Add-only: other exercises, coaches' own exercises and the muscle and picture data of every existing row stay as they were.
 begin;
-select plan(52);
+select plan(50);
 
 select tests.create_user('coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('a1@t.local', 'Client A1') as a1 \gset
