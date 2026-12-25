@@ -247,7 +247,34 @@ test.describe('home: Follow one client', () => {
     await drag(200); // at the first step it pulls back and stays
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
     // The frame never takes vertical drags from the page.
-    expect(await follow.locator('[class*="phone"]').first().evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+    expect(await follow.locator('[class*="phone"]').first().evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y pinch-zoom');
+  });
+
+  test('a second finger never strands the swipe, and a key works right after one', async ({ page }) => {
+    await preview(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${SITE}/`);
+    const follow = page.locator('[data-follow]');
+    const tabs = follow.getByRole('tab');
+    await tabs.nth(1).click();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    // Finger 1 swipes, finger 2 lands and lifts mid-swipe, finger 1 lifts: the swipe still ends on the next step.
+    await follow.locator('[class*="phone"]').first().evaluate((el) => {
+      const send = (type: string, pointerId: number, x: number) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, isPrimary: pointerId === 1, pointerType: 'touch', button: 0, clientX: x, clientY: 200 }));
+      send('pointerdown', 1, 300);
+      send('pointermove', 1, 200);
+      send('pointerdown', 2, 100);
+      send('pointerup', 2, 100);
+      send('pointermove', 1, 80);
+      send('pointerup', 1, 80);
+    });
+    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+    // No pointer press in between: Enter ticks the set at the first try.
+    const tick = follow.getByRole('button', { name: 'Tick set 3' });
+    await tick.focus();
+    await page.keyboard.press('Enter');
+    await expect(follow.getByRole('button', { name: 'Untick set 3' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('no sideways scroll from 320 to 1280, 44 px targets and 12 px text', async ({ page }) => {

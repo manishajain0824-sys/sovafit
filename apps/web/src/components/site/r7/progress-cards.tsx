@@ -27,7 +27,7 @@ export function ProgressCards() {
                     <span>{l.last}</span>
                   </div>
                   <svg viewBox="0 0 60 20" aria-hidden="true">
-                    <path pathLength={1} d={l.up ? 'M1 19L59 1' : 'M1 1L59 19'} stroke="var(--ink)" strokeWidth={2.2} />
+                    <path pathLength={1} d={l.up ? 'M1 19L59 1' : 'M1 10L59 10'} stroke="var(--ink)" strokeWidth={2.2} />
                   </svg>
                   <div>
                     <b>

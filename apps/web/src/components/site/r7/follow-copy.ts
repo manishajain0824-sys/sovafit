@@ -56,7 +56,7 @@ export const FOLLOW_STEPS: readonly FollowStep[] = [
     name: 'Grow',
     say: 'Test her again and compare. Her movement score went from 63 to 87.',
     pic: 'fc-grow',
-    alt: 'Compare, Initial 30 November and Retest 1 24 December: movement score 63 to 87, Fair to Great, with a body map for each test',
+    alt: 'Compare, Initial and Retest 1: movement score 63 to 87, Fair to Great, with a body map for each test',
   },
 ];
 

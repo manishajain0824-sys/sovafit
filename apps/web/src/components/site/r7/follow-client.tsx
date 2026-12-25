@@ -25,7 +25,7 @@ function Pic({ pic, alt }: { pic: string; alt: string }) {
  * The home page's "Follow one client". Every step's words and picture are in the server HTML. Without JavaScript they
  * are in the page. The phone layout is the default from the first paint (the list is only for scripting off, in the CSS);
  * once this has mounted, aria/inert/roles switch on and you move through by tap,
- * sideways swipe, arrow/Home/End keys or Next. Vertical drags are never taken (touch-action: pan-y).
+ * sideways swipe, arrow/Home/End keys or Next. Vertical drags are never taken (touch-action: pan-y pinch-zoom).
  * The step logic is in follow-steps.ts.
  */
 export function FollowClient({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel: string }) {
@@ -66,13 +66,15 @@ export function FollowClient({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel:
     if (a.reset) setDone({});
     go(a.step);
   };
-  const tap = (k: number) => {
-    if (drag.current.moved) return;
+  /** `byKey`: Enter or Space (a click without a pointer), so a swipe just before it doesn't swallow it. */
+  const tap = (k: number, byKey: boolean) => {
+    if (drag.current.moved && !byKey) return;
     setDone((d) => ({ ...d, [k]: !d[k] }));
   };
 
   const down = (e: PointerEvent) => {
-    if (e.button) return;
+    // A second finger never takes over the swipe of the first.
+    if (e.button || !e.isPrimary) return;
     const d = drag.current;
     Object.assign(d, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, t0: e.timeStamp, moved: false, active: false });
     const t = track.current;
@@ -155,7 +157,7 @@ export function FollowClient({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel:
             {STEPS.map((st, i) => (
               <p key={st.key} className={`${f.say} ${i === on ? f.sayOn : ''}`} style={{ '--i': i } as CSSProperties} aria-hidden={ready ? i !== on : undefined}>
                 <b className={f.nm}>{st.name}. </b>
-                {st.say}
+                {st.say.split(/(Step-Down)/).map((part, n) => (part === 'Step-Down' ? <span key={n} className={f.oneLine}>{part}</span> : part))}
               </p>
             ))}
           </div>
@@ -176,7 +178,7 @@ export function FollowClient({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel:
                           className={`${f.tapBtn} ${i === 2 ? f.tapTrack : f.tapAdapt} ${pressed ? f.used : ''}`}
                           aria-label={t.label[+pressed]}
                           aria-pressed={i === 2 ? pressed : undefined}
-                          onClick={() => tap(i)}
+                          onClick={(e) => tap(i, e.detail === 0)}
                         />
                       ) : null}
                     </div>
