@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { AgreementGate } from '@/components/consent/agreement-gate';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
@@ -57,6 +58,8 @@ export default function AppLayout() {
     <PushProvider>
     {/* The community reaction bubble is drawn over every screen, so a held finger can slide onto it. */}
     <ReactionBubbleProvider>
+    {/* "One quick thing": covers every screen once, never a workout (join consent; its switch is off as it ships). */}
+    <AgreementGate>
     <Stack
       key={appearanceKey}
       screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
@@ -116,6 +119,7 @@ export default function AppLayout() {
         <Stack.Screen name="home" />
       </Stack.Protected>
     </Stack>
+    </AgreementGate>
     </ReactionBubbleProvider>
     </PushProvider>
     </FormsProvider>
