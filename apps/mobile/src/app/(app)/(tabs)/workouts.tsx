@@ -41,6 +41,7 @@ import {
   firstSelectedDay,
   keepTailTogether,
   cardEyebrow,
+  eyebrowOnPhoto,
   planMeta,
   planTotals,
   selectedHeading,
@@ -764,6 +765,7 @@ function DayCard({
   const photo = useCardPhoto(photoIn);
   // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
+  const onPhotoLines = p ? eyebrowOnPhoto(heading) : null;
   const totals = planTotals(workout.doc);
   const name = chosen ? chosen.name : workout.doc.name;
   const meta = chosen
@@ -776,7 +778,7 @@ function DayCard({
       <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[3], gap: space[2] }, lift('card'), p && styles.photoEdge]}>
         {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
         <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
-          <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
+          <Text accessibilityLabel={onPhotoLines?.spoken} style={[text('caption'), styles.overline, styles.headText, p && [styles.onPhotoHeading, styles.photoLine]]}>{onPhotoLines?.shown ?? heading}</Text>
         </View>
         <Text style={[text('sectionHeading'), p && [styles.onPhotoTitle, styles.photoName]]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {keepTailTogether(name)}
@@ -802,7 +804,7 @@ function DayCard({
     >
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
+        <Text accessibilityLabel={onPhotoLines?.spoken} style={[text('caption'), styles.overline, styles.headText, p && [styles.onPhotoHeading, styles.photoLine]]}>{onPhotoLines?.shown ?? heading}</Text>
       </View>
       <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
         <Text style={[text('screenTitle'), styles.flex, p && styles.onPhotoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>

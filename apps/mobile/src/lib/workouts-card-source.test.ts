@@ -58,7 +58,7 @@ describe('finished workout: the small card with its photo (MJ, 24 Dec 2026)', ()
   });
 
   it('puts every word and both buttons in the on-photo colours, the name kept to the left', () => {
-    expect(done).toContain('p && styles.onPhotoHeading');
+    expect(done).toContain('p && [styles.onPhotoHeading, styles.photoLine]');
     expect(done).toContain('p && [styles.onPhotoTitle, styles.photoName]');
     expect(done).toContain('p && [styles.onPhotoDone, styles.photoLine]');
     expect(done.match(/<Button onPhoto=\{p\} variant="secondary"/g)).toHaveLength(2);
@@ -69,6 +69,19 @@ describe('finished workout: the small card with its photo (MJ, 24 Dec 2026)', ()
   it('stays the small card: same padding and gap, no counts, no Swap, no large title', () => {
     expect(done).toContain('{ padding: space[3], gap: space[2] }');
     for (const gone of ['meta', 'SwapButton', 'screenTitle', 'elevated']) expect(done).not.toContain(gone);
+  });
+});
+
+describe('the heading over a photo is two short lines (MJ, 24 Dec 2026)', () => {
+  it('on both planned cards, kept to the left; the plain card and the "Not on the plan" card keep the one line', () => {
+    const split = workouts.indexOf('function ExtraDayCard(');
+    const card = workouts.slice(workouts.indexOf('function DayCard('), split);
+    const extra = workouts.slice(split);
+    expect(card).toContain('const onPhotoLines = p ? eyebrowOnPhoto(heading) : null;');
+    expect(card.match(/accessibilityLabel=\{onPhotoLines\?\.spoken\}/g)).toHaveLength(2);
+    expect(card.match(/p && \[styles\.onPhotoHeading, styles\.photoLine\]\]\}>\{onPhotoLines\?\.shown \?\? heading\}/g)).toHaveLength(2);
+    expect(extra).not.toContain('eyebrowOnPhoto');
+    expect(extra).toContain('p && styles.onPhotoHeading]}>{heading}');
   });
 });
 
