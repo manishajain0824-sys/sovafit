@@ -302,14 +302,15 @@ export function swapLogExercise(
     (old) => {
       // The weight changes meaning (total <-> each): planned and typed-but-unticked kg are cleared (a number meant for the
       // other exercise must never be read as this one's), unless it is the original's own number coming back; a done set
-      // keeps the load it counted. The rule is swappedWeight's (swap-weight.ts).
+      // keeps the load it counted, a bodyweight set's added weight (push-ups +25 kg) too. The rule is swappedWeight's
+      // (swap-weight.ts).
       const first = activeSwap(old);
-      const bothWeigh = weight && usedFields(old.trackingType).weight;
-      const meaningChanged = bothWeigh && (old.weightPerSide === true) !== toEach;
+      const oldWeighs = usedFields(old.trackingType).weight;
+      const meaningChanged = weight && (old.weightPerSide === true) !== toEach;
       const weigh = swappedWeight(old, first, toEach);
       const weights = new Map(
         old.sets.map((s): [string, SwappedWeight] => {
-          const w = bothWeigh ? weigh(s) : { kg: null, converted: false, restored: false };
+          const w = weight && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
           return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
         }),
       );
@@ -336,7 +337,7 @@ export function swapLogExercise(
       const { done: earlier, ...snapshot } = first ?? swapSnapshot(old);
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
-      const unmarked = first !== null && bothWeigh && !meaningChanged && swapUnmarked(first, old);
+      const unmarked = first !== null && weight && oldWeighs && !meaningChanged && swapUnmarked(first, old);
       const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, earlier ?? old.swappedFrom?.done);
       return {
       ...old,
@@ -384,8 +385,9 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const weights = new Map(
         cur.sets.map((s): [string, SwappedWeight] => {
           const was = before.get(s.id);
-          if (!weight) return [s.id, { kg: null, converted: false, restored: false }];
-          return [s.id, now.weight ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
+          // Back to a bodyweight exercise: only a set that had added weight gets a weight.
+          if (!weight && (was?.actualWeightKg ?? null) === null) return [s.id, { kg: null, converted: false, restored: false }];
+          return [s.id, now.weight || s.actualWeightKg !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
         }),
       );
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;

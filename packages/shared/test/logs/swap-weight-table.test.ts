@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { draftEdits } from '../../src/logs/draft-edits';
 import { addDropSet, dropPlan } from '../../src/logs/drops';
-import { addLoggerDrop } from '../../src/logs/logger-v2';
+import { addLoggerDrop, loggerSetValues } from '../../src/logs/logger-v2';
 import { activeSwap, addLogDrop, addLogSet, completeSet, removeLogSet, setLogNotes, swapLogExercise, uncompleteSet, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { resolveSetValues } from '../../src/logs/prefill';
 import { rebaseEdits } from '../../src/logs/rebase';
@@ -31,6 +31,8 @@ const BAR: ExercisePick = { id: uuid(), name: 'Barbell Row', trackingType: 'weig
 const BAR2: ExercisePick = { id: uuid(), name: 'Barbell Hack Squat', trackingType: 'weight_reps', equipment: 'Barbell' };
 const DB: ExercisePick = { id: uuid(), name: 'Dumbbell Row', trackingType: 'weight_reps', equipment: 'Dumbbell' };
 const DB2: ExercisePick = { id: uuid(), name: 'Dumbbell Bench Press', trackingType: 'weight_reps', equipment: 'Dumbbell' };
+
+const PUSH: ExercisePick = { id: uuid(), name: 'Push-Up', trackingType: 'reps', equipment: null };
 
 type Log = WorkoutLogDoc;
 type Step = (l: Log) => Log;
@@ -159,6 +161,22 @@ const ROWS: Row[] = [
   // removed it. Weight and total are right; the pre-fill takes the 60 or 120 as typed (the rule says 100).
   row('limit: stripped on another barbell, Undo', BAR, 100, [swap(DB), tick(30), swap(BAR2), oldBuildSaves, undo], '60 kg', 60, 480, 60),
   row('limit: stripped after Undo', BAR, 100, [tick(100), swap(DB), type(60), undo, oldBuildSaves], '120 kg', 120, 960, 120),
+  // Bodyweight with ADDED weight (+25): it counts like any other weight, so the ticked load stays too.
+  // (resolveSetValues never pre-fills a bodyweight exercise; the box's own pre-fill for it is tested below.)
+  row('added weight, to a barbell', PUSH, null, [tick(25), swap(BAR)], '25 kg', 25, 200, 25),
+  row('added weight, to a barbell, Undo', PUSH, null, [tick(25), swap(BAR), undo], '25 kg', 25, 200, null),
+  row('added weight, to dumbbells', PUSH, null, [tick(25), swap(DB)], '12.5 kg each', 12.5, 200, null),
+  row('added weight, to dumbbells, Undo', PUSH, null, [tick(25), swap(DB), undo], '25 kg', 25, 200, null),
+  row('added weight, to dumbbells, back by the picker', PUSH, null, [tick(25), swap(DB), swap(PUSH)], '25 kg', 25, 200, null),
+  row('added weight, to dumbbells, a barbell, Undo', PUSH, null, [tick(25), swap(DB), swap(BAR), undo], '25 kg', 25, 200, null),
+  row('added weight, to dumbbells, stripped, Undo', PUSH, null, [tick(25), swap(DB), oldBuildSaves, undo], '25 kg', 25, 200, null),
+  row('added weight, changed on dumbbells, Undo', PUSH, null, [tick(25), swap(DB), type(20), undo], '40 kg', 40, 320, null),
+  row('added weight, not ticked, to dumbbells: cleared', PUSH, null, [type(25), swap(DB)], '-', null, 0, null),
+  row('added weight, not ticked, to dumbbells, Undo', PUSH, null, [type(25), swap(DB), undo], '25 kg', 25, 0, null),
+  row('added after the swap, Undo to a barbell', BAR, 100, [swap(PUSH), tick(10), undo], '10 kg', 10, 80, 10),
+  row('added after the swap, to dumbbells', BAR, 100, [swap(PUSH), tick(10), swap(DB)], '5 kg each', 5, 80, null),
+  row('no added weight, to a barbell, Undo', PUSH, null, [swap(BAR), tick(60), undo], '-', null, 0, null),
+  row('no weight stays empty', DB, null, [type(45), swap(PUSH), swap(DB2)], '-', null, 0, null),
   // Two tabs: the other tab's copy is merged on.
   row('two tabs: swap, change, Undo', BAR, 100, [tick(100), inOtherTab(swap(DB), type(60), undo)], '120 kg', 120, 960, 100),
   row('two tabs: swap, tick, Undo', BAR, 100, [inOtherTab(swap(DB), tick(30), undo)], '60 kg', 60, 480, 100),
@@ -186,6 +204,21 @@ describe('what a swap does to a weight, row by row', () => {
       });
     }
   }
+});
+
+describe('added weight on a bodyweight exercise, in the box of the next set', () => {
+  const box = (steps: Step[]) => {
+    const l = steps.reduce((x, s) => reread(s(x)), plan(PUSH, null));
+    return loggerSetValues(ex(l), sid(l, 1), [], 'kg').weightKg;
+  };
+  it('comes back with Undo, and a converted one never carries over', () => {
+    expect(box([tick(25)])).toBe(25);
+    expect(box([tick(25), swap(BAR), undo])).toBe(25);
+    expect(box([tick(25), swap(DB), undo])).toBe(25);
+    expect(box([tick(25), swap(DB)])).toBeNull();
+    expect(box([tick(25), swap(DB), type(20), undo])).toBeNull();
+    expect(box([swap(BAR), tick(60), undo])).toBeNull();
+  });
 });
 
 describe('every order of swaps, Undo and saves by an older build', () => {
