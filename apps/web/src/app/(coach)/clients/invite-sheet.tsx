@@ -115,6 +115,7 @@ function Details({
   const [name, setName] = useState(invite.name);
   const [nameState, setNameState] = useState<'idle' | 'saving' | 'saved' | ErrorCode>('idle');
   const savedName = useRef(invite.name);
+  const [savedAs, setSavedAs] = useState(invite.name);
   const [email, setEmail] = useState(invite.email);
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
@@ -123,7 +124,7 @@ function Details({
   const newEmail = email.trim().toLowerCase();
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
   const busy = moving || resending;
-  const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedName.current;
+  const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedAs;
   useEffect(() => onBusy(busy), [busy, onBusy]);
   useEffect(() => {
     onDirty(dirty);
@@ -138,6 +139,7 @@ function Details({
       const outcome = await renameInvite(invite.id, typed);
       if (outcome.ok) {
         savedName.current = typed;
+        setSavedAs(typed);
         setNameState('saved');
       } else setNameState(outcome.code);
     } catch (e) {

@@ -37,7 +37,7 @@ vi.mock('@/components/ui', () => ({
     <input aria-label="Find a client" value={value} onChange={(e) => onChange(e.target.value)} />
   ),
   TextField: ({ label, value, onChange }: { label: string; value: string; onChange: (e: { target: { value: string } }) => void }) => (
-    <input aria-label={label} value={value} onChange={onChange as never} />
+    <input aria-label={label} value={value} onChange={onChange} />
   ),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
@@ -117,7 +117,7 @@ describe('Authenticator app', () => {
 describe('Fill in myself', () => {
   it('asks once a name is typed in the search', async () => {
     await act(async () => {
-      root.render(<FillInDialog forms={[{ id: 'f1', name: 'Intake' } as never]} clients={[{ id: 'c1', firstName: 'Dana', lastName: 'K' } as never]} onClose={() => {}} />);
+      root.render(<FillInDialog forms={[{ id: 'f1', name: 'Intake' } as never]} clients={[{ id: 'c1', firstName: 'Dana', lastName: 'K' }]} onClose={() => {}} />);
     });
     expect(seen.last.dirty).toBe(false);
     await act(async () => { typeInto(host.querySelector<HTMLInputElement>('input[aria-label="Find a client"]')!, 'Ana'); });
