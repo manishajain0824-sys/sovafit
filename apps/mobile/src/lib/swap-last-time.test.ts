@@ -12,11 +12,11 @@ const PRESS: ExercisePick = { id: uuid(), name: 'Leg Press', trackingType: 'weig
 const LAST: LastResults = {
   [PRESS.id]: { finishedAt: NOW, sets: [{ setType: 'normal', actualReps: 12, actualWeightKg: 40, actualDurationS: null, actualDistanceM: null }] },
 };
-const ex = (l: WorkoutLogDoc) => l.blocks[0]!.exercises[0]!;
+const ex = (l: WorkoutLogDoc) => l.blocks[0].exercises[0];
 const squatDone = () => {
   const plan = WorkoutDoc.parse(addStraightBlock(emptyWorkout(uuid, 'W'), SQUAT, uuid));
   const log = startLogFromWorkout(plan, uuid, NOW);
-  return completeSetWith(log, ex(log).sets[0]!.id, { reps: 5, weightKg: 100, durationS: null, distanceM: null }, NOW);
+  return completeSetWith(log, ex(log).sets[0].id, { reps: 5, weightKg: 100, durationS: null, distanceM: null }, NOW);
 };
 const boxes = (l: WorkoutLogDoc) => setRows(ex(l), 'kg', LAST[ex(l).exerciseId]?.sets ?? []).map((r) => r.cells.find((c) => c.field === 'weight')).map((c) => c?.value || c?.placeholder);
 
