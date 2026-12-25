@@ -83,7 +83,7 @@ describe('a coach substitute follows the same each / per-side rule as a planned 
   it('an older in-progress log (options saved without the new fields) keeps today\'s numbers and still returns the planned wording', () => {
     let log = startLogFromWorkout(plan(BAR, [DB]), uuid, T0);
     const e0 = ex(log);
-    const old = { ...e0, perSide: 'leg' as const, substituteOptions: e0.substituteOptions.map(({ perSide: _p, ...o }) => ({ ...o, weightPerSide: o.substituteId === null ? false : false })) };
+    const old = { ...e0, perSide: 'leg' as const, substituteOptions: e0.substituteOptions.map((o) => { const c = { ...o, weightPerSide: false }; delete c.perSide; return c; }) };
     log = { ...log, blocks: [{ ...log.blocks[0]!, exercises: [old] }] };
     log = chooseSubstitute(log, e0.id, subIdOf(log, 'Dumbbell Row'), uuid, T0);
     expect(ex(log).weightPerSide).toBe(false);

@@ -154,7 +154,8 @@ describe('a free swap that changes what the weight means (total <-> each)', () =
   it('an older saved log without swappedFrom swaps and undoes like a new one', () => {
     let l = plan(BAR, 100);
     l = done(l, 0, 100);
-    const { swappedFrom: _s, ...rest } = ex(l) as ReturnType<typeof ex> & { swappedFrom?: unknown };
+    const rest = { ...ex(l) };
+    delete rest.swappedFrom;
     l = { ...l, blocks: [{ ...l.blocks[0]!, exercises: [rest] }] };
     const s = swapLogExercise(l, ex(l).id, DB, T1);
     expect(kgs(s)[0]).toBe(50);
