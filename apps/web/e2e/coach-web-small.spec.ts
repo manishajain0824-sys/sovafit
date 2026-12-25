@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import { sampleCoachingPlan, type Database } from '@caltracker/shared';
 import { expect, test, type Page } from '@playwright/test';
-import { demoWorkspace, freshClient, unique } from './assign-helpers';
-import { seedLog, serviceClient, signInAsCoach, WEB_URL } from './helpers';
+import { COACH_PASSWORD, deleteCoach, demoWorkspace, freshClient, newCoachWithClient, signInAs, unique } from './assign-helpers';
+import { seedLog, serviceClient, signInAsCoach, vouchForSession, WEB_URL } from './helpers';
 
 // Coach web small fixes (24 Dec): our own box instead of the browser pop-up (Plans, workout comments), tap an answer
 // for arrows in the form builder, and Return = new line on a touch device in coach messages. Pictures go to
@@ -13,26 +16,30 @@ const SHOTS = process.env.SMALL_SHOTS_DIR;
 const users: string[] = [];
 const templates: string[] = [];
 const logs: string[] = [];
-let madePlanFor: string | null = null;
-// Run with --workers=1. Plans needs a saved presentation: if the demo workspace has none, this makes one and removes it.
-test.beforeAll(async ({ browser }) => {
-  const ws = await demoWorkspace(admin);
-  const have = await admin.from('coaching_presentations').select('id').eq('workspace_id', ws);
-  if (have.error) throw have.error;
-  if (have.data.length > 0) return;
-  const page = await browser.newPage();
-  await signInAsCoach(page);
-  await page.goto('/plans');
-  await page.getByRole('button', { name: 'Start from sample' }).click();
-  await expect(page.getByRole('button', { name: 'Start from sample' })).toBeHidden({ timeout: 30_000 });
-  await page.close();
-  madePlanFor = ws;
-});
+const coaches: Awaited<ReturnType<typeof newCoachWithClient>>[] = [];
+
+/** A coach of their own per test, so tests running at the same time never save or delete each other's presentation. */
+async function ownCoach() {
+  const c = await newCoachWithClient(admin, 'Small');
+  coaches.push(c);
+  return c;
+}
+
+/** Saves the sample presentation for this coach, the way "Start from sample" does (that button has its own test below). */
+async function saveSample(c: { email: string; workspaceId: string }) {
+  const coach = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const signedIn = await coach.auth.signInWithPassword({ email: c.email, password: COACH_PASSWORD });
+  if (signedIn.error) throw signedIn.error;
+  await vouchForSession(coach);
+  const saved = await coach.rpc('save_coaching_presentation', { p_workspace: c.workspaceId, p_expected_revision: 0, p_doc: sampleCoachingPlan('Small Gym', randomUUID) as never });
+  if (saved.error) throw saved.error;
+}
+
 test.afterAll(async () => {
-  if (madePlanFor) await admin.from('coaching_presentations').delete().eq('workspace_id', madePlanFor);
   if (logs.length) await admin.from('workout_logs').delete().in('id', logs);
   if (templates.length) await admin.from('form_templates').delete().in('id', templates);
   for (const id of users) await admin.auth.admin.deleteUser(id);
+  for (const c of coaches) await deleteCoach(admin, c);
 });
 
 async function shot(page: Page, name: string, scheme: string, width: number) {
@@ -46,6 +53,15 @@ const VIEWS = [
   { width: 390, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   { width: 1280, use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false } },
 ] as const;
+
+test('Plans: "Start from sample" saves the sample', async ({ page }) => {
+  const coach = await ownCoach();
+  await signInAs(page, coach.email);
+  await page.goto('/plans');
+  await page.getByRole('button', { name: 'Start from sample' }).click();
+  await expect(page.getByRole('region', { name: 'Saved presentation' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Start from sample' })).toBeHidden();
+});
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const v of VIEWS) {
@@ -61,7 +77,9 @@ for (const scheme of ['light', 'dark'] as const) {
           confirms.push(d.message());
           void d.dismiss();
         });
-        await signInAsCoach(page);
+        const coach = await ownCoach();
+        await saveSample(coach);
+        await signInAs(page, coach.email);
         await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: WEB_URL }]);
         await page.goto('/plans/edit');
         const name = page.locator('input[type="text"]').first();
@@ -91,7 +109,7 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(confirms).toEqual([]);
 
         // Delete comment
-        const ws = await demoWorkspace(admin);
+        const ws = coach.workspaceId;
         const client = await freshClient(admin, ws, 'Dana', `Lee${unique()}`);
         users.push(client);
         const logId = await seedLog(admin, { workspaceId: ws, clientId: client, name: `Talk ${unique()}`, startedAt: new Date(Date.now() - 6_000_000).toISOString(), finishedAt: new Date(Date.now() - 3_600_000).toISOString() });
