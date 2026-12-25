@@ -16,7 +16,7 @@ import {
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import type { CoachPictureUrls } from '@/lib/coach-pictures';
+import type { CoachPicture } from '@/lib/coach-pictures';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useCoachPictures } from '@/lib/use-exercise-details';
 import { useSession } from '@/lib/session';
@@ -37,7 +37,7 @@ const MAX_SHOWN = 50;
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
 /** The thumbnail wants an exercise detail; a library row has the photo, muscles and equipment already. */
-const detailOf = (r: ExerciseIndexRow, coachPictures?: CoachPictureUrls[]): ExerciseDetail => ({
+const detailOf = (r: ExerciseIndexRow, coachPictures?: CoachPicture[]): ExerciseDetail => ({
   id: r.id,
   name: r.name,
   imagePaths: ownExerciseImages([r.imagePath]),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { startRenewal } from './coach-pictures-renew';
-import type { CoachPictureUrls } from './coach-pictures';
+import type { CoachPicture } from './coach-pictures';
 import type { ExerciseDetail } from './exercise-detail';
 import { coachPicturesFor, exerciseDetailsFor, prefetchExerciseImages } from './exercise-detail-api';
 import { useSession } from './session';
@@ -55,7 +55,7 @@ export function useExerciseDetails(ids: readonly string[]): Record<string, Exerc
   }, [details, coach]);
 }
 
-const NONE: Record<string, CoachPictureUrls[]> = {};
+const NONE: Record<string, CoachPicture[]> = {};
 
 /**
  * The coach's pictures of these exercises in the client's workspace (null ids: all of that workspace's), signed.
@@ -68,15 +68,15 @@ export function useCoachPictures(
   workspaceId: string | null,
   ids: readonly string[] | null,
   thumbsOnly = false,
-): Record<string, CoachPictureUrls[]> {
+): Record<string, CoachPicture[]> {
   const key = ids === null ? '*' : [...new Set(ids)].sort().join(',');
-  const [found, setFound] = useState<{ scope: string; pictures: Record<string, CoachPictureUrls[]> }>({ scope: '', pictures: NONE });
+  const [found, setFound] = useState<{ scope: string; pictures: Record<string, CoachPicture[]> }>({ scope: '', pictures: NONE });
   const scope = `${userId}/${workspaceId}/${key}`;
   useEffect(() => {
     if (!userId || !workspaceId || !key) return;
     const pictures = coachPicturesFor(userId, workspaceId);
     const wanted = key === '*' ? null : key.split(',');
-    const seen = pictures.peek(wanted);
+    const seen = pictures.peek(wanted, thumbsOnly);
     setFound({ scope, pictures: Object.keys(seen).length > 0 ? seen : NONE });
     return startRenewal({
       pictures,

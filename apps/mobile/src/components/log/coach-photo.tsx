@@ -1,15 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Image as CachedImage } from 'expo-image';
-import type { CoachPictureUrls } from '@/lib/coach-pictures';
+import type { CoachPicture } from '@/lib/coach-pictures';
 
 /** What to show for one coach picture: the signed link, and the stable key the image cache files it under. */
 export type CoachSource = { uri: string; cacheKey: string };
 
-export const coachThumbSource = (c: CoachPictureUrls | undefined): CoachSource | undefined =>
+export const coachThumbSource = (c: CoachPicture | undefined): CoachSource | undefined =>
   c ? { uri: c.thumbUrl, cacheKey: c.thumbPath } : undefined;
-export const coachFullSource = (c: CoachPictureUrls | undefined): CoachSource | undefined =>
-  c ? { uri: c.url, cacheKey: c.path } : undefined;
+export const coachFullSource = (c: CoachPicture | undefined): CoachSource | undefined =>
+  c && 'url' in c ? { uri: c.url, cacheKey: c.path } : undefined;
 
 /**
  * One picture slot that fills its parent. The library picture shows first; the coach's own loads on top, out of sight,
@@ -25,6 +25,7 @@ export function LayeredPhoto({
   placeholder,
   label,
   onSize,
+  onCoachError,
 }: {
   library: string | undefined;
   coach: CoachSource | undefined;
@@ -33,9 +34,13 @@ export function LayeredPhoto({
   label?: string;
   /** The natural size of the picture that just loaded (the sheet shapes its box to it). */
   onSize?: (width: number, height: number) => void;
+  /** The coach's picture failed to load at this link. */
+  onCoachError?: (uri: string) => void;
 }) {
   const [coachLoaded, setCoachLoaded] = useState(false);
-  const [coachFailed, setCoachFailed] = useState(false);
+  // Which link failed, not just that one did: a renewed link (new uri, same picture) is tried again.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const coachFailed = coach !== undefined && coach.uri === failedUri;
   const [libraryFailed, setLibraryFailed] = useState(false);
   const showLibrary = !!library && !libraryFailed && !coachLoaded;
   return (
@@ -68,7 +73,10 @@ export function LayeredPhoto({
               setCoachLoaded(true);
               onSize?.(e.source.width, e.source.height);
             }}
-            onError={() => setCoachFailed(true)}
+            onError={() => {
+              setFailedUri(coach.uri);
+              onCoachError?.(coach.uri);
+            }}
           />
         </View>
       ) : null}

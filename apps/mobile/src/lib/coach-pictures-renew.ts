@@ -2,16 +2,18 @@
 // fall back to the library's pictures when new details open. Loads at once, again shortly before the links run out,
 // and when the app comes back to the foreground if they are out or close to it. Never renews in the background.
 // Timers, app state and the load are injected, so it is unit tested without a phone.
-import type { CoachPictureUrls, CoachPictures } from './coach-pictures';
+import type { CoachPicture, CoachPictures } from './coach-pictures';
 
-/** Never sooner than this between tries, so a failing renewal (offline) does not hammer the server. */
+/** Never sooner than this between tries when links are due. */
 export const MIN_RETRY_MS = 60 * 1000;
+/** After a failed read or signing: wait 1, 2, 4, 8 minutes, then 15 at most. */
+export const RETRY_BACKOFF_MS = [1, 2, 4, 8, 15].map((m) => m * 60 * 1000);
 
 export function startRenewal(deps: {
   pictures: CoachPictures;
   ids: readonly string[] | null;
   thumbsOnly?: boolean;
-  onResult: (found: Record<string, CoachPictureUrls[]>) => void;
+  onResult: (found: Record<string, CoachPicture[]>) => void;
   isActive: () => boolean;
   /** Calls back when the app returns to the foreground; returns the unsubscribe. */
   onForeground: (cb: () => void) => () => void;
@@ -19,6 +21,8 @@ export function startRenewal(deps: {
   const { pictures, ids, onResult } = deps;
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let failures = 0; // in a row
+  let lastOk = false;
 
   const clear = () => {
     if (timer !== null) clearTimeout(timer);
@@ -27,20 +31,24 @@ export function startRenewal(deps: {
 
   async function run(): Promise<void> {
     clear();
-    const found = await pictures.load(ids, { thumbsOnly: deps.thumbsOnly });
+    const { pictures: found, ok } = await pictures.loadWithStatus(ids, { thumbsOnly: deps.thumbsOnly });
     if (!alive) return;
     onResult(found);
-    const wait = pictures.renewInMs(ids);
+    lastOk = ok;
+    failures = ok ? 0 : failures + 1;
+    // Success with nothing signed (the coach has no pictures of these): nothing to renew, so no timer at all.
+    const wait = ok ? pictures.renewInMs(ids, deps.thumbsOnly) : RETRY_BACKOFF_MS[Math.min(failures, RETRY_BACKOFF_MS.length) - 1];
+    if (wait === null) return;
     timer = setTimeout(() => {
       timer = null;
       if (deps.isActive()) void run(); // in the background the foreground event renews instead
-    }, Math.max(wait ?? MIN_RETRY_MS, MIN_RETRY_MS));
+    }, ok ? Math.max(wait, MIN_RETRY_MS) : wait);
   }
 
   const unsubscribe = deps.onForeground(() => {
     if (!alive) return;
-    const due = pictures.renewInMs(ids);
-    if (due === null || due === 0) void run();
+    // Back in the foreground: retry after a failure, or renew links that are out or close to it. Nothing otherwise.
+    if (!lastOk || pictures.renewInMs(ids, deps.thumbsOnly) === 0) void run();
   });
   void run();
 

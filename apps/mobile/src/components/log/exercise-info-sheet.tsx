@@ -40,9 +40,12 @@ export function ExerciseInfoSheet({
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
   // The coach's own pictures replace the library's for this exercise (start, then end). Each slot shows the library's
   // picture until the coach's has loaded, and keeps it if the coach's can't load.
-  const coach = detail?.coachPictures ?? [];
+  // The pair is shown together: if either of the coach's links failed, both fall back to the library's.
+  const [failedLinks, setFailedLinks] = useState<readonly string[]>([]);
+  const coach = (detail?.coachPictures ?? []).slice(0, 2).map(coachFullSource);
+  const coachOk = coach.length > 0 && coach.every((c) => c !== undefined && !failedLinks.includes(c.uri));
   const library = (detail?.imagePaths ?? []).map((p) => exerciseImageUrl(p));
-  const slots = (coach.length > 0 ? coach : library).slice(0, 2).map((_, i) => ({ coach: coachFullSource(coach[i]), library: library[i] }));
+  const slots = (coachOk ? coach : library).map((_, i) => ({ coach: coachOk ? coach[i] : undefined, library: library[i] }));
 
   return (
     <Modal visible={name !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
@@ -68,6 +71,7 @@ export function ExerciseInfoSheet({
                   coach={slot.coach}
                   label={`${name ?? 'Exercise'} ${slots.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
                   borderRadius={radius.card}
+                  onCoachError={(uri) => setFailedLinks((f) => [...f, uri])}
                 />
               ))}
             </View>
@@ -135,7 +139,7 @@ const DEFAULT_PHOTO_RATIO = 1.5;
  * One photo at its own shape, never cropped: library photos are 3:2 or portrait, our illustrations square, so a
  * fixed-height box cut heads and feet off (PO, 2026-11-24).
  */
-function SheetPhoto({ library, coach, label, borderRadius }: { library: string | undefined; coach: CoachSource | undefined; label: string; borderRadius: number }) {
+function SheetPhoto({ library, coach, label, borderRadius, onCoachError }: { library: string | undefined; coach: CoachSource | undefined; label: string; borderRadius: number; onCoachError: (uri: string) => void }) {
   const [ratio, setRatio] = useState(DEFAULT_PHOTO_RATIO);
   return (
     <View style={[styles.photo, { aspectRatio: ratio, borderRadius, overflow: 'hidden' }]}>
@@ -145,6 +149,7 @@ function SheetPhoto({ library, coach, label, borderRadius }: { library: string |
         fit="contain"
         label={label}
         placeholder={null}
+        onCoachError={onCoachError}
         onSize={(width, height) => {
           if (width > 0 && height > 0) setRatio(width / height);
         }}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { coachPicturesKey, createCoachPictures, parseStoredPaths, type CoachPictureRow } from './coach-pictures';
+import { coachPicturesKey, createCoachPictures, parseStoredPaths, type CoachPictureRow, type CoachPictureUrls } from './coach-pictures';
 import { memoryStorage } from './log-fixtures';
 
 const row = (id: string, n = 1): CoachPictureRow => ({
@@ -149,9 +149,9 @@ describe('createCoachPictures', () => {
   it('gives each picture a stable key that does not change when only the link is renewed', async () => {
     const t = { now: 0 };
     const { c } = make({}, t);
-    const a = (await c.load(['e1'])).e1[0];
+    const a = (await c.load(['e1'])).e1[0] as CoachPictureUrls;
     t.now = 55 * 60 * 1000;
-    const b = (await c.load(['e1'])).e1[0];
+    const b = (await c.load(['e1'])).e1[0] as CoachPictureUrls;
     expect(b.url).toBe(a.url); // same fake token in this test...
     expect(a.path).toBe('w/e1/a.webp');
     expect(a.thumbPath).toBe('w/e1/a-thumb.webp');
@@ -165,5 +165,31 @@ describe('createCoachPictures', () => {
     expect(c.renewInMs(['e1'])).toBe(50 * 60 * 1000);
     t.now = 51 * 60 * 1000;
     expect(c.renewInMs(['e1'])).toBe(0);
+  });
+
+  it('thumbnail-only results carry no full-size url or path (they must never be filed under the full picture)', async () => {
+    const { c } = make();
+    const out = await c.load(null, { thumbsOnly: true });
+    expect(out.e1[0]).toEqual({ thumbUrl: 'https://signed/w/e1/a-thumb.webp?t=1', thumbPath: 'w/e1/a-thumb.webp' });
+    expect(c.peek(null, true).e1[0]).toEqual(out.e1[0]);
+  });
+
+  it('peek and renewInMs for thumbnails ignore full-size links', async () => {
+    const t = { now: 0 };
+    const { c } = make({}, t);
+    await c.load(['e1']); // full + thumbs signed at 0
+    t.now = 55 * 60 * 1000; // all within the margin
+    const thumbs = make({}, t).c;
+    await thumbs.load(null, { thumbsOnly: true });
+    expect(thumbs.renewInMs(null, true)).toBe(50 * 60 * 1000); // only thumbs count; the full-size ones were never signed here
+    expect(thumbs.peek(null).e1).toBeUndefined(); // no full links signed, so no full pictures
+  });
+
+  it('reports success only when the read and the signing worked', async () => {
+    expect((await make().c.loadWithStatus(['e1'])).ok).toBe(true);
+    expect((await make({ fetchRows: () => Promise.resolve([]) }).c.loadWithStatus(['e1'])).ok).toBe(true); // nothing to show is fine
+    expect((await make({ fetchRows: () => Promise.reject(new Error('x')) }).c.loadWithStatus(['e1'])).ok).toBe(false);
+    expect((await make({ signPaths: () => Promise.reject(new Error('x')) }).c.loadWithStatus(['e1'])).ok).toBe(false);
+    expect((await make({ signPaths: () => Promise.resolve(new Map()) }).c.loadWithStatus(['e1'])).ok).toBe(false);
   });
 });

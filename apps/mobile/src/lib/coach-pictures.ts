@@ -7,13 +7,12 @@ import { overridePictures, type OverridePicture, type OverridePictureColumns } f
 import type { KeyValueStorage } from './log-store';
 
 /** One of the coach's pictures, ready to show: the full picture and its small thumbnail (signed links). */
-export type CoachPictureUrls = {
-  url: string;
-  thumbUrl: string;
-  /** The storage paths: stable for a picture (a new picture gets a new path), so they make the image cache key, and a renewed link does not reload the picture. */
-  path: string;
-  thumbPath: string;
-};
+/** The small picture: its signed link and its storage path (stable for a picture, so it is the image cache key). */
+export type CoachThumb = { thumbUrl: string; thumbPath: string };
+/** Both sizes. Only full results carry `url`/`path`, so a thumbnail can never be filed under the full picture's key. */
+export type CoachPictureUrls = CoachThumb & { url: string; path: string };
+/** What a screen gets: full pictures, or thumbnails only (long lists). */
+export type CoachPicture = CoachThumb | CoachPictureUrls;
 
 export type CoachPictureRow = OverridePictureColumns & { exercise_id: string };
 
@@ -47,16 +46,17 @@ export function parseStoredPaths(raw: string | null): Paths {
 
 export type CoachPictures = {
   /** What is already signed in memory for these exercises (for the first paint). */
-  peek(ids: readonly string[] | null): Record<string, CoachPictureUrls[]>;
+  peek(ids: readonly string[] | null, thumbsOnly?: boolean): Record<string, CoachPicture[]>;
   /** Milliseconds until the first of these exercises' links should be renewed (0: now); null when none is signed. */
-  renewInMs(ids: readonly string[] | null): number | null;
+  renewInMs(ids: readonly string[] | null, thumbsOnly?: boolean): number | null;
   /**
    * The coach's pictures for these exercises (null: every exercise of the workspace that has some). Reads the server;
    * if that fails, uses the paths saved last time, and a failure to sign keeps the links still good. Exercises without
-   * pictures are left out. With thumbsOnly (a long list) only thumbnails are signed and `url` repeats the thumbnail link.
-   * Never throws.
+   * pictures are left out. With thumbsOnly (a long list) only thumbnails are signed and returned. Never throws.
    */
-  load(ids: readonly string[] | null, opts?: { thumbsOnly?: boolean }): Promise<Record<string, CoachPictureUrls[]>>;
+  load(ids: readonly string[] | null, opts?: { thumbsOnly?: boolean }): Promise<Record<string, CoachPicture[]>>;
+  /** Like load, and says whether the server read and the signing both worked (nothing to show is still ok). */
+  loadWithStatus(ids: readonly string[] | null, opts?: { thumbsOnly?: boolean }): Promise<{ pictures: Record<string, CoachPicture[]>; ok: boolean }>;
 };
 
 export function createCoachPictures(deps: {
@@ -83,15 +83,17 @@ export function createCoachPictures(deps: {
     return l && l.expiresAt - now() > margin ? l.url : undefined;
   }
 
-  const signedFor = (ps: readonly OverridePicture[], thumbsOnly: boolean): CoachPictureUrls[] =>
-    ps.flatMap((p) => {
+  const signedFor = (ps: readonly OverridePicture[], thumbsOnly: boolean): CoachPicture[] =>
+    ps.flatMap((p): CoachPicture[] => {
       const thumbUrl = linkOf(p.thumbPath);
-      const url = thumbsOnly ? thumbUrl : linkOf(p.path);
-      return url && thumbUrl ? [{ url, thumbUrl, path: p.path, thumbPath: p.thumbPath }] : [];
+      if (!thumbUrl) return [];
+      if (thumbsOnly) return [{ thumbUrl, thumbPath: p.thumbPath }];
+      const url = linkOf(p.path);
+      return url ? [{ url, thumbUrl, path: p.path, thumbPath: p.thumbPath }] : [];
     });
 
-  function view(ids: readonly string[] | null, thumbsOnly = false): Record<string, CoachPictureUrls[]> {
-    const out: Record<string, CoachPictureUrls[]> = {};
+  function view(ids: readonly string[] | null, thumbsOnly = false): Record<string, CoachPicture[]> {
+    const out: Record<string, CoachPicture[]> = {};
     for (const id of ids ?? Object.keys(paths)) {
       const signed = signedFor(paths[id] ?? [], thumbsOnly);
       if (signed.length > 0) out[id] = signed;
@@ -102,52 +104,57 @@ export function createCoachPictures(deps: {
   const filesOf = (ids: readonly string[] | null, thumbsOnly: boolean) =>
     (ids ?? Object.keys(paths)).flatMap((id) => (paths[id] ?? []).flatMap((p) => (thumbsOnly ? [p.thumbPath] : [p.path, p.thumbPath])));
 
-  async function sign(ids: readonly string[] | null, thumbsOnly: boolean): Promise<void> {
-    const need = filesOf(ids, thumbsOnly).filter((f) => !linkOf(f, REFRESH_MARGIN_MS));
-    if (need.length === 0) return;
-    const signed = await signPaths([...new Set(need)]);
+  /** True when every file that needed a link got one. */
+  async function sign(ids: readonly string[] | null, thumbsOnly: boolean): Promise<boolean> {
+    const need = [...new Set(filesOf(ids, thumbsOnly).filter((f) => !linkOf(f, REFRESH_MARGIN_MS)))];
+    if (need.length === 0) return true;
+    const signed = await signPaths(need);
     for (const [path, url] of signed) links.set(path, { url, expiresAt: now() + COACH_PICTURE_LINK_SECONDS * 1000 });
+    return need.every((f) => signed.has(f));
+  }
+
+  async function loadWithStatus(ids: readonly string[] | null, opts?: { thumbsOnly?: boolean }) {
+    const thumbsOnly = opts?.thumbsOnly ?? false;
+    try {
+      // What was saved last time fills in once, at the first load; after that the server's word for an exercise
+      // asked about always wins (a removed picture must not come back with a later load).
+      if (!savedMerged) {
+        savedMerged = true;
+        const saved = parseStoredPaths(await storage.getItem(key).catch(() => null));
+        for (const id of Object.keys(saved)) if (!paths[id]) paths[id] = saved[id]!;
+      }
+      let rows: CoachPictureRow[] | null = null;
+      try {
+        rows = await fetchRows(ids);
+      } catch {
+        rows = null; // offline or refused: the saved paths stand
+      }
+      if (rows) {
+        for (const id of ids ?? Object.keys(paths)) delete paths[id];
+        for (const r of rows) {
+          const ps = overridePictures(r);
+          if (ps.length > 0) paths[r.exercise_id] = ps;
+        }
+        const snapshot = JSON.stringify(paths);
+        writes = writes.then(() => storage.setItem(key, snapshot)).catch(() => undefined);
+      }
+      const signedAll = await sign(ids, thumbsOnly);
+      return { pictures: view(ids, thumbsOnly), ok: rows !== null && signedAll };
+    } catch {
+      return { pictures: view(ids, thumbsOnly), ok: false }; // keep the last answer: links still good, else the library's
+    }
   }
 
   return {
-    peek: (ids) => view(ids),
-    renewInMs(ids) {
-      const soon = filesOf(ids, false).flatMap((f) => {
+    peek: (ids, thumbsOnly = false) => view(ids, thumbsOnly),
+    renewInMs(ids, thumbsOnly = false) {
+      const soon = filesOf(ids, thumbsOnly).flatMap((f) => {
         const l = links.get(f);
         return l ? [l.expiresAt - REFRESH_MARGIN_MS - now()] : [];
       });
       return soon.length === 0 ? null : Math.max(0, Math.min(...soon));
     },
-    async load(ids, opts) {
-      const thumbsOnly = opts?.thumbsOnly ?? false;
-      try {
-        // What was saved last time fills in once, at the first load; after that the server's word for an exercise
-        // asked about always wins (a removed picture must not come back with a later load).
-        if (!savedMerged) {
-          savedMerged = true;
-          const saved = parseStoredPaths(await storage.getItem(key).catch(() => null));
-          for (const id of Object.keys(saved)) if (!paths[id]) paths[id] = saved[id]!;
-        }
-        let rows: CoachPictureRow[] | null = null;
-        try {
-          rows = await fetchRows(ids);
-        } catch {
-          rows = null; // offline or refused: the saved paths stand
-        }
-        if (rows) {
-          for (const id of ids ?? Object.keys(paths)) delete paths[id];
-          for (const r of rows) {
-            const ps = overridePictures(r);
-            if (ps.length > 0) paths[r.exercise_id] = ps;
-          }
-          const snapshot = JSON.stringify(paths);
-          writes = writes.then(() => storage.setItem(key, snapshot)).catch(() => undefined);
-        }
-        await sign(ids, thumbsOnly);
-        return view(ids, thumbsOnly);
-      } catch {
-        return view(ids, thumbsOnly); // keep the last answer: links still good, else the library's pictures
-      }
-    },
+    loadWithStatus,
+    load: async (ids, opts) => (await loadWithStatus(ids, opts)).pictures,
   };
 }

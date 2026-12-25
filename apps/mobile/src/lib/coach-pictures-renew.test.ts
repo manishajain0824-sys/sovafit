@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CoachPictures } from './coach-pictures';
+import { createCoachPictures, type CoachPictureRow, type CoachPictures } from './coach-pictures';
+import { memoryStorage } from './log-fixtures';
 import { MIN_RETRY_MS, startRenewal } from './coach-pictures-renew';
 
 const HOUR_LEFT = 50 * 60 * 1000;
 
 function setup(over: { renew?: () => number | null; active?: () => boolean } = {}) {
   const load = vi.fn(() => Promise.resolve({}));
+  const loadWithStatus = vi.fn(() => Promise.resolve({ pictures: {}, ok: true }));
   const renewInMs = vi.fn(over.renew ?? (() => HOUR_LEFT));
-  const pictures = { load, renewInMs, peek: () => ({}) } as unknown as CoachPictures;
+  const pictures = { load, loadWithStatus, renewInMs, peek: () => ({}) } as unknown as CoachPictures;
   let foreground: () => void = () => undefined;
   const unsubscribe = vi.fn();
   const onResult = vi.fn();
@@ -21,7 +23,7 @@ function setup(over: { renew?: () => number | null; active?: () => boolean } = {
       return unsubscribe;
     },
   });
-  return { load, renewInMs, stop, unsubscribe, onResult, fire: () => foreground() };
+  return { load: loadWithStatus, renewInMs, stop, unsubscribe, onResult, fire: () => foreground() };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -80,5 +82,47 @@ describe('startRenewal', () => {
     await vi.advanceTimersByTimeAsync(HOUR_LEFT * 2);
     expect(h.load).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const real = (over: { fetchRows?: () => Promise<CoachPictureRow[]>; signPaths?: (p: string[]) => Promise<Map<string, string>> } = {}) => {
+    const fetchRows = vi.fn(over.fetchRows ?? (() => Promise.resolve([])));
+    const signPaths = vi.fn(over.signPaths ?? ((p: string[]) => Promise.resolve(new Map(p.map((x) => [x, `u/${x}`] as const)))));
+    const pictures = createCoachPictures({ storage: memoryStorage(), userId: 'u', workspaceId: 'w', fetchRows, signPaths });
+    let foreground: () => void = () => undefined;
+    startRenewal({ pictures, ids: ['e1'], onResult: () => undefined, isActive: () => true, onForeground: (cb) => ((foreground = cb), () => undefined) });
+    return { fetchRows, fire: () => foreground() };
+  };
+
+  it('asks the server once when the coach has no pictures: no timer, no reload on foreground', async () => {
+    const h = real();
+    await flush();
+    expect(h.fetchRows).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000);
+    h.fire();
+    await flush();
+    expect(h.fetchRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed read with a growing wait: 1, 2, 4, 8, then 15 minutes at most', async () => {
+    const h = real({ fetchRows: () => Promise.reject(new Error('offline')) });
+    await flush();
+    const min = 60 * 1000;
+    let calls = 1;
+    for (const wait of [1, 2, 4, 8, 15, 15]) {
+      await vi.advanceTimersByTimeAsync(wait * min - 1);
+      expect(h.fetchRows).toHaveBeenCalledTimes(calls);
+      await vi.advanceTimersByTimeAsync(1);
+      calls += 1;
+      expect(h.fetchRows).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it('retries on foreground after a failure', async () => {
+    const h = real({ fetchRows: () => Promise.reject(new Error('offline')) });
+    await flush();
+    h.fire();
+    await flush();
+    expect(h.fetchRows).toHaveBeenCalledTimes(2);
   });
 });
