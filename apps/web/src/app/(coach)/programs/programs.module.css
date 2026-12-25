@@ -455,6 +455,25 @@
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 
+/* The bar that offers Undo after a workout is removed: a dark pill in Light, a cream one in Dark (pic-1). */
+.undoRegion { position: fixed; z-index: 20; left: 0; right: 0; bottom: calc(var(--ct-space-6) + var(--coach-menu-room, 0px)); display: flex; justify-content: center; pointer-events: none; }
+.undoBar {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-6);
+  max-width: calc(100vw - 32px);
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-ink);
+  color: var(--ct-bg);
+  font-weight: 600;
+  box-shadow: var(--ct-shadow-lg);
+  pointer-events: auto;
+}
+.undoButton { min-height: 44px; margin: -12px -8px; padding: 0 var(--ct-space-2); border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
+/* The site's focus ring is ink, the same as the bar. */
+.undoButton:focus-visible { outline-color: currentColor; outline-offset: -4px; border-radius: 6px; }
+
 /* ---------- Dialogs ---------- */
 .dialog {
   width: min(480px, calc(100vw - 32px));
