@@ -28,6 +28,10 @@ describe("Today's done card", () => {
     expect(done).toContain('style={[styles.row, styles.top, { gap: space[2.5] }]}');
     expect(upNext).toContain('{ paddingHorizontal: space[4.5], paddingTop: space[3.5], paddingBottom: space[4], gap: stacked ? space[1] : space[3], minHeight: tapTarget.min }');
   });
+  it('with Up next the card adds no padding or gap of its own: the two rows carry the 18 (seen in the simulator: 34 at the sides)', () => {
+    expect(done).toContain('<View style={[l1Card(scheme), styles.doneShell, styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>');
+    expect(cards).toContain('doneShell: { padding: 0, gap: 0 },');
+  });
   it('lets a long title wrap to three lines over a photo, two on the plain card', () => {
     expect(done.match(/numberOfLines=\{[^}]*\}/g)).toEqual(['numberOfLines={photo ? 3 : 2}']);
   });

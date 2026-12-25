@@ -393,7 +393,7 @@ function DoneRow({
   // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board). With
   // a photo, it spans both rows.
   return (
-    <View style={[l1Card(scheme), styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>
+    <View style={[l1Card(scheme), styles.doneShell, styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>
       {photo ? <CardPhoto wide photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       {summary}
       <UpNextRow upNext={upNext} overPhoto={photo !== null} />
@@ -928,6 +928,8 @@ const styles = StyleSheet.create({
   doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   doneTickMark: { color: palette.onSuccess, fontSize: 13 },
   clip: { overflow: 'hidden' },
+  /** The done card with Up next under it: the two rows carry the padding (18), so the card's own 16 and its 8 gap go. */
+  doneShell: { padding: 0, gap: 0 },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {
     fontFamily: fontFamilyFor('sans', 800),
