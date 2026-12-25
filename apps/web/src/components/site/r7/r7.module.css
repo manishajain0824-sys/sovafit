@@ -138,7 +138,7 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 .read{position:relative;padding-bottom:56px}
 .readPhoto{position:relative;aspect-ratio:3/2;border-radius:24px;overflow:hidden;background:var(--well)}
 .readPhoto img{width:100%;height:100%;object-fit:cover}
-.pins{position:absolute;inset:0;margin:0;padding:0;list-style:none}
+.pins{position:absolute;inset:0;container-type:size;margin:0;padding:0;list-style:none}
 .pin{--pin:var(--ct-card);position:absolute;left:var(--x);top:var(--y);width:0;height:0}
 .pin::before{content:"";position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:999px;background:var(--ct-primary);box-shadow:0 0 0 2.5px var(--pin)}
 .pinLine{position:absolute;background:var(--pin);top:-.75px;height:1.5px;width:30px}
@@ -148,6 +148,20 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 .pin_r .chip{left:36px}
 .pin_l .pinLine{right:6px}
 .pin_l .chip{right:36px}
+/* Larger text (from 125% to 150%, by photo width): Calves leaves the photo, as on a phone, so it can't cover Feet turn out. In em, so normal text never gets here. */
+@container (max-width:32em){.pin.pinPhone_off{display:none}}
+/* The same, beside the body map card: Feet turn out moves clear of the card. */
+@media (min-width:641px){@container (max-width:20em){.pin_l .chip{right:12px}}}
+/* The same, on a phone: the two labels wrap inside the photo, Glute medius from its top edge, Feet turn out from its bottom edge
+   (53 and 87 are their dots' heights in PINS, marketing/page.tsx). */
+@container (max-width:15em){
+  .pin.pin_l .chip{transform:none;white-space:normal;width:max-content;max-width:calc(77cqw - 32px)}
+  .pin.pin_l:first-child .chip{top:calc(4px - 53cqh)}
+  .pin.pin_l:last-child .chip{top:auto;bottom:calc(4px - 13cqh)}
+}
+@container (max-width:10em){
+  .pin.pin_l .chip{padding-block:2px;line-height:1.15}
+}
 .readCard{position:absolute;left:-32px;bottom:0;width:46%;z-index:2}
 @media (prefers-reduced-motion:no-preference){
   .pin::before{animation:pinDot .35s calc(var(--i) * 150ms + 350ms) cubic-bezier(.2,.7,.2,1) both}

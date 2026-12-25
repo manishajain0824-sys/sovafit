@@ -319,9 +319,9 @@ test.describe('home: Follow one client', () => {
       expect(cut, `cut off at ${width}`).toEqual([]);
     }
   });
-  test('at 200% text no words sit on each other in the header, the five steps and the progress cards', async ({ page }) => {
+  test('at 200% text no words sit on each other in the header, the photo labels, the five steps and the progress cards', async ({ page }) => {
     await preview(page);
-    for (const width of [320, 390, 1280]) {
+    for (const width of [320, 390, 641, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${SITE}/`);
       await page.locator('#progress').scrollIntoViewIfNeeded();
@@ -330,7 +330,7 @@ test.describe('home: Follow one client', () => {
         for (const [el, size] of sizes) el.style.fontSize = `${size * 2}px`;
         const edge = document.documentElement.clientWidth;
         const out: string[] = [];
-        for (const root of document.querySelectorAll('header, [data-follow] [role=tablist], [data-follow] [id$=-panel], #progress [data-move]')) {
+        for (const root of document.querySelectorAll('header, figure ul, [data-follow] [role=tablist], [data-follow] [id$=-panel], #progress [data-move]')) {
           // Every visible line of text, with the element it belongs to.
           const lines: { text: string; el: Element; r: DOMRect }[] = [];
           const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -341,7 +341,12 @@ test.describe('home: Follow one client', () => {
             range.selectNodeContents(n);
             for (const r of range.getClientRects()) if (r.width > 1) lines.push({ text: n.textContent.trim().slice(0, 20), el, r });
           }
+          // The photo labels must also stay inside the photo and clear of the body map card on it.
+          const photo = root.matches('figure ul') ? root.getBoundingClientRect() : null;
+          const card = photo ? root.parentElement!.nextElementSibling!.getBoundingClientRect() : null;
           lines.forEach((a, i) => {
+            if (photo && (a.r.left < photo.left || a.r.right > photo.right || a.r.top < photo.top || a.r.bottom > photo.bottom)) out.push(`off the photo: ${a.text}`);
+            if (card && Math.min(a.r.right, card.right) - Math.max(a.r.left, card.left) > 1 && Math.min(a.r.bottom, card.bottom) - Math.max(a.r.top, card.top) > 1) out.push(`under the card: ${a.text}`);
             if (a.r.right > edge + 1 || a.r.left < -1) out.push(`off the page: ${a.text}`);
             for (const b of lines.slice(i + 1)) {
               const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
@@ -352,6 +357,9 @@ test.describe('home: Follow one client', () => {
           });
           if (lines.length === 0 && root.getBoundingClientRect().width > 0 && !root.matches('[id$=-panel]')) out.push('no words found');
         }
+        const menu = document.querySelector('header summary[aria-label="Menu"]')?.getBoundingClientRect();
+        if (menu && menu.width > 0 && (menu.right > edge + 1 || menu.left < -1)) out.push('off the page: menu button');
+        if (!menu) out.push('no menu button found');
         return out;
       });
       expect(bad, `at ${width}`).toEqual([]);
