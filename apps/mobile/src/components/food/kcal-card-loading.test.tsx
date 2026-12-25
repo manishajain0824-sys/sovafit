@@ -45,9 +45,12 @@ describe('KcalCard loading', () => {
     expect(all.filter((e) => e.type === 'Skeleton')).toEqual([]);
   });
 
-  it('leaves the line under the card as it is today while loading (not in the picture, and it would jump in afterwards)', () => {
-    const texts = (c: unknown) => walk(KcalCard({ card: c as never, loading: true })).filter((e) => e.type === 'Text').map((e) => e.props.children);
-    expect(texts({ hasTargets: false, bars })).toContain("Your coach hasn't set targets yet");
+  it('says "Your coach hasn\'t set targets yet" only once the targets were read and there are none', () => {
+    const texts = (props: object) => walk(KcalCard({ card: { hasTargets: false, bars } as never, ...props })).filter((e) => e.type === 'Text').map((e) => e.props.children);
+    const line = "Your coach hasn't set targets yet";
+    expect(texts({ loading: true, noTargetsLine: false })).not.toContain(line);
+    expect(texts({ noTargetsLine: false })).not.toContain(line);
+    expect(texts({ noTargetsLine: true })).toContain(line);
   });
 
   it('keeps the add row while loading', () => {

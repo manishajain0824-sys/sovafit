@@ -21,6 +21,11 @@ it('Food grey rows use the shared fading Skeleton', () => {
   expect(src('components/food/food-ui.tsx')).toContain("from '@/components/ui/skeleton'");
 });
 
-it('the calorie card gets shapes until that day is read', () => {
-  expect(src('app/(app)/(tabs)/(food)/food.tsx')).toMatch(/loading=\{/);
+it('the calorie card waits for the day and for the targets (kcalCardWait), fed by what the targets read really said', () => {
+  const food = src('app/(app)/(tabs)/(food)/food.tsx');
+  expect(food).toContain('kcalCardWait({ dayStatus: status, mealCount: meals.length, hasTargets: dayTarget.targets !== null, targets: food.targetsRead })');
+  expect(food).toContain('loading={cardWait.loading} noTargetsLine={cardWait.noTargetsLine}');
+  const state = src('lib/use-food.tsx');
+  expect(state).toContain("setTargetsRead('read');");
+  expect(state).toContain("setTargetsRead((s) => (s === 'read' ? s : 'failed'))");
 });

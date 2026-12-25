@@ -31,6 +31,7 @@ export function KcalCard({
   eaten = 0,
   kcalTarget = null,
   loading = false,
+  noTargetsLine = true,
   children,
 }: {
   card: KcalCardData;
@@ -42,6 +43,8 @@ export function KcalCard({
   kcalTarget?: number | null;
   /** That day's food is still being read (nothing saved for it yet): grey shapes where the numbers go, never zeros (MJ 24 Dec, pic-2). */
   loading?: boolean;
+  /** False until the targets were really read and there are none: the card never says "hasn't set targets yet" before it knows. */
+  noTargetsLine?: boolean;
   /** The add row (Search, Scan, Manual, Recipes), drawn at the bottom of the card. */
   children?: ReactNode;
 }) {
@@ -54,7 +57,7 @@ export function KcalCard({
   const line = kcalLeftLine(eaten, kcalTarget);
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
-  const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
+  const footer = card.hasTargets ? byYou : noTargetsLine ? "Your coach hasn't set targets yet" : null;
   // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">
