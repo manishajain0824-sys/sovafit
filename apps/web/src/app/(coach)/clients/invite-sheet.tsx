@@ -125,7 +125,10 @@ function Details({
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
   const busy = moving || resending;
   const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedAs;
-  useEffect(() => onBusy(busy), [busy, onBusy]);
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
   useEffect(() => {
     onDirty(dirty);
     return () => onDirty(false);

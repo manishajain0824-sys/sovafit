@@ -65,4 +65,34 @@ describe('AdaptiveDialog discard question', () => {
     await act(async () => { root.unmount(); });
     el.remove();
   });
+  it('answers: "Keep editing" and "Discard" by default, a screen can give its own words', async () => {
+    for (const [props, keep, close] of [[{}, 'Keep editing', 'Discard'], [{ discardKeepLabel: 'Go back', discardCloseLabel: 'Close anyway' }, 'Go back', 'Close anyway']] as const) {
+      const el = document.createElement('div');
+      document.body.append(el);
+      const root = createRoot(el);
+      await act(async () => {
+        root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} dirty {...props}>body</AdaptiveDialog>);
+      });
+      await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+      const labels = [...el.querySelectorAll('.discardActions button')].map((b) => b.textContent);
+      expect(labels).toEqual([keep, close]);
+      await act(async () => { root.unmount(); });
+      el.remove();
+    }
+  });
+  it('closes when the unsaved work gets saved after × asked', async () => {
+    const onClose = vi.fn();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    const render = (dirty: boolean) =>
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={onClose} dirty={dirty}>body</AdaptiveDialog>);
+    await act(async () => render(true));
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => render(false));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
 });

@@ -10,13 +10,13 @@ import { emptyForm, type FormQuestion } from '@caltracker/shared';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Seen = { dirty?: boolean | undefined; busy?: boolean | undefined; discardTitle?: string | undefined; discardText?: string | undefined };
+type Seen = { discardKeepLabel?: string | undefined; discardCloseLabel?: string | undefined; dirty?: boolean | undefined; busy?: boolean | undefined; discardTitle?: string | undefined; discardText?: string | undefined };
 const seen: { last: Seen } = { last: {} };
 
 vi.mock('@/components/ui', () => ({
   AdaptiveDialog: forwardRef<{ close: () => Promise<void>; requestClose: () => void }, Seen & { children: ReactNode; footer?: ReactNode }>(
     function Dialog({ children, footer, ...rest }, ref) {
-      seen.last = { dirty: rest.dirty, busy: rest.busy, discardTitle: rest.discardTitle, discardText: rest.discardText };
+      seen.last = { dirty: rest.dirty, busy: rest.busy, discardTitle: rest.discardTitle, discardKeepLabel: rest.discardKeepLabel, discardCloseLabel: rest.discardCloseLabel, discardText: rest.discardText };
       useImperativeHandle(ref, () => ({ close: async () => {}, requestClose: () => {} }));
       return (
         <div role="dialog">
@@ -101,6 +101,7 @@ describe('New recovery codes', () => {
     await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Make new codes'));
     expect(seen.last.dirty).toBe(true);
     expect(seen.last.discardTitle).toBe('Close without saving your codes?');
+    expect([seen.last.discardKeepLabel, seen.last.discardCloseLabel]).toEqual(['Go back', 'Close anyway']);
     expect(seen.last.discardText).toBe("They're shown only once, and your old codes no longer work.");
   });
 });

@@ -56,5 +56,10 @@ test('Copy week: pulling down on the scrim or the question keeps the question an
     const after = (await go.boundingBox())!;
     expect(Math.abs(after.y - before.y)).toBeLessThan(2);
   }
-  await expect(page.getByTestId('cell-1-Lunch')).toBeHidden().catch(() => undefined);
+  // Still the Copy week question, and nothing was copied: Cancel closes it and week 2 keeps its own meal.
+  await go.locator('xpath=..').getByRole('button', { name: 'Cancel' }).click();
+  await expect(go).toBeHidden();
+  await expect(page.getByTestId('cell-1-Lunch')).toContainText('Week one soup');
+  await weeks.nth(1).click();
+  await expect(page.getByTestId('cell-1-Lunch')).toContainText('Week two soup');
 });

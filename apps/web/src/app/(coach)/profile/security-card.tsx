@@ -289,6 +289,8 @@ export function NewCodes({ email, onClose, onDone }: { email: string; onClose: (
       busy={pending}
       dirty={codes !== null}
       discardTitle="Close without saving your codes?"
+      discardKeepLabel="Go back"
+      discardCloseLabel="Close anyway"
       discardText="They're shown only once, and your old codes no longer work."
       onClose={() => {
         if (codes) onDone();

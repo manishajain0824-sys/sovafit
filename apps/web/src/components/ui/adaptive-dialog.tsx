@@ -50,6 +50,9 @@ export type AdaptiveDialogProps = {
   discardText?: string;
   /** Replaces the "Discard changes?" words when losing the changes needs its own question (recovery codes). */
   discardTitle?: string;
+  /** The two answers to the discard question; "Keep editing" and "Discard" unless a screen needs its own words. */
+  discardKeepLabel?: string;
+  discardCloseLabel?: string;
   /** Saving: nothing closes it until done. */
   busy?: boolean;
   /** Centred width on iPad and desktop: medium 560, wide 800. */
@@ -93,6 +96,8 @@ export function AdaptiveDialog({
   dirty = false,
   discardText,
   discardTitle,
+  discardKeepLabel = 'Keep editing',
+  discardCloseLabel = 'Discard',
   busy = false,
   size = 'medium',
   role = 'dialog',
@@ -177,6 +182,11 @@ export function AdaptiveDialog({
 
   // Changes saved or undone meanwhile, or saving: nothing to ask about.
   const showDiscard = asking && dirty && !busy;
+  // × was pressed while there was unsaved work, and then the work got saved (a field saves when it loses focus, which
+  // the × press itself does): nothing is left to ask about, so close instead of leaving the window open.
+  useEffect(() => {
+    if (asking && !dirty && !busy) void close();
+  }, [asking, dirty, busy, close]);
   // The question takes focus, so a keyboard or screen reader user meets it.
   useEffect(() => {
     if (showDiscard || confirmBox) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -301,10 +311,10 @@ export function AdaptiveDialog({
           </p>
           <div className={styles.discardActions}>
             <Button variant="secondary" size="compact" onClick={() => setAsking(false)} phSafe>
-              Keep editing
+              {discardKeepLabel}
             </Button>
             <Button variant="danger" size="compact" onClick={() => void close()} phSafe>
-              Discard
+              {discardCloseLabel}
             </Button>
           </div>
         </div>

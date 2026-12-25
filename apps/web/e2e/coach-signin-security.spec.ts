@@ -819,7 +819,7 @@ for (const [label, viewport, touch] of [
           expect(await codesDialog.getByRole('listitem').allTextContents()).toEqual(codes);
         };
         const keep = async () => {
-          await page.getByRole('button', { name: 'Keep editing' }).click();
+          await page.getByRole('button', { name: 'Go back' }).click();
           await expect(question).toBeHidden();
           await sameCodes();
         };
