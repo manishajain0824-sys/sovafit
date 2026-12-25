@@ -73,4 +73,17 @@ describe('PlannerTop, no program', () => {
     expect(view.match(/^ {12}icon$/gm)).toHaveLength(1);
     expect(view).toContain('className={cx(styles.search, icon && styles.searchIcon)}');
   });
+
+  it('wide screens: two halves with a divider, nothing stretched; the select shows the drawn chevron', () => {
+    const css = readFileSync(join(__dirname, 'planner.module.css'), 'utf8');
+    // Program with a program picked and Picked have the analytics half; no program has one half only.
+    expect(html({}).match(/<hr/g)).toHaveLength(1);
+    expect(html({ mode: 'picked', program: null, workoutCount: 3, pickedIds: ['a'] }).match(/<hr/g)).toHaveLength(1);
+    expect(html({ program: null })).not.toContain('<hr');
+    expect(html({})).toContain('M6 9l6 6 6-6');
+    expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.heroSplit \{ display: grid; grid-template-columns: minmax\(0, 1fr\) 1px minmax\(0, 1fr\);/);
+    expect(css).toMatch(/@media \(min-width: 600px\) \{\s*\.modeSeg \{ display: inline-flex; width: auto;/);
+    expect(css).toContain('.scopeSeg { display: flex; width: 100%; max-width: 360px; }');
+    expect(css).toContain('.selectWrap .select { background-image: none; }');
+  });
 });

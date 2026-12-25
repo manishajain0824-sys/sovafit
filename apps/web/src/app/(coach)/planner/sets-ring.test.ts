@@ -16,9 +16,15 @@ describe('ringArcs', () => {
   it('draws one full ring when nothing is working', () => {
     expect(ringArcs(0, 6, 100, 4)).toEqual({ working: null, other: { start: 0, length: 100 } });
   });
-  it('never gives an arc a negative length', () => {
+  it('a very small working share still shows: its arc is never shorter than the gap', () => {
     const a = ringArcs(1, 1000, 100, 4);
-    expect(a.working!.length).toBe(0);
-    expect(a.other!.length).toBeGreaterThan(90);
+    expect(a.working).toEqual({ start: 2, length: 4 });
+    expect(a.other).toEqual({ start: 10, length: 88 });
+  });
+  it('a very small rest still shows, and the two arcs and gaps always fill the ring', () => {
+    const a = ringArcs(999, 1000, 100, 4);
+    expect(a.other!.length).toBe(4);
+    expect(a.working!.length + a.other!.length + 2 * 4).toBe(100);
+    expect(a.other!.start).toBe(a.working!.start + a.working!.length + 4);
   });
 });

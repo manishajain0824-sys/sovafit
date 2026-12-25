@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { programAnalytics, type WorkoutDoc } from '@caltracker/shared';
@@ -90,5 +92,17 @@ describe('ProgramOverview', () => {
     expect(fmtSets(6)).toBe('6');
     expect(fmtSets(4.5)).toBe('4.5');
     expect(setsLine({ total: 57, working: 48, warmUp: 9, nonResistance: 0 })).toBe('57 sets · 48 working');
+  });
+});
+
+describe('Program Overview ring, the look of the drawing', () => {
+  const css = readFileSync(join(__dirname, 'program-overview.module.css'), 'utf8');
+  it('the total is the big serif number, with "sets" small under it', () => {
+    expect(css).toMatch(/\.ringText strong \{ font-family: var\(--ct-font-serif\)[^}]*font-size: 24px; font-weight: 700;/);
+    expect(css).toContain('.ringText span { font-size: 13px; }');
+  });
+  it('each dot sits on the first line of its text, and the divider runs the full width of the card', () => {
+    expect(css).toMatch(/\.splitItem \.keyWorking, \.splitItem \.keyOther \{ align-self: flex-start;/);
+    expect(css).toMatch(/\.ringRow \{ flex: 1 1 100%;/);
   });
 });

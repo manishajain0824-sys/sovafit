@@ -51,6 +51,8 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
       </svg>
     </button>
   );
+  // Two halves (side by side on a wide screen) whenever the analytics half exists: always for Picked, with a program picked for Program.
+  const split = mode === 'picked' || program !== null;
   return (
     <>
       <div role="group" aria-label="Planner view" className={cx(styles.seg, styles.modeSeg)}>
@@ -66,9 +68,10 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
           Program
         </Link>
       </div>
-      <PainterCard variant="hero" className={styles.hero} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'} role="region">
+      <PainterCard variant="hero" className={cx(styles.hero, split && styles.heroSplit)} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'} role="region">
         {mode === 'program' ? (
           <>
+            <div className={styles.heroHalf}>
             <div className={styles.heroHead}>
               <label htmlFor={pickId} className={cx('lbl', styles.heroLabel)}>
                 Program
@@ -80,6 +83,7 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
                 </ButtonLink>
               ) : null}
             </div>
+            <span className={styles.selectWrap}>
             <select id={pickId} className={styles.select} value={program?.id ?? ''} onChange={(e) => onGo(e.target.value ? href({ program: e.target.value, week: '1' }) : href({ mode: 'program' }))}>
               <option value="">Pick a program…</option>
               {programs.map((p) => (
@@ -88,8 +92,11 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
                 </option>
               ))}
             </select>
+              <svg className={styles.selectChevron} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </span>
             {program ? (
-              <>
                 <div className={styles.weekRow}>
                   <IconButton
                     aria-label="Previous week"
@@ -119,12 +126,17 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
                     <Chevron dir="right" />
                   </IconButton>
                 </div>
+            ) : null}
+            </div>
+            {program ? (
+              <>
                 <hr className={styles.heroRule} />
+                <div className={styles.heroHalf}>
                 <div className={styles.heroHead}>
                   <span className={cx('lbl', styles.heroLabel)}>Analytics for</span>
                   {jump}
                 </div>
-                <div role="group" aria-label="Analytics scope" className={cx(styles.seg, styles.modeSeg)}>
+                <div role="group" aria-label="Analytics scope" className={cx(styles.seg, styles.modeSeg, styles.scopeSeg)}>
                   <Link href={href({ program: program.id, week: String(week) })} className={cx(styles.segItem, styles.modeItem)} aria-current={scope === 'week' ? 'page' : undefined} data-ph-capture-attribute-label="planner_scope_week">
                     This Week
                   </Link>
@@ -132,11 +144,13 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
                     Full Program
                   </Link>
                 </div>
+                </div>
               </>
             ) : null}
           </>
         ) : (
           <>
+            <div className={styles.heroHalf}>
             <div className={styles.heroHead}>
               <span className={cx('lbl', styles.heroLabel)}>Compare</span>
               {pickedIds.length > 0 ? (
@@ -150,10 +164,13 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
               <span className={styles.weekCount}>{plural(workoutCount, 'workout')}</span>
             </div>
             {addWorkout}
+            </div>
             <hr className={styles.heroRule} />
+            <div className={styles.heroHalf}>
             <div className={styles.heroHead}>
               <span className={cx('lbl', styles.heroLabel)}>Analytics</span>
               {jump}
+            </div>
             </div>
           </>
         )}

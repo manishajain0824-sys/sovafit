@@ -529,5 +529,25 @@
 .addIcon { position: absolute; left: var(--ct-space-3); top: calc(var(--ct-tap-min) / 2); transform: translateY(-50%); color: var(--ct-text2); pointer-events: none; }
 .searchIcon { padding-left: calc(var(--ct-space-3) + 20px + var(--ct-space-2)); }
 .hero .add { max-width: none; flex: none; width: 100%; }
+/* The card's two halves: what is shown (program or picked workouts), then its analytics. Stacked on a phone. */
+.heroHalf { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+/* The drawn chevron in the select (the week arrows' icon) in place of the filled caret. */
+.selectWrap { position: relative; display: block; min-width: 0; }
+.selectWrap .select { background-image: none; }
+.selectChevron { position: absolute; right: var(--ct-space-3); top: 50%; transform: translateY(-50%); color: var(--ct-text2); pointer-events: none; }
+/* Where the side menu shows, nothing is stretched: the switches keep their own width and the week arrows sit next to the week. */
+@media (min-width: 600px) {
+  .modeSeg { display: inline-flex; width: auto; align-self: flex-start; }
+  .modeSeg .modeItem { flex: 0 0 auto; }
+  .scopeSeg { display: flex; width: 100%; max-width: 360px; }
+  .scopeSeg .modeItem { flex: 1 1 0; }
+  .weekRow { display: flex; justify-content: flex-start; }
+  .weekMid { justify-content: flex-start; }
+}
+/* Wide enough for two readable halves: side by side, a vertical divider between them. */
+@media (min-width: 900px) {
+  .heroSplit { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: var(--ct-space-6); align-items: start; }
+  .heroSplit > .heroRule { width: 1px; height: 100%; border-top: 0; border-left: 1px solid var(--ct-divider); }
+}
 .toolbar .saveState { margin-right: auto; }
 @media (max-width: 359.98px) { .toolbar .saveState { flex-basis: 100%; } .toggles { margin-left: 0; } }

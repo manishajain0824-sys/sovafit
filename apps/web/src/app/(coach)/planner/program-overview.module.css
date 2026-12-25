@@ -28,7 +28,7 @@
 .keyOther { background: var(--ct-text2); opacity: 0.5; }
 .empty { margin: 0; color: var(--ct-text2); }
 
-.ringRow { display: flex; align-items: center; gap: var(--ct-space-4); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.ringRow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--ct-space-4); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
 .ringBox { position: relative; margin: 0; width: 112px; height: 112px; flex: none; }
 .ring { width: 100%; height: 100%; }
 .ringTrack { fill: none; stroke: var(--ct-track); stroke-width: 9; }
@@ -36,8 +36,10 @@
 .ringArc { stroke: var(--ct-brand); }
 .ringOther { stroke: var(--ct-text2); opacity: 0.5; }
 .ringText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.ringText strong { font-size: var(--ct-size-section-heading); color: var(--ct-text); line-height: 1.1; }
+.ringText strong { font-family: var(--ct-font-serif), Georgia, serif; font-size: 24px; font-weight: 700; color: var(--ct-text); line-height: 1.1; }
+.ringText span { font-size: 13px; }
 .split { list-style: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); font-size: var(--ct-size-body); color: var(--ct-text); }
-.splitItem { display: flex; align-items: baseline; gap: var(--ct-space-2); min-width: 0; }
-.splitItem .keyWorking, .splitItem .keyOther { align-self: center; }
+.splitItem { display: flex; align-items: baseline; gap: var(--ct-space-2); min-width: 0; line-height: 1.4; }
+/* The dot sits on the first line of its text, also when the text wraps. */
+.splitItem .keyWorking, .splitItem .keyOther { align-self: flex-start; margin-top: calc(0.7em - 4px); }
 .splitNum { font-weight: 800; font-variant-numeric: tabular-nums; }
