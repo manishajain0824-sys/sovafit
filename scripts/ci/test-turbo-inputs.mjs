@@ -39,6 +39,8 @@ const apps = ['mobile', 'web', 'admin'];
 const CASES = [
   { file: 'packages/shared/src/index.ts', needs: of([shared, scripts, ...apps]), never: of([tokens]) },
   { file: 'packages/design-tokens/package.json', needs: of([tokens, ...apps]), never: of([shared]) },
+  { file: 'packages/design-tokens/src/logo.ts', needs: of([tokens, scripts, ...apps]), never: of([shared]) },
+  { file: 'apps/mobile/scripts/local-status.ts', needs: of(['mobile', scripts]), never: of(['web', 'admin', shared]) },
   { file: 'eslint.config.mjs', needs: 'all' },
   { file: 'tsconfig.base.json', needs: 'all' },
   { file: 'supabase/config.toml', needs: of([shared, 'web', scripts], ['test']) },
@@ -46,6 +48,7 @@ const CASES = [
   { file: 'supabase/tests/food_norm.test.sql', needs: of([shared], ['test']) },
   { file: 'docs/design/animal-facts.md', needs: of([shared], ['test']) },
   { file: 'apps/web/wrangler.jsonc', needs: [...of(['web']), `${scripts}#test`], never: of(['mobile', 'admin', shared]) },
+  { file: '.claude/agents/reviewer.md', needs: of([scripts], ['test']) },
   { file: '.claude/hooks/ci-queue-guard.sh', needs: of([scripts], ['test']) },
   // The saved results stay useful: one app's code re-runs that app only.
   { file: 'apps/web/src/lib/action-errors.ts', needs: of(['web']), never: of(['mobile', 'admin', shared, tokens]) },

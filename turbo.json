@@ -11,7 +11,8 @@
     "typecheck": { "dependsOn": ["^typecheck"] },
     "lint": { "dependsOn": ["transit"] },
     "test": { "dependsOn": ["transit"] },
-    // These three also read files outside their own folder. An entry here replaces "test", so it repeats dependsOn.
+    // These also read files outside their own folder. An entry here replaces the general one, so it repeats dependsOn.
+    // The scripts import the logo code and a phone script by path, so all three of their tasks list those folders.
     "@caltracker/shared#test": {
       "dependsOn": ["transit"],
       "inputs": [
@@ -33,10 +34,29 @@
         "$TURBO_ROOT$/supabase/templates/**"
       ]
     },
+    "@caltracker/scripts#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/mobile/scripts/**",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**"
+      ]
+    },
+    "@caltracker/scripts#lint": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/mobile/scripts/**",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**"
+      ]
+    },
     "@caltracker/scripts#test": {
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.claude/agents/**",
         "$TURBO_ROOT$/.claude/hooks/**",
         "$TURBO_ROOT$/.claude/settings.json",
         "$TURBO_ROOT$/.github/**",
@@ -50,6 +70,8 @@
         "$TURBO_ROOT$/apps/web/public/email/**",
         "$TURBO_ROOT$/apps/web/public/stickers/**",
         "$TURBO_ROOT$/apps/web/src/lib/sticker-art.ts",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**",
         "$TURBO_ROOT$/supabase/config.toml",
         "$TURBO_ROOT$/supabase/functions/*/index.ts",
         "$TURBO_ROOT$/supabase/migrations/**",
