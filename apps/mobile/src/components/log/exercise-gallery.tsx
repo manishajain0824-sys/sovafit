@@ -24,7 +24,7 @@ export function ExerciseGallery({
   /** The width used for the first frame, before the real one is measured. */
   estimatedWidth: number;
 }) {
-  const { space, radius } = useTheme();
+  const { space, radius, scheme } = useTheme();
   const reduceMotion = useReduceMotion();
   const scroll = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(estimatedWidth);
@@ -129,7 +129,8 @@ export function ExerciseGallery({
           {uris.map(picture)}
         </ScrollView>
       </View>
-      <PageDots count={uris.length} page={page} testID="exercise-photo-dots" />
+      {/* Dark: the default unfilled dot (the divider colour) is all but invisible on the sheet. */}
+      <PageDots count={uris.length} page={page} offColor={scheme === 'dark' ? palette.line : undefined} testID="exercise-photo-dots" />
     </View>
   );
 }

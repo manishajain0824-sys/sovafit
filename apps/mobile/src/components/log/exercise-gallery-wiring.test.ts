@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { colors, contrastRatio } from '@caltracker/design-tokens';
 
 // No renderer in these tests: how the gallery is put together is checked in the source. The sizes and the words are
 // lib/exercise-gallery.test.ts; the page from a scroll offset is lib/photo-carousel.test.ts (carouselPage).
@@ -54,5 +55,17 @@ describe('pictures on the exercise details sheet', () => {
     expect(gallery).toContain('<PageDots');
     expect(feed).toContain('<PageDots');
     expect(feed).toContain('testID="post-photo-dots"');
+  });
+  it('in Dark the unfilled dot is lighter on the sheet, so a second picture shows; Light and Community keep the default', () => {
+    const dots = read('components/ui/page-dots.tsx');
+    expect(dots).toContain('offColor = palette.divider');
+    expect(dots).toContain('backgroundColor: i === page ? palette.brand : offColor');
+    expect(gallery).toContain("offColor={scheme === 'dark' ? palette.line : undefined}");
+    expect(feed).not.toContain('offColor');
+    // Seen on the dark sheet (3 : 1 for a control), and still clearly weaker than the filled dot's place in Light.
+    expect(contrastRatio(colors.dark.line, colors.dark.bg)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(colors.dark.line, colors.dark.card)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(colors.dark.line, colors.dark.fill)).toBeGreaterThanOrEqual(3); // the refreshed Dark sheet
+    expect(contrastRatio(colors.dark.divider, colors.dark.bg)).toBeLessThan(1.5); // why the default is not enough there
   });
 });
