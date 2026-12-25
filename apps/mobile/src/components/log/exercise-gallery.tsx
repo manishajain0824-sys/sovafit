@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Image, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { useReduceMotion } from '@/components/ui';
 import { PageDots } from '@/components/ui/page-dots';
-import { exerciseGalleryFrame, exercisePhotoLabel, exercisePhotoPosition } from '@/lib/exercise-gallery';
+import { exerciseGalleryFrame, exercisePhotoLabel, exercisePhotoPosition, restsOnPage } from '@/lib/exercise-gallery';
 import { carouselPage } from '@/lib/photo-carousel';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -31,6 +31,9 @@ export function ExerciseGallery({
   const [ratios, setRatios] = useState<(number | undefined)[]>([]);
   const [page, setPage] = useState(0);
   const shown = useRef(0);
+  // The height never changes under a finger: a picture that loads during a swipe is measured when the swipe has ended.
+  const swiping = useRef(false);
+  const late = useRef<Record<number, number>>({});
   const frame = exerciseGalleryFrame(uris.map((_, i) => ratios[i]), width);
 
   const show = (p: number) => {
@@ -42,7 +45,17 @@ export function ExerciseGallery({
     scroll.current?.scrollTo({ x: next * frame.width, animated: !reduceMotion });
     show(next);
   };
-  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => show(carouselPage(e.nativeEvent.contentOffset.x, frame.width, uris.length));
+  const learn = (i: number, ratio: number) => {
+    if (swiping.current) late.current[i] = ratio;
+    else setRatios((old) => Object.assign([...old], { [i]: ratio }));
+  };
+  const settle = (x: number) => {
+    swiping.current = false;
+    const waiting = late.current;
+    late.current = {};
+    if (Object.keys(waiting).length > 0) setRatios((old) => Object.assign([...old], waiting));
+    show(carouselPage(x, frame.width, uris.length));
+  };
   const onLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     if (w > 0) setWidth(w);
@@ -59,7 +72,7 @@ export function ExerciseGallery({
       resizeMode="contain"
       onLoad={(e) => {
         const { width: w, height: h } = e.nativeEvent.source;
-        if (w > 0 && h > 0) setRatios((old) => Object.assign([...old], { [i]: w / h }));
+        if (w > 0 && h > 0) learn(i, w / h);
       }}
       accessibilityLabel={exercisePhotoLabel(name, i, uris.length)}
       testID={`exercise-photo-${i}`}
@@ -99,8 +112,17 @@ export function ExerciseGallery({
           disableIntervalMomentum
           decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={onEnd}
-          onScrollEndDrag={onEnd}
+          onScrollBeginDrag={() => {
+            swiping.current = true;
+          }}
+          onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
+          // Like the Community post, the dot changes when the glide has ended. A release with nothing left to glide
+          // (the gallery already lies exactly on a picture) has no such end, so it is taken here; a release in the
+          // middle is not, or the dot would show the wrong picture for a moment.
+          onScrollEndDrag={(e) => {
+            const x = e.nativeEvent.contentOffset.x;
+            if (restsOnPage(x, frame.width)) settle(x);
+          }}
           scrollEventThrottle={16}
           testID="exercise-photo-pages"
         >

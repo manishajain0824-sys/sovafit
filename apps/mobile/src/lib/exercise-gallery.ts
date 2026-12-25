@@ -1,5 +1,8 @@
-/** Most library photos are 3:2; used until a picture's real size is known. */
-export const DEFAULT_PHOTO_RATIO = 1.5;
+/**
+ * Nearly all our pictures are square illustrations; used until a picture's real size is known (and for one that never
+ * loads), so the frame does not jump when a square picture arrives.
+ */
+export const DEFAULT_PHOTO_RATIO = 1;
 
 /** A picture taller than 4:5 is shown whole inside a 4:5 frame (bands at its sides), so a portrait photo never fills the screen. */
 export const EXERCISE_PHOTO_MIN_RATIO = 4 / 5;
@@ -15,6 +18,12 @@ export function exerciseGalleryFrame(ratios: (number | undefined)[], width: numb
   const w = Number.isFinite(width) ? Math.max(1, Math.round(width)) : 1;
   const shapes = (ratios.length > 0 ? ratios : [undefined]).map((r) => Math.max(EXERCISE_PHOTO_MIN_RATIO, known(r) ? r : DEFAULT_PHOTO_RATIO));
   return { width: w, height: Math.max(1, Math.round(w / Math.min(...shapes))) };
+}
+
+/** True when a sideways offset lies exactly on a picture (within half a point): nothing is left to glide. */
+export function restsOnPage(offsetX: number, pageWidth: number): boolean {
+  if (!(pageWidth > 0) || !Number.isFinite(offsetX)) return false;
+  return Math.abs(offsetX - Math.round(offsetX / pageWidth) * pageWidth) < 0.5;
 }
 
 /** What a screen reader calls picture `index` of `count`: the first of two is the start position, the second the end. */

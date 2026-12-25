@@ -37,6 +37,16 @@ describe('pictures on the exercise details sheet', () => {
     expect(gallery).toContain("accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}");
     expect(gallery).toContain("go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1))");
   });
+  it('keeps its height during a swipe: a picture that loads meanwhile is measured when the swipe has ended', () => {
+    expect(gallery).toContain('if (swiping.current) late.current[i] = ratio;');
+    expect(gallery).toContain('onScrollBeginDrag={() => {');
+    expect(gallery).toContain('onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}');
+  });
+  it('the dot follows the end of the swipe, never the middle of a release', () => {
+    // A release changes the dot only when the gallery already lies exactly on a picture (no glide follows then).
+    expect(gallery).toContain('if (restsOnPage(x, frame.width)) settle(x);');
+    expect(gallery).not.toContain('onScrollEndDrag={onEnd}');
+  });
   it('respects Reduce Motion when it changes picture itself', () => {
     expect(gallery).toContain('animated: !reduceMotion');
   });
