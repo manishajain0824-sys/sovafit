@@ -115,12 +115,12 @@ describe('Authenticator app', () => {
 });
 
 describe('Fill in myself', () => {
-  it('asks once a name is typed in the search', async () => {
+  it('does not ask for text typed in the search box (that is not work)', async () => {
     await act(async () => {
       root.render(<FillInDialog forms={[{ id: 'f1', name: 'Intake' } as never]} clients={[{ id: 'c1', firstName: 'Dana', lastName: 'K' }]} onClose={() => {}} />);
     });
     expect(seen.last.dirty).toBe(false);
     await act(async () => { typeInto(host.querySelector<HTMLInputElement>('input[aria-label="Find a client"]')!, 'Ana'); });
-    expect(seen.last.dirty).toBe(true);
+    expect(seen.last.dirty).toBe(false);
   });
 });

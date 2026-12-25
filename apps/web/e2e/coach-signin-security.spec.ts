@@ -782,3 +782,95 @@ test.describe('the iPhone app and invite flows are untouched', () => {
     expect(error?.code ?? error?.message).toMatch(/signup_disabled|Signups not allowed/i);
   });
 });
+
+// Closing the new recovery codes by accident (pull down, ×, Esc) asks first; "I saved them" does not. 390 by touch.
+const CODE_SHOTS = process.env.SHEET_PULL_SHOTS ? join(process.env.HOME ?? '', 'sovafit-ops/checks/sheet-pull-close') : '';
+for (const [label, viewport, touch] of [
+  ['390', { width: 390, height: 844 }, true],
+  ['1280', { width: 1280, height: 860 }, false],
+] as const) {
+  test.describe(`New recovery codes close question · ${label}`, () => {
+    test.use({ viewport, hasTouch: touch, isMobile: touch });
+    test.setTimeout(150_000);
+
+    test('a pull, the × and Esc ask first and keep the same codes; "I saved them" closes without asking', async ({ page }) => {
+      const coach = await newCoach('codes-ask');
+      const used = new Set<string>();
+      try {
+        await passwordSignIn(page, coach.email);
+        const first = await setUpAuthenticator(page, used, false, coach.email);
+        await expectHome(page);
+        await signOut(page);
+        await passwordSignIn(page, coach.email);
+        await page.getByLabel('6-digit code').fill(await freshCode(first.secret, used));
+        await page.getByRole('button', { name: 'Verify' }).click();
+        await expectHome(page);
+        await page.goto('/profile');
+        const card = page.getByRole('region', { name: 'Sign-in security' });
+        await card.getByRole('button', { name: 'New codes' }).click();
+        await page.getByRole('dialog', { name: 'Make new recovery codes?' }).getByRole('button', { name: 'Make new codes' }).click();
+        const codesDialog = page.getByRole('dialog', { name: 'Recovery codes' });
+        await expect(codesDialog.getByRole('listitem')).toHaveCount(10);
+        await new Promise((r) => setTimeout(r, 600));
+        const codes = await codesDialog.getByRole('listitem').allTextContents();
+        const question = page.getByText('Close without saving your codes?');
+        const sameCodes = async () => {
+          await expect(codesDialog).toBeVisible();
+          expect(await codesDialog.getByRole('listitem').allTextContents()).toEqual(codes);
+        };
+        const keep = async () => {
+          await page.getByRole('button', { name: 'Keep editing' }).click();
+          await expect(question).toBeHidden();
+          await sameCodes();
+        };
+        const shotQ = async (scheme: 'light' | 'dark') => {
+          if (!CODE_SHOTS) return;
+          mkdirSync(CODE_SHOTS, { recursive: true });
+          await page.screenshot({ path: join(CODE_SHOTS, `recovery-${label}-${scheme}.png`) });
+        };
+
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+        // × asks.
+        await codesDialog.getByRole('button', { name: 'Close' }).click();
+        await expect(question).toBeVisible();
+        await expect(page.getByText("They're shown only once, and your old codes no longer work.")).toBeVisible();
+        await shotQ('light');
+        await keep();
+        // Dark picture of the same question.
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+        await codesDialog.getByRole('button', { name: 'Close' }).click();
+        await expect(question).toBeVisible();
+        await shotQ('dark');
+        await keep();
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+        // Esc asks.
+        await page.keyboard.press('Escape');
+        await expect(question).toBeVisible();
+        await keep();
+        // A pull down asks (phone only).
+        if (touch) {
+          const cdp = await page.context().newCDPSession(page);
+          const b = (await codesDialog.boundingBox())!;
+          const from = { x: b.x + b.width / 2, y: b.y + 24 };
+          const t0 = Date.now() / 1000;
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: t0 });
+          for (let i = 1; i <= 8; i++) {
+            await new Promise((r) => setTimeout(r, 30));
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + i * 30 }], timestamp: t0 + i * 0.03 });
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + 0.25 });
+          await expect(question).toBeVisible();
+          await new Promise((r) => setTimeout(r, 500)); // a click right after a pull is swallowed on purpose
+          await keep();
+        }
+        // "I saved them" closes at once, no question.
+        await codesDialog.getByRole('button', { name: 'Download' }).click();
+        await codesDialog.getByRole('button', { name: 'I saved them' }).click();
+        await expect(codesDialog).toBeHidden();
+        await expect(question).toBeHidden();
+      } finally {
+        await removeCoach(coach);
+      }
+    });
+  });
+}
