@@ -260,7 +260,26 @@ for (const { size, use } of SIZES) {
         expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(1);
         expect(Math.abs(left.width - right.width)).toBeLessThan(1);
         expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
+        // The smallest phone: still two equal halves, and every word inside its own half.
+        await page.setViewportSize({ width: 320, height: 640 });
+        const halves = await page.evaluate(() =>
+          ['suggested-main', 'share-without-a-day'].map((id) => {
+            const button = document.querySelector(`[data-testid="${id}"]`)!;
+            const box = button.getBoundingClientRect();
+            const words = document.createRange();
+            words.selectNodeContents(button.querySelector(':scope span')!);
+            // The words only a screen reader hears are clipped to a pixel in place, so they never widen this.
+            const text = words.getBoundingClientRect();
+            return { width: box.width, left: text.left - box.left, right: box.right - text.right };
+          }),
+        );
+        expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
+        for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
+        await shot(page, 'phone-320-share-button');
+        await page.setViewportSize(use.viewport);
       }
+      // Keyboard and screen readers meet "Choose a day" first, on every size.
+      expect(await mainButton.evaluate((main, share) => Boolean(main.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING), await shareButton.elementHandle())).toBe(true);
       const question = page.getByRole('alertdialog', { name: 'Share with Vera without a day?' });
       await expect(shareButton).toBeVisible();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible();

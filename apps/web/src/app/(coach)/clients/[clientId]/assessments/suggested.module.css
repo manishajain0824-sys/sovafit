@@ -136,9 +136,15 @@
   .pair.pair > button:focus-visible { z-index: 1; position: relative; }
   .nameInPair, .spokenOnPhone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* The smallest phones: "Share without a day" is wider than its half at 15 px. */
+@media (max-width: 359.98px) {
+  .pair.pair > button { font-size: 13px; }
+}
 /* Wider, with "Share without a day": the three buttons on one line, then "Saved" and the quiet link on their own. */
 @media (min-width: 600px) {
   .pair { display: contents; }
+  /* "Choose a day" comes first in the page (its place on a phone); here it stays the last, rightmost button. */
+  .pair > .main { order: 1; }
   .pairIcon, .spokenOnPhone { display: none; }
   .barTwoLines.barTwoLines { display: grid; grid-template-columns: 1fr auto auto auto; }
   .barTwoLines.barTwoLines > div:last-child { display: contents; }

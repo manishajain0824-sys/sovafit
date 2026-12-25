@@ -107,7 +107,7 @@ describe('Suggested workout (after Findings)', () => {
     expect(person).not.toContain('Choose a day');
     const client = words(view({ paths: clientRunPaths('c1', 'John White') }));
     // "for John" and "with John" are apart: on a phone only the spoken label has the name (approved 24 Dec 2026).
-    expect(client).toContain('|Share |with John |without a day|Choose a day| for John|');
+    expect(client).toContain('|Choose a day| for John|Share |with John |without a day|');
     expect(client).toContain('|Finish without a workout|');
     expect(client).not.toContain('|Finish|');
   });

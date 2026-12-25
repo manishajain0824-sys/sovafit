@@ -416,6 +416,7 @@ export function ExercisesView({
               <Button variant="secondary" className={page.backButton} onClick={() => void back()} phSafe>Back</Button>
               {canShare ? (
                 <div className={styles.pair}>
+                  {mainButton}
                   {/* Not phSafe: its spoken label on a phone has the client's name. */}
                   <Button
                     variant="secondary"
@@ -433,7 +434,6 @@ export function ExercisesView({
                       Share <span className={styles.spokenOnPhone}>with {client.firstName} </span>without a day
                     </span>
                   </Button>
-                  {mainButton}
                 </div>
               ) : (
                 mainButton
