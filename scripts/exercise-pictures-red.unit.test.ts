@@ -132,7 +132,7 @@ describe('keepRedPictures', () => {
   });
 });
 
-describe('holds, shared pictures and Fable check', () => {
+describe('holds, shared pictures and Fable check', PICTURES, () => {
   const base = { builtIn: new Set(['H', 'A', 'S', 'P']), waiting: new Map<string, string>(), hasSource: () => true };
   it('takes a single hold picture, but never guesses a lone start picture is a hold', () => {
     const r = selectExercises({ ...base, status: [row('H', 'hold'), row('P', 'start')] });
@@ -181,7 +181,7 @@ describe('holds, shared pictures and Fable check', () => {
   });
 });
 
-describe('batches', () => {
+describe('batches', PICTURES, () => {
   it('only takes the listed batches', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
