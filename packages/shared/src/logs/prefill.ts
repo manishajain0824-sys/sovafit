@@ -98,8 +98,8 @@ function lastOf(r: ResultSet | null, f: Field): number | null {
 }
 
 /** The converted-weight sets of an exercise when the caller passed the swap fields (an object without them has none). */
-function convertedOf(ex: Pick<LogExerciseDoc, 'sets'> & Partial<Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide'>>): ReadonlySet<string> {
-  return ex.swappedFrom ? convertedWeightSetIds({ swappedFrom: ex.swappedFrom, weightPerSide: ex.weightPerSide, sets: ex.sets }) : new Set();
+function convertedOf(ex: Pick<LogExerciseDoc, 'sets' | 'trackingType'> & Partial<Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide'>>): ReadonlySet<string> {
+  return ex.swappedFrom ? convertedWeightSetIds({ swappedFrom: ex.swappedFrom, trackingType: ex.trackingType, weightPerSide: ex.weightPerSide, sets: ex.sets }) : new Set();
 }
 
 function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastTime: readonly ResultSet[], converted: ReadonlySet<string>): number | null {
@@ -169,7 +169,7 @@ export function resolveSetValues(
  * exercise pre-fills the way a weight does: the client's own, carried forward, the plan's, then last time's). Rounded
  * like resolveSetValues with `units`. Null for an unknown set or nothing to go on.
  */
-export function resolveWeightKg(ex: Pick<LogExerciseDoc, 'sets'> & Partial<Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide'>>, setId: string, lastTime: readonly ResultSet[], units?: Units): number | null {
+export function resolveWeightKg(ex: Pick<LogExerciseDoc, 'sets' | 'trackingType'> & Partial<Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide'>>, setId: string, lastTime: readonly ResultSet[], units?: Units): number | null {
   const index = ex.sets.findIndex((s) => s.id === setId);
   if (index < 0) return null;
   const w = resolveField(ex.sets, index, 'weightKg', lastTime, convertedOf(ex));

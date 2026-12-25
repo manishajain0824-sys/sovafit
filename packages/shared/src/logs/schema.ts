@@ -102,6 +102,12 @@ export const LogSwapSnapshot = z.object({
    * that as no swap).
    */
   done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional() })).max(30).optional(),
+  /**
+   * The kinds of number that an exercise since the original doesn't measure, so the swap to it cleared them. After
+   * more swaps an empty one is then the swap's doing, and Undo brings the original's back; without the entry it was
+   * cleared on purpose and stays empty.
+   */
+  cleared: z.array(z.enum(['reps', 'weight', 'duration', 'distance', 'incline', 'level'])).max(6).optional(),
   sets: z
     .array(
       z.object({

@@ -32,6 +32,8 @@ const BAR2: ExercisePick = { id: uuid(), name: 'Barbell Hack Squat', trackingTyp
 const DB: ExercisePick = { id: uuid(), name: 'Dumbbell Row', trackingType: 'weight_reps', equipment: 'Dumbbell' };
 const DB2: ExercisePick = { id: uuid(), name: 'Dumbbell Bench Press', trackingType: 'weight_reps', equipment: 'Dumbbell' };
 
+/** Reps only with dumbbell or kettlebell equipment: stored per side, but its added weight counts once. */
+const PLYO: ExercisePick = { id: uuid(), name: 'Plyo Kettlebell Pushups', trackingType: 'reps', equipment: 'Kettlebell' };
 const PUSH: ExercisePick = { id: uuid(), name: 'Push-Up', trackingType: 'reps', equipment: null };
 
 type Log = WorkoutLogDoc;
@@ -176,6 +178,16 @@ const ROWS: Row[] = [
   row('added after the swap, Undo to a barbell', BAR, 100, [swap(PUSH), tick(10), undo], '10 kg', 10, 80, 10),
   row('added after the swap, to dumbbells', BAR, 100, [swap(PUSH), tick(10), swap(DB)], '5 kg each', 5, 80, null),
   row('no added weight, to a barbell, Undo', PUSH, null, [swap(BAR), tick(60), undo], '-', null, 0, null),
+  // "each" is how these exercises read before any swap too (the stored flag); their load counts once.
+  row('kettlebell push-ups, to a barbell', PLYO, null, [tick(20), swap(BAR)], '20 kg', 20, 160, 20),
+  row('kettlebell push-ups, to a barbell, Undo', PLYO, null, [tick(20), swap(BAR), undo], '20 kg each', 20, 160, null),
+  row('kettlebell push-ups, to dumbbells', PLYO, null, [tick(20), swap(DB)], '10 kg each', 10, 160, null),
+  row('kettlebell push-ups, to dumbbells, Undo', PLYO, null, [tick(20), swap(DB), undo], '20 kg each', 20, 160, null),
+  row('added on kettlebell push-ups, Undo to a barbell', BAR, 100, [swap(PLYO), tick(10), undo], '10 kg', 10, 80, 10),
+  row('added but not ticked, Undo to a barbell', BAR, null, [type(100), swap(PUSH), type(10), undo], '100 kg', 100, 0, 100),
+  row('added 0, ticked, Undo to a barbell', BAR, null, [tick(100), swap(PUSH), type(0), undo], '100 kg', 100, 800, 100),
+  row('push-ups between two weights, Undo', BAR, null, [tick(100), swap(PUSH), swap(DB), undo], '100 kg', 100, 800, 100),
+  row('added weight, other push-ups, a barbell, Undo', PUSH, null, [tick(25), swap(PLYO), swap(BAR), undo], '25 kg', 25, 200, null),
   row('no weight stays empty', DB, null, [type(45), swap(PUSH), swap(DB2)], '-', null, 0, null),
   // Two tabs: the other tab's copy is merged on.
   row('two tabs: swap, change, Undo', BAR, 100, [tick(100), inOtherTab(swap(DB), type(60), undo)], '120 kg', 120, 960, 100),

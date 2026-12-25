@@ -1,3 +1,6 @@
+import { toTrackingType } from '../exercises/tracking';
+import { showsWeightPerSide } from '../workouts/measurements';
+import { targetFieldsFor } from '../workouts/targets';
 import type { LogExerciseDoc, LogSetDoc, LogSwapSnapshot } from './schema';
 
 const MAX_WEIGHT_KG = 1000;
@@ -11,14 +14,20 @@ export const scaledKg = (kg: number, factor: number): number => Math.min(MAX_WEI
  */
 export const swapWeightFactor = (toEach: boolean): number => (toEach ? 0.5 : 2);
 
-const each = (x: { weightPerSide?: boolean | undefined }): boolean => x.weightPerSide === true;
+type Weighed = Pick<LogExerciseDoc, 'trackingType'> & { weightPerSide?: boolean | undefined };
+/**
+ * Whether a number on this exercise is per dumbbell. The stored flag alone doesn't say so: an exercise that measures no
+ * weight ("Plyo Kettlebell Pushups", reps only) can carry it, and its added weight counts once (logs/volume.ts).
+ */
+export const weightReadsEach = (x: Weighed): boolean => showsWeightPerSide({ trackingType: toTrackingType(x.trackingType), weightPerSide: x.weightPerSide });
+const each = weightReadsEach;
 
 /**
  * The swap was made or last saved by a build that doesn't write marks, and the exercise now means the other thing than
  * its original did. Then a kg equal to the original was kept as typed (still the original's meaning); any other kg is
  * read as what it says now.
  */
-export const swapUnmarked = (snap: LogSwapSnapshot, ex: { weightPerSide?: boolean | undefined }): boolean => snap.done === undefined && each(snap) !== each(ex);
+export const swapUnmarked = (snap: LogSwapSnapshot, ex: Weighed): boolean => snap.done === undefined && each(snap) !== each(ex);
 
 /**
  * The sets whose weight was not typed for the exercise as it is now: a swap or an Undo converted it (total <-> each), or
@@ -29,7 +38,7 @@ export const swapUnmarked = (snap: LogSwapSnapshot, ex: { weightPerSide?: boolea
  * A set the client changed is their own number; one changed back to the same value, or un-ticked and ticked again with
  * it, cannot be told apart and counts as converted (empty is safer than a wrong number). 0 kg means the same either way.
  */
-export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'swappedFrom' | 'weightPerSide' | 'sets'>): ReadonlySet<string> {
+export function convertedWeightSetIds(ex: Pick<LogExerciseDoc, 'swappedFrom' | 'trackingType' | 'weightPerSide' | 'sets'>): ReadonlySet<string> {
   const out = new Set<string>();
   const snap = ex.swappedFrom;
   if (!snap) return out;
@@ -75,13 +84,14 @@ export function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
 export type SwappedWeight = { kg: number | null; converted: boolean; restored: boolean };
 
 /**
- * THE one rule for a weight when the exercise changes from `ex` to one whose weight is `toEach` (swaps and Undo alike),
+ * THE one rule for a weight when the exercise changes from `ex` to one whose weight reads `toEach` (swaps and Undo alike),
  * worked out from the original (`snap`, null on a first swap) and what the number means now:
  * - the meaning stays: the number stays, and so does its mark;
  * - back to the original's meaning, and the number is the original's untouched (converted; or kept as it was by an older
  *   build, see swapUnmarked; or cleared by the swap on a set not ticked): the original number exactly, so halves never
  *   drift, converted only if it already was before the swap;
  * - anything else: the same load in the new meaning, converted.
+ * Undo adds what undoneWeight says.
  */
 export function swappedWeight(ex: LogExerciseDoc, snap: LogSwapSnapshot | null, toEach: boolean): (s: LogSetDoc) => SwappedWeight {
   const converted = convertedWeightSetIds(ex);
@@ -101,6 +111,41 @@ export function swappedWeight(ex: LogExerciseDoc, snap: LogSwapSnapshot | null, 
     if (kg === null) return { kg, converted: false, restored: false };
     return { kg: scaledKg(kg, swapWeightFactor(toEach)), converted: kg !== 0, restored: false };
   };
+}
+
+/**
+ * A set's weight after Undo back to `snap`: the original number exactly
+ * - when the swapped-in exercise measures no weight, unless the set is ticked with an added weight above 0 (lifted);
+ * - when it is empty because an exercise in between measured none (`cleared`).
+ * Otherwise swappedWeight's rule: what was typed since keeps its load. A set added after the swap has no original.
+ */
+export function undoneWeight(ex: LogExerciseDoc, snap: LogSwapSnapshot): (s: LogSetDoc) => SwappedWeight {
+  const weigh = swappedWeight(ex, snap, each(snap));
+  const originals = new Map(snap.sets.map((s) => [s.id, s]));
+  const weighs = targetFieldsFor(ex.trackingType).includes('weight');
+  return (s) => {
+    const was = originals.get(s.id);
+    const lifted = s.completedAt !== null && (s.actualWeightKg ?? 0) > 0;
+    const back = weighs ? s.actualWeightKg === null && snap.cleared?.includes('weight') === true : !lifted;
+    return was && back ? { kg: was.actualWeightKg, converted: was.converted === true, restored: true } : weigh(s);
+  };
+}
+
+const SNAPSHOT_FIELDS = {
+  reps: 'actualReps',
+  weight: 'actualWeightKg',
+  duration: 'actualDurationS',
+  distance: 'actualDistanceM',
+  incline: 'actualInclinePct',
+  level: 'actualLevel',
+} as const;
+type NumberKind = keyof typeof SNAPSHOT_FIELDS;
+
+/** `snap.cleared` once the exercise is also swapped to one that measures only `used`: see LogSwapSnapshot. */
+export function clearedBySwap(snap: LogSwapSnapshot, used: Record<NumberKind, boolean>): NumberKind[] {
+  return (Object.keys(SNAPSHOT_FIELDS) as NumberKind[]).filter(
+    (k) => snap.cleared?.includes(k) || (!used[k] && snap.sets.some((s) => (s[SNAPSHOT_FIELDS[k]] ?? null) !== null)),
+  );
 }
 
 type Mark = NonNullable<LogSwapSnapshot['done']>[number];

@@ -4,7 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { swapMarks, swappedWeight, swapSnapshot, swapUnmarked, type SwappedWeight } from './swap-weight';
+import { clearedBySwap, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -294,8 +294,10 @@ export function swapLogExercise(
   // would only throw away the coach's options, Each side and Tempo.
   if (current?.exerciseId === ex.id) return log;
   if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
-  const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
-  const toEach = weightIsEach(ex.equipment, ex.name);
+  const used = usedFields(ex.trackingType);
+  const { reps, weight, duration, distance, incline, level } = used;
+  const perSide = weightIsEach(ex.equipment, ex.name);
+  const toEach = weightReadsEach({ trackingType: ex.trackingType, weightPerSide: perSide });
   return mapExercise(
     log,
     logExerciseId,
@@ -306,7 +308,7 @@ export function swapLogExercise(
       // (swap-weight.ts).
       const first = activeSwap(old);
       const oldWeighs = usedFields(old.trackingType).weight;
-      const meaningChanged = weight && (old.weightPerSide === true) !== toEach;
+      const meaningChanged = weight && weightReadsEach(old) !== toEach;
       const weigh = swappedWeight(old, first, toEach);
       const weights = new Map(
         old.sets.map((s): [string, SwappedWeight] => {
@@ -334,7 +336,10 @@ export function swapLogExercise(
         ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       }));
-      const { done: earlier, ...snapshot } = first ?? swapSnapshot(old);
+      const original = first ?? swapSnapshot(old);
+      const { done: earlier, ...rest } = original;
+      const cleared = clearedBySwap(original, used);
+      const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
       const unmarked = first !== null && weight && oldWeighs && !meaningChanged && swapUnmarked(first, old);
@@ -349,7 +354,7 @@ export function swapLogExercise(
       trackingType: ex.trackingType,
       // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
       eachSide: false,
-      weightPerSide: toEach,
+      weightPerSide: perSide,
       tempo: null,
       substituteId: null,
       substituteOptions: [],
@@ -378,16 +383,18 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const snap = activeSwap(cur);
       if (!snap) return cur;
       const { reps, weight, duration, distance, incline, level } = usedFields(snap.trackingType);
-      // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
+      // What the swapped-in exercise uses: those numbers stay. The others come back, and so does one that is empty
+      // because an exercise in between didn't use it.
       const now = usedFields(cur.trackingType);
+      const kept = (k: keyof typeof now, v: number | null | undefined, was: number | null | undefined): number | null =>
+        now[k] && ((v ?? null) !== null || !snap.cleared?.includes(k)) ? (v ?? null) : (was ?? null);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
-      const weigh = swappedWeight(cur, snap, snap.weightPerSide === true);
+      const weigh = undoneWeight(cur, snap);
       const weights = new Map(
         cur.sets.map((s): [string, SwappedWeight] => {
           const was = before.get(s.id);
-          // Back to a bodyweight exercise: only a set that had added weight gets a weight.
-          if (!weight && (was?.actualWeightKg ?? null) === null) return [s.id, { kg: null, converted: false, restored: false }];
-          return [s.id, now.weight || s.actualWeightKg !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true }];
+          // Back to an exercise that measures no weight: only a set that had added weight gets one.
+          return [s.id, weight || (was?.actualWeightKg ?? null) !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: false, restored: true }];
         }),
       );
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
@@ -406,15 +413,15 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             ...(target.inclinePct !== undefined ? { inclinePct: incline ? target.inclinePct : null } : {}),
             ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
-          actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
+          actualReps: reps ? kept('reps', s.actualReps, was?.actualReps) : null,
           actualWeightKg: weights.get(s.id)!.kg,
-          actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
-          actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
+          actualDurationS: duration ? kept('duration', s.actualDurationS, was?.actualDurationS) : null,
+          actualDistanceM: distance ? kept('distance', s.actualDistanceM, was?.actualDistanceM) : null,
           ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
-            ? { actualInclinePct: incline ? (now.incline ? (s.actualInclinePct ?? null) : (was?.actualInclinePct ?? null)) : null }
+            ? { actualInclinePct: incline ? kept('incline', s.actualInclinePct, was?.actualInclinePct) : null }
             : {}),
           ...(s.actualLevel !== undefined || was?.actualLevel !== undefined
-            ? { actualLevel: level ? (now.level ? (s.actualLevel ?? null) : (was?.actualLevel ?? null)) : null }
+            ? { actualLevel: level ? kept('level', s.actualLevel, was?.actualLevel) : null }
             : {}),
         };
       });
