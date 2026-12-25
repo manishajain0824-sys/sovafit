@@ -1,18 +1,31 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import type { UntickedRow } from '@caltracker/shared';
 import { Button } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { useSheetPull } from '@/components/ui/sheet-pull';
 import styles from './session.module.css';
 import { openLayer } from '@/lib/open-layer';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
 
-/** A modal sheet: slides up from the bottom on a phone, a centred box on wider screens. Escape or ✕-less close = Keep logging. */
-function LoggerSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Below this width the sheet is a bottom sheet (matches session.module.css). */
+const PHONE = '(max-width: 599.98px)';
+const isPhone = () => window.matchMedia(PHONE).matches;
+
+/**
+ * A modal sheet: slides up from the bottom on a phone, a centred box on wider screens. Escape, a tap on the dimmed page
+ * or (on a phone, by touch) pulling it down = Keep logging. A tap inside it never closes it. While `busy` (saving) it
+ * stays put.
+ */
+function LoggerSheet({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
   useEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -21,18 +34,32 @@ function LoggerSheet({ title, onClose, children }: { title: string; onClose: () 
       if (opener?.isConnected) opener.focus();
     };
   }, []);
+  useSheetPull(ref, {
+    isSheet: isPhone,
+    canPull: useCallback(() => !busyRef.current, []),
+    onPull: useCallback(() => ref.current?.close(), []),
+  });
+  // A tap on the dimmed page closes it; one that starts or ends on the sheet itself (even on its empty edges) never does.
+  const pressedOutside = useRef(false);
+  const outside = (e: { clientX: number; clientY: number }) => {
+    const box = ref.current?.getBoundingClientRect();
+    return !!box && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom);
+  };
   return (
     <dialog
       ref={ref}
       className={styles.sheet}
       aria-labelledby={titleId}
       onClose={onClose}
-      // A tap on the dimmed page around the sheet closes it, as Keep logging does.
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget && outside(e);
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) e.currentTarget.close();
+        if (pressedOutside.current && e.target === e.currentTarget && outside(e)) e.currentTarget.close();
+        pressedOutside.current = false;
       }}
     >
-      <span aria-hidden="true" className={styles.grab} />
+      <span aria-hidden="true" className={styles.grab} data-sheet-grab="" />
       <h2 id={titleId} className={styles.sheetTitle}>
         {title}
       </h2>
@@ -53,6 +80,7 @@ export function UntickedSheet({
   onMarkAllAndFinish,
   onFinishAnyway,
   onKeepLogging,
+  busy = false,
 }: {
   open: number;
   done: number;
@@ -61,10 +89,12 @@ export function UntickedSheet({
   onMarkAllAndFinish: () => void;
   onFinishAnyway: () => void;
   onKeepLogging: () => void;
+  /** Finishing is saving: the sheet cannot be pulled away. */
+  busy?: boolean;
 }) {
   const unpicked = rows.some((r) => r.needsPick);
   return (
-    <LoggerSheet title={`${sets(open)} ${open === 1 ? "isn't" : "aren't"} ticked`} onClose={onKeepLogging}>
+    <LoggerSheet title={`${sets(open)} ${open === 1 ? "isn't" : "aren't"} ticked`} onClose={onKeepLogging} busy={busy}>
       <ul className={styles.untickedList} aria-label="Exercises with sets not ticked">
         {rows.map((r) => (
           <li key={r.key} className={styles.untickedRow}>

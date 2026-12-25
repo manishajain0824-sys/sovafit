@@ -9,20 +9,19 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
-  type PointerEvent,
   type ReactNode,
   type Ref,
 } from 'react';
 import { FOCUSABLE, PICKER, isTouchScreen } from '@/components/calendar/show-dialog';
 import { useHistoryLayer } from '@/lib/use-history-layer';
 import { Button } from './button';
+import { useSheetPull } from './sheet-pull';
 import { cx } from './cx';
 import styles from './adaptive-dialog.module.css';
 
 /** A bottom sheet below this (phone, phone sideways, iPad Split View); a centred dialog otherwise. Matches the CSS. */
 export const SHEET_MEDIA = '(max-width: 599.98px), (max-height: 499.98px)';
-/** How far a sheet is dragged down by its top bar before letting go closes it. */
-const SWIPE_CLOSE_PX = 80;
+const isSheetNow = () => window.matchMedia(SHEET_MEDIA).matches;
 
 export type AdaptiveDialogHandle = {
   /** Closes straight away (after a save, say), without the "Discard changes?" question. Resolves once closed. */
@@ -43,9 +42,9 @@ export type AdaptiveDialogProps = {
   children?: ReactNode;
   /** The action buttons, pinned under the scrolling body. Main action last. */
   footer?: ReactNode;
-  /** Called once the dialog has closed, whichever way (×, Esc, backdrop, swipe down, Back, close()). */
+  /** Called once the dialog has closed, whichever way (×, Esc, backdrop, pull down, Back, close()). */
   onClose: () => void;
-  /** Unsaved changes: ×, Esc, backdrop, swipe down and Back ask "Discard changes?" first. */
+  /** Unsaved changes: ×, Esc, backdrop, pull down and Back ask "Discard changes?" first. */
   dirty?: boolean;
   /** Extra words after "Discard changes?" (what would be lost). */
   discardText?: string;
@@ -211,27 +210,12 @@ export function AdaptiveDialog({
     return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
   };
 
-  // Swipe down on the sheet's top bar.
-  const drag = useRef<{ startY: number; dy: number } | null>(null);
-  const onDragStart = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' || !window.matchMedia(SHEET_MEDIA).matches) return;
-    if ((e.target as HTMLElement).closest('button')) return;
-    drag.current = { startY: e.clientY, dy: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onDragMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    const dialog = dialogRef.current;
-    if (!d || !dialog) return;
-    d.dy = Math.max(0, e.clientY - d.startY);
-    dialog.style.transform = d.dy > 0 ? `translateY(${d.dy}px)` : '';
-  };
-  const onDragEnd = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (dialogRef.current) dialogRef.current.style.transform = '';
-    if (d && d.dy > SWIPE_CLOSE_PX) requestClose();
-  };
+  // Phone sheet, by touch: pull down anywhere on it, or flick, to close (the same ask as ×: Discard changes?, busy stays).
+  useSheetPull(dialogRef, {
+    isSheet: isSheetNow,
+    canPull: useCallback(() => !state.current.busy && !closed.current, []),
+    onPull: requestClose,
+  });
 
   return (
     <dialog
@@ -275,7 +259,7 @@ export function AdaptiveDialog({
         pressedOutside.current = false;
       }}
     >
-      <div className={styles.header} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+      <div className={styles.header} data-sheet-grab="">
         <span className={styles.grabber} aria-hidden="true" />
         <div className={styles.heading}>
           {subtitle && subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
