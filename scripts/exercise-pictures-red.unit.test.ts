@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { build, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
+import { readFileSync } from 'node:fs';
+import { build, loadWaiting, parseWaiting, patchMigration, renderNames, keepRedPictures, parseFableCheck, parseShared, csvObjects, formatManifest, parseCsv, parseManifest, redObjectPaths, selectExercises, type StatusRow } from './exercise-pictures-red';
 
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
@@ -177,5 +178,40 @@ describe('batches', () => {
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
     expect((await build({ library: lib, dest, batches: ['1', '2'] })).added).toEqual(['A']);
+  });
+});
+
+describe('the one waiting list', () => {
+  it('rejects a bad file', () => {
+    expect(() => parseWaiting('{"waiting":{"A":""},"recheck":[]}')).toThrow(/reason/);
+    expect(() => parseWaiting('{"waiting":{}}')).toThrow();
+  });
+  it('writes the names file: sorted, holds and rechecks marked, waiting with reasons', () => {
+    const md = renderNames({
+      included: [{ name: 'Zebra', slug: 'Z', pictures: 2 }, { name: 'Plank', slug: 'P', pictures: 1 }, { name: 'Bench', slug: 'B', pictures: 2 }],
+      waiting: [{ name: 'Deadlift', reason: 'being redrawn' }],
+      recheck: new Set(['B']),
+    });
+    expect(md.indexOf('Bench (being rechecked)')).toBeLessThan(md.indexOf('Plank (one picture, a hold)'));
+    expect(md).toContain('# Wave 1: exercises that get the new red-muscle pictures (3)');
+    expect(md).toContain('- Deadlift: being redrawn');
+  });
+  it('patches the migration list and nothing else', () => {
+    const sql = 'before\nperform f(\'w\', $wave$[\n  {"external_id": "old", "paths": ["x"]}\n]$wave$::jsonb);\nafter';
+    const out = patchMigration(sql, [{ external_id: 'A', paths: ['caltracker/red/a/0.webp'] }]);
+    expect(out).toBe('before\nperform f(\'w\', $wave$[\n  {"external_id": "A", "paths": ["caltracker/red/a/0.webp"]}\n]$wave$::jsonb);\nafter');
+    expect(() => patchMigration('nothing', [])).toThrow();
+  });
+  it('the committed migration lists nobody who waits, and only caltracker/red/ paths', async () => {
+    const { waiting } = await loadWaiting();
+    expect(Object.keys(waiting)).toEqual(expect.arrayContaining(['Close-Grip_Barbell_Bench_Press', 'Decline_Barbell_Bench_Press', 'Russian_Twist', 'Barbell_Deadlift']));
+    const sql = readFileSync(new URL('../supabase/migrations/20261224145000_exercise_pictures_red.sql', import.meta.url), 'utf8');
+    const block = sql.slice(sql.indexOf('$wave$[\n'), sql.indexOf(']$wave$'));
+    const rows = [...block.matchAll(/"external_id": "([^"]+)", "paths": \[([^\]]+)\]/g)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [, id, paths] of rows) {
+      expect(Object.keys(waiting).map((k) => k.replace(/^/, '')), id).not.toContain(id!.replace(/^caltracker:/, ''));
+      expect(paths!.split(', ').every((p) => p.startsWith('"caltracker/red/'))).toBe(true);
+    }
   });
 });

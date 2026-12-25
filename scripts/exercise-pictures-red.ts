@@ -3,6 +3,8 @@
 // settings of exercise-images.ts, plus a manifest. No picture file is committed.
 //
 //   pnpm --filter @caltracker/scripts exec tsx exercise-pictures-red.ts [--library <dir>] [--dest <dir>] [--dry-run]
+//     [--batches 1,2] [--names wave-1-names.md] [--migration supabase/migrations/20261224145000_exercise_pictures_red.sql]
+// Who waits or is rechecked: exercise-pictures-red-waiting.json (the one place); --names and --migration are generated from the build.
 //
 // Defaults: library ~/sovafit-ops/exercise-drawings/library-2026-12-24, dest ~/sovafit-ops/exercise-drawings/upload-red.
 // Only exercises whose start AND end picture are marked "pass" (and whose PNGs exist), whose slug is a built-in
@@ -38,17 +40,59 @@ export function neededPictures(pictures: readonly string[]): readonly string[] {
   return pictures.includes('hold') ? ['hold'] : PICTURES;
 }
 
-/**
- * Exercises whose picture and the app's own main-muscle label disagree (Fable check, 25 Dec): their picture is fine but they
- * wait until the library label is decided (volume counts depend on it). Keys: status.csv slug; the caltracker: id also matches.
- */
-export const WAITING: ReadonlyMap<string, string> = new Map([
-  ['Barbell_Deadlift', 'the picture shows glutes, the app says lower back'],
-  ['Sumo_Deadlift', 'the picture shows glutes, the app says hamstrings'],
-  ['One-Arm_Kettlebell_Swings', 'the picture shows glutes, the app says hamstrings'],
-  ['Mountain_Climbers', 'the picture shows abs, the app says quadriceps'],
-  ['jumping-jack', 'the picture shows quads, the app says calves'],
-]);
+export interface WaitingFile {
+  /** Left out of the wave until decided: status.csv slug -> the reason in plain words. */
+  waiting: Record<string, string>;
+  /** Still in the wave but flagged "being rechecked" in wave-1-names.md. */
+  recheck: string[];
+}
+export const WAITING_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'exercise-pictures-red-waiting.json');
+
+/** The ONE place that says which exercises wait or are rechecked (exercise-pictures-red-waiting.json). Throws on a bad file. */
+export function parseWaiting(text: string): WaitingFile {
+  const raw = JSON.parse(text) as Partial<WaitingFile>;
+  if (typeof raw.waiting !== 'object' || raw.waiting === null || !Array.isArray(raw.recheck)) throw new Error('waiting file: needs "waiting" and "recheck"');
+  for (const [k, v] of Object.entries(raw.waiting)) if (typeof v !== 'string' || v === '') throw new Error(`waiting file: ${k} needs a reason`);
+  return { waiting: raw.waiting, recheck: raw.recheck };
+}
+
+export async function loadWaiting(file: string = WAITING_FILE): Promise<WaitingFile> {
+  return parseWaiting(await readFile(file, 'utf8'));
+}
+
+/** The migration's wave-1 call with its row list replaced by `wave` (what the build wrote to wave.json). Pure. */
+export function patchMigration(sql: string, wave: readonly { external_id: string; paths: readonly string[] }[]): string {
+  const rows = wave.map((w) => `  {"external_id": ${JSON.stringify(w.external_id)}, "paths": [${w.paths.map((p) => JSON.stringify(p)).join(', ')}]}`).join(',\n');
+  const a = sql.indexOf('$wave$[\n');
+  const b = sql.indexOf('\n]$wave$');
+  if (a < 0 || b < a) throw new Error('migration has no $wave$[ ... ]$wave$ block');
+  return sql.slice(0, a) + '$wave$[\n' + rows + sql.slice(b);
+}
+
+/** wave-1-names.md (plain words for the owner): names in the app, then what waits and why. Pure. */
+export function renderNames(input: {
+  included: readonly { name: string; slug: string; pictures: number }[];
+  waiting: readonly { name: string; reason: string }[];
+  recheck: ReadonlySet<string>;
+}): string {
+  const lines = [...input.included]
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+    .map((e) => `${e.name}${e.pictures === 1 ? ' (one picture, a hold)' : ''}${input.recheck.has(e.slug) ? ' (being rechecked)' : ''}`);
+  const waiting = [...input.waiting].sort((a, b) => a.name.localeCompare(b.name)).map((w) => `- ${w.name}: ${w.reason}`);
+  return [
+    `# Wave 1: exercises that get the new red-muscle pictures (${lines.length})`,
+    '',
+    'These names are as they appear in the app. Each gets a start and an end picture, except holds (one picture).',
+    '',
+    ...lines,
+    '',
+    `## Waiting (${waiting.length})`,
+    'These are left out for now and keep the pictures they have today.',
+    '',
+    ...waiting,
+    '',
+  ].join('\n');
+}
 
 /**
  * Slugs with a REDRAW verdict in the table of fable-check.md ("| slug | OK / REDRAW | reason |"; a cell may list several slugs
@@ -256,7 +300,7 @@ export interface BuildResult {
 }
 
 /** Builds the pictures of every selected exercise that is not in dest yet, and rewrites manifest.tsv, wave.json, skipped.tsv. */
-export async function build(opts: { library: string; dest: string; dryRun?: boolean; batches?: readonly string[] | undefined }): Promise<BuildResult> {
+export async function build(opts: { library: string; dest: string; dryRun?: boolean; batches?: readonly string[] | undefined; namesFile?: string | undefined; migrationFile?: string | undefined }): Promise<BuildResult> {
   const { library, dest } = opts;
   const allStatus = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as unknown as StatusRow[];
   // --batches 1,2: only these status.csv batches (a later batch must not slip into a wave).
@@ -266,10 +310,11 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
   const optional = async (f: string) => (existsSync(path.join(library, f)) ? readFile(path.join(library, f), 'utf8') : undefined);
   const sharedText = await optional('shared.csv');
   const shared = sharedText === undefined ? new Map<string, string>() : parseShared(sharedText);
+  const waitingFile = await loadWaiting();
   const fableFile = path.join(library, 'fable-check.md');
   if (!existsSync(fableFile)) throw new Error('fable-check.md is missing in the library folder');
   const redraw = parseFableCheck(await readFile(fableFile, 'utf8'));
-  const { include, skipped } = selectExercises({ status, builtIn, waiting: WAITING, hasSource: (s, p) => existsSync(src(s, p)), shared, redraw });
+  const { include, skipped } = selectExercises({ status, builtIn, waiting: new Map(Object.entries(waitingFile.waiting)), hasSource: (s, p) => existsSync(src(s, p)), shared, redraw });
 
   const manifestFile = path.join(dest, 'manifest.tsv');
   const manifest = existsSync(manifestFile) ? parseManifest(await readFile(manifestFile, 'utf8')) : [];
@@ -312,6 +357,18 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
     const shown = (id: string) => manifest.filter((m) => m.externalId === id && !m.objectPath.endsWith('-thumb.webp')).map((m) => m.objectPath);
     const wave = include.map((i) => ({ external_id: i.externalId, paths: shown(include.find((o) => o.slug === (i.sameAs ?? i.slug))!.externalId) })).filter((w) => w.paths.length > 0);
     await writeFile(path.join(dest, 'wave.json'), JSON.stringify(wave, null, 2) + '\n');
+    const nameOf = new Map(allStatus.map((r) => [r.slug, r.name]));
+    if (opts.namesFile) {
+      await writeFile(
+        opts.namesFile,
+        renderNames({
+          included: include.filter((i) => wave.some((w) => w.external_id === i.externalId)).map((i) => ({ name: i.name, slug: i.slug, pictures: i.pictures.length })),
+          waiting: Object.entries(waitingFile.waiting).map(([slug, reason]) => ({ name: nameOf.get(slug) ?? slug, reason })),
+          recheck: new Set(waitingFile.recheck),
+        }),
+      );
+    }
+    if (opts.migrationFile) await writeFile(opts.migrationFile, patchMigration(await readFile(opts.migrationFile, 'utf8'), wave));
     await writeFile(path.join(dest, 'skipped.tsv'), ['external_id\treason', ...skipped.map((s) => `${s.slug}\t${s.reason}`)].join('\n') + '\n');
   }
   const own = include.filter((i) => !i.sameAs);
@@ -324,14 +381,14 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, 'dry-run': { type: 'boolean' }, batches: { type: 'string' } } });
+  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, 'dry-run': { type: 'boolean' }, batches: { type: 'string' }, names: { type: 'string' }, migration: { type: 'string' } } });
   const home = os.homedir();
   const library = values.library ?? path.join(home, 'sovafit-ops/exercise-drawings/library-2026-12-24');
   const dest = values.dest ?? path.join(home, 'sovafit-ops/exercise-drawings/upload-red');
   if (path.resolve(dest).startsWith(path.resolve(library))) throw new Error('dest must not be inside the library (read-only)');
   const here = path.dirname(fileURLToPath(import.meta.url));
   if (path.resolve(dest).startsWith(path.resolve(here, '..'))) throw new Error('dest must be outside the repo');
-  const r = await build({ library, dest, dryRun: values['dry-run'] === true, batches: values.batches?.split(',').map((b) => b.trim()) });
+  const r = await build({ library, dest, dryRun: values['dry-run'] === true, batches: values.batches?.split(',').map((b) => b.trim()), namesFile: values.names, migrationFile: values.migration });
   console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
   for (const s of r.skipped) console.log(`  left out ${s.slug}: ${s.reason}`);
 }

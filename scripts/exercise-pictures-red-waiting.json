@@ -1,0 +1,19 @@
+{
+  "_comment": "ONE place for wave 1: exercises that wait (left out of the wave, with the reason in plain words) and exercises being rechecked (still in, flagged in wave-1-names.md). Keys are status.csv slugs. Read by exercise-pictures-red.ts; the migration and wave-1-names.md are generated from the build.",
+  "waiting": {
+    "Barbell_Deadlift": "the picture shows the glutes as the main muscle, but the app says lower back",
+    "Sumo_Deadlift": "the picture shows the glutes, the app says hamstrings",
+    "One-Arm_Kettlebell_Swings": "the picture shows the glutes, the app says hamstrings",
+    "Mountain_Climbers": "the picture shows the abs, the app says quadriceps",
+    "jumping-jack": "the picture shows the quads, the app says calves",
+    "Close-Grip_Barbell_Bench_Press": "being redrawn",
+    "Decline_Barbell_Bench_Press": "being redrawn",
+    "Russian_Twist": "being redrawn"
+  },
+  "recheck": [
+    "Barbell_Bench_Press_-_Medium_Grip",
+    "Dumbbell_Bench_Press",
+    "Barbell_Incline_Bench_Press_-_Medium_Grip",
+    "caltracker:medicine-ball-russian-twist"
+  ]
+}
