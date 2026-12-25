@@ -147,6 +147,92 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+/** A new question with the drawn four answers, none of them open. */
+async function fourAnswers(page: Page, scheme: string) {
+  await signInAsCoach(page);
+  await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: WEB_URL }]);
+  await page.goto('/assessments/forms');
+  await page.getByRole('button', { name: 'New form' }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]{36}$/);
+  templates.push(page.url().split('/').pop()!);
+  await page.getByRole('button', { name: '+ Question' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New question' });
+  await dialog.getByRole('textbox', { name: 'Question' }).fill('How often do you stretch?');
+  await dialog.getByRole('radio', { name: 'Single choice' }).click();
+  while ((await dialog.getByRole('button', { name: /^Remove Answer/ }).count()) > 0) await dialog.getByRole('button', { name: /^Remove Answer/ }).first().click();
+  for (const a of ['Never', 'Sometimes', 'Often', 'Every day']) {
+    await dialog.getByRole('button', { name: '+ Answer' }).click();
+    await page.keyboard.type(a);
+    await page.keyboard.press('Enter');
+  }
+  return dialog;
+}
+
+test.describe('item 6: one click is enough while another answer is open', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test('another answer, an X and "+ Answer" all take the first click', async ({ page }) => {
+    test.slow();
+    const dialog = await fourAnswers(page, 'light');
+    const field = dialog.getByRole('textbox', { name: 'Answer', exact: true });
+    /** A real press: the button stays down for a moment, so a target that slides away loses the click. */
+    const press = async (name: string) => {
+      const box = (await dialog.getByRole('button', { name, exact: true }).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+    };
+    await press('Rename Never');
+    await expect(field).toHaveValue('Never');
+    await press('Rename Often');
+    await expect(field).toHaveValue('Often');
+    await expect(dialog.getByRole('group', { name: 'Move Often' })).toBeVisible();
+    await expect(dialog.getByRole('group', { name: /^Move/ })).toHaveCount(1);
+    await press('Remove Every day');
+    await expect(dialog.getByRole('button', { name: 'Remove Every day' })).toHaveCount(0);
+    await expect(dialog.getByRole('group', { name: /^Move/ })).toHaveCount(0);
+    await press('+ Answer');
+    await page.keyboard.type('Daily');
+    await press('+ Answer');
+    await page.keyboard.type('Weekly');
+    await page.keyboard.press('Enter');
+    expect(await dialog.locator('[class*="answerLabel"]').allTextContents()).toEqual(['Never', 'Sometimes', 'Often', 'Daily', 'Weekly']);
+  });
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`item 6, the line under the word, ${scheme}`, () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme, deviceScaleFactor: 3 });
+    test('the word keeps its place and width when tapped, and a long answer stays inside', async ({ page }) => {
+      test.slow();
+      const dialog = await fourAnswers(page, scheme);
+      const answers = dialog.locator('[class*="answers"]');
+      const field = dialog.getByRole('textbox', { name: 'Answer', exact: true });
+      const text = (await dialog.getByRole('button', { name: 'Rename Often' }).boundingBox())!;
+      await dialog.getByRole('button', { name: 'Rename Often' }).tap();
+      const open = (await field.boundingBox())!;
+      expect(Math.abs(open.x - text.x)).toBeLessThan(1);
+      expect(Math.abs(open.width - text.width)).toBeLessThan(1.5);
+      expect(open.height).toBeGreaterThanOrEqual(44);
+      await answers.scrollIntoViewIfNeeded();
+      if (SHOTS) {
+        await page.waitForTimeout(400);
+        await answers.screenshot({ path: join(SHOTS, `i6-zoom-${scheme}-390.png`) });
+      }
+      await field.fill('Only when something hurts or my coach reminds me');
+      const pill = (await dialog.locator('[class*="answer"][data-picked]').boundingBox())!;
+      const row = (await answers.boundingBox())!;
+      expect(pill.x + pill.width).toBeLessThanOrEqual(row.x + row.width + 1);
+      await shot(page, 'i6-long', scheme, 390);
+      await page.setViewportSize({ width: 820, height: 1180 });
+      await dialog.getByRole('button', { name: 'Rename Never' }).tap();
+      await expect(dialog.getByRole('button', { name: 'Move Never left' })).toBeDisabled();
+      await answers.scrollIntoViewIfNeeded();
+      await shot(page, 'i6-first', scheme, 820);
+    });
+  });
+}
+
 test.describe('item 9: Return in coach messages', () => {
   async function thread(page: Page) {
     const ws = await demoWorkspace(admin);

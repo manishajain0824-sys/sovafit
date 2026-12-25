@@ -236,6 +236,14 @@ describe('Editor', () => {
     expect(count()).toBe(before - 1);
   });
 
+  it('Remove package with an empty name asks "Remove this package?"', async () => {
+    mount(plan());
+    type(nameInput(), '');
+    click(button('Remove package'));
+    await flush();
+    expect(document.body.textContent).toContain('Remove this package?');
+  });
+
   it('limits accents to the palette and changes the preview accent', () => {
     mount(plan());
     const accents = [...host.querySelectorAll('[aria-label="Accent colour"] button')].map((b) => b.textContent);

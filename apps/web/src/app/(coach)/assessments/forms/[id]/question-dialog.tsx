@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
@@ -71,18 +71,59 @@ export function QuestionDialog({
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   // Set while an arrow moves the answer (the node moves in the page, which can blur it for a moment).
   const moving = useRef(false);
+  // A press on another answer, an X or "+ Answer" takes the focus before its click arrives. Closing at once would take the
+  // arrows away, slide that target from under the pointer and lose the click, so the group closes after the press.
+  const pressing = useRef(false);
+  const closeAfterPress = useRef<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const down = () => {
+      clearTimeout(timer);
+      pressing.current = true;
+    };
+    const up = () => {
+      clearTimeout(timer);
+      // The click comes in the same turn as the release, so a timer runs after it.
+      timer = setTimeout(() => {
+        pressing.current = false;
+        const id = closeAfterPress.current;
+        closeAfterPress.current = null;
+        if (id) setEditing((cur) => (cur === id ? null : cur));
+      }, 0);
+    };
+    // A mouse drag also cancels the pointer; that press ends with dragend. A touch that turns into a scroll ends here.
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') up();
+    };
+    // Touch sends its own mousedown after the pointer is up, so both kinds of press count.
+    const downs = ['pointerdown', 'mousedown'] as const;
+    const ups = ['pointerup', 'mouseup', 'dragend'] as const;
+    downs.forEach((t) => document.addEventListener(t, down, true));
+    ups.forEach((t) => document.addEventListener(t, up, true));
+    document.addEventListener('pointercancel', cancel, true);
+    return () => {
+      clearTimeout(timer);
+      downs.forEach((t) => document.removeEventListener(t, down, true));
+      ups.forEach((t) => document.removeEventListener(t, up, true));
+      document.removeEventListener('pointercancel', cancel, true);
+    };
+  }, []);
   const leaveGroup = (e: FocusEvent<HTMLElement>, id: string) => {
     if (moving.current) return;
     const next = e.relatedTarget;
     if (next instanceof Element && next.closest(`[data-answer-group="${id}"]`)) return;
-    setEditing((cur) => (cur === id ? null : cur));
+    if (pressing.current) closeAfterPress.current = id;
+    else setEditing((cur) => (cur === id ? null : cur));
   };
   const moveBy = (list: NonNullable<FormQuestion['options']>, from: number, to: number) => {
     const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     moving.current = true;
     setOptions(moveOption(list, from, to));
     requestAnimationFrame(() => {
-      if (el?.isConnected && document.activeElement !== el) el.focus();
+      // At either end the pressed arrow switches off and can't keep the focus: it goes back to the answer's own field.
+      const off = el instanceof HTMLButtonElement && el.disabled;
+      const target = off ? document.querySelector<HTMLElement>(`input[data-answer="${list[from]!.id}"]`) : el;
+      if (target?.isConnected && document.activeElement !== target) target.focus();
       moving.current = false;
     });
   };
@@ -233,10 +274,12 @@ export function QuestionDialog({
                   }}
                 >
                   {editing === o.id ? (
+                    <span className={styles.answerField} data-text={o.label}>
                     <input
                       className={styles.answerInput}
-                      style={{ '--answer-w': `${Math.max(o.label.length, 4) + 1}ch` } as CSSProperties}
+                      size={1}
                       aria-label="Answer"
+                      data-answer={o.id}
                       autoFocus
                       value={o.label}
                       maxLength={FORM_OPTION_MAX}
@@ -249,6 +292,7 @@ export function QuestionDialog({
                         }
                       }}
                     />
+                    </span>
                   ) : (
                     <button
                       type="button"

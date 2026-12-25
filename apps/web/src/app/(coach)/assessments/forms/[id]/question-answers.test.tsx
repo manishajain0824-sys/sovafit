@@ -149,6 +149,23 @@ describe('answers: tap for arrows', () => {
     act(() => void input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
     expect(host.querySelector('[role="group"]')).toBeNull();
   });
+  it('with a keyboard, an arrow that switches off at the end gives the focus back to the answer', async () => {
+    pick('Sometimes');
+    const left = btn('Move Sometimes left')!;
+    act(() => left.focus());
+    await act(async () => {
+      left.click();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(btn('Move Sometimes left')!.disabled).toBe(true);
+    expect(document.activeElement).toBe(input());
+  });
+  it('the field is sized by its own text', () => {
+    pick('Often');
+    expect(input().parentElement!.dataset.text).toBe('Often');
+    rename(input(), 'Usually');
+    expect(input().parentElement!.dataset.text).toBe('Usually');
+  });
   it('mouse drag still reorders', () => {
     const chips = [...host.querySelectorAll<HTMLElement>('[draggable="true"]')];
     act(() => void chips[0]!.dispatchEvent(new Event('dragstart', { bubbles: true })));

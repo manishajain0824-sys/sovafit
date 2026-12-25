@@ -131,7 +131,7 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
   const blocked = problems.length > 0 || badPrices.size > 0;
 
   // Unsaved-changes guard: closing the tab (the browser's own message), Back and any in-app link ask "Discard changes?".
-  const guard = useUnsavedGuard(dirty, { message: 'You have unsaved changes. They will be lost.' });
+  const guard = useUnsavedGuard(dirty, { message: 'You have unsaved changes. They will be lost.', parentHref: '/plans' });
   const [removing, setRemoving] = useState(false);
 
   const edit = (next: PlanDoc) => {
@@ -199,7 +199,7 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
       {removing ? (
         <DiscardPrompt
           historyId="remove-package"
-          title={`Remove ${pkg.name}?`}
+          title={`Remove ${pkg.name.trim() || 'this package'}?`}
           titleSafe={false}
           message="The package and its prices will be removed."
           keepLabel="Keep it"
