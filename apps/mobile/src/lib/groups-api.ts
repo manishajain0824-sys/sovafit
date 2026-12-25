@@ -12,11 +12,12 @@ import {
   type Database,
   type ReportReason,
 } from '@caltracker/shared';
+import { hasSession } from './me';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { latestMessageByGroup } from './batch-logic';
 import { groupPreview, type GroupMember, type GroupMessageRow } from './group-logic';
-import { isSignedOutAnswer, storageStatus, isNetworkFailure } from './network-failure';
+import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
 import { supabase } from './supabase';
@@ -108,7 +109,7 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   }
   const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType, upsert: false });
   if (!error || isAlreadyUploaded(error)) return;
-  if (isNetworkFailure(error) || isSignedOutAnswer(storageStatus(error))) throw new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isStorageSignedOut(error, await hasSession())) throw new OutboxSendError('network', error.message);
   if (isPausedRefusal(error)) {
     reportPausedRefusal();
     throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);

@@ -73,9 +73,15 @@ export function isSignedOutAnswer(status: unknown): boolean {
   return status === 401 || status === '401';
 }
 
-/** The HTTP status of a storage error (`status` number or `statusCode` string). */
-export function storageStatus(e: unknown): unknown {
-  if (typeof e !== 'object' || e === null) return undefined;
-  const x = e as { status?: unknown; statusCode?: unknown };
-  return x.status ?? x.statusCode;
+/**
+ * A refused photo upload that is really a lost sign-in. Storage never answers 401: every refusal is HTTP 400 with
+ * statusCode '403'. With no sign-in (public key only) the message is the same row-level-security line as a real
+ * refusal, so only the session tells them apart; an expired or broken token says so in the message.
+ * True: the photo waits and is retried. False: today's behaviour.
+ */
+export function isStorageSignedOut(e: unknown, hasSession: boolean): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  const x = e as { statusCode?: unknown; message?: unknown };
+  if (x.statusCode !== '403') return false;
+  return !hasSession || /"exp" claim|jwt expired|JWS/i.test(String(x.message));
 }

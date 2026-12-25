@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // An HTTP 401 means the sign-in could not be refreshed (public key only): the item waits and is retried, like no signal.
 type Reply = { error: { code?: string; message: string; hint?: string } | null; status: number; data?: unknown };
 const replies: Reply[] = [];
+const sessionBox: { current: { user: { id: string } } | null } = { current: { user: { id: 'me' } } };
 
 vi.mock('./supabase', () => {
   const chain = (): Record<string, unknown> => {
@@ -11,7 +12,7 @@ vi.mock('./supabase', () => {
     b.then = (ok: (r: Reply) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(replies.shift() ?? { error: null, status: 200, data: [] }).then(ok, bad);
     return b;
   };
-  return { supabase: { auth: { onAuthStateChange: () => undefined }, from: () => chain(), storage: { from: () => ({ upload: () => Promise.resolve(replies.shift()), remove: () => Promise.resolve({}) }) } } };
+  return { supabase: { auth: { onAuthStateChange: () => undefined, getSession: () => Promise.resolve({ data: { session: sessionBox.current } }) }, from: () => chain(), storage: { from: () => ({ upload: () => Promise.resolve(replies.shift()), remove: () => Promise.resolve({}) }) } } };
 });
 vi.mock('./access', () => ({ isPausedRefusal: () => false, reportPausedRefusal: () => undefined }));
 vi.mock('./access-check', () => ({ confirmPaused: () => Promise.resolve(false) }));
@@ -24,6 +25,7 @@ vi.mock('./device-cache-keys', () => ({ foodCachePrefix: 'food.' }));
 
 import type { FoodOp } from './food-queue';
 import type { sendFoodOp as SendFoodOp } from './food-api';
+import type { sendEntry as SendEntry } from './messages-api';
 import type { sendGroupEntry as SendGroupEntry } from './groups-api';
 import type { insertMessage as InsertMessage } from './messages-api';
 import type { OutboxSendError as Err } from './outbox';
@@ -31,11 +33,13 @@ import type { OutboxSendError as Err } from './outbox';
 // Imported after the mocks (a static import of these pulls in the real native modules in this setup).
 let insertMessage: typeof InsertMessage;
 let sendGroupEntry: typeof SendGroupEntry;
+let sendEntry: typeof SendEntry;
 let sendFoodOp: typeof SendFoodOp;
 let OutboxSendError: typeof Err;
 beforeAll(async () => {
   ({ insertMessage } = await import('./messages-api'));
   ({ sendGroupEntry } = await import('./groups-api'));
+  ({ sendEntry } = await import('./messages-api'));
   ({ sendFoodOp } = await import('./food-api'));
   ({ OutboxSendError } = await import('./outbox'));
 });
@@ -63,6 +67,7 @@ const save = {
 
 beforeEach(() => {
   replies.length = 0;
+  sessionBox.current = { user: { id: 'me' } };
 });
 
 describe.each([
@@ -111,14 +116,45 @@ describe.each([
   });
 });
 
-describe('photo upload (storage errors carry statusCode)', () => {
-  const photoOp = { ...(save as object), localPhoto: { id: 'p', fullUri: 'f', thumbUri: 't', ext: 'webp' } } as unknown as FoodOp;
+describe('photo upload (storage answers HTTP 400 with statusCode "403", never 401)', () => {
+  const photo = { id: 'p', fullUri: 'f', thumbUri: 't', ext: 'webp' };
+  const rlsLine = { name: 'StorageApiError', status: 400, statusCode: '403', message: 'new row violates row-level security policy' };
+  const expiredLine = { ...rlsLine, message: '"exp" claim timestamp check failed' };
+  const brokenLine = { ...rlsLine, message: 'JWS Protected Header is invalid' };
+  const photoEntry = { id: 'e', conversationId: 'c', body: '', photos: [photo], clientMsgId: 'm1' } as unknown as Parameters<typeof sendGroupEntry>[0];
+  const photoMeal = { ...(save as { meal: object }), meal: { ...(save as { meal: object }).meal, photo: { path: 'a', thumbPath: 'b', width: 1, height: 1 } }, localPhoto: photo } as unknown as FoodOp;
+  const uploads: [string, () => Promise<unknown>, string][] = [
+    ['message', () => sendEntry(photoEntry, 'ws'), "photo:Couldn't upload the photo. Please try again."],
+    ['group post', () => sendGroupEntry(photoEntry, 'ws', 'me'), "photo:Couldn't upload the photo. Please try again."],
+    ['meal', () => sendFoodOp(photoMeal), "photo:Couldn't upload the photo. Please try again."],
+  ];
   beforeEach(() => {
     vi.stubGlobal('fetch', () => Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }));
   });
-  it('waits on statusCode 401', async () => {
-    (photoOp as { meal: { photo: unknown } }).meal = { ...(save as { meal: object }).meal, photo: { path: 'a', thumbPath: 'b', width: 1, height: 1 } };
-    replies.push({ error: { message: 'Unauthorized', statusCode: '401' } as never, status: 401 });
-    expect(await kind(sendFoodOp(photoOp))).toMatch(/^network:/);
+  describe.each(uploads)('%s', (_n, send, today) => {
+    it('waits when there is no sign-in and the answer is the row-level-security line', async () => {
+      sessionBox.current = null;
+      replies.push({ error: rlsLine, status: 400 });
+      expect(await kind(send())).toMatch(/^network:/);
+    });
+    it('is refused as today when signed in and the answer is the row-level-security line', async () => {
+      replies.push({ error: rlsLine, status: 400 });
+      expect(await kind(send())).toBe(today);
+    });
+    it('waits on an expired token even with a session', async () => {
+      replies.push({ error: expiredLine, status: 400 });
+      expect(await kind(send())).toMatch(/^network:/);
+    });
+    it('waits on a broken token even with a session', async () => {
+      replies.push({ error: brokenLine, status: 400 });
+      expect(await kind(send())).toMatch(/^network:/);
+    });
+  });
+});
+
+describe('a failed refresh at launch (no user known)', () => {
+  it('keeps a coach message waiting instead of refusing it', async () => {
+    sessionBox.current = null;
+    expect(await kind(sendEntry({ id: 'e', conversationId: 'c', body: 'hi', photos: [], clientMsgId: 'm1' } as unknown as Parameters<typeof sendEntry>[0], 'ws'))).toMatch(/^network:/);
   });
 });

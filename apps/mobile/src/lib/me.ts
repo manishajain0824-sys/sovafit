@@ -44,3 +44,9 @@ export async function requireMyId(signedOut: () => Error = () => new Error('You 
 export function isSignedInAs(userId: string): boolean {
   return known === undefined || known === userId;
 }
+
+/** True when supabase-js still holds a sign-in (false after a failed refresh: requests then carry only the public key). */
+export async function hasSession(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return data.session !== null;
+}
