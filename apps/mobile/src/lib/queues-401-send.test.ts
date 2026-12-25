@@ -117,7 +117,7 @@ describe('photo upload (storage errors carry statusCode)', () => {
     vi.stubGlobal('fetch', () => Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }));
   });
   it('waits on statusCode 401', async () => {
-    (photoOp as { meal: { photo: unknown } }).meal = { ...(save as { meal: object }).meal, photo: { path: 'a', thumbPath: 'b', width: 1, height: 1 } } as never;
+    (photoOp as { meal: { photo: unknown } }).meal = { ...(save as { meal: object }).meal, photo: { path: 'a', thumbPath: 'b', width: 1, height: 1 } };
     replies.push({ error: { message: 'Unauthorized', statusCode: '401' } as never, status: 401 });
     expect(await kind(sendFoodOp(photoOp))).toMatch(/^network:/);
   });
