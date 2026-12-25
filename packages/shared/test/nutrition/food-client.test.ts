@@ -6,6 +6,7 @@ import {
   parseNutrient,
   emptyCustomFoodForm,
   foodErrorMessage,
+  foodRemoveErrorMessage,
   foodLoadErrorMessage,
   foodFromVersionRow,
   parseAmount,
@@ -36,6 +37,11 @@ describe('parseOpenedFood', () => {
     expect(f?.versionId).toBe(V);
     expect(f?.snapshot.per100g.micros).toEqual({ iron: 4 });
     expect(f?.snapshot.servings).toEqual([{ label: '1 cup', grams: 80 }]);
+  });
+  it('keeps a number the source does not know as unknown, and a given 0 as 0', () => {
+    const per100g = { kcal: 380, protein: 13, carbs: 67, fat: 7, fiber: 0, sugar: null, satFat: null, micros: {} };
+    const f = parseOpenedFood({ food: { ...body.food, snapshot: { ...body.food.snapshot, per100g } } });
+    expect(f?.snapshot.per100g).toMatchObject({ fiber: 0, sugar: 0, satFat: 0, sodium: 0, unknown: ['sugar', 'satFat', 'sodium'] });
   });
   it('refuses a missing version id or snapshot', () => {
     expect(parseOpenedFood({ food: { ...body.food, version_id: 'nope' } })).toBeNull();
@@ -115,6 +121,10 @@ describe('customFoodPayload', () => {
 describe('foodErrorMessage', () => {
   it('speaks plainly', () => {
     expect(foodErrorMessage('54000')).toMatch(/30 foods/);
+    // Remove on a list row at the 1,000-marker cap says nothing about meals.
+    expect(foodRemoveErrorMessage('54000')).toBe(foodErrorMessage(null));
+    expect(foodRemoveErrorMessage('PT429')).toBe(foodErrorMessage('PT429'));
+    expect(foodRemoveErrorMessage(null, true)).toBe(foodErrorMessage(null, true));
     expect(foodErrorMessage('PT429')).toMatch(/Too many/);
     expect(foodErrorMessage('x', true)).toMatch(/No signal/);
     expect(foodErrorMessage(undefined)).toMatch(/try again/);

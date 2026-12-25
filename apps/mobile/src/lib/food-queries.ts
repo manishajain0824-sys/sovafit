@@ -30,4 +30,4 @@ export const VERSIONS_BY_ID_SELECT = `${VERSION_COLUMNS}, foods!food_versions_fo
  * "Recent & frequent foods" and "Meals you logged". Small on purpose (up to 400 rows per open): no version numbers, the
  * logged numbers are on the item; a food's own version is read only when its row is opened.
  */
-export const LOGGED_ITEMS_SELECT = `id, meal_id, position, name, serving_label, quantity, kcal, protein_g, carbs_g, fat_g, food_version_id, meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type), food_versions(food_id, foods!food_versions_food_id_fkey(deleted_at))`;
+export const LOGGED_ITEMS_SELECT = `id, meal_id, position, name, serving_label, quantity, kcal, protein_g, carbs_g, fat_g, food_version_id, created_at, meals!meal_items_meal_id_fkey(eaten_at, eaten_on, meal_type), food_versions(food_id, foods!food_versions_food_id_fkey(deleted_at))`;

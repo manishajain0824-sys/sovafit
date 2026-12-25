@@ -5322,13 +5322,14 @@ export type Database = {
       }
       meal_items: {
         Row: {
+          added_sugar_g: number | null
           brand: string | null
           carbs_g: number
           client_id: string
           client_key: string | null
           created_at: string
           fat_g: number
-          fiber_g: number
+          fiber_g: number | null
           food_version_id: string | null
           grams: number
           id: string
@@ -5346,13 +5347,14 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g: number
           client_id: string
           client_key?: string | null
           created_at?: string
           fat_g: number
-          fiber_g: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams: number
           id?: string
@@ -5370,13 +5372,14 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g?: number
           client_id?: string
           client_key?: string | null
           created_at?: string
           fat_g?: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams?: number
           id?: string
@@ -7339,6 +7342,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients: string[] | null
           yield_servings: number
         }
         Insert: {
@@ -7367,6 +7371,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients?: string[] | null
           yield_servings: number
         }
         Update: {
@@ -7395,6 +7400,7 @@ export type Database = {
           sugar_100g?: number
           sugar_g?: number
           total_grams?: number
+          unknown_nutrients?: string[] | null
           yield_servings?: number
         }
         Relationships: [
@@ -8055,6 +8061,7 @@ export type Database = {
       }
       workout_logs: {
         Row: {
+          any_time_workout_id: string | null
           auto_finished: boolean
           client_id: string
           corrected_at: string | null
@@ -8079,6 +8086,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          any_time_workout_id?: string | null
           auto_finished?: boolean
           client_id: string
           corrected_at?: string | null
@@ -8103,6 +8111,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          any_time_workout_id?: string | null
           auto_finished?: boolean
           client_id?: string
           corrected_at?: string | null
@@ -8308,11 +8317,13 @@ export type Database = {
       }
       workouts: {
         Row: {
+          any_time: boolean
           assignment_id: string | null
           client_id: string | null
           created_at: string
           created_by: string | null
           customised_at: string | null
+          from_any_time_id: string | null
           id: string
           name: string
           notes: string | null
@@ -8320,15 +8331,19 @@ export type Database = {
           scheduled_on: string | null
           source_hash: string | null
           source_workout_id: string | null
+          swapped_from_on: string | null
+          taken_back_at: string | null
           updated_at: string
           workspace_id: string
         }
         Insert: {
+          any_time?: boolean
           assignment_id?: string | null
           client_id?: string | null
           created_at?: string
           created_by?: string | null
           customised_at?: string | null
+          from_any_time_id?: string | null
           id?: string
           name: string
           notes?: string | null
@@ -8336,15 +8351,19 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
+          taken_back_at?: string | null
           updated_at?: string
           workspace_id: string
         }
         Update: {
+          any_time?: boolean
           assignment_id?: string | null
           client_id?: string | null
           created_at?: string
           created_by?: string | null
           customised_at?: string | null
+          from_any_time_id?: string | null
           id?: string
           name?: string
           notes?: string | null
@@ -8352,6 +8371,8 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
+          taken_back_at?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -9412,6 +9433,10 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: Json
       }
+      give_any_time_a_day: {
+        Args: { p_date: string; p_item_id: string; p_new_id: string }
+        Returns: string
+      }
       give_back_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }
         Returns: undefined
@@ -10262,9 +10287,27 @@ export type Database = {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
         Returns: number
       }
+      share_new_workout_any_time: {
+        Args: { p_client_id: string; p_doc: Json; p_workspace_id: string }
+        Returns: string
+      }
+      share_new_workout_any_time_row: {
+        Args: {
+          p_client_id: string
+          p_id: string
+          p_name: string
+          p_notes: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       share_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
+      }
+      share_workout_any_time: {
+        Args: { p_client_id: string; p_new_id: string; p_workout_id: string }
+        Returns: string
       }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
       show_custom_metric_for_all: { Args: { p_id: string }; Returns: undefined }
@@ -10380,6 +10423,7 @@ export type Database = {
         Args: { p_samples: Json; p_source: string; p_workspace_id: string }
         Returns: number
       }
+      take_back_any_time: { Args: { p_item_id: string }; Returns: undefined }
       take_food_search_quota: {
         Args: { p_upstream: string; p_user_id: string }
         Returns: boolean

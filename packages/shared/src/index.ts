@@ -191,6 +191,8 @@ export {
 export type { CalendarRange, CalendarView } from './dates/calendar-range';
 export { SWIPE_MIN_PX, calendarSwipeStep, phoneCalendarDay } from './dates/calendar-phone';
 export { lastAndNextWorkout, type DatedWorkout } from './dates/last-next-workout';
+export { calendarDayState, weekWorkoutCounts } from './dates/week-summary';
+export type { CalendarDayState, WeekWorkoutCounts, WorkoutState } from './dates/week-summary';
 export { busyLabel, planStatus, plannedLabel, quickDays, type PlanStatus } from './dates/quick-days';
 export type { QuickDay, QuickDayOptions } from './dates/quick-days';
 export {
@@ -346,6 +348,8 @@ export {
   updateExerciseOptions,
 } from './workouts/doc-ops';
 export type { RestMemory } from './workouts/doc-ops';
+export { removedLabel, restoreProblem, restoreRemoved } from './workouts/restore-removed';
+export type { RestoreProblem } from './workouts/restore-removed';
 export { applyReorder, canStepEntry, entrySections, moveBlockEntry, moveSectionEntry, reorderEntries, stepEntry } from './workouts/reorder';
 export type { ReorderEntry } from './workouts/reorder';
 export {
@@ -730,6 +734,8 @@ export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, super
 export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';
 export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreFits, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
 export type { RemovedSets } from './logs/set-removal';
+export { markedSets, undoMarked } from './logs/mark-all-undo';
+export type { MarkedSet } from './logs/mark-all-undo';
 export {
   COMMON_EXERCISES,
   EQUIPMENT_CHIPS,
@@ -986,12 +992,20 @@ export {
   mealReference,
   mealsByDay,
   parseMacroInput,
+  LABEL_KEYS,
+  LABEL_LIMITS,
+  LABEL_NAMES,
+  LABEL_UNITS,
+  labelNaturalSugar,
+  labelProblems,
+  parseLabelInput,
+  typedLabel,
   shortDayLabel,
   targetGap,
   todayFoodSummary,
   weekDays,
 } from './food/food';
-export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
+export type { LabelFields, LabelKey, DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';
@@ -1057,6 +1071,8 @@ export {
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
+export type { HiddenItem, HiddenKind } from './food/hidden-items';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1631,6 +1647,7 @@ export {
   parsePerAmount,
   perValueText,
   foodErrorMessage,
+  foodRemoveErrorMessage,
   foodLoadErrorMessage,
   foodFromVersionRow,
   isDefaultMeal,
@@ -1660,6 +1677,10 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { certainZeros, partsOfZero } from './nutrition/certain-zeros';
+export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
+export { pieceWord } from './nutrition/piece-word';
+export type { FoodMode, PieceChoice } from './nutrition/piece-word';
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';

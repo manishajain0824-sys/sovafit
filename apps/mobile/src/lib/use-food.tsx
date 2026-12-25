@@ -21,9 +21,10 @@ import {
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
-import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
+import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
+import { sendAsOutbox } from './send-as';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
 import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
@@ -76,6 +77,10 @@ type FoodState = {
   copied: ReadonlySet<string>;
   /** Undo of a copy: these meals' copies are offered again. */
   unmarkCopies: (mealIds: readonly string[]) => Promise<void>;
+  /** The meals of one Logged meals row (MealSearchItem.key) that still wait to be sent. */
+  queuedInRow: (rowKey: string, today: IsoDate) => string[];
+  /** Sends what waits; true once none of these meals waits any more. */
+  sendNow: (mealIds: readonly string[]) => Promise<boolean>;
 };
 
 const FoodContext = createContext<FoodState | null>(null);
@@ -160,11 +165,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       storage: AsyncStorage,
       userId: me,
       workspaceId,
-      send: sendFoodOp,
+      send: sendAsOutbox(me, sendFoodOp),
       onChange: setOps,
       onSent: (op) => {
         // Audit 2: into the days first, in the same render the queue drops it (no flash back, no ghost on a failed read).
         setDays((d) => applySentOp(d, op));
+        setHistory((h) => historyWithOps(h, [op]));
         deletePhotoFiles(localFiles(op));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
         for (const day of loadedDays.current) void refreshDay(day);
@@ -290,6 +296,13 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadCoachMeals,
       copied,
       unmarkCopies: (ids) => marks.removeMeals(ids),
+      queuedInRow: (rowKey, today) => queuedInRow(ops, rowKey, today),
+      async sendNow(ids) {
+        const box = boxRef.current;
+        if (!box) return false;
+        await box.flush();
+        return !box.items().some((o) => o.kind === 'save' && ids.includes(o.meal.id));
+      },
       async logMeals(items, when) {
         const box = boxRef.current;
         if (!box) return [];

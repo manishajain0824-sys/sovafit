@@ -15,6 +15,7 @@ import {
 import { parseDecimal } from '../calculators/input';
 import { refAttribution } from '../food/ref-food';
 import { storedMealType } from '../food/meal-type';
+import { pieceFromServing, pieceServingLabel, pieceWord, pieceWordProblem, type FoodMode, type PieceChoice } from './piece-word';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const numOr = (v: unknown, fallback = 0): number => {
@@ -89,6 +90,8 @@ function parseNutrients(p: Record<string, unknown>): Nutrients {
   n.sugar = numOr(p.sugar);
   n.satFat = numOr(p.satFat);
   n.sodium = numOr(p.sodium);
+  const blank = (['fiber', 'sugar', 'satFat', 'sodium'] as const).filter((k) => p[k] === null || p[k] === undefined);
+  if (blank.length > 0) n.unknown = blank;
   if (isObj(p.micros)) for (const [k, v] of Object.entries(p.micros)) if (typeof v === 'number' && Number.isFinite(v)) n.micros[k] = v;
   return n;
 }
@@ -195,7 +198,9 @@ export function servingDisplay(label: string): string {
   const t = label
     .trim()
     .replace(/\bGRM\b/gi, 'g')
-    .replace(/\bMLT\b/gi, 'ml');
+    .replace(/\bMLT\b/gi, 'ml')
+    // "1 pouch (26g) (26 g)": the same weight said twice is said once, as on the Edit meal line.
+    .replace(/(\(\s*(\d+(?:\.\d+)?)\s*(g|ml)\s*\))\s*\(\s*\2\s*\3\s*\)$/i, '$1');
   const m = /^(\d+(?:\.\d+)?)\s*(g|ml)\s*\(\s*(\d+(?:\.\d+)?)\s*(g|ml)\s*\)$/i.exec(t);
   if (m && Number(m[1]) === Number(m[3]) && m[2]!.toLowerCase() === m[4]!.toLowerCase()) return `${m[1]} ${m[2]!.toLowerCase()}`;
   return t;
@@ -246,6 +251,15 @@ export type CustomFoodForm = {
   servingLabel: string;
   /** The grams that name was saved for: it is kept only while the amount box still says this, in g. */
   servingFor: string;
+  /** The mode that name was opened in, once the choice was switched ('' before): "1 bar" does not name an amount. */
+  servingMode: FoodMode | '';
+  /** What the numbers are for: `per` g or ml, or one piece (then `weight` is the amount). */
+  mode: FoodMode;
+  piece: PieceChoice;
+  /** The word typed under "Your own word". */
+  ownWord: string;
+  /** Grams of one piece; needed in the piece mode. */
+  weight: string;
 };
 
 /** g for solids, ml for drinks. A database row is per 100 g; 1 ml is counted as 1 g (no density). */
@@ -253,7 +267,8 @@ export type PerUnit = 'g' | 'ml';
 export type CustomFoodField = keyof CustomFoodForm;
 
 export const emptyCustomFoodForm = (): CustomFoodForm => ({
-  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '',
+  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', per: '100', perUnit: 'g', servingLabel: '', servingFor: '', servingMode: '',
+  mode: 'amount', piece: 'piece', ownWord: '', weight: '',
 });
 
 /** Limits are per 100 g (the database's), checked after the conversion. `unit` is the value's own unit. */
@@ -322,6 +337,12 @@ export function defaultServing(per: number, unit: PerUnit, kept?: { label: strin
   return { label: servingLabelFor(per, unit), grams: per };
 }
 
+/** The serving of a piece: "bar (40 g)". An older food's label ("1 bar") stays while its word and weight do, so Recent still finds it. */
+function pieceServing(word: string, grams: number, kept: { label: string; grams: number }): { label: string; grams: number } {
+  const was = kept.grams === grams ? pieceFromServing(kept) : null;
+  return { label: was && pieceWord(was) === word ? kept.label : pieceServingLabel(word, grams), grams };
+}
+
 /**
  * One strict reader for every number typed in food and recipe forms: digits with one optional decimal point. A comma
  * is read the way it was meant (typedNumberText): "1,200" is 1200 and "12,5" is 12.5. Anything else (letters, "1e3",
@@ -370,9 +391,15 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   else if (name.length > 120) fields.name = 'Keep the name to 120 characters.';
   if (brand.length > 80) fields.brand = 'Keep the brand to 80 characters.';
   const food: Record<string, unknown> = { workspace_id: workspaceId, name, ...(brand ? { brand } : {}), ...(existingId ? { id: existingId } : {}), ...(barcode ? { barcode } : {}) };
-  const per = parsePerAmount(form.per);
-  if (per === null) fields.per = `Type an amount from ${PER_MIN} to ${PER_MAX}.`;
-  const unit: PerUnit = form.perUnit === 'ml' ? 'ml' : 'g';
+  const word = form.mode === 'piece' ? pieceWord(form) : null;
+  const per = parsePerAmount(word === null ? form.per : form.weight);
+  if (word !== null) {
+    const wordProblem = form.piece === 'own' ? pieceWordProblem(form.ownWord) : null;
+    if (wordProblem) fields.ownWord = wordProblem;
+    if (form.weight.trim() === '') fields.weight = `Enter the weight of 1 ${word} in grams.`;
+    else if (per === null) fields.weight = `Type a weight from ${PER_MIN} to ${PER_MAX} g.`;
+  } else if (per === null) fields.per = `Type an amount from ${PER_MIN} to ${PER_MAX}.`;
+  const unit: PerUnit = word === null && form.perUnit === 'ml' ? 'ml' : 'g';
   // One number: blank (null), a field message, or the per-100 value. Without a usable amount nothing is converted.
   const read = (key: CustomFoodField, max: number, valueUnit: string, required: boolean): number | null => {
     const text = form[key].trim();
@@ -388,7 +415,7 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
     if (per === null) return null;
     const v = toPer100(n, per);
     if (v > max) {
-      fields[key] = `That is more than ${max} ${valueUnit} per 100 ${unit}. Check it and the amount above.`;
+      fields[key] = `That is more than ${max} ${valueUnit} per 100 ${unit}. Check it and ${word === null ? 'the amount above' : `the weight of 1 ${word}`}.`;
       return null;
     }
     return v;
@@ -401,20 +428,25 @@ export function customFoodPayload(form: CustomFoodForm, workspaceId: string, exi
   const addedPer100 = read('addedSugar', 100, 'g', false);
   if (addedPer100 !== null) food.micros = { addedSugar: addedPer100 };
   if (per !== null) {
-    const serving = defaultServing(per, unit, { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN });
-    if (serving && serving.label.length > 40) fields.per = 'Keep the serving name to 40 characters.';
-    else if (serving) food.servings = [serving];
+    const kept = { label: form.servingLabel, grams: parsePerAmount(form.servingFor) ?? Number.NaN };
+    const serving = word === null ? defaultServing(per, unit, form.servingMode === 'piece' ? null : kept) : pieceServing(word, per, kept);
+    // A too long own word already has its message; the amount box is not on screen then.
+    if (serving && serving.label.length > 40) {
+      if (!fields.ownWord) fields.per = 'Keep the serving name to 40 characters.';
+    } else if (serving) food.servings = [serving];
   }
   // An amount cannot hold more than its own weight of macros (checked per 100 g).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   // 0.05 of slack: per-100 values are rounded, so 2.33 + 2.33 + 2.34 g in 7 g comes to 100.01.
   if (macros > 100.05) {
-    errors.push('Protein, carbs and fat together cannot weigh more than the amount they are for.');
+    const one = word === null ? null : `1 ${pieceServingLabel(word, per ?? 0)}`;
+    errors.push(one ? `Protein, carbs and fat weigh more than ${one}. Check the weight.` : 'Protein, carbs and fat together cannot weigh more than the amount they are for.');
     // Also mark the three fields (the form shows field messages where they were typed; the message above sits below them).
     // At the untouched 100 the numbers may be per serving: say what to change, instead of only naming a number never typed.
     const amount = `${amountText(per ?? 100)} ${unit}`;
-    const here =
-      per === 100 && form.per.trim() === '100'
+    const here = one
+      ? `Together with the other two, this is more than ${one}.`
+      : per === 100 && form.per.trim() === '100'
         ? `Together with the other two, this is more than the amount above (${amount}). If these numbers are for one serving, set "Values per" to its weight.`
         : `Together with the other two, this is more than the amount (${amount}).`;
     for (const k of ['protein', 'carbs', 'fat'] as const) fields[k] ??= here;
@@ -460,6 +492,11 @@ export function foodErrorMessage(code: string | null | undefined, offline = fals
     default:
       return "Couldn't save that. Please try again.";
   }
+}
+
+/** The same, for Remove (or its Undo) on a list row: the answers about a meal, an amount or a barcode make no sense there. */
+export function foodRemoveErrorMessage(code: string | null | undefined, offline = false): string {
+  return foodErrorMessage(code === '54000' || code === '22023' || code === '23514' || code === '23505' ? null : code, offline);
 }
 
 /**

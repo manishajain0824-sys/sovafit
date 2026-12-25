@@ -34,6 +34,7 @@ import {
 } from '@caltracker/shared';
 import { switchTap } from '@/lib/log-taps';
 import { Button, Chip } from '@/components/ui';
+import { useSelectOnFocus } from '@/components/workout-builder/select-on-focus';
 import { MoreMenu } from '@/components/more-menu';
 import styles from './session.module.css';
 
@@ -180,7 +181,7 @@ export function fieldHeaders(trackingType: TrackingType, units: UnitsLike, weigh
 
 /**
  * One number box. Shows the stored number, or the pre-filled one greyed (that is what a tick saves). While the text
- * can't be saved (say "190" for a time), the log goes back to the value at focus, so a half-typed "19" is not left
+ * can't be saved (say "190" for a time), the log goes back to the value before the typing, so a half-typed "19" is not left
  * saved; on blur unreadable text stays on screen, marked invalid.
  */
 export function NumberCell({
@@ -202,8 +203,10 @@ export function NumberCell({
   onCommit: (v: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  // The stored value when the box got focus: what an unreadable draft falls back to.
+  // The stored value when typing in the box began: what an unreadable draft falls back to.
   const atFocus = useRef<number | null>(value);
+  // Tapping a filled box selects its number, so typing replaces it (the workout builder's own behaviour).
+  const selecting = useSelectOnFocus();
   const text = draft ?? toText(field, value, units);
   const invalid = draft !== null && fromText(field, draft, units) === undefined;
   return (
@@ -215,12 +218,15 @@ export function NumberCell({
       inputMode={field === 'reps' || field === 'level' ? 'numeric' : field === 'time' ? 'text' : 'decimal'}
       value={text}
       placeholder={toText(field, prefill, units)}
-      onFocus={() => {
+      {...selecting}
+      onFocus={(e) => {
         atFocus.current = value;
-        // Keep an invalid draft from the last blur on screen; otherwise start from the stored value.
-        if (!invalid) setDraft(toText(field, value, units));
+        // An invalid draft from the last blur stays on screen; otherwise the stored value shows until a key is typed (so a
+        // newer value from another tab shows in a box that is only focused).
+        selecting.onFocus(e);
       }}
       onChange={(e) => {
+        if (draft === null) atFocus.current = value;
         setDraft(e.target.value);
         const v = fromText(field, e.target.value, units);
         if (v !== undefined) onCommit(v);

@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
-import { moveButton, seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { moveButton, openDay, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Head coach, 5 Dec: on a phone the Training tab's Last/Next workout cards and the Overview's Today card had only
 // Open / Log session; they now carry the calendar card's ⋯ menu. And a client's workout page has a Save / Done at
@@ -44,14 +44,15 @@ async function setUp(page: Page) {
   return { today, clientId, lastId, lastName, nextId, nextName };
 }
 
-const cards = (page: Page) => page.getByRole('region', { name: 'Last and next workout' });
 const scheduledOn = async (id: string) => (await admin.from('workouts').select('scheduled_on').eq('id', id).maybeSingle()).data?.scheduled_on ?? null;
 
-test('the Next workout card ⋯: the calendar options, Move to… moves it (saved), Delete deletes it (saved)', async ({ page }) => {
+test("today's workout ⋯: the calendar options, Move to… moves it (saved), Delete deletes it (saved)", async ({ page }) => {
   test.slow();
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}/training`);
-  const button = cards(page).getByRole('button', { name: `Options for ${s.nextName}` });
+  // Today is the selected day.
+  const today = page.locator(`[data-selected-day="${s.today}"]`);
+  const button = today.getByRole('button', { name: `Options for ${s.nextName}` });
   await expect(button).toBeVisible();
   // Keyboard: Enter opens it on the first option; Escape closes it back onto ⋯.
   await button.focus();
@@ -64,7 +65,7 @@ test('the Next workout card ⋯: the calendar options, Move to… moves it (save
   await expect(menu).toBeHidden();
   await expect(button).toBeFocused();
 
-  // Move to… (the first quick day, picked to start with): saved, the card follows, focus comes back to the ⋯.
+  // Move to… (the first quick day, picked to start with): saved, and today is still the day shown, now without it.
   await button.click();
   await menu.getByRole('menuitem', { name: 'Move to…' }).click();
   const dialog = page.getByRole('dialog', { name: `Move ${s.nextName}` });
@@ -72,26 +73,32 @@ test('the Next workout card ⋯: the calendar options, Move to… moves it (save
   await expect(dialog).toBeHidden();
   await expect(page.getByText(new RegExp(`^Moved ${s.nextName} to `))).toBeVisible();
   await expect.poll(() => scheduledOn(s.nextId)).not.toBe(s.today);
-  await expect(cards(page).getByText('Today', { exact: true })).toBeHidden();
-  await expect(cards(page).getByRole('button', { name: `Options for ${s.nextName}` })).toBeFocused();
+  await expect(today.getByText('No workouts', { exact: true })).toBeVisible();
+  // Its ⋯ has left the day: focus goes to the day's "+ Add workout", never to the page.
+  await expect(today.getByRole('button', { name: /^Add workout to / })).toBeFocused();
+  // Today with nothing on it offers the next workout: one tap shows its day.
+  const movedTo = (await scheduledOn(s.nextId))!;
+  await today.getByRole('button', { name: /^Next: / }).click();
+  const card = page.locator(`[data-selected-day="${movedTo}"]`);
+  await expect(card.getByText(s.nextName, { exact: true })).toBeVisible();
 
-  // Delete: gone from the database and from the card.
-  await cards(page).getByRole('button', { name: `Options for ${s.nextName}` }).click();
-  await page.getByRole('menu', { name: `Options for ${s.nextName}` }).getByRole('menuitem', { name: 'Delete' }).click();
+  // Delete: gone from the database and from the day.
+  await card.getByRole('button', { name: `Options for ${s.nextName}` }).click();
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByRole('alertdialog', { name: `Delete ${s.nextName}?` }).getByRole('button', { name: 'Delete workout' }).click();
   await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', s.nextId)).data?.length).toBe(0);
-  await expect(cards(page).getByText('Nothing planned')).toBeVisible();
-  // Its ⋯ is gone with it: focus goes to the other card's ⋯, never to the page.
-  await expect(cards(page).getByRole('button', { name: `Options for ${s.lastName}` })).toBeFocused();
-  // The done one on the Last card is untouched.
+  await expect(card.getByText('No workouts', { exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Add workout to / })).toBeFocused();
+  // The done one the day before is untouched.
   expect(await scheduledOn(s.lastId)).toBe(addDays(s.today, -1));
 });
 
-test('the Last workout card ⋯ (done): View log, Edit results, Copy, Save plan or as done to Library (plan saved), Delete', async ({ page }) => {
+test("a done workout's ⋯: View log, Edit results, Copy, Save plan or as done to Library (plan saved), Delete", async ({ page }) => {
   test.slow();
   const s = await setUp(page);
-  await page.goto(`/clients/${s.clientId}/training`);
-  await cards(page).getByRole('button', { name: `Options for ${s.lastName}` }).click();
+  // Yesterday can be in the week before: 2 weeks from there.
+  await page.goto(`/clients/${s.clientId}/training?view=2w&from=${addDays(s.today, -1)}`);
+  await (await openDay(page, addDays(s.today, -1))).getByRole('button', { name: `Options for ${s.lastName}` }).click();
   const menu = page.getByRole('menu', { name: `Options for ${s.lastName}` });
   await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   libraryNames.push(s.lastName);
@@ -100,23 +107,6 @@ test('the Last workout card ⋯ (done): View log, Edit results, Copy, Save plan 
   await expect
     .poll(async () => (await admin.from('workouts').select('id').eq('workspace_id', workspaceId).is('client_id', null).eq('name', s.lastName)).data?.length)
     .toBe(1);
-});
-
-test('the phone calendar (Show calendar) cards keep their ⋯ menu', async ({ page }) => {
-  const s = await setUp(page);
-  await page.goto(`/clients/${s.clientId}/training`);
-  await showPhoneCalendar(page);
-  const button = page.locator('[data-date]').getByRole('button', { name: `Options for ${s.nextName}` }).filter({ visible: true }).first();
-  await button.click();
-  await expect(page.getByRole('menu', { name: `Options for ${s.nextName}` }).getByRole('menuitem')).toHaveText([
-    'Log session',
-    'Edit',
-    'Move to…',
-    'Swap…',
-    'Copy to…',
-    'Save to Library',
-    'Delete',
-  ]);
 });
 
 test('the Overview Today card ⋯: the calendar options (no second Log session); Edit opens the workout; Delete deletes it (saved)', async ({ page }) => {
@@ -154,7 +144,7 @@ test('a client workout page: Done goes back to Training; a change shows Save at 
   test.slow();
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}/training`);
-  await cards(page).getByRole('link', { name: `View ${s.nextName}` }).click();
+  await (await openDay(page, s.today)).getByRole('link', { name: `Open: ${s.nextName}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
   const bar = page.getByRole('group', { name: 'Workout actions' });
   const done = bar.getByRole('button', { name: 'Done', exact: true });
@@ -167,7 +157,7 @@ test('a client workout page: Done goes back to Training; a change shows Save at 
   // Nothing changed: Done goes straight back.
   await done.click();
   await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/training`));
-  await expect(cards(page)).toBeVisible();
+  await expect(page.locator(`[data-selected-day="${s.today}"]`)).toBeVisible();
 
   // A change: the same button says Save; it saves, goes back and says so.
   await page.goto(`/clients/${s.clientId}/workouts/${s.nextId}`);
@@ -181,7 +171,7 @@ test('a client workout page: Done goes back to Training; a change shows Save at 
   await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/training`));
   await expect(page.getByText(`Saved ${renamed}.`)).toBeVisible();
   await expect.poll(async () => (await admin.from('workouts').select('name').eq('id', s.nextId).single()).data?.name).toBe(renamed);
-  await expect(cards(page).getByText(renamed)).toBeVisible();
+  await expect((await openDay(page, s.today)).getByText(renamed, { exact: true })).toBeVisible();
 });
 
 test("a client's New workout sheet has one Save, in its top bar, and the bottom bar keeps + Exercise", async ({ page }) => {

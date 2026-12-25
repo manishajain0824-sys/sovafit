@@ -269,6 +269,8 @@
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
+/* A workout's menu: as wide as its longest line, so none wraps (drawn 204 px wide). */
+.itemMenu.itemMenu { width: max-content; min-width: 12.75rem; max-width: min(18rem, calc(100vw - 2rem)); }
 /* Out of a grid box too short for it (placeMenu): top and right are set on the element from the button. */
 .menu[data-placement='fixed'] { position: fixed; bottom: auto; margin: 0; }
 .menuItem {
@@ -490,6 +492,10 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
     right: var(--ct-space-3);
     bottom: calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), env(safe-area-inset-bottom)));
     max-width: none;
+  }
+  /* "Restored your unsaved changes." clears an editing screen's bottom bar (and an Undo inside it), never covers it. */
+  .toastRegion[data-above-action-bar] {
+    bottom: calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), var(--action-bar-room, 0px), env(safe-area-inset-bottom)));
   }
   .toast { padding: var(--ct-space-2) var(--ct-space-2) var(--ct-space-2) var(--ct-space-4); }
   .toast > span:first-child { flex: 1; min-width: 0; font-weight: var(--ct-weight-section-heading); line-height: 1.3; }

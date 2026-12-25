@@ -1,4 +1,4 @@
-import { breakpoints, colors, copper, edge, elevation, glow, radius, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, copper, edge, elevation, glow, radius, shadow, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 import { MACRO_COLORS } from './macro-colors';
@@ -475,3 +475,9 @@ export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('
 export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
 export const mealCardShadow = '0px 1px 3px rgba(0, 0, 0, 0.08)';
+
+/** A row lifted off the page by the finger (the Swap page's days): the large shadow, and one right under the row. */
+export const liftedShadow = {
+  light: `${shadow.lg.light}, 0px 10px 24px rgba(0, 0, 0, 0.28)`,
+  dark: `${shadow.lg.dark}, 0px 10px 24px rgba(0, 0, 0, 0.28)`,
+} as const;

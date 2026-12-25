@@ -7,10 +7,10 @@
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import type { FoodOp } from './food-queue';
-import { isNetworkFailure } from './network-failure';
+import { isSignedOutAnswer, isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 
-export type DbError = { code?: string | undefined; message: string; hint?: string | undefined };
+export type DbError = { code?: string | undefined; message: string; hint?: string | undefined; /** HTTP status of the answer */ status?: number | undefined };
 
 export type MealFields = {
   eaten_at: string;
@@ -26,6 +26,12 @@ export type MealFields = {
   photo_width: number | null;
   photo_height: number | null;
   coach_meal_id: string | null;
+  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. */
+  sugar_g?: number | undefined;
+  added_sugar_g?: number | undefined;
+  fiber_g?: number | undefined;
+  sat_fat_g?: number | undefined;
+  sodium_mg?: number | undefined;
   /** Left out (not null) when unknown, so an update never clears a stored value. */
   meal_type?: string | null | undefined;
 };
@@ -49,7 +55,7 @@ export const GONE = "This meal can't be changed any more. Discard it, or log it 
  * the same way and goes once the account is active again. Anything else: a refusal.
  */
 const fail = (error: DbError, refusal: string): OutboxSendError => {
-  if (isNetworkFailure(error)) return new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isSignedOutAnswer(error.status)) return new OutboxSendError('network', error.message);
   if (isPausedRefusal(error)) {
     reportPausedRefusal();
     return new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
@@ -73,6 +79,11 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
     photo_width: m.photo?.width ?? null,
     photo_height: m.photo?.height ?? null,
     coach_meal_id: m.coachMealId ?? null,
+    ...(m.label?.sugar !== undefined ? { sugar_g: m.label.sugar } : {}),
+    ...(m.label?.addedSugar !== undefined ? { added_sugar_g: m.label.addedSugar } : {}),
+    ...(m.label?.fiber !== undefined ? { fiber_g: m.label.fiber } : {}),
+    ...(m.label?.satFat !== undefined ? { sat_fat_g: m.label.satFat } : {}),
+    ...(m.label?.sodium !== undefined ? { sodium_mg: m.label.sodium } : {}),
     ...(m.mealType !== undefined ? { meal_type: m.mealType } : {}),
   };
 }
@@ -100,7 +111,7 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
     if (updated.rows === 0) throw new OutboxSendError('refused', GONE);
   } else if (inserted) {
-    if (inserted.code === '42501') throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
+    if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
     throw fail(inserted, SAVE_REFUSED);
   }
   await db.removeQuietly(op.dropPaths);
