@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { formatPlainDay, formatPlainLongDay } from '@caltracker/shared';
+import { formatPlainDay } from '@caltracker/shared';
 import { addDays, browserToday, demoWorkspace, freshClient, nextMonday, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { serviceClient, signInAsCoach, dateField, listRow } from './helpers';
+import { dayTile, openDay, serviceClient, signInAsCoach, dateField, listRow } from './helpers';
 
 // Phone fixes, batch 2: the client Training tab (calendar swipes, arrows by the dates, the month as dots, assigned
 // program rows that open the program), the assign dialog's program rows and the Programs list's row links. Chromium
@@ -25,7 +25,6 @@ const { defaultBrowserType, ...iphone13 } = devices['iPhone 13'];
 test.use({ ...iphone13, viewport: { width: 375, height: 667 } });
 
 /** "Thursday 12 November 2026", as the calendar says it. */
-const longDay = formatPlainLongDay;
 /** "Thu 12 Nov", as the day's "+" says it. */
 const shortDay = formatPlainDay;
 const mondayOf =(d: string) => addDays(d, 1 - (new Date(`${d}T00:00:00Z`).getUTCDay() || 7));
@@ -64,34 +63,38 @@ async function clientWithWorkout(page: Page, tag: string, offset = 0) {
   return { workspaceId, clientId, date, name };
 }
 
-test('the month view fits the phone: a dot per day with workouts, the tapped day listed under it', async ({ page }) => {
+test('the month view fits the phone: a mark per day, the tapped day listed under it', async ({ page }) => {
   await signInAsCoach(page);
   const tag = unique();
   const { clientId, date, name } = await clientWithWorkout(page, tag);
   await page.goto(`/clients/${clientId}/training?view=month&from=${date}`);
 
-  const grid = page.getByRole('table', { name: /\d{4}$/ });
-  await expect(grid).toBeVisible();
+  await expect(page.getByRole('group', { name: /^[A-Z][a-z]+ \d{4}$/ })).toBeVisible();
   await expectNoSidewaysScroll(page);
+  // The four views stay inside their box, down to the narrowest phone.
+  const views = page.getByRole('navigation', { name: 'Calendar view' });
+  const { width, height } = page.viewportSize()!;
+  for (const w of [320, 360, width]) {
+    await page.setViewportSize({ width: w, height });
+    expect(await views.evaluate((el) => el.scrollWidth - el.clientWidth), `${w} px wide`).toBeLessThanOrEqual(0);
+  }
   // Today starts picked, and its workout is listed under the grid.
-  const todayButton = page.getByRole('button', { name: `${longDay(date)}: 1 workout`, exact: true });
-  await expect(todayButton).toHaveAttribute('aria-pressed', 'true');
-  const panel = page.getByRole('region', { name: longDay(date), exact: true });
-  await expect(panel.getByText(name, { exact: true })).toBeVisible();
-  await expect(panel.getByRole('button', { name: `Add workout to ${shortDay(date)}`, exact: true })).toBeVisible();
+  await expect(dayTile(page, date)).toHaveAccessibleName(`${shortDay(date)}, Planned`);
+  await expect(dayTile(page, date)).toHaveAttribute('aria-pressed', 'true');
+  const card = page.locator(`[data-selected-day="${date}"]`);
+  await expect(card.getByText(name, { exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: `Add workout to ${shortDay(date)}`, exact: true })).toBeVisible();
   // Every day button is a full tap target.
-  const box = (await todayButton.boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect((await dayTile(page, date).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Another day of the month with nothing on it: tapping it shows that day instead.
   const other = `${date.slice(0, 7)}-${date.slice(8) === '15' ? '16' : '15'}`;
-  await page.getByRole('button', { name: `${longDay(other)}: no workouts`, exact: true }).click();
-  const otherPanel = page.getByRole('region', { name: longDay(other), exact: true });
-  await expect(otherPanel.getByText('No workouts', { exact: true })).toBeVisible();
+  await expect(dayTile(page, other)).toHaveAccessibleName(`${shortDay(other)}, No workouts`);
+  await expect((await openDay(page, other)).getByText('No workouts', { exact: true })).toBeVisible();
   await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toHaveCount(0);
 });
 
-test('a sideways swipe changes the week, but not when it starts on a workout card; the arrows sit by the dates', async ({ page }) => {
+test('a sideways swipe changes the week, but not when it starts on a workout; the arrows sit by the dates', async ({ page }) => {
   await signInAsCoach(page);
   const tag = unique();
   const { clientId, date, name } = await clientWithWorkout(page, tag);
@@ -111,7 +114,7 @@ test('a sideways swipe changes the week, but not when it starts on a workout car
   expect(t.x + t.width).toBeLessThanOrEqual(n.x + 1);
 
   // A swipe that starts on the card is left to the card: the week stays.
-  const card = page.locator(`[data-date="${date}"]`).getByRole('listitem').filter({ hasText: name });
+  const card = (await openDay(page, date)).getByRole('listitem').filter({ hasText: name });
   await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const c = (await card.boundingBox())!;
   await swipe(page, { x: 300, y: c.y + c.height / 2 }, -200);
@@ -129,7 +132,7 @@ test('a sideways swipe changes the week, but not when it starts on a workout car
   await expect(page).toHaveURL(new RegExp(`view=1w&from=${monday}`));
 });
 
-test('the assign dialog lists programs with full names; See program opens the assigned program', async ({ page }) => {
+test('the assign dialog lists programs with full names; the list under the Program button opens the assigned program', async ({ page }) => {
   test.slow();
   await signInAsCoach(page);
   const tag = unique();
@@ -163,8 +166,16 @@ test('the assign dialog lists programs with full names; See program opens the as
   await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // One program: See program, beside Assign program, opens it; its ⋯ sits beside it (#41, PR #270).
-  const link = page.getByRole('link', { name: `See program: ${program}`, exact: true });
+  // The Program button shares one row with Assign program and + Add workout; its list opens the program, with its ⋯.
+  const button = page.getByRole('button', { name: `Program: ${program}`, exact: true });
+  const boxes = await Promise.all(
+    [button, page.getByRole('button', { name: 'Assign program', exact: true }), page.getByRole('button', { name: '+ Add workout', exact: true })].map((b) => b.boundingBox()),
+  );
+  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1);
+  for (const b of boxes) expect(b!.height).toBeGreaterThanOrEqual(44);
+  await expectNoSidewaysScroll(page);
+  await button.click();
+  const link = page.getByRole('list', { name: 'Programs on the calendar' }).getByRole('link', { name: program });
   await expect(link).toBeVisible();
   await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toBeVisible();
   await link.click();

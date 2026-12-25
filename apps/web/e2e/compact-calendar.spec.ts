@@ -1,11 +1,10 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
-import { seedLog, serviceClient, signInAsCoach } from './helpers';
+import { dayTile, openDay, seedLog, serviceClient, signInAsCoach } from './helpers';
 
-// Client › Training, compact calendar (mockup client-calendar, PO 2026-11-28). On a phone the tab opens with a date
-// bar ("Show calendar") over two cards, Last workout (done or missed, View) and Next workout (Open, the one copper
-// button); tapping the bar shows the calendar and hides the cards, and the phone remembers it. iPads and computers
-// show the cards above the always-open calendar. Each test makes its own client.
+// Client › Training calendar (drawing r7, Dec 2026): it opens on 1 week with today picked. Three cards: the days, the
+// selected day with its workouts, and the week in numbers. The same on a phone, an iPad and a computer; nothing hides
+// behind a bar. Each test makes its own client.
 
 const admin = serviceClient();
 const created: string[] = [];
@@ -45,207 +44,160 @@ async function done(clientId: string, date: string, name: string): Promise<{ wor
   return { workoutId, logId };
 }
 
-const card = (page: Page, heading: 'Last workout' | 'Next workout') =>
-  page.getByRole('region', { name: 'Last and next workout' }).locator('div').filter({ has: page.getByRole('heading', { name: heading }) });
-const bar = (page: Page) => page.getByRole('button', { name: /(Show|Hide) calendar$/ });
-const cards = (page: Page) => page.getByRole('region', { name: 'Last and next workout' });
 const viewSwitch = (page: Page) => page.getByRole('navigation', { name: 'Calendar view' });
-const addWorkout = (page: Page) => page.getByRole('button', { name: '+ Add workout', exact: true });
-const background = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
-
-/** Taps the bar until it has taken (a tap before the page is ready does nothing). */
-async function tapBar(page: Page, expanded: 'true' | 'false') {
-  await expect(async () => {
-    if ((await bar(page).getAttribute('aria-expanded')) !== expanded) await bar(page).click();
-    await expect(bar(page)).toHaveAttribute('aria-expanded', expanded, { timeout: 1000 });
-  }).toPass();
-}
+const selectedDay = (page: Page, date: string) => page.locator(`[data-selected-day="${date}"]`);
+const summary = (page: Page) => page.getByTestId('week-summary');
 
 test.describe('phone', () => {
   test.use({ ...iphone13, viewport: { width: 390, height: 844 } });
 
-  test('opens compact; the bar shows and hides the calendar; the phone remembers it after a reload', async ({ page }) => {
+  test('opens on 1 week with today picked, every control a full tap target; the view picked is remembered', async ({ page }) => {
     test.slow();
     await signInAsCoach(page);
     const today = await browserToday(page);
     const client = await newClient('Maya');
-    const tag = unique();
-    const last = await done(client.id, addDays(today, -5), `Pull ${tag}`);
-    const nextId = await plan(client.id, addDays(today, 3), `Push ${tag}`);
+    const name = `Push ${unique()}`;
+    const workoutId = await plan(client.id, today, name);
     await page.goto(`/clients/${client.id}/training`);
 
-    // Compact: the bar, the two cards, no calendar.
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(bar(page)).toHaveText(/Today.*Show calendar/);
-    await expect(viewSwitch(page)).toBeHidden();
-    const lastCard = cards(page).locator('div').filter({ has: page.getByRole('heading', { name: 'Last workout' }) });
-    await expect(lastCard).toContainText(`Pull ${tag}`);
-    await expect(lastCard).toContainText('✓ Done');
-    await expect(cards(page).getByRole('link', { name: `View Pull ${tag}` })).toHaveAttribute('href', `/clients/${client.id}/logs/${last.logId}`);
-    const open = cards(page).getByRole('link', { name: `View Push ${tag}` });
-    await expect(open).toHaveAttribute('href', `/clients/${client.id}/workouts/${nextId}`);
-    // View is the one copper button on a later day (no Log yet, #45); + Add workout is an outline beside it.
-    const copper = await background(open);
-    expect(await background(addWorkout(page))).not.toBe(copper);
-    for (const target of [bar(page), open, cards(page).getByRole('link', { name: `View Pull ${tag}` })]) {
+    await expect(viewSwitch(page).getByRole('link', { name: '1 week', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-date]')).toHaveCount(7);
+    await expect(dayTile(page, today)).toHaveAttribute('aria-pressed', 'true');
+    await expect(dayTile(page, today)).toHaveAccessibleName(/, Planned$/);
+    const day = selectedDay(page, today);
+    await expect(day.getByText(name, { exact: true })).toBeVisible();
+    await expect(summary(page)).toContainText('0 of 1 workout done');
+    // The bar and the two cards of before are gone.
+    await expect(page.getByRole('button', { name: /(Show|Hide) calendar$/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Last and next workout' })).toHaveCount(0);
+
+    const open = day.getByRole('link', { name: `Open: ${name}`, exact: true });
+    await expect(open).toHaveAttribute('href', `/clients/${client.id}/workouts/${workoutId}`);
+    const log = day.getByRole('link', { name: `Log session: ${name}`, exact: true });
+    await expect(log).toHaveAttribute('href', `/clients/${client.id}/log/${workoutId}`);
+    for (const target of [open, log, dayTile(page, today), day.getByRole('button', { name: `Options for ${name}`, exact: true })]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
     expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
 
-    // Tap anywhere on the bar: the calendar as before, the cards hidden, + Add workout copper again.
-    await tapBar(page, 'true');
-    await expect(bar(page)).toHaveText(/Hide calendar/);
-    await expect(viewSwitch(page)).toBeVisible();
-    await expect(page.locator(`[data-date="${today}"]`)).toBeVisible();
-    await expect(cards(page)).toBeHidden();
-    expect(await background(addWorkout(page))).toBe(copper);
-
-    // Remembered: still open after a reload.
-    await page.reload();
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(viewSwitch(page)).toBeVisible();
-
-    // Hide calendar closes it, and a reload stays closed (a calendar link with days in the address still opens it).
-    await tapBar(page, 'false');
-    await expect(viewSwitch(page)).toBeHidden();
-    await expect(cards(page)).toBeVisible();
-    await page.reload();
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(viewSwitch(page)).toBeHidden();
-    await page.goto(`/clients/${client.id}/training?view=1w&from=${today}`);
-    await expect(viewSwitch(page)).toBeVisible();
+    // Picking another view is remembered for next time.
+    await viewSwitch(page).getByRole('link', { name: '2 weeks', exact: true }).click();
+    await expect(page.locator('[data-date]')).toHaveCount(14);
+    await page.goto(`/clients/${client.id}/training`);
+    await expect(page.locator('[data-date]')).toHaveCount(14);
+    await expect(dayTile(page, today)).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('a missed workout counts as the last one; a workout today is next, tagged Today', async ({ page }) => {
+  test('a missed and a done workout: their day says so, and so does the week summary', async ({ page }) => {
     await signInAsCoach(page);
     const today = await browserToday(page);
     const client = await newClient('Mona');
     const tag = unique();
-    await plan(client.id, addDays(today, -2), `Legs ${tag}`);
-    await plan(client.id, today, `Core ${tag}`);
-    await page.goto(`/clients/${client.id}/training`);
-    const lastCard = cards(page).locator('div').filter({ has: page.getByRole('heading', { name: 'Last workout' }) });
-    const nextCard = cards(page).locator('div').filter({ has: page.getByRole('heading', { name: 'Next workout' }) });
-    await expect(lastCard).toContainText(`Legs ${tag}`);
-    await expect(lastCard).toContainText('Missed');
-    await expect(nextCard).toContainText(`Core ${tag}`);
-    await expect(nextCard).toContainText('Today');
+    // Both on last week's days, so the numbers don't depend on today's weekday.
+    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
+    const monday = addDays(today, -6 - weekday);
+    const { logId } = await done(client.id, monday, `Pull ${tag}`);
+    await plan(client.id, addDays(monday, 2), `Legs ${tag}`);
+    await page.goto(`/clients/${client.id}/training?view=1w&from=${monday}`);
+
+    await expect(dayTile(page, monday)).toHaveAccessibleName(/, Done$/);
+    await expect(dayTile(page, addDays(monday, 2))).toHaveAccessibleName(/, Missed$/);
+    await expect(summary(page)).toContainText('1 of 2 workouts done');
+    await expect(summary(page)).toContainText('1 missed');
+    const first = await openDay(page, monday);
+    await expect(first.getByRole('link', { name: `View: Pull ${tag}`, exact: true })).toHaveAttribute('href', `/clients/${client.id}/logs/${logId}`);
+    const missed = await openDay(page, addDays(monday, 2));
+    await expect(missed.getByText('Missed', { exact: true })).toBeVisible();
+    await expect(missed.getByRole('link', { name: `Log session: Legs ${tag}`, exact: true })).toBeVisible();
+    // A past day takes no new workouts.
+    await expect(missed.getByRole('button', { name: /^Add workout to / })).toHaveCount(0);
   });
 
-  test('Open, then the workout page\'s back link: the phone is still compact (a bare ?from= never opens it)', async ({ page }) => {
+  test('Open, then the workout page\'s back link, comes back to the calendar', async ({ page }) => {
     await signInAsCoach(page);
     const today = await browserToday(page);
     const client = await newClient('Olga');
-    const tag = unique();
-    const nextId = await plan(client.id, addDays(today, 1), `Arms ${tag}`);
+    const name = `Arms ${unique()}`;
+    const id = await plan(client.id, today, name);
     await page.goto(`/clients/${client.id}/training`);
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
-    await cards(page).getByRole('link', { name: `View Arms ${tag}` }).click();
-    await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/workouts/${nextId}$`));
+    await selectedDay(page, today).getByRole('link', { name: `Open: ${name}`, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/workouts/${id}$`));
     await page.getByRole('link', { name: /'s calendar$/ }).click();
-    // (A link to ?from=<its day>, or a step back in history: either way the phone stays as the coach left it.)
     await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training`));
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(viewSwitch(page)).toBeHidden();
-    await expect(cards(page)).toBeVisible();
+    await expect(viewSwitch(page)).toBeVisible();
+    await expect(selectedDay(page, today).getByText(name, { exact: true })).toBeVisible();
   });
 
-  test('adding the first workout on a phone keeps the calendar open; it folds only when the bar is tapped', async ({ page }) => {
+  test('the first workout added to a day shows on the day and in the week summary', async ({ page }) => {
     test.slow();
     await signInAsCoach(page);
+    const today = await browserToday(page);
     const client = await newClient('Fay');
     const name = `First ${unique()}`;
     libraryIds.push(await seedLibraryWorkout(admin, workspaceId, name));
     await page.goto(`/clients/${client.id}/training`);
-    await expect(viewSwitch(page)).toBeVisible();
-    await expect(bar(page)).toHaveCount(0);
-    await addWorkout(page).click();
+    await (await openDay(page, today)).getByRole('button', { name: /^Add workout to / }).click();
     const dialog = page.getByRole('dialog', { name: 'Add a workout' });
     await dialog.getByLabel('Search workouts').fill(name);
     await dialog.getByRole('button', { name, exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText(`Added ${name} to`)).toBeVisible();
-    // Still the calendar the coach was working in, with the bar now above it.
-    await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(viewSwitch(page)).toBeVisible();
-    await expect(cards(page)).toBeHidden();
-    await tapBar(page, 'false');
-    await expect(card(page, 'Next workout')).toContainText(name);
+    await expect(selectedDay(page, today).getByText(name, { exact: true })).toBeVisible();
+    await expect(dayTile(page, today)).toHaveAccessibleName(/, Planned$/);
+    await expect(summary(page)).toContainText('0 of 1 workout done');
   });
 
-  test('a workout done today is the last one; a workout the client logged themselves counts too', async ({ page }) => {
-    await signInAsCoach(page);
-    const today = await browserToday(page);
-    const tag = unique();
-    const doneToday = await newClient('Dora');
-    await plan(doneToday.id, addDays(today, -3), `Earlier ${tag}`);
-    await done(doneToday.id, today, `Today done ${tag}`);
-    await page.goto(`/clients/${doneToday.id}/training`);
-    await expect(card(page, 'Last workout')).toContainText(`Today done ${tag}`);
-    await expect(card(page, 'Last workout')).toContainText('✓ Done');
-    await expect(card(page, 'Next workout')).toContainText('Nothing planned');
-
-    // The client's own workout, finished yesterday, beats a missed planned one from three days ago.
-    const own = await newClient('Owen');
-    await plan(own.id, addDays(today, -3), `Missed ${tag}`);
-    const logId = await seedLog(admin, { workspaceId, clientId: own.id, name: `Own run ${tag}`, startedAt: `${addDays(today, -1)}T12:00:00Z`, finishedAt: `${addDays(today, -1)}T12:40:00Z`, loggedBy: own.id });
-    await page.goto(`/clients/${own.id}/training`);
-    await expect(card(page, 'Last workout')).toContainText(`Own run ${tag}`);
-    await expect(card(page, 'Last workout')).toContainText('Added by client');
-    await expect(card(page, 'Last workout')).toContainText('40 min');
-    await expect(cards(page).getByRole('link', { name: `View Own run ${tag}` })).toHaveAttribute('href', `/clients/${own.id}/logs/${logId}`);
-  });
-
-  test('empty states: None yet, Nothing planned (+ Add workout copper), and no workouts at all shows the calendar', async ({ page }) => {
+  test('today with nothing on it offers the next workout; a client with no workouts sees how to start', async ({ page }) => {
     test.slow();
     await signInAsCoach(page);
     const today = await browserToday(page);
     const tag = unique();
 
-    // Only planned workouts: no history yet.
+    // Two days on can be next week: the row goes there too.
     const planned = await newClient('Nina');
     await plan(planned.id, addDays(today, 2), `Plan ${tag}`);
     await page.goto(`/clients/${planned.id}/training`);
-    await expect(cards(page)).toContainText('None yet');
-    await expect(cards(page).getByRole('link', { name: `View Plan ${tag}` })).toBeVisible();
+    const empty = selectedDay(page, today);
+    await expect(empty.getByText('No workouts', { exact: true })).toBeVisible();
+    await expect(async () => {
+      if (await empty.isVisible()) await empty.getByRole('button', { name: /^Next: / }).click({ timeout: 1000 });
+      await expect(selectedDay(page, addDays(today, 2)).getByText(`Plan ${tag}`, { exact: true })).toBeVisible({ timeout: 2000 });
+    }).toPass();
 
-    // Only history: nothing planned, and + Add workout is the copper button.
+    // Only history: no next workout to offer.
     const history = await newClient('Hana');
     await done(history.id, addDays(today, -3), `Old ${tag}`);
     await page.goto(`/clients/${history.id}/training`);
-    await expect(cards(page)).toContainText('Nothing planned');
-    await expect(cards(page).getByRole('link', { name: /^Log / })).toHaveCount(0);
-    const assign = page.getByRole('button', { name: 'Assign program', exact: true });
-    expect(await background(addWorkout(page))).not.toBe(await background(assign));
+    await expect(selectedDay(page, today).getByText('No workouts', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(0);
 
-    // No workouts at all: today's empty screen and the calendar, no bar and no cards.
+    // No workouts at all: how to start, and the calendar.
     const none = await newClient('Zoe');
     await page.goto(`/clients/${none.id}/training`);
     await expect(page.getByRole('heading', { name: `Nothing on ${none.firstName}'s calendar yet` })).toBeVisible();
     await expect(viewSwitch(page)).toBeVisible();
-    await expect(bar(page)).toHaveCount(0);
-    await expect(cards(page)).toHaveCount(0);
+    await expect(summary(page)).toContainText('Nothing planned this week');
   });
 });
 
 test.describe('iPad', () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
 
-  test('the two cards sit above the always-open calendar, with no date bar', async ({ page }) => {
+  test('the selected day and the week summary sit side by side under the days', async ({ page }) => {
     await signInAsCoach(page);
     const today = await browserToday(page);
     const client = await newClient('Ida');
-    const tag = unique();
-    await done(client.id, addDays(today, -1), `Back ${tag}`);
-    await plan(client.id, addDays(today, 1), `Chest ${tag}`);
+    const name = `Chest ${unique()}`;
+    await plan(client.id, today, name);
     await page.goto(`/clients/${client.id}/training`);
-    await expect(bar(page)).toBeHidden();
-    await expect(cards(page)).toBeVisible();
-    await expect(viewSwitch(page)).toBeVisible();
-    expect((await cards(page).boundingBox())!.y).toBeLessThan((await viewSwitch(page).boundingBox())!.y);
-    // View is the copper button on a later day (no Log yet); + Add workout is an outline.
-    const open = cards(page).getByRole('link', { name: `View Chest ${tag}` });
-    expect(await background(addWorkout(page))).not.toBe(await background(open));
+    // Wider tiles name the workout.
+    await expect(dayTile(page, today).getByText(name, { exact: true })).toBeVisible();
+    const tile = (await dayTile(page, today).boundingBox())!;
+    const day = (await selectedDay(page, today).boundingBox())!;
+    const week = (await summary(page).boundingBox())!;
+    expect(day.y).toBeGreaterThan(tile.y + tile.height - 1);
+    expect(Math.abs(week.y - day.y)).toBeLessThanOrEqual(1);
+    expect(week.x).toBeGreaterThanOrEqual(day.x + day.width);
   });
 });

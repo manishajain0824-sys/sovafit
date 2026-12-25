@@ -456,25 +456,44 @@
 .chart { min-width: 0; }
 
 /* ---------- Training tab: the buttons above the calendar ---------- */
-/* See program (#41): a small button, with its ⋯ (one program) or its picker (more) right under it. */
-.seeProgram { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); }
+/* The Program button: a small label over the name, and an arrow. It opens the list of programs right under it. */
+.program { display: inline-flex; min-width: 0; max-width: 20rem; }
+.programButton {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2);
+  width: 100%; min-width: 0; min-height: var(--ct-tap-min); padding: 0 14px 0 var(--ct-space-4);
+  border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-pill);
+  background: var(--ct-surface-chip); color: var(--ct-text); font: inherit; text-align: left; cursor: pointer;
+}
+.programButton > svg { flex: none; }
+.programText { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.programLabel { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ct-text2); }
+.programName { overflow: hidden; font-size: 14px; line-height: 18px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
 .programsPicker[hidden] { display: none; }
 /* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
 .programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
+/* iPad: a row of their own under the title, from the left. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .trainingActions.trainingActions { width: 100%; margin-left: 0; }
+}
 @media (max-width: 599.98px) {
   .trainingHead.trainingHead { gap: 0; }
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
-  /* See program gets its own line on a phone (three buttons don't fit 390 px): full width, its ⋯ at the end. */
-  .trainingActions.trainingActions:has(> .seeProgram) { flex-wrap: wrap; row-gap: var(--ct-space-2); }
-  .trainingActions.trainingActions > .seeProgram { flex: 1 0 100%; padding-inline: 0; }
-  .seeProgram > :first-child { flex: 1 1 auto; }
-  /* Empty until something saves; then "Saving…" takes one line. */
-  .trainingStatus.trainingStatus { min-height: 0; }
+  /* With a program, all three share the row (390 px): the two buttons keep their words, the program's name gets what is
+     left, on two lines (MJ, 23 Dec 2026: "Show more of the name"), a long word split with a hyphen. */
+  .trainingActions.trainingActions:has(> .program) { gap: 6px; }
+  .trainingActions.trainingActions:has(> .program) > * { flex: none; padding-inline: var(--ct-space-2); font-size: 14px; letter-spacing: normal; white-space: nowrap; }
+  .trainingActions.trainingActions > .program.program { flex: 1 1 0; max-width: none; padding-inline: 0; white-space: normal; }
+  .programButton { gap: var(--ct-space-1); padding: 0 6px 0 var(--ct-space-2); border-radius: 14px; }
+  .programLabel { display: none; }
+  .programName {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    font-size: 12px; line-height: 15px; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto;
+  }
 }
 
 /* A list inside an AdaptiveDialog: the dialog's body is the one scroll area (UI rules §5.2), so no box of its own. */
@@ -490,90 +509,9 @@
   .tabList { padding-inline-end: var(--ct-space-8); }
 }
 
-/* ---------- Training: the last / next workout cards and the phone's compact calendar (PO, 2026-11-28) ---------- */
-/* Phones open the tab compact: a date bar ("Show calendar") over the two cards. Tapping the bar shows the calendar
-   under it and hides the cards. iPads and computers show the cards above the calendar, which is always open. */
-.calendarBar {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ct-space-2);
-  width: 100%;
-  min-height: var(--ct-button-min-height);
-  padding: var(--ct-space-2) var(--ct-space-4);
-  border: 0;
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
-  color: var(--ct-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.calendarBarDate { display: inline-flex; align-items: center; font-weight: var(--ct-weight-section-heading); }
-.calendarBarAction { display: inline-flex; align-items: center; gap: var(--ct-space-1); color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.calendarBarChevron { display: inline-flex; transform: rotate(90deg); transition: transform 0.15s ease; }
-.calendarBarChevronOpen { transform: rotate(-90deg); }
-@media (prefers-reduced-motion: reduce) { .calendarBarChevron { transition: none; } }
-
-.lastNext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
-.lastNextCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ct-space-1);
-  min-width: 0;
-  padding: var(--ct-space-3) var(--ct-space-3-5);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
-}
-.lastNextDone { background: var(--ct-success-bg); }
-/* The label row with the workout's ⋯ (44 px tap target) pulled into the card's padding, so the row stays one line tall. */
-.lastNextHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-1); }
-/* 44 - 2 × 15 = 14 px of the row: never taller than the label, so the cards keep their height. */
-.lastNextMenu { position: relative; display: flex; flex: none; margin: -15px -10px -15px 0; }
-.lastNextLabel { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.lastNextDone .lastNextLabel, .lastNextDone .lastNextMeta { color: var(--ct-text); }
-.lastNextDate { display: flex; align-items: center; margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
-.lastNextDone .lastNextDate { color: var(--ct-text); }
-.lastNextName { margin: var(--ct-space-1) 0 0; overflow-wrap: anywhere; font-weight: var(--ct-weight-section-heading); }
-.lastNextMeta { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
-.lastNextDoneNote { margin: 0; color: var(--ct-success-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-/* Missed: the word says it; no red outline on the card (PO). */
-.lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-/* The button sits at the bottom of the card, so View and Open line up. */
-.lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
-/* View and Log, half width each (#45); a lone View fills the row. */
-.lastNextButtons { display: flex; gap: var(--ct-space-2); width: 100%; margin-top: auto; }
-.lastNextButtons > .lastNextButton.lastNextButton { flex: 1 1 0; min-width: 0; margin-top: 0; }
-.lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
-/* A pending swap's chip with its "Client swapped to B" line under it. */
-.lastNextStatus { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); margin: 0; }
-.lastNextCard > p:last-of-type { margin-bottom: var(--ct-space-2); }
-
-/* The calendar and what belongs to it (empty state, programs): no box of its own, so the page's spacing is unchanged;
-   hidden on a phone while the calendar is closed. */
-.calendarArea { display: contents; }
-
-/* Shown on one size only: "+ Add workout" is copper on a phone with the calendar open (the cards are hidden), and an
-   outline beside the cards' copper Open everywhere else. */
-@media (max-width: 599.98px) {
-  .calendarBar { display: flex; }
-  .wideOnly.wideOnly { display: none; }
-  .phoneHidden.phoneHidden { display: none; }
-}
-@media (min-width: 600px) {
-  .phoneOnly.phoneOnly { display: none; }
-}
-
-/* ---------- Painter G9 (P23): overview cards, the Today hero, last / next cards, nested figures. Style only. ---------- */
+/* ---------- Painter G9 (P23): overview cards, the Today hero, nested figures. Style only. ---------- */
 .card { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
 .today { border: 1px solid var(--ct-hero-border); box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight); }
 .stat { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .metric { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .metric[aria-pressed='true'] { border-color: var(--ct-card-edge); background: var(--ctx-selected-bg, var(--ct-card)); }
-.lastNextCard, .calendarBar { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
-
-/* N4: the thin "Meal plan: <name>" bar over a client's calendar (one per plan covering the days on screen). */
-.planBar { margin: 0 0 var(--ct-space-2); padding: var(--ct-space-1) var(--ct-space-3); border-left: 3px solid var(--ct-copper); border-radius: var(--ct-radius-input); background: var(--ct-surface); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
-.planBar strong { color: var(--ct-ink); }

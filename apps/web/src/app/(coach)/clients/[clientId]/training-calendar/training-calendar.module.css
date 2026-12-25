@@ -1,0 +1,386 @@
+/*
+ * The client Training calendar, as drawn on 23 Dec 2026 (~/sovafit-ops/checks/training-calendar, r7 pictures). Phone
+ * first; 600 px and wider adds the names under the marks, the week's numbers beside the selected day, and from 1200 px
+ * the view switch on the arrows' row. No container-type here: it would trap an open "⋯" menu that is placed fixed.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ct-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.page h2, .page h3, .page p, .page ul { margin: 0; }
+.page svg { display: block; flex: none; }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* On a phone: the days, the selected day, the info line, the week's numbers, the legend. */
+.calendar { order: 1; }
+.two { display: contents; }
+.dayCard { order: 2; }
+.info { order: 3; }
+.summary { order: 4; }
+.legend { order: 5; }
+
+/* ---------- Buttons ---------- */
+.textButton, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--ct-tap-min);
+  padding: 0 16px;
+  border: 1.5px solid var(--ct-line);
+  border-radius: var(--ct-radius-button);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-sm);
+  color: var(--ct-text);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.primary { border-color: var(--ct-primary); background: var(--ct-primary); box-shadow: var(--ct-shadow-md); color: var(--ct-on-primary); }
+.iconButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 1.5px solid var(--ct-line);
+  border-radius: var(--ct-radius-tile);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-sm);
+  color: var(--ct-text);
+  cursor: pointer;
+}
+
+/* ---------- Info line: the meal plan and the save status ---------- */
+.info { display: flex; justify-content: space-between; gap: 12px; margin: -2px 2px; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
+.info strong { color: var(--ct-text); font-weight: 700; }
+/* Nothing to say yet: no gap on the page, but the status stays there for screen readers. */
+.infoEmpty { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* ---------- Cards ---------- */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ct-card-edge);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-md);
+}
+
+/* ---------- Toolbar ---------- */
+.toolbar { display: flex; flex-direction: column; gap: 8px; }
+.nav { display: flex; align-items: center; gap: 8px; }
+.title { flex: 1; color: var(--ct-text); font-family: inherit; font-size: 16px; line-height: 20px; font-weight: 800; letter-spacing: normal; text-align: center; }
+.wideOnly { display: none; }
+.viewSwitch { display: flex; padding: 3px; border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-button); background: var(--ct-surface-inset); }
+.viewLink {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 14px;
+  border: 1.5px solid transparent;
+  border-radius: 13px;
+  color: var(--ct-text);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.viewLinkOn { border-color: var(--ct-selected-edge); background: var(--ct-surface-selected); font-weight: 800; }
+
+/* A day's content is drawn for the eye; its button's name says the day and its state. */
+.dayContent { display: contents; }
+
+/* ---------- Marks: they differ in shape, not only in colour ---------- */
+.mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ct-card);
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 800;
+}
+.markDone { background: var(--ct-status-good-bg); box-shadow: inset 0 0 0 1.5px var(--ct-status-good-fg); color: var(--ct-status-good-fg); }
+.markMissed { background: var(--ct-status-bad-bg); box-shadow: inset 0 0 0 1.5px var(--ct-status-bad-fg); color: var(--ct-status-bad-fg); }
+.markPlanned { box-shadow: inset 0 0 0 2px var(--ct-line); }
+.markLive { box-shadow: inset 0 0 0 2px var(--ct-primary); }
+.markNone { background: transparent; }
+.markLive::after, .markNone::after { width: 8px; height: 8px; border-radius: 50%; content: ''; }
+.markLive::after { background: var(--ct-primary); }
+.markNone::after { background: var(--ct-card); box-shadow: inset 0 0 0 2px var(--ct-line); }
+.markCount {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--ct-text);
+  color: var(--ct-card);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* ---------- Chips ---------- */
+.chip { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: var(--ct-radius-pill); font-size: 12px; line-height: 16px; font-weight: 800; white-space: nowrap; }
+.chipDone { background: var(--ct-status-good-bg); color: var(--ct-status-good-fg); }
+.chipMissed { background: var(--ct-status-bad-bg); color: var(--ct-status-bad-fg); }
+.chipLive { background: var(--ct-status-first-bg); color: var(--ct-status-first-fg); }
+.chipNeutral { background: var(--ct-status-neutral-bg); color: var(--ct-status-neutral-fg); }
+.swapChip.swapChip { align-self: flex-start; margin: 0; }
+.todayPill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
+  font-family: var(--ct-family-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  letter-spacing: normal;
+}
+
+/* ---------- The days: a day's button in both layouts ---------- */
+.tile, .cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  /* A long press or swipe on a day never selects its text. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.dayNumber { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; line-height: 1; font-weight: 800; }
+.today .dayNumber { background: var(--ct-primary); color: var(--ct-on-primary); }
+
+/* ---------- 1 week ---------- */
+.strip { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+/* The week so far: a line through the marks, filled up to today. It runs over the selected day's tint, under the marks. */
+.line { position: absolute; z-index: 1; pointer-events: none; top: 72px; right: calc(100% / 14); left: calc(100% / 14); height: 2px; border-radius: 2px; background: var(--ct-card-edge); }
+.line > span { display: block; height: 100%; border-radius: 2px; background: var(--ct-primary); }
+/* Positioned, so the marks sit on the line and not under it. */
+.tile { position: relative; gap: 2px; padding: 6px 2px 8px; border-radius: var(--ct-radius-tile); }
+.weekday { color: var(--ct-text2); font-size: 12px; line-height: 16px; font-weight: 700; }
+.tile .mark { z-index: 2; margin-top: 6px; }
+/* A faded day (dragging) is a layer of its own: the line goes back under the days so it doesn't cross their marks. */
+.strip:has(.dropLocked) .line { z-index: auto; }
+.tileName, .tileNote, .tileChip, .labelName { display: none; }
+
+/* ---------- 2 weeks, 4 weeks, Month ---------- */
+.grid, .gridWeek { display: flex; flex-direction: column; gap: 2px; }
+.gridHead, .gridRow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.gridHead > span { color: var(--ct-text2); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; }
+.weekLabel { display: none; }
+.cell { gap: 2px; min-height: var(--ct-tap-min); padding: 3px 2px 4px; border-radius: 12px; }
+.cellTop { display: contents; }
+.cell .dayNumber { width: 26px; height: 26px; font-size: 15px; }
+.otherMonth .dayNumber { color: var(--ct-text3); font-weight: 600; }
+.cellName, .cellMore { display: none; }
+
+.picked { border-color: var(--ct-selected-edge); background: var(--ct-surface-selected); }
+/* While a workout is dragged: the days that take it are outlined, the others fade. */
+.dropOpen { outline: 2px dashed color-mix(in srgb, var(--ct-text) 45%, transparent); outline-offset: -2px; }
+.dropLocked { opacity: 0.45; }
+.dropOver { outline: 2px solid var(--ct-text); background: var(--ct-surface-selected); }
+
+/* ---------- Selected day: the main card ---------- */
+.dayCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid var(--ct-primary);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight);
+}
+.dayHead { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.dayHeadText { flex: 1; min-width: 0; }
+.dayLabel { display: block; }
+.page .dayHead h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; font-family: var(--ct-family-screen-title); font-size: 22px; line-height: 28px; font-weight: 700; }
+.workouts { display: flex; flex-direction: column; gap: 10px; padding: 0; list-style: none; }
+.workout {
+  --tone: var(--ct-line);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--ct-card-nest-bd);
+  border-left: 3.5px solid var(--tone);
+  border-radius: var(--ct-radius-tile);
+  background: var(--ct-card-nest);
+}
+.done, .missed, .now {
+  border-color: color-mix(in srgb, var(--tone) 30%, var(--ct-card));
+  border-left-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, var(--ct-card));
+}
+.done { --tone: var(--ct-status-good-fg); }
+.missed { --tone: var(--ct-status-bad-fg); }
+.now { --tone: var(--ct-primary); }
+.clickable { cursor: pointer; }
+.grab { cursor: grab; }
+.workout.grab { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dragging { opacity: 0.4; }
+.workoutHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.workoutName { min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; line-height: 22px; font-weight: 800; text-align: left; overflow-wrap: anywhere; }
+.workoutName.grab { margin: -11px 0; padding: 11px 0; }
+.workoutPreview { overflow: hidden; color: var(--ct-text2); font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.workoutLine { color: var(--ct-text2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: default; }
+.actions .button { min-width: 92px; }
+/* Its menu opens under (or over) the "⋯", in line with its right edge. */
+.menu { position: relative; flex: none; margin-left: auto; }
+.menu button[aria-haspopup='menu'] { height: var(--ct-tap-min); border: 1.5px solid transparent; border-radius: var(--ct-radius-tile); font-size: 20px; line-height: 1; }
+.menu button[aria-haspopup='menu'][aria-expanded='true'] { border-color: var(--ct-selected-edge); background: var(--ct-surface-selected); }
+.lockedTip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 4px 8px;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-text);
+  color: var(--ct-card);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.overlay {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 4px 12px;
+  border-radius: var(--ct-radius-tile);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-lg);
+  color: var(--ct-text);
+  font-weight: 800;
+  cursor: grabbing;
+}
+
+/* A day with nothing on it is one line (MJ, 24 Dec 2026). */
+.page .noWorkouts { display: flex; flex: none; align-items: center; gap: 8px; margin-right: 6px; color: var(--ct-text2); font-size: 15px; line-height: 20px; font-weight: 700; }
+.nextRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: 0 12px;
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 12px;
+  background: var(--ct-card-nest);
+  color: var(--ct-text2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nextRow strong { color: var(--ct-text); font-weight: 800; overflow-wrap: anywhere; }
+
+/* ---------- Week summary ---------- */
+.summaryHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.page .summaryHead h3 { font-family: inherit; font-size: 16px; line-height: 22px; font-weight: 700; white-space: nowrap; }
+.summaryDone { color: var(--ct-text2); font-weight: 700; white-space: nowrap; }
+.page .summaryRange { margin-top: -10px; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
+.summaryBarRow { display: flex; align-items: center; gap: 12px; }
+.summaryBar { flex: 1; height: 10px; overflow: hidden; border-radius: 5px; background: var(--ct-track); box-shadow: inset 0 0 0 1px var(--ct-card-edge); }
+.summaryBar > span { display: block; height: 100%; border-radius: 5px; background: var(--ct-meter); }
+.summaryPercent { min-width: 40px; font-size: 16px; line-height: 20px; font-weight: 800; text-align: right; }
+.page .summaryRest { margin-top: -4px; color: var(--ct-text2); font-size: 13px; line-height: 18px; font-weight: 600; }
+
+/* ---------- Legend (phone only) ---------- */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 4px; list-style: none; color: var(--ct-text2); font-size: 12px; line-height: 16px; font-weight: 600; }
+.legend li { display: inline-flex; align-items: center; gap: 5px; }
+.legendTwo .mark { margin-right: 8px; }
+.legendTwo .markCount { top: -6px; right: -10px; }
+
+@media (max-width: 599.98px) {
+  /* The four views share out the width that is left, so they fit inside their box on every phone and in every font. */
+  .viewLink { flex: 1 1 auto; padding: 0 4px; }
+  .cell .mark, .legend .mark { width: 16px; height: 16px; font-size: 12px; }
+  .cell .mark svg, .legend .mark svg { width: 9px; height: 9px; }
+  .cell .markLive::after, .cell .markNone::after, .legend .markLive::after, .legend .markNone::after { width: 6px; height: 6px; }
+}
+
+@media (min-width: 600px) {
+  .page { gap: 14px; }
+  .calendar, .dayCard, .info, .summary { order: 0; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .legend { display: none; }
+  .phoneOnly { display: none; }
+  .wideOnly { display: inline; }
+  .card, .dayCard { padding: 16px 18px 18px; }
+  .dayCard { gap: 12px; }
+  .workouts { gap: 12px; }
+
+  .toolbar { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 16px; }
+  .title { flex: none; min-width: 190px; }
+  .viewSwitch { flex: 1 1 auto; }
+
+  .strip { gap: 6px; }
+  .line { top: 76px; }
+  .tile { padding: 10px 6px 12px; }
+  .labelName { display: inline; }
+  .tileName { display: block; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: anywhere; }
+  .tileNote { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
+  .tileNone { margin-top: 10px; }
+  .tileChip { display: block; margin-top: 6px; }
+  .tileChip:empty { display: none; }
+
+  .grid, .gridWeek { gap: 4px; }
+  .gridHead, .gridRow { gap: 6px; }
+  .weekLabel { display: block; margin: 6px 0 0 4px; color: var(--ct-text2); font-size: 12px; line-height: 16px; font-weight: 700; }
+  .cell { align-items: stretch; gap: 4px; min-height: 96px; padding: 6px 8px 8px; border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); }
+  .cell.otherMonth { background: transparent; }
+  .cell.picked { padding: 5px 7px 7px; border: 2px solid var(--ct-selected-edge); background: var(--ct-surface-selected); }
+  .cellTop { display: flex; align-items: center; justify-content: space-between; }
+  .cellName { display: block; font-size: 12px; line-height: 16px; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+  .cellMore { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; text-align: left; }
+}
+
+@media (min-width: 1200px) {
+  .viewSwitch { flex: none; }
+}
