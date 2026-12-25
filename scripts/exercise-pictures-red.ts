@@ -87,6 +87,7 @@ export function keepRedPictures(current: readonly string[] | null | undefined, c
 export interface StatusRow {
   slug: string;
   name: string;
+  batch?: string;
   picture: string;
   result: string;
 }
@@ -239,9 +240,11 @@ export interface BuildResult {
 }
 
 /** Builds the pictures of every selected exercise that is not in dest yet, and rewrites manifest.tsv, wave.json, skipped.tsv. */
-export async function build(opts: { library: string; dest: string; dryRun?: boolean }): Promise<BuildResult> {
+export async function build(opts: { library: string; dest: string; dryRun?: boolean; batches?: readonly string[] | undefined }): Promise<BuildResult> {
   const { library, dest } = opts;
-  const status = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as unknown as StatusRow[];
+  const allStatus = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as unknown as StatusRow[];
+  // --batches 1,2: only these status.csv batches (a later batch must not slip into a wave).
+  const status = opts.batches ? allStatus.filter((r) => opts.batches!.includes(r.batch ?? '')) : allStatus;
   const mismatch = new Set(csvObjects(await readFile(path.join(library, 'library-mismatch.csv'), 'utf8')).map((r) => r.slug!));
   const builtIn = new Set((JSON.parse(await readFile(path.join(library, 'exercises.json'), 'utf8')) as { slug: string }[]).map((e) => e.slug));
   const src = (slug: string, picture: string) => path.join(library, 'out', `${slug}-${picture}.png`);
@@ -305,14 +308,14 @@ export async function build(opts: { library: string; dest: string; dryRun?: bool
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, 'dry-run': { type: 'boolean' }, batches: { type: 'string' } } });
   const home = os.homedir();
   const library = values.library ?? path.join(home, 'sovafit-ops/exercise-drawings/library-2026-12-24');
   const dest = values.dest ?? path.join(home, 'sovafit-ops/exercise-drawings/upload-red');
   if (path.resolve(dest).startsWith(path.resolve(library))) throw new Error('dest must not be inside the library (read-only)');
   const here = path.dirname(fileURLToPath(import.meta.url));
   if (path.resolve(dest).startsWith(path.resolve(here, '..'))) throw new Error('dest must be outside the repo');
-  const r = await build({ library, dest, dryRun: values['dry-run'] === true });
+  const r = await build({ library, dest, dryRun: values['dry-run'] === true, batches: values.batches?.split(',').map((b) => b.trim()) });
   console.log(`Two pictures ${r.two}, one picture ${r.one}, shared ${r.shared}. Added ${r.added.length}, already there ${r.alreadyThere.length}, left out ${r.skipped.length}; ${(r.totalBytes / 1024).toFixed(0)} KB in total`);
   for (const s of r.skipped) console.log(`  left out ${s.slug}: ${s.reason}`);
 }

@@ -166,3 +166,18 @@ describe('holds, shared pictures and Luis check', () => {
     await expect(build({ library: lib, dest, dryRun: true })).rejects.toThrow(/cannot be read/);
   });
 });
+
+describe('batches', () => {
+  it('only takes the listed batches', async () => {
+    const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
+    await mkdir(path.join(lib, 'out'));
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c33' } }).png().toBuffer();
+    for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), png);
+    const line = (b: number, s: string, p: string) => `${b},${s},${s},${p},pass,0,`;
+    await writeFile(path.join(lib, 'status.csv'), ['batch,slug,name,picture,result,redos,reason_for_redo', line(1, 'A', 'start'), line(1, 'A', 'end'), line(3, 'B', 'start'), line(3, 'B', 'end')].join('\n') + '\n');
+    await writeFile(path.join(lib, 'library-mismatch.csv'), 'exercise,slug\n');
+    await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
+    const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
+    expect((await build({ library: lib, dest, batches: ['1', '2'] })).added).toEqual(['A']);
+  });
+});

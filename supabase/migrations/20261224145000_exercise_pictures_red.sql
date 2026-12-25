@@ -147,6 +147,7 @@ perform private.apply_exercise_image_wave('wave-1', $wave$[
   {"external_id": "Barbell_Curl", "paths": ["caltracker/red/barbell-curl/0.webp", "caltracker/red/barbell-curl/1.webp"]},
   {"external_id": "Barbell_Hip_Thrust", "paths": ["caltracker/red/barbell-hip-thrust/0.webp", "caltracker/red/barbell-hip-thrust/1.webp"]},
   {"external_id": "Face_Pull", "paths": ["caltracker/red/face-pull/0.webp", "caltracker/red/face-pull/1.webp"]},
+  {"external_id": "Plank", "paths": ["caltracker/red/plank/0.webp"]},
   {"external_id": "caltracker:dumbbell-romanian-deadlift", "paths": ["caltracker/red/caltracker-dumbbell-romanian-deadlift/0.webp", "caltracker/red/caltracker-dumbbell-romanian-deadlift/1.webp"]},
   {"external_id": "Barbell_Incline_Bench_Press_-_Medium_Grip", "paths": ["caltracker/red/barbell-incline-bench-press-medium-grip/0.webp", "caltracker/red/barbell-incline-bench-press-medium-grip/1.webp"]},
   {"external_id": "Standing_Calf_Raises", "paths": ["caltracker/red/standing-calf-raises/0.webp", "caltracker/red/standing-calf-raises/1.webp"]},
