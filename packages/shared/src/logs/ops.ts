@@ -4,7 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
-import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, type SwappedWeight } from './swap-weight';
+import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, tickMarks, withTypedKind, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -121,7 +121,12 @@ export function uncompleteSet(log: WorkoutLogDoc, setId: string, nowIso: string)
 export function updateActual(log: WorkoutLogDoc, setId: string, patch: ActualPatch): WorkoutLogDoc {
   if (isUnpickedSet(log, setId)) return log;
   const r = mapSet(log, setId, (s) => ({ ...s, ...patch }));
-  return r.found ? { ...r.log, revision: log.revision + 1 } : log;
+  if (!r.found) return log;
+  const typed = patch.actualWeightKg !== undefined && patch.actualWeightKg !== null;
+  // A weight typed on a set that was ticked before a swap is entered on the exercise it is on NOW: the saved kind (help or
+  // load) follows it. Which exercise the set was ticked on (for bests) stays.
+  const blocks = !typed ? r.log.blocks : r.log.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (e.sets.some((x) => x.id === setId) ? withTypedKind(e, setId) : e)) }));
+  return { ...r.log, blocks, revision: log.revision + 1 };
 }
 
 const ACTUAL_KEY: Record<StepField, keyof ActualPatch> = {
@@ -345,7 +350,7 @@ export function swapLogExercise(
       const rest = { ...original };
       delete rest.done;
       const cleared = clearedBySwap(original, used);
-      if (old.sets.some(drops) && !cleared.includes('weight')) cleared.push('weight');
+      if (old.sets.some((s) => s.actualWeightKg !== null && drops(s)) && !cleared.includes('weight')) cleared.push('weight');
       const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
       // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
       // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.

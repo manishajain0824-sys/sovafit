@@ -76,7 +76,11 @@ describe('help versus load, every pair of kinds', () => {
           if (a.assisted !== b.assisted) expect(kgs(back)[1]).toBeNull();
           // Back on the original, help is never lifted.
           if (a.assisted) expect(lifted(back)).toBe(0);
-          else expect(lifted(back)).toBeGreaterThanOrEqual(a.name === 'dumbbell' ? 800 : 400);
+          else {
+            // Exact: the ticked 80 x 5 plus whatever the second set (ticked after the swap, 5 reps) still holds; each hand twice.
+            const each = a.name === 'dumbbell' ? 2 : 1;
+            expect(lifted(back)).toBe((80 * 5 + (kgs(back)[1] ?? 0) * 5) * each);
+          }
         }
         // Undo with nothing typed since gives back exactly the original numbers.
         expect(kgs(undo(there))).toEqual(kgs(base));

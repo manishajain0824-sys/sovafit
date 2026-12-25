@@ -211,6 +211,18 @@ export function tickMarks(ex: LogExerciseDoc, to: string, unknown = false): Mark
   });
 }
 
+/**
+ * A weight typed on a set that has a swap mark: it is entered on the exercise this is NOW, so the mark's kind follows it
+ * (a barbell-ticked 60 corrected to 30 on an assisted exercise is help from then on). `exerciseId`, which says where the
+ * set was ticked (for bests), stays. Same object back when the set has no mark.
+ */
+export function withTypedKind(ex: LogExerciseDoc, setId: string): LogExerciseDoc {
+  const done = ex.swappedFrom?.done;
+  const kind = isAssistedName(ex.exerciseName);
+  if (!ex.swappedFrom || !done || !done.some((d) => d.setId === setId && d.assisted !== kind)) return ex;
+  return { ...ex, swappedFrom: { ...ex.swappedFrom, done: done.map((d) => (d.setId === setId ? { ...d, assisted: kind } : d)) } };
+}
+
 /** An assisted exercise's weight is help, not load (volume.ts). */
 export const isAssistedName = (name: string): boolean => loadStyleOf(name) === 'assisted';
 
@@ -226,13 +238,15 @@ export const isAssistedName = (name: string): boolean => loadStyleOf(name) === '
  */
 export function dropsAcrossKind(ex: LogExerciseDoc, snap: LogSwapSnapshot | null, toAssisted: boolean, undoing: boolean): (s: LogSetDoc) => boolean {
   const now = isAssistedName(ex.exerciseName);
-  if (now === toAssisted || (snap !== null && snap.done === undefined)) return () => false;
+  if (snap !== null && snap.done === undefined) return () => false;
   const marks = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
   const originals = new Map(snap?.sets.map((o) => [o.id, o]));
   const originalAssisted = snap ? isAssistedName(snap.exerciseName) : null;
   return (s) => {
     const kg = s.actualWeightKg;
-    if (kg === null) return false;
+    // An empty unticked box has no kind. A TICKED set always has one (where it was ticked), number or not: an empty one
+    // must not get the original's number back either.
+    if (kg === null && s.completedAt === null) return false;
     const mark = marks.get(s.id);
     const on = tickedOn(s, mark);
     const before = on !== null && on !== ex.exerciseId;
@@ -242,6 +256,7 @@ export function dropsAcrossKind(ex: LogExerciseDoc, snap: LogSwapSnapshot | null
     else {
       // A mark from before the kind was saved: the old guess from the numbers (this log has no better).
       const original = originals.get(s.id)?.actualWeightKg ?? null;
+      if (kg === null || now === toAssisted) return false;
       const ownNumber = originalAssisted === toAssisted && original !== null && (kg === original || kg === scaledKg(original, 0.5) || kg === scaledKg(original, 2));
       survives = ownNumber || on !== snap?.exerciseId || originalAssisted === toAssisted;
     }
