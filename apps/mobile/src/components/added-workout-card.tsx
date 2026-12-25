@@ -4,6 +4,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { Button, Card } from '@/components/ui';
+import { buttonPair } from '@/components/ui/button-pair';
 import { TrashIcon } from '@/components/ui/icons';
 import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
@@ -98,12 +99,12 @@ export function AddedDayCard({ added, view, heading, removing, onView, onRemove,
           <WhitePill trash onPhoto={p} label="Remove" spoken={`Remove ${view.name}`} testID={`added-remove-${added.id}`} onPress={onRemove} disabled={removing || starting} />
         </View>
       </View>
-      <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
-        <View style={styles.flex}>
+      <View style={[buttonPair.row, { gap: space[2.5], marginTop: space[1] }]}>
+        <View style={buttonPair.main}>
           <Button onPhoto={p} title="Start workout" testID={`added-start-${added.id}`} ph-label="log_start_workout" onPress={onStart} busy={starting} disabled={removing} />
         </View>
         {view.canView ? (
-          <View>
+          <View style={buttonPair.second}>
             <Button onPhoto={p} variant="secondary" title="Preview" testID={`added-view-${added.id}`} onPress={onView} />
           </View>
         ) : null}
@@ -115,7 +116,6 @@ export function AddedDayCard({ added, view, heading, removing, onView, onRemove,
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
-  flex: { flex: 1 },
   grow: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   right: { marginLeft: 'auto', flexShrink: 0 },
   muted: { color: palette.text2 },
