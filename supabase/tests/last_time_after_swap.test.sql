@@ -2,7 +2,7 @@
 -- last_results (the client), coach_last_results (their coach) and progression_history (both). Marks are written as the app
 -- writes them; a mark holds only for that set, at its tick time, naming another exercise than the row's.
 begin;
-select plan(48);
+select plan(52);
 
 select tests.create_user('lt-coach@t.local', 'Coach') as coach \gset
 select tests.create_user('lt-coach2@t.local', 'Coach 2') as coach2 \gset
@@ -193,6 +193,19 @@ select is(tests.lt_coach(:'c3', :'b'), array[80], 'but their own client’s');
 reset role;
 select tests.act_as(:'coach');
 select is(tests.lt_coach(:'c3', :'b'), '{}'::int[], 'and the first coach not that one');
+reset role;
+
+-- A coach who is removed from the workspace reads nothing from then on.
+select tests.create_user('lt-staff@t.local', 'Staff') as staff \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'staff', 'staff');
+select tests.act_as(:'staff');
+select is(tests.lt_coach(:'c2', :'b'), array[70], 'a staff coach reads a client’s last time');
+select isnt(tests.lt_history(:'w', :'b'), '', 'and the history');
+reset role;
+delete from public.workspace_members where workspace_id = :'ws' and user_id = :'staff';
+select tests.act_as(:'staff');
+select is(tests.lt_coach(:'c2', :'b'), '{}'::int[], 'once removed they get no last time');
+select is(tests.lt_history(:'w', :'b'), '', 'and no history');
 reset role;
 
 -- Who may call them, and how they run, is unchanged.
