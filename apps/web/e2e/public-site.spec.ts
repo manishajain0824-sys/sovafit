@@ -299,6 +299,20 @@ test.describe('home: Follow one client', () => {
     }
   });
 
+  test('the lines in the Strength card stay small (Safari stretches an svg without a height)', async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await preview(page);
+      const line = page.locator('#progress svg[viewBox="0 0 60 20"]').first();
+      const box = await line.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { w: r.width, h: r.height };
+      });
+      expect(box.h, `${width}`).toBeLessThanOrEqual(30);
+      if (box.w) expect(box.w / box.h, `${width}`).toBeCloseTo(3, 1);
+    }
+  });
+
   test('the two taps in the picture have a real touch area (reported in px each way from the centre)', async ({ page }) => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -308,7 +322,17 @@ test.describe('home: Follow one client', () => {
       for (const [step, label] of [[2, 'Tick set 3'], [3, 'Swap Step-Down']] as const) {
         await follow.getByRole('tab').nth(step).click();
         const btn = follow.getByRole('button', { name: label });
-        await expect(btn).toBeVisible();
+        // Measure once the slide has stopped: the whole button is inside the phone, on its own picture.
+        await expect
+          .poll(() =>
+            btn.evaluate((el) => {
+              const b = el.getBoundingClientRect();
+              const v = el.parentElement!.parentElement!.parentElement!.getBoundingClientRect();
+              const p = el.parentElement!.getBoundingClientRect();
+              return Math.abs(p.left - v.left) < 1 && b.left >= v.left && b.right <= v.right && b.top >= v.top && b.bottom <= v.bottom;
+            }),
+          )
+          .toBe(true);
         const reach = await btn.evaluate((el) => {
           const r = el.getBoundingClientRect();
           const cx = r.x + r.width / 2;

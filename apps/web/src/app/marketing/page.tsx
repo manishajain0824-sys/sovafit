@@ -78,7 +78,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               joints in the app's own words, then the body map those ratings build. Pins sit in % of a 3:2 box that
               always shows the whole photo, so they stay on the joints at every width. */}
           <figure className={s.read}>
-            <div className={s.readPhoto}>
+            <div className={`${s.readPhoto} ${f.heroPhoto}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- static WebP, sized; the hero's one large picture */}
               <img
                 src="/site/home/coach-squat.webp"
@@ -102,7 +102,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 ))}
               </ul>
             </div>
-            <div className={`${s.readCard} ${s.shot}`}>
+            <div className={`${s.readCard} ${s.shot} ${f.heroCard}`}>
               <Screen
                 name="cw-bodymap-phone"
                 size={{ w: 1086, h: 672 }}
@@ -293,7 +293,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </div>
             <figure>
               <Screen
-                className={s.shot}
+                className={`${s.shot} ${f.intake}`}
                 name="cw-intake"
                 size={{ w: 1226, h: 822 }}
                 phone={{ w: 860, h: 466 }}
