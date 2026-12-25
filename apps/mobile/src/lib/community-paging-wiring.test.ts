@@ -68,7 +68,7 @@ describe('paging on the screen', () => {
 
 describe('who sees what is the same on every page', () => {
   it('blocked and reported posts are left out of everything that is loaded, then the filter applies', () => {
-    expect(screen).toContain('const visible = useMemo(() => sortFeed(withoutBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);');
+    expect(screen).toContain('const visible = useMemo(() => sortFeed(hideBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);');
     expect(screen).toContain('const shown = useMemo(() => filterFeed(visible, filter, coaches), [visible, filter, coaches]);');
     expect(screen).toContain('data={community && ctx ? shown : NO_POSTS}');
   });
@@ -87,3 +87,15 @@ describe('who sees what is the same on every page', () => {
     expect(src('lib/community-cache.ts')).toMatch(/export async function cacheFeed[\s\S]*?if \(!isSignedInAs\(userId\)\) return;/);
   });
 });
+
+describe('someone I blocked', () => {
+  it('is hidden in every loaded post at once, and the feed is read again', () => {
+    expect(screen).toContain('sortFeed(hideBlocked(posts ?? [], blocked))');
+    expect(screen).not.toContain('withoutBlocked(');
+    expect(screen).toMatch(/onBlocked: \(id\) => \{\n\s+setBlocked\(new Set\(\[\.\.\.blocked, id\]\)\);\n\s+void load\(\);\n\s+\},/);
+  });
+  it('the check of what still exists also brings each post’s preview comment ids', () => {
+    expect(api).toContain('comments: new Map(rows.map((r) => [r.id, (r.recent ?? []).map((c) => c.id)]))');
+  });
+});
+

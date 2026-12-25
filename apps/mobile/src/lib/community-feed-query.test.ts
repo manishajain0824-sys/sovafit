@@ -90,7 +90,12 @@ describe('feedPageQuery (the feed loads as you scroll)', () => {
     expect(one.searchParams.get('id')).toBe(`eq.${ID}`);
     expect(one.searchParams.get('community_id')).toBe('eq.c1');
     const ids = urlOf(feedIdsQuery(client, 'c1', { createdAt: AT, id: ID }, 1000));
-    expect(ids.searchParams.get('select')).toBe('id,created_at');
+    // With the ids of each post's preview comments (the same two the feed shows), so a deleted comment is noticed.
+    expect(ids.searchParams.get('select')).toBe('id,created_at,recent:community_comments(id)');
+    expect(ids.searchParams.get('recent.parent_id')).toBe('is.null');
+    expect(ids.searchParams.get('recent.deleted_at')).toBe('is.null');
+    expect(ids.searchParams.get('recent.order')).toBe('created_at.desc');
+    expect(ids.searchParams.get('recent.limit')).toBe('2');
     expect(ids.searchParams.get('community_id')).toBe('eq.c1');
     expect(ids.searchParams.get('or')).toBe(`(created_at.gt."${AT}",and(created_at.eq."${AT}",id.gte.${ID}))`);
     expect(ids.searchParams.get('created_at')).toBe(`gte.${AT}`);

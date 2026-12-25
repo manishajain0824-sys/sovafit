@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
+import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { BellIcon, PhotoIcon } from '@/components/community/icons';
 import { FeedFooter } from '@/components/community/feed-footer';
@@ -16,6 +16,7 @@ import { chipStyle, iconButtonStyle, ladderText, sectionLabelSpacing } from '@/c
 import { myProfile, namesOf, type FeedPost } from '@/lib/community-api';
 import type { FeedOnly } from '@/lib/community-feed-query';
 import { useLive } from '@/lib/community-live';
+import { hideBlocked } from '@/lib/community-pages';
 import { useCommunity } from '@/lib/use-community';
 import { useCommunityFeed } from '@/lib/use-community-feed';
 import { useSession } from '@/lib/session';
@@ -115,7 +116,8 @@ export default function CommunityScreen() {
     () => void load(),
   );
 
-  const visible = useMemo(() => sortFeed(withoutBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);
+  // Someone I blocked is hidden in everything loaded at once (posts, preview comments, reactions), whatever page it is on.
+  const visible = useMemo(() => sortFeed(hideBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);
   const shown = useMemo(() => filterFeed(visible, filter, coaches), [visible, filter, coaches]);
   const myAvatarPaths = useMemo(() => [profile?.avatarPath ?? null], [profile]);
   const media = usePostMedia(visible, myAvatarPaths, blocked);
@@ -138,7 +140,11 @@ export default function CommunityScreen() {
             now,
             // Each row passes its own (FeedRow): only the post that changed is read again.
             onChanged: () => void load(),
-            onBlocked: (id) => setBlocked(new Set([...blocked, id])),
+            // Hidden at once (hideBlocked); the read brings the counts and the saved copy up to date.
+            onBlocked: (id) => {
+              setBlocked(new Set([...blocked, id]));
+              void load();
+            },
             onReported: hideReported,
             onOpenProfile: setCardFor,
           }

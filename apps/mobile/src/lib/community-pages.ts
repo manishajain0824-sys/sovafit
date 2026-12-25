@@ -19,8 +19,14 @@ export type FeedTail = { key: string; posts: FeedPost[]; more: boolean };
  */
 export type FeedPages = { pinned: FeedPost[]; span: FeedPost[]; more: boolean; tail: FeedTail | null };
 
-/** Posts that still exist, from the newest down to `to` (inclusive). */
-export type StillThere = { ids: ReadonlySet<string>; to: FeedCursor };
+/** A reload reads again by themselves at most this many posts whose preview changed further down. */
+export const STALE_MAX = 10;
+
+/**
+ * Posts that still exist, from the newest down to `to` (inclusive). `comments`: for each of them, the ids of the comments
+ * its preview shows now (a post without comments may be left out).
+ */
+export type StillThere = { ids: ReadonlySet<string>; to: FeedCursor; comments?: ReadonlyMap<string, readonly string[]> };
 
 type Placed = { createdAt: string; id: string };
 
@@ -58,9 +64,60 @@ export function refreshed(state: FeedPages | null, pinned: readonly FeedPost[], 
   const joined = state.span.length === 0 || state.span.some((p) => have.has(p.id));
   if (!joined) return { pinned: [...pinned], span: fresh, more: true, tail: null };
   const gone = (p: FeedPost) => still !== null && !isOlder(p, still.to) && !still.ids.has(p.id);
-  const kept = state.span.filter((p) => isOlder(p, boundary) && !have.has(p.id) && !gone(p));
-  const tail = state.tail ? { ...state.tail, posts: state.tail.posts.filter((p) => !gone(p)) } : null;
+  // A kept post is an old copy: it is pinned only if the fresh pinned list says so, and a comment the server no longer
+  // lists for it leaves its preview now (the loader reads that post again for the rest, see stalePreviews).
+  const pins = new Set(pinned.map((p) => p.id));
+  const current = (p: FeedPost): FeedPost => {
+    const unpin = (p.pinnedAt !== null || p.pinnedBy !== null) && !pins.has(p.id);
+    const left = missingComments(p, still);
+    if (!unpin && left === null) return p;
+    return { ...p, ...(unpin ? { pinnedAt: null, pinnedBy: null } : {}), ...(left ? { recentComments: left } : {}) };
+  };
+  const kept = state.span.filter((p) => isOlder(p, boundary) && !have.has(p.id) && !gone(p)).map(current);
+  const tail = state.tail ? { ...state.tail, posts: state.tail.posts.filter((p) => !gone(p)).map(current) } : null;
   return { pinned: [...pinned], span: [...fresh, ...kept], more: kept.length > 0 ? state.more : true, tail };
+}
+
+/** The preview comments of `p` that the check still lists, or null when all of them are (or `p` was not checked). */
+function missingComments(p: FeedPost, still: StillThere | null): FeedPost['recentComments'] | null {
+  if (!still?.comments || p.recentComments.length === 0 || isOlder(p, still.to) || !still.ids.has(p.id)) return null;
+  const now = still.comments.get(p.id) ?? [];
+  const left = p.recentComments.filter((c) => now.includes(c.id));
+  return left.length === p.recentComments.length ? null : left;
+}
+
+/**
+ * Loaded posts, not among the ones just read again in full (`fresh`), whose preview shows a comment the server no longer
+ * lists: deleted, hidden from this reader, or pushed out by newer ones. `refreshed` takes that comment out; these posts
+ * are read again for the rest.
+ */
+export function stalePreviews(state: FeedPages | null, fresh: readonly FeedPost[], still: StillThere | null): string[] {
+  if (!state || !still?.comments) return [];
+  const have = new Set(fresh.map((p) => p.id));
+  const out = new Set<string>();
+  for (const p of [...state.span, ...(state.tail?.posts ?? [])]) if (!have.has(p.id) && missingComments(p, still) !== null) out.add(p.id);
+  return [...out];
+}
+
+/**
+ * Everything loaded without the people I blocked: their posts, their comments in a preview and their reactions. The
+ * server already leaves them out of every read; this hides them in what was read before the block, at once. A post
+ * with nothing of theirs is returned as it is (the same object).
+ */
+export function hideBlocked(posts: readonly FeedPost[], blocked: ReadonlySet<string>): FeedPost[] {
+  if (blocked.size === 0) return [...posts];
+  const out: FeedPost[] = [];
+  for (const p of posts) {
+    if (blocked.has(p.authorId)) continue;
+    const comments = p.recentComments.some((c) => blocked.has(c.authorId));
+    const reactions = p.reactions.some((r) => blocked.has(r.userId));
+    out.push(
+      comments || reactions
+        ? { ...p, recentComments: p.recentComments.filter((c) => !blocked.has(c.authorId)), reactions: p.reactions.filter((r) => !blocked.has(r.userId)) }
+        : p,
+    );
+  }
+  return out;
 }
 
 const without = (rows: readonly FeedPost[], have: ReadonlySet<string>) => rows.filter((p) => !have.has(p.id));

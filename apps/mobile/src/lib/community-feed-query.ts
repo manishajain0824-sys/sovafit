@@ -68,13 +68,20 @@ export const feedPinnedQuery = (client: SupabaseClient<Database>, communityId: s
 /** One post as the feed shows it, or no row when it is gone or hidden from this reader. */
 export const feedPostQuery = (client: SupabaseClient<Database>, communityId: string, id: string) => feedQuery(client, communityId).eq('id', id);
 
-/** Which posts still exist from the newest down to `from` (inclusive): ids and times only, at most `max`. */
+/**
+ * Which posts still exist from the newest down to `from` (inclusive), at most `max`: ids and times only, each with the
+ * ids of the comments its preview shows (the same ones as feedQuery), so a deleted comment is noticed further down too.
+ */
 export function feedIdsQuery(client: SupabaseClient<Database>, communityId: string, from: FeedCursor, max: number) {
   const c = cursorValues(from);
   return client
     .from('community_posts')
-    .select('id, created_at')
+    .select('id, created_at, recent:community_comments(id)')
     .eq('community_id', communityId)
+    .order('created_at', { referencedTable: 'recent', ascending: false })
+    .filter('recent.parent_id', 'is', null)
+    .filter('recent.deleted_at', 'is', null)
+    .limit(PREVIEW_COMMENTS, { referencedTable: 'recent' })
     .gte('created_at', from.createdAt)
     .or(`created_at.gt.${c.at},and(created_at.eq.${c.at},id.gte.${c.id})`)
     .order('created_at', { ascending: false })

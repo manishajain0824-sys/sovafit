@@ -13,6 +13,8 @@ import {
   refreshed,
   sameCursor,
   savedCopy,
+  STALE_MAX,
+  stalePreviews,
   withOlder,
   withPost,
   withTail,
@@ -66,6 +68,9 @@ export function createFeedLoader(source: FeedSource, onChange: (view: FeedView) 
   // One older page at a time. A restart or a filter change forgets the request on its way.
   let olderBusy: symbol | null = null;
   let olderFailed = false;
+  // The bottom of the saved copy was reached before the first read came back: the list does not ask again at the same
+  // height, so the next page is read once the feed is there.
+  let olderWanted = false;
   let only: FeedOnly | null = null;
   let key: string | null = null;
 
@@ -98,16 +103,35 @@ export function createFeedLoader(source: FeedSource, onChange: (view: FeedView) 
       const got = await source.head(limit, check);
       if (reading === seq) reading = 0;
       if (closed) return;
+      const stale = restart ? [] : stalePreviews(pages, [...got.rows.slice(0, limit), ...got.pinned], got.still).slice(0, STALE_MAX);
       pages = restart ? firstPage(got.pinned, got.rows, limit) : refreshed(pages, got.pinned, got.rows, limit, got.still);
       failed = false;
       olderFailed = false;
       source.save(savedCopy(pages));
+      // A comment was deleted on a post below the ones read again: its text is already out, the post is read for the rest.
+      for (const id of stale) void readPost(id);
+      if (olderWanted) {
+        olderWanted = false;
+        void loadOlder();
+      }
     } catch {
       if (reading === seq) reading = 0;
       if (closed) return;
       failed = true;
     }
     fromSaved = false;
+  };
+
+  /** One post read again, quietly: a failure leaves it as it is until the next reload. */
+  const readPost = async (id: string): Promise<void> => {
+    try {
+      const post = await source.post(id);
+      if (closed || !pages) return;
+      pages = withPost(pages, id, post);
+      emit();
+    } catch {
+      // Its count waits for the next read.
+    }
   };
 
   const run = (restart: boolean): Promise<void> => {
@@ -136,8 +160,12 @@ export function createFeedLoader(source: FeedSource, onChange: (view: FeedView) 
 
   const loadOlder = async (): Promise<void> => {
     if (closed || olderBusy || olderFailed) return;
+    if (!pages) {
+      olderWanted = true;
+      return;
+    }
     const asked = ask();
-    if (!asked || !pages) return;
+    if (!asked) return;
     const token = Symbol('older');
     olderBusy = token;
     const askedKey = key;

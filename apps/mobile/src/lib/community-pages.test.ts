@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FeedPost } from './community-api';
-import { allPosts, checkFrom, cursorOf, firstPage, headLimit, isOlder, needsTopUp, olderFrom, PAGE_SIZE, refreshed, savedCopy, withOlder, withPost, withTail } from './community-pages';
+import type { FeedPost, PreviewComment } from './community-api';
+import { allPosts, checkFrom, cursorOf, firstPage, headLimit, hideBlocked, isOlder, needsTopUp, olderFrom, PAGE_SIZE, refreshed, savedCopy, stalePreviews, withOlder, withPost, withTail, type StillThere } from './community-pages';
 
 /** Post n: a bigger n is newer. `at` overrides the time (several posts at one time). */
 const post = (n: number, over: Partial<FeedPost> = {}): FeedPost => ({
@@ -259,5 +259,87 @@ describe('the saved copy and reading on', () => {
     expect(needsTopUp({ shown: 3, older: 'loading' })).toBe(false);
     expect(needsTopUp({ shown: 3, older: 'failed' })).toBe(false);
     expect(needsTopUp({ shown: 0, older: 'end' })).toBe(false);
+  });
+});
+
+const comment = (id: string, authorId = 'a2'): PreviewComment => ({ id, authorId, authorName: 'Bo', authorAvatarPath: null, body: `comment ${id}`, createdAt: '2026-12-01T00:00:00+00:00' });
+
+describe('a reload and the posts below the ones read again', () => {
+  const PIN = '2026-12-20T00:00:00+00:00';
+  // 50..11 loaded; a reload of 20 reads 50..31 again and keeps 30..11.
+  const loaded = (deep: FeedPost, pinned: FeedPost[] = []) => {
+    const s = withOlder(firstPage(pinned, range(50, 30)), range(30, 10));
+    return { ...s, span: s.span.map((p) => (p.id === deep.id ? deep : p)) };
+  };
+  const all = (s: { span: FeedPost[] }): StillThere => ({ ids: new Set(s.span.map((p) => p.id)), to: cursorOf(s.span)! });
+
+  it('a post unpinned meanwhile is no longer pinned further down, or in a filter’s older posts', () => {
+    const deep = post(20, { pinnedAt: PIN, pinnedBy: 'coach' });
+    const inTail = post(5, { pinnedAt: PIN, pinnedBy: 'coach' });
+    const before = { ...loaded(deep, [deep, inTail]), tail: { key: 'wins', posts: [inTail], more: false } };
+    const s = refreshed(before, [], range(50, 30), 20);
+    expect(ids(s.span)).toEqual(ids(range(50, 11)));
+    expect(allPosts(s, 'wins').filter((p) => p.pinnedAt !== null || p.pinnedBy !== null)).toEqual([]);
+    expect(allPosts(s, 'wins').map((p) => p.id)).toContain(inTail.id);
+  });
+  it('a post that is still pinned stays pinned, and the other kept posts are the same objects', () => {
+    const deep = post(20, { pinnedAt: PIN, pinnedBy: 'coach' });
+    const before = loaded(deep, [deep]);
+    const s = refreshed(before, [deep], range(50, 30), 20);
+    expect(allPosts(s, null).find((p) => p.id === deep.id)?.pinnedAt).toBe(PIN);
+    expect(s.span.find((p) => p.id === post(15).id)).toBe(before.span.find((p) => p.id === post(15).id));
+  });
+
+  it('a comment the server no longer lists leaves the preview at once, and its post is named for a fresh read', () => {
+    const deep = post(15, { recentComments: [comment('c2'), comment('c1')], commentCount: 2 });
+    const before = loaded(deep);
+    const still: StillThere = { ...all(before), comments: new Map([[deep.id, ['c2']]]) };
+    expect(stalePreviews(before, range(50, 30), still)).toEqual([deep.id]);
+    const s = refreshed(before, [], range(50, 30), 20, still);
+    expect(s.span.find((p) => p.id === deep.id)?.recentComments.map((c) => c.id)).toEqual(['c2']);
+  });
+  it('also in a filter’s older posts; a post read again in full, an unchanged one and one past the check are left alone', () => {
+    const top = post(45, { recentComments: [comment('t1')] });
+    const same = post(15, { recentComments: [comment('c1')] });
+    const past = post(11, { recentComments: [comment('p1')] });
+    const inTail = post(5, { recentComments: [comment('w1')] });
+    const s0 = loaded(same);
+    const before = { ...s0, span: s0.span.map((p) => (p.id === top.id ? top : p.id === past.id ? past : p)), tail: { key: 'wins', posts: [inTail], more: false } };
+    const still: StillThere = { ids: new Set([...before.span, inTail].map((p) => p.id)), to: cursorOf([post(12)])!, comments: new Map([[same.id, ['c1']]]) };
+    expect(stalePreviews(before, range(50, 30), still)).toEqual([]);
+    const wide: StillThere = { ...still, to: cursorOf([inTail])! };
+    expect(stalePreviews(before, range(50, 30), wide).sort()).toEqual([past.id, inTail.id].sort());
+    const s = refreshed(before, [], range(50, 30), 20, wide);
+    expect(s.tail?.posts[0]?.recentComments).toEqual([]);
+    expect(s.span.find((p) => p.id === same.id)).toBe(before.span.find((p) => p.id === same.id));
+  });
+  it('a check without comment ids (or none) changes no preview', () => {
+    const deep = post(15, { recentComments: [comment('c1')] });
+    const before = loaded(deep);
+    expect(stalePreviews(before, range(50, 30), all(before))).toEqual([]);
+    expect(stalePreviews(before, range(50, 30), null)).toEqual([]);
+    expect(stalePreviews(null, range(50, 30), all(before))).toEqual([]);
+    expect(refreshed(before, [], range(50, 30), 20, all(before)).span.find((p) => p.id === deep.id)).toBe(deep);
+  });
+});
+
+describe('hideBlocked: someone I blocked is gone from everything loaded, at once', () => {
+  const react = (userId: string) => ({ userId, reaction: 'fire' as const, createdAt: '2026-12-01T00:00:00+00:00', name: userId });
+  it('their posts, their comments in a preview and their reactions go; counts wait for the next read', () => {
+    const theirs = post(3, { authorId: 'bad' });
+    const mixed = post(2, { recentComments: [comment('c1', 'bad'), comment('c2')], reactions: [react('bad'), react('a2')], commentCount: 2 });
+    const clean = post(1, { recentComments: [comment('c3')], reactions: [react('a2')] });
+    const out = hideBlocked([theirs, mixed, clean], new Set(['bad']));
+    expect(out.map((p) => p.id)).toEqual([mixed.id, clean.id]);
+    expect(out[0]?.recentComments.map((c) => c.id)).toEqual(['c2']);
+    expect(out[0]?.reactions.map((r) => r.userId)).toEqual(['a2']);
+    expect(out[0]?.commentCount).toBe(2);
+    // An untouched post is the same object, so its row is not drawn again.
+    expect(out[1]).toBe(clean);
+  });
+  it('nobody blocked: the same posts', () => {
+    const rows = [post(2), post(1)];
+    expect(hideBlocked(rows, new Set())).toEqual(rows);
+    expect(hideBlocked(rows, new Set())[0]).toBe(rows[0]);
   });
 });

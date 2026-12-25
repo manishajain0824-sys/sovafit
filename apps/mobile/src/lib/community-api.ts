@@ -195,9 +195,14 @@ export async function loadFeedHead(communityId: string, limit: number, check: Fe
   let still: StillThere | null = null;
   if (check && ids) {
     if (ids.error) fail(ids.error, LOAD_FAILED);
-    const found = (ids.data ?? []).map((r) => ({ id: r.id, createdAt: r.created_at }));
+    const rows = ids.data ?? [];
+    const found = rows.map((r) => ({ id: r.id, createdAt: r.created_at }));
     // A full answer may have stopped early: only what it reached was checked.
-    still = { ids: new Set(found.map((r) => r.id)), to: found.length < ID_CHECK_MAX ? check : (cursorOf(found) ?? check) };
+    still = {
+      ids: new Set(found.map((r) => r.id)),
+      to: found.length < ID_CHECK_MAX ? check : (cursorOf(found) ?? check),
+      comments: new Map(rows.map((r) => [r.id, (r.recent ?? []).map((c) => c.id)])),
+    };
   }
   return { pinned: feedRows(pinned), rows: feedRows(latest), still };
 }

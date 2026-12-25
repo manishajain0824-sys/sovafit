@@ -45,7 +45,8 @@ function server(initial: FeedPost[]) {
     head: (limit, check) =>
       pass(`head ${limit}${check ? ' +check' : ''}`, () => {
         const all = sorted();
-        const still: StillThere | null = check ? { ids: new Set(all.filter((p) => !isOlder(p, check)).map((p) => p.id)), to: check } : null;
+        const there = all.filter((p) => !check || !isOlder(p, check));
+        const still: StillThere | null = check ? { ids: new Set(there.map((p) => p.id)), to: check, comments: new Map(there.map((p) => [p.id, p.recentComments.map((c) => c.id)])) } : null;
         return { pinned: all.filter((p) => p.pinnedAt), rows: all.slice(0, limit + 1), still };
       }),
     older: (before: FeedCursor | null, limit, only) =>
@@ -115,19 +116,30 @@ describe('opening the community', () => {
     await none.feed.reload();
     expect(none.last()).toMatchObject({ posts: [], older: 'end' });
   });
-  it('the saved copy shows first, then the server’s feed replaces it; nothing loads at the bottom from a saved copy', async () => {
+  it('the saved copy shows first, then the server’s feed replaces it; the bottom of a saved copy is read on once the feed is there', async () => {
     const t = open(range(200, 1));
     t.hold();
     const reading = t.feed.reload();
     t.feed.showSaved([post(150)]);
     expect(t.last()).toMatchObject({ fromSaved: true, loading: true, older: 'end' });
     expect(shown(t.last())).toEqual([150]);
+    // The end of the saved copy is reached before the first read is back: nothing to page from yet, and the list will not
+    // ask again at the same height, so the ask is kept (once, however often it came).
+    await t.feed.loadOlder();
     await t.feed.loadOlder();
     expect(t.calls).toEqual(['head 20']);
     await t.release();
     await reading;
     expect(t.last().fromSaved).toBe(false);
     expect(shown(t.last())[0]).toBe(200);
+    expect(t.calls).toEqual(['head 20', 'older 181']);
+    expect(t.last().older).toBe('loading');
+    await t.release();
+    expect(shown(t.last())).toEqual(range(200, 161).map(num));
+    // Kept for one read only.
+    t.free();
+    await t.feed.reload();
+    expect(t.calls.filter((c) => c.startsWith('older'))).toEqual(['older 181']);
     // A saved copy never replaces a feed that was read.
     t.feed.showSaved([post(1)]);
     expect(shown(t.last())[0]).toBe(200);
@@ -447,3 +459,67 @@ describe('one post changed', () => {
     expect(t.calls.filter((c) => c.startsWith('head'))).toHaveLength(2);
   });
 });
+
+describe('review fixes', () => {
+  const comment = (id: string) => ({ id, authorId: 'a2', authorName: 'Bo', authorAvatarPath: null, body: `comment ${id}`, createdAt: '2026-12-01T00:00:00+00:00' });
+
+  it('the bottom of the saved copy was reached and the first read failed: read on after the first read that works', async () => {
+    const t = open(range(200, 1));
+    t.db.offline = true;
+    t.feed.showSaved(range(200, 181));
+    await t.feed.loadOlder();
+    await t.feed.reload();
+    expect(t.last()).toMatchObject({ failed: true });
+    expect(t.calls).toEqual(['head 20']);
+    t.db.offline = false;
+    await t.feed.reload();
+    await tick();
+    expect(t.calls).toEqual(['head 20', 'head 20', 'older 181']);
+    expect(shown(t.last())).toEqual(range(200, 161).map(num));
+  });
+  it('no ask at the bottom: nothing is read on by itself', async () => {
+    const t = open(range(200, 1));
+    t.feed.showSaved(range(200, 181));
+    await t.feed.reload();
+    await tick();
+    expect(t.calls).toEqual(['head 20']);
+  });
+
+  it('a comment deleted on a post far down: its text goes with the reload and that post alone is read again', async () => {
+    const deep = post(125, { recentComments: [comment('c1')], commentCount: 1 });
+    const t = open(range(200, 1).map((p) => (p.id === deep.id ? deep : p)));
+    await t.feed.reload();
+    for (let i = 0; i < 3; i += 1) await t.feed.loadOlder(); // 200..121
+    expect(t.last().posts?.find((p) => p.id === deep.id)?.recentComments).toHaveLength(1);
+    t.db.posts = t.db.posts.map((p) => (p.id === deep.id ? { ...deep, recentComments: [], commentCount: 0 } : p));
+    t.calls.length = 0;
+    t.hold();
+    const reading = t.feed.reload();
+    await t.release();
+    await reading;
+    // The text is gone as soon as the reload lands, before the post itself is back.
+    expect(t.last().posts?.find((p) => p.id === deep.id)).toMatchObject({ recentComments: [], commentCount: 1 });
+    expect(t.calls).toEqual(['head 60 +check', 'post 125']);
+    await t.release();
+    expect(t.last().posts?.find((p) => p.id === deep.id)).toMatchObject({ recentComments: [], commentCount: 0 });
+    expect(shown(t.last())).toEqual(range(200, 121).map(num));
+    // Nothing left to fix: the next reload reads no post by itself.
+    t.free();
+    t.calls.length = 0;
+    await t.feed.reload();
+    await tick();
+    expect(t.calls).toEqual(['head 60 +check']);
+  });
+  it('many previews changed while away: at most ten posts are read again by themselves', async () => {
+    const t = open(range(200, 1).map((p) => ({ ...p, recentComments: [comment(`c${num(p)}`)] })));
+    await t.feed.reload();
+    for (let i = 0; i < 3; i += 1) await t.feed.loadOlder();
+    t.db.posts = t.db.posts.map((p) => ({ ...p, recentComments: [] }));
+    t.calls.length = 0;
+    await t.feed.reload();
+    await tick();
+    expect(t.calls.filter((c) => c.startsWith('post'))).toHaveLength(10);
+    expect((t.last().posts ?? []).every((p) => p.recentComments.length === 0)).toBe(true);
+  });
+});
+
