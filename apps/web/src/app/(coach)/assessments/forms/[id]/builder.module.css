@@ -242,9 +242,10 @@
 .answerArrow:disabled { opacity: 0.35; cursor: default; }
 .answerArrow:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: -2px; }
 .answerLabel { padding: 0; border: 0; background: none; color: var(--ct-text); font: inherit; font-weight: var(--ct-weight-section-heading); cursor: text; }
-/* The field is exactly as wide as its text: a hidden copy of the text (data-text) sets the width. */
-.answerField { position: relative; display: inline-grid; min-width: 0; max-width: 100%; overflow: hidden; font: inherit; font-weight: var(--ct-weight-section-heading); }
-.answerField::before { content: attr(data-text); grid-area: 1 / 1; min-width: 4px; overflow: hidden; visibility: hidden; white-space: pre; }
+/* The field is as wide as its text: a hidden copy of the text (data-text) sets the width, plus 2 px for the cursor at the
+   end (without them the browser scrolls the word and cuts its first letter). The margin gives those 2 px back. */
+.answerField { position: relative; display: inline-grid; min-width: 0; max-width: 100%; margin-right: -2px; overflow: hidden; font: inherit; font-weight: var(--ct-weight-section-heading); }
+.answerField::before { content: attr(data-text); grid-area: 1 / 1; min-width: 4px; padding-right: 2px; overflow: hidden; visibility: hidden; white-space: pre; }
 .answerField[data-text='']::before { min-width: 4ch; }
 .answerField[data-text='']::after { content: ''; position: absolute; right: 0; bottom: 10px; left: 0; border-bottom: 1px solid var(--ct-text); }
 .answerInput { grid-area: 1 / 1; width: 100%; min-width: 0; min-height: var(--ct-tap-min); padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }

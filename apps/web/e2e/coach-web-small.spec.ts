@@ -216,8 +216,10 @@ for (const scheme of ['light', 'dark'] as const) {
       const open = (await field.boundingBox())!;
       expect(Math.abs(open.x - text.x)).toBeLessThan(1);
       // On a phone the open field has 16 px text (iPhone zooms in on anything smaller), so the word itself is a little wider.
-      expect(Math.abs(open.width - (text.width * (await field.evaluate(size))) / wordSize)).toBeLessThan(1);
+      // Plus 2 px for the cursor.
+      expect(Math.abs(open.width - 2 - (text.width * (await field.evaluate(size))) / wordSize)).toBeLessThan(1);
       expect(open.height).toBeGreaterThanOrEqual(44);
+      expect(await field.evaluate((el) => el.scrollLeft)).toBe(0);
       await answers.scrollIntoViewIfNeeded();
       if (SHOTS) {
         await page.waitForTimeout(400);
@@ -229,7 +231,13 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(pill.x + pill.width).toBeLessThanOrEqual(row.x + row.width + 1);
       await shot(page, 'i6-long', scheme, 390);
       await page.setViewportSize({ width: 820, height: 1180 });
-      await dialog.getByRole('button', { name: 'Rename Never' }).tap();
+      // With the cursor at the end, the first letter is not cut off.
+      for (const name of ['Sometimes', 'Every day', 'Never']) {
+        await dialog.getByRole('button', { name: `Rename ${name}` }).tap();
+        await expect(field).toHaveValue(name);
+        await field.press('End');
+        expect(await field.evaluate((el) => el.scrollLeft), name).toBe(0);
+      }
       await expect(dialog.getByRole('button', { name: 'Move Never left' })).toBeDisabled();
       await answers.scrollIntoViewIfNeeded();
       await shot(page, 'i6-first', scheme, 820);
