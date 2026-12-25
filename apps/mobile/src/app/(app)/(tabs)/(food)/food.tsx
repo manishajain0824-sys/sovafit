@@ -237,7 +237,7 @@ export default function FoodScreen() {
           <WeekPlanCard week={week} />
         </>
       ) : (
-        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} loading={status === 'loading' && meals.length === 0}>
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
         </KcalCard>
       )}
