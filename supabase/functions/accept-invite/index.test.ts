@@ -1,7 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { CURRENT_AGREEMENT_VERSIONS } from '@caltracker/shared';
-import { createHandler } from './index.ts';
+import { createHandler, errorText } from './index.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL') ?? 'http://127.0.0.1:54321';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -496,4 +496,15 @@ t('an unconfirmed account and two taps at once: one joins, each text is saved on
   assertEquals(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
   for (const r of results.filter((r) => !r.ok)) assert(['account_exists', 'used'].includes(r.reason), JSON.stringify(r));
   assertEquals((await agreements(userId)).length, 3);
+});
+
+Deno.test('a database error is logged by its code and message, never the row or the bad value', () => {
+  assertEquals(
+    errorText({ code: '23505', message: 'duplicate key value violates unique constraint "x_pkey"', details: 'Key (email)=(a@b.c)' }),
+    '23505 duplicate key value violates unique constraint "x_pkey"',
+  );
+  assertEquals(errorText({ code: '22008', message: 'date/time field value out of range: "1990-02-31"' }), '22008 date/time field value out of range: "…"');
+  assertEquals(errorText(new Error('no row')), 'no row');
+  assertEquals(errorText({}), 'unknown error');
+  assertEquals(errorText('text'), 'text');
 });

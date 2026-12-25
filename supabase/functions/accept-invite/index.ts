@@ -29,9 +29,20 @@ const refuse = (reason: Extract<AcceptInviteResponse, { ok: false }>['reason'], 
   json({ ok: false, reason }, status);
 const serverError = () => json({ error: 'Something went wrong. Please try again.' }, 500);
 
-/** Never log the password or token: only the step and the error message. */
+/** A database error is a plain object, not an Error: its code and message. `details` can hold the row, so never that. */
+export function errorText(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return String(err);
+  const { code, message } = err as { code?: unknown; message?: unknown };
+  const codeText = typeof code === 'string' ? code : '';
+  let text = typeof message === 'string' ? message : 'unknown error';
+  // Class 22 (bad value) messages quote the value itself, which can be a date of birth.
+  if (codeText.startsWith('22')) text = text.replace(/"[^"]*"/g, '"…"');
+  return `${codeText} ${text}`.trim();
+}
+
+/** Never log the password, token or personal data: only the step, the error's code and its message. */
 function logFailure(step: string, err: unknown) {
-  console.error(`accept-invite: ${step} failed`, err instanceof Error ? err.message : String(err));
+  console.error(`accept-invite: ${step} failed`, errorText(err));
 }
 
 /** Tomorrow's date in UTC (ISO): the latest "today" anywhere on Earth, give or take a few hours. */
