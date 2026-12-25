@@ -208,11 +208,15 @@ for (const scheme of ['light', 'dark'] as const) {
       const dialog = await fourAnswers(page, scheme);
       const answers = dialog.locator('[class*="answers"]');
       const field = dialog.getByRole('textbox', { name: 'Answer', exact: true });
-      const text = (await dialog.getByRole('button', { name: 'Rename Often' }).boundingBox())!;
+      const size = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize);
+      const word = dialog.getByRole('button', { name: 'Rename Often' });
+      const text = (await word.boundingBox())!;
+      const wordSize = await word.evaluate(size);
       await dialog.getByRole('button', { name: 'Rename Often' }).tap();
       const open = (await field.boundingBox())!;
       expect(Math.abs(open.x - text.x)).toBeLessThan(1);
-      expect(Math.abs(open.width - text.width)).toBeLessThan(1.5);
+      // On a phone the open field has 16 px text (iPhone zooms in on anything smaller), so the word itself is a little wider.
+      expect(Math.abs(open.width - (text.width * (await field.evaluate(size))) / wordSize)).toBeLessThan(1);
       expect(open.height).toBeGreaterThanOrEqual(44);
       await answers.scrollIntoViewIfNeeded();
       if (SHOTS) {
