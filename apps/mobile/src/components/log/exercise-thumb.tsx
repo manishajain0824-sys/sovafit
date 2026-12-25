@@ -39,16 +39,20 @@ export function ExerciseThumb({
   rounded?: number;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
-  // A photo that can't load (offline, removed) shows the placeholder instead of an empty square.
-  const [failed, setFailed] = useState<string | null>(null);
+  // The coach's own small picture if there is one, else the library's. A photo that can't load (offline, removed,
+  // link expired) falls back to the next, then to the placeholder instead of an empty square.
+  const coach = detail?.coachPictures?.[0]?.thumbUrl;
+  const library = detail?.imagePaths[0] ? exerciseImageUrl(detail.imagePaths[0]) : undefined;
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const shown = [coach, library].find((u): u is string => !!u && !failed.includes(u));
   const photo =
-    first && failed !== first ? (
+    shown ? (
       <Image
-        source={{ uri: exerciseImageUrl(first) }}
+        key={shown}
+        source={{ uri: shown }}
         style={styles.image}
         resizeMode="cover"
-        onError={() => setFailed(first)}
+        onError={() => setFailed((f) => [...f, shown])}
       />
     ) : (
       <PlaceholderIcon />

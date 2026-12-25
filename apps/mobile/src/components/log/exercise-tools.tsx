@@ -34,8 +34,11 @@ export function ExerciseDemo({
   size?: number;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
-  const [failed, setFailed] = useState<string | null>(null);
+  // The coach's own small picture if there is one, else the library's; one that fails falls back, then the placeholder.
+  const coach = detail?.coachPictures?.[0]?.thumbUrl;
+  const library = detail?.imagePaths[0] ? exerciseImageUrl(detail.imagePaths[0]) : undefined;
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const shown = [coach, library].find((u): u is string => !!u && !failed.includes(u));
   return (
     <Pressable
       testID={testID}
@@ -49,8 +52,8 @@ export function ExerciseDemo({
         pressed && { opacity: pressedOpacity },
       ]}
     >
-      {first && failed !== first ? (
-        <Image source={{ uri: exerciseImageUrl(first) }} style={styles.image} resizeMode="cover" onError={() => setFailed(first)} />
+      {shown ? (
+        <Image key={shown} source={{ uri: shown }} style={styles.image} resizeMode="cover" onError={() => setFailed((f) => [...f, shown])} />
       ) : (
         <PlaceholderIcon />
       )}

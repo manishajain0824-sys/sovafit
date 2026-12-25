@@ -16,7 +16,10 @@ import {
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import type { CoachPictureUrls } from '@/lib/coach-pictures';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { useCoachPictures } from '@/lib/use-exercise-details';
+import { useSession } from '@/lib/session';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
 import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
@@ -34,7 +37,7 @@ const MAX_SHOWN = 50;
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
 /** The thumbnail wants an exercise detail; a library row has the photo, muscles and equipment already. */
-const detailOf = (r: ExerciseIndexRow): ExerciseDetail => ({
+const detailOf = (r: ExerciseIndexRow, coachPictures?: CoachPictureUrls[]): ExerciseDetail => ({
   id: r.id,
   name: r.name,
   imagePaths: ownExerciseImages([r.imagePath]),
@@ -43,6 +46,7 @@ const detailOf = (r: ExerciseIndexRow): ExerciseDetail => ({
   equipment: r.equipment,
   instructions: [],
   videoUrl: null,
+  ...(coachPictures ? { coachPictures } : {}),
 });
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
@@ -100,6 +104,9 @@ export function ExercisePicker({
   const [data, setData] = useState<LoadedExerciseIndex | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [error, setError] = useState<ShownError | null>(null);
+  // The coach's own small pictures for this workspace's exercises, loaded only while the list is open.
+  const { session, workspace } = useSession();
+  const coachPictures = useCoachPictures(session?.user.id ?? null, workspace?.workspaceId ?? null, visible ? null : []);
 
   useEffect(() => {
     if (!visible) {
@@ -229,7 +236,7 @@ export function ExercisePicker({
               >
                 <ExerciseThumb
                   name={item.row.name}
-                  detail={detailOf(item.row)}
+                  detail={detailOf(item.row, coachPictures[item.row.id])}
                   testID={`exercise-result-thumb-${i}`}
                   onPress={() => pick(item.row)}
                 />
