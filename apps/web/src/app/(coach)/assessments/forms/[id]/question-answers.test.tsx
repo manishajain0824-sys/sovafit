@@ -53,7 +53,6 @@ afterEach(() => {
 });
 
 const btn = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-const labels = () => [...host.querySelectorAll('[class*="answer"] button[aria-pressed], .answer button[aria-pressed]')].map((b) => b.textContent);
 const tap = (el: HTMLElement) => act(() => el.click());
 const pick = (name: string) => tap(btn(`${name}, tap to move or rename`)!);
 const save = async () => {

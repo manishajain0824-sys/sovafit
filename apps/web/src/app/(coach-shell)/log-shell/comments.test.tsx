@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const deleteComment = vi.fn(() => Promise.resolve({ ok: true }));
+const deleteComment = vi.fn<(id: string) => Promise<{ ok: boolean }>>(() => Promise.resolve({ ok: true }));
 vi.mock('@/app/(coach)/clients/[clientId]/logs/[logId]/actions', () => ({ addComment: vi.fn(), deleteComment: (id: string) => deleteComment(id) }));
 vi.mock('@/lib/page-refresh', () => ({ useAfterAction: () => () => Promise.resolve() }));
 vi.mock('@/lib/analytics/use-analytics-task', () => ({ useAnalyticsTask: () => () => undefined }));
@@ -21,7 +21,7 @@ import { Comments } from './comments';
 
 let root: Root;
 let host: HTMLElement;
-const button = (t: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === t) as HTMLButtonElement | undefined;
+const button = (t: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === t);
 beforeEach(() => {
   deleteComment.mockClear();
   host = document.createElement('div');

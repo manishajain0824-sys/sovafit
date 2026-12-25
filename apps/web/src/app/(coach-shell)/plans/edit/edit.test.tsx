@@ -46,6 +46,7 @@ function type(el: HTMLElement, value: string) {
 const click = (el: HTMLElement) => act(() => el.click());
 const nameInput = () => host.querySelector<HTMLInputElement>('input[type="text"]')!;
 const dialogButton = (text: string) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+/* eslint-disable @typescript-eslint/require-await -- act() takes an async callback */
 const flush = () => act(async () => {});
 
 describe('presentation has no editing controls', () => {

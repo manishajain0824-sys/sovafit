@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { PlanAccent, PlanDoc, PlanEmphasis, SavedPlan } from '@caltracker/shared';
 import { Button, ButtonLink, ErrorText, PageHeader } from '@/components/ui';
