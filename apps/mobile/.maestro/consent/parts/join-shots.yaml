@@ -130,6 +130,12 @@ appId: app.sovafit.client
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: net-up, EMAIL: '-' }
+# The message pushes Join under the number pad, which Maestro counts as visible: bring it above the keys first.
+- swipe:
+    start: 50%,45%
+    end: 50%,20%
+- waitForAnimationToEnd
+- takeScreenshot: ${LOOK}-join-7-above-keys
 - tapOn:
     id: join-button
 # iOS may offer to save the password; dismiss it if shown.

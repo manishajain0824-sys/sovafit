@@ -867,14 +867,17 @@ export async function seedTasks(email: string): Promise<void> {
   if (done.error) throw done.error;
 }
 
-/** The only account whose logs the flows may delete. */
+/** The seed client: with CONSENT_CLIENT, the only accounts whose logs the flows may delete. */
 const DEMO_CLIENT = 'client@demo.local';
+/** Made and removed by the .maestro/consent flows. */
+const CONSENT_CLIENT = 'e2e-consent@x.com';
 
-/** Deletes every workout log of the seed demo client (blocks, sets and comments cascade). Nobody else's. */
+/** Deletes every workout log of the seed demo client, or of the consent flows' own client (blocks, sets and comments cascade). Nobody else's. */
 export async function cleanupLogs(email: string): Promise<void> {
-  if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`cleanup-logs only clears ${DEMO_CLIENT}`);
-  const id = await findUserId(DEMO_CLIENT);
-  if (!id) throw new Error(`Seed client ${DEMO_CLIENT} not found (run pnpm db:reset).`);
+  const who = email.toLowerCase();
+  if (who !== DEMO_CLIENT && who !== CONSENT_CLIENT) throw new Error(`cleanup-logs only clears ${DEMO_CLIENT} and ${CONSENT_CLIENT}`);
+  const id = await findUserId(who);
+  if (!id) throw new Error(`Client ${who} not found (run pnpm db:reset for the seed client).`);
   const { error } = await admin.from('workout_logs').delete().eq('client_id', id);
   if (error) throw error;
   // What the logs earned goes too (awards go with their log), so every flow starts with an empty zoo book.
