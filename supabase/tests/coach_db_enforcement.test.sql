@@ -49,6 +49,7 @@ select is(
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
     'clear_meal_plan_choice',       -- deletes only the caller's own plan choice (as the client; meal_plan_my_assignment checks client_id = caller)
     'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
+    'delete_own_group_message',    -- own message only; same gate as edit_group_message (private.group_message_locked: can_read_group)
     'delete_progress_photo',       -- deletes only the caller's own progress photo (as the client)
     'edit_group_message',          -- own message only; can_read_group / can_post_group (is_coach_of: two-step built in) gate every caller
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
