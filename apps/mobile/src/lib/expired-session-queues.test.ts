@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -45,6 +46,9 @@ let lib: {
   sendGroupEntry: typeof import('./groups-api').sendGroupEntry;
   sendFoodOp: typeof import('./food-api').sendFoodOp;
   sendFormOp: typeof import('./forms-api').sendFormOp;
+  sendAsOutbox: typeof import('./send-as').sendAsOutbox;
+  sendAsForm: typeof import('./send-as').sendAsForm;
+  noteSession: typeof import('./me').noteSession;
 };
 beforeAll(async () => {
   lib = {
@@ -55,6 +59,9 @@ beforeAll(async () => {
     sendGroupEntry: (await import('./groups-api')).sendGroupEntry,
     sendFoodOp: (await import('./food-api')).sendFoodOp,
     sendFormOp: (await import('./forms-api')).sendFormOp,
+    sendAsOutbox: (await import('./send-as')).sendAsOutbox,
+    sendAsForm: (await import('./send-as')).sendAsForm,
+    noteSession: (await import('./me')).noteSession,
   };
 });
 
@@ -80,33 +87,36 @@ const meal = (): FoodOp =>
     meal: { id: 'meal1', workspaceId: 'ws', eatenAt: '2026-12-24T12:00:00.000Z', eatenOn: '2026-12-24', name: 'Lunch', note: '', macros: { calories: 1, protein: null, carbs: null, fat: null }, photo: null, coachMealId: null },
   }) as unknown as FoodOp;
 
-const queues: [string, (storage: Storage, sent: string[]) => App][] = [
+/** `as`: the queue's send as the app wires it (use-forms, use-messages, use-groups, use-food): only while `me` is signed in. */
+const queues: [string, (storage: Storage, sent: string[], as?: boolean) => App][] = [
   [
     'a form answer',
-    (storage, sent) => {
+    (storage, sent, as = false) => {
       const refused: string[] = [];
-      const q = lib.createFormQueue({ storage, userId: 'me', send: lib.sendFormOp, schedule: noTimer, onSent: (op) => sent.push(op.opId), onRefused: (op) => refused.push(op.opId) });
+      const q = lib.createFormQueue({ storage, userId: 'me', send: as ? lib.sendAsForm('me', lib.sendFormOp) : lib.sendFormOp, schedule: noTimer, onSent: (op) => sent.push(op.opId), onRefused: (op) => refused.push(op.opId) });
       return { write: () => q.answer('f1', 'q1', { n: 7 }), load: () => q.load(), flush: () => q.flush(), waiting: () => q.items().length, stuck: () => refused.length, stop: () => q.stop() };
     },
   ],
   [
     'a message to the coach',
-    (storage, sent) => {
-      const q = lib.createOutbox({ storage, userId: 'me', send: (e) => lib.sendEntry(e, 'ws').then(() => undefined), schedule: noTimer, onSent: (e) => sent.push(e.clientMsgId) });
+    (storage, sent, as = false) => {
+      const send = (e: OutboxEntry) => lib.sendEntry(e, 'ws').then(() => undefined);
+      const q = lib.createOutbox({ storage, userId: 'me', send: as ? lib.sendAsOutbox('me', send) : send, schedule: noTimer, onSent: (e) => sent.push(e.clientMsgId) });
       return { write: () => q.enqueue(message()), load: () => q.load(), flush: () => q.flush(), waiting: () => q.items().filter((e) => e.state === 'sending').length, stuck: () => q.items().filter((e) => e.state === 'failed').length, stop: () => q.stop() };
     },
   ],
   [
     'a group message',
-    (storage, sent) => {
-      const q = lib.createOutbox({ storage, userId: 'me', send: (e) => lib.sendGroupEntry(e, 'ws', 'me').then(() => undefined), schedule: noTimer, onSent: (e) => sent.push(e.clientMsgId) });
+    (storage, sent, as = false) => {
+      const send = (e: OutboxEntry) => lib.sendGroupEntry(e, 'ws', 'me').then(() => undefined);
+      const q = lib.createOutbox({ storage, userId: 'me.groups', send: as ? lib.sendAsOutbox('me', send) : send, schedule: noTimer, onSent: (e) => sent.push(e.clientMsgId) });
       return { write: () => q.enqueue(message()), load: () => q.load(), flush: () => q.flush(), waiting: () => q.items().filter((e) => e.state === 'sending').length, stuck: () => q.items().filter((e) => e.state === 'failed').length, stop: () => q.stop() };
     },
   ],
   [
     'a meal',
-    (storage, sent) => {
-      const q = lib.createFoodQueue({ storage, userId: 'me', workspaceId: 'ws', send: lib.sendFoodOp, schedule: noTimer, onSent: (op) => sent.push(op.opId) });
+    (storage, sent, as = false) => {
+      const q = lib.createFoodQueue({ storage, userId: 'me', workspaceId: 'ws', send: as ? lib.sendAsOutbox('me', lib.sendFoodOp) : lib.sendFoodOp, schedule: noTimer, onSent: (op) => sent.push(op.opId) });
       return { write: () => q.enqueue(meal()), load: () => q.load(), flush: () => q.flush(), waiting: () => q.items().filter((o) => o.state === 'sending').length, stuck: () => q.items().filter((o) => o.state === 'failed').length, stop: () => q.stop() };
     },
   ],
@@ -155,5 +165,49 @@ describe.each(queues)('the sign-in could not be refreshed: %s', (_name, open) =>
     await third.load();
     expect(third.waiting()).toBe(0);
     third.stop();
+  });
+});
+
+// After the block above: these tell me.ts who is signed in, and it keeps that for the rest of the file.
+describe.each(queues)('someone else signs in on this phone while it waits (a password reset link): %s', (_name, open) => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+
+  it('is never sent as the other person; it stays, and sends once its own writer is signed in again', async () => {
+    const storage = phoneStorage();
+    const sent: string[] = [];
+    lib.noteSession(user('me'));
+    const q = open(storage, sent, true);
+    await q.load();
+
+    // Their sign-in is lost while the item is written; nobody is signed in: nothing leaves the phone.
+    lib.noteSession(null);
+    await q.write();
+    await q.flush();
+    expect([q.waiting(), q.stuck(), sent.length, server.calls]).toEqual([1, 0, 0, 0]);
+
+    // Someone else signs in before this queue is stopped. The server would now accept the item, as the wrong person.
+    lib.noteSession(user('someone-else'));
+    sessionBox.current = { user: { id: 'someone-else' } };
+    await q.flush();
+    expect([q.waiting(), q.stuck(), sent.length, server.calls]).toEqual([1, 0, 0, 0]);
+
+    // The writer signs in again: it goes out, once.
+    lib.noteSession(user('me'));
+    sessionBox.current = { user: { id: 'me' } };
+    await q.flush();
+    expect([q.waiting(), q.stuck(), sent.length]).toEqual([0, 0, 1]);
+    expect(server.calls).toBeGreaterThan(0);
+    q.stop();
+  });
+});
+
+describe('the four queues are wired that way', () => {
+  it.each([
+    ['use-forms.tsx', 'send: sendAsForm(userId, sendFormOp),'],
+    ['use-messages.tsx', 'send: sendAsOutbox(me, async (entry) => {'],
+    ['use-groups.tsx', 'send: sendAsOutbox(me, async (entry) => {'],
+    ['use-food.tsx', 'send: sendAsOutbox(me, sendFoodOp),'],
+  ])('%s', (file, wiring) => {
+    expect(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).toContain(wiring);
   });
 });
