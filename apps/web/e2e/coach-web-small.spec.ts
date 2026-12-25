@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { demoWorkspace, freshClient, unique } from './assign-helpers';
-import { seedLog, serviceClient, signInAsCoach } from './helpers';
+import { seedLog, serviceClient, signInAsCoach, WEB_URL } from './helpers';
 
 // Coach web small fixes (24 Dec): our own box instead of the browser pop-up (Plans, workout comments), tap an answer
 // for arrows in the form builder, and Return = new line on a touch device in coach messages. Pictures go to
@@ -13,7 +13,23 @@ const SHOTS = process.env.SMALL_SHOTS_DIR;
 const users: string[] = [];
 const templates: string[] = [];
 const logs: string[] = [];
+let madePlanFor: string | null = null;
+// Run with --workers=1. Plans needs a saved presentation: if the demo workspace has none, this makes one and removes it.
+test.beforeAll(async ({ browser }) => {
+  const ws = await demoWorkspace(admin);
+  const have = await admin.from('coaching_presentations').select('id').eq('workspace_id', ws);
+  if (have.error) throw have.error;
+  if (have.data.length > 0) return;
+  const page = await browser.newPage();
+  await signInAsCoach(page);
+  await page.goto('/plans');
+  await page.getByRole('button', { name: 'Start from sample' }).click();
+  await expect(page.getByRole('button', { name: 'Start from sample' })).toBeHidden({ timeout: 30_000 });
+  await page.close();
+  madePlanFor = ws;
+});
 test.afterAll(async () => {
+  if (madePlanFor) await admin.from('coaching_presentations').delete().eq('workspace_id', madePlanFor);
   if (logs.length) await admin.from('workout_logs').delete().in('id', logs);
   if (templates.length) await admin.from('form_templates').delete().in('id', templates);
   for (const id of users) await admin.auth.admin.deleteUser(id);
@@ -40,10 +56,13 @@ for (const scheme of ['light', 'dark'] as const) {
         test.slow();
         const confirms: string[] = [];
         page.on('dialog', (d) => {
+          // Closing the tab keeps the browser's own message (beforeunload): leaving here accepts it.
+          if (d.type() === 'beforeunload') return void d.accept();
           confirms.push(d.message());
           void d.dismiss();
         });
         await signInAsCoach(page);
+        await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: WEB_URL }]);
         await page.goto('/plans/edit');
         const name = page.locator('input[type="text"]').first();
         await expect(name).toBeVisible({ timeout: 30_000 });
@@ -57,7 +76,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await box.getByRole('button', { name: 'Keep editing' }).click();
         await expect(name).toHaveValue(`${before} x`);
         // Leave by a link
-        await page.locator('a[href]:visible').filter({ hasNot: page.locator('[target=_blank]') }).first().click({ noWaitAfter: true, force: true }).catch(() => undefined);
+        await page.locator('a[href="/clients"]:visible').first().click({ noWaitAfter: true });
         await expect(page.getByRole('alertdialog', { name: 'Discard changes?' })).toBeVisible();
         await shot(page, 'i3-leave', scheme, v.width);
         await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
@@ -93,6 +112,7 @@ for (const scheme of ['light', 'dark'] as const) {
       test('item 6: tap an answer for arrows', async ({ page }) => {
         test.slow();
         await signInAsCoach(page);
+        await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: WEB_URL }]);
         await page.goto('/assessments/forms');
         await page.getByRole('button', { name: 'New form' }).click();
         await expect(page).toHaveURL(/\/forms\/[0-9a-f-]{36}$/);
@@ -102,6 +122,8 @@ for (const scheme of ['light', 'dark'] as const) {
         await dialog.getByRole('textbox', { name: 'Question' }).fill('How often do you stretch?');
         await dialog.getByRole('radio', { name: 'Single choice' }).click();
         const answers = dialog.locator('[class*="answers"]');
+        // A new single-choice question starts with two placeholder answers: clear them for the drawn four.
+        while ((await dialog.getByRole('button', { name: /^Remove Answer/ }).count()) > 0) await dialog.getByRole('button', { name: /^Remove Answer/ }).first().click();
         for (const a of ['Never', 'Sometimes', 'Often', 'Every day']) {
           await dialog.getByRole('button', { name: '+ Answer' }).click();
           await page.keyboard.type(a);

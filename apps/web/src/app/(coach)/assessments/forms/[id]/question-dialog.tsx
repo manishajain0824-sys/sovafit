@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, type FocusEvent } from 'react';
+import { Fragment, useId, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
@@ -24,6 +24,14 @@ const num = (v: string): number | undefined => {
   const n = Number(v.replace(',', '.'));
   return v.trim() !== '' && Number.isFinite(n) ? n : undefined;
 };
+
+function Chevron({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === 'left' ? 'M9 2.5 4.5 7 9 11.5' : 'M5 2.5 9.5 7 5 11.5'} />
+    </svg>
+  );
+}
 
 /** Moves one answer to another place. Only the order changes: ids and labels (what sent forms' answers point at) stay. */
 export function moveOption<T>(list: readonly T[], from: number, to: number): T[] {
@@ -227,6 +235,7 @@ export function QuestionDialog({
                   {editing === o.id ? (
                     <input
                       className={styles.answerInput}
+                      style={{ '--answer-w': `${Math.max(o.label.length, 4) + 1}ch` } as CSSProperties}
                       aria-label="Answer"
                       autoFocus
                       value={o.label}
@@ -266,10 +275,10 @@ export function QuestionDialog({
                 {editing === o.id ? (
                   <span className={styles.answerMove} data-answer-group={o.id} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.preventDefault()} role="group" aria-label={`Move ${o.label || 'answer'}`}>
                     <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} left`} disabled={i === 0} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i - 1)}>
-                      ‹
+                      <Chevron dir="left" />
                     </button>
                     <button type="button" className={styles.answerArrow} aria-label={`Move ${o.label || 'answer'} right`} disabled={i === all.length - 1} onBlur={(e) => leaveGroup(e, o.id)} onClick={() => moveBy(all, i, i + 1)}>
-                      ›
+                      <Chevron dir="right" />
                     </button>
                   </span>
                 ) : null}
