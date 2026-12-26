@@ -26,6 +26,8 @@ export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, RE
 /** Look-check v21: the soft 1 pt edge of a no-photo meal tile, and of the Today's plan card in Dark. */
 export const tileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 export const planCardEdge = dynamicColor(colors.light.line, '#353637');
+/** A shared workout's gallery: the dots of the pages you are not on, as drawn (the divider grey is lost on the dark card). */
+export const galleryDotOff = dynamicColor('#C9CED3', '#4A4D50');
 export const nextRowFill = dynamicColor(colors.light.track, colors.dark.selectedTint, undefined, REFRESH_DARK.selectedTint);
 /** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
 export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.elevated);
