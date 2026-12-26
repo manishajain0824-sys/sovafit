@@ -5,6 +5,8 @@ import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from 
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
 import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { buttonLabelFit } from '@/lib/large-text';
 import { buttonState, softDisabled } from './button-state';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -91,15 +93,19 @@ type ButtonProps = {
   ariaDisabled?: boolean;
   /** Read after the label; said again when a soft-disabled button is tapped. */
   ariaHint?: string;
+  /** The largest text size the label grows to (the Workout Summary passes 2.6). Unset: no limit, as before. */
+  maxFontScale?: number;
 };
 
 /**
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint, maxFontScale }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
+  // At large text a one-word label shrinks to its line instead of breaking inside the word (buttonLabelFit).
+  const fit = { ...buttonLabelFit(title, useLargeText()), ...(maxFontScale ? { maxFontSizeMultiplier: maxFontScale } : {}) };
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
@@ -162,11 +168,11 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               <View style={styles.withIcon}>
                 {(iconFirst || iconBefore) && !state.spinner ? shownIcon(pressed) : null}
                 {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
-                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]} {...fit}>{title}</Text>
                 {state.spinner || (iconFirst || iconBefore) ? null : shownIcon(pressed)}
               </View>
             ) : (
-              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]} {...fit}>{title}</Text>
             )}
           </View>
         </>

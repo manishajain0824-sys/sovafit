@@ -256,7 +256,8 @@ describe('every order of swaps, Undo and saves by an older build', () => {
     };
     walk(tick(101)(plan(BAR, null)), [101], []);
     expect(seen).toBeGreaterThan(9000);
-  });
+    // Over 9,000 logs, each checked: 2 to 3 s on GitHub, 5.2 s when its machine was slow (the default limit is 5 s).
+  }, 60_000);
 });
 
 describe('drop sets under a converted weight start empty, by every button', () => {

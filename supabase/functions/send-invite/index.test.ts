@@ -881,3 +881,189 @@ t('billing enforced: an invite with no seat left is refused in plain words, noth
     await set(false);
   }
 });
+
+// Resend carries the invite's id: a list row or a tab that hasn't refreshed must not invite the old email again.
+const CHANGED_MESSAGE = 'This invite was changed or cancelled, so nothing was sent.';
+const changed = (email: string) => ({ results: [{ email, status: 'error', message: CHANGED_MESSAGE }] });
+
+/** An invite of workspace A that went out 3 minutes ago (past the cooldown). */
+async function sentInvite(ws: string, jwt: string, email: string) {
+  const first = await call(handlerWith(fakeMailer().mailer), { workspaceId: ws, invites: [{ email, firstName: 'Ana' }] }, jwt);
+  assertEquals((await first.json()).results[0].status, 'sent');
+  const { data, error } = await admin.from('client_invites').select('id').eq('workspace_id', ws).eq('email', email).is('accepted_at', null).single();
+  if (error) throw error;
+  return data.id as string;
+}
+const resendOf = (ws: string, inviteId: string, email: string) => ({ workspaceId: ws, invites: [{ email, firstName: 'Ana', inviteId }] });
+
+t('resend with the invite\'s own id sends as usual, however the email is written', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const id = await sentInvite(wsA, jwt, 'ana@x.com');
+  await backdateInvite(wsA, 3);
+  const res = await call(handlerWith(mailer), resendOf(wsA, id, '  Ana@X.com '), jwt);
+  assertEquals((await res.json()).results, [{ email: 'ana@x.com', status: 'resent' }]);
+  assertEquals(sent.map((m) => m.to), ['ana@x.com']);
+  assertEquals((await openInvites(wsA)).map((r) => r.id), [id]);
+});
+
+t('resend of an invite that was replaced, moved or cancelled sends nothing, writes nothing and says so', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const h = handlerWith(mailer);
+  const id = await sentInvite(wsA, jwt, 'old@x.com');
+
+  // Moved in place (the plan's client limit): the same id, another email.
+  const moved = await admin.from('client_invites').update({ email: 'new@x.com' }).eq('id', id);
+  if (moved.error) throw moved.error;
+  await backdateInvite(wsA, 3);
+  const before = await openInvites(wsA);
+  assertEquals(await (await call(h, resendOf(wsA, id, 'old@x.com'), jwt)).json(), changed('old@x.com'));
+  assertEquals(await openInvites(wsA), before);
+
+  // Cancelled.
+  await admin.from('client_invites').delete().eq('id', id);
+  assertEquals(await (await call(h, resendOf(wsA, id, 'old@x.com'), jwt)).json(), changed('old@x.com'));
+  assertEquals(await openInvites(wsA), []);
+
+  // Replaced by a newer invite for the same email.
+  const newer = await sentInvite(wsA, jwt, 'old@x.com');
+  await backdateInvite(wsA, 3);
+  const kept = await openInvites(wsA);
+  assertEquals(await (await call(h, resendOf(wsA, id, 'old@x.com'), jwt)).json(), changed('old@x.com'));
+  assertEquals(await openInvites(wsA), kept);
+  assertEquals(sent.length, 0);
+
+  // None of them used the address's 3 emails a day: the 2 real ones above leave one more.
+  const last = await call(h, resendOf(wsA, newer, 'old@x.com'), jwt);
+  assertEquals((await last.json()).results[0].status, 'resent');
+  assertEquals(sent.length, 1);
+});
+
+t("another workspace's invite id gets the same answer as a cancelled one, and an id that isn't a uuid is a bad request", async () => {
+  const { coachB, wsA, wsB, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const h = handlerWith(mailer);
+  const theirs = await sentInvite(wsB, await jwtFor(coachB.email), 'theirs@x.com');
+  await backdateInvite(wsB, 3);
+  const before = await openInvites(wsB);
+
+  const other = await call(h, resendOf(wsA, theirs, 'theirs@x.com'), jwt);
+  const unknown = await call(h, resendOf(wsA, crypto.randomUUID(), 'theirs@x.com'), jwt);
+  assertEquals([other.status, unknown.status], [200, 200]);
+  assertEquals(await other.json(), changed('theirs@x.com'));
+  assertEquals(await unknown.json(), changed('theirs@x.com'));
+
+  const bad = await call(h, resendOf(wsA, 'not-an-id', 'theirs@x.com'), jwt);
+  assertEquals(bad.status, 400);
+  await bad.body?.cancel();
+  assertEquals(sent.length, 0);
+  assertEquals(await openInvites(wsA), []);
+  assertEquals(await openInvites(wsB), before);
+});
+
+t('the email changes, or the invite is cancelled, while a resend is under way: nothing is sent or written', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  for (const how of ['moved', 'cancelled'] as const) {
+    const email = `${how}@x.com`;
+    const id = await sentInvite(wsA, jwt, email);
+    await backdateInvite(wsA, 3);
+    const racing = new Proxy(admin, {
+      get(target, prop, receiver) {
+        if (prop !== 'rpc') return Reflect.get(target, prop, receiver);
+        // deno-lint-ignore no-explicit-any
+        return async (fn: string, args?: any) => {
+          if (fn === 'reserve_invite_seat') {
+            const row = admin.from('client_invites');
+            const { error } = await (how === 'moved' ? row.update({ email: `${how}-new@x.com` }) : row.delete()).eq('id', id);
+            if (error) throw error;
+          }
+          return target.rpc(fn, args);
+        };
+      },
+    }) as SupabaseClient;
+    const h = createHandler({ mailer, supabaseAdmin: racing, supabaseUrl: URL_, anonKey: ANON, publicSiteUrl: 'http://site.test' });
+    assertEquals(await (await call(h, resendOf(wsA, id, email), jwt)).json(), changed(email));
+    assert(!(await openInvites(wsA)).some((r) => r.email === email), how);
+  }
+  assertEquals(sent.length, 0);
+});
+
+t('someone who joined meanwhile is still "already your client", with or without the id', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const person = await makeUser('joined', 'Ana', '');
+  const id = await sentInvite(wsA, jwt, person.email);
+  await admin.from('client_invites').update({ accepted_at: new Date().toISOString() }).eq('id', id);
+  await addClient(wsA, person.id);
+  for (const inviteId of [id, undefined]) {
+    const res = await call(handlerWith(mailer), { workspaceId: wsA, invites: [{ email: person.email, firstName: 'Ana', inviteId }] }, jwt);
+    assertEquals((await res.json()).results, [{ email: person.email, status: 'already_member' }]);
+  }
+  assertEquals(sent.length, 0);
+});
+
+t('without an id (older tabs, the phone app) everything is as before: a cancelled or moved email is invited anew', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const id = await sentInvite(wsA, jwt, 'plain@x.com');
+  await admin.from('client_invites').delete().eq('id', id);
+  const res = await call(handlerWith(mailer), { workspaceId: wsA, invites: [{ email: 'plain@x.com', firstName: 'Ana' }] }, jwt);
+  assertEquals((await res.json()).results, [{ email: 'plain@x.com', status: 'sent' }]);
+  assertEquals(sent.map((m) => m.to), ['plain@x.com']);
+  assertEquals((await openInvites(wsA)).map((r) => r.email), ['plain@x.com']);
+});
+
+t('an expired invite with its id is still sent again, with a new link', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const id = await sentInvite(wsA, jwt, 'late@x.com');
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const { error } = await admin.from('client_invites').update({ sent_at: ago(20), expires_at: ago(6) }).eq('id', id);
+  if (error) throw error;
+  const res = await call(handlerWith(mailer), resendOf(wsA, id, 'late@x.com'), jwt);
+  assertEquals((await res.json()).results, [{ email: 'late@x.com', status: 'resent' }]);
+  assertEquals(sent.map((m) => m.to), ['late@x.com']);
+  const [row] = await openInvites(wsA);
+  assertEquals(row.id, id);
+  assert(new Date(row.expires_at).getTime() > Date.now());
+});
+
+t("the invite changes while a resend is under way and can't be read again: with an id the normal error, without one as before", async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const answers: unknown[] = [];
+  for (const withId of [true, false]) {
+    const email = `unread-${withId}@x.com`;
+    const id = await sentInvite(wsA, jwt, email);
+    await backdateInvite(wsA, 3);
+    let lost = false;
+    const racing = new Proxy(admin, {
+      get(target, prop, receiver) {
+        if (prop === 'from' && lost) {
+          const down = { select: () => down, eq: () => down, maybeSingle: () => Promise.resolve({ data: null, error: { message: 'down' } }) };
+          return () => down;
+        }
+        if (prop !== 'rpc') return Reflect.get(target, prop, receiver);
+        // deno-lint-ignore no-explicit-any
+        return async (fn: string, args?: any) => {
+          if (fn === 'reserve_invite_seat') {
+            const { error } = await admin.from('client_invites').delete().eq('id', id);
+            if (error) throw error;
+            lost = true;
+          }
+          return target.rpc(fn, args);
+        };
+      },
+    }) as SupabaseClient;
+    const h = createHandler({ mailer, supabaseAdmin: racing, supabaseUrl: URL_, anonKey: ANON, publicSiteUrl: 'http://site.test' });
+    const invite = { email, firstName: 'Ana', ...(withId ? { inviteId: id } : {}) };
+    answers.push((await (await call(h, { workspaceId: wsA, invites: [invite] }, jwt)).json()).results[0]);
+  }
+  assertEquals(answers, [
+    { email: 'unread-true@x.com', status: 'error', message: 'Something went wrong. Please try again.' },
+    { email: 'unread-false@x.com', status: 'resent', message: 'Already sent a moment ago. The link in that email still works.' },
+  ]);
+  assertEquals(sent.length, 0);
+});

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealPlanSlot } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, Segment, notAContact } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { newQuickItem, type NewItem } from '@/lib/meal-plan-builder';
+import { newQuickItem, numOr0, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
 import { searchPlanSources } from './actions';
 import { groupNumber } from '@caltracker/shared';
@@ -21,7 +21,6 @@ const MACROS = ['kcal', 'protein', 'carbs', 'fat'] as const;
 const macroLabel = (k: (typeof MACROS)[number]) => (k === 'kcal' ? 'kcal' : k === 'protein' ? 'Protein g' : k === 'carbs' ? 'Carbs g' : 'Fat g');
 const EMPTY = { name: '', kcal: '', protein: '', carbs: '', fat: '' };
 const kcalText = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-const numOr0 = (s: string) => (Number.isFinite(Number(s.replace(',', '.'))) && s.trim() !== '' ? Number(s.replace(',', '.')) : 0);
 const servingsText = (n: number) => `${n} ${n === 1 ? 'serving' : 'servings'}`;
 
 /**

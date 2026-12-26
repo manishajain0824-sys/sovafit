@@ -233,6 +233,43 @@ describe('park and the pending list', () => {
     expect(await store.loadPending()).toEqual([]);
   });
 
+  it('keeps a waiting workout this version cannot read, through every later write', async () => {
+    const storage = memoryStorage();
+    const key = 'caltracker.activeLog.user-1.pending';
+    const newer = { log: { id: 'written-by-a-newer-version', shape: 2 }, lastSyncedRevision: 0 };
+    storage.map.set(key, JSON.stringify([newer, { log: finished(1), lastSyncedRevision: 0 }]));
+    const store = createLogStore(storage, 'user-1');
+    expect((await store.loadPending()).map((p) => p.log.id)).toEqual([finished(1).id]);
+    await store.save({ log: finished(2), lastSyncedRevision: 0 });
+    await store.park();
+    expect(JSON.parse(storage.map.get(key) ?? '[]')).toContainEqual(newer);
+    expect((await store.loadPending()).map((p) => p.log.id)).toEqual([finished(1).id, finished(2).id]);
+    await store.removePending(finished(1).id);
+    await store.removePending(finished(2).id);
+    expect(JSON.parse(storage.map.get(key) ?? '[]')).toEqual([newer]);
+    expect(await store.loadPending()).toEqual([]);
+    // Said once, with no values.
+    const calls = vi.mocked(reportError).mock.calls.filter((c) => (c[2] as { step?: string } | undefined)?.step === 'pending_unreadable');
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0]?.[1])).not.toContain('written-by');
+  });
+
+  it('a waiting list that cannot be read at all is kept aside, not overwritten by the next workout', async () => {
+    const storage = memoryStorage();
+    const key = 'caltracker.activeLog.user-1.pending';
+    storage.map.set(key, '{"not":"a list"');
+    const store = createLogStore(storage, 'user-1');
+    expect(await store.loadPending()).toEqual([]);
+    await store.save({ log: finished(1), lastSyncedRevision: 0 });
+    await store.park();
+    expect((await store.loadPending()).map((p) => p.log.id)).toEqual([finished(1).id]);
+    expect(JSON.parse(storage.map.get(`${key}.corrupt`) ?? '[]')).toEqual(['{"not":"a list"']);
+    // A second unreadable value later is added, the first is not replaced.
+    storage.map.set(key, '"just words"');
+    expect(await store.loadPending()).toEqual([]);
+    expect(JSON.parse(storage.map.get(`${key}.corrupt`) ?? '[]')).toEqual(['{"not":"a list"', '"just words"']);
+  });
+
   it('drops a discarded log the server never saw, and leaves a log in progress where it is', async () => {
     const store = createLogStore(memoryStorage(), 'user-1');
     await store.save({ log: untyped(sampleLog({ status: 'discarded', revision: 2 })), lastSyncedRevision: 0 });

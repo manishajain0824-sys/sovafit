@@ -5,7 +5,29 @@
 export const PICKER = 'select, input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]';
 /** What a dialog's own focusing steps can land on, in page order (close enough to the browser's rule for this check). */
 export const FOCUSABLE =
-  'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+  'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
+
+/** Fields with several Tab stops of their own (day, month, year). A select has one. */
+const SEVERAL_STOPS = 'input:is([type="date"], [type="time"], [type="month"], [type="week"], [type="datetime-local"])';
+
+/**
+ * Where Tab goes from the last control of a modal dialog (or Shift+Tab from the first), so focus goes round inside it.
+ * On its own the browser moves on to its address bar, and focus is on nothing in the page. Null: leave Tab to the browser.
+ */
+export function tabWrapTarget(dialog: HTMLElement, active: Element | null, shift: boolean): HTMLElement | null {
+  const checked = (r: HTMLInputElement) =>
+    [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].some((c) => c.name === r.name && c.form === r.form);
+  const stops = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.getAttribute('tabindex')?.startsWith('-') || el.closest('[inert]') || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) return false;
+    // Tab stops once in a radio group: on the picked one.
+    return !(el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && checked(el));
+  });
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return null;
+  if (shift) return active === first || active === dialog ? last : null;
+  return active === last && !last.matches(SEVERAL_STOPS) ? first : null;
+}
 
 /** A touch screen (iPhone, iPad): focusing a text field there pops the keyboard over half the dialog. */
 export const isTouchScreen = () => typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;

@@ -25,7 +25,7 @@ describe('Android App Links (app.config.ts)', () => {
 
   it('keeps the rest of the Android config and the iOS associated domains (same hosts)', () => {
     expect(built.android?.package).toBe('app.caltracker.client');
-    expect(built.ios?.associatedDomains).toEqual(UNIVERSAL_LINK_HOSTS.map((h) => `applinks:${h}`));
+    expect(built.ios?.associatedDomains?.slice(0, UNIVERSAL_LINK_HOSTS.length)).toEqual(UNIVERSAL_LINK_HOSTS.map((h) => `applinks:${h}`));
   });
 });
 

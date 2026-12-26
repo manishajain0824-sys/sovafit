@@ -224,7 +224,7 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
         <Stat label="Days logged" value={`${week.daysLogged} of ${week.daysSoFar}`} />
       </View>
       <Text style={text('caption')} testID="food-week-floor">
-        Each day stays at {groupNumber(week.floor)} kcal or more. Only your coach can change this plan.
+        {week.floorHolds ? `Each day stays at ${groupNumber(week.floor)} kcal or more. ` : ''}Only your coach can change this plan.
       </Text>
     </View>
   );

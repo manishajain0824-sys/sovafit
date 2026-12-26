@@ -57,6 +57,8 @@ import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
 import { onPhoto, palette, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { stackedFill, stackWhenLarge } from '@/lib/large-text';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
@@ -154,6 +156,7 @@ export function WorkoutCard({
 }) {
   const { text, space, radius, lift, restyled, hairline, scheme, colors } = useTheme();
   const push = usePushOnce();
+  const large = useLargeText();
   const photo = useCardPhoto(photoIn);
   // No photo: the kit hero card in the theme's own colours (Light: white with slate; Dark: graphite with copper). A photo keeps the dark photo card.
   const plain = !photo;
@@ -193,8 +196,8 @@ export function WorkoutCard({
       />
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
-        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }]}>
-          <View pointerEvents="none" style={[styles.flex, photo && styles.photoOverline]}>
+        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }, stackWhenLarge(large)]}>
+          <View pointerEvents="none" style={[styles.flex, stackedFill(large), photo && styles.photoOverline]}>
             <Overline color={photo ? onPhoto.copper : plain ? colors.copperText : photoCard.copperText} style={photo && photoTextShadow}>
               {overline}
             </Overline>

@@ -52,20 +52,13 @@ test('trade two days: pending in the Save bar, nothing written until Save, Save 
   const dialog = page.getByRole('dialog', { name: 'Swap Day 4 workout' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('searchbox', { name: 'Search workouts' })).toBeVisible();
-  // Tab never reaches the page behind the dialog. After its last button a native modal hands focus to the browser itself
-  // (the active element is then the body), and the next Tab comes back in. Once round, however many workouts it lists.
-  const focusAt = () => dialog.evaluate((d) => {
-    const el = document.activeElement;
-    if (d.contains(el)) return 'dialog';
-    return !el || el === document.body ? 'browser' : `behind the dialog: ${el.outerHTML.slice(0, 120)}`;
-  });
+  // Focus stays in the dialog (focus trap): Tab never reaches the page behind it.
+  // Once round the whole dialog, however many workouts the Library has, then back past the first control.
   const stops = await dialog.locator('button, input, a[href]').count();
-  for (let i = 0; i < stops + 2; i++) {
-    await page.keyboard.press('Tab');
-    expect(await focusAt()).toMatch(/^(dialog|browser)$/);
+  for (const key of [...Array<string>(stops + 2).fill('Tab'), ...Array<string>(4).fill('Shift+Tab')]) {
+    await page.keyboard.press(key);
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
   }
-  if ((await focusAt()) === 'browser') await page.keyboard.press('Tab');
-  expect(await focusAt()).toBe('dialog');
   const day2 = dialog.getByRole('list', { name: 'Other days this week' }).getByRole('button', { name: new RegExp(`^Day 2 · ${s.a}`) });
   await expect(day2).toContainText('Swaps the two days around');
   const box = await day2.boundingBox();

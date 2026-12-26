@@ -17,6 +17,10 @@
       {
         "fingerprint": "53dab656078bb2b81cc10b2f99eb529baa3918a9",
         "build": "20 (new app app.sovafit.client, TestFlight build 20, push-proven)"
+      },
+      {
+        "fingerprint": "1a30fa3db010e241da67e842b5d76131099dff4a",
+        "build": "21 (new app app.sovafit.client)"
       }
     ],
     "staging": [
@@ -31,6 +35,10 @@
       {
         "fingerprint": "53dab656078bb2b81cc10b2f99eb529baa3918a9",
         "build": "local sim Release staging"
+      },
+      {
+        "fingerprint": "1a30fa3db010e241da67e842b5d76131099dff4a",
+        "build": "21 (Release, channel staging)"
       }
     ]
   },

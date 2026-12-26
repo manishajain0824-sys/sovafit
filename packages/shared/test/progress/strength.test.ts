@@ -111,6 +111,15 @@ describe('strengthPickerSections', () => {
     expect(s[0]!.items[0]!.best).toBe('105 kg');
     expect(strengthPickerSections([{ exerciseId: 'p', name: 'Pullups', muscle: null, points: [pt('2026-10-01', 7.5)] }], '')[0]!.items[0]!.best).toBe('+7.5 kg');
   });
+  it('says what the best is: the heaviest weight, or for an assisted exercise the least help', () => {
+    const lb = (n: number) => n * 0.45359237;
+    const line = (name: string, weightsKg: number[]) =>
+      strengthPickerSections([{ exerciseId: 'p', name, muscle: null, points: weightsKg.map((w, i) => pt(`2026-10-0${i + 1}`, w)) }], '', 5, 'lb')[0]!.items[0]!.bestLine;
+    expect(line('Barbell Squat', [lb(135), lb(155), lb(145)])).toBe('heaviest 155 lb');
+    expect(line('Pullups', [lb(10)])).toBe('heaviest +10 lb');
+    expect(line('Assisted Pull-Up', [lb(50), lb(40), lb(60)])).toBe('least help 40 lb');
+    expect(strengthPickerSections([{ exerciseId: 'p', name: 'Assisted Pull-Up', muscle: null, points: [] }], 'assisted')[0]!.items[0]!.bestLine).toBe('');
+  });
   it('uses the app’s smart search: typos, word forms and other names, in its ranked order', () => {
     const lifts = [
       ex('bp', 'Barbell Bench Press', ['2026-10-30'], 'chest'),

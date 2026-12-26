@@ -6,11 +6,12 @@ import { LiveRefresh } from '@/components/live-refresh';
 import { requireCoach } from '@/lib/auth';
 import { renderTime } from '@/lib/live-refresh';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { Composer } from './composer';
-import { loadCommunity } from './data';
-import { Members } from './members';
-import { PostCard } from './post-card';
-import styles from './community.module.css';
+import { Composer } from '../composer';
+import { loadCommunity } from '../data';
+import { Members } from '../members';
+import { PostCard } from '../post-card';
+import styles from '../community.module.css';
+import { COMMUNITY_SUBTITLE } from '@/app/(coach)/page-subtitles';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Community' };
@@ -35,7 +36,7 @@ export default async function CommunityPage() {
     <div className={styles.page}>
       <PageHeader
         title="Community"
-        subtitle="A private space for you and your clients. Members only see each other’s name and photo."
+        subtitle={COMMUNITY_SUBTITLE}
         action={<><NotificationBell placement="phone" /><Members communityId={data.communityId} members={data.members} /></>}
       />
       {/* Only when something needs looking at; /community/reports itself stays reachable. */}

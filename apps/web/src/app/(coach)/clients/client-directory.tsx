@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  INVITE_CHANGED_MESSAGE,
   buildSmartIndex,
   compareByLastName,
   compareDirectoryRows,
@@ -44,6 +45,7 @@ import { invitePlanText } from './invite-plan-text';
 import { InviteSheet, type PlanOptions } from './invite-sheet';
 import { searchScope } from './search-scope';
 import { StatusChip } from './status-chip';
+import type { StatusView } from './status-copy';
 import styles from './clients.module.css';
 
 /** What a pending invite starts with when they join (kept with the invite). */
@@ -260,11 +262,19 @@ function emailWithBreak(email: string) {
 
 /**
  * A pending invite: name, email, when it was sent, what it starts with; Resend, and Cancel invite… in ⋯. Tapping the
- * row (not Resend or ⋯, which sit beside it) opens the invite's window.
+ * row (not Resend or ⋯, which sit beside it) opens the invite's window. `gone`: the invite is no longer in the list;
+ * the row only says why nothing was sent, with nothing to press.
  */
-function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: IsoDate | null; onOpen: () => void }) {
+function InviteRow({ invite, today, onOpen, onAnswer, gone = null }: {
+  invite: DirectoryInvite;
+  today: IsoDate | null;
+  onOpen: () => void;
+  onAnswer: (view: StatusView | null) => void;
+  gone?: StatusView | null;
+}) {
   const { expired } = invite;
-  const { resend, pending, message } = useResendInvite(invite);
+  const { resend, pending, message: answer } = useResendInvite(invite, onAnswer);
+  const message = gone ?? answer;
   const cancelRef = useRef<ConfirmHandle>(null);
   const planText = invitePlanText(invite.plan);
   return (
@@ -272,7 +282,7 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
       title={invite.name}
       leading={<Avatar name={invite.name} />}
       itemProps={{ 'data-invite-id': invite.id }}
-      onOpen={onOpen}
+      onOpen={gone ? undefined : onOpen}
       openLabel={`${invite.name || invite.email}, invite${expired ? ', link expired' : ''}`}
       className={styles.inviteRow}
       meta={
@@ -288,7 +298,7 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
           ) : null}
         </>
       }
-      action={
+      action={gone ? null : (
         <Button
           variant="quiet"
           size="compact"
@@ -299,8 +309,8 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
         >
           {pending ? 'Sending…' : 'Resend'}
         </Button>
-      }
-      more={
+      )}
+      more={gone ? null : (
         <>
           <MoreMenu
             label={`More for ${invite.name}`}
@@ -309,7 +319,7 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
           />
           <CancelInviteButton inviteId={invite.id} email={invite.email} handle={cancelRef} />
         </>
-      }
+      )}
     />
   );
 }
@@ -422,6 +432,12 @@ export function ClientDirectory({
     return smartFilter(sorted, query, (c) => c.name);
   }, [people, rowById, filter, query, sort]);
   const shownInvites = useMemo(() => (scope.invites ? searchInvites(invites, query) : []), [scope.invites, invites, query]);
+  // A resend that sent nothing because its invite was changed or cancelled: the list reloads without that invite, so its
+  // row is kept in its place with the reason, until the next resend, search or filter. When a reloaded list still has the
+  // invite (moved to a new email in place), there is nothing to keep: a later cancel or join must not bring the old row back.
+  const [unsent, setUnsent] = useState<{ invite: DirectoryInvite; at: number; view: StatusView; list: DirectoryInvite[] } | null>(null);
+  if (unsent && invites !== unsent.list && invites.some((i) => i.id === unsent.invite.id)) setUnsent(null);
+  const gone = unsent && scope.invites && !invites.some((i) => i.id === unsent.invite.id) ? unsent : null;
   // Long invite lists show 50 at a time (UI rules §7.7); a new search or filter starts again at 50.
   const listKey = `${filter}|${query}`;
   const [inviteLimit, setInviteLimit] = useState({ key: listKey, count: INVITE_PAGE });
@@ -449,6 +465,9 @@ export function ClientDirectory({
     if (cancelling) cancelRef.current?.open();
   }, [cancelling]);
 
+  const inviteRows = shownInvites.slice(0, inviteCount);
+  if (gone) inviteRows.splice(gone.at, 0, gone.invite);
+
   const shownTotal = shownClients.length + shownInvites.length;
   const filtering = query.trim() !== '' || filter !== 'active';
 
@@ -460,7 +479,7 @@ export function ClientDirectory({
           label="Search clients"
           placeholder="Search clients"
           value={typed}
-          onChange={setQuery}
+          onChange={(value) => { setUnsent(null); setQuery(value); }}
           className={styles.searchField}
         />
         {/* One row of chips that scrolls sideways when it doesn't fit (never stacked). */}
@@ -471,7 +490,7 @@ export function ClientDirectory({
               type="button"
               aria-pressed={filter === f}
               className={cx(styles.filterChip, f === 'missed' && styles.filterAlert)}
-              onClick={() => setFilter(f)}
+              onClick={() => { setUnsent(null); setFilter(f); }}
             >
               {FILTER_LABEL[f]} <span className={styles.filterCount}>{counts[f]}</span>
             </button>
@@ -523,14 +542,21 @@ export function ClientDirectory({
           ))}
         </RowList>
       ) : null}
-      {shownInvites.length > 0 ? (
+      {inviteRows.length > 0 ? (
         <section aria-labelledby="invites-heading" className={styles.inviteSection}>
           <h3 id="invites-heading" className={cx(styles.subHeading, filter === 'invited' && !searching && styles.visuallyHidden)}>
             {`Invited · ${shownInvites.length}`}
           </h3>
           <RowList aria-label="Invites" className={styles.inviteList}>
-            {shownInvites.slice(0, inviteCount).map((i) => (
-              <InviteRow key={i.id} invite={i} today={today} onOpen={() => setOpened(i)} />
+            {inviteRows.map((i, at) => (
+              <InviteRow
+                key={i.id}
+                invite={i}
+                today={today}
+                onOpen={() => setOpened(i)}
+                onAnswer={(view) => setUnsent(view && view.text === INVITE_CHANGED_MESSAGE ? { invite: i, at, view, list: invites } : null)}
+                gone={i === gone?.invite ? gone.view : null}
+              />
             ))}
           </RowList>
           {shownInvites.length > inviteCount ? (

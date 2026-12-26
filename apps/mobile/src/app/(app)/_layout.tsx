@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
-import { landingHref } from '@/lib/landing';
 import { DarkThemeSync } from '@/lib/dark-theme-flag';
 import { ThemeRestartGuard } from '@/theme/android-follow-phone';
 import { LightThemeSync } from '@/lib/light-theme-flag';
@@ -26,13 +25,12 @@ import { useTheme } from '@/theme/use-theme';
  * The active workout (ActiveLogProvider) belongs to the signed-in user, so it wraps every screen here. So does
  * the lock-screen card (LockCardBridge), and PushProvider (device registration, tapped pushes, the app-icon badge), which waits for the session.
  *
- * Each guard names where to go when it closes (Today after joining a coach, "Ask your coach" after removal).
- * Left to itself the router redirects to the bare tab group, which doesn't pick Today.
+ * Each guard names the screen to go to when it closes (Today after joining a coach, "Ask your coach" after removal).
+ * A screen name, not a link: with a link the router (58.1) shows an empty screen until the redirect runs.
  */
 export default function AppLayout() {
   const { workspace } = useSession();
   const hasCoach = workspace !== null;
-  const landing = landingHref({ signedIn: true, hasCoach });
   // Apple Health readings come in when the app opens or comes back to the front (only once the client connected it).
   useAppleHealthAutoSync();
   const { scheme } = useTheme();
@@ -61,7 +59,7 @@ export default function AppLayout() {
       key={appearanceKey}
       screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
     >
-      <Stack.Protected guard={hasCoach} redirectTo={landing}>
+      <Stack.Protected guard={hasCoach} redirectTo={{ name: 'home' }}>
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
         <Stack.Screen name="coach" />
@@ -112,7 +110,7 @@ export default function AppLayout() {
       </Stack.Protected>
       {/* Reached from Settings, with or without a coach. */}
       <Stack.Screen name="delete-account" />
-      <Stack.Protected guard={!hasCoach} redirectTo={landing}>
+      <Stack.Protected guard={!hasCoach} redirectTo={{ name: '(tabs)', params: { screen: 'today' } }}>
         <Stack.Screen name="home" />
       </Stack.Protected>
     </Stack>

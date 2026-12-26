@@ -3,10 +3,11 @@ import { countExercises } from '@caltracker/shared';
 import { CreateLink, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { escapeLike } from '../exercises/filters';
-import { WorkoutList } from './workout-list';
-import styles from './workouts.module.css';
-import { LibraryTabs } from '../library-tabs';
+import { escapeLike } from '../../exercises/filters';
+import { WorkoutList } from '../workout-list';
+import styles from '../workouts.module.css';
+import { LibraryTabs } from '../../library-tabs';
+import { WORKOUTS_SUBTITLE } from '@/app/(coach)/page-subtitles';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Workouts' };
@@ -54,7 +55,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Workouts"
         // One line on what it is; the phone leaves it out to keep the list high (CSS).
-        subtitle={<span className={styles.intro}>A workout is one session: exercises, sets, reps and rest. Build them here, then add them to programs or straight to a client&apos;s calendar.</span>}
+        subtitle={<span className={styles.intro}>{WORKOUTS_SUBTITLE}</span>}
         action={<><NotificationBell placement="phone" /><CreateLink href="/workouts/new" thing="workout" data-ph-capture-attribute-label="workout_new" /></>} />
       <LibraryTabs current="/workouts" />
 
