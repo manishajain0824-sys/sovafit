@@ -1,0 +1,96 @@
+'use client';
+
+import { useId, useRef, useState } from 'react';
+import { clockLabel, shownUntilLabel, type ReportVersionLine } from '@caltracker/shared';
+import { Button, ErrorText } from '@/components/ui';
+import { loadReportEarlierWords } from './earlier-words';
+import styles from './earlier-versions.module.css';
+
+type Status = 'idle' | 'loading' | 'loaded' | 'failed';
+
+function whenLabel(row: ReportVersionLine, now: Date): string {
+  if (row.kind === 'now') return 'In the chat now';
+  const at = row.at ?? '';
+  if (row.kind === 'until') return shownUntilLabel(at, now);
+  return `Last version, ${row.kind === 'lastDeleted' ? 'deleted' : 'removed'} ${clockLabel(at, now)}`;
+}
+
+/**
+ * The line under the reported words ("Edited 2 times") and, once tapped, the earlier versions. The page sends only the
+ * label; the words load on the tap, through a server action that takes just the report id.
+ */
+export function EarlierVersions({ reportId, label }: { reportId: string; label: string }) {
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<Status>('idle');
+  const [rows, setRows] = useState<ReportVersionLine[]>([]);
+
+  const load = async () => {
+    if (inFlight.current) return; // two quick taps load once
+    inFlight.current = true;
+    setStatus('loading');
+    try {
+      const r = await loadReportEarlierWords(reportId);
+      if (r.ok) {
+        setRows(r.rows);
+        setStatus('loaded');
+      } else {
+        setStatus('failed');
+      }
+    } catch {
+      setStatus('failed');
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  const onToggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && (status === 'idle' || status === 'failed')) void load();
+  };
+
+  const now = new Date();
+  return (
+    <div className={styles.wrap} data-testid="report-earlier">
+      <button ref={toggle} type="button" className={styles.toggle} aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+        <span data-ph-safe="">{label}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.chevron}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <span role="status" className={styles.srOnly}>
+        {status === 'loading' ? 'Loading earlier versions' : ''}
+      </span>
+      <div id={panelId} className={styles.panel} hidden={!open}>
+        {status === 'failed' ? (
+          <div className={styles.failed}>
+            <ErrorText code="report_earlier_words_failed" />
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => {
+                toggle.current?.focus(); // the Try again button goes while it loads; focus stays on the line
+                void load();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {status === 'loaded' ? (
+          <ol className={styles.versions}>
+            {rows.map((row, i) => (
+              <li key={i} className={styles.version} data-testid="report-version">
+                <p className={styles.when}>{whenLabel(row, now)}</p>
+                {row.asReported ? <p className={styles.asReported}>As reported</p> : <p className={styles.words}>{row.body}</p>}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
+    </div>
+  );
+}

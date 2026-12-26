@@ -36,3 +36,4 @@
 .quote { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 /* A reported message its sender deleted afterwards (desk/report-1). */
 .deletedNote { margin: 0; padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-ink); font-size: var(--ct-size-caption); color: var(--ct-ink); }
+.nowrap { white-space: nowrap; }

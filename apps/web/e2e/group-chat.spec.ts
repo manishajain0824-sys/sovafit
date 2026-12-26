@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
 import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
 
@@ -23,8 +24,9 @@ test.afterEach(async () => {
 });
 
 async function makeClient(first: string) {
+  const email = `group-${unique()}@example.com`;
   const { data, error } = await admin.auth.admin.createUser({
-    email: `group-${unique()}@example.com`,
+    email,
     password: 'client-password-123',
     email_confirm: true,
     user_metadata: { first_name: first, last_name: 'Grouper' },
@@ -33,7 +35,7 @@ async function makeClient(first: string) {
   userIds.push(data.user.id);
   const m = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: data.user.id, role: 'client' });
   if (m.error) throw m.error;
-  return { id: data.user.id, name: `${first} Grouper` };
+  return { id: data.user.id, name: `${first} Grouper`, email };
 }
 
 test('create a group, post, read a reply, remove it, remove a member and archive', async ({ page }) => {
@@ -327,6 +329,47 @@ test('the report card of a message its sender deleted says so, keeps the words, 
   await expect(blank.locator('blockquote')).toHaveCount(0);
   await card.getByRole('button', { name: 'Mark as handled' }).click();
   await expect(card).toHaveCount(0);
+});
+
+test('a report of an edited message: the line shows the number, the earlier versions load on a tap, a coach-made report has no line', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const cat = await makeClient(`Rep${stamp}`);
+  const marco = await makeClient(`Marco${stamp}`);
+  const group = await makeGroup(stamp, 'Edits');
+  const id = await say(group.id, marco.id, `First ${stamp}`);
+  // Marco edits as himself: the earlier words are kept by the database function, not by anything the page can write.
+  const phone = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  expect((await phone.auth.signInWithPassword({ email: marco.email, password: 'client-password-123' })).error).toBeNull();
+  expect((await phone.rpc('edit_group_message', { p_message_id: id, p_body: `Second ${stamp}` })).error).toBeNull();
+  const report = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: cat.id, target_author_id: marco.id, target_body: `Second ${stamp}`, reason: 'harassment' });
+  expect(report.error).toBeNull();
+  expect((await phone.rpc('edit_group_message', { p_message_id: id, p_body: `Third ${stamp}` })).error).toBeNull();
+  await signInAsCoach(page);
+  await page.goto('/messages/reports');
+  const card = page.getByTestId('chat-report').filter({ hasText: `Second ${stamp}` });
+  // No earlier or current words in the page before the tap.
+  await expect(page.locator('body')).not.toContainText(`First ${stamp}`);
+  await expect(page.locator('body')).not.toContainText(`Third ${stamp}`);
+  const line = card.getByRole('button', { name: 'Edited 2 times, also after the report' });
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
+  expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  await expect(line).toBeFocused();
+  const versions = card.getByTestId('report-version');
+  await expect(versions).toHaveCount(3);
+  await expect(versions.nth(0)).toContainText(/^Shown until .*First /);
+  await expect(versions.nth(1)).toContainText('As reported');
+  await expect(versions.nth(2)).toContainText(`In the chat now`);
+  await expect(versions.nth(2)).toContainText(`Third ${stamp}`);
+  await expect(card.getByRole('button', { name: 'Keep' })).toBeVisible();
+  // A report made by a coach has no line (the database refuses to open it).
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  const own = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: coachId, target_author_id: marco.id, target_body: `Coach report ${stamp}`, reason: 'spam' });
+  expect(own.error).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId('chat-report').filter({ hasText: `Coach report ${stamp}` })).toBeVisible();
+  await expect(page.getByTestId('chat-report').filter({ hasText: `Coach report ${stamp}` }).getByTestId('report-earlier')).toHaveCount(0);
 });
 
 test('who reacted with no reaction of your own: the list takes focus, Esc closes it and focus returns to the pill', async ({ page }) => {
