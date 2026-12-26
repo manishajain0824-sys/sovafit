@@ -55,7 +55,9 @@ const FETCH_OPTION = /^(-q|-v|-n|--quiet|--verbose|--no-tags|--dry-run)$/;
 const PRUNE = /^(-p|--prune)$/;
 // Fetching may write one kind of ref: a pull request's own, next to origin's branches. Local branches and the bases
 // that reviews compare against belong to every session in this repository.
-const REFSPEC = /^[\w./-]+(:refs\/remotes\/origin\/pr[-/]?\d+)?$/;
+// + (take a force-pushed branch as it is now) only for that ref, so a review never reads an older version of the PR.
+// `tag <name>` would write a local tag.
+const REFSPEC = /^(?!tag$)([\w./-]+|\+?[\w./-]+:refs\/remotes\/origin\/pr[-/]?\d+)$/;
 
 function fetchProblem(rest) {
   const refs = rest.filter((w) => !w.startsWith('-'));
