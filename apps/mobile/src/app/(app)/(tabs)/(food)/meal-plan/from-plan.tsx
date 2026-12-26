@@ -7,6 +7,7 @@ import { Screen, Toast } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { whenFor } from '@/lib/food-logic';
 import { planMealChoices, type PlanMealChoice } from '@/lib/meal-plan-logic';
+import { tapHaptic } from '@/lib/log-notifications';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
@@ -35,6 +36,7 @@ export default function FromPlanScreen() {
     try {
       const at = whenFor(type, day);
       await food.save(null, { day: at.day, minutes: at.minutes, name: c.name, note: '', macros: { calories: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat }, coachMealId: null }, { kind: 'none' });
+      tapHaptic();
       router.back();
     } catch {
       setError("Couldn't keep that meal on your phone. Free up some space and try again.");

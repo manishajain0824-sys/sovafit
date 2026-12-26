@@ -9390,6 +9390,7 @@ export type Database = {
         Args: { p_dead_tokens: string[]; p_results: Json }
         Returns: undefined
       }
+      first_meal_amounts: { Args: { p_meal_ids: string[] }; Returns: Json }
       form_doc_ok: { Args: { p_doc: Json }; Returns: boolean }
       get_food_search_cache: {
         Args: { p_page: number; p_q: string }

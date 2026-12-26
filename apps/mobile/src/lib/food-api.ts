@@ -7,8 +7,9 @@ import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
-import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
+import { HISTORY_COLUMNS, labelOf, nutrientsOfRow, toHistoryMeal, type LabelRow } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
+import { deleteMealIfEmpty } from './food-queries';
 import { createWriteChain, emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { isStorageSignedOut, isNetworkFailure, isNoSignal } from './network-failure';
@@ -20,15 +21,17 @@ import { supabase } from './supabase';
 type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
-const MEAL_COLUMNS =
-  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_type, meal_items(name, position, kcal)';
+export const MEAL_COLUMNS =
+  'id, workspace_id, eaten_at, eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, photo_thumb_path, photo_width, photo_height, coach_meal_id, meal_type, sugar_g, added_sugar_g, fiber_g, sat_fat_g, sodium_mg, meal_items(name, position, kcal, sugar_g, added_sugar_g, fiber_g, sat_fat_g, sodium_mg)';
 const SIGNED_URL_SECONDS = 3600;
 
 const cacheKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}${workspaceId}`;
 
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
 
-export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id' | 'meal_type'> & { meal_items?: { name: string; position: number; kcal?: number | string | null }[] | null }): MealRecord {
+export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id' | 'meal_type'> & LabelRow & { meal_items?: ({ name: string; position: number; kcal?: number | string | null } & LabelRow)[] | null }): MealRecord {
+  // Only a typed meal has numbers of its own (an edit can stop them fitting); a meal of foods gets them from its foods.
+  const label = r.meal_items?.length === 0 ? labelOf(r) : undefined;
   return {
     id: r.id,
     workspaceId: r.workspace_id,
@@ -37,6 +40,7 @@ export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at'
     name: r.name,
     note: r.note,
     macros: { calories: num(r.calories), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) },
+    ...(label ? { label } : {}),
     photo:
       r.photo_path && r.photo_thumb_path
         ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0 }
@@ -45,7 +49,7 @@ export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at'
     ...(r.meal_items ? { hasItems: r.meal_items.length > 0, ...(() => {
           const items = [...r.meal_items].sort((a, b) => a.position - b.position);
           return { foodNames: items.map((i) => i.name.trim()), foodKcals: items.map((i) => (i.kcal === undefined || i.kcal === null ? null : Number(i.kcal))) };
-        })() } : {}),
+        })(), nutrients: nutrientsOfRow(r, r.meal_items) } : {}),
     mealType: asStoredMealType(r.meal_type),
   };
 }
@@ -164,6 +168,7 @@ const backend: FoodBackend = {
     const { error, status } = await supabase.from('meals').delete().eq('id', id);
     return error && { ...error, status };
   },
+  deleteMealIfEmpty: (id) => deleteMealIfEmpty(supabase, id),
   async insertMeal(row) {
     // client_id is filled by the database from the session (no client may set it).
     const { error, status } = await supabase.from('meals').insert(row);

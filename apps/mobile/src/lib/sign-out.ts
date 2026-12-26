@@ -9,6 +9,7 @@ import { clearPhotoCaches } from './clear-photo-cache';
 import { clearRecipeMediaCache } from './recipe-media-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { keysToForget, unsentCount } from './device-cache-keys';
+import { forgetFoodLines } from './food-added-line';
 import { clearAllLocalNotifications } from './log-notifications';
 import { deleteAllLocalPhotos } from './outbox-files';
 import { resetAnalytics } from './analytics/client';
@@ -63,6 +64,7 @@ export async function signOutAndForget(): Promise<boolean> {
   // supabase signOut already removed the session (and its memory copy); drop any other remembered value too.
   largeSecureStore.forgetMemory();
   clearRecipeMediaCache();
+  forgetFoodLines(); // Food's "Added …" or "Couldn't add …" line, also from an add still on its way
   setBadge(0);
   resetAnalytics();
   await clearAllLocalNotifications();

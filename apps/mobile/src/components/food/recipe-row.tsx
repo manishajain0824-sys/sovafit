@@ -60,7 +60,7 @@ export function RecipeRow({
       <Pressable
         onPress={onStar}
         accessibilityRole="button"
-        accessibilityLabel={starred ? `Remove ${recipe.name} from favourites` : `Add ${recipe.name} to favourites`}
+        accessibilityLabel={starred ? `Remove ${recipe.name} from favorites` : `Add ${recipe.name} to favorites`}
         accessibilityState={{ selected: starred }}
         testID={`recipe-star-${recipe.id}`}
         hitSlop={4}

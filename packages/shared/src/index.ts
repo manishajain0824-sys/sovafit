@@ -998,6 +998,7 @@ export {
   LABEL_NAMES,
   LABEL_UNITS,
   labelNaturalSugar,
+  fitLabel,
   labelProblems,
   scaleLabel,
   scaleMacros,
@@ -1009,7 +1010,7 @@ export {
   weekDays,
 } from './food/food';
 export type { LabelFields, LabelKey, DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
-export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
+export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';
 export type { MealType } from './food/meal-type';
@@ -1069,13 +1070,17 @@ export {
   frequentMeals,
   mealSearchItems,
   mealSearchMeta,
-  recentAndFrequentMeals,
+  mostLoggedFirst, recentAndFrequentMeals,
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
-export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, servingCount, usualAmount } from './food/recent-foods';
+export { MEALS_ASKED_MAX, mealAmounts, mealSizes, readLoggedAmounts, servingsOf } from './food/meal-once';
+export type { LoggedAmount, MealAmount, MealSize, ServingCount } from './food/meal-once';
 export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
+export { versionToLog } from './food/newest-version';
+export type { StoredVersion } from './food/newest-version';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1701,6 +1706,7 @@ export {
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,
+  withLabelNumbers,
   refAttribution,
   regionServingHint,
   suggestFoodRegion,
@@ -1948,3 +1954,4 @@ export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEnt
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
+export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';

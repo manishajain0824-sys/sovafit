@@ -25,7 +25,7 @@ export type HistoryMeal = {
   thumbPath?: string | null;
   /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
   empty?: boolean;
-  /** Label numbers typed on Type calories; missing for a meal made of foods, or without any. */
+  /** Label numbers: typed on Type calories, or the ones every food of the meal knows; missing without any. */
   label?: LabelFields;
 };
 
@@ -205,11 +205,14 @@ export function recentAndFrequentMeals(
   today: IsoDate,
   limit = 8,
 ): MealSearchItem[] {
-  return mealSearchItems(history, coach, today).sort(compareItems).slice(0, limit);
+  return mostLoggedFirst(mealSearchItems(history, coach, today)).slice(0, limit);
 }
 
+/** The order of that list, uncut. */
+export const mostLoggedFirst = (items: readonly MealSearchItem[]): MealSearchItem[] => [...items].sort(compareItems);
+
 /** Log a meal's results: nothing until something is typed, best match tier first, then compareItems. */
-export function searchMeals(items: readonly MealSearchItem[], query: string, limit = 8): MealSearchItem[] {
+export function searchMeals<T extends MealSearchItem>(items: readonly T[], query: string, limit = 8): T[] {
   const index = buildSmartIndex(items, (i) => ({ name: i.name }));
   return smartMatch(index, query)
     .sort((a, b) => a.tier - b.tier || compareItems(a.item, b.item))

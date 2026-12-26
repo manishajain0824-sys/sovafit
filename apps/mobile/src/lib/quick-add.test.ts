@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
-import type { FoodTarget } from './food-target';
+import { setEditMeal, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt } from './serving-sheet';
-import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, undoAdded, unsureIds, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
+import { readFileSync } from 'node:fs';
+import { QuickAddTooMany, addKeyAt, addMealFromBox, fromRow, isUnsure, openFoodList, quickAddFoods, tryAddFoods, refreshAfterAdd, undoAdded, unsureIds, hasTick, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -18,7 +19,7 @@ function setup(fail: Error[] = []) {
     return e ? Promise.reject(e) : Promise.resolve('meal-1');
   });
   let n = 0;
-  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}` };
+  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}`, versionsToLog: vi.fn((l: readonly { versionId: string }[]) => Promise.resolve(l.map((i) => i.versionId))) };
   const keys: Record<string, string> = {};
   const sent = (call: number) => add.mock.calls[call]?.[1] as { key: string }[];
   return { add, deps, keys, sent };
@@ -61,6 +62,65 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(sent(1)[0]?.key).not.toBe(sent(0)[0]?.key);
     expect(keys).toEqual({});
+  });
+  it('adds the version to log, under the same key even when a retry picks another one', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    deps.versionsToLog.mockResolvedValueOnce(['v-oats-new']);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [oats], keys)).rejects.toBe(refused);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
+    expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
+    expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
+  });
+  it('reopened at another version, same key: the key goes by the food on the row, not the version the box opened at', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    // The first box opened at the logged version (the look-up for a newer one took too long); its reply was lost.
+    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'f-oats')], keys)).rejects.toBe(refused);
+    // Reopened: now the look-up answered, and the box holds the newer version.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
+    expect(sent(0)).toEqual([{ ...oats, key: 'k1' }]);
+    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]); // and the row's food id is not sent along
+  });
+  it('saved at a newer version, reply lost, list read again: the row now shows that version, and the retry still has the same key', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    deps.versionsToLog.mockResolvedValueOnce(['v-oats-new']);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'f-oats')], keys)).rejects.toBe(refused);
+    // The save did land; the list was read again, so the row itself is at the newer version now.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
+    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: sent(0)[0]?.key }]);
+    // It is in. Adding that row once more, on purpose, is a new add with a new key.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
+    expect(sent(2)[0]?.key).not.toBe(sent(1)[0]?.key);
+    expect(deps.add).toHaveBeenCalledTimes(3);
+  });
+  it('addKeyAt: the food of the row when it is known, else the version as given; the amount is part of it', () => {
+    expect(addKeyAt(oats)).toBe('v-oats|g|40');
+    expect(addKeyAt(fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats'))).toBe('f-oats|g|40');
+    expect(addKeyAt(fromRow(oats, 'f-oats'))).toBe('f-oats|g|40');
+    expect(addKeyAt(fromRow({ ...oats, quantity: 80 }, 'f-oats'))).toBe('f-oats|g|80');
+    expect(fromRow(oats, undefined)).toEqual(oats);
+  });
+  it('both pickers hand the food of the row to the add (Recent on Add food, the lists on Search foods)', () => {
+    const read = (p: string) => readFileSync(new URL(`../app/(app)/food/${p}`, import.meta.url), 'utf8');
+    const add = read('add.tsx');
+    expect(add).toContain("openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowFoodId: f.foodId });");
+    expect(add).toContain('quickAdd(box.key, [box.key], [fromRow(item, box.rowFoodId)])');
+    const search = read('search.tsx');
+    expect(search).toContain("setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowFoodId: r.id });");
+    expect(search).toContain('quickAdd(box.food, fromRow(item, box.rowFoodId))');
+    expect(search).toContain('const keyAt = addKeyAt(chosen);');
+    // Recent rows logged at an older version open at the version to log, never at old false 0s.
+    expect(search).toContain('fetchFoodToLog(add.versionId, add)');
+    expect(search).not.toContain('fetchFoodVersion');
+  });
+  it('goes to the meal that was open in Edit meal when tapped, even if it closes while waiting or before the retry', async () => {
+    const { add, deps, keys } = setup([offline]);
+    setEditMeal({ ...target, mealId: 'edited' });
+    deps.versionsToLog.mockImplementationOnce((l) => {
+      setEditMeal(null);
+      return Promise.resolve(l.map((i) => i.versionId));
+    });
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
+    expect(add.mock.calls.map((c) => c[0])).toEqual([{ mealId: 'edited' }, { mealId: 'edited' }]);
   });
   it('gives another meal or day its own keys', async () => {
     const { deps, keys, sent } = setup([refused]);
@@ -105,6 +165,7 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
       isRefused: (e: unknown) => e === refused,
       wait: () => Promise.resolve(),
       newKey: () => `k${++n}`,
+      versionsToLog: (l: readonly { versionId: string }[]) => Promise.resolve(l.map((i) => i.versionId)),
       unsure,
     });
     const tap = (a: MealBoxAt, sources = ['m1', 'logged:k'], to: FoodTarget = target) => {
@@ -264,6 +325,12 @@ describe('the "Added" ticks', () => {
     expect(withoutTick(t, 'add-1').rows).toEqual([{ key: 'row', add: 'add-2' }]);
     expect(withoutTick(t, 'gone')).toEqual(t);
   });
+  it('a merged row keeps its tick when a newer size gives it another key', () => {
+    const t = withTick({ at: '', rows: [] }, 'day|Lunch', 'logged:old', 'add-1');
+    expect(hasTick(t, 'day|Lunch', ['logged:new', 'logged:old'])).toBe(true);
+    expect(hasTick(t, 'day|Lunch', ['logged:other'])).toBe(false);
+    expect(hasTick(t, 'day|Dinner', ['logged:old'])).toBe(false);
+  });
   it('another meal or day starts without ticks', () => {
     expect(withTick({ at: 'day|Lunch', rows: [{ key: 'row', add: 'a' }] }, 'day|Dinner', 'x', 'b')).toEqual({ at: 'day|Dinner', rows: [{ key: 'x', add: 'b' }] });
   });
@@ -297,5 +364,32 @@ describe('undoAdded (Undo on the toast)', () => {
     expect(deps.undoFoods).not.toHaveBeenCalled();
     expect(deps.removeMeal.mock.calls).toEqual([[{ id: 'a' }], [{ id: 'b' }]]);
     expect(deps.unmarkCopies).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+  });
+});
+
+describe('refreshAfterAdd (the lists after an add or its Undo)', () => {
+  const run = (foods: () => Promise<void>) => {
+    const steps: string[] = [];
+    let limit = () => {};
+    const done = refreshAfterAdd({ foods: () => foods().finally(() => steps.push('foods')), day: () => void steps.push('day'), wait: () => new Promise<void>((r) => (limit = r)) });
+    return { steps, done, limit: () => limit() };
+  };
+  it('reads the logged foods before the day, so the new meal is never shown without its foods', async () => {
+    let answer = () => {};
+    const r = run(() => new Promise<void>((ok) => (answer = ok)));
+    await Promise.resolve();
+    expect(r.steps).toEqual([]);
+    answer();
+    await r.done;
+    expect(r.steps).toEqual(['foods', 'day']);
+  });
+  it('loads the day anyway when that read fails or takes too long', async () => {
+    const failed = run(() => Promise.reject(new Error('offline')));
+    await failed.done;
+    expect(failed.steps).toEqual(['foods', 'day']);
+    const slow = run(() => new Promise<void>(() => undefined));
+    slow.limit();
+    await slow.done;
+    expect(slow.steps).toEqual(['day']);
   });
 });

@@ -180,11 +180,13 @@ function Details({
     });
   }
 
+  // One send at a time: a Resend while the invite moves to a new email would invite the old email again.
   const resendButton = (primary: boolean) => (
     <Button
       variant={primary ? 'primary' : 'secondary'}
       onClick={resend}
       pending={resending}
+      disabled={busy}
       className={styles.sheetWide}
       data-ph-capture-attribute-label="invite_sheet_resend"
       data-ph-safe=""
@@ -249,7 +251,7 @@ function Details({
       </div>
       {emailChanged && !emailResult ? (
         <div className={styles.emailChange}>
-          <Button onClick={saveEmail} pending={moving} className={styles.sheetWide} data-ph-capture-attribute-label="invite_sheet_change_email">
+          <Button onClick={saveEmail} pending={moving} disabled={busy} className={styles.sheetWide} data-ph-capture-attribute-label="invite_sheet_change_email">
             {moving ? 'Sending…' : `Save and resend to ${newEmail}`}
           </Button>
           <p className={styles.startNote}>The old link stops working.</p>

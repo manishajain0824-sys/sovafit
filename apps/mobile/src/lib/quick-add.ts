@@ -3,11 +3,21 @@
 // quick-add.test.ts with the server calls injected.
 import { MEAL_ITEMS_MAX } from '@caltracker/shared';
 import { addFoodToDayWithRetry, type AddFoodDeps } from './add-food-flow';
-import type { FoodTarget } from './food-target';
+import { editMealFor, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt, MealNumbers } from './serving-sheet';
 
-export type QuickItem = Omit<NewItem, 'key' | 'recipe'>;
+/** `rowFoodId`: the food of the row that was tapped (the same at every version of it), when the row has one. */
+export type QuickItem = Omit<NewItem, 'key' | 'recipe'> & { rowFoodId?: string };
+/** A food from the serving box, with the food id of the row it was opened from. */
+export const fromRow = (item: QuickItem, rowFoodId: string | undefined): QuickItem => (rowFoodId ? { ...item, rowFoodId } : item);
+/**
+ * What an add's key is kept by: the food of the row at its amount. Never a version of it when the row's food is known:
+ * the box can open at another version the second time (the look-up for a newer one answered this time), and the row
+ * itself changes version when a save that landed at a newer one is read back after its reply was lost. A new key in
+ * either case would save the food twice. Another amount is another add; a row without a food id goes by its version.
+ */
+export const addKeyAt = (i: QuickItem): string => `${i.rowFoodId ?? i.versionId}|${i.servingLabel}|${i.quantity}`;
 
 /** More foods than one meal holds: nothing was sent. */
 export class QuickAddTooMany extends Error {
@@ -28,26 +38,30 @@ export type UnsureAdd = { notes: Set<string>; ids: readonly string[] };
 export const unsureIds = (workspaceId: string, target: FoodTarget, sources: readonly string[]) => sources.map((s) => `${workspaceId}|${target.day}|${target.meal}|${s}`);
 export const isUnsure = (u: UnsureAdd) => u.ids.some((id) => u.notes.has(id));
 
-export type QuickAddDeps = AddFoodDeps & { isTransient: (e: unknown) => boolean; /** The server answered with an error, so this try saved nothing. */ isRefused?: (e: unknown) => boolean; newKey: () => string; /** The keys the foods went in with, once they are in: Undo removes exactly those. */ onAdded?: (keys: string[]) => void; wait?: (ms: number) => Promise<void>; /** Notes that the foods were sent, until they are known to be in (unsureAdds). */ unsure?: UnsureAdd };
+export type QuickAddDeps = AddFoodDeps & { isTransient: (e: unknown) => boolean; /** The server answered with an error, so this try saved nothing. */ isRefused?: (e: unknown) => boolean; newKey: () => string; /** The version to log for each food, in order: a food logged before may have a corrected version (the row's own version when there is none). */ versionsToLog: (list: readonly QuickItem[]) => Promise<string[]>; /** The keys the foods went in with, once they are in: Undo removes exactly those. */ onAdded?: (keys: string[]) => void; wait?: (ms: number) => Promise<void>; /** Notes that the foods were sent, until they are known to be in (unsureAdds). */ unsure?: UnsureAdd };
 
 /**
  * Adds `list` to the target meal and day; returns the meal id (null when the list is empty). Each food carries a key that
  * is kept in `keys` until the add succeeds, so Try again (or the automatic retry) after a lost reply adds nothing twice;
  * after a success the keys are dropped, so adding the same row again later is a new add. A key belongs to the food at its
  * amount under every one of `sources`, so any one of them finds it again, also when other foods were unticked in between.
+ * The keys go by the version on the row, so they stay the same if a retry picks another version to log (`versionsToLog`).
  */
 export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sources: readonly string[], list: readonly QuickItem[], keys: Record<string, string>): Promise<string | null> {
   if (list.length === 0) return null;
   if (list.length > MEAL_ITEMS_MAX) throw new QuickAddTooMany();
   const same = new Map<string, number>(); // the same food at the same amount can be in a meal twice
-  const items: NewItem[] = list.map((i) => {
-    const food = `${i.versionId}|${i.servingLabel}|${i.quantity}`;
+  // Read before the wait: closing Edit meal meanwhile must not send the food to another meal of that type.
+  const edited = editMealFor(target.meal, target.day);
+  const versions = await deps.versionsToLog(list);
+  const items: NewItem[] = list.map((i, n) => {
+    const food = addKeyAt(i);
     const nth = same.get(food) ?? 0;
     same.set(food, nth + 1);
     const own = unsureIds(deps.workspaceId, target, sources).map((s) => `${s}|${food}|${nth}`);
     const key = own.map((id) => keys[id]).find((k) => k !== undefined) ?? deps.newKey();
     for (const id of own) keys[id] = key;
-    return { versionId: i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key };
+    return { versionId: versions[n] ?? i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key };
   });
   const { unsure } = deps;
   // The notes this call makes. They go again when every try was refused by the server; an earlier add's notes stay.
@@ -62,7 +76,7 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
       throw e;
     }
   };
-  const mealId = await addFoodToDayWithRetry({ ...deps, add: send }, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
+  const mealId = await addFoodToDayWithRetry({ ...deps, add: send, edited }, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
   // These foods are in: their keys go under every name they were kept by, with those names' notes, also from a first try in
   // another list. One left behind would make a later, real add of the same row add nothing.
   const sent = new Set(items.map((i) => i.key));
@@ -114,7 +128,20 @@ export async function addMealFromBox(
 /** The "Added" ticks of one meal and day (`at`), each with the add that made it: Undo clears only that one. */
 export type Ticks = { at: string; rows: { key: string; add: string }[] };
 export const withTick = (t: Ticks, at: string, key: string, add: string): Ticks => ({ at, rows: [...(t.at === at ? t.rows : []), { key, add }] });
+export const hasTick = (t: Ticks, at: string, keys: readonly string[]): boolean => t.at === at && t.rows.some((r) => keys.includes(r.key));
 export const withoutTick = (t: Ticks, add: string): Ticks => ({ ...t, rows: t.rows.filter((r) => r.add !== add) });
+
+const REFRESH_WAIT_MS = 3000;
+/**
+ * After foods went in (or came out with Undo): the logged foods are read first, then the day. The other way round the lists
+ * show the new meal before its foods are known: an untitled row whose + would log its calories without the foods. The day
+ * does not wait for a read that fails or takes longer than 3 seconds.
+ */
+export async function refreshAfterAdd(deps: { foods: () => Promise<void>; day: () => void; wait?: (ms: number) => Promise<void> }): Promise<void> {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  await Promise.race([deps.foods().catch(() => undefined), wait(REFRESH_WAIT_MS)]);
+  deps.day();
+}
 
 /** Opens a past meal's list of foods; does nothing while an add is on its way, so the same foods are never sent from two places. */
 export function openFoodList<T>(deps: { busy: boolean; close: () => void; open: (card: T) => void }, card: T | null): void {

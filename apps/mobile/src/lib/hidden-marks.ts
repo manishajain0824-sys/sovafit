@@ -29,6 +29,8 @@ export function createHiddenMarks(deps: {
   hide: (item: HiddenItem) => Promise<void>;
   show: (ref: MarkRef) => Promise<void>;
   onChange: (state: HiddenMarksState) => void;
+  /** Waited for before a read starts (writes of another page); the lists' own wait starts after it. */
+  before?: () => Promise<void>;
   waitMs?: number;
 }): HiddenMarks {
   const rows = new Map<string, Row>();
@@ -86,6 +88,7 @@ export function createHiddenMarks(deps: {
 
   return {
     async load() {
+      if (deps.before) await deps.before();
       const startedAt = clock;
       const read = (reads += 1);
       const open = () => {

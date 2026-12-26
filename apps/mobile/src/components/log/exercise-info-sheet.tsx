@@ -24,8 +24,8 @@ const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * it was never loaded and the phone is offline.
  */
 export function ExerciseInfoSheet({
-  name,
-  detail,
+  name: openName,
+  detail: openDetail,
   onClose,
   sans = false,
 }: {
@@ -38,6 +38,11 @@ export function ExerciseInfoSheet({
 }) {
   const { text, logText, space, radius, sheetTitle, scheme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
+  // Closing clears the exercise at once, but the sheet still slides away for a moment: it keeps showing what it had, or
+  // "Details aren't available" flashed there on every close.
+  const [held, setHeld] = useState({ name: openName, detail: openDetail });
+  if (openName !== null && (held.name !== openName || held.detail !== openDetail)) setHeld({ name: openName, detail: openDetail });
+  const { name, detail } = openName !== null ? { name: openName, detail: openDetail } : held;
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
@@ -51,7 +56,7 @@ export function ExerciseInfoSheet({
   const photos = (coachOk ? coach : library).map((_, i) => ({ library: library[i], coach: coachOk ? coach[i] : undefined }));
 
   return (
-    <Modal visible={name !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
+    <Modal visible={openName !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
         <ScrollView
           testID="exercise-sheet"

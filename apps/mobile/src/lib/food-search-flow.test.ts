@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, initialQuery, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
+import { inlineFoodRows, LOCAL_GIVE_UP_MS, searchFailureLine, usdaState as stateOf, initialQuery, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -14,7 +14,7 @@ function harness() {
     log,
     kill: () => (alive = false),
     cb: {
-      onLocal: (f: RefFood[]) => log.push(`local:${f.map((x) => x.snapshot.name).join(',')}`),
+      onLocal: (f: RefFood[], answered: boolean) => log.push(answered ? `local:${f.map((x) => x.snapshot.name).join(',')}` : 'local-out'),
       onUsda: (h: FoodHit[]) => log.push(`usda:${h.length}`),
       onUsdaError: () => log.push('usda-error'),
       alive: () => alive,
@@ -39,10 +39,59 @@ describe('runLocalFirstSearch', () => {
     await p;
     expect(h.log).toEqual(['local:Dal tadka', 'usda:1']);
   });
+  it('USDA that answers first waits for the regional foods, so its rows are added below and nothing moves', async () => {
+    const h = harness();
+    let releaseLocal: (v: RefFood[]) => void = () => undefined;
+    const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.resolve([hit('Lentils')]) }, h.cb);
+    await tick();
+    expect(h.log).toEqual([]);
+    releaseLocal([ref('Dal tadka')]);
+    await p;
+    expect(h.log).toEqual(['local:Dal tadka', 'usda:1']);
+  });
+  it('a USDA failure that comes first is also told after the regional foods', async () => {
+    const h = harness();
+    let releaseLocal: (v: RefFood[]) => void = () => undefined;
+    const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.reject(new Error('busy')) }, h.cb);
+    await tick();
+    expect(h.log).toEqual([]);
+    releaseLocal([ref('Dal tadka')]);
+    await p;
+    expect(h.log).toEqual(['local:Dal tadka', 'usda-error']);
+  });
+  it('Sovafit search that hangs: USDA rows wait 8 s at most, then show; the late Sovafit answer is dropped so no row moves', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      let releaseLocal: (v: RefFood[]) => void = () => undefined;
+      const p = runLocalFirstSearch('dal', { ref: () => new Promise((r) => (releaseLocal = r)), usda: () => Promise.resolve([hit('Lentils')]) }, h.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS - 1);
+      expect(h.log).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.log).toEqual(['local-out', 'usda:1']);
+      releaseLocal([ref('Dal tadka')]);
+      await p;
+      expect(h.log).toEqual(['local-out', 'usda:1']);
+      expect(LOCAL_GIVE_UP_MS).toBe(8000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('Sovafit search that answers in time leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      await runLocalFirstSearch('dal', { ref: () => Promise.resolve([ref('Dal tadka')]), usda: () => Promise.resolve([]) }, h.cb);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(h.log).toEqual(['local:Dal tadka', 'usda:0']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('a failed regional search still shows USDA, and a failed USDA keeps local', async () => {
     const a = harness();
     await runLocalFirstSearch('x', { ref: () => Promise.reject(new Error('no')), usda: () => Promise.resolve([hit('A')]) }, a.cb);
-    expect(a.log).toEqual(['local:', 'usda:1']);
+    expect(a.log).toEqual(['local-out', 'usda:1']);
     const b = harness();
     await runLocalFirstSearch('x', { ref: () => Promise.resolve([ref('R')]), usda: () => Promise.reject(new Error('busy')) }, b.cb);
     expect(b.log).toEqual(['local:R', 'usda-error']);
@@ -56,6 +105,105 @@ describe('runLocalFirstSearch', () => {
 });
 
 const failure = (code: string | null, offline = false) => Object.assign(new Error(code ?? 'x'), { code, offline });
+
+describe('a Sovafit search that did not answer (it failed, or was still out after 8 s)', () => {
+  const FAILED = "Couldn't search foods. Please try again.";
+  // What the screen shows after the search's events, from the same pure pieces the hook and the two screens use.
+  function screen(own: number) {
+    const s = { localDone: false, localFailed: false, usdaDone: false, usdaError: false, usda: 0 };
+    const cb = {
+      onLocal: (_f: RefFood[], answered: boolean) => {
+        s.localDone = true;
+        s.localFailed = !answered;
+      },
+      onUsda: (h: FoodHit[]) => {
+        s.usdaDone = true;
+        s.usda = h.length;
+      },
+      onUsdaError: () => {
+        s.usdaDone = true;
+        s.usdaError = true;
+      },
+      alive: () => true,
+    };
+    const view = () => ({
+      state: stateOf({ localDone: s.localDone, usdaDone: s.usdaDone, usdaError: s.usdaError, localCount: own, usdaCount: s.usda, localFailed: s.localFailed }),
+      steps: searchStepsShown({ waited: true, ownReady: true, localDone: s.localDone, localFailed: s.localFailed, usdaPending: !s.usdaDone }),
+      line: searchFailureLine({ localFailed: s.localFailed, rowsShown: own + s.usda > 0, usdaError: null }),
+    });
+    return { cb, view };
+  }
+  const failing = () => Promise.reject<RefFood[]>(new Error('no'));
+
+  it.each([0, 2])('failed, USDA found nothing (own foods on screen: %i): "Couldn’t search foods", never "no matches" or a tick', async (own) => {
+    const sc = screen(own);
+    await runLocalFirstSearch('dal', { ref: failing, usda: () => Promise.resolve([]) }, sc.cb);
+    expect(sc.view()).toEqual({ state: 'error', steps: false, line: FAILED });
+  });
+
+  it('failed, USDA still out: keeps searching, and no steps (Sovafit foods would be ticked)', async () => {
+    const sc = screen(1);
+    void runLocalFirstSearch('dal', { ref: failing, usda: () => never<FoodHit[]>() }, sc.cb);
+    await tick();
+    expect(sc.view()).toMatchObject({ state: 'searching', steps: false });
+  });
+
+  it.each([0, 2])('timed out, USDA found nothing (own foods on screen: %i): "Couldn’t search foods"', async (own) => {
+    vi.useFakeTimers();
+    try {
+      const sc = screen(own);
+      void runLocalFirstSearch('dal', { ref: () => never<RefFood[]>(), usda: () => Promise.resolve([]) }, sc.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS - 1);
+      expect(sc.view().state).toBe('searching');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sc.view()).toEqual({ state: 'error', steps: false, line: FAILED });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('timed out, USDA still out: keeps searching, and no steps', async () => {
+    vi.useFakeTimers();
+    try {
+      const sc = screen(0);
+      void runLocalFirstSearch('dal', { ref: () => never<RefFood[]>(), usda: () => never<FoodHit[]>() }, sc.cb);
+      await vi.advanceTimersByTimeAsync(LOCAL_GIVE_UP_MS);
+      expect(sc.view()).toMatchObject({ state: 'searching', steps: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('USDA found foods: they show, with no line', async () => {
+    const sc = screen(0);
+    await runLocalFirstSearch('dal', { ref: failing, usda: () => Promise.resolve([hit('Lentils')]) }, sc.cb);
+    expect(sc.view()).toMatchObject({ state: 'results', steps: false });
+  });
+
+  it('an answer with no foods is still an answer: "no matches" and the steps stay as they were', async () => {
+    const sc = screen(0);
+    await runLocalFirstSearch('dal', { ref: () => Promise.resolve([]), usda: () => Promise.resolve([]) }, sc.cb);
+    expect(sc.view()).toMatchObject({ state: 'empty' });
+    const out = screen(0);
+    void runLocalFirstSearch('dal', { ref: () => Promise.resolve([]), usda: () => never<FoodHit[]>() }, out.cb);
+    await tick();
+    expect(out.view()).toMatchObject({ state: 'searching', steps: true });
+  });
+
+  it('the line: never "USDA foods didn’t answer." when Sovafit did not answer', () => {
+    expect(searchFailureLine({ localFailed: true, rowsShown: true, usdaError: 'The food database is slow. Try again.' })).toBe(FAILED);
+    expect(searchFailureLine({ localFailed: true, rowsShown: true, usdaError: null })).toBe(FAILED);
+    expect(searchFailureLine({ localFailed: true, rowsShown: false, usdaError: null })).toBe(FAILED);
+    // Nothing on screen and USDA said why: its own words, as before.
+    expect(searchFailureLine({ localFailed: true, rowsShown: false, usdaError: 'Lots of people searching. Try again in a minute.' })).toBe('Lots of people searching. Try again in a minute.');
+  });
+
+  it('the line when only USDA failed is as before', () => {
+    expect(searchFailureLine({ localFailed: false, rowsShown: true, usdaError: 'The food database is slow. Try again.' })).toBe('USDA foods didn’t answer.');
+    expect(searchFailureLine({ localFailed: false, rowsShown: false, usdaError: 'The food database is slow. Try again.' })).toBe('The food database is slow. Try again.');
+    expect(searchFailureLine({ localFailed: false, rowsShown: false, usdaError: null })).toBe("Couldn't search foods.");
+  });
+});
 
 describe('isRetryableSearchError', () => {
   it('retries a lost signal and a 502/504 only', () => {
@@ -211,18 +359,18 @@ describe('undoQuickAdd', () => {
 
 describe('undoQuickAddSafely (Undo always says what happened)', () => {
   it('is ok when the item was removed', async () => {
-    const deps = { findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
+    const deps = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
     expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: true });
   });
   it('says "Already removed." when the item is not found (it is not in the meal)', async () => {
-    const deps = { findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
+    const deps = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
     expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: false, text: 'Already removed.' });
     expect(deps.remove).not.toHaveBeenCalled();
   });
   it('says so when the lookup or the delete fails, instead of throwing', async () => {
-    const find = { findItemId: () => Promise.reject(new Error('offline')), remove: () => Promise.resolve() };
+    const find = { tidy: () => Promise.resolve(), findItemId: () => Promise.reject(new Error('offline')), remove: () => Promise.resolve() };
     expect(await undoQuickAddSafely(find, 'm', 'k', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
-    const del = { findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
+    const del = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
     expect((await undoQuickAddSafely(del, 'm', 'k', 'Lunch')).ok).toBe(false);
   });
 });
@@ -230,13 +378,14 @@ describe('undoQuickAddSafely (Undo always says what happened)', () => {
 describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
   it('removes exactly the foods added, by their keys', async () => {
     const remove = vi.fn(() => Promise.resolve());
-    const deps = { findItemId: (m: string, k: string) => Promise.resolve(k === 'gone' ? null : `${m}:${k}`), remove };
+    const deps = { tidy: () => Promise.resolve(), findItemId: (m: string, k: string) => Promise.resolve(k === 'gone' ? null : `${m}:${k}`), remove };
     expect(await undoFoodsSafely(deps, 'm', ['a', 'gone', 'b'], 'Lunch')).toEqual({ ok: true });
     expect(remove.mock.calls).toEqual([['m:a'], ['m:b']]);
   });
   it('deletes one after another, in order, and goes on after a failure: side by side the meal total can stay too high', async () => {
     const log: string[] = [];
     const deps = {
+      tidy: () => Promise.resolve(),
       findItemId: (_: string, k: string) => Promise.resolve(k),
       remove: async (id: string) => {
         log.push(`start ${id}`);
@@ -249,9 +398,57 @@ describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
     expect(log).toEqual(['start a', 'end a', 'start b', 'end b', 'start c', 'end c']);
   });
   it('tries every food and says when some or all are left', async () => {
-    const deps = (bad: string[]) => ({ findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
+    const deps = (bad: string[]) => ({ tidy: () => Promise.resolve(), findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
     expect(await undoFoodsSafely(deps(['a']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo everything. Check Lunch and remove what is left." });
     expect(await undoFoodsSafely(deps(['a', 'b']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove the foods from Lunch instead." });
+  });
+});
+
+describe('Undo leaves no empty meal (MJ, 24 Dec)', () => {
+  /** One meal on the server: tidy deletes it only when nothing is left in it, as the real one does. */
+  function server(foods: string[]) {
+    const s = { foods: [...foods], meal: true, offline: false };
+    const net = () => (s.offline ? Promise.reject(new Error('offline')) : Promise.resolve());
+    const deps = {
+      findItemId: (_: string, k: string) => net().then(() => (s.foods.includes(k) ? k : null)),
+      remove: (id: string) => net().then(() => void (s.foods = s.foods.filter((f) => f !== id))),
+      tidy: vi.fn(() => {
+        if (s.foods.length === 0) s.meal = false;
+        return Promise.resolve();
+      }),
+    };
+    return { s, deps };
+  }
+  it('Undo of the first food takes the meal away', async () => {
+    const one = server(['a']);
+    expect(await undoQuickAddSafely(one.deps, 'm', 'a', 'Lunch')).toEqual({ ok: true });
+    expect(one.s.meal).toBe(false);
+    const several = server(['a', 'b']);
+    expect(await undoFoodsSafely(several.deps, 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: true });
+    expect(several.s.meal).toBe(false);
+    expect(several.deps.tidy).toHaveBeenCalledTimes(1);
+    expect(several.deps.tidy).toHaveBeenCalledWith('m');
+  });
+  it('a meal with other foods, from before or added in between, loses only that food', async () => {
+    const { s, deps } = server(['before', 'a', 'between']);
+    await undoQuickAddSafely(deps, 'm', 'a', 'Lunch');
+    expect(s).toMatchObject({ foods: ['before', 'between'], meal: true });
+    const many = server(['before', 'a', 'b']);
+    await undoFoodsSafely(many.deps, 'm', ['a', 'b'], 'Lunch');
+    expect(many.s).toMatchObject({ foods: ['before'], meal: true });
+  });
+  it('no signal: says so and the food stays; the meal is still checked later, as the delete may have arrived', async () => {
+    const { s, deps } = server(['a']);
+    s.offline = true;
+    expect(await undoQuickAddSafely(deps, 'm', 'a', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
+    expect(await undoFoodsSafely(deps, 'm', ['a'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove the foods from Lunch instead." });
+    expect(s).toMatchObject({ foods: ['a'], meal: true });
+    expect(deps.tidy).toHaveBeenCalledTimes(2);
+  });
+  it('a failed tidy does not turn a done Undo into an error', async () => {
+    const { deps } = server(['a']);
+    deps.tidy.mockRejectedValue(new Error('storage full'));
+    expect(await undoQuickAddSafely(deps, 'm', 'a', 'Lunch')).toEqual({ ok: true });
   });
 });
 
@@ -324,5 +521,53 @@ describe('withPacketServing', () => {
     expect(withPacketServing(f, 'f', {})).toBe(f);
     const listed = withPacketServing(f, 'f', { f: { label: 'Packet (34 g)', grams: 34 } });
     expect(withPacketServing(listed, 'f', { f: { label: 'packet (34 g)', grams: 34 } })).toBe(listed);
+  });
+});
+
+describe('mergeSearchResults (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
+  const names = (rows: MergedFood[]) => rows.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`);
+  const local = (name: string, id: string): RefFood => ({ ...ref(name), sourceId: `sov-in:${id}` });
+  const usda = (name: string, id: string): FoodHit => ({ ...hit(name), fdcId: id });
+  it('every Sovafit row first, then the USDA rows, each group ranked by itself', () => {
+    const out = mergeSearchResults('oat', [local('Rolled oats', 'a'), local('Oats, cooked', 'b')], [usda('Oatmeal', '11'), usda('Oat', '12')], []);
+    expect(names(out)).toEqual(['Oats, cooked', 'Rolled oats', 'usda:Oat', 'usda:Oatmeal']);
+  });
+  it('adding USDA rows never changes where a Sovafit row is', () => {
+    const rows = [local('Oats, cooked', 'a'), local('Rolled oats', 'b')];
+    const before = mergeSearchResults('oats', rows, [], []);
+    const after = mergeSearchResults('oats', rows, [usda('Oats', '11'), usda('Oat bran, raw', '12')], []);
+    expect(before).toHaveLength(2);
+    expect(after).toHaveLength(4);
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length).every((x) => x.hit !== null)).toBe(true);
+  });
+  it('two words: Sovafit rows that match one word stay when a USDA row matches both (they were on screen first)', () => {
+    const rows = [local('Peanut, raw', 'a'), local('Butter, salted', 'b')];
+    const before = mergeSearchResults('peanut butter', rows, [], []);
+    expect(names(before)).toEqual(['Peanut, raw', 'Butter, salted']);
+    const after = mergeSearchResults('peanut butter', rows, [usda('Peanut butter, smooth', '11'), usda('Butter cookies', '12')], []);
+    expect(after.slice(0, 2)).toEqual(before);
+    // The USDA rows are still trimmed as before: one that matches a single word goes when another matches both.
+    expect(names(after)).toEqual(['Peanut, raw', 'Butter, salted', 'usda:Peanut butter, smooth']);
+  });
+  it('two words: a Sovafit row matching both still drops the USDA rows that match only one', () => {
+    const after = mergeSearchResults('peanut butter', [local('Peanut butter', 'a')], [usda('Butter cookies', '12')], []);
+    expect(names(after)).toEqual(['Peanut butter']);
+  });
+});
+
+describe('searchStepsShown: the steps show only when USDA is the one thing still out, after about a second', () => {
+  const on = { waited: true, ownReady: true, localDone: true, usdaPending: true };
+  it('shows once the wait is over, your foods and Sovafit foods are in and USDA is still out', () => {
+    expect(SEARCH_STEPS_AFTER_MS).toBe(1000);
+    expect(searchStepsShown(on)).toBe(true);
+  });
+  it('never in the first second, never when USDA has answered or failed', () => {
+    expect(searchStepsShown({ ...on, waited: false })).toBe(false);
+    expect(searchStepsShown({ ...on, usdaPending: false })).toBe(false);
+  });
+  it('never ticks a step that has not finished: no steps while your foods or Sovafit foods are still loading', () => {
+    expect(searchStepsShown({ ...on, ownReady: false })).toBe(false);
+    expect(searchStepsShown({ ...on, localDone: false })).toBe(false);
   });
 });

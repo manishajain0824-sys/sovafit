@@ -14,7 +14,7 @@ import { FoodChip, FoodGroup, FoodHero, FoodSkeleton } from './food-ui';
 
 /** What a "+" was tapped on: a food (null while its servings are read) or a meal. */
 export type ServingTarget =
-  | { kind: 'food'; key: string; name: string; food: LoggableFood | null; loadError: string | null }
+  | { kind: 'food'; key: string; name: string; food: LoggableFood | null; loadError: string | null; /** The food of the row (the same at every version): what an add's key goes by. */ rowFoodId?: string }
   | { kind: 'meal'; box: MealBox };
 
 type Shared = { mealWord: string; /** "Today" */ dayWord: string; busy: boolean; error: string | null; onClose: () => void };
@@ -155,7 +155,7 @@ export function FoodBox({ name, food, loadError, mealWord, dayWord, busy, error,
 }
 
 export function MealServings({ box, dayWord, mealWord, busy, error, onAdd, onOneByOne, onClose }: Shared & { box: MealBox; onAdd: (at: MealBoxAt) => void; onOneByOne: () => void }) {
-  const [text, setText] = useState('1');
+  const [text, setText] = useState(() => amountText(box.servings));
   const at = mealBoxAt(box, text);
   const n = box.items.length;
   return (
