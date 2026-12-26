@@ -105,7 +105,7 @@ test('billing log lists events newest first, filters by type and downloads an au
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^billing-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = readFileSync(await download.path(), 'utf8').trim().split('\r\n');
-  expect(lines[0]).toBe('received_at,event_type,workspace,result,attempts,error,processed_at,razorpay_event_id');
+  expect(lines[0]).toBe('received_at,event_type,workspace,result,flag,attempts,error,processed_at,razorpay_event_id');
   expect(lines).toHaveLength(2);
   expect(lines[1]).toContain(`e2e.${t}.activated`);
   expect(auditActions({ adminId: admin.id })).toEqual(['export_billing_log']);

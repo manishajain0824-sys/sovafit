@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { keepPlaces, rowKey, type BillingListRow } from '@/lib/billing-list';
 import styles from './admin.module.css';
@@ -13,7 +13,7 @@ export function BillingAttention({ rows }: { rows: BillingListRow[] | null }) {
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
   // The ✓ line is at the top of the panel, on a phone often far above the button that was pressed.
-  const showDone = () => requestAnimationFrame(() => showMessage(panel.current?.querySelector('[role="status"]')));
+  const showDone = useCallback(() => showMessage(panel.current?.querySelector('[role="status"]')), []);
   return (
     <section ref={panel} className={styles.panel} aria-labelledby={titleId}>
       <div className={styles.attHead}>
@@ -36,6 +36,11 @@ export function BillingAttention({ rows }: { rows: BillingListRow[] | null }) {
 }
 
 function Rows({ rows, onDone }: { rows: BillingListRow[]; onDone: () => void }) {
+  // Counted here so the effect runs once the ✓ line is on the page: a frame after the press it may not be yet.
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
   const router = useRouter();
   const report = useActionStatus();
   // A check can change a row's kind, and with it its place in the database's order: rows stay where the admin saw them.
@@ -50,7 +55,7 @@ function Rows({ rows, onDone }: { rows: BillingListRow[]; onDone: () => void }) 
           onStart={() => report?.('')}
           onDone={(message, tick) => {
             report?.(message, tick);
-            onDone();
+            setDone((n) => n + 1);
             router.refresh();
           }}
         />

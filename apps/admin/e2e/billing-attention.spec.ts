@@ -80,17 +80,20 @@ test('a row shows its ids only when opened; marking it handled needs a note and 
 test('a row somebody else just handled says so and leaves the list', async ({ page }) => {
   const coach = await seedCoach('Two', 'Admins', `Two Admins ${tag()}`);
   const event = seedFlag(coach, 'refund_partial');
+  const other = await createUser({ role: 'owner', enrolled: true });
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
+  await page.setViewportSize({ width: 390, height: 600 });
   await page.goto('/billing');
   const item = row(page, coach.workspaceName);
   await item.locator('summary').click();
   await item.getByRole('button', { name: 'Mark handled' }).click();
   const dialog = page.getByRole('dialog', { name: 'Mark as handled?' });
   await dialog.getByLabel('What did you do?').fill('Checked it');
-  sql(`update public.billing_events set handled_at = now(), handled_note = 'the other admin' where id = ${lit(event)}`);
+  sql(`update public.billing_events set handled_at = now(), handled_by = ${lit(other.id)}, handled_note = 'the other admin' where id = ${lit(event)}`);
   await dialog.getByRole('button', { name: 'Mark handled' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /^Someone already handled this\.$/ })).toBeVisible();
+  // The line is above the list: it has to come into sight by itself.
+  await expect(page.getByRole('status').filter({ hasText: /^Someone already handled this\.$/ })).toBeInViewport({ ratio: 1 });
   await expect(row(page, coach.workspaceName)).toHaveCount(0);
   expect(sql(`select handled_note from public.billing_events where id = ${lit(event)}`)).toBe('the other admin');
 });
@@ -175,7 +178,7 @@ test('Delete coach works for an hour after Razorpay, asked with the right key, d
   sql(`update public.billing_checkout_attempts set razorpay_plan_id = 'plan_e2e' where workspace_id = ${lit(coach.workspaceId)}`);
   const answer = (minutes: number) => sql(`insert into private.billing_subscription_checks as k (subscription_id, workspace_id, checked_at, answer, answered_at, right_account)
     values (${lit(sub(coach))}, ${lit(coach.workspaceId)}, now(), 'not_found', now() - interval '${minutes} minutes', true)
-    on conflict (subscription_id) do update set answered_at = excluded.answered_at`);
+    on conflict (subscription_id) do update set answer = excluded.answer, answered_at = excluded.answered_at, right_account = excluded.right_account`);
   answer(61);
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
