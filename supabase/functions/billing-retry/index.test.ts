@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { backoffMs, createHandler } from './index.ts';
+import { backoffMs, createHandler, openCancelRequests, type OpenCancelRequest } from './index.ts';
 
 type Row = { razorpay_event_id: string; event_type: string; payload: unknown; received_at: string; attempts: number };
 
@@ -85,8 +85,8 @@ Deno.test('backoff doubles from 5 minutes and stops at 6 hours', () => {
 });
 
 // Daily reconcile -------------------------------------------------------------------------------------------------------
-function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: string; status: string; current_period_end: string | null }[], subs: Record<string, { status: string; current_end?: number }>, opts: { stored?: 'new' | 'processed' | 'unprocessed'; processFails?: boolean } = {}) {
-  const calls = { process: [] as unknown[][], stored: [] as unknown[][], ignored: [] as unknown[][], rpc: [] as string[], failed: [] as unknown[][] };
+function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: string; status: string; current_period_end: string | null }[], subs: Record<string, { status: string; current_end?: number }>, opts: { stored?: 'new' | 'processed' | 'unprocessed'; processFails?: boolean; requests?: OpenCancelRequest[]; requestsFail?: boolean } = {}) {
+  const calls = { cancelFailed: [] as string[], process: [] as unknown[][], stored: [] as unknown[][], ignored: [] as unknown[][], rpc: [] as string[], failed: [] as unknown[][] };
   const admin = {
     rpc: (fn: string) => {
       calls.rpc.push(fn);
@@ -113,6 +113,11 @@ function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: st
       },
       markIgnored: (id, flag, ws) => {
         calls.ignored.push([id, flag, ws]);
+        return Promise.resolve();
+      },
+      openCancelRequests: () => (opts.requestsFail ? Promise.reject(new Error('db down')) : Promise.resolve(opts.requests ?? [])),
+      cancelFailed: (id) => {
+        calls.cancelFailed.push(id);
         return Promise.resolve();
       },
     },
@@ -163,4 +168,60 @@ Deno.test('reconcile: a failing apply is recorded for the retry job, and one fai
     { sub_1: { status: 'completed' } },
   );
   assertEquals(await (await mixed.post()).json(), { checked: 2, applied: 1, flagged: 0, failed: 1 });
+});
+
+// Cancel requests whose answer was lost: this job only reads Razorpay.
+const request = (n: number): OpenCancelRequest => ({ id: `req-${n}`, workspace_id: 'w', razorpay_subscription_id: `sub_${n}` });
+
+Deno.test('open cancel request, ended at Razorpay: the cancel is applied, the request is not closed as failed', async () => {
+  for (const status of ['cancelled', 'completed']) {
+    const { calls, post } = reconcileSetup([], { sub_1: { status } }, { requests: [request(1)] });
+    assertEquals(await (await post()).json(), { checked: 1, applied: 1, flagged: 0, failed: 0 });
+    assertEquals(calls.process.map((p) => p.slice(0, 2)), [[`reconcile_cancel_req-1_${status}_2026-12-21`, `subscription.${status}`]]);
+    assertEquals(calls.cancelFailed, []);
+  }
+});
+
+Deno.test('open cancel request, still there at Razorpay: closed as failed, nothing applied', async () => {
+  for (const status of ['created', 'authenticated', 'active', 'pending', 'halted', 'paused']) {
+    const { calls, post } = reconcileSetup([], { sub_1: { status } }, { requests: [request(1)] });
+    assertEquals((await (await post()).json()).applied, 1);
+    assertEquals([calls.cancelFailed, calls.process.length], [['req-1'], 0]);
+  }
+});
+
+Deno.test('open cancel request, unknown status or unreadable: stays open; unknown is flagged once, the others still run', async () => {
+  const first = reconcileSetup([], { sub_1: { status: 'expired' }, sub_3: { status: 'active' } }, { requests: [request(1), request(2), request(3)] });
+  assertEquals(await (await first.post()).json(), { checked: 3, applied: 1, flagged: 1, failed: 1 });
+  assertEquals(first.calls.ignored, [['reconcile_cancel_req-1_unclear', 'reconcile_cancel_unclear', 'w']]);
+  assertEquals(first.calls.cancelFailed, ['req-3']);
+  const again = reconcileSetup([], { sub_1: { status: 'expired' } }, { requests: [request(1)], stored: 'processed' });
+  assertEquals((await (await again.post()).json()).flagged, 0);
+});
+
+Deno.test('open cancel request whose save fails is kept for the retry job; a failed list is counted, not hidden', async () => {
+  const bad = reconcileSetup([], { sub_1: { status: 'cancelled' } }, { requests: [request(1)], processFails: true });
+  assertEquals(await (await bad.post()).json(), { checked: 1, applied: 0, flagged: 0, failed: 1 });
+  assertEquals([bad.calls.failed[0]![0], bad.calls.cancelFailed], ['reconcile_cancel_req-1_cancelled_2026-12-21', []]);
+  assertEquals(await (await reconcileSetup([], {}, { requestsFail: true }).post()).json(), { checked: 0, applied: 0, flagged: 0, failed: 1 });
+});
+
+Deno.test('openCancelRequests: only open ones older than 15 minutes, and none while billing is off', async () => {
+  const run = async (enabled: boolean) => {
+    const seen: string[] = [];
+    const admin = {
+      from: (table: string) => {
+        const data = table === 'app_config' ? [{ billing_enabled: enabled }] : [request(1)];
+        const q: Record<string, unknown> = { then: (ok: (r: unknown) => unknown) => ok({ data, error: null }) };
+        for (const m of ['select', 'eq', 'lt', 'order', 'limit']) q[m] = (...a: unknown[]) => { seen.push(`${table}.${m} ${JSON.stringify(a)}`); return q; };
+        return q;
+      },
+    } as unknown as SupabaseClient;
+    return { got: await openCancelRequests(admin, new Date('2026-12-21T04:47:00Z')), seen };
+  };
+  const on = await run(true);
+  assertEquals(on.got, [request(1)]);
+  assertEquals([on.seen.includes('billing_cancel_requests.eq ["status","open"]'), on.seen.includes('billing_cancel_requests.lt ["requested_at","2026-12-21T04:32:00.000Z"]')], [true, true]);
+  const off = await run(false);
+  assertEquals([off.got, off.seen.some((s) => s.startsWith('billing_cancel_requests'))], [[], false]);
 });

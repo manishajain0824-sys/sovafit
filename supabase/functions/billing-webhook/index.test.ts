@@ -1,12 +1,12 @@
 import { assertEquals, assert } from '@std/assert';
 import { createHandler, supabaseStore, type ApplyResult, type BillingStore } from './index.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createRazorpayApi, hmacHex, keyModeProblem, type RazorpayApi, type RzpDispute, type RzpPayment, type RzpSubscription } from '../_shared/razorpay.ts';
+import { createRazorpayApi, hmacHex, keyModeProblem, type RazorpayApi, type RzpDispute, type RzpInvoice, type RzpPayment, type RzpSubscription } from '../_shared/razorpay.ts';
 
 const SECRET = 'whsec_test_value';
 const enc = new TextEncoder();
 
-function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: string; subscriptionId: string | null } | null; tier: { amount_minor: number; market: 'inr' | 'usd' } | null; applyThrows: boolean; apply: ApplyResult; cancelFails: boolean }> = {}) {
+function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: string; subscriptionId: string | null } | null; tier: { amount_minor: number; market: 'inr' | 'usd' } | null; applyThrows: boolean; apply: ApplyResult; cancelFails: boolean; neverEnds: boolean }> = {}) {
   const events = new Map<string, { type: string; flag?: string; error?: string; attempts: number; retryAt?: Date; processed?: boolean }>();
   const applied: { ws: string; intent: string; facts: Record<string, unknown>; eventId: string }[] = [];
   const store: BillingStore = {
@@ -19,6 +19,8 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
     workspaceForSubscription: () => Promise.resolve(over.ws === undefined ? 'ws-1' : over.ws),
     workspaceForPayment: () => Promise.resolve(over.payWs === undefined ? { workspaceId: 'ws-1', subscriptionId: 'sub_1' } : over.payWs),
     tierForPlan: () => Promise.resolve(over.tier === undefined ? { amount_minor: 149900, market: 'inr' } : over.tier),
+    // Saved once a cancel was applied, as billing_apply does.
+    endSaved: () => Promise.resolve(!over.neverEnds && applied.some((a) => a.intent === 'cancelled')),
     apply(ws, intent, facts, eventId) {
       if (over.applyThrows) return Promise.reject(new Error('billing_apply: 55000 billing is switched off'));
       applied.push({ ws, intent, facts, eventId });
@@ -48,7 +50,7 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
   return { store, events, applied };
 }
 
-function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceSub: string | null; fail: boolean; dispute: RzpDispute; cancelFails: boolean }> = {}) {
+function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceSub: string | null; fail: boolean; dispute: RzpDispute; cancelFails: boolean; invoice: Partial<RzpInvoice>; invoices: RzpInvoice[] | Error }> = {}) {
   const calls: string[] = [];
   const api: RazorpayApi = {
     createSubscription: () => Promise.reject(new Error('not used by the webhook')),
@@ -64,7 +66,11 @@ function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceS
     },
     getInvoice(id) {
       calls.push(`inv:${id}`);
-      return Promise.resolve({ id, subscription_id: over.invoiceSub === undefined ? 'sub_1' : over.invoiceSub });
+      return Promise.resolve({ id, subscription_id: over.invoiceSub === undefined ? 'sub_1' : over.invoiceSub, ...over.invoice });
+    },
+    getSubscriptionInvoices(id) {
+      calls.push(`invoices:${id}`);
+      return over.invoices instanceof Error ? Promise.reject(over.invoices) : Promise.resolve(over.invoices ?? []);
     },
     getDispute(id) {
       calls.push(`disp:${id}`);
@@ -458,4 +464,118 @@ Deno.test('the usual charge is not cancelled', async () => {
   const t = setup({ apply: { ok: true, status: 'active' } });
   await send(t.handler, chargedEvent());
   assert(!t.calls.some((c) => c.startsWith('cancel')));
+});
+
+// Cancels, periods and refunds -------------------------------------------------------------------------------------------
+const iso = (s: number) => new Date(s * 1000).toISOString();
+const ended = { id: 'sub_1', plan_id: 'plan_solo_m', status: 'cancelled', current_end: 1_800_000_000, ended_at: 1_790_000_050 };
+const subEvent = (type: string) => ({ event: type, created_at: 1_790_000_100, payload: { subscription: { entity: { id: 'sub_1' } } } });
+const refundEvent = { event: 'refund.processed', created_at: 1_790_000_100, payload: { refund: { entity: { id: 'rfnd_1', payment_id: 'pay_1' } } } };
+const refunded: RzpPayment = { id: 'pay_1', amount: 149900, amount_refunded: 149900, currency: 'INR', status: 'refunded', invoice_id: 'inv_1' };
+const paidInvoice = (n: number, start: number, end: number, over: Partial<RzpInvoice> = {}): RzpInvoice => ({ id: `inv_${n}`, subscription_id: 'sub_1', payment_id: `pay_${n}`, status: 'paid', billing_start: start, billing_end: end, paid_at: start, ...over });
+
+Deno.test('cancelled and completed carry the time Razorpay ended the subscription; other events do not', async () => {
+  for (const status of ['cancelled', 'completed']) {
+    const t = setup({}, { sub: { ...ended, status } });
+    await send(t.handler, subEvent(`subscription.${status}`));
+    assertEquals([t.applied[0]!.intent, t.applied[0]!.facts.ended_at], [status, iso(1_790_000_050)]);
+  }
+  const t = setup();
+  await send(t.handler, chargedEvent());
+  assertEquals('ended_at' in t.applied[0]!.facts, false);
+});
+
+Deno.test('a charge carries its invoice period and the time the invoice was paid; missing dates are null, not guessed', async () => {
+  let t = setup({}, { invoice: { billing_start: 1000, billing_end: 2000, paid_at: 1500 } });
+  await send(t.handler, chargedEvent());
+  let pay = t.applied[0]!.facts.payment as Record<string, unknown>;
+  assertEquals([pay.period_start, pay.period_end, pay.invoice_paid_at], [iso(1000), iso(2000), iso(1500)]);
+  t = setup();
+  await send(t.handler, chargedEvent());
+  pay = t.applied[0]!.facts.payment as Record<string, unknown>;
+  assertEquals([pay.period_start, pay.period_end, pay.invoice_paid_at], [null, null, null]);
+});
+
+Deno.test('charged, but cancelled by now: the cancel is saved first, then the charge without a mismatch', async () => {
+  const t = setup({}, { sub: ended });
+  await send(t.handler, chargedEvent());
+  assertEquals(t.applied.map((a) => [a.intent, a.eventId, a.facts.mismatch]), [['cancelled', 'cancel_seen_sub_1', undefined], ['charged', 'evt_1', undefined]]);
+  assertEquals(t.applied[0]!.facts.ended_at, iso(1_790_000_050));
+  // A second charge on it does not save the cancel again.
+  await send(t.handler, chargedEvent(), { eventId: 'evt_2' });
+  assertEquals(t.applied.map((a) => a.intent), ['cancelled', 'charged', 'charged']);
+});
+
+Deno.test('charged, cancelled by now, but the cancel could not be saved: recorded, the state is refused as before', async () => {
+  const t = setup({ neverEnds: true }, { sub: ended });
+  await send(t.handler, chargedEvent());
+  assertEquals([t.applied[1]!.intent, t.applied[1]!.facts.mismatch], ['charged', 'refetch_disagrees']);
+});
+
+Deno.test('charged, but completed or halted by now: recorded, the state is refused, no cancel is invented', async () => {
+  for (const status of ['completed', 'halted']) {
+    const t = setup({}, { sub: { ...ended, status } });
+    await send(t.handler, chargedEvent());
+    assertEquals(t.applied.map((a) => [a.intent, a.facts.mismatch]), [['charged', 'refetch_disagrees']]);
+  }
+});
+
+Deno.test('a wrong amount is the reason shown, also when the subscription has ended', async () => {
+  const t = setup({}, { sub: ended, pay: { id: 'pay_1', amount: 100, currency: 'INR', status: 'captured', invoice_id: 'inv_1' } });
+  await send(t.handler, chargedEvent());
+  assertEquals(t.applied.map((a) => a.facts.mismatch), ['amount_mismatch']);
+});
+
+Deno.test('charge event of a payment refunded since: recorded as refunded, starts no plan', async () => {
+  const t = setup({}, { pay: refunded });
+  await send(t.handler, chargedEvent());
+  const facts = t.applied[0]!.facts;
+  assertEquals([t.applied[0]!.intent, facts.mismatch, (facts.payment as Record<string, unknown>).status], ['charged', 'payment_refunded', 'refunded']);
+});
+
+Deno.test('full refund: sends the payments Razorpay lists for that period or later, not the earlier ones', async () => {
+  const t = setup({}, { pay: refunded, invoices: [paidInvoice(3, 3000, 4000), paidInvoice(2, 2100, 3000), paidInvoice(1, 2000, 3000), paidInvoice(0, 1000, 2000), paidInvoice(9, 2000, 3000, { status: 'issued', payment_id: null })] });
+  await send(t.handler, refundEvent);
+  assertEquals(t.applied[0]!.facts.period_payment_ids, ['pay_3', 'pay_2', 'pay_1']);
+});
+
+Deno.test('full refund with a list that proves nothing: null, so billing_apply only flags it', async () => {
+  const mine = paidInvoice(1, 2000, 3000);
+  for (const invoices of [
+    [], [paidInvoice(2, 2000, 3000)], [{ ...mine, billing_end: null }], [mine, paidInvoice(2, 2000, 3000, { billing_start: null })],
+    [mine, paidInvoice(2, 2000, 3000, { payment_id: null })], [mine, ...Array.from({ length: 99 }, (_, i) => paidInvoice(i + 10, 1000, 2000))],
+  ]) {
+    const t = setup({}, { pay: refunded, invoices });
+    await send(t.handler, refundEvent);
+    assertEquals([t.applied[0]!.intent, t.applied[0]!.facts.period_payment_ids], ['refund_full', null]);
+  }
+});
+
+Deno.test('full refund, the invoice list cannot be read: nothing changes and it is tried again later', async () => {
+  const t = setup({}, { pay: refunded, invoices: new Error('razorpay invoices call failed (500)') });
+  assertEquals((await send(t.handler, refundEvent)).status, 200);
+  assertEquals([t.applied.length, t.events.get('evt_1')!.attempts], [0, 1]);
+});
+
+Deno.test('a refund that ended the plan of an already ended subscription: no second cancel, the refund flag stays', async () => {
+  for (const status of ['cancelled', 'completed']) {
+    const t = setup({ apply: { ok: true, status: 'lapsed', flag: 'refund_full' } }, { pay: refunded, sub: { ...ended, status }, cancelFails: true });
+    await send(t.handler, refundEvent);
+    assertEquals([t.calls.some((c) => c.startsWith('cancel:')), t.events.get('evt_1')!.flag], [false, undefined]);
+  }
+  // The subscription can't be read: cancel anyway, so it can't keep charging.
+  const t = setup({ apply: { ok: true, status: 'lapsed' } }, { pay: refunded, fail: true });
+  await send(t.handler, refundEvent);
+  assert(t.calls.includes('cancel:sub_1'));
+});
+
+Deno.test('supabaseStore.endSaved: only a confirmed request for that subscription counts', async () => {
+  const seen: string[] = [];
+  const store = (data: unknown[]) => {
+    const q: Record<string, unknown> = { limit: () => Promise.resolve({ data, error: null }) };
+    q.eq = (c: string, v: string) => { seen.push(`${c}=${v}`); return q; };
+    return supabaseStore({ from: () => ({ select: () => q }) } as unknown as SupabaseClient);
+  };
+  assertEquals([await store([{ id: 'r' }]).endSaved('sub_1'), await store([]).endSaved('sub_1')], [true, false]);
+  assertEquals(seen.slice(0, 2), ['razorpay_subscription_id=sub_1', 'status=confirmed']);
 });

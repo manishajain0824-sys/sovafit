@@ -60,6 +60,8 @@ export interface RzpSubscription {
   status?: string;
   current_end?: number | null;
   current_start?: number | null;
+  /** When it was cancelled or completed. */
+  ended_at?: number | null;
 }
 export interface RzpPayment {
   id: string;
@@ -89,16 +91,49 @@ export interface RzpDispute {
 export interface RzpInvoice {
   id: string;
   subscription_id?: string | null;
+  payment_id?: string | null;
+  status?: string;
+  /** The period this invoice pays for, and when it was paid. */
+  billing_start?: number | null;
+  billing_end?: number | null;
+  paid_at?: number | null;
+}
+
+/** Ended at Razorpay: it never charges again and never restarts. Any other or unknown status is not proof. */
+export function subscriptionEnded(sub: RzpSubscription): boolean {
+  return sub.status === 'cancelled' || sub.status === 'completed';
+}
+
+/** One page of invoices. A full page may not be the whole list. */
+export const INVOICE_PAGE = 100;
+
+/**
+ * The payments Razorpay lists for the period this payment paid for, or a later one (this payment included). Null when
+ * the list can't prove it: then a refund is only flagged and never ends a plan.
+ */
+export function periodPaymentIds(invoices: RzpInvoice[], paymentId: string): string[] | null {
+  if (invoices.length >= INVOICE_PAGE) return null;
+  const paid = invoices.filter((i) => i.status === 'paid');
+  const mine = paid.find((i) => i.payment_id === paymentId);
+  if (!mine?.billing_start || !mine.billing_end || mine.billing_start >= mine.billing_end) return null;
+  const ids: string[] = [];
+  for (const i of paid) {
+    if (!i.payment_id || !i.billing_start || !i.billing_end) return null;
+    if (i.billing_end > mine.billing_start) ids.push(i.payment_id);
+  }
+  return ids;
 }
 
 export interface RazorpayApi {
   getSubscription(id: string): Promise<RzpSubscription>;
   getPayment(id: string): Promise<RzpPayment>;
   getInvoice(id: string): Promise<RzpInvoice>;
+  /** The subscription's invoices, at most INVOICE_PAGE. */
+  getSubscriptionInvoices(subscriptionId: string): Promise<RzpInvoice[]>;
   getDispute(id: string): Promise<RzpDispute>;
   getPlan(id: string): Promise<RzpPlan>;
   createSubscription(input: { plan_id: string; total_count: number; start_at?: number; notes?: Record<string, string> }): Promise<RzpSubscription>;
-  /** Cancels at once (not at cycle end): used when a refund or lost dispute has already ended the coach's paid plan. */
+  /** Cancels at once (not at cycle end). An error is not proof that it failed: read the subscription again. */
   cancelSubscriptionNow(id: string): Promise<void>;
 }
 
@@ -110,7 +145,7 @@ export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typ
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const res = await fetchFn(`https://api.razorpay.com/v1/${path}`, { ...init, headers: { ...init.headers, authorization: auth }, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     // Status only: never the body (it can carry customer details) and never the key.
-    if (!res.ok) throw new Error(`razorpay ${path.split('/')[0]} call failed (${res.status})`);
+    if (!res.ok) throw new Error(`razorpay ${path.split(/[/?]/)[0]} call failed (${res.status})`);
     return (await res.json()) as T;
   };
   const get = <T>(path: string) => call<T>(path);
@@ -119,6 +154,12 @@ export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typ
     getSubscription: (s) => get(`subscriptions/${id(s)}`),
     getPayment: (p) => get(`payments/${id(p)}`),
     getInvoice: (i) => get(`invoices/${id(i)}`),
+    getSubscriptionInvoices: async (s) => {
+      const list = await get<{ items?: unknown }>(`invoices?subscription_id=${id(s)}&count=${INVOICE_PAGE}`);
+      // Anything but a list is a failed read, never "no invoices".
+      if (!Array.isArray(list.items)) throw new Error('razorpay invoices call failed (no list)');
+      return list.items as RzpInvoice[];
+    },
     getDispute: (d) => get(`disputes/${id(d)}`),
     getPlan: (p) => get(`plans/${id(p)}`),
     createSubscription: (input) =>

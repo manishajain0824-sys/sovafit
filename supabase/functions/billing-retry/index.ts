@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHandler as createWebhookHandler, supabaseStore } from '../billing-webhook/index.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
-import { createRazorpayApi, keyModeProblem } from '../_shared/razorpay.ts';
+import { createRazorpayApi, keyModeProblem, subscriptionEnded } from '../_shared/razorpay.ts';
 
 // The webhook event retry job (billing plan §1.3 steps 3-5, billing PR 6a). Called every 5 minutes by pg_cron
 // (public.billing_retry_dispatch, migration 20261221300000) with the x-billing-secret header (BILLING_RETRY_SECRET).
@@ -18,6 +18,12 @@ export interface ClaimedEvent {
   payload: unknown;
   received_at: string;
   attempts: number;
+}
+
+export interface OpenCancelRequest {
+  id: string;
+  workspace_id: string;
+  razorpay_subscription_id: string;
 }
 
 export interface RetryDeps {
@@ -36,11 +42,37 @@ export interface RetryDeps {
     storeEvent: (e: { id: string; type: string; payload: unknown }) => Promise<'new' | 'processed' | 'unprocessed'>;
     /** An event that changes nothing but needs the admin's eye (flag) is stored as processed with that flag. */
     markIgnored: (eventId: string, flag: string | null, workspaceId?: string) => Promise<void>;
+    /** Cancel requests still open some time after the coach asked (their answer was lost). */
+    openCancelRequests: () => Promise<OpenCancelRequest[]>;
+    /** Closes a request as failed: Razorpay says the subscription is still running. */
+    cancelFailed: (requestId: string) => Promise<void>;
   };
 }
 
 /** What Razorpay says about a subscription we still think is paid, as the webhook event that would have told us. */
 const END_EVENT: Record<string, string> = { halted: 'subscription.halted', cancelled: 'subscription.cancelled', completed: 'subscription.completed' };
+
+/** Not ended: the cancel did not go through. Any other status proves nothing, so the request stays open. */
+const STILL_THERE = new Set(['created', 'authenticated', 'active', 'pending', 'halted', 'paused']);
+
+/** A request younger than this may still be in the hands of billing-cancel. */
+const OPEN_REQUEST_AGE_MS = 15 * 60 * 1000;
+
+/** The oldest open cancel requests, or none while billing is off (nothing could be applied). */
+export async function openCancelRequests(admin: SupabaseClient, now: Date): Promise<OpenCancelRequest[]> {
+  const config = await admin.from('app_config').select('billing_enabled').limit(1);
+  if (config.error) throw new Error(config.error.message);
+  if (config.data?.[0]?.billing_enabled !== true) return [];
+  const { data, error } = await admin
+    .from('billing_cancel_requests')
+    .select('id, workspace_id, razorpay_subscription_id')
+    .eq('status', 'open')
+    .lt('requested_at', new Date(now.getTime() - OPEN_REQUEST_AGE_MS).toISOString())
+    .order('requested_at', { ascending: true })
+    .limit(25);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as OpenCancelRequest[];
+}
 
 /** The body is optional ({} or nothing = the retry pass). */
 async function isReconcileTask(req: Request): Promise<boolean> {
@@ -89,23 +121,25 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
       let applied = 0;
       let flagged = 0;
       let failed = 0;
+      // The same path as the real event: it re-fetches the subscription and applies only what the API agrees with.
+      const applyEnd = async (id: string, type: string, subscriptionId: string) => {
+        const payload = { subscription: { entity: { id: subscriptionId } } };
+        const stored = await reconcile.storeEvent({ id, type, payload: { event: type, created_at: Math.floor(now().getTime() / 1000), payload } });
+        if (stored === 'processed') return;
+        try {
+          await process(id, type, payload, now().toISOString());
+          applied++;
+        } catch (err) {
+          failed++;
+          await markFailed(id, (err instanceof Error ? err.message : String(err)).slice(0, 200), new Date(now().getTime() + backoffMs(0)));
+        }
+      };
       for (const w of (data ?? []) as { workspace_id: string; subscription_id: string; status: string; current_period_end: string | null }[]) {
         try {
           const sub = await reconcile.getSubscription(w.subscription_id);
           const type = END_EVENT[sub.status ?? ''];
           if (type) {
-            // The same path as the real event: it re-fetches the subscription and applies only what the API agrees with.
-            const id = `reconcile_${w.subscription_id}_${sub.status}_${day}`;
-            const stored = await reconcile.storeEvent({ id, type, payload: { event: type, created_at: Math.floor(now().getTime() / 1000), payload: { subscription: { entity: { id: w.subscription_id } } } } });
-            if (stored !== 'processed') {
-              try {
-                await process(id, type, { subscription: { entity: { id: w.subscription_id } } }, now().toISOString());
-                applied++;
-              } catch (err) {
-                failed++;
-                await markFailed(id, (err instanceof Error ? err.message : String(err)).slice(0, 200), new Date(now().getTime() + backoffMs(0)));
-              }
-            }
+            await applyEnd(`reconcile_${w.subscription_id}_${sub.status}_${day}`, type, w.subscription_id);
           } else if (sub.status === 'active' && w.current_period_end && typeof sub.current_end === 'number' && sub.current_end * 1000 > Date.parse(w.current_period_end) + 86_400_000) {
             // Razorpay has charged again but we never heard: the charge event is lost. The admin looks (billing log, flagged).
             const id = `reconcile_${w.subscription_id}_period_behind_${day}`;
@@ -119,7 +153,37 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
           console.error('billing-reconcile: one subscription failed', err instanceof Error ? err.message : String(err));
         }
       }
-      return json({ checked: (data ?? []).length, applied, flagged, failed });
+
+      // Cancels whose answer was lost. This only reads Razorpay: it never cancels, because the coach was told the plan runs.
+      let requests: OpenCancelRequest[] = [];
+      try {
+        requests = await reconcile.openCancelRequests();
+      } catch (err) {
+        failed++;
+        console.error('billing-reconcile: could not list open cancel requests', err instanceof Error ? err.message : String(err));
+      }
+      for (const r of requests) {
+        try {
+          const sub = await reconcile.getSubscription(r.razorpay_subscription_id);
+          if (sub.id !== r.razorpay_subscription_id) throw new Error('razorpay answered with another subscription');
+          if (subscriptionEnded(sub)) {
+            await applyEnd(`reconcile_cancel_${r.id}_${sub.status}_${day}`, END_EVENT[sub.status!]!, r.razorpay_subscription_id);
+          } else if (STILL_THERE.has(sub.status ?? '')) {
+            await reconcile.cancelFailed(r.id);
+            applied++;
+          } else {
+            const id = `reconcile_cancel_${r.id}_unclear`;
+            if ((await reconcile.storeEvent({ id, type: 'reconcile.cancel_unclear', payload: {} })) === 'new') {
+              await reconcile.markIgnored(id, 'reconcile_cancel_unclear', r.workspace_id);
+              flagged++;
+            }
+          }
+        } catch (err) {
+          failed++;
+          console.error('billing-reconcile: one cancel request failed', err instanceof Error ? err.message : String(err));
+        }
+      }
+      return json({ checked: (data ?? []).length + requests.length, applied, flagged, failed });
     }
 
     const { data, error } = await admin.rpc('claim_billing_events_for_retry', { p_limit: 20 });
@@ -174,6 +238,9 @@ if (import.meta.main) {
         reconcile: !api ? undefined : { getSubscription: (id) => api!.getSubscription(id), storeEvent: (e) => store.storeEvent(e), markIgnored: async (id, flag, workspaceId) => {
           await store.markIgnored(id, flag);
           if (workspaceId) await admin.from('billing_events').update({ workspace_id: workspaceId }).eq('razorpay_event_id', id);
+        }, openCancelRequests: () => openCancelRequests(admin, new Date()), cancelFailed: async (requestId) => {
+          const { error } = await admin.rpc('billing_cancel_failed', { p_request: requestId });
+          if (error) throw new Error(`billing_cancel_failed: ${error.code ?? ''} ${error.message}`.trim());
         } },
         markFailed: async (eventId, message, retryAt) => {
           const { error } = await admin

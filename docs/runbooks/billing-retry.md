@@ -23,6 +23,8 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 
 ## Daily reconcile and "needs attention" (billing audit PR B)
 - Cron `billing-reconcile` (04:47 daily) posts `{"task":"reconcile"}` to the same function with the same Vault secrets. It re-fetches paid subscriptions a day past their period end or 4 days past due. Razorpay halted/cancelled/completed: applied as a stored `reconcile_<sub>_<status>_<date>` event. Razorpay already charged again but we never heard: flagged `reconcile_period_behind` (look in the admin billing log; nothing is changed automatically).
+- The same run settles cancel requests left open for 15+ minutes (Razorpay's answer to `billing-cancel` was lost). It only reads Razorpay and never cancels. Ended there: the cancel is applied. Still there: the request is closed as failed and waiting charges are handled as normal renewals. Unknown status: it stays open, flagged `reconcile_cancel_unclear`; look at the subscription in the Razorpay dashboard.
+- Never turn `billing_cancel_enabled` off while coaches have paid plans: they could not cancel.
 - Admin Billing page, "Needs attention": events that died after 10 tries and flagged events of the last 30 days. Dead event: fix the cause, then clear it by hand (see above).
 - Deploy order: migration, then the billing-retry function. Billing stays off, so the claim returns nothing.
 

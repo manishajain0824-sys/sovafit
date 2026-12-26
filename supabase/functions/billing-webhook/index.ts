@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { razorpayEventIntent } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
-import { createRazorpayApi, keyModeProblem, verifyWebhookSignature, type RazorpayApi, type RzpPayment } from '../_shared/razorpay.ts';
+import { createRazorpayApi, keyModeProblem, periodPaymentIds, subscriptionEnded, verifyWebhookSignature, type RazorpayApi, type RzpInvoice, type RzpPayment } from '../_shared/razorpay.ts';
 
 // Razorpay webhook (billing plan §1.3). The order of work never changes:
 //   1. HMAC-SHA256 of the RAW body bytes against X-Razorpay-Signature (constant time). Bad or missing: 400, nothing stored.
@@ -43,6 +43,8 @@ export interface BillingStore {
   workspaceForSubscription(subscriptionId: string): Promise<string | null>;
   workspaceForPayment(paymentId: string): Promise<StoredWorkspace | null>;
   tierForPlan(planId: string): Promise<TierRow | null>;
+  /** True once billing_apply has saved that this subscription ended. */
+  endSaved(subscriptionId: string): Promise<boolean>;
   apply(ws: string, intent: string, facts: Record<string, unknown>, eventId: string): Promise<ApplyResult>;
   /** An event that changes nothing and needs no retry. flag null = nothing to look at (unhandled type, early payment.*). */
   markIgnored(eventId: string, flag: string | null): Promise<void>;
@@ -86,7 +88,7 @@ const BY_STATUS: Record<string, string> = {
   completed: 'completed',
 };
 
-function paymentFacts(p: RzpPayment): Json {
+function paymentFacts(p: RzpPayment, invoice: RzpInvoice): Json {
   const card = p.card ?? null;
   return {
     id: p.id,
@@ -101,10 +103,27 @@ function paymentFacts(p: RzpPayment): Json {
     upi_id: p.vpa ?? undefined,
     fee_minor: p.fee ?? undefined,
     paid_at: isoFromUnix(p.created_at),
+    // The period this payment bought and when its invoice was paid: what a cancel or a refund is compared with.
+    period_start: isoFromUnix(invoice.billing_start),
+    period_end: isoFromUnix(invoice.billing_end),
+    invoice_paid_at: isoFromUnix(invoice.paid_at),
   };
 }
 
 export function createHandler({ store, webhookSecret, api, keyProblem, now = () => new Date(), defer }: HandlerDeps) {
+  /** Saves a cancel that Razorpay just confirmed but whose own event has not come yet. True only when it is saved. */
+  async function saveEnd(ws: string, subId: string, charge: Json, endedAt: string | null): Promise<boolean> {
+    if (await store.endSaved(subId)) return true;
+    const id = `cancel_seen_${subId}`;
+    const type = 'subscription.cancelled';
+    const at = now();
+    const stored = await store.storeEvent({ id, type, payload: { event: type, created_at: Math.floor(at.getTime() / 1000), payload: { subscription: { entity: { id: subId } } } } });
+    if (stored !== 'processed') {
+      await store.apply(ws, 'cancelled', { subscription_id: subId, plan_id: charge.plan_id, period_end: charge.period_end, ended_at: endedAt, event_at: at.toISOString() }, id);
+    }
+    return store.endSaved(subId);
+  }
+
   /** Processing of one stored event: the retry job (billing PR 6) calls this with the stored row. */
   async function process(eventId: string, type: string, payload: Json, createdAt: string | null): Promise<void> {
     if (!api) throw new Error(`key mode: ${keyProblem ?? 'no Razorpay client'}`);
@@ -133,11 +152,19 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
         kind = 'dispute_lost';
       }
       if (kind !== 'refund_full' && kind !== 'dispute_lost') kind = 'ignore';
-      const result = await store.apply(owner.workspaceId, kind, { payment: { id: payId }, event_at: createdAt }, eventId);
+      const facts: Json = { payment: { id: payId }, event_at: createdAt };
+      // Before this can end a plan: does Razorpay know another payment for the same period? A failed read throws, so the
+      // event is retried later and nothing changes now.
+      if (kind !== 'ignore' && owner.subscriptionId) {
+        facts.period_payment_ids = periodPaymentIds(await api.getSubscriptionInvoices(owner.subscriptionId), payId);
+      }
+      const result = await store.apply(owner.workspaceId, kind, facts, eventId);
       // A refund or lost dispute ended the paid plan: stop Razorpay charging the old subscription (billing plan carry-forward).
       if (result.ok && result.status === 'lapsed' && owner.subscriptionId) {
         try {
-          await api.cancelSubscriptionNow(owner.subscriptionId);
+          // Already ended: a second cancel is refused, and its error would hide the refund flag. Can't read it: cancel anyway.
+          const old = await api.getSubscription(owner.subscriptionId).catch(() => null);
+          if (!old || !subscriptionEnded(old)) await api.cancelSubscriptionNow(owner.subscriptionId);
         } catch (err) {
           // The reconcile job (billing PR 6) flags "lapsed here but still charging". Message only: no ids, no body.
           const message = err instanceof Error ? err.message : String(err);
@@ -171,19 +198,23 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
     } else return store.markIgnored(eventId, 'refetch_disagrees');
 
     const facts: Json = { subscription_id: subId, plan_id: sub.plan_id, period_end: isoFromUnix(sub.current_end), event_at: createdAt };
+    if (intent === 'cancelled' || intent === 'completed') facts.ended_at = isoFromUnix(sub.ended_at);
     if (intent === 'charged') {
       const payment = rzpId(entity(payload, 'payment').id);
       if (payment) {
         const pay = await api.getPayment(payment);
-        if (pay.status !== 'captured') return store.markIgnored(eventId, 'payment_not_captured');
+        // Refunded before we heard of the charge: still money that came in, so it is recorded, but it starts no plan.
+        if (pay.status !== 'captured' && pay.status !== 'refunded') return store.markIgnored(eventId, 'payment_not_captured');
         // The payment must belong to this subscription (through its invoice), not just be named in the event.
         const invoice = pay.invoice_id ? await api.getInvoice(pay.invoice_id) : null;
         if (!invoice || invoice.subscription_id !== subId) return store.markIgnored(eventId, 'payment_not_of_subscription');
         const tier = sub.plan_id ? await store.tierForPlan(sub.plan_id) : null;
         if (tier && (pay.amount !== tier.amount_minor || (pay.currency ?? '').toUpperCase() !== tier.market.toUpperCase())) {
-          mismatch ??= 'amount_mismatch';
-        }
-        facts.payment = paymentFacts(pay);
+          mismatch = 'amount_mismatch'; // the reason a person must see, whatever else is wrong
+        } else if (pay.status === 'refunded') mismatch = 'payment_refunded';
+        // Cancelled since this charge: save the cancel first, then billing_apply decides by time whether the charge counts.
+        else if (current === 'cancelled' && (await saveEnd(ws, subId, facts, isoFromUnix(sub.ended_at)))) mismatch = null;
+        facts.payment = paymentFacts(pay, invoice);
         if (mismatch) facts.mismatch = mismatch;
       }
     }
@@ -305,6 +336,11 @@ export function supabaseStore(admin: SupabaseClient): BillingStore {
       const { data, error } = await admin.from('billing_tiers').select('amount_minor, market').eq('razorpay_plan_id', plan).limit(1);
       if (error) throw new Error(error.message);
       return (data?.[0] as TierRow | undefined) ?? null;
+    },
+    async endSaved(sub) {
+      const { data, error } = await admin.from('billing_cancel_requests').select('id').eq('razorpay_subscription_id', sub).eq('status', 'confirmed').limit(1);
+      if (error) throw new Error(error.message);
+      return (data?.length ?? 0) > 0;
     },
     async apply(ws, intent, facts, eventId) {
       const { data, error } = await admin.rpc('billing_apply', { p_ws: ws, p_intent: intent, p_facts: facts, p_event_id: eventId });
