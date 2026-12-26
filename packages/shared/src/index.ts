@@ -1418,6 +1418,7 @@ export {
   parseBillingState,
   seatsLeft,
 } from './billing/limits';
+export { nextRenewal, renewalSentence, type RenewalConsentWords } from './billing/consent';
 export type { BillingBanner, BillingRefusal, BillingState, EndedPlan, OwnerPayments, PlanInterval } from './billing/limits';
 export {
   addLoggerDrop,

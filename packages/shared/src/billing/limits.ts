@@ -7,6 +7,7 @@
 // The per-user rate limit uses PT429 too (with `rate_limited`), so isRateLimited (analytics/error-codes) leaves these out.
 // The phone never shows prices, plans or upgrade wording (Apple): only clientPausedMessage reaches it.
 
+import type { RenewalConsentWords } from './consent';
 import type { BillingStatus } from './trial';
 
 export const BILLING_REFUSALS = ['client_limit', 'client_paused', 'active_choice_wait'] as const;
@@ -85,6 +86,8 @@ export type OwnerPayments = {
    * else the one that stopped. Null: not known (never a guess).
    */
   subscriptionPlan: { tier: EndedPlan['tier']; interval: PlanInterval } | null;
+  /** What to know before offering a plan. Null: not known, so no plan is offered. `consent` null: no approved words yet. */
+  checkout: { countrySupported: boolean; consent: RenewalConsentWords | null } | null;
 };
 
 export type EndedPlan = {
@@ -123,6 +126,15 @@ function parseSubscriptionPlan(raw: unknown): OwnerPayments['subscriptionPlan'] 
   return tier && interval ? { tier, interval } : null;
 }
 
+function parseCheckout(raw: unknown): OwnerPayments['checkout'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as { country_supported?: unknown; consent?: { version?: unknown; sentence?: unknown } | null };
+  if (typeof r.country_supported !== 'boolean') return null;
+  const version = strOrNull(r.consent?.version);
+  const sentence = strOrNull(r.consent?.sentence);
+  return { countrySupported: r.country_supported, consent: version && sentence ? { version, sentence } : null };
+}
+
 function parseOwnerPayments(raw: unknown): OwnerPayments | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -137,6 +149,7 @@ function parseOwnerPayments(raw: unknown): OwnerPayments | null {
     endedPlan: parseEndedPlan(r.ended_plan),
     cancelledOn: strOrNull(r.cancelled_on),
     subscriptionPlan: parseSubscriptionPlan(r.subscription_plan),
+    checkout: parseCheckout(r.checkout),
   };
 }
 

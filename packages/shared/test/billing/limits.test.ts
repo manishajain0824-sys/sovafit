@@ -177,7 +177,7 @@ describe('parseBillingState payments (the owner only)', () => {
     expect(parseBillingState({ ...raw, payments })?.payments).toEqual({
       cancelRequest: 'failed', cancelRequestedAt: '2026-12-01T00:00:00Z', paymentsStoppedAt: null, mayStillCharge: true, newPlanBlocked: 'old_plan_not_ended',
       endedPlan: { tier: 'pro', endedAt: '2026-12-23T00:00:00Z', reason: 'payments_failed' },
-      cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'year' },
+      cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'year' }, checkout: null,
     });
   });
   it('the day the owner cancelled and the plan behind the button: null when unknown, never half a plan', () => {
@@ -187,6 +187,16 @@ describe('parseBillingState payments (the owner only)', () => {
     for (const p of [undefined, null, 'pro', { tier: 'pro' }, { tier: 'free', interval: 'month' }, { tier: 'pro', interval: 'week' }]) {
       expect(read({ subscription_plan: p })?.subscriptionPlan).toBeNull();
     }
+  });
+  it('before a plan is offered: the country and the words; null when not known, no words without both parts', () => {
+    const read = (v: unknown) => parseBillingState({ ...raw, payments: { ...payments, checkout: v } })?.payments?.checkout;
+    const consent = { version: 'v1', sentence: 'Test words' };
+    expect(read({ country_supported: true, consent })).toEqual({ countrySupported: true, consent });
+    expect(read({ country_supported: false, consent: null })).toEqual({ countrySupported: false, consent: null });
+    for (const c of [undefined, {}, { version: 'v1' }, { sentence: 'x' }, { version: '', sentence: 'x' }]) {
+      expect(read({ country_supported: true, consent: c })).toEqual({ countrySupported: true, consent: null });
+    }
+    for (const v of [undefined, null, 'x', {}, { country_supported: 'yes', consent }]) expect(read(v)).toBeNull();
   });
   it('ended plan: null when unknown, and an unknown reason is no reason', () => {
     const ended = (v: unknown) => parseBillingState({ ...raw, payments: { ...payments, ended_plan: v } })?.payments?.endedPlan;

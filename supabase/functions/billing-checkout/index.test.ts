@@ -19,7 +19,9 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
       const r = name === 'billing_checkout_prepare'
         ? o.prepare ?? { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null } }
         : o.record ?? { data: 'attempt-1' };
-      return Promise.resolve({ data: r.data ?? null, error: r.error ?? null });
+      // The database always names the newest words.
+      const data = name === 'billing_checkout_prepare' && r.data ? { consent_version: 'words-2', ...r.data } : r.data;
+      return Promise.resolve({ data: data ?? null, error: r.error ?? null });
     },
   } as unknown as SupabaseClient;
   const caller = {
@@ -50,8 +52,11 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
     store: { storeEvent: ({ id, type }) => (events.push([id, type]), Promise.resolve('new' as const)), markFailed: () => Promise.resolve() },
     process: (id) => (order.push(`saved ${id}`), o.notSaved ? Promise.reject(new Error('db down')) : Promise.resolve()),
     savedEnd: () => Promise.resolve(!o.notSaved), keyProblem: o.noApi ? 'a live key is refused outside production' : null });
+  // A coach who ticked the newest words at the price in the catalog, unless the test sends its own consent.
+  const price = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string };
+  const consent = { version: 'words-2', amountMinor: price.amount_minor, currency: price.currency };
   const call = (body: unknown, headers: Record<string, string> = { Authorization: 'Bearer jwt' }) =>
-    handler(new Request('https://x.test/', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }));
+    handler(new Request('https://x.test/', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify({ consent, ...(body as object) }) }));
   return { call, rpcCalls, created, handler, cancelled, events, order };
 }
 const good = { workspaceId: WS, tier: 'solo', interval: 'monthly' };
@@ -239,4 +244,58 @@ Deno.test('an old plan that may still charge (database): 409 with its own reason
   const res = await t.call(good);
   assertEquals([res.status, (await res.json()).error], [409, 'old_plan_not_ended']);
   assertEquals([t.created.length, t.cancelled.length], [0, 0]);
+});
+
+Deno.test('the agreement is saved with the checkout: the words, the price and the signed-in person', async () => {
+  const t = setup();
+  assertEquals((await t.call(good)).status, 200);
+  assertEquals(t.rpcCalls[1], { name: 'billing_checkout_record', args: { p_ws: WS, p_user: 'user-1', p_subscription_id: 'sub_new', p_tier: 'solo',
+    p_interval: 'month', p_consent_version: 'words-2', p_amount_minor: 149900, p_currency: 'INR' } });
+});
+
+Deno.test('no tick, old words, another price or another currency: refused with its own reason, Razorpay is not asked', async () => {
+  const ok = { version: 'words-2', amountMinor: 149900, currency: 'INR' };
+  for (const [consent, reason] of [[undefined, 'consent_required'], [{ ...ok, version: 'words-1' }, 'consent_changed'],
+    [{ ...ok, amountMinor: 149800 }, 'price_changed'], [{ ...ok, currency: 'USD' }, 'price_changed']] as const) {
+    // An unapproved try is there too: it must not be ended for a checkout that is refused.
+    const t = setup({ prepare: prepared(null, ['sub_old']), subs: { sub_old: 'created' } });
+    const res = await t.call({ ...good, consent });
+    assertEquals([res.status, (await res.json()).error], [409, reason]);
+    assertEquals([t.order, t.rpcCalls.length], [[], 1]);
+  }
+  assertEquals((await setup().call({ ...good, consent: { ...ok, amountMinor: 1.5 } })).status, 400);
+});
+
+Deno.test('a reused checkout: the new tick is saved before it is handed out', async () => {
+  const t = setup({ prepare: prepared('sub_same', ['sub_same']), subs: { sub_same: 'created' } });
+  assertEquals((await (await t.call(good)).json()).subscriptionId, 'sub_same');
+  assertEquals(t.rpcCalls[1]!.args.p_subscription_id, 'sub_same');
+  assertEquals(t.rpcCalls[1]!.args.p_consent_version, 'words-2');
+});
+
+Deno.test('a reused checkout whose tick cannot be saved is not handed out, and not ended either', async () => {
+  for (const [error, status, reason] of [[{ code: '55000', message: 'checkout_changed' }, 409, 'checkout_changed'], [{ code: 'XX000', message: 'boom' }, 500, 'retry']] as const) {
+    const t = setup({ prepare: prepared('sub_same', ['sub_same']), subs: { sub_same: 'created' }, record: { error } });
+    const res = await t.call(good);
+    assertEquals([res.status, await res.json()], [status, { error: reason }]);
+    assertEquals([t.cancelled, t.created.length], [[], 0]);
+  }
+});
+
+Deno.test('refused while saving (words, price, country changed meanwhile): the reason is passed on and the new subscription is ended', async () => {
+  for (const [code, message, reason] of [['55000', 'consent_changed', 'consent_changed'], ['22023', 'unknown_consent_version', 'consent_changed'],
+    ['55000', 'price_changed', 'price_changed'], ['55000', 'country_not_supported', 'country_not_supported']] as const) {
+    const t = setup({ record: { error: { code, message } } });
+    const res = await t.call(good);
+    assertEquals([res.status, (await res.json()).error], [409, reason]);
+    assertEquals(t.cancelled, ['sub_new']);
+  }
+});
+
+Deno.test('no approved words, or a country without paid plans: 409 with the reason, nothing created', async () => {
+  for (const reason of ['consent_not_ready', 'country_not_supported']) {
+    const t = setup({ prepare: { error: { code: '55000', message: reason } } });
+    const res = await t.call(good);
+    assertEquals([res.status, (await res.json()).error, t.created.length], [409, reason, 0]);
+  }
 });
