@@ -46,12 +46,11 @@ export default function CustomFoodScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
-  // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
-  const [savedBarcode, setSavedBarcode] = useState<string | null>(null);
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
-  const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
+  // A new food: the scanned digits, saved with it (not shown on the page). An edit sends none, so the saved one is kept.
+  const barcode = editId ? null : cleanBarcode(params.barcode);
   const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
 
   useEffect(() => {
@@ -64,7 +63,6 @@ export default function CustomFoodScreen() {
         else {
           setForm(customFoodFormFrom(f));
           setStart(customFoodFormFrom(f));
-          setSavedBarcode(f.barcode ?? null);
         }
         setLoading(false);
       },
@@ -103,9 +101,8 @@ export default function CustomFoodScreen() {
 
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;
-    // An edit leaves the barcode out, so the saved one is kept.
     setChecked(true);
-    const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
+    const r = customFoodPayload(form, workspace.workspaceId, editId, barcode);
     if ('errors' in r) {
       const shown = errorsFromSave(r);
       setProblems(shown.problems);
@@ -199,14 +196,6 @@ export default function CustomFoodScreen() {
         <ErrorText testID="custom-load-error" code="food_open_failed">
           {loadError}
         </ErrorText>
-      ) : null}
-      {barcode ? (
-        <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-barcode">
-          <Text style={foodText.overline}>Barcode</Text>
-          <Text style={font(700, 17)} accessibilityLabel={`Barcode ${barcode.split('').join(' ')}`}>
-            {barcode}
-          </Text>
-        </View>
       ) : null}
       {loading || loadError ? null : (
         <>
