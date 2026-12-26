@@ -309,6 +309,26 @@ export function labelProblems(label: LabelFields, macros: Pick<MealMacros, 'carb
   return out;
 }
 
+/**
+ * What a meal's label numbers become when its calories and macros are changed: `keep` always passes labelProblems. A
+ * number above its whole goes, and added sugars is then compared again with what is left. `off` names the ones that went.
+ */
+export function fitLabel(label: LabelFields, macros: Pick<MealMacros, 'carbs' | 'fat'>): { keep: LabelFields; off: { key: LabelKey; value: number; whole: string; max: number }[] } {
+  const keep = { ...label };
+  const off: { key: LabelKey; value: number; whole: string; max: number }[] = [];
+  const check = (key: LabelKey, whole: string, max: number | null | undefined) => {
+    const value = keep[key];
+    if (value === undefined || max === null || max === undefined || value <= max) return;
+    delete keep[key];
+    off.push({ key, value, whole, max });
+  };
+  check('sugar', 'carbs', macros.carbs);
+  if (keep.sugar !== undefined) check('addedSugar', 'total sugars', keep.sugar);
+  else check('addedSugar', 'carbs', macros.carbs);
+  check('satFat', 'fat', macros.fat);
+  return { keep, off };
+}
+
 /** Total minus added, shown under the fields; null unless both are typed, and while added is above total (never a negative number). */
 export function labelNaturalSugar(label: LabelFields): number | null {
   return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar <= label.sugar ? round1(label.sugar - label.addedSugar) : null;

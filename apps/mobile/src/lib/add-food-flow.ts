@@ -10,11 +10,13 @@ export type AddFoodDeps = {
   workspaceId: string;
   mealRefs: (day: IsoDate) => Promise<MealRef[]>;
   add: (target: AddTarget, item: NewItem | readonly NewItem[]) => Promise<string>;
+  /** The meal open in Edit meal when the add was tapped (null: none), for a caller that waits before adding. Left out: read now. */
+  edited?: string | null;
 };
 
 /** Adds the item (or several, in one call) to `type` on `day`; returns the id of the meal it went to. */
 export async function addFoodToDay(deps: AddFoodDeps, type: DefaultMeal, day: IsoDate, item: NewItem | readonly NewItem[], now: Date = new Date()): Promise<string> {
-  const edited = editMealFor(type, day);
+  const edited = deps.edited === undefined ? editMealFor(type, day) : deps.edited;
   if (edited) return deps.add({ mealId: edited }, item);
   const refs = await deps.mealRefs(day);
   const existing = pickTargetMeal(type, refs, (at) => mealTypeForTime(at));
@@ -38,12 +40,14 @@ export async function addFoodToDayWithRetry(
   item: NewItem | readonly NewItem[],
   opts: { isTransient: (e: unknown) => boolean; wait?: (ms: number) => Promise<void> },
 ): Promise<string> {
+  // The same meal on the retry, even if Edit meal was closed in between.
+  const at = { ...deps, edited: deps.edited === undefined ? editMealFor(type, day) : deps.edited };
   try {
-    return await addFoodToDay(deps, type, day, item);
+    return await addFoodToDay(at, type, day, item);
   } catch (e) {
     if (!opts.isTransient(e)) throw e;
     await (opts.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(ADD_RETRY_MS);
-    return addFoodToDay(deps, type, day, item);
+    return addFoodToDay(at, type, day, item);
   }
 }
 

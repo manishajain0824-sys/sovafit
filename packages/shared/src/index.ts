@@ -997,6 +997,7 @@ export {
   LABEL_NAMES,
   LABEL_UNITS,
   labelNaturalSugar,
+  fitLabel,
   labelProblems,
   scaleLabel,
   scaleMacros,
@@ -1077,6 +1078,8 @@ export { MEALS_ASKED_MAX, mealAmounts, mealSizes, readLoggedAmounts, servingsOf 
 export type { LoggedAmount, MealAmount, MealSize, ServingCount } from './food/meal-once';
 export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
+export { versionToLog } from './food/newest-version';
+export type { StoredVersion } from './food/newest-version';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1702,6 +1705,7 @@ export {
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,
+  withLabelNumbers,
   refAttribution,
   regionServingHint,
   suggestFoodRegion,
@@ -1949,3 +1953,4 @@ export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEnt
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
+export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
-import type { FoodTarget } from './food-target';
+import { setEditMeal, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt } from './serving-sheet';
 import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, refreshAfterAdd, undoAdded, unsureIds, hasTick, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
@@ -18,7 +18,7 @@ function setup(fail: Error[] = []) {
     return e ? Promise.reject(e) : Promise.resolve('meal-1');
   });
   let n = 0;
-  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}` };
+  const deps = { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add, isTransient: (e: unknown) => e === offline, wait: () => Promise.resolve(), newKey: () => `k${++n}`, versionsToLog: vi.fn((l: readonly { versionId: string }[]) => Promise.resolve(l.map((i) => i.versionId))) };
   const keys: Record<string, string> = {};
   const sent = (call: number) => add.mock.calls[call]?.[1] as { key: string }[];
   return { add, deps, keys, sent };
@@ -61,6 +61,24 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(sent(1)[0]?.key).not.toBe(sent(0)[0]?.key);
     expect(keys).toEqual({});
+  });
+  it('adds the version to log, under the same key even when a retry picks another one', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    deps.versionsToLog.mockResolvedValueOnce(['v-oats-new']);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [oats], keys)).rejects.toBe(refused);
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
+    expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
+    expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
+  });
+  it('goes to the meal that was open in Edit meal when tapped, even if it closes while waiting or before the retry', async () => {
+    const { add, deps, keys } = setup([offline]);
+    setEditMeal({ ...target, mealId: 'edited' });
+    deps.versionsToLog.mockImplementationOnce((l) => {
+      setEditMeal(null);
+      return Promise.resolve(l.map((i) => i.versionId));
+    });
+    await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
+    expect(add.mock.calls.map((c) => c[0])).toEqual([{ mealId: 'edited' }, { mealId: 'edited' }]);
   });
   it('gives another meal or day its own keys', async () => {
     const { deps, keys, sent } = setup([refused]);
@@ -105,6 +123,7 @@ describe('the serving box with a bad connection never logs a meal twice', () => 
       isRefused: (e: unknown) => e === refused,
       wait: () => Promise.resolve(),
       newKey: () => `k${++n}`,
+      versionsToLog: (l: readonly { versionId: string }[]) => Promise.resolve(l.map((i) => i.versionId)),
       unsure,
     });
     const tap = (a: MealBoxAt, sources = ['m1', 'logged:k'], to: FoodTarget = target) => {

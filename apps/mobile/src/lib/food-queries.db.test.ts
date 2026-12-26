@@ -3,7 +3,7 @@
 import type { Database } from '@caltracker/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { deleteMealIfEmpty, deleteZeroMeal, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, readMealSeen, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
+import { deleteMealIfEmpty, deleteZeroMeal, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, NEWEST_VERSIONS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, readMealSeen, RECENT_FOODS_SELECT, VERSION_COLUMNS } from './food-queries';
 
 const url = process.env.FOOD_DB_URL as string | undefined;
 const anon = process.env.FOOD_DB_ANON_KEY as string | undefined;
@@ -28,6 +28,11 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     const logged = await user.from('meal_items').select(LOGGED_ITEMS_SELECT).not('food_version_id', 'is', null).limit(5);
     expect(logged.error).toBeNull();
 
+    const newest = await user.from('food_versions').select(NEWEST_VERSIONS_SELECT).limit(5);
+    expect(newest.error).toBeNull();
+    const label = await user.from('food_versions').select(LABEL_NUMBERS_SELECT).limit(5);
+    expect(label.error).toBeNull();
+
     // With data: a cached USDA food, read through both embeds.
     const fdc = String(900000000 + (Date.now() % 90000000));
     const cached = await admin.rpc('cache_external_food', { p_payload: { kind: 'usda', source_id: fdc, name: 'Query test oats', kcal: 380, protein: 13, carbs: 67, fat: 7 } });
@@ -38,6 +43,14 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     const foodRow = await admin.from('foods').select(MY_FOODS_SELECT).eq('kind', 'usda').eq('source_id', fdc).single();
     expect(foodRow.error).toBeNull();
     expect((foodRow.data as unknown as { food_versions: { name: string } }).food_versions.name).toBe('Query test oats');
+
+    // The two reads by version id, as the signed-in client: the newest version embeds, and an empty label number stays null.
+    const pair = await user.from('food_versions').select(NEWEST_VERSIONS_SELECT).in('id', [cached.data as string]);
+    expect(pair.error).toBeNull();
+    expect(pair.data).toMatchObject([{ id: cached.data as string, kcal: 380, foods: { food_versions: { id: cached.data as string, kcal: 380 } } }]);
+    const numbers = await user.from('food_versions').select(LABEL_NUMBERS_SELECT).in('id', [cached.data as string]);
+    expect(numbers.error).toBeNull();
+    expect(numbers.data).toMatchObject([{ id: cached.data as string, sugar_g: null, sat_fat_g: null, sodium_mg: null }]);
 
     // The atomic add used by the app: a new meal and its item in one call; a refused call leaves no meal behind.
     const me = created.data.user?.id as string;

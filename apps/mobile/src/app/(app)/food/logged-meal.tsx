@@ -25,7 +25,7 @@ import { FoodGroup } from '@/components/food/food-ui';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { tapHaptic } from '@/lib/log-notifications';
-import { FoodCallError, addFoodToMeal, fetchMealRefs, isRefused } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchMealRefs, isRefused, versionsToLog } from '@/lib/food-items-api';
 import { getFoodTarget } from '@/lib/food-target';
 import { getPickedMeal, getPickedSources } from '@/lib/logged-meal-pick';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -80,10 +80,10 @@ export default function LoggedMealScreen() {
     adding.current = true;
     setBusy(true);
     setError(null);
-    // Each food at the version it was logged at, so the numbers shown are the numbers added.
+    // Each food at a version with the numbers shown here (versionsToLog), so they are the numbers added.
     const chosen = rows.flatMap((r) => (r.on && r.quantity !== null && r.quantity > 0 ? [{ versionId: r.item.versionId, servingLabel: r.item.servingLabel, quantity: r.quantity }] : []));
     try {
-      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, isRefused, newKey: randomUUID, unsure: { notes: unsureAdds, ids: unsureIds(workspaceId, target, sources) } };
+      const deps = { workspaceId, mealRefs: (d: IsoDate) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal, isTransient: (e: unknown) => e instanceof FoodCallError && e.offline, isRefused, newKey: randomUUID, versionsToLog, unsure: { notes: unsureAdds, ids: unsureIds(workspaceId, target, sources) } };
       // The keys are shared with the serving box, so foods sent there with a lost reply are not added again from here.
       const mealId = await quickAddFoods(deps, target, sources, chosen, mealAddKeys);
       if (mealId === null) return;

@@ -75,7 +75,7 @@ import { randomUUID } from 'expo-crypto';
 import { recentFoodMeta, rowMeta } from '@/lib/picker-lists';
 import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
 import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
-import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodToLog, versionsToLog, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { tapHaptic } from '@/lib/log-notifications';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
@@ -505,6 +505,7 @@ export default function AddMealScreen() {
         isNoSignal: (e: unknown) => e instanceof FoodCallError && e.noSignal,
         isRefused,
         newKey: randomUUID,
+        versionsToLog,
         unsure: { notes: unsureAdds, ids: unsureIds(ws, target, sources) },
       };
       // A meal's keys are shared with its one-by-one list; `queued` is given for meals only.
@@ -532,18 +533,18 @@ export default function AddMealScreen() {
     openBox({ kind: 'food', key, name: f.name, food: null, loadError: null });
     // The list rows carry no servings: read them now. A late answer only fills the box it was read for.
     const fill = (got: Partial<Extract<ServingTarget, { kind: 'food' }>>) => mounted.current && setBox((b) => (b?.kind === 'food' && b.key === key ? { ...b, ...got } : b));
-    withPacketsRead(fetchFoodVersion(f.versionId, f.usual), f.foodId, packetsRead.current).then(
+    withPacketsRead(fetchFoodToLog(f.versionId, f.usual), f.foodId, packetsRead.current).then(
       (v) => fill({ food: v, loadError: null }),
       (e: unknown) => fill({ loadError: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }),
     );
   }
 
-  // The amount step opens the same version + adds, at the usual amount (read when tapped: the list rows carry no servings).
+  // The amount step opens the version + adds, at the usual amount (read when tapped: the list rows carry no servings).
   function openRecentFood(f: RecentFood) {
     if (opening.current) return;
     opening.current = true;
     setError(null);
-    fetchFoodVersion(f.versionId, f.usual)
+    fetchFoodToLog(f.versionId, f.usual)
       .then((v) => mounted.current && openFood(v), (e: unknown) => mounted.current && setError({ code: 'food_open_failed', text: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) }))
       .finally(() => {
         opening.current = false;

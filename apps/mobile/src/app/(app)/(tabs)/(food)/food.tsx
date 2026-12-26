@@ -10,6 +10,7 @@ import { ChevronIcon } from '@/components/food/icons';
 import { KcalCard } from '@/components/food/kcal-card';
 import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
+import { MoreNutrients } from '@/components/food/more-nutrients';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { FoodNotesPrompt } from '@/components/food/food-note-parts';
@@ -28,7 +29,7 @@ import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, t
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, findItemIdByKey, isMealGone } from '@/lib/food-items-api';
 import { undoQuickAddSafely } from '@/lib/food-search-flow';
 import { kcalCardWait } from '@/lib/kcal-card-wait';
-import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
+import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, nutrientsOfMeals, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { foodDayReset } from '@/lib/food-day-reset';
 import { HeaderIcons } from '@/components/today/header-icons';
@@ -229,6 +230,7 @@ export default function FoodScreen() {
 
   const meals = useMemo(() => food?.mealsOn(day) ?? [], [food, day]);
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
+  const nutrients = useMemo(() => nutrientsOfMeals(meals), [meals]);
   const groups = useMemo(() => mealGroups<ShownMeal>(meals), [meals]);
   // The strip pages whole weeks and always shows the picked day (page 12 holds the oldest day, 84 days back).
   const weeksBack = Math.min(weeksBackOf(day, today), MAX_WEEKS_BACK);
@@ -364,6 +366,8 @@ export default function FoodScreen() {
         </>
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} loading={cardWait.loading} noTargetsLine={cardWait.noTargetsLine}>
+          {/* Folded again on another day. Planned meals count here too. */}
+          <MoreNutrients key={day} sum={nutrients} of="meals" testID="food-nutrients-day" style={styles.nutrients} />
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
         </KcalCard>
       )}
@@ -484,6 +488,8 @@ const styles = StyleSheet.create({
   undoLine: { width: '100%', maxWidth: contentMaxWidth },
   yourWeek: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
   yourWeekTitle: { flex: 1 },
+  // Close under the line above it, as drawn (the card's own gap is 10).
+  nutrients: { marginTop: -10 },
   titlePad: { paddingHorizontal: 4 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.
