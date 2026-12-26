@@ -63,6 +63,9 @@ export const deleteZeroMeal = (db: SupabaseClient<Database>, id: string, seen: s
 /** The meal an Undo may have emptied. A meal with foods in it stays, also when they are all 0 kcal (water, black coffee). */
 export async function deleteMealIfEmpty(db: SupabaseClient<Database>, id: string) {
   const meal = await readMealSeen(db, id);
-  if (meal.error || !meal.data || meal.data.meal_items.length > 0) return meal.error;
-  return (await deleteZeroMeal(db, id, meal.data.updated_at)).error;
+  // With the answer's HTTP status, as every other meal call (food-api.ts): the queue reads "signed out" from it.
+  if (meal.error) return { ...meal.error, status: meal.status };
+  if (!meal.data || meal.data.meal_items.length > 0) return null;
+  const gone = await deleteZeroMeal(db, id, meal.data.updated_at);
+  return gone.error && { ...gone.error, status: gone.status };
 }
