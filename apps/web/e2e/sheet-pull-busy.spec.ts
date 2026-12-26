@@ -27,6 +27,20 @@ async function slowActions(page: Page, ms: number) {
   });
 }
 
+/** Presses Esc from inside the page as soon as a pop-up's button reads `word`: a few ms later the pop-up knew it was busy anyway. */
+async function escWhenShown(page: Page, word: string) {
+  await page.evaluate((text) => {
+    const seen = new MutationObserver(() => {
+      const button = [...document.querySelectorAll('dialog[open] button, [role="alertdialog"] button')].find((b) => b.textContent?.includes(text));
+      if (!button) return;
+      seen.disconnect();
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.body.dataset.escPressed = '1';
+    });
+    seen.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, word);
+}
+
 test.describe('Customize metrics: saving keeps the sheet open', () => {
   test.use({ viewport: { width: 1280, height: 860 } });
   const sheet = (page: Page) => page.getByRole('dialog', { name: 'Customize metrics' });
@@ -75,17 +89,7 @@ test.describe('Customize metrics: saving keeps the sheet open', () => {
       await page.getByRole('menuitem', { name: 'Delete…' }).click();
       const ask = sheet(page).getByRole('alertdialog');
       const release = await holdActions(page);
-      // Presses Esc from inside the page as soon as the word is there: a few ms later the sheet knew it was busy anyway.
-      await page.evaluate(() => {
-        const seen = new MutationObserver(() => {
-          const button = [...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent?.includes('Deleting…'));
-          if (!button) return;
-          seen.disconnect();
-          button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-          document.body.dataset.escPressed = '1';
-        });
-        seen.observe(document.body, { subtree: true, childList: true, characterData: true });
-      });
+      await escWhenShown(page, 'Deleting…');
       await ask.getByRole('button', { name: 'Delete metric' }).click();
       await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1');
       await sleep(500);
@@ -178,5 +182,47 @@ test.describe('Invite window', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Name')).toHaveValue(typed);
     await expect(dialog.getByRole('alert')).toBeVisible();
+  });
+
+  /** Sends a real invite from the window and waits for "Invite sent to …". */
+  async function sendInvite(page: Page, first: string) {
+    const tag = unique();
+    const workspaceId = await demoWorkspace(admin);
+    cleanup.push(() => admin.from('client_invites').delete().eq('workspace_id', workspaceId).like('last_name', `%${tag}`));
+    await signInAsCoach(page);
+    await page.getByRole('button', { name: 'Invite client', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Invite a client' });
+    await form.getByLabel('First name').fill(first);
+    await form.getByLabel('Last name').fill(`Sent ${tag}`);
+    await form.getByLabel('Email').fill(`${first.toLowerCase()}-${tag}@example.com`);
+    await form.getByRole('button', { name: 'Send invite' }).click();
+    const sent = page.getByRole('dialog', { name: `Invite sent to ${first}` });
+    await expect(sent.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 15_000 });
+    return sent;
+  }
+
+  test('after "Invite sent", x closes the window', async ({ page }) => {
+    const sent = await sendInvite(page, 'Xia');
+    await sent.getByRole('button', { name: 'Close' }).click({ force: true });
+    await expect(sent).toBeHidden({ timeout: 6000 });
+  });
+
+  test('after "Invite sent", Esc closes the window', async ({ page }) => {
+    const sent = await sendInvite(page, 'Esme');
+    await page.keyboard.press('Escape');
+    await expect(sent).toBeHidden({ timeout: 6000 });
+  });
+
+  test('resend: Esc in the very moment "Sending…" shows does not close the window', async ({ page }) => {
+    const { dialog } = await seedInvite(page, 'Rhea');
+    const release = await holdActions(page);
+    await escWhenShown(page, 'Sending…');
+    await dialog.getByRole('button', { name: 'Resend invite' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1');
+    await sleep(500);
+    await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeVisible();
+    release();
+    await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeHidden({ timeout: 15_000 });
+    await expect(dialog).toBeVisible();
   });
 });
