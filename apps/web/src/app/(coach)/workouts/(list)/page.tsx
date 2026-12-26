@@ -3,10 +3,10 @@ import { countExercises } from '@caltracker/shared';
 import { CreateLink, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { escapeLike } from '../exercises/filters';
-import { WorkoutList } from './workout-list';
-import styles from './workouts.module.css';
-import { LibraryTabs } from '../library-tabs';
+import { escapeLike } from '../../exercises/filters';
+import { WorkoutList } from '../workout-list';
+import styles from '../workouts.module.css';
+import { LibraryTabs } from '../../library-tabs';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Workouts' };

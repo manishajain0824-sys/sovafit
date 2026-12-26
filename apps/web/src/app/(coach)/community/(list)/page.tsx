@@ -6,11 +6,11 @@ import { LiveRefresh } from '@/components/live-refresh';
 import { requireCoach } from '@/lib/auth';
 import { renderTime } from '@/lib/live-refresh';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { Composer } from './composer';
-import { loadCommunity } from './data';
-import { Members } from './members';
-import { PostCard } from './post-card';
-import styles from './community.module.css';
+import { Composer } from '../composer';
+import { loadCommunity } from '../data';
+import { Members } from '../members';
+import { PostCard } from '../post-card';
+import styles from '../community.module.css';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Community' };

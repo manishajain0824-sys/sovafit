@@ -1,0 +1,34 @@
+/* Grey loading shapes (C7, approved 24 Dec 2026). Colours, radii and shadows only via var(--ct-*). The shapes never
+   animate (Reduce Motion needs nothing special) and carry no text: the region announces one "Loading". */
+@layer ct-base, ct-ui, ct-shared;
+
+@layer ct-ui {
+.region { display: contents; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.shape { display: block; flex: none; max-width: 100%; background: var(--ct-status-none-bg); }
+.bar { border-radius: 7px; }
+.block { border-radius: var(--ct-radius-tile); }
+.pill { border-radius: var(--ct-radius-pill); }
+.round { border-radius: 50%; }
+.square { border-radius: var(--ct-radius-tile); }
+/* A white card like the real ones (hairline edge, small lift); its rows are 72 px with a hairline between them. */
+.card { display: flex; flex-direction: column; min-width: 0; background: var(--ct-card); border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-card); box-shadow: var(--ct-shadow-sm); overflow: hidden; }
+.row { display: flex; align-items: center; flex: none; gap: 14px; height: var(--row-h, 72px); padding: 0 16px; box-sizing: border-box; min-width: 0; }
+.row + .row { border-top: 1px solid var(--ct-divider); }
+/* A row is as tall as the real page's rows (set per page, per screen size); iPad is 600 to 1199 px, desktop 1200 px and up. */
+@media (max-width: 599.98px) { .row { --row-h: var(--row-h-phone, 72px); } }
+@media (min-width: 600px) and (max-width: 1199.98px) { .row { --row-h: var(--row-h-ipad, 72px); } }
+@media (min-width: 1200px) { .row { --row-h: var(--row-h-desk, 72px); } }
+/* The real wide lists sit a few pixels inside their card. */
+@media (min-width: 600px) { .inset { padding: 0 7px; } }
+/* The strip for the real list's column names; the first row stays where it is. */
+.head { flex: none; height: var(--head-phone, 0px); }
+@media (min-width: 600px) and (max-width: 1199.98px) { .head { height: var(--head-ipad, 0px); } }
+@media (min-width: 1200px) { .head { height: var(--head-desk, 0px); } }
+/* A shape or group moved down to where the real one lands on that screen size. */
+.lift { margin-top: var(--lift-phone, 0px); }
+@media (min-width: 600px) and (max-width: 1199.98px) { .lift { margin-top: var(--lift-ipad, 0px); } }
+@media (min-width: 1200px) { .lift { margin-top: var(--lift-desk, 0px); } }
+.lines { display: flex; flex-direction: column; gap: 9px; min-width: 0; flex: 1; }
+.rowEnd { margin-left: auto; }
+}
