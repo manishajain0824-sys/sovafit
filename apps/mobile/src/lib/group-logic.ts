@@ -86,6 +86,19 @@ export function applyReactionRow(map: ReactionsByMessage, row: GroupReactionRow)
   return { ...map, [row.message_id]: applyMessageReaction(map[row.message_id] ?? [], toReaction(row)) };
 }
 
+/** Someone I just blocked: their reactions go from every message at once (the server hides them from now on). */
+export function withoutReactionsOf(map: ReactionsByMessage, userId: string): ReactionsByMessage {
+  return Object.fromEntries(Object.entries(map).map(([id, rows]) => [id, rows.filter((r) => r.userId !== userId)]));
+}
+
+/**
+ * A photo open full screen stays only while its message is still shown with it: not once the message was deleted or
+ * removed, or left the thread (a coach removed it, I blocked its sender, I am no longer in the group).
+ */
+export function photoStillShown(messages: readonly GroupMessage[], messageId: string): boolean {
+  return messages.some((m) => m.id === messageId && m.removed !== true);
+}
+
 /**
  * After a fresh read of the reactions of `messageIds`: those messages take what the server returned (a message with
  * none left loses its pill), the others keep what is held, and changes that arrived live during the read are applied.

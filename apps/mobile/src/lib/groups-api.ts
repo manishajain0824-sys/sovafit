@@ -15,7 +15,7 @@ import {
 import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
-import { chunk, latestMessageByGroup } from './batch-logic';
+import { chunk, latestMessageByGroup, readAllPages } from './batch-logic';
 import { groupPreview, type GroupMember, type GroupMessageRow, type GroupReactionRow } from './group-logic';
 import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
@@ -29,6 +29,8 @@ const COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, ed
 const REACTION_COLUMNS = 'message_id, user_id, reaction, updated_at';
 const BUCKET = 'group-chat-images';
 export const GROUP_PAGE_SIZE = 100;
+/** Under the 1,000 rows the server returns at once (supabase/config.toml max_rows), so a full page means "ask again". */
+const REACTION_PAGE_SIZE = 500;
 /** Short, so a removed member's links stop working soon. */
 export const GROUP_SIGNED_SECONDS = 600;
 
@@ -105,14 +107,26 @@ export async function loadGroupMessages(groupId: string, before?: string): Promi
 
 /**
  * The reactions of these messages (RLS: only of messages I can see, never a blocked member's). Null when the read
- * failed: reactions are an extra, so the thread still opens and keeps the pills it had.
+ * failed: reactions are an extra, so the thread still opens and keeps the pills it had. Taken-off rows are left out,
+ * and the rest is read in ordered pages: a busy page of 100 messages can hold more rows than one read returns.
  */
 export async function loadGroupReactions(messageIds: readonly string[]): Promise<GroupReactionRow[] | null> {
   const out: GroupReactionRow[] = [];
   for (const ids of chunk(messageIds, GROUP_PAGE_SIZE)) {
-    const { data, error } = await supabase.from('group_message_reactions').select(REACTION_COLUMNS).in('message_id', ids);
-    if (error) return null;
-    out.push(...data);
+    const rows = await readAllPages(async (from, to) => {
+      const { data, error } = await supabase
+        .from('group_message_reactions')
+        .select(REACTION_COLUMNS)
+        .in('message_id', ids)
+        .not('reaction', 'is', null)
+        // One row a person and message (unique), so this order never repeats or skips a row between pages.
+        .order('message_id', { ascending: true })
+        .order('user_id', { ascending: true })
+        .range(from, to);
+      return error ? null : data;
+    }, REACTION_PAGE_SIZE);
+    if (!rows) return null;
+    out.push(...rows);
   }
   return out;
 }

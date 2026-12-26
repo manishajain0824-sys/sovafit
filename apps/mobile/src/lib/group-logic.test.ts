@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { applyChanged, applyReactionRow, canActOn, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { applyChanged, applyReactionRow, canActOn, photoStillShown, withoutReactionsOf, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -212,5 +213,39 @@ describe('a live change to a message already sent (edit, delete)', () => {
   it('after a fresh read: applied to a message of the page or one that just arrived, dropped for any other', () => {
     const out = replaceThread([m('2')], [m('3')], [m('1', { body: 'x', editedAt: at(5) }), m('2', { body: 'new', editedAt: at(5) }), m('3', { body: 'new3', editedAt: at(6) })]);
     expect(out.map((x) => `${x.id}:${x.body}`)).toEqual(['2:new', '3:new3']);
+  });
+});
+
+describe('a photo open full screen', () => {
+  const m = (id: string, over: object = {}) => ({ id, senderId: 'a', body: '', imagePaths: ['p.jpg'], clientMsgId: `c${id}`, createdAt: '2026-12-26T10:00:00Z', ...over });
+  it('stays while its message is in the thread', () => {
+    expect(photoStillShown([m('1'), m('2')], '2')).toBe(true);
+  });
+  it('closes when the message was deleted or removed', () => {
+    expect(photoStillShown([m('1'), m('2', { removed: true, deleted: 'sender', imagePaths: [] })], '2')).toBe(false);
+  });
+  it('closes when the message is gone from the thread (a coach removed it, I blocked its sender, I left)', () => {
+    expect(photoStillShown([m('1')], '2')).toBe(false);
+    expect(photoStillShown([], '2')).toBe(false);
+  });
+  it('the group screen keeps the message with the open photo, closes it by this rule, and drops a blocked person\'s reactions at once', () => {
+    const screen = readFileSync(new URL('../app/(app)/messages/group/[groupId].tsx', import.meta.url), 'utf8');
+    expect(screen).toContain('photoStillShown(messages, openPhoto.messageId)');
+    expect(screen).toContain('setOpenPhoto({ url, messageId: stored.id })');
+    expect(screen).toMatch(/thread\.dropReactionsOf\(s\.senderId\);\s+thread\.refresh\(\);/);
+  });
+});
+
+describe('reactions of someone I just blocked', () => {
+  it('are taken out of every message; the others stay', () => {
+    const map = reactionsByMessage([
+      { message_id: 'm1', user_id: 'a', reaction: 'heart', updated_at: 't' },
+      { message_id: 'm1', user_id: 'b', reaction: 'fire', updated_at: 't' },
+      { message_id: 'm2', user_id: 'b', reaction: 'clap', updated_at: 't' },
+    ]);
+    const out = withoutReactionsOf(map, 'b');
+    expect(out.m1?.map((r) => r.userId)).toEqual(['a']);
+    expect(out.m2).toEqual([]);
+    expect(map.m1).toHaveLength(2);
   });
 });

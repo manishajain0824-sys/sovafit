@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The real useGroupThread, rendered with the fake hook runtime (review of chat actions PR 4): a page of earlier
+// messages that arrives late must never undo a delete or bring a blocked person back.
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
+vi.mock('expo-router', async () => {
+  const { hooks } = await import('./fake-hooks');
+  return { useFocusEffect: (cb: () => void) => hooks.useEffect(cb, [cb]) };
+});
+vi.mock('react-native', () => ({ AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) } }));
+const api = vi.hoisted(() => ({
+  GROUP_PAGE_SIZE: 2,
+  loadGroup: vi.fn(),
+  loadGroupMessages: vi.fn(),
+  loadGroupReactions: vi.fn(),
+  markGroupRead: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('./groups-api', () => api);
+type Live = { onChange: (table: string, row: Record<string, unknown>, event: string) => void };
+const live = vi.hoisted(() => ({ handlers: null as Live | null }));
+vi.mock('./realtime', () => ({
+  subscribeChanges: (_name: string, _specs: unknown, handlers: Live) => {
+    live.handlers = handlers;
+    return () => undefined;
+  },
+}));
+vi.mock('./read-rules', () => ({ shouldMarkRead: () => false }));
+const groups = vi.hoisted(() => ({ me: 'me', onSent: () => () => undefined, refresh: () => Promise.resolve() }));
+vi.mock('./use-groups', () => ({ useGroups: () => groups }));
+
+const { mount, unmount } = await import('./fake-hooks');
+const { useGroupThread } = await import('./use-group-thread');
+type State = ReturnType<typeof useGroupThread>;
+
+const GROUP = { id: 'g1', name: 'Morning crew', iconPath: null, archived: false, mutedUntil: null, lastReadAt: null, members: [] };
+const row = (id: string, over: object = {}) => ({
+  id,
+  sender_id: 'a',
+  body: `words ${id}`,
+  image_paths: [],
+  client_msg_id: `c${id}`,
+  created_at: `2026-12-26T10:0${id}:00Z`,
+  edited_at: null,
+  deleted_at: null,
+  deleted_by: null,
+  images_expired_at: null,
+  ...over,
+});
+const reaction = (message_id: string, user_id: string, r: string | null) => ({ message_id, user_id, reaction: r, updated_at: '2026-12-26T10:09:00Z' });
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const later = <T,>() => {
+  let finish!: (v: T) => void;
+  const promise = new Promise<T>((r) => (finish = r));
+  return { promise, finish };
+};
+
+let view: ReturnType<typeof mount>;
+const state = () => view.result() as State;
+const ids = () => state().messages.map((m) => m.id);
+
+beforeEach(() => {
+  api.loadGroup.mockReset().mockResolvedValue(GROUP);
+  api.loadGroupMessages.mockReset();
+  api.loadGroupReactions.mockReset().mockResolvedValue([]);
+});
+afterEach(() => unmount());
+
+async function open(latest: object[]) {
+  api.loadGroupMessages.mockResolvedValueOnce(latest);
+  view = mount(() => useGroupThread('g1'));
+  await flush();
+}
+
+describe('useGroupThread: earlier messages that arrive late', () => {
+  it('a delete that lands while the earlier page loads is kept: the page does not put the words back', async () => {
+    await open([row('3'), row('2')]);
+    expect(ids()).toEqual(['2', '3']);
+    const page = later<object[]>();
+    api.loadGroupMessages.mockReturnValueOnce(page.promise);
+    const going = state().loadEarlier();
+    // Message 1 is not on screen yet when its sender deletes it.
+    live.handlers?.onChange('group_messages', row('1', { body: '', deleted_at: '2026-12-26T10:08:00Z', deleted_by: 'a' }), 'UPDATE');
+    expect(ids()).toEqual(['2', '3']);
+    page.finish([row('2'), row('1')]);
+    await going;
+    await flush();
+    expect(ids()).toEqual(['1', '2', '3']);
+    expect(state().messages[0]).toMatchObject({ id: '1', body: '', deleted: 'sender', removed: true });
+  });
+
+  it('a page asked for before a block (or my removal) and arriving after it is dropped: rows, "more" and reactions', async () => {
+    await open([row('3'), row('2', { sender_id: 'b' })]);
+    const page = later<object[]>();
+    api.loadGroupMessages.mockReturnValueOnce(page.promise);
+    const going = state().loadEarlier();
+    // I block b; the thread is read again and comes back without b's messages.
+    api.loadGroupMessages.mockResolvedValueOnce([row('4'), row('3')]);
+    state().refresh();
+    await flush();
+    expect(ids()).toEqual(['3', '4']);
+    expect(state().hasMore).toBe(true);
+    api.loadGroupReactions.mockClear();
+    // The page asked for before the block: b's message, and short (it would say "no more").
+    page.finish([row('1', { sender_id: 'b' })]);
+    await going;
+    await flush();
+    expect(ids()).toEqual(['3', '4']);
+    expect(state().hasMore).toBe(true);
+    expect(api.loadGroupReactions).not.toHaveBeenCalled();
+  });
+
+  it('with nothing in between, the earlier page is added and its reactions are read', async () => {
+    await open([row('3'), row('2')]);
+    api.loadGroupMessages.mockResolvedValueOnce([row('2'), row('1')]);
+    api.loadGroupReactions.mockClear();
+    await state().loadEarlier();
+    await flush();
+    expect(ids()).toEqual(['1', '2', '3']);
+    expect(api.loadGroupReactions).toHaveBeenCalledWith(['2', '1']);
+  });
+});
+
+describe('useGroupThread: reactions of someone I block', () => {
+  it('go at once and stay gone when the read after the block fails', async () => {
+    api.loadGroupReactions.mockResolvedValue([reaction('3', 'b', 'heart'), reaction('3', 'c', 'fire')]);
+    await open([row('3'), row('2')]);
+    live.handlers?.onChange('group_message_reactions', reaction('2', 'b', 'clap'), 'INSERT');
+    expect(state().reactions['3']?.map((r) => r.userId)).toEqual(['b', 'c']);
+    expect(state().reactions['2']?.map((r) => r.userId)).toEqual(['b']);
+    state().dropReactionsOf('b');
+    expect(state().reactions['3']?.map((r) => r.userId)).toEqual(['c']);
+    expect(state().reactions['2'] ?? []).toEqual([]);
+    // The read after the block fails (no signal): nothing of b comes back.
+    api.loadGroupMessages.mockRejectedValueOnce(new Error('offline'));
+    state().refresh();
+    await flush();
+    expect(state().reactions['3']?.map((r) => r.userId)).toEqual(['c']);
+    // A later read that works, with a live change of b's from before the block still held: b stays gone.
+    api.loadGroupMessages.mockResolvedValueOnce([row('3'), row('2')]);
+    api.loadGroupReactions.mockResolvedValue([reaction('3', 'c', 'fire')]);
+    state().refresh();
+    await flush();
+    expect(Object.values(state().reactions).flat().map((r) => r.userId)).toEqual(['c']);
+  });
+});

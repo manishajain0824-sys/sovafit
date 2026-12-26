@@ -12,6 +12,7 @@ import {
   replaceReactions,
   replaceThread,
   toGroupMessage,
+  withoutReactionsOf,
   type GroupMessage,
   type GroupMessageRow,
   type GroupReactionRow,
@@ -49,6 +50,7 @@ export function useGroupThread(groupId: string) {
   }, []);
 
   const change = useCallback((message: GroupMessage) => {
+    // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
   }, []);
@@ -57,6 +59,12 @@ export function useGroupThread(groupId: string) {
     // Numbered, so a read applies only what arrived while it was on its way; the newest 200 are kept.
     reacted.current = [...reacted.current.slice(-199), { n: ++reactedCount.current, row }];
     setReactions((prev) => applyReactionRow(prev, row));
+  }, []);
+
+  /** Someone I just blocked: their reactions go at once, whether or not the read that follows works. */
+  const dropReactionsOf = useCallback((userId: string) => {
+    reacted.current = reacted.current.filter((x) => x.row.user_id !== userId);
+    setReactions((prev) => withoutReactionsOf(prev, userId));
   }, []);
 
   /**
@@ -170,10 +178,16 @@ export function useGroupThread(groupId: string) {
   const loadEarlier = useCallback(async () => {
     const oldest = messages[0];
     if (!oldest) return;
+    const mine = run.current;
     const rows = await loadGroupMessages(groupId, oldest.createdAt);
-    setMessages((prev) => mergeFresh(prev, rows.map(toGroupMessage)));
+    // The thread was read again meanwhile (I blocked someone, or was removed from the group): this page was asked
+    // for before that, so it may hold what must no longer be shown. Dropped whole; "Show earlier" asks again.
+    if (mine !== run.current) return;
+    // A page is as old as its request: an edit or delete that arrived live meanwhile, for a message that was not on
+    // screen yet, is put back on top so the page cannot undo it.
+    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, rows.map(toGroupMessage))));
     if (rows.length < GROUP_PAGE_SIZE) setHasMore(false);
-    void readReactions(rows.map((r) => r.id), () => true);
+    void readReactions(rows.map((r) => r.id), () => mine === run.current);
   }, [groupId, messages, readReactions]);
 
   /**
@@ -188,5 +202,5 @@ export function useGroupThread(groupId: string) {
     [refetch],
   );
 
-  return { status, info, messages, reactions, hasMore, refreshing, refresh, loadEarlier, lostPhotos };
+  return { status, info, messages, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos };
 }
