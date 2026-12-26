@@ -884,3 +884,14 @@ Yoke Walk|other|quadriceps|strongman
 Zercher Squats|barbell|quadriceps|strength
 Zottman Curl|dumbbell|biceps|strength
 Zottman Preacher Curl|dumbbell|biceps|strength
+Incline Treadmill Walk|machine|glutes|cardio
+Fan Bike|machine|quadriceps|cardio
+Plank Pull Through|dumbbell|abdominals|strength
+Copenhagen Plank|other|adductors|strength
+Hanging Oblique Raise|body only|abdominals|strength
+Thread the Needle|body only|middle back|stretching
+Star Side Plank|body only|abdominals|strength
+Wall Ball|medicine ball|quadriceps|plyometrics
+Rope Flow Figure Eight|other|shoulders|strength
+Lizard Lunge with Rotation|body only|quadriceps|stretching
+Standing Hip Shift at Wall|body only|abductors|stretching

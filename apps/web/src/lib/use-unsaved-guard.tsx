@@ -98,10 +98,20 @@ export function DiscardPrompt({
   title = 'Discard changes?',
   message,
   onAnswer,
+  keepLabel = 'Keep editing',
+  goLabel = 'Discard',
+  historyId = 'discard-changes',
+  titleSafe = true,
 }: {
   title?: string;
   message: string;
   onAnswer: (discard: boolean) => void;
+  /** Other questions in the same box ("Keep it" / "Delete"): the safe button first, the red one last. */
+  keepLabel?: string;
+  goLabel?: string;
+  historyId?: string;
+  /** False when the title holds a name (a package's): then it stays out of session recordings' safe list. */
+  titleSafe?: boolean;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const answered = useRef(false);
@@ -114,17 +124,17 @@ export function DiscardPrompt({
   return (
     <AdaptiveDialog
       ref={ref}
-      historyId="discard-changes"
+      historyId={historyId}
       role="alertdialog"
       title={title}
-      titleSafe
+      titleSafe={titleSafe}
       describedBy={textId}
       stackFooterOnPhone
       onClose={() => reply(false)}
       footer={
         <>
           <Button variant="secondary" onClick={() => void ref.current?.close().then(() => reply(false))} phSafe>
-            Keep editing
+            {keepLabel}
           </Button>
           <Button
             variant="danger"
@@ -134,7 +144,7 @@ export function DiscardPrompt({
             }}
             phSafe
           >
-            Discard
+            {goLabel}
           </Button>
         </>
       }

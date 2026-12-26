@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { formatPlainLongDay } from '@caltracker/shared';
 import { demoWorkspace, freshClient } from './assign-helpers';
-import { COACH_EMAIL, dateField, moveButton, seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { COACH_EMAIL, dateField, dayTile, moveButton, openDay, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // The client page's Training tab on an iPad (owner feedback, 4 Dec): the Personal bests card shows the 3 newest with
-// "Show all N", its dates are never cut off; a busy day in the week views keeps its column short, folding the other
-// workouts into "+N more", which opens the day's details. Each test seeds its own client and removes it afterwards.
+// "Show all N", its dates are never cut off; a busy day's tile keeps to one mark with the number of workouts, and
+// the selected day lists them all. Each test seeds its own client and removes it afterwards.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const users: string[] = [];
@@ -97,7 +97,7 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
   await expect(page.getByRole('button', { name: 'Show all 11' })).toBeFocused();
 });
 
-test('a busy day folds into "+N more" in the week views; it opens the day with every workout', async ({ page }) => {
+test('a busy day keeps to one mark with the number; the selected day lists every workout with its state', async ({ page }) => {
   const clientId = await newClient('Busy');
   await page.setViewportSize(IPAD_WIDE);
   await signInAsCoach(page);
@@ -111,62 +111,37 @@ test('a busy day folds into "+N more" in the week views; it opens the day with e
   logs.push(await seedLog(admin, { workspaceId, clientId, name: knee, plannedWorkoutId: kneeId, startedAt: new Date(Date.now() - 3_600_000).toISOString(), finishedAt: new Date().toISOString() }));
   await seedWorkout(clientId, corrective, today);
   const mobilityId = await seedWorkout(clientId, mobility, today);
-  const quiet = `Quiet day ${tag}`;
-  await seedWorkout(clientId, quiet, addDays(today, 1));
 
+  const day = page.locator(`[data-selected-day="${today}"]`);
+  const listsAll = async () => {
+    await expect(dayTile(page, today)).toHaveAccessibleName(/, 3 workouts$/);
+    await expect(dayTile(page, today).locator('[data-mark]')).toHaveText('3');
+    await expect(day.getByRole('listitem')).toHaveCount(3);
+    for (const name of [knee, corrective, mobility]) await expect(day.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+    await expect(day.getByRole('link', { name: `View: ${knee}`, exact: true })).toBeVisible();
+    await expect(day.getByRole('link', { name: `Open: ${corrective}`, exact: true })).toBeVisible();
+    await expect(day.getByRole('button', { name: /^Add workout to / })).toBeVisible();
+  };
   await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
-  const day = page.locator(`[data-date="${today}"]`);
-  // The card shown is the first that still needs doing, not the done one that comes first in the schedule.
-  await expect(day.getByRole('listitem').filter({ hasText: corrective })).toBeVisible();
-  await expect(day.getByRole('listitem').filter({ hasText: knee })).toBeHidden();
-  await expect(day.getByRole('listitem').filter({ hasText: mobility })).toBeHidden();
-  const more = day.getByRole('button', { name: /^\+2 more \(1 to do, 1 done\): show all 3 workouts on / });
-  await expect(more).toBeVisible();
-  await expect(more).toContainText('1 to do');
-  await expect(more).toContainText('1 done');
-  // The "+" stays on the day.
-  await expect(day.getByRole('button', { name: /^Add workout to / })).toBeAttached();
-  // The busy day's column is no taller than one card's day: the week row stays compact.
-  const height = async (date: string) => (await page.locator(`[data-date="${date}"]`).boundingBox())!.height;
-  expect(await height(today)).toBeLessThan(420);
+  await listsAll();
 
-  // Open it from the keyboard: every workout, each with its state; Esc closes it and focus comes back.
-  await more.focus();
-  await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: formatPlainLongDay(today) });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('listitem')).toHaveCount(3);
-  await expect(dialog.getByRole('listitem').filter({ hasText: knee }).getByRole('link', { name: `Done: view the ${knee} log` })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(more).toBeFocused();
-
-  // A card's name in the details opens the workout; Back comes back to the week.
-  await more.click();
-  await dialog.getByRole('link', { name: mobility }).click();
+  // Open goes to the workout; Back comes back to the week and the day.
+  await day.getByRole('link', { name: `Open: ${mobility}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/workouts/${mobilityId}`));
   await page.goBack();
   await expect(page).toHaveURL(/view=1w/);
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.locator(`[data-date="${today}"]`).getByRole('button', { name: /^\+2 more/ })).toBeVisible();
+  await listsAll();
 
-  // The month view folds the same way.
+  // The month view and a phone say the same.
   await page.goto(`/clients/${clientId}/training?view=month`);
-  const monthDay = page.locator(`[data-date="${today}"]`);
-  await expect(monthDay.getByText(corrective)).toBeVisible();
-  await expect(monthDay.getByText(knee)).toBeHidden();
-  await expect(monthDay.getByRole('button', { name: /^\+2 more/ })).toBeVisible();
-
-  // A phone's list of days has room for them all: nothing folds.
+  await openDay(page, today);
+  await listsAll();
   await page.setViewportSize(PHONE);
   await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
-  await showPhoneCalendar(page);
-  const phoneDay = page.locator(`[data-date="${today}"]`);
-  for (const name of [knee, corrective, mobility]) await expect(phoneDay.getByRole('listitem').filter({ hasText: name })).toBeVisible();
-  await expect(phoneDay.getByRole('button', { name: /^\+2 more/ })).toBeHidden();
+  await listsAll();
 });
 
-test('a card dropped by keyboard onto a busy day, where it folds, leaves focus on that day\'s "+N more"', async ({ page }) => {
+test('a workout dropped by keyboard onto a busy day leaves focus on that day, which now lists both', async ({ page }) => {
   const clientId = await newClient('KeyDrop');
   await page.setViewportSize(IPAD_WIDE);
   await signInAsCoach(page);
@@ -177,31 +152,44 @@ test('a card dropped by keyboard onto a busy day, where it folds, leaves focus o
   const target = addDays(nextMonday, 1);
   const from = addDays(nextMonday, 3);
   const tag = unique();
-  // Seeded first, so it stays the day's first card; the moved one folds behind "+1 more".
   const staying = `Staying ${tag}`;
   const moving = `Moving ${tag}`;
   await seedWorkout(clientId, staying, target);
   const movingId = await seedWorkout(clientId, moving, from);
 
   await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
-  const handle = page.locator(`[data-date="${from}"]`).getByRole('button', { name: moving, exact: true });
+  const handle = (await openDay(page, from)).getByRole('button', { name: moving, exact: true });
   await handle.focus();
   await page.keyboard.press('Space');
-  // Arrow left until dnd-kit says the card is over the target day, then drop it.
+  // Arrow left (the first one lands on its own day) until dnd-kit says the workout is over the target day, then drop it.
   const live = page.locator('[id^="DndLiveRegion"]');
   const over = `is over ${formatPlainLongDay(target)}`;
-  for (let i = 0; i < 20 && !(await live.textContent())?.includes(over); i++) await page.keyboard.press('ArrowLeft');
+  await expect(live).toContainText('Picked up');
+  // dnd-kit starts listening for arrows, and measures the days, a moment after it says "Picked up", so the first arrow
+  // can get lost. Pressing it again is safe: until the workout is over a day, every arrow lands on its own day.
+  await expect(async () => {
+    if ((await live.textContent())?.includes('Picked up')) await page.keyboard.press('ArrowLeft');
+    await expect(live).toContainText('is over', { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  // One press at a time: on a slow page the words come later than the next press, and the loop ran past the target day.
+  for (let i = 0; i < 20; i++) {
+    const said = (await live.textContent()) ?? '';
+    if (said.includes(over)) break;
+    await page.keyboard.press('ArrowLeft');
+    await expect(live, 'the next day is announced').not.toHaveText(said);
+  }
   await expect(live).toContainText(over);
   await page.keyboard.press('Space');
 
-  const busy = page.locator(`[data-date="${target}"]`);
-  await expect(busy.getByRole('listitem').filter({ hasText: staying })).toBeVisible();
-  await expect(busy.getByRole('listitem').filter({ hasText: moving })).toBeHidden();
-  await expect(busy.getByRole('button', { name: /^\+1 more/ })).toBeFocused();
+  await expect(dayTile(page, target)).toBeFocused();
+  await expect(dayTile(page, target)).toHaveAccessibleName(/, 2 workouts$/);
+  await page.keyboard.press('Enter');
+  const busy = page.locator(`[data-selected-day="${target}"]`);
+  for (const name of [staying, moving]) await expect(busy.getByRole('listitem').filter({ hasText: name })).toBeVisible();
   await expect.poll(async () => (await admin.from('workouts').select('scheduled_on').eq('id', movingId).single()).data?.scheduled_on).toBe(target);
 });
 
-test('a folded workout is managed from the day\'s pop-up: moved, deleted and logged, each dialog in the pop-up\'s place', async ({ page }) => {
+test('a busy day\'s workouts are managed from the selected day: moved, deleted and logged', async ({ page }) => {
   // Three round trips through dialogs and the session page: more than the default 30 s on a busy runner.
   test.slow();
   const clientId = await newClient('Manage');
@@ -222,41 +210,34 @@ test('a folded workout is managed from the day\'s pop-up: moved, deleted and log
 
   // Two weeks on screen, so the day the workout moves to (two days on) is always shown.
   await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
-  const day = page.locator(`[data-date="${today}"]`);
-  const details = page.getByRole('dialog', { name: formatPlainLongDay(today) });
-  const openDetails = async (more: number) => {
-    await day.getByRole('button', { name: new RegExp(`^\\+${more} more`) }).click();
-    await expect(details).toBeVisible();
-  };
+  const day = await openDay(page, today);
   const options = async (name: string, item: string) => {
-    await details.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-    await details.getByRole('menuitem', { name: item }).click();
+    await day.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await day.getByRole('menuitem', { name: item }).click();
   };
+  // Its own ⋯ has gone with it: focus goes to the first ⋯ still on the day.
+  const firstOptions = day.getByRole('button', { name: `Options for ${lead}`, exact: true });
 
-  // Move: the pop-up closes and the Move dialog opens in its place; focus lands on the moved card.
-  await openDetails(3);
   await options(moving, 'Move to…');
   const move = page.getByRole('dialog', { name: `Move ${moving}` });
   await expect(move).toBeVisible();
-  await expect(details).toBeHidden();
   await (await dateField(move)).fill(later);
   await moveButton(move).click();
   await expect(move).toBeHidden();
   await expect.poll(async () => (await admin.from('workouts').select('scheduled_on').eq('id', movingId).single()).data?.scheduled_on).toBe(later);
-  await expect(page.locator(`[data-date="${later}"]`).getByRole('button', { name: moving, exact: true })).toBeFocused();
+  await expect(day.getByRole('listitem')).toHaveCount(3);
+  await expect(firstOptions).toBeFocused();
+  await expect(dayTile(page, later)).toHaveAccessibleName(/, Planned$/);
 
-  // Delete: confirmed in its own dialog; focus comes back to the day's "+N more".
-  await openDetails(2);
   await options(deleting, 'Delete');
   const confirm = page.getByRole('alertdialog', { name: `Delete ${deleting}?` });
-  await expect(details).toBeHidden();
   await confirm.getByRole('button', { name: 'Delete workout' }).click();
   await expect(confirm).toBeHidden();
   await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', deletingId).maybeSingle()).data).toBeNull();
-  await expect(day.getByRole('button', { name: /^\+1 more/ })).toBeFocused();
+  await expect(day.getByRole('listitem')).toHaveCount(2);
+  await expect(firstOptions).toBeFocused();
 
-  // Log session: a link, straight from the pop-up to the session page.
-  await openDetails(1);
+  // Log session: a link, straight to the session page.
   await options(logging, 'Log session');
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/log/${loggingId}$`));
   await page.getByRole('button', { name: 'Start session' }).click();

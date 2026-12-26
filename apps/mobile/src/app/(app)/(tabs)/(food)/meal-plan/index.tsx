@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MY_PLAN_TEXT, addDays, cycleWeekOf, fitChip, fitCheck, localToday, longDayLabel, planMadeForLine, planRunsLine, plannedDayLine, startOfWeek, type IsoDate } from '@caltracker/shared';
 import { FitChipView } from '@/components/food/plan-parts';
@@ -10,6 +10,7 @@ import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
+import { foodDayReset } from '@/lib/food-day-reset';
 import { dayOf } from '@/lib/meal-plan-logic';
 import { mealCards, type MealCard } from '@/lib/my-meal-plan-cards';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -33,6 +34,12 @@ export default function MyMealPlanScreen() {
   const [hint, setHint] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [open, setOpen] = useState<MealCard | null>(null);
+  // The sheet keeps Food's picked day, like every open sheet (food-day-reset.ts).
+  const sheetOpen = open !== null;
+  useEffect(() => {
+    foodDayReset.planSheetOpen(sheetOpen);
+    return () => foodDayReset.planSheetOpen(false);
+  }, [sheetOpen]);
   const { data, view } = plan;
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day), i)), [day]);
   const cards = useMemo(() => (view && data ? mealCards(view, data.media) : []), [view, data]);

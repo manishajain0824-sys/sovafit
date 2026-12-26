@@ -1,19 +1,21 @@
 // The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, weightReadsEach, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
 /** The faint word in an empty added-weight box: bodyweight alone. */
 export const BW_PLACEHOLDER = 'BW';
 
+export type SetsPill = 'Weight per hand' | 'Each side';
+
 export type SetsCardModel = {
   /** The column headings, all one size: "SET", then one per box ("LB" / "+LB", "REPS", "TIME"). */
   headings: string[];
   rows: RowModel[];
-  /** "Each side" in the card's header (the boxes keep the short LB / REPS); null for none. */
-  pill: string | null;
+  /** "Weight per hand" then "Each side" in the card's header (the boxes keep the short LB / REPS); empty for none. */
+  pills: SetsPill[];
   /** The exercise has the optional added weight column ("+LB", BW). */
   bodyweight: boolean;
   /** Cardio (treadmill, bike...): one session with intervals; no drop sets. */
@@ -78,7 +80,7 @@ export function setsCard(
   return {
     headings,
     rows: marked,
-    pill: ex.eachSide === true ? 'Each side' : null,
+    pills: [...(weightReadsEach(ex) ? (['Weight per hand'] as const) : []), ...(ex.eachSide === true ? (['Each side'] as const) : [])],
     bodyweight,
     cardio,
     title: words.heading,

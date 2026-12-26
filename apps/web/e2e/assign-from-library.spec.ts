@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedLog, serviceClient, signInAsCoach, dateField } from './helpers';
+import { seedLog, serviceClient, signInAsCoach, dateField, openDay } from './helpers';
 import {
   addDays,
   browserToday,
@@ -81,7 +81,7 @@ test('assign a library workout to three clients from the Workouts list in 5 clic
 
   // It is on the client's calendar.
   await page.goto(`/clients/${ids[0]}/training`);
-  await expect(page.locator(`[data-date="${today}"]`).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await openDay(page, today)).getByRole('button', { name, exact: true })).toBeVisible();
 });
 
 test('assign a program from its page: a clash shows first, then Add alongside assigns everyone', async ({ page }) => {

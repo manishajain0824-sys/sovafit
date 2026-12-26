@@ -9,6 +9,7 @@ import { shareHref, stickerShareCard } from '@/lib/community-share';
 import { useSaveCard } from '@/lib/use-save-card';
 import { sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { SaveImageButton } from './save-image-button';
 import { OffScreen, ShareCard } from './share-card';
 import { FitStickerCard } from './sticker-card';
 import { zooStickerCard } from '@/lib/sticker-card-logic';
@@ -83,7 +84,7 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
           ) : null}
           {item.owned ? (
             <>
-              <Button variant="secondary" title="Save image" testID="sheet-save" busy={saving} onPress={() => void save()} />
+              <SaveImageButton testID="sheet-save" saving={saving} onSave={() => void save()} />
               <Toast message={toast} onHide={clearToast} testID="sheet-save-toast" />
               <OffScreen>
                 <ShareCard ref={card} data={zooCard(item)} />

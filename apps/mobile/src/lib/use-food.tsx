@@ -20,10 +20,14 @@ import {
 } from '@caltracker/shared';
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
+import { putAdded, type AddedFood } from './added-food';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
-import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
+import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, withoutDeleted, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
+import type { TargetsRead } from './kcal-card-wait';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
+import { sendAsOutbox } from './send-as';
+import { tidyNow } from './food-send';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
 import { fetchFeedbackState, fetchTempGoals, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
@@ -45,6 +49,8 @@ type FoodState = {
   dayFeedback: (day: IsoDate, eaten: number | null, target: number | null) => Feedback | null;
   weekFeedback: (week: WeekView) => Feedback | null;
   /** Who set the active goal (null until known, e.g. offline): the card says "Changed by you" for the client's own. */
+  /** Whether the coach's targets were really read (a null `targets` alone can't tell "none" from "not read yet"). */
+  targetsRead: TargetsRead;
   goalSource: GoalSource | null;
   /** The one-line confirmation after the client saved their goals (shown once on the Food tab). */
   goalNotice: string | null;
@@ -56,9 +62,16 @@ type FoodState = {
   offlineOn: (day: IsoDate) => boolean;
   /** Loads a day (and the targets) from the server; the saved copy shows meanwhile. */
   loadDay: (day: IsoDate) => Promise<void>;
+  /**
+   * Puts a food the server just took into its day at once and reads the day again behind it. False (nothing put, no read
+   * started) when the phone doesn't know the whole meal: wait for loadDay then.
+   */
+  putAddedFood: (day: IsoDate, added: AddedFood) => boolean;
   findMeal: (id: string) => ShownMeal | null;
   save: (before: MealRecord | null, draft: MealDraft, photo: PhotoChoice) => Promise<void>;
   remove: (meal: MealRecord) => Promise<void>;
+  /** After an Undo: deletes the meal if nothing is left in it. No signal = it waits with the other unsent meals. */
+  tidyMeal: (mealId: string) => Promise<void>;
   retry: (opId: string) => void;
   discard: (opId: string) => void;
   /** Saves and deletes the server refused, waiting for Retry or Discard. */
@@ -78,6 +91,12 @@ type FoodState = {
   copied: ReadonlySet<string>;
   /** Undo of a copy: these meals' copies are offered again. */
   unmarkCopies: (mealIds: readonly string[]) => Promise<void>;
+  /** Leaves out the meals deleted on this phone (a list read before the delete still has them): Today's plan. */
+  withoutDeleted: <T extends { id: string }>(meals: readonly T[]) => T[];
+  /** The meals of one Logged meals row (MealSearchItem.key) that still wait to be sent. */
+  queuedInRow: (rowKey: string, today: IsoDate) => string[];
+  /** Sends what waits; true once none of these meals waits any more. */
+  sendNow: (mealIds: readonly string[]) => Promise<boolean>;
 };
 
 const FoodContext = createContext<FoodState | null>(null);
@@ -104,13 +123,17 @@ function localFiles(op: FoodOp): LocalMealPhoto[] {
 
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [days, setDays] = useState<Record<IsoDate, DayState>>({});
+  const daysRef = useRef(days);
+  daysRef.current = days;
   const [targets, setTargets] = useState<MacroTargets | null>(null);
+  const [targetsRead, setTargetsRead] = useState<TargetsRead>('unknown');
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
   const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
   const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
   const [tempsFailed, setTempsFailed] = useState(false);
   const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
   const [history, setHistory] = useState<HistoryMeal[]>([]);
   const [coachMeals, setCoachMeals] = useState<CoachMeal[]>([]);
   const coach = useCoachProfile();
@@ -163,11 +186,13 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       storage: AsyncStorage,
       userId: me,
       workspaceId,
-      send: sendFoodOp,
+      send: sendAsOutbox(me, sendFoodOp),
       onChange: setOps,
       onSent: (op) => {
         // Audit 2: into the days first, in the same render the queue drops it (no flash back, no ghost on a failed read).
         setDays((d) => applySentOp(d, op));
+        if (op.kind === 'delete') setDeleted((ids) => new Set(ids).add(op.mealId));
+        setHistory((h) => historyWithOps(h, [op]));
         deletePhotoFiles(localFiles(op));
         // The saved copy replaces the queued one: read its day again (and the day it moved from, if any).
         for (const day of loadedDays.current) void refreshDay(day);
@@ -269,8 +294,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       await Promise.all([
         refreshDay(day),
         fetchTargets(me, workspaceId)
-          .then(setTargets)
-          .catch(() => undefined),
+          .then((t) => {
+            setTargets(t);
+            setTargetsRead('read');
+          })
+          // A failed read keeps what was read before; with nothing read, the card must not say "no targets".
+          .catch(() => setTargetsRead((s) => (s === 'read' ? s : 'failed'))),
         fetchGoalSource(me, workspaceId)
           .then(setGoalSource)
           .catch(() => undefined),
@@ -280,6 +309,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       ]);
     },
     [me, workspaceId, refreshDay, refreshHistory, loadCoachMeals, refreshPlan],
+  );
+
+  const putAddedFood = useCallback(
+    // Its read takes a newer ticket, so one that started before the add can't take the food out again.
+    (day: IsoDate, added: AddedFood) => putAdded({ days: daysRef.current, setDays, loadDay }, day, added),
+    [loadDay],
   );
 
   const value = useMemo<FoodState>(() => {
@@ -302,6 +337,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadCoachMeals,
       copied,
       unmarkCopies: (ids) => marks.removeMeals(ids),
+      withoutDeleted: (meals) => withoutDeleted(meals, ops, deleted),
+      queuedInRow: (rowKey, today) => queuedInRow(ops, rowKey, today),
+      async sendNow(ids) {
+        const box = boxRef.current;
+        if (!box) return false;
+        await box.flush();
+        return !box.items().some((o) => o.kind === 'save' && ids.includes(o.meal.id));
+      },
       async logMeals(items, when) {
         const box = boxRef.current;
         if (!box) return [];
@@ -314,6 +357,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         return out;
       },
       targets,
+      targetsRead,
       goalSource,
       goalNotice,
       setGoalNotice,
@@ -321,6 +365,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       statusOf: (day) => days[day]?.status ?? 'loading',
       offlineOn: (day) => foodOffline(days[day]?.status ?? 'loading', tempsFailed),
       loadDay,
+      putAddedFood,
       findMeal: (id) => byId.get(id) ?? null,
       failed: ops.filter((o) => o.state === 'failed'),
       async save(before, draft, photo) {
@@ -348,10 +393,15 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         await marks.removeMeals([meal.id]).catch(() => undefined);
         void box.flush();
       },
+      async tidyMeal(mealId) {
+        const op: FoodOp = { opId: randomUUID(), createdAt: new Date().toISOString(), state: 'sending', kind: 'tidy', mealId, dropPaths: [] };
+        // Straight away, with the queue's own rule: only while this queue's writer is the one signed in.
+        await tidyNow({ send: sendAsOutbox(me, sendFoodOp), enqueue: (o) => boxRef.current?.enqueue(o) }, op);
+      },
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
+  }, [days, ops, deleted, targets, targetsRead, plan, goalSource, goalNotice, loadDay, putAddedFood, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }

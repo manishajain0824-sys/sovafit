@@ -24,7 +24,7 @@ returns text language sql as $$
 $$;
 -- Clears the per-coach broadcast counters (as postgres) so the next send isn't held by the 1-a-minute limit.
 create function tests.bc_reset(p_coach uuid) returns void language sql as $$
-  delete from private.rate_counters where key = 'broadcast:' || p_coach::text;
+  delete from private.rate_counters where key like 'broadcast:' || p_coach::text || '%';
 $$;
 grant execute on function tests.bc_err(text), tests.bc_send(uuid, uuid[], text, uuid, boolean) to authenticated;
 
@@ -142,20 +142,20 @@ reset role;
 -- ---------- Daily limits ----------
 select tests.bc_reset(:'coach');
 insert into private.rate_counters (key, window_start, hits)
-values ('broadcast:' || :'coach', to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 5);
+values (private.rate_counter_key('broadcast:' || :'coach', interval '1 day'), to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 5);
 select tests.act_as(:'coach');
 select is(tests.bc_send(:'ws', null, 'Sixth', gen_random_uuid()), 'PT429:broadcasts_per_day', 'five broadcasts a day');
 reset role;
 select tests.bc_reset(:'coach');
-delete from private.rate_counters where key = 'broadcast_ws:' || :'ws';
+delete from private.rate_counters where key = private.rate_counter_key('broadcast_ws:' || :'ws', interval '1 day');
 insert into private.rate_counters (key, window_start, hits)
-values ('broadcast_ws:' || :'ws', to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 498);
+values (private.rate_counter_key('broadcast_ws:' || :'ws', interval '1 day'), to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 498);
 select tests.act_as(:'coach');
 select is(tests.bc_send(:'ws', null, 'Over quota', gen_random_uuid()), 'PT429:deliveries_per_day',
   '500 deliveries a day per workspace (3 more would pass it)');
 select is((select count(*)::int from public.messages where body = 'Over quota'), 0, 'nothing is sent');
 reset role;
-delete from private.rate_counters where key = 'broadcast_ws:' || :'ws';
+delete from private.rate_counters where key = private.rate_counter_key('broadcast_ws:' || :'ws', interval '1 day');
 
 -- ---------- Paused clients are skipped while the billing lock is on ----------
 update public.app_config set billing_enforced = true, billing_lock_min_build = 1, ios_min_build = greatest(ios_min_build, 1);

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type ColorValue, type Na
 import { photoDisplaySize } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { useReduceMotion } from '@/components/ui';
+import { PageDots } from '@/components/ui/page-dots';
 import { carouselPage, counterOnCardPage, galleryFrame, galleryPageCount, CARD_PAGE_PAD } from '@/lib/photo-carousel';
 import { onPhoto, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -110,11 +111,7 @@ export function PhotoCarousel({
           <Text style={[text('caption'), { color: onPhoto.text }]}>{`${page + 1}/${count}`}</Text>
         </View>
       </View>
-      <View style={[styles.dots, { gap: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="post-photo-dots">
-        {Array.from({ length: count }, (_, i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: i === page ? palette.brand : palette.divider }]} />
-        ))}
-      </View>
+      <PageDots count={count} page={page} testID="post-photo-dots" />
     </View>
   );
 }
@@ -122,6 +119,4 @@ export function PhotoCarousel({
 const styles = StyleSheet.create({
   page: { alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  dot: { width: 6, height: 6, borderRadius: 3 },
 });

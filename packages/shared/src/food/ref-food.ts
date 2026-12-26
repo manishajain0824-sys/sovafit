@@ -112,7 +112,8 @@ export function parseRefRows(rows: unknown): RefFood[] {
     const sourceId = typeof r.source_id === 'string' ? r.source_id : '';
     const brand = typeof r.brand === 'string' && r.brand.trim() !== '' ? r.brand.trim() : null;
     const per100g = { ...emptyNutrients(), kcal: num(r.kcal), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g), fiber: num(r.fiber_g) };
-    if (r.fiber_g === null) per100g.unknown = ['fiber'];
+    // The search answer has no sugar, saturated fat or sodium: not known until withLabelNumbers fills them in.
+    per100g.unknown = [...(r.fiber_g === null || r.fiber_g === undefined ? (['fiber'] as const) : []), 'sugar', 'satFat', 'sodium'];
     out.push({
       versionId: r.version_id,
       source: 'ref',
@@ -125,6 +126,31 @@ export function parseRefRows(rows: unknown): RefFood[] {
     });
   }
   return out;
+}
+
+/** The label numbers of a food_versions row that the search answer leaves out. */
+export type LabelNumbersRow = { id: string; sugar_g: number | string | null; sat_fat_g: number | string | null; sodium_mg: number | string | null; micros: unknown };
+
+/** Found foods with the label numbers of their versions. A food without a row, or a number the row leaves empty, stays not known. */
+export function withLabelNumbers<T extends LoggableFood>(foods: readonly T[], rows: readonly LabelNumbersRow[]): T[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return foods.map((f) => {
+    const row = byId.get(f.versionId);
+    if (!row) return f;
+    const { unknown, ...known } = f.snapshot.per100g;
+    const per100g: LoggableFood['snapshot']['per100g'] = { ...known, micros: { ...known.micros } };
+    const blank = new Set(unknown);
+    for (const [key, value] of [['sugar', row.sugar_g], ['satFat', row.sat_fat_g], ['sodium', row.sodium_mg]] as const) {
+      if (value === null) blank.add(key);
+      else {
+        per100g[key] = num(value);
+        blank.delete(key);
+      }
+    }
+    if (blank.size > 0) per100g.unknown = [...blank];
+    if (row.micros && typeof row.micros === 'object' && !Array.isArray(row.micros)) for (const [k, n] of Object.entries(row.micros)) if (typeof n === 'number' && Number.isFinite(n)) per100g.micros[k] = n;
+    return { ...f, snapshot: { ...f.snapshot, per100g } };
+  });
 }
 
 /**

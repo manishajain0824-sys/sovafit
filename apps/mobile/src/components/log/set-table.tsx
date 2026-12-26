@@ -21,7 +21,8 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { clockTyping, formatClock, parseClock, type ActualPatch, type StepField } from '@caltracker/shared';
 import { TimeWheelSheet } from '@/components/log-v2/time-wheel-sheet';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
-import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
+import { boxPlaceholder, cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
+import { setSwipeOpens } from '@/lib/row-swipe';
 import { revealDelta } from '@/lib/keyboard-reveal';
 import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
 import { setKeyboardProps } from '@/lib/set-keyboard';
@@ -546,7 +547,7 @@ export function Cell({
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
-      placeholder={cellPlaceholder(cell, row.done) || (row.done ? '' : '–')}
+      placeholder={boxPlaceholder(cell, row.done)}
       placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
         if (cell.field === 'duration') {
@@ -998,6 +999,18 @@ export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () =
     },
     [host],
   );
+  const letGoRef = useRef<(dx: number, vx: number) => void>(() => undefined);
+  letGoRef.current = (dx, vx) => {
+    hold(false);
+    if (state.current.deletable && setSwipeOpens((state.current.open ? -SWIPE_WIDTH : 0) + dx, vx, SWIPE_WIDTH)) {
+      state.current.open = true;
+      setOpen(true);
+      host?.opened(closeRef);
+      settle(-SWIPE_WIDTH);
+    } else {
+      close();
+    }
+  };
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -1018,23 +1031,9 @@ export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () =
           x.setValue(v);
         },
         onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: (_e, g) => {
-          hold(false);
-          const base = state.current.open ? -SWIPE_WIDTH : 0;
-          const to = base + g.dx;
-          if (state.current.deletable && (to < -SWIPE_WIDTH / 2 || g.vx < -0.5)) {
-            state.current.open = true;
-            setOpen(true);
-            host?.opened(closeRef);
-            settle(-SWIPE_WIDTH);
-          } else {
-            closeRef.current();
-          }
-        },
-        onPanResponderTerminate: () => {
-          hold(false);
-          closeRef.current();
-        },
+        onPanResponderRelease: (_e, g) => letGoRef.current(g.dx, g.vx),
+        // The system took the finger: the row settles by where it is, it doesn't snap shut.
+        onPanResponderTerminate: (_e, g) => letGoRef.current(g.dx, 0),
       }),
     [host, x],
   );

@@ -48,7 +48,7 @@ env:
     id: round-label
     text: 'Superset B · Round 1 of 4'
 - assertVisible:
-    id: sets-pill-1-0
+    id: sets-pill-1-0-side
     text: 'Each side'
 
 # ---- Tick set 1 (Stay, so it does not move on), then open History ----

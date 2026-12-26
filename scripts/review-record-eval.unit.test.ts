@@ -484,6 +484,7 @@ describe('review-record-eval.sh', () => {
       '.claude/settings.json',
       'CLAUDE.md',
       'SECURITY.md',
+      'docs/security-model.md',
       'apps/web/src/middleware.ts',
       'apps/admin/src/lib/supabase/middleware.ts',
       'pnpm-lock.yaml',

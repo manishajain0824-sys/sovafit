@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- test doubles: mocked server actions return untyped promises and act() callbacks are async by contract */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { addDays, localToday } from '@caltracker/shared';
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 
@@ -49,6 +49,11 @@ async function type(el: HTMLElement, value: string) {
   });
 }
 const click = (el: HTMLElement) => act(async () => { el.click(); });
+
+// The first import of the builder loads and transforms the whole page (about 70% of the first test's time when measured).
+// On a busy CI runner that alone took the first test to its 5 s limit, so it happens here, once, with its own limit;
+// mount() then gets the loaded module at once.
+beforeAll(async () => { await import('./plan-builder'); }, 60_000);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -366,7 +371,12 @@ describe('New meal plan page flows', () => {
 
   const T = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const runOf = (planId: string, name: string, from: number, to: number) => ({ planId, name, startsOn: addDays(T, from), endsOn: addDays(T, to) });
-  const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => ({ ...her(id, first), runs });
+  // The runs are dated from the real day, so the client's own "today" must be that day too. With her()'s fixed 22 Dec, a
+  // plan that began 3 days ago counted as coming up from 26 Dec on.
+  const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => {
+    const c = her(id, first);
+    return { ...c, hers: { ...c.hers, today: T }, runs };
+  };
   const pickByName = async (text: string) => { await type(q('plan-for')!, text); await click(q('plan-for-match')!); };
 
   it('f1/f2/f3: running other plans, for 1, 2 and 3 clients (this plan never counts)', async () => {
@@ -839,8 +849,15 @@ describe('New meal plan page flows', () => {
     expect(host.textContent).not.toContain('3 higher days is the most');
   });
 
+  /** Stops the page's timers: a key's own change is told from a pick by a 100 ms timer, which a busy test computer would outlast. */
+  const stopTimers = () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+  };
+
   it('MUST2: arrow keys on the closed Copy week select only move the choice; Enter copies; week 3 is reachable', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopTimers();
     const sel = q('copy-week') as HTMLSelectElement;
     expect([...sel.options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(['2', '3']);
     await act(async () => { sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
@@ -857,6 +874,7 @@ describe('New meal plan page flows', () => {
 
   it.each(['w', 'Home', 'End', 'PageDown'])('MUST (a): key %s on the closed Copy week select only moves the choice', async (key) => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopTimers();
     await keyDown(key);
     await pickWeek('3');
     await click(q('week-3')!);
@@ -865,18 +883,29 @@ describe('New meal plan page flows', () => {
 
   it('MUST (b): a change that comes later than the key (the Mac list opened by the arrow) copies, even if keyup never came', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
-    const now = vi.spyOn(Date, 'now');
-    now.mockReturnValue(1_000);
+    stopTimers();
     await keyDown('ArrowDown');
-    now.mockReturnValue(1_600); // picked from the open list half a second later
+    vi.advanceTimersByTime(600); // picked from the open list half a second later
     await pickWeek('3');
-    now.mockRestore();
     await click(q('week-3')!);
     expect(q('cell-1-Lunch')?.textContent).toContain('Soup');
   });
 
+  it('MUST (c): a key on a page too busy to react for half a second still only moves the choice', async () => {
+    await mount(base({ cycleWeeks: 3 }), []);
+    stopTimers();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    onTestFinished(() => now.mockRestore());
+    await keyDown('ArrowDown');
+    now.mockReturnValue(1_500); // time passes, but a busy page runs no timer before the key's own change
+    await pickWeek('3');
+    await click(q('week-3')!);
+    expect(q('cell-1-Lunch')?.textContent).not.toContain('Soup');
+  });
+
   it('MUST: blur after arrow keys drops the pending choice and copies nothing', async () => {
     await mount(base({ cycleWeeks: 3 }), []);
+    stopTimers();
     await keyDown('ArrowDown');
     await pickWeek('2');
     expect((q('copy-week') as HTMLSelectElement).value).toBe('2');

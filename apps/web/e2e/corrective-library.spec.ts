@@ -92,7 +92,10 @@ for (const { size, use } of SIZES) {
       await dialog.getByRole('group', { name: 'Muscle group list' }).getByRole('button', { name: 'Glute medius' }).click();
       await expect(dialog.getByRole('list', { name: 'Picked muscle groups' })).toContainText('Glute medius');
       // The body map shows the pick: tapping the right glute medius on the back figure turns that side off.
-      const rightGlute = await dialog.locator('svg[data-view="back"] [data-region="glute_medius.R"]').first().boundingBox();
+      const rightGluteArea = dialog.locator('svg[data-view="back"] [data-region="glute_medius.R"]').first();
+      // The tap below goes to a point on the screen, so the figure has to be on it: the list above can scroll it away.
+      await rightGluteArea.scrollIntoViewIfNeeded();
+      const rightGlute = await rightGluteArea.boundingBox();
       if (use.hasTouch) await page.touchscreen.tap(rightGlute!.x + rightGlute!.width / 2, rightGlute!.y + rightGlute!.height / 2);
       else await page.mouse.click(rightGlute!.x + rightGlute!.width / 2, rightGlute!.y + rightGlute!.height / 2);
       await expect(dialog.getByRole('button', { name: 'Right side' })).toHaveAttribute('aria-pressed', 'false');

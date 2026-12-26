@@ -20,15 +20,22 @@ type Props = {
 /** Sends an invite again; `message` is the result to show (a chip). Shared by Resend buttons and row menus. */
 export function useResendInvite({ email, firstName, lastName }: { email: string; firstName: string; lastName: string }) {
   const [message, setMessage] = useState<StatusView | null>(null);
-  const [pending, startTransition] = useTransition();
+  // Not the transition's own pending: that lasts until the list has refreshed, after the result already shows.
+  const [pending, setPending] = useState(false);
+  const [, startTransition] = useTransition();
 
   function resend() {
     setMessage(null);
+    setPending(true);
     startTransition(async () => {
-      const outcome = await sendInvites([{ email, firstName, lastName }]);
-      if (!outcome.ok) return setMessage({ text: errorMessage(outcome.code), tone: 'warning' });
-      const result = outcome.results[0];
-      setMessage(result ? statusView(result.status, result.message) : null);
+      try {
+        const outcome = await sendInvites([{ email, firstName, lastName }]);
+        if (!outcome.ok) return setMessage({ text: errorMessage(outcome.code), tone: 'warning' });
+        const result = outcome.results[0];
+        setMessage(result ? statusView(result.status, result.message) : null);
+      } finally {
+        setPending(false);
+      }
     });
   }
   return { resend, pending, message };

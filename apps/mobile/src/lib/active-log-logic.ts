@@ -313,6 +313,15 @@ export function keepEnded(ended: WorkoutLogDoc | null, doc: WorkoutLogDoc | null
   return doc.status === 'completed' ? doc : null;
 }
 
+/**
+ * The log discarded on this phone, kept after its upload clears the phone's copy: until the lists are read again they
+ * still say it is going, and the card would offer Resume. Forgotten when that same log is no longer discarded.
+ */
+export function keepDiscarded(kept: WorkoutLogDoc | null, doc: WorkoutLogDoc | null): WorkoutLogDoc | null {
+  if (doc?.status === 'discarded') return doc;
+  return kept && doc && doc.id === kept.id ? null : kept;
+}
+
 export type SummaryLines = { duration: string; volume: string | null; sets: string };
 
 /** The summary's lines in the client's units. Volume is left out when nothing weighted was lifted. */
@@ -427,6 +436,8 @@ export function workoutStatuses(
   for (const l of pending) {
     const s = l.workoutId ? statusOf(l) : null;
     if (s && l.workoutId) out[l.workoutId] = s;
+    // Discarded: its own row goes, never another log of the same workout.
+    else if (l.workoutId && out[l.workoutId]?.logId === l.id) delete out[l.workoutId];
   }
   if (finished) out[finished.workoutId] = { kind: 'done', logId: finished.logId, durationS: finished.durationS };
   if (local?.workoutId) {

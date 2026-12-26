@@ -5,6 +5,7 @@ import { emptyCustomFoodForm, type CustomFoodForm } from '@caltracker/shared';
 vi.mock('react-native', () => ({ Platform: { OS: 'ios', isPad: false }, StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}), foodText: { overline: {}, muted: {} } }));
+vi.mock('@/components/food/food-ui', () => ({ FoodChip: 'FoodChip' }));
 vi.mock('@/components/ui', () => ({ ErrorText: 'ErrorText', Segment: 'Segment' }));
 vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
@@ -34,12 +35,12 @@ const byId = (els: El[], id: string) => els.find((e) => e.props.testID === id);
 
 const common = (form: Partial<CustomFoodForm> = {}, errors = {}) => ({ form: { ...emptyCustomFoodForm(), ...form }, errors, onChange: vi.fn(), onBlur: vi.fn(), scheme: 'light' as const });
 const cards = (form: Partial<CustomFoodForm> = {}, errors = {}) => walk(NutrientCards({ ...common(form, errors), natural: null }));
-const perCard = (form: Partial<CustomFoodForm> = {}, errors = {}) => walk(PerAmountCard({ ...common(form, errors), onUnit: vi.fn() }));
+const perCard = (form: Partial<CustomFoodForm> = {}, errors = {}) => walk(PerAmountCard({ ...common(form, errors), onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn() }));
 
 describe('Create a food form', () => {
   it('puts Calories, Protein, Carbs and Fat in an even 2-column grid', () => {
     const main = byId(cards(), 'custom-main');
-    const rows = main?.props.children as El[];
+    const rows = (main?.props.children as unknown[]).flat().filter((e): e is El => !!e && typeof e === 'object' && Array.isArray((e as El).props.children));
     expect(rows.map((r) => (r.props.style as { flexDirection?: string }).flexDirection)).toEqual(['row', 'row']);
     // Each cell takes an equal share of the row.
     for (const r of rows) for (const cell of r.props.children as El[]) expect(cell.props.style).toEqual({ flex: 1 });
@@ -90,6 +91,9 @@ describe('Create a food form', () => {
   it('shows "Values per 100 g" by default, editable, with a g / ml switch', () => {
     const els = perCard();
     expect(texts(els)).toMatch(/^Values per/);
+    expect(byId(els, 'custom-mode')?.props.value).toBe('amount');
+    expect((byId(els, 'custom-mode')?.props.options as { label: string }[]).map((o) => o.label)).toEqual(['An amount', '1 piece']);
+    expect(byId(els, 'custom-weight')).toBeUndefined();
     expect(byId(els, 'custom-per')?.props.value).toBe('100');
     expect(byId(els, 'custom-per-unit')?.props.value).toBe('g');
     expect((byId(els, 'custom-per-unit')?.props.options as { value: string }[]).map((o) => o.value)).toEqual(['g', 'ml']);
@@ -111,7 +115,7 @@ describe('Create a food form', () => {
   it('passes typing and the unit switch back to the screen', () => {
     const c = common();
     const onUnit = vi.fn();
-    const els = walk(PerAmountCard({ ...c, onUnit }));
+    const els = walk(PerAmountCard({ ...c, onUnit, onMode: vi.fn(), onPiece: vi.fn() }));
     (byId(els, 'custom-per')?.props.onChangeText as (v: string) => void)('40');
     expect(c.onChange).toHaveBeenCalledWith('per', '40');
     (byId(els, 'custom-per-unit')?.props.onChange as (v: string) => void)('ml');
@@ -119,5 +123,50 @@ describe('Create a food form', () => {
     const grid = walk(NutrientCards({ ...c, natural: null }));
     (byId(grid, 'custom-fat')?.props.onChangeText as (v: string) => void)('6');
     expect(c.onChange).toHaveBeenCalledWith('fat', '6');
+  });
+
+  it('heads the numbers with what they are for', () => {
+    expect(texts(cards())).toMatch(/^For 100 g/);
+    expect(texts(cards({ mode: 'piece', piece: 'bar' }))).toMatch(/^For 1 bar/);
+  });
+
+  it('1 piece: asks what one is called and its weight, in place of the amount', () => {
+    const els = perCard({ mode: 'piece' });
+    expect(byId(els, 'custom-per')).toBeUndefined();
+    expect(els.filter((e) => e.type === 'FoodChip').map((e) => [e.props.label, e.props.selected])).toEqual([['piece', true], ['bar', false], ['slice', false], ['Your own word', false]]);
+    expect(texts(els).replaceAll(' | ', '')).toContain('Weight of 1 piece');
+    expect(texts(els).replaceAll(' | ', '')).toContain('Needed, so you can log it by the piece or in grams.');
+    expect(byId(els, 'custom-weight')?.props.accessibilityLabel).toBe('Weight of 1 piece in grams');
+    expect(byId(els, 'custom-ownWord')).toBeUndefined();
+  });
+
+  it('1 piece: "Your own word" opens a box for it, and the word is used everywhere', () => {
+    const els = perCard({ mode: 'piece', piece: 'own', ownWord: 'katori' });
+    expect(byId(els, 'custom-ownWord')?.props.value).toBe('katori');
+    expect(texts(els).replaceAll(' | ', '')).toContain('Weight of 1 katori');
+    expect(byId(cards({ mode: 'piece', piece: 'own', ownWord: 'katori' }), 'custom-kcal')?.props.accessibilityLabel).toBe('Calories in kcal per 1 katori');
+  });
+
+  it('1 piece: a missing weight shows its message in place of the hint', () => {
+    const els = perCard({ mode: 'piece', piece: 'bar' }, { weight: 'Enter the weight of 1 bar in grams.' });
+    expect(byId(els, 'custom-weight-error')?.props.children).toBe('Enter the weight of 1 bar in grams.');
+    expect(texts(els)).not.toContain('Needed, so');
+  });
+
+  it('1 piece: the check line sits under the numbers once the weight is there', () => {
+    const f = { mode: 'piece', piece: 'bar', kcal: '200' } as const;
+    expect(byId(cards({ ...f, weight: '40' }), 'custom-piece-check')?.props.children).toBe('1 bar (40 g) = 200 kcal. That is 500 kcal per 100 g.');
+    expect(byId(cards(f), 'custom-piece-check')).toBeUndefined();
+  });
+
+  it('1 piece: passes the mode, the word and the weight back to the screen', () => {
+    const [c, onMode, onPiece] = [common({ mode: 'piece', piece: 'own' }), vi.fn(), vi.fn()];
+    const els = walk(PerAmountCard({ ...c, onUnit: vi.fn(), onMode, onPiece }));
+    (byId(els, 'custom-mode')?.props.onChange as (v: string) => void)('amount');
+    expect(onMode).toHaveBeenCalledWith('amount');
+    (byId(els, 'custom-piece-slice')?.props.onPress as () => void)();
+    expect(onPiece).toHaveBeenCalledWith('slice');
+    (byId(els, 'custom-weight')?.props.onChangeText as (v: string) => void)('40');
+    expect(c.onChange).toHaveBeenCalledWith('weight', '40');
   });
 });

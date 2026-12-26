@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { COVERAGE_GROUP_NAMES, type ProgramAnalytics, type SetSplit } from '@caltracker/shared';
+import { ringArcs } from './sets-ring';
 import styles from './program-overview.module.css';
 
 /** Groups shown before "+N more". */
@@ -24,6 +25,15 @@ export function ScopeChip({ label }: { label: string }) {
 
 const RING_R = 42;
 const RING_C = 2 * Math.PI * RING_R;
+/** Space between the two arcs, in ring units (of a 264 circumference). */
+const RING_GAP = 5;
+
+/** SVG props that draw one arc: a dash of `length` starting `start` along the circle (from the top). */
+const arcProps = (a: { start: number; length: number }) => ({
+  strokeDasharray: `${a.length} ${RING_C}`,
+  strokeDashoffset: -a.start,
+  transform: 'rotate(-90 50 50)',
+});
 
 /** Program Overview: tiles, Weekly Volume per muscle group (primary muscles, all sets), and the total-sets ring. */
 export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramAnalytics; scopeLabel: string }) {
@@ -34,7 +44,8 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
   const more = rows.length - shown.length;
   const peak = Math.max(1, ...rows.map((g) => g.volume.total));
   const t = totals.sets;
-  const workingShare = t.total > 0 ? t.working / t.total : 0;
+  const arcs = ringArcs(t.working, t.total, RING_C, RING_GAP);
+  const other = t.total - t.working;
   const average = analytics.scope === 'full';
 
   return (
@@ -93,30 +104,37 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
               {all ? 'Show fewer' : `+${more} more`}
             </button>
           ) : null}
-          <p className={styles.legend}>
-            <span className={styles.keyWorking} aria-hidden="true" /> Working
-            <span className={styles.keyOther} aria-hidden="true" /> Warm-up, cool-down, cardio
-          </p>
         </div>
 
-        <figure className={styles.ringBox}>
-          <svg viewBox="0 0 100 100" className={styles.ring} role="img" aria-label={setsLine(t)}>
-            <circle cx="50" cy="50" r={RING_R} className={styles.ringTrack} />
-            <circle
-              cx="50"
-              cy="50"
-              r={RING_R}
-              className={styles.ringArc}
-              strokeDasharray={`${workingShare * RING_C} ${RING_C}`}
-              transform="rotate(-90 50 50)"
-            />
-          </svg>
-          <figcaption className={styles.ringText}>
-            <strong data-testid="ov-ring-total">{fmtSets(t.total)}</strong>
-            <span>sets</span>
-            <span className={styles.ringSub} data-testid="ov-ring-working">{fmtSets(t.working)} working</span>
-          </figcaption>
-        </figure>
+        <div className={styles.ringRow}>
+          <figure className={styles.ringBox}>
+            <svg viewBox="0 0 100 100" className={styles.ring} role="img" aria-label={setsLine(t)}>
+              <circle cx="50" cy="50" r={RING_R} className={styles.ringTrack} />
+              {arcs.other ? <circle cx="50" cy="50" r={RING_R} className={styles.ringOther} data-arc="other" {...arcProps(arcs.other)} /> : null}
+              {arcs.working ? <circle cx="50" cy="50" r={RING_R} className={styles.ringArc} data-arc="working" {...arcProps(arcs.working)} /> : null}
+            </svg>
+            <figcaption className={styles.ringText}>
+              <strong data-testid="ov-ring-total">{fmtSets(t.total)}</strong>
+              <span>sets</span>
+            </figcaption>
+          </figure>
+          {t.total > 0 ? (
+            <ul className={styles.split} aria-label="Working and other sets">
+              <li className={styles.splitItem}>
+                <span className={styles.keyWorking} aria-hidden="true" />
+                <b className={styles.splitNum} data-testid="ov-ring-working">{fmtSets(t.working)}</b>
+                <span>Working</span>
+              </li>
+              {other > 0 ? (
+                <li className={styles.splitItem}>
+                  <span className={styles.keyOther} aria-hidden="true" />
+                  <b className={styles.splitNum} data-testid="ov-ring-other">{fmtSets(other)}</b>
+                  <span>Warm-up, cool-down, cardio</span>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
       </div>
     </section>
   );

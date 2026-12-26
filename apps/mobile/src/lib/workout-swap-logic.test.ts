@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkoutDoc, canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
 import { startOrResume } from './active-log-logic';
 import {
+  addWorkoutPlace,
   coachPlanStart,
   allowSwapFrom,
   logUnplannedVisible,
@@ -13,16 +14,18 @@ import {
   pastStart,
   swapSheetCopy,
   swapSheetIntro,
+  swapPageFooter,
+  pickFailure,
+  pickedWorkoutGone,
+  storePicks,
+  swapTargetId,
   usableFrom,
-  SWAP_UNDO_MS,
-  SWAP_UNDO_SCREEN_READER_MS,
   cardSwapState,
   pickerExcludeId,
   plannedSwapFromRow,
   swapCardView,
   swapPickAction,
   undoTarget,
-  undoWindowMs,
   fromStoredSwapSource,
   nextStoredSwapSources,
   swapPreviewAction,
@@ -168,7 +171,7 @@ describe('usableFrom: only exercises the save accepts', () => {
   });
 });
 
-describe('rest day: "Log a workout anyway" offers the swap choices without swapping', () => {
+describe('rest day: "+ Add a workout" offers the swap choices without swapping', () => {
   const X = '00000000-0000-4000-8000-0000000000cc';
   const past: WorkoutLogDoc = {
     ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
@@ -264,15 +267,6 @@ describe('swap without starting: a planned swap', () => {
   const swapA: PlannedSwap = { workoutId: PLANNED, sourceKind: 'coach', sourceId: COACH_SRC, name: 'Upper A' };
   const swapB: PlannedSwap = { workoutId: PLANNED, sourceKind: 'past', sourceId: PAST_SRC, name: 'Monday Upper' };
   const swapLog = { logId: 'log-1', name: 'Monday Upper', kind: 'past' as const, status: 'in_progress' as const };
-
-  describe('undoWindowMs', () => {
-    it('is 1.4 s, or 14 s with a screen reader on', () => {
-      expect(SWAP_UNDO_MS).toBe(1400);
-      expect(SWAP_UNDO_SCREEN_READER_MS).toBe(14000);
-      expect(undoWindowMs(false)).toBe(1400);
-      expect(undoWindowMs(true)).toBe(14000);
-    });
-  });
 
   describe('cardSwapState', () => {
     const base = { status: null, swapLog: null, planned: swapA, scheduledOn: TODAY, today: TODAY };
@@ -517,5 +511,93 @@ describe('chosenPreviewRoute (a swapped card opens a preview, never the finished
 
   it('has no preview for an alternate (Start is on the card)', () => {
     expect(chosenPreviewRoute('p1', { sourceKind: 'alternate', sourceId: 'a1' })).toBeNull();
+  });
+});
+
+describe('swapTargetId: the workout the Swap page swaps, after days were traded on it', () => {
+  it('stays the one it opened for while that is on today', () => {
+    expect(swapTargetId(['a', 'b'], 'b')).toBe('b');
+  });
+  it('becomes today’s new workout once that one moved away, and comes back with Undo', () => {
+    expect(swapTargetId(['c', 'd'], 'b')).toBe('c');
+    expect(swapTargetId(['b'], 'b')).toBe('b');
+  });
+  it('is none on a rest day', () => {
+    expect(swapTargetId([], 'b')).toBeNull();
+  });
+});
+
+describe('swapPageFooter: the Swap page’s bottom button and the line under it', () => {
+  const rest = { day: null, workout: null, swaps: 0, daysOffered: true, withoutStart: true };
+  const nothing = 'Nothing starts until you tap Start workout.';
+  const coach = 'Your coach will see that you swapped.';
+  it('asks for a day or a workout until something is picked', () => {
+    expect(swapPageFooter(rest)).toEqual({ button: 'Pick a day or a workout', line: nothing, enabled: false, done: false });
+  });
+  it('keeps today’s words when no day can be picked', () => {
+    expect(swapPageFooter({ ...rest, daysOffered: false })).toEqual({ button: 'Pick a workout above', line: coach, enabled: false, done: false });
+  });
+  it('names the picked day or workout, before and after a swap', () => {
+    const day = { button: 'Swap with Fri', line: 'Zone 2 Cardio moves to Fri. Lower moves to today.' };
+    for (const swaps of [0, 2]) {
+      expect(swapPageFooter({ ...rest, swaps, day })).toEqual({ ...day, enabled: true, done: false });
+      expect(swapPageFooter({ ...rest, swaps, workout: 'Push' })).toEqual({ button: 'Swap to Push', line: coach, enabled: true, done: false });
+    }
+  });
+  it('is Done after a swap, with the same line, also when no day can be picked', () => {
+    for (const daysOffered of [true, false]) {
+      expect(swapPageFooter({ ...rest, swaps: 1, daysOffered })).toEqual({ button: 'Done', line: nothing, enabled: true, done: true });
+    }
+  });
+  it('does not promise that nothing starts while a picked workout starts at once', () => {
+    expect(swapPageFooter({ ...rest, withoutStart: false }).line).toBe(coach);
+  });
+});
+
+describe('where the Workouts tab offers "+ Add a workout" (24 Dec 2026)', () => {
+  const today = '2026-12-24';
+  const place = (selected: string, rest: boolean, allowSwap = true) => addWorkoutPlace({ selected, today, rest, allowSwap });
+  it("on today's rest day it is on the day's card, and only there", () => expect(place(today, true)).toBe('card'));
+  it('on a workout day, or once something is logged today, it is the pill lower down', () => expect(place(today, false)).toBe('pill'));
+  it('on another rest day, past or coming, the card has no button and the pill stays', () => {
+    expect(place('2026-12-22', true)).toBe('pill');
+    expect(place('2026-12-27', true)).toBe('pill');
+  });
+  it('nowhere when the coach does not allow swapping', () => {
+    expect(place(today, true, false)).toBeNull();
+    expect(place(today, false, false)).toBeNull();
+  });
+});
+
+describe('storing picks again', () => {
+  const gone = Object.assign(new Error("set planned swap: That workout isn't yours to swap in"), { code: '42501' });
+  const pick = (workoutId: string) => ({ workoutId, sourceKind: 'coach' as const, sourceId: `s-${workoutId}`, name: 'Core' });
+  it('knows the server’s answer for a workout that is gone from any other failure', () => {
+    expect(pickedWorkoutGone(gone)).toBe(true);
+    expect(pickedWorkoutGone(Object.assign(new Error("set planned swap: That workout isn't yours to swap"), { code: '42501' }))).toBe(false);
+    expect(pickedWorkoutGone(Object.assign(new Error("set planned swap: Your coach hasn't turned on swapping"), { code: '42501' }))).toBe(false);
+    expect(pickedWorkoutGone(new Error('set planned swap: Network request failed'))).toBe(false);
+    expect(pickedWorkoutGone(null)).toBe(false);
+  });
+  it('says a gone workout is gone, for a pick and its Undo; anything else is worth another try', () => {
+    const lost = new Error('Network request failed');
+    expect(pickFailure(gone, false)).toBe('That workout isn’t available any more.');
+    expect(pickFailure(gone, true)).toBe('That workout isn’t available any more.');
+    expect(pickFailure(lost, false)).toBe('Couldn’t swap. Check your connection and try again.');
+    expect(pickFailure(lost, true)).toBe('Couldn’t undo. Check your connection and try again.');
+  });
+  it('stores the others when one fails, and tells of a failure worth another try first', async () => {
+    const lost = new Error('Network request failed');
+    const stored: string[] = [];
+    const store = (s: { workoutId: string }) => {
+      if (s.workoutId === 'a') return Promise.reject(gone);
+      if (s.workoutId === 'b') return Promise.reject(lost);
+      stored.push(s.workoutId);
+      return Promise.resolve();
+    };
+    await expect(storePicks([pick('a'), pick('b'), pick('c')], store)).rejects.toBe(lost);
+    expect(stored).toEqual(['c']);
+    await expect(storePicks([pick('a'), pick('c')], store)).rejects.toBe(gone);
+    await expect(storePicks([pick('c')], store)).resolves.toBeUndefined();
   });
 });

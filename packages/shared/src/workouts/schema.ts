@@ -59,6 +59,9 @@ export const WorkoutSubstituteDoc = z.object({
   exerciseName: z.string(),
   trackingType: TrackingTypeSchema,
   note: z.string().max(500).nullable().default(null),
+  /** The library exercise's equipment and per-side wording: display fields like the exercise's (never saved), so a dumbbell substitute reads "each" and counts a pair. Undefined when the reader didn't select them. */
+  equipment: z.string().nullable().optional(),
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   sets: z.array(WorkoutSetDoc).min(1).max(20),
 });
 export type WorkoutSubstituteDoc = z.infer<typeof WorkoutSubstituteDoc>;
