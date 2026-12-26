@@ -35,6 +35,15 @@ describe('a food just added is in its day before the next screen opens', () => {
     expect(next?.[0]).toEqual({ ...lunch, macros: { calories: 490, protein: 36.3, carbs: 51.1, fat: 16 }, foodNames: ['Rice', 'Mozzarella'], foodKcals: [400, 90] });
   });
 
+  it('a meal that takes the food keeps its five numbers as "at least": the new food is not in them yet', () => {
+    const n = (sugar: number | null, partial = false) => ({ values: { fiber: 4, sugar, addedSugar: null, satFat: 1.5, sodium: 300 }, partial: { fiber: partial, sugar: false, addedSugar: false, satFat: partial, sodium: partial } });
+    const next = withAddedFood(days([{ ...lunch, nutrients: n(2) }]), day, joined)?.[day].meals[0];
+    expect(next?.nutrients?.values).toEqual(n(2).values);
+    expect(next?.nutrients?.partial).toEqual({ fiber: true, sugar: true, addedSugar: false, satFat: true, sodium: true });
+    // A meal read without the numbers stays without them.
+    expect(withAddedFood(days([lunch]), day, joined)?.[day].meals[0]).not.toHaveProperty('nutrients');
+  });
+
   it('waits for the read instead of guessing: a meal the phone hasn’t read, an old copy, or a typed meal', () => {
     expect(withAddedFood(days([]), day, joined)).toBeNull();
     expect(withAddedFood({}, day, joined)).toBeNull();

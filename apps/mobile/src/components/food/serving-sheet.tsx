@@ -14,7 +14,7 @@ import { FoodChip, FoodGroup, FoodHero, FoodSkeleton } from './food-ui';
 
 /** What a "+" was tapped on: a food (null while its servings are read) or a meal. */
 export type ServingTarget =
-  | { kind: 'food'; key: string; name: string; food: LoggableFood | null; loadError: string | null }
+  | { kind: 'food'; key: string; name: string; food: LoggableFood | null; loadError: string | null; /** The version on the row, when `food` is read and can be a newer one. */ rowVersionId?: string }
   | { kind: 'meal'; box: MealBox };
 
 type Shared = { mealWord: string; /** "Today" */ dayWord: string; busy: boolean; error: string | null; onClose: () => void };

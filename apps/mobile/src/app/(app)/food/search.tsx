@@ -17,9 +17,9 @@ import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { tapHaptic } from '@/lib/log-notifications';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchSavedPackets, findItemIdByKey, fetchRecentFoods, readScannedQuietly, type ListedFood, type NewItem } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFoodToLog, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchSavedPackets, findItemIdByKey, fetchRecentFoods, readScannedQuietly, type ListedFood, type NewItem } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import type { QuickItem } from '@/lib/quick-add';
+import { addKeyAt, fromRow, type QuickItem } from '@/lib/quick-add';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
 import { initialQuery, mergeSearchResults, quickAddDay, undoQuickAddSafely, withPacketsRead, UNDO_MS } from '@/lib/food-search-flow';
@@ -177,15 +177,16 @@ export default function SearchFoodScreen() {
   const quickKeys = useRef(new Map<string, string>());
   // "+" opens the serving box (MJ, 24 Dec), starting at the amount on the row; its button adds.
   const [box, setBox] = useState<Extract<ServingTarget, { kind: 'food' }> | null>(null);
-  // A row logged at an older version of the food opens at that one, as on the main page, so the numbers shown are what is added.
-  const readRow = (r: PickerRow, add: NewItem) => withPacketsRead(fetchFoodVersion(add.versionId, add), r.id, Promise.resolve(packets));
+  // A row logged at an older version of the food opens at the version adding it logs, as on the main page (an old one can
+  // hold false 0s), so the numbers shown are what is added. The add's key still goes by the row's version (addKeyAt).
+  const readRow = (r: PickerRow, add: NewItem) => withPacketsRead(fetchFoodToLog(add.versionId, add), r.id, Promise.resolve(packets));
   const loadErrorText = (e: unknown) => foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
   const openBox = (r: PickerRow, name: string) => {
     const { add } = r;
     if (quickBusy.current || !add) return;
     Keyboard.dismiss();
     setAddError(null);
-    setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null });
+    setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowVersionId: add.versionId });
     if (r.atAmount) return;
     // A late answer only fills the box it was read for.
     const fill = (got: { food?: LoggableFood; loadError: string | null }) => mounted.current && setBox((b) => (b?.key === r.id ? { ...b, ...got } : b));
@@ -225,10 +226,10 @@ export default function SearchFoodScreen() {
     if (quickBusy.current || !me || !workspaceId) return;
     const target = getFoodTarget();
     // The amount is part of the key: another amount after a lost reply is another add, not a retry.
-    const keyAt = `${f.versionId}|${chosen.servingLabel}|${chosen.quantity}`;
+    const keyAt = addKeyAt(chosen);
     const keyId = quickKeys.current.get(keyAt) ?? randomUUID();
     quickKeys.current.set(keyAt, keyId);
-    const item: NewItem = { ...chosen, key: keyId };
+    const item: NewItem = { versionId: chosen.versionId, servingLabel: chosen.servingLabel, quantity: chosen.quantity, key: keyId };
     quickBusy.current = true;
     setAddingId(f.versionId);
     setAddError(null);
@@ -495,7 +496,7 @@ export default function SearchFoodScreen() {
           setBox(null);
           setAddError(null);
         }}
-        onAddFood={(item) => box?.food && void quickAdd(box.food, item)}
+        onAddFood={(item) => box?.food && void quickAdd(box.food, fromRow(item, box.rowVersionId))}
         onAddMeal={() => undefined}
         onRetry={() => {
           const r = matchRecent.find((x) => x.id === box?.key);

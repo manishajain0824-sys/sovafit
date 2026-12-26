@@ -3,7 +3,8 @@ import { MEAL_ITEMS_MAX, type IsoDate } from '@caltracker/shared';
 import { setEditMeal, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt } from './serving-sheet';
-import { QuickAddTooMany, addMealFromBox, isUnsure, openFoodList, quickAddFoods, tryAddFoods, refreshAfterAdd, undoAdded, unsureIds, hasTick, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
+import { readFileSync } from 'node:fs';
+import { QuickAddTooMany, addKeyAt, addMealFromBox, fromRow, isUnsure, openFoodList, quickAddFoods, tryAddFoods, refreshAfterAdd, undoAdded, unsureIds, hasTick, withTick, withoutTick, type Ticks, type UnsureAdd } from './quick-add';
 
 const target = { meal: 'Breakfast' as const, day: '2026-12-19' as IsoDate };
 const oats = { versionId: 'v-oats', servingLabel: 'g', quantity: 40 };
@@ -69,6 +70,34 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     await quickAddFoods(deps, target, ['food:oats'], [oats], keys);
     expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
     expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
+  });
+  it('reopened at another version, same key: the key goes by the version on the row, not the one the box opened at', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    // The first box opened at the logged version (the look-up for a newer one took too long); its reply was lost.
+    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'v-oats')], keys)).rejects.toBe(refused);
+    // Reopened: now the look-up answered, and the box holds the newer version.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'v-oats')], keys);
+    expect(sent(0)).toEqual([{ ...oats, key: 'k1' }]);
+    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]); // and the row's version is not sent along
+  });
+  it('addKeyAt: the row version when there is one, else the food as given; the amount is part of it', () => {
+    expect(addKeyAt(oats)).toBe('v-oats|g|40');
+    expect(addKeyAt(fromRow({ ...oats, versionId: 'v-oats-new' }, 'v-oats'))).toBe('v-oats|g|40');
+    expect(addKeyAt(fromRow({ ...oats, quantity: 80 }, 'v-oats'))).toBe('v-oats|g|80');
+    expect(fromRow(oats, undefined)).toEqual(oats);
+  });
+  it('both pickers hand the row version to the add (Recent on Add food, the lists on Search foods)', () => {
+    const read = (p: string) => readFileSync(new URL(`../app/(app)/food/${p}`, import.meta.url), 'utf8');
+    const add = read('add.tsx');
+    expect(add).toContain("openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowVersionId: f.versionId });");
+    expect(add).toContain('quickAdd(box.key, [box.key], [fromRow(item, box.rowVersionId)])');
+    const search = read('search.tsx');
+    expect(search).toContain("setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowVersionId: add.versionId });");
+    expect(search).toContain('quickAdd(box.food, fromRow(item, box.rowVersionId))');
+    expect(search).toContain('const keyAt = addKeyAt(chosen);');
+    // Recent rows logged at an older version open at the version to log, never at old false 0s.
+    expect(search).toContain('fetchFoodToLog(add.versionId, add)');
+    expect(search).not.toContain('fetchFoodVersion');
   });
   it('goes to the meal that was open in Edit meal when tapped, even if it closes while waiting or before the retry', async () => {
     const { add, deps, keys } = setup([offline]);

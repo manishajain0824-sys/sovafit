@@ -77,7 +77,7 @@ import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
 import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
 import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodToLog, versionsToLog, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
 import { tapHaptic } from '@/lib/log-notifications';
-import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
+import { QuickAddTooMany, addMealFromBox, fromRow, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
 import { inlineFoodRows } from '@/lib/food-search-flow';
@@ -530,7 +530,7 @@ export default function AddMealScreen() {
 
   function addRecentFood(f: RecentFood) {
     const key = `food:${f.foodId}`;
-    openBox({ kind: 'food', key, name: f.name, food: null, loadError: null });
+    openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowVersionId: f.versionId });
     // The list rows carry no servings: read them now. A late answer only fills the box it was read for.
     const fill = (got: Partial<Extract<ServingTarget, { kind: 'food' }>>) => mounted.current && setBox((b) => (b?.kind === 'food' && b.key === key ? { ...b, ...got } : b));
     withPacketsRead(fetchFoodToLog(f.versionId, f.usual), f.foodId, packetsRead.current).then(
@@ -1289,7 +1289,7 @@ export default function AddMealScreen() {
         error={boxError}
         // Stays open while adding, so a failed add is always seen.
         onClose={() => !logging.current && closeBox()}
-        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [box.key], [item]).then((r) => r === 'added' && closeBox())}
+        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [box.key], [fromRow(item, box.rowVersionId)]).then((r) => r === 'added' && closeBox())}
         onAddMeal={(at) => box?.kind === 'meal' && void addMealBox(box.box, at)}
         onRetry={() => {
           const f = box?.kind === 'food' ? recentFoods.find((r) => `food:${r.foodId}` === box.key) : undefined;

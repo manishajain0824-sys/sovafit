@@ -1,4 +1,4 @@
-import { dailyTotals, type IsoDate, type MealMacros } from '@caltracker/shared';
+import { dailyTotals, nutrientsOf, sumNutrients, type IsoDate, type MealMacros } from '@caltracker/shared';
 import type { FoodDay } from './food-logic';
 import type { MealRecord } from './food-queue';
 
@@ -28,6 +28,8 @@ export function withAddedFood(days: Readonly<Record<IsoDate, FoodDay>>, day: Iso
       macros: { calories, protein, carbs, fat },
       ...(known.foodNames ? { foodNames: [...known.foodNames, name] } : {}),
       ...(known.foodKcals ? { foodKcals: [...known.foodKcals, food.macros.calories] } : {}),
+      // The new food's five numbers are not known here: what the meal had counts as "at least" until the read.
+      ...(known.nutrients ? { nutrients: sumNutrients([known.nutrients, nutrientsOf(null)]) } : {}),
     };
     return { ...days, [day]: { ...d, meals: d.meals.map((m) => (m.id === mealId ? next : m)) } };
   }

@@ -7,7 +7,16 @@ import { editMealFor, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt, MealNumbers } from './serving-sheet';
 
-export type QuickItem = Omit<NewItem, 'key' | 'recipe'>;
+/** `rowVersionId`: the version on the row that was tapped, when the box opened the food at another one (the version to log). */
+export type QuickItem = Omit<NewItem, 'key' | 'recipe'> & { rowVersionId?: string };
+/** A food from the serving box, with the version of the row it was opened from. */
+export const fromRow = (item: QuickItem, rowVersionId: string | undefined): QuickItem => (rowVersionId ? { ...item, rowVersionId } : item);
+/**
+ * What an add's key is kept by: the food on the row at its amount. Not the version the box opened at: that can be another
+ * one when the box is opened again after a lost reply (the look-up for a newer version answered this time), and a new key
+ * there would save the food twice. Another amount is another add.
+ */
+export const addKeyAt = (i: QuickItem): string => `${i.rowVersionId ?? i.versionId}|${i.servingLabel}|${i.quantity}`;
 
 /** More foods than one meal holds: nothing was sent. */
 export class QuickAddTooMany extends Error {
@@ -45,7 +54,7 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
   const edited = editMealFor(target.meal, target.day);
   const versions = await deps.versionsToLog(list);
   const items: NewItem[] = list.map((i, n) => {
-    const food = `${i.versionId}|${i.servingLabel}|${i.quantity}`;
+    const food = addKeyAt(i);
     const nth = same.get(food) ?? 0;
     same.set(food, nth + 1);
     const own = unsureIds(deps.workspaceId, target, sources).map((s) => `${s}|${food}|${nth}`);
