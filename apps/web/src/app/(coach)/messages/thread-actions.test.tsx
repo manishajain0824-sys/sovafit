@@ -18,11 +18,12 @@ vi.mock('@/components/ui', () => ({
     </button>
   ),
 }));
-const live: { onChange?: (table: string, row: unknown) => void } = {};
+const live: { onChange?: (table: string, row: unknown) => void; onReady?: (() => void) | undefined } = {};
 vi.mock('./use-realtime', () => ({
   useBrowserSupabase: () => ({}),
-  useChanges: (_s: unknown, _n: string, _specs: unknown, opts: { onChange: (table: string, row: unknown) => void }) => {
+  useChanges: (_s: unknown, _n: string, _specs: unknown, opts: { onChange: (table: string, row: unknown) => void; onReady?: () => void }) => {
     live.onChange = opts.onChange;
+    live.onReady = opts.onReady;
   },
   useOnWake: () => undefined,
 }));
@@ -53,6 +54,7 @@ const msg = (over: Partial<ThreadMessage> & { id: string }): ThreadMessage => ({
   ...over,
 });
 
+const onRemove = vi.fn();
 let fromChange: ThreadSource['fromChange'] = () => ({});
 let root: Root;
 let host: HTMLElement;
@@ -61,6 +63,8 @@ beforeEach(() => {
   touch.on = false;
   fromChange = () => ({});
   delete live.onChange;
+  delete live.onReady;
+  onRemove.mockReset();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -89,7 +93,7 @@ function actions(over: Partial<ThreadActions> = {}): ThreadActions {
   };
 }
 
-async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, note?: React.ReactNode) {
+async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, note?: React.ReactNode, extra: Partial<ThreadSource> = {}) {
   const source: ThreadSource = {
     id: 'g1',
     bucket: 'b',
@@ -102,10 +106,11 @@ async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, no
     photoPaths: () => ({ full: 'f', thumb: 't' }),
     send: async () => ({ ok: false as const, code: 'message_send_failed' as const }),
     actions: a,
+    ...extra,
   };
   await act(async () => {
     root.render(
-      <Thread source={source} me={ME} initial={[...messages].reverse()} pageSize={50} readOnly logLabel="Group chat" emptyText="none" draftKey="k" senderName={(id) => id} note={note} onRemove={vi.fn()} />,
+      <Thread source={source} me={ME} initial={[...messages].reverse()} pageSize={50} readOnly logLabel="Group chat" emptyText="none" draftKey="k" senderName={(id) => id} note={note} onRemove={onRemove} />,
     );
   });
 }
@@ -447,5 +452,117 @@ describe('group thread actions', () => {
     top = 200;
     act(() => void host.querySelector('[role="log"]')!.dispatchEvent(new Event('scroll', { bubbles: true })));
     expect(rowTop()).toBeLessThan(before);
+  });
+
+  const pickItem = (label: string) => click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes(label))!);
+
+  it('after a reconnect, older messages on screen that were edited or deleted meanwhile are read again', async () => {
+    const loadMany = vi.fn(async () => [msg({ id: 'old', body: 'new words', editedAt: ago(1), createdAt: ago(600) })]);
+    const load = vi.fn(async () => [msg({ id: 'new', createdAt: ago(1) })]);
+    await mount([msg({ id: 'old', body: 'old words', createdAt: ago(600) }), msg({ id: 'new', createdAt: ago(1) })], actions(), undefined, { load, loadMany });
+    await act(async () => live.onReady?.());
+    expect(loadMany).toHaveBeenCalledWith(['old']);
+    expect(item('old').textContent).toContain('new words');
+  });
+
+  it('a private thread has no loadMany and does not read older messages again', async () => {
+    const load = vi.fn(async () => [msg({ id: 'new', createdAt: ago(1) })]);
+    await mount([msg({ id: 'old', createdAt: ago(600) }), msg({ id: 'new', createdAt: ago(1) })], undefined, undefined, { load });
+    await act(async () => live.onReady?.());
+    expect(load).toHaveBeenCalled();
+  });
+
+  it('saved edit whose read-back failed: shows the new words with Edited and reads the row again', async () => {
+    const loadMany = vi.fn(async () => []);
+    const a = actions({ edit: vi.fn(async () => ({ ok: true as const })) });
+    await mount([msg({ id: 'm1', senderId: ME, body: 'Before', createdAt: ago(1) })], a, undefined, { loadMany });
+    click(tool('m1', 'more'));
+    pickItem('Edit');
+    const area = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'After');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
+    await act(async () => void save.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(item('m1').textContent).toContain('After');
+    expect(item('m1').textContent).toContain('Edited');
+    expect(host.querySelector('[data-error-code]')).toBeNull();
+    expect(loadMany).toHaveBeenCalledWith(['m1']);
+  });
+
+  it('saved delete whose read-back failed: shows the deleted line, reads again, and closes the edit bar of that message', async () => {
+    const loadMany = vi.fn(async () => []);
+    const a = actions({ delete: vi.fn(async () => ({ ok: true as const })) });
+    await mount([msg({ id: 'm1', senderId: ME, createdAt: ago(1) })], a, undefined, { loadMany });
+    click(tool('m1', 'more'));
+    pickItem('Edit');
+    expect(host.querySelector('textarea')).not.toBeNull();
+    click(tool('m1', 'more'));
+    pickItem('Delete message');
+    const q = ask.mock.calls[0]![0] as { onConfirm: () => Promise<{ ok: boolean }> };
+    await act(async () => void (await q.onConfirm()));
+    expect(item('m1').textContent).toContain('You deleted this message');
+    expect(loadMany).toHaveBeenCalledWith(['m1']);
+    expect(host.querySelector('textarea')).toBeNull();
+  });
+
+  it('Remove while the sender already deleted it leaves one deleted line, and the server row wins over the screen', async () => {
+    await mount([msg({ id: 'm1', body: '', selfDeleted: true, deletedAt: ago(2) })], actions());
+    // A deleted line has no menu: Remove comes from the bubble button path (onRemove) all the same.
+    const done = (onRemove.mock.calls[0]?.[1] as (() => void) | undefined);
+    expect(done).toBeUndefined();
+    const loadMany = vi.fn(async () => [msg({ id: 'm2', body: '', selfDeleted: true, deletedAt: ago(0.5) })]);
+    await mount([msg({ id: 'm2' })], actions(), undefined, { loadMany });
+    click(tool('m2', 'more'));
+    pickItem('Remove message');
+    const doneFn = onRemove.mock.calls[0]![1] as () => void;
+    await act(async () => doneFn());
+    // The sender's own delete (read back from the server) shows, not the screen's guess.
+    expect(item('m2').textContent).toContain('This message was deleted');
+    expect(item('m2').textContent).not.toContain('Message removed');
+  });
+
+  it('after Cancel in Delete or Remove, focus goes back to the message\'s ···', async () => {
+    await mount([msg({ id: 'a', senderId: ME, createdAt: ago(1) }), msg({ id: 'b' })], actions());
+    click(tool('a', 'more'));
+    pickItem('Delete message');
+    (ask.mock.calls[0]![0] as { onClosed: () => void }).onClosed();
+    expect(document.activeElement).toBe(item('a').querySelector('[data-tool="more"]'));
+    click(tool('b', 'more'));
+    pickItem('Remove message');
+    (onRemove.mock.calls[0]![2] as () => void)();
+    expect(document.activeElement).toBe(item('b').querySelector('[data-tool="more"]'));
+  });
+
+  describe('a wrong computer clock', () => {
+    afterEach(() => vi.useRealTimers());
+    async function withClock(offsetMin: number, createdMinAgo: number) {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const real = Date.now();
+      const serverTime = vi.fn(async () => new Date(real).toISOString());
+      const created = new Date(real - createdMinAgo * 60_000).toISOString();
+      await mount([msg({ id: 'm1', senderId: ME, createdAt: created })], actions({ serverTime }));
+      vi.setSystemTime(real + offsetMin * 60_000);
+      return { serverTime };
+    }
+    it('a clock 20 minutes fast still offers Edit once it has asked the server', async () => {
+      await withClock(20, 2);
+      click(tool('m1', 'more'));
+      expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+      act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      await act(async () => live.onReady?.());
+      click(tool('m1', 'more'));
+      expect(names('[role="menuitem"]')).toEqual(['Copy', 'Edit', 'Delete message']);
+    });
+    it('a clock 20 minutes slow does not offer Edit after the 15 minutes (the server decides)', async () => {
+      await withClock(-20, 16);
+      click(tool('m1', 'more'));
+      expect(names('[role="menuitem"]')).toContain('Edit');
+      act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      await act(async () => live.onReady?.());
+      click(tool('m1', 'more'));
+      expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+    });
   });
 });

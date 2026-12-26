@@ -366,3 +366,20 @@ test('editing keeps the photos you had chosen in the write box', async ({ page }
   await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
   await expect(page.getByPlaceholder('Message the group')).toBeVisible();
 });
+
+test('after Cancel in Delete or Remove, focus goes back to the message\'s ···', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Foc${stamp}`);
+  const group = await makeGroup(stamp, 'Focus');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'Mine to delete', 2);
+  await say(group.id, ann.id, 'Theirs to remove');
+  const log = await openGroup(page, group.name);
+  for (const [text, item, dialog] of [['Mine to delete', 'Delete message', 'Delete this message?'], ['Theirs to remove', 'Remove message', 'Remove this message?']] as const) {
+    const more = bubble(log, text).getByRole('button', { name: 'More actions' });
+    await more.click();
+    await page.getByRole('menuitem', { name: item }).click();
+    await page.getByRole('alertdialog', { name: dialog }).getByRole('button', { name: 'Cancel' }).click();
+    await expect(more).toBeFocused();
+  }
+});

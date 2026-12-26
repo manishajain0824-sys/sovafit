@@ -135,9 +135,9 @@ describe('reportCardParts wordsStay', () => {
   it('is false when the sender deleted it and no words or photos are left in the report', () => {
     expect(reportCardParts({ body: '', imageCount: 0, note: 'x', message: del }).wordsStay).toBe(false);
   });
-  it('is true while the report still holds words or photos', () => {
+  it('is true while the report still holds words, and false for a photo-only message (no words are drawn for it)', () => {
     expect(reportCardParts({ body: 'hi', imageCount: 0, note: '', message: del }).wordsStay).toBe(true);
-    expect(reportCardParts({ body: '', imageCount: 1, note: '', message: del }).wordsStay).toBe(true);
+    expect(reportCardParts({ body: '', imageCount: 1, note: '', message: del }).wordsStay).toBe(false);
   });
 });
 

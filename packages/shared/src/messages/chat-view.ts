@@ -121,7 +121,7 @@ export type ReportCardParts = {
   senderDeleted: boolean;
   /** A coach removed it (not drawn on the report card yet). */
   coachRemoved: boolean;
-  /** The report still holds words or photos (false once they were cleared): only then does the card say they stay. */
+  /** The report still holds words (false once cleared, and for a photo-only message): only then does the card say they stay. */
   wordsStay: boolean;
 };
 
@@ -141,6 +141,6 @@ export function reportCardParts(r: {
     note: r.note && r.note.trim() !== '' ? r.note : null,
     senderDeleted: deleted && bySender,
     coachRemoved: deleted && !bySender,
-    wordsStay: (r.body != null && r.body.trim() !== '') || r.imageCount > 0,
+    wordsStay: r.body != null && r.body.trim() !== '',
   };
 }

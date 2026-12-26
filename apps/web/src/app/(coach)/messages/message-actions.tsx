@@ -290,11 +290,14 @@ export function WhoReacted({
 export function EditBar({
   original,
   createdAt,
+  now = () => new Date().toISOString(),
   onCancel,
   onSave,
 }: {
   original: string;
   createdAt: string;
+  /** "Now" by the server's clock (the 15 minutes are counted by it); this computer's clock when not given. */
+  now?: () => string;
   onCancel: () => void;
   /** Resolves to a refusal code, or null once saved. */
   onSave: (body: string) => Promise<ErrorCode | null>;
@@ -302,8 +305,12 @@ export function EditBar({
   const [draft, setDraft] = useState(original);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
-  const [leftMs, setLeftMs] = useState(() => editWindowLeftMs(createdAt, new Date().toISOString()));
+  const [leftMs, setLeftMs] = useState(() => editWindowLeftMs(createdAt, now()));
   const area = useRef<HTMLTextAreaElement>(null);
+  const nowRef = useRef(now);
+  useEffect(() => {
+    nowRef.current = now;
+  });
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -313,7 +320,7 @@ export function EditBar({
   useEffect(() => {
     if (leftMs <= 0) return;
     // Clamped: a timer longer than ~24 days fires at once.
-    const t = setTimeout(() => setLeftMs(editWindowLeftMs(createdAt, new Date().toISOString())), Math.min(leftMs + 50, 2_000_000_000));
+    const t = setTimeout(() => setLeftMs(editWindowLeftMs(createdAt, nowRef.current())), Math.min(leftMs + 50, 2_000_000_000));
     return () => clearTimeout(t);
   }, [leftMs, createdAt]);
   const state = editSaveState({ original, draft, saving, leftMs });

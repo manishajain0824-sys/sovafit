@@ -78,3 +78,19 @@ describe('deleteOwnGroupMessage', () => {
     await expect(deleteOwnGroupMessage(M)).resolves.toEqual({ ok: false, code: 'message_delete_failed' });
   });
 });
+
+describe('a save whose read-back fails', () => {
+  it('a reaction keeps `row` out on a read error, but says null when no row is stored', async () => {
+    rpc.mockResolvedValue({ error: null });
+    maybeSingle.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    await expect(setGroupReaction(M, 'fire')).resolves.toEqual({ ok: true });
+    maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(setGroupReaction(M, null)).resolves.toEqual({ ok: true, row: null });
+  });
+  it('an edit and a delete stay saved, with no message', async () => {
+    rpc.mockResolvedValue({ error: null });
+    maybeSingle.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    await expect(editGroupMessage(M, 'words')).resolves.toEqual({ ok: true });
+    await expect(deleteOwnGroupMessage(M)).resolves.toEqual({ ok: true });
+  });
+});

@@ -8,8 +8,8 @@ import { useConfirm } from '../community/use-confirm';
 import { GroupIcon } from './group-icon';
 import { PAGE_SIZE } from './data';
 import { GROUP_READ_EVENT } from './model';
-import { deleteOwnGroupMessage, editGroupMessage, markGroupRead, removeGroupMessage, sendGroupMessage, setGroupReaction } from './group-actions';
-import { loadGroupMessages, loadGroupReactions, toGroupMessage, toReactionEntry, type GroupDetail, type GroupMessageRow, type ReactionRow } from './group-data';
+import { deleteOwnGroupMessage, editGroupMessage, getServerTime, markGroupRead, removeGroupMessage, sendGroupMessage, setGroupReaction } from './group-actions';
+import { loadGroupMessages, loadGroupMessagesByIds, loadGroupReactions, toGroupMessage, toReactionEntry, type GroupDetail, type GroupMessageRow, type ReactionRow } from './group-data';
 import { ManageGroupDialog } from './manage-group-dialog';
 import { Thread, type ThreadSource } from './thread';
 import { useBrowserSupabase } from './use-realtime';
@@ -33,6 +33,7 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     resignAfterMs: 8 * 60 * 1000,
     maxPhotos: GROUP_MAX_PHOTOS,
     maxPhotoBytes: GROUP_PHOTO_MAX_BYTES,
+    loadMany: async (ids) => (await loadGroupMessagesByIds(supabase, group.id, ids)).map(toGroupMessage),
     load: async (before) => (await loadGroupMessages(supabase, group.id, before)).map(toGroupMessage),
     // Group reads send no Realtime event (unlike conversation_reads): tell the list and the sidebar, without a reload.
     markRead: async () => {
@@ -61,11 +62,15 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
       react: (messageId, key) => setGroupReaction(messageId, key),
       edit: async (messageId, body) => {
         const out = await editGroupMessage(messageId, body);
-        return out.ok ? { ok: true, message: toGroupMessage(out.message) } : out;
+        return out.ok ? { ok: true, ...(out.message ? { message: toGroupMessage(out.message) } : {}) } : out;
       },
       delete: async (messageId) => {
         const out = await deleteOwnGroupMessage(messageId);
-        return out.ok ? { ok: true, message: toGroupMessage(out.message) } : out;
+        return out.ok ? { ok: true, ...(out.message ? { message: toGroupMessage(out.message) } : {}) } : out;
+      },
+      serverTime: async () => {
+        const out = await getServerTime();
+        return out.ok ? out.now : null;
       },
     },
     photoPaths: (photoId, ext) => groupPhotoPaths(workspaceId, group.id, me, photoId, ext),
@@ -100,8 +105,9 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
         note={group.archived ? <p className={styles.readOnlyNote}>This group is archived, so you can read it but no one can post.</p> : undefined}
         draftKey={messageDraftKey(me, `group-${group.id}`)}
         senderName={nameOf}
-        onRemove={(messageId, done) =>
+        onRemove={(messageId, done, closed) =>
           confirm.ask({
+            onClosed: closed,
             historyId: `remove-message-${messageId}`,
             title: 'Remove this message?',
             body: 'Its text and photos go for everyone in the group.',

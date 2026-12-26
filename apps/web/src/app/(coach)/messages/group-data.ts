@@ -64,6 +64,13 @@ export async function loadGroupMessages(supabase: Db, groupId: string, before?: 
   return data;
 }
 
+/** Some of a group's messages by id (older ones on screen that may have changed while the page was away). */
+export async function loadGroupMessagesByIds(supabase: Db, groupId: string, ids: string[]): Promise<GroupMessageRow[]> {
+  const { data, error } = await supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('group_id', groupId).in('id', ids);
+  if (error) throw new Error(`Could not load messages: ${error.message}`);
+  return data;
+}
+
 /** The workspace's groups as inbox rows (at most 50 live ones, so one small preview query each is fine). */
 export async function loadGroupRows(supabase: Db, workspaceId: string, me: string): Promise<GroupRow[]> {
   const [groups, counts] = await Promise.all([

@@ -67,8 +67,11 @@ export type ThreadActions = {
   loadReactions: (messageIds: string[]) => Promise<ReactionEntry[]>;
   /** `null` takes the reaction off. */
   react: (messageId: string, key: ReactionKey | null) => Promise<{ ok: true; row?: { reaction: ReactionKey | null; updatedAt: string } | null } | ActionFailure>;
-  edit: (messageId: string, body: string) => Promise<{ ok: true; message: ThreadMessage } | ActionFailure>;
-  delete: (messageId: string) => Promise<{ ok: true; message: ThreadMessage } | ActionFailure>;
+  /** `message` is left out when the save worked but reading the row back failed. */
+  edit: (messageId: string, body: string) => Promise<{ ok: true; message?: ThreadMessage } | ActionFailure>;
+  delete: (messageId: string) => Promise<{ ok: true; message?: ThreadMessage } | ActionFailure>;
+  /** The server's clock now (null if unknown): the 15 minutes to edit are counted by it, not by this computer's clock. */
+  serverTime?: () => Promise<string | null>;
 };
 
 export type ThreadSource = {
@@ -79,6 +82,8 @@ export type ThreadSource = {
   resignAfterMs: number;
   maxPhotos?: number | undefined;
   maxPhotoBytes?: number | undefined;
+  /** Some messages by id (older ones on screen are read again after a reconnect). Left out where nothing needs it. */
+  loadMany?: ((ids: string[]) => Promise<ThreadMessage[]>) | undefined;
   /** A page of messages, newest first. */
   load: (before?: string) => Promise<ThreadMessage[]>;
   /** The other person's last read time (client conversations only). */
@@ -109,6 +114,8 @@ type BubbleActs = {
 const HOLD_SLOP_PX = 10;
 /** The time of a reaction that only the screen has seen yet: older than any the server can send. */
 const GUESS_TIME = '1970-01-01T00:00:00.000Z';
+/** Stamp of a delete or edit that only the screen has seen: older than any row the server sends, so the server's wins. */
+const LOCAL_STAMP = '1970-01-01T00:00:00.001Z';
 
 type Pending = OutboxItem & { photoIds: string[]; files: File[]; previews: string[]; error?: FieldError | undefined };
 type Compressed = { full: Blob; thumb: Blob; ext: PhotoExt };
@@ -373,7 +380,7 @@ export type ThreadProps = {
   /** Who sent a message of someone else (group chats). */
   senderName?: ((userId: string) => string) | undefined;
   /** Coach moderation: ask to remove a message; `done` marks it removed on screen. */
-  onRemove?: ((messageId: string, done: () => void) => void) | undefined;
+  onRemove?: ((messageId: string, done: () => void, closed: () => void) => void) | undefined;
 };
 
 export function Thread({ source, me, initial, pageSize, initialReadAt = null, readOnly, logLabel, emptyText, note, initialBody, draftKey, senderName, onRemove }: ThreadProps) {
@@ -392,6 +399,22 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   });
   const { id } = source;
   const actions = source.actions;
+  const messagesRef = useRef<ThreadMessage[]>([]);
+  // This computer's clock against the server's, measured whenever the page (re)connects, never taken from a cached page.
+  const skewMs = useRef(0);
+  const serverNow = useCallback(() => new Date(Date.now() + skewMs.current).toISOString(), []);
+  const syncClock = useCallback(() => {
+    const ask = sourceRef.current.actions?.serverTime;
+    if (!ask) return;
+    const sent = Date.now();
+    ask().then(
+      (at) => {
+        const t = at ? Date.parse(at) : Number.NaN;
+        if (Number.isFinite(t)) skewMs.current = t - (sent + Date.now()) / 2;
+      },
+      () => undefined,
+    );
+  }, []);
   const confirm = useConfirm();
   const [reactions, setReactions] = useState<Record<string, MessageReactionRow[]>>({});
   const [menu, setMenu] = useState<(MenuOpen & { touch: boolean; returnTo: HTMLElement | null }) | null>(null);
@@ -408,6 +431,9 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     setTheirReadAt((prev) => (initialReadAt && (!prev || Date.parse(initialReadAt) > Date.parse(prev)) ? initialReadAt : prev));
   }
 
+  useEffect(() => {
+    messagesRef.current = messages;
+  });
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const heightBefore = useRef<number | null>(null);
@@ -437,9 +463,21 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const refetch = useCallback(() => {
     if (!id) return;
     const s = sourceRef.current;
+    syncClock();
     Promise.all([s.load(), s.loadReadAt?.() ?? Promise.resolve(null)]).then(
       ([latest, read]) => {
         setMessages((prev) => mergeFresh(prev, latest));
+        // Older messages on screen are not in that page: read them again, so an edit or delete made meanwhile shows.
+        const newest = new Set(latest.map((m) => m.id));
+        const older = messagesRef.current.filter((m) => !m.deletedAt && !newest.has(m.id)).map((m) => m.id);
+        if (s.loadMany) {
+          for (let i = 0; i < older.length; i += 100) {
+            s.loadMany(older.slice(i, i + 100)).then(
+              (rows) => setMessages((prev) => mergeFresh(prev, rows)),
+              () => undefined,
+            );
+          }
+        }
         setTheirReadAt((prev) => (read && (!prev || Date.parse(read) > Date.parse(prev)) ? read : prev));
         markIfVisible();
         // Reactions may have changed while we were away (nothing replays a missed change).
@@ -449,7 +487,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         // Offline for now: the next focus or reconnect tries again.
       },
     );
-  }, [id, markIfVisible]);
+  }, [id, markIfVisible, syncClock]);
 
   useChanges(supabase, `thread-${id ?? 'none'}`, source.changes, {
     onChange: (table, row) => {
@@ -606,10 +644,13 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
 
   /** Puts focus back on a message's ··· button (the one that is on screen). */
   function focusMore(messageId: string) {
-    requestAnimationFrame(() => {
-      const all = [...(listRef.current?.querySelectorAll<HTMLElement>(`[data-message-id="${messageId}"] [data-tool="more"]`) ?? [])];
-      (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
-    });
+    // Two frames: a closing pop-up puts focus back where it came from first, and this goes after it.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const all = [...(listRef.current?.querySelectorAll<HTMLElement>(`[data-message-id="${messageId}"] [data-tool="more"]`) ?? [])];
+        (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
+      }),
+    );
   }
 
   function closeMenu(restoreFocus = true) {
@@ -646,7 +687,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         mine: mineMsg,
         deleted: Boolean(m.deletedAt),
         archived: actions.archived,
-        editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
+        editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, serverNow()),
         hasWords: m.body.trim() !== '',
       }),
     });
@@ -718,7 +759,12 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       const r = await actions.edit(messageId, body);
       if (r.ok) {
         const row = r.message;
-        setMessages((prev) => mergeFresh(prev, [row]));
+        if (row) setMessages((prev) => mergeFresh(prev, [row]));
+        else {
+          // Saved, but the row could not be read back: show the new words with Edited, then read it again.
+          setMessages((prev) => prev.map((m) => (m.id === messageId && !m.deletedAt ? { ...m, body, editedAt: LOCAL_STAMP } : m)));
+          readAgain(messageId);
+        }
         setEditing(null);
         focusMore(messageId);
         return null;
@@ -730,6 +776,14 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     }
   }
 
+  /** Reads one message again from the server (after a save whose read-back failed, or a coach's Remove). */
+  function readAgain(messageId: string) {
+    sourceRef.current.loadMany?.([messageId]).then(
+      (rows) => setMessages((prev) => mergeFresh(prev, rows)),
+      () => undefined,
+    );
+  }
+
   function askDelete(messageId: string) {
     if (!actions) return;
     confirm.ask({
@@ -737,12 +791,20 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       title: 'Delete this message?',
       body: 'It will be deleted for everyone in the group.',
       confirmLabel: 'Delete message',
+      onClosed: () => focusMore(messageId),
       onConfirm: async () => {
         try {
           const r = await actions.delete(messageId);
           if (r.ok) {
             const row = r.message;
-            setMessages((prev) => mergeFresh(prev, [row]));
+            if (row) setMessages((prev) => mergeFresh(prev, [row]));
+            else {
+              // Deleted, but the row could not be read back: draw the deleted line, then read it again.
+              setMessages((prev) => prev.map((m) => (m.id === messageId && !m.deletedAt ? { ...m, selfDeleted: true, body: '', imagePaths: [], deletedAt: LOCAL_STAMP } : m)));
+              readAgain(messageId);
+            }
+            // Deleting the message you are editing closes the edit bar too.
+            setEditing((cur) => (cur?.id === messageId ? null : cur));
             return { ok: true as const };
           }
           // Already gone (a coach removed it): the question closes and the deleted line shows.
@@ -772,11 +834,15 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     }
     closeMenu();
     if (item === 'delete') askDelete(m.id);
-    else onRemove?.(m.id, () => markRemoved(m.id));
+    else onRemove?.(m.id, () => markRemoved(m.id), () => focusMore(m.id));
   }
 
-  const markRemoved = (messageId: string) =>
-    setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, removed: true, body: '', imagePaths: [], deletedAt: new Date().toISOString() } : m)));
+  // An already deleted row is left alone (the sender may have deleted it while the question was open). The stamp is
+  // older than any server row, so the server's own row, read again right after, always wins.
+  const markRemoved = (messageId: string) => {
+    setMessages((prev) => prev.map((m) => (m.id === messageId && !m.deletedAt ? { ...m, removed: true, body: '', imagePaths: [], deletedAt: LOCAL_STAMP } : m)));
+    readAgain(messageId);
+  };
 
   // Day dividers between messages of different days.
   const body: ReactNode[] = [];
@@ -803,7 +869,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         urls={urls}
         timeZone={timeZone}
         onRetry={(x) => void deliver(x)}
-        onRemove={onRemove && stored ? () => onRemove(stored.id, () => markRemoved(stored.id)) : undefined}
+        onRemove={onRemove && stored ? () => onRemove(stored.id, () => markRemoved(stored.id), () => focusMore(stored.id)) : undefined}
         menu={
           actions && stored
             ? {
@@ -848,7 +914,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       </div>
       {actionError ? <ErrorText code={actionError} className={acts.actionError} /> : null}
       {editing ? (
-        <EditBar key={editing.id} original={editing.body} createdAt={editing.createdAt} onSave={(body) => saveEdit(editing.id, body)} onCancel={() => {
+        <EditBar key={editing.id} original={editing.body} createdAt={editing.createdAt} now={serverNow} onSave={(body) => saveEdit(editing.id, body)} onCancel={() => {
           setEditing(null);
           focusMore(editing.id);
         }} />

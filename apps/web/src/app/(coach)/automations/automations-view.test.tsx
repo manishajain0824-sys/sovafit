@@ -103,7 +103,7 @@ describe('interaction', () => {
     const edit = [...card.querySelectorAll('button')].find((b) => b.textContent === 'Edit message')!;
     act(() => edit.click());
     const body = card.querySelector<HTMLTextAreaElement>('textarea')!;
-    const set = (v: string) => Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(body, v); // eslint-disable-line @typescript-eslint/unbound-method -- React ignores a plain .value assignment
+    const set = (v: string) => Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(body, v);  
     act(() => {
       set('Do not be lazy about it');
       body.dispatchEvent(new Event('input', { bubbles: true }));

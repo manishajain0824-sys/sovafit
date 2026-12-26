@@ -145,7 +145,7 @@ export async function removeGroupMessage(messageId: string): Promise<Outcome> {
 // Nothing here is queued: with no connection the call fails and the screen goes back.
 
 /** `reaction` null takes your reaction off. */
-export async function setGroupReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome<{ row: { reaction: ReactionKey | null; updatedAt: string } | null }>> {
+export async function setGroupReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome<{ row?: { reaction: ReactionKey | null; updatedAt: string } | null }>> {
   const where = 'action:messages.setGroupReaction';
   const { userId } = await requireCoach();
   if (!isId(messageId) || (reaction !== null && !MESSAGE_REACTION_KEYS.includes(reaction))) return fail('request_invalid', where);
@@ -153,19 +153,28 @@ export async function setGroupReaction(messageId: string, reaction: ReactionKey 
   // The generated type has no null; null takes the reaction off.
   const { error } = await supabase.rpc('set_group_reaction', { p_message_id: messageId, p_reaction: reaction as string });
   if (error) return refused(error, 'message_react_failed', where);
-  // The stored row (with the server's own time) wins over what the screen guessed.
-  const { data } = await supabase.from('group_message_reactions').select('reaction, updated_at').eq('message_id', messageId).eq('user_id', userId).maybeSingle();
+  // The stored row (with the server's own time) wins over what the screen guessed. The save worked: a failed read-back
+  // leaves `row` out (the screen keeps its guess), which is not the same as `row: null` (no row stored).
+  const { data, error: readError } = await supabase.from('group_message_reactions').select('reaction, updated_at').eq('message_id', messageId).eq('user_id', userId).maybeSingle();
+  if (readError) return { ok: true };
   return { ok: true, row: data ? { reaction: data.reaction as ReactionKey | null, updatedAt: data.updated_at } : null };
 }
 
-async function messageAfter(messageId: string): Promise<GroupMessageRow | null> {
+/** The stored row; `undefined` when it could not be read (the save itself worked), `null` when there is no such row. */
+async function messageAfter(messageId: string): Promise<GroupMessageRow | null | undefined> {
   const supabase = await createServerSupabase();
-  const { data } = await supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('id', messageId).maybeSingle();
-  return data;
+  const { data, error } = await supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('id', messageId).maybeSingle();
+  return error ? undefined : data;
+}
+
+/** This server's clock, so the page can tell how far its own clock is off (the 15 minutes to edit are the server's). */
+export async function getServerTime(): Promise<Outcome<{ now: string }>> {
+  await requireCoach();
+  return { ok: true, now: new Date().toISOString() };
 }
 
 /** Changes the words of your own message (15 minutes, words only). Returns the stored row. */
-export async function editGroupMessage(messageId: string, body: string): Promise<Outcome<{ message: GroupMessageRow }>> {
+export async function editGroupMessage(messageId: string, body: string): Promise<Outcome<{ message?: GroupMessageRow }>> {
   const where = 'action:messages.editGroupMessage';
   await requireCoach();
   if (!isId(messageId) || typeof body !== 'string') return fail('request_invalid', where);
@@ -176,11 +185,13 @@ export async function editGroupMessage(messageId: string, body: string): Promise
   const { error } = await supabase.rpc('edit_group_message', { p_message_id: messageId, p_body: words });
   if (error) return refused(error, 'message_edit_failed', where);
   const message = await messageAfter(messageId);
+  // Saved: a read-back that failed shows the new words on screen anyway, and the screen reads the row again.
+  if (message === undefined) return { ok: true };
   return message ? { ok: true, message } : fail('message_edit_failed', where);
 }
 
 /** Deletes your own message (any time, archived group too). Returns the stored row. */
-export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<{ message: GroupMessageRow }>> {
+export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<{ message?: GroupMessageRow }>> {
   const where = 'action:messages.deleteOwnGroupMessage';
   await requireCoach();
   if (!isId(messageId)) return fail('request_invalid', where);
@@ -188,6 +199,7 @@ export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<
   const { error } = await supabase.rpc('delete_own_group_message', { p_message_id: messageId });
   if (error) return refused(error, 'message_delete_failed', where);
   const message = await messageAfter(messageId);
+  if (message === undefined) return { ok: true };
   return message ? { ok: true, message } : fail('message_delete_failed', where);
 }
 
