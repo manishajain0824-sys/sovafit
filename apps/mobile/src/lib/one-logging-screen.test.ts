@@ -95,7 +95,10 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 describe('a take-over that finds another workout open (review, 26 Dec 2026)', () => {
   // A link to workout L2 opens a second logging screen (no copy of L2 here); the take-over finds L1 still open, whose
   // own screen is already underneath. A plain replace would stack two L1 screens; dismissTo (POP_TO) keeps one.
-  const stack = (action: (name: string, params: object) => Action) => {
+  const stack = (
+    action: (name: string, params: object) => Action,
+    before: Action[] = [StackActions.push(LOGGER, { id: 'L1' }), StackActions.push(LOGGER, { id: 'L2' })],
+  ) => {
     const router = StackRouter({ initialRouteName: '(tabs)' });
     const options: Options = { routeNames: names, routeParamList: {}, routeGetIdList: { [LOGGER]: (o) => getSingularId(LOGGER, o) } };
     let state = {
@@ -108,7 +111,7 @@ describe('a take-over that finds another workout open (review, 26 Dec 2026)', ()
       stale: false,
       routeKeySeq: 1,
     } as State;
-    for (const a of [StackActions.push(LOGGER, { id: 'L1' }), StackActions.push(LOGGER, { id: 'L2' }), action(LOGGER, { id: 'L1' })]) {
+    for (const a of [...before, action(LOGGER, { id: 'L1' })]) {
       const next = router.getStateForAction(state, a, options);
       if (!next) throw new Error(`the stack refused ${a.type}`);
       state = 'state' in next ? next.state : next;
@@ -122,6 +125,24 @@ describe('a take-over that finds another workout open (review, 26 Dec 2026)', ()
 
   it('dismissTo goes back to the one screen that workout already has', () => {
     expect(stack((name, params) => ({ type: 'POP_TO', payload: { name, params } }))).toEqual(['(tabs):', `${LOGGER}:L1`]);
+  });
+
+  // "Add missed sets" on the Summary (Manager, 26 Dec 2026). The workout was finished from elsewhere (the coach, or
+  // the 3 hour auto-finish) while its logging screen sat under other screens; its summary is then opened from History.
+  const SUMMARY = 'log/[id]/summary';
+  const underHistory = [StackActions.push(LOGGER, { id: 'L1' }), StackActions.push('coach', {}), StackActions.push(SUMMARY, { id: 'L1' })];
+  const popTo = (name: string, params: object): Action => ({ type: 'POP_TO', payload: { name, params } });
+
+  it('"Add missed sets" with a plain replace would leave two logging screens of that workout', () => {
+    expect(stack(StackActions.replace, underHistory)).toEqual(['(tabs):', `${LOGGER}:L1`, 'coach:', `${LOGGER}:L1`]);
+  });
+
+  it('"Add missed sets" with dismissTo goes back to the logging screen that is already there', () => {
+    expect(stack(popTo, underHistory)).toEqual(['(tabs):', `${LOGGER}:L1`]);
+  });
+
+  it('"Add missed sets" with no logging screen underneath opens one in the summary\'s place, as before', () => {
+    expect(stack(popTo, [StackActions.push(SUMMARY, { id: 'L1' })])).toEqual(['(tabs):', `${LOGGER}:L1`]);
   });
 });
 
@@ -144,6 +165,12 @@ describe('the screens are wired to it', () => {
     // The server is asked with a time limit, and another workout's screen is reached with dismissTo.
     expect(logger).toMatch(/within\(\s*fetchLog\(id\)/);
     expect(logger).toContain("router.dismissTo({ pathname: '/log/[id]'");
+  });
+
+  it('"Add missed sets" reaches the logging screen with dismissTo, never a plain replace', () => {
+    const summary = read('../app/(app)/log/[id]/summary.tsx');
+    expect(summary).toContain("router.dismissTo({ pathname: '/log/[id]', params: { id: open.id } })");
+    expect(summary).not.toContain("router.replace({ pathname: '/log/[id]'");
   });
 
   it('the summary asks for the award itself, and Share waits for it', () => {

@@ -320,7 +320,9 @@ export default function SummaryScreen() {
     setReopening(true);
     try {
       const open = await reopen(log.id);
-      router.replace({ pathname: '/log/[id]', params: { id: open.id } });
+      // dismissTo, not replace: when this workout's logging screen is still open underneath, go back to that one (one
+      // logging screen per workout; one-logging-screen.test.ts). With none underneath it takes this screen's place.
+      router.dismissTo({ pathname: '/log/[id]', params: { id: open.id } });
     } catch (e) {
       Alert.alert(e instanceof Error && e.message ? e.message : REOPEN_OFFLINE);
     } finally {
