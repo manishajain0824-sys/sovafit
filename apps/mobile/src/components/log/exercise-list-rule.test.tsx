@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as functions (no renderer): React Native's primitives are plain tags. kit-parts is the real one.
-vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Path: 'Path', Rect: 'Rect' }));
 vi.mock('@/components/ui', () => ({ Card: 'Card' }));
 vi.mock('@/components/today/icons', () => ({ PlusIcon: 'PlusIcon' }));
 vi.mock('@/components/ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
 vi.mock('../ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
 vi.mock('@/components/ui/kit-parts', () => import('../ui/kit-parts'));
-vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75 }));
+vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75, TITLE_MAX_SCALE: 1.8 }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', text: () => ({}) }) }));
 

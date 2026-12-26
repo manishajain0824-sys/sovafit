@@ -9,6 +9,7 @@ import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { buttonPair } from '@/components/ui/button-pair';
+import { useLargeText } from '@/lib/use-large-text';
 import { AddPill } from '@/components/ui/kit-parts';
 import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
@@ -995,6 +996,7 @@ function SwapButton({ name, onPress, testID, onPhoto: overPhoto = false }: { nam
 
 function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: () => void }) {
   const { text, space } = useTheme();
+  const large = useLargeText();
   const meta = planMeta(planTotals(workout.doc), false);
   const day = Number(workout.scheduledOn.slice(8, 10));
   return (
@@ -1007,14 +1009,28 @@ function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: (
       style={({ pressed }) => pressed && styles.pressed}
     >
       <Card variant="row" testID={`coming-up-${workout.doc.id}-card`} style={[styles.comingUp, { paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] }]}>
-        <View style={styles.dateCol}>
-          <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
-          <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
-        </View>
-        <View style={styles.flex}>
-          <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
-          <Text style={text('caption')}>{meta}</Text>
-        </View>
+        {large ? (
+          // Largest text: the day and date sit on one line above the name, each in one piece (never broken inside).
+          <View style={styles.flex}>
+            <View style={[styles.row, { gap: space[1] }]}>
+              <Text style={[text('caption'), styles.bold]} numberOfLines={1}>{weekdayShort(workout.scheduledOn)}</Text>
+              <Text style={[text('sectionHeading'), styles.dayNum]} numberOfLines={1}>{day}</Text>
+            </View>
+            <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
+            <Text style={text('caption')}>{meta}</Text>
+          </View>
+        ) : (
+          <>
+          <View style={styles.dateCol}>
+            <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
+            <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
+          </View>
+          <View style={styles.flex}>
+            <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
+            <Text style={text('caption')}>{meta}</Text>
+          </View>
+          </>
+        )}
         <ChevronIcon size={18} />
       </Card>
     </Pressable>
