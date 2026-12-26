@@ -29,6 +29,26 @@ export interface RetryDeps {
   /** Records the failure and when to try next. The attempt itself was already counted when the event was claimed. */
   markFailed: (eventId: string, error: string, retryAt: Date) => Promise<void>;
   now?: () => Date;
+  /** The daily reconcile (POST {"task":"reconcile"}). Absent: that task is refused. */
+  reconcile?: {
+    getSubscription: (id: string) => Promise<{ id: string; status?: string; current_end?: number | null }>;
+    /** Stores a synthetic event the way the webhook stores a real one. */
+    storeEvent: (e: { id: string; type: string; payload: unknown }) => Promise<'new' | 'processed' | 'unprocessed'>;
+    /** An event that changes nothing but needs the admin's eye (flag) is stored as processed with that flag. */
+    markIgnored: (eventId: string, flag: string | null, workspaceId?: string) => Promise<void>;
+  };
+}
+
+/** What Razorpay says about a subscription we still think is paid, as the webhook event that would have told us. */
+const END_EVENT: Record<string, string> = { halted: 'subscription.halted', cancelled: 'subscription.cancelled', completed: 'subscription.completed' };
+
+/** The body is optional ({} or nothing = the retry pass). */
+async function isReconcileTask(req: Request): Promise<boolean> {
+  try {
+    return obj(await req.json()).task === 'reconcile';
+  } catch {
+    return false;
+  }
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -52,11 +72,55 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const isoFromUnix = (s: unknown): string | null => (typeof s === 'number' && Number.isFinite(s) && s > 0 ? new Date(s * 1000).toISOString() : null);
 
-export function createHandler({ supabaseAdmin: admin, cronSecret, process, markFailed, now = () => new Date() }: RetryDeps) {
+export function createHandler({ supabaseAdmin: admin, cronSecret, process, markFailed, now = () => new Date(), reconcile }: RetryDeps) {
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const secret = req.headers.get('x-billing-secret');
     if (!cronSecret || secret === null || !(await sameSecret(secret, cronSecret))) return json({ error: 'Unauthorized' }, 401);
+
+    if (await isReconcileTask(req)) {
+      if (!reconcile) return json({ error: 'reconcile not configured' }, 501);
+      const { data, error } = await admin.rpc('claim_billing_reconcile', { p_limit: 25 });
+      if (error) {
+        console.error('billing-reconcile: claim failed', error.message);
+        return json({ error: 'reconcile' }, 500);
+      }
+      const day = now().toISOString().slice(0, 10);
+      let applied = 0;
+      let flagged = 0;
+      let failed = 0;
+      for (const w of (data ?? []) as { workspace_id: string; subscription_id: string; status: string; current_period_end: string | null }[]) {
+        try {
+          const sub = await reconcile.getSubscription(w.subscription_id);
+          const type = END_EVENT[sub.status ?? ''];
+          if (type) {
+            // The same path as the real event: it re-fetches the subscription and applies only what the API agrees with.
+            const id = `reconcile_${w.subscription_id}_${sub.status}_${day}`;
+            const stored = await reconcile.storeEvent({ id, type, payload: { event: type, created_at: Math.floor(now().getTime() / 1000), payload: { subscription: { entity: { id: w.subscription_id } } } } });
+            if (stored !== 'processed') {
+              try {
+                await process(id, type, { subscription: { entity: { id: w.subscription_id } } }, now().toISOString());
+                applied++;
+              } catch (err) {
+                failed++;
+                await markFailed(id, (err instanceof Error ? err.message : String(err)).slice(0, 200), new Date(now().getTime() + backoffMs(0)));
+              }
+            }
+          } else if (sub.status === 'active' && w.current_period_end && typeof sub.current_end === 'number' && sub.current_end * 1000 > Date.parse(w.current_period_end) + 86_400_000) {
+            // Razorpay has charged again but we never heard: the charge event is lost. The admin looks (billing log, flagged).
+            const id = `reconcile_${w.subscription_id}_period_behind_${day}`;
+            if ((await reconcile.storeEvent({ id, type: 'reconcile.period_behind', payload: {} })) === 'new') {
+              await reconcile.markIgnored(id, 'reconcile_period_behind', w.workspace_id);
+              flagged++;
+            }
+          }
+        } catch (err) {
+          failed++;
+          console.error('billing-reconcile: one subscription failed', err instanceof Error ? err.message : String(err));
+        }
+      }
+      return json({ checked: (data ?? []).length, applied, flagged, failed });
+    }
 
     const { data, error } = await admin.rpc('claim_billing_events_for_retry', { p_limit: 20 });
     if (error) {
@@ -92,10 +156,12 @@ if (import.meta.main) {
   const keyId = env.get('RAZORPAY_KEY_ID') ?? '';
   const keySecret = env.get('RAZORPAY_KEY_SECRET') ?? '';
   const store = supabaseStore(admin);
+  const api = keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret);
+  if (!api) console.error('billing-retry: Razorpay keys missing or refused; the daily reconcile will answer 501', keyProblem ?? 'RAZORPAY_KEY_SECRET is missing');
   const webhook = createWebhookHandler({
     store,
     webhookSecret: '',
-    api: keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret),
+    api,
     keyProblem: keyProblem ?? (keySecret ? null : 'RAZORPAY_KEY_SECRET is missing'),
   });
   Deno.serve(
@@ -105,6 +171,10 @@ if (import.meta.main) {
         supabaseAdmin: admin,
         cronSecret: env.get('BILLING_RETRY_SECRET') ?? '',
         process: webhook.process,
+        reconcile: !api ? undefined : { getSubscription: (id) => api!.getSubscription(id), storeEvent: (e) => store.storeEvent(e), markIgnored: async (id, flag, workspaceId) => {
+          await store.markIgnored(id, flag);
+          if (workspaceId) await admin.from('billing_events').update({ workspace_id: workspaceId }).eq('razorpay_event_id', id);
+        } },
         markFailed: async (eventId, message, retryAt) => {
           const { error } = await admin
             .from('billing_events')
