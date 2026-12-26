@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB, STICKERS } from '@caltracker/shared';
-import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type CardSource, type StickerCardData } from './sticker-card-logic';
+import { INFO_HIT, capFirst, enlargeLabel, enlargedArtSize, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type CardSource, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -497,5 +497,23 @@ describe('the "i" tap area', () => {
     const icon = Math.round(26 * 0.88);
     expect(icon + INFO_HIT.left + INFO_HIT.right).toBeGreaterThanOrEqual(44);
     expect(icon + INFO_HIT.top + INFO_HIT.bottom).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe('tap a sticker to see it bigger', () => {
+  it('draws the art at 330 pt on a 390 pt phone and scales down on smaller ones', () => {
+    expect(enlargedArtSize(390, 844)).toBe(330);
+    expect(enlargedArtSize(320, 568)).toBe(270);
+    expect(enlargedArtSize(430, 932)).toBe(330);
+    expect(enlargedArtSize(768, 1024)).toBe(330);
+  });
+  it('keeps room for the name and the sentence on a short screen', () => {
+    expect(enlargedArtSize(844, 390)).toBeLessThan(330);
+    expect(enlargedArtSize(844, 390)).toBeGreaterThan(0);
+    expect(enlargedArtSize(0, 0)).toBe(0);
+  });
+  it('says what the button does, after the card label', () => {
+    expect(enlargeLabel('The Selkie. A legend.')).toBe('The Selkie. A legend. Opens the sticker full size.');
+    expect(enlargeLabel('Done.')).toBe('Done. Opens the sticker full size.');
   });
 });
