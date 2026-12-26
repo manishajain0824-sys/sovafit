@@ -5,6 +5,8 @@ set local lock_timeout = '5s';
 --
 --   Charge after a confirmed cancel    recorded, flagged 'charge_after_cancel' (refund due); the plan never restarts.
 --   Charge paid before it, event late  counts: the end date moves to the period it covers; the plan stays cancelled.
+--   Late charge applied first          when the cancel arrives, the plan goes back to the end of the last period paid in
+--                                      time, if the saved payments prove it; else the date stays ('..._check_date').
 --   Refund or lost dispute             ends the plan only when private.billing_refund_verdict says so.
 --   Anything we can't prove            changes nothing and is flagged '..._unverified' for a person.
 --
@@ -13,7 +15,8 @@ set local lock_timeout = '5s';
 --   payment.period_start, payment.period_end, payment.invoice_paid_at    from the payment's invoice
 --   ended_at                                                             cancelled / completed: when Razorpay ended it
 --   period_payment_ids                                                   refunds: payment ids paid for the same period
--- A charge refused with 'cancel_in_progress' is saved and its event left for the retry job.
+-- A charge refused with 'cancel_in_progress' is saved and its event left for the retry job, which gives up after 10 tries
+-- (about an hour). Closing the request makes such an event due again with its tries reset, however long that took.
 --
 -- Payments saved before this migration have no period. Nothing is filled in or rewritten: a refund of one, or of a
 -- payment beside one, ends no plan and is flagged.
@@ -116,6 +119,15 @@ begin
 end;
 $$;
 
+-- Makes the events that waited for a cancel request due now. Only an event billing_apply left waiting is unprocessed and has
+-- a workspace. One being processed right now is skipped: it waits for the billing row and then sees the closed request.
+create function private.billing_wake_waiting(p_ws uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.billing_events e set next_retry_at = now(), attempts = 0
+  where e.id in (select w.id from public.billing_events w where w.workspace_id = p_ws and w.processed_at is null
+    for update skip locked);
+$$;
+
 -- Closes an open request that did not go through (Razorpay still shows the subscription running). Confirming one is
 -- never done here: only billing_apply does that, from a stored event. Returns the request's status.
 create function public.billing_cancel_failed(p_request uuid) returns text
@@ -128,6 +140,9 @@ begin
   end if;
   perform 1 from public.workspace_billing wb where wb.workspace_id = v_ws for update;
   update public.billing_cancel_requests set status = 'failed', closed_at = now() where id = p_request and status = 'open';
+  if found then
+    perform private.billing_wake_waiting(v_ws);  -- a charge that waited is an ordinary renewal
+  end if;
   return (select c.status from public.billing_cancel_requests c where c.id = p_request);
 end;
 $$;
@@ -225,6 +240,8 @@ declare
   v_cut timestamptz;
   v_confirmed timestamptz;
   v_timing text;                 -- that charge: paid 'before' the cancel, 'after' it, or 'unknown'
+  v_last public.billing_payments%rowtype;  -- cancel: the newest period paid in time
+  v_late_end timestamptz;        -- cancel: the end of the newest period charged after it
   v_live boolean;      -- a plan in force: paid, or cancelled with the paid period still running
   v_name text;
 begin
@@ -392,9 +409,13 @@ begin
   -- Events can arrive out of order: nothing but a charge (which has its own period check) moves state backwards. A
   -- refund that ends the plan is decided from the saved payments, not from the order of events (both halves of a double
   -- charge refunded, the later event first), and a partial refund without a mark changes nothing.
+  -- A subscription that ended never runs again, so an old cancel for a paid plan, or one the coach asked for, still counts.
   if v_reason is null and p_intent <> 'charged' and b.last_event_at is not null and v_event_at < b.last_event_at
      and not (coalesce(v_live, false) and coalesce(v_verdict, '') = 'ends_plan')
-     and not (p_intent = 'refund_partial' and v_verdict is null) then
+     and not (p_intent = 'refund_partial' and v_verdict is null)
+     and not (p_intent in ('cancelled', 'completed') and v_sub = b.razorpay_subscription_id
+       and (v_paid or exists (select 1 from public.billing_cancel_requests c
+         where c.workspace_id = p_ws and c.razorpay_subscription_id = v_sub and c.status = 'open'))) then
     v_reason := 'stale';
   end if;
 
@@ -492,7 +513,9 @@ begin
         where a.workspace_id = p_ws and a.razorpay_subscription_id = v_sub))) then
     update public.billing_cancel_requests set status = 'confirmed', closed_at = now(), cancelled_at = requested_at
     where workspace_id = p_ws and razorpay_subscription_id = v_sub and status = 'open';
-    if not found then
+    if found then
+      perform private.billing_wake_waiting(p_ws);
+    else
       insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at, cancelled_at)
       values (p_ws, v_sub, 'razorpay', 'confirmed', now(), v_ended_at)
       on conflict (razorpay_subscription_id) where status = 'confirmed' do nothing;
@@ -505,6 +528,34 @@ begin
       and bp.invoice_paid_at >= c.cancelled_at;
     if found and v_reason is null then
       v_flag := coalesce(v_flag, 'charge_after_cancel');
+      if v_paid then
+        -- That charge may have moved the date. Go back to the end of the newest period paid in time, but only when that
+        -- payment proves it (its period and invoice time are known, it was not refunded) and the date is the late one's.
+        select * into v_last from public.billing_payments bp
+        where bp.workspace_id = p_ws and bp.razorpay_subscription_id = v_sub and not bp.charge_after_cancel
+        order by bp.period_end desc nulls first, (bp.status = 'captured') desc limit 1;
+        select case when bool_and(bp.period_end is not null) then max(bp.period_end) end into v_late_end
+        from public.billing_payments bp
+        where bp.workspace_id = p_ws and bp.razorpay_subscription_id = v_sub and bp.charge_after_cancel and bp.status = 'captured';
+        if v_last.status is distinct from 'captured' or v_last.period_end is null or v_last.invoice_paid_at is null
+           or b.current_period_end is null then
+          v_flag := 'charge_after_cancel_check_date';
+        elsif b.current_period_end > v_last.period_end then
+          if v_late_end = b.current_period_end then
+            update public.workspace_billing set current_period_end = v_last.period_end,
+              tier_code = case when v_last.period_end > now() then b.tier_code else 'free' end,
+              interval = case when v_last.period_end > now() then b.interval end
+            where workspace_id = p_ws;
+          else
+            v_flag := 'charge_after_cancel_check_date';
+          end if;
+        end if;
+      end if;
+    elsif v_reason is null and v_paid and exists (select 1 from public.billing_payments bp, public.billing_cancel_requests c
+        where c.razorpay_subscription_id = v_sub and c.status = 'confirmed' and bp.workspace_id = p_ws
+          and bp.razorpay_subscription_id = v_sub and bp.status = 'captured' and not bp.charge_after_cancel
+          and (c.cancelled_at is null or bp.invoice_paid_at is null)) then
+      v_flag := 'charge_after_cancel_unverified';  -- a counted charge may have come after the cancel: the date stays
     end if;
   end if;
 
@@ -592,7 +643,7 @@ $$;
 
 revoke execute on function private.billing_checkout_tier(uuid, uuid, public.billing_tier, public.billing_interval),
   private.billing_charge_timing(timestamptz, timestamptz, timestamptz, timestamptz),
-  private.billing_refund_verdict(uuid, uuid, text, timestamptz, jsonb)
+  private.billing_refund_verdict(uuid, uuid, text, timestamptz, jsonb), private.billing_wake_waiting(uuid)
   from public, anon, authenticated, service_role;
 revoke execute on function public.billing_cancel_open(uuid, uuid), public.billing_cancel_failed(uuid)
   from public, anon, authenticated;

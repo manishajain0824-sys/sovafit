@@ -445,6 +445,15 @@ Deno.test('a second subscription on the authenticated event (no charge yet): can
   assertEquals(t.events.get('evt_1')!.flag, 'second_subscription_cancelled');
 });
 
+Deno.test('a charge that waits for an open cancel request: the event is left as billing_apply set it', async () => {
+  const t = setup({ apply: { ok: false, status: 'active', reason: 'cancel_in_progress' } });
+  assertEquals((await send(t.handler, chargedEvent())).status, 200);
+  assertEquals(t.applied.length, 1);
+  const e = t.events.get('evt_1')!;
+  assertEquals([e.flag, e.error, e.attempts, e.retryAt], [undefined, undefined, 0, undefined]);
+  assert(!t.calls.some((c) => c.startsWith('cancel:')));
+});
+
 Deno.test('the usual charge is not cancelled', async () => {
   const t = setup({ apply: { ok: true, status: 'active' } });
   await send(t.handler, chargedEvent());

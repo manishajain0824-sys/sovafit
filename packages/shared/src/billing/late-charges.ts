@@ -1,5 +1,5 @@
-// Money that arrives around a cancel, and which refund ends a plan. Pure: private.billing_charge_timing and
-// private.billing_refund_verdict (20261224234000_billing_late_charges.sql) mirror these, and billing_apply uses them.
+// Money that arrives around a cancel, and which refund ends a plan. Pure: private.billing_charge_timing,
+// private.billing_refund_verdict and billing_apply itself (20261224234000_billing_late_charges.sql) mirror these.
 // The rule throughout: when a fact is missing, nothing changes and the event is flagged for a person.
 import { instantMs } from '../awards/ladder';
 import type { BillingSnapshot } from './transitions';
@@ -47,6 +47,8 @@ export type BillingPaymentFacts = {
   /** The period the invoice says this payment covers; null when it was never saved. */
   periodStart: string | null;
   periodEnd: string | null;
+  /** The invoice's own paid time; null when it was never saved. */
+  invoicePaidAt: string | null;
   chargeAfterCancel: boolean;
   refundMark: RefundMark | null;
 };
@@ -96,6 +98,48 @@ export function refundVerdict(i: RefundVerdictInput): RefundVerdict {
   // Not the plan's price: possibly Razorpay's small card check, which it refunds by itself.
   if (unknownPeriod || i.periodPaymentIds === null || me.amountMinor !== me.listAmountMinor) return 'unverified';
   return 'ends_plan';
+}
+
+/** What a cancel finds among the charges already counted, because their events came first. */
+export type CancelledMoney =
+  | { kind: 'none' }
+  /** A charge after the cancel, which did not move the plan's date. */
+  | { kind: 'refund_due' }
+  /** It did move the date, and this is the proven earlier one. */
+  | { kind: 'restore'; periodEnd: string }
+  /** It may have moved the date, but the earlier one can't be proven: the date stays and a person looks. */
+  | { kind: 'check_date' }
+  /** Whether a charge came after the cancel is not known. */
+  | { kind: 'unverified' };
+
+export function cancelledMoney(i: {
+  payments: readonly BillingPaymentFacts[];
+  subscriptionId: string;
+  currentPeriodEnd: string | null;
+  /** As in chargeTiming. */
+  cancelledAt: string | null;
+}): CancelledMoney {
+  const cut = ms(i.cancelledAt);
+  const own = i.payments.filter((p) => p.subscriptionId === i.subscriptionId);
+  const isLate = (p: BillingPaymentFacts) => {
+    const paid = ms(p.invoicePaidAt);
+    return p.status === 'captured' && cut !== null && paid !== null && paid >= cut;
+  };
+  const late = own.filter(isLate);
+  if (late.length === 0) {
+    const open = own.some((p) => p.status === 'captured' && (cut === null || ms(p.invoicePaidAt) === null));
+    return { kind: open ? 'unverified' : 'none' };
+  }
+  // The newest period paid in time. One without a period sorts first, so it blocks the proof.
+  const end = (p: BillingPaymentFacts) => ms(p.periodEnd) ?? Number.POSITIVE_INFINITY;
+  const [last] = own
+    .filter((p) => !isLate(p))
+    .sort((a, b) => (end(a) === end(b) ? Number(b.status === 'captured') - Number(a.status === 'captured') : end(b) > end(a) ? 1 : -1));
+  const current = ms(i.currentPeriodEnd);
+  if (!last || last.status !== 'captured' || last.periodEnd === null || ms(last.invoicePaidAt) === null || current === null) return { kind: 'check_date' };
+  if (current <= end(last)) return { kind: 'refund_due' };
+  // The date must be exactly the one the late charge set; otherwise something else moved it.
+  return Math.max(...late.map(end)) === current ? { kind: 'restore', periodEnd: last.periodEnd } : { kind: 'check_date' };
 }
 
 export type CancelOutcome =

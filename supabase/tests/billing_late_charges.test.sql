@@ -3,7 +3,7 @@
 -- twice. What one connection can't show: two requests at the same instant (the row lock and the unique index are checked
 -- one after the other here).
 begin;
-select plan(113);
+select plan(147);
 
 -- Helpers -------------------------------------------------------------------------------------------------------------
 -- A coach on INR with a Pro monthly checkout, found by its label.
@@ -139,9 +139,9 @@ select is((select count(*)::int from pg_proc p where p.oid in ('public.billing_c
     'public.billing_cancel_failed(uuid)'::regprocedure, 'private.billing_checkout_tier(uuid, uuid, public.billing_tier, public.billing_interval)'::regprocedure,
     'private.billing_refund_verdict(uuid, uuid, text, timestamptz, jsonb)'::regprocedure,
     'private.billing_charge_timing(timestamptz, timestamptz, timestamptz, timestamptz)'::regprocedure,
-    'private.billing_apply(uuid, text, jsonb, text)'::regprocedure)
+    'private.billing_apply(uuid, text, jsonb, text)'::regprocedure, 'private.billing_wake_waiting(uuid)'::regprocedure)
   and 'search_path=""' = any (p.proconfig) and not has_function_privilege('anon', p.oid, 'execute')
-  and not has_function_privilege('authenticated', p.oid, 'execute')), 6, 'every function: empty search_path, not for users');
+  and not has_function_privilege('authenticated', p.oid, 'execute')), 7, 'every function: empty search_path, not for users');
 
 -- Cancel requests -----------------------------------------------------------------------------------------------------
 select throws_ok($$select tests.lc_open('acc')$$, '55000', 'nothing_to_cancel', 'no subscription: nothing to cancel');
@@ -267,6 +267,83 @@ select public.billing_cancel_failed((:'req3'::jsonb ->> 'request_id')::uuid);
 select is(tests.lc('a3', 'charged', tests.lc_charge('sub_a3', 1, 'pay_a3b', now() + interval '1 second'), 'a3b'), 'ok',
   'the request failed: the waiting charge is an ordinary renewal');
 select is(tests.lc_state('a3'), 'active/pro/50', 'and the plan moves on');
+
+-- The wait outlives the retry job's 10 tries: closing the request makes the event due again.
+create or replace function tests.lc_claimed(p_event text) returns boolean language sql as $$
+  select exists (select 1 from public.claim_billing_events_for_retry(50) where razorpay_event_id = p_event); $$;
+select tests.lc_new(l) from unnest(array['w1', 'w2']) l;
+select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 0, 'pay_' || l || 'a'), l || 'a') from unnest(array['w1', 'w2']) l;
+select tests.lc_open('w1') as reqw \gset
+select tests.lc_open('w2');
+select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 1, 'pay_' || l || 'b', now() + interval '1 second'), l || 'b') from unnest(array['w1', 'w2']) l;
+update public.billing_events set next_retry_at = now() where razorpay_event_id = 'w1b';
+select ok(tests.lc_claimed('w1b'), 'the retry job takes the waiting event');
+select is(tests.lc('w1', 'charged', tests.lc_charge('sub_w1', 1, 'pay_w1b', now() + interval '1 second'), 'w1b'), 'cancel_in_progress',
+  'still open: it waits again');
+select results_eq($$select processed_at, error, attempts, next_retry_at from public.billing_events where razorpay_event_id = 'w1b'$$,
+  $$values (null::timestamptz, 'cancel_in_progress'::text, 1, now() + interval '5 minutes')$$, 'and is due again in 5 minutes');
+update public.billing_events set attempts = 10, next_retry_at = now() where razorpay_event_id in ('w1b', 'w2b');
+select ok(not tests.lc_claimed('w1b'), 'after 10 tries the retry job leaves it');
+select public.billing_cancel_failed((:'reqw'::jsonb ->> 'request_id')::uuid);
+select ok(tests.lc_claimed('w1b'), 'the request failed: the job takes it again');
+select is(tests.lc('w1', 'charged', tests.lc_charge('sub_w1', 1, 'pay_w1b', now() + interval '1 second'), 'w1b'), 'ok', 'and it counts');
+select is(tests.lc_state('w1'), 'active/pro/50', 'the renewal is not lost');
+select is(tests.lc('w2', 'cancelled', tests.lc_sub('w2'), 'w2c'), 'charge_after_cancel', 'the request is confirmed after 10 tries');
+select ok(tests.lc_claimed('w2b'), 'the job takes that event again too');
+select is(tests.lc('w2', 'charged', tests.lc_charge('sub_w2', 1, 'pay_w2b', now() + interval '1 second'), 'w2b'), 'charge_after_cancel', 'refund due');
+select is(tests.lc_state('w2'), 'cancelled/pro/20', 'the plan keeps its date');
+
+-- Cancelled at Razorpay, no request of ours, and the late charge already moved the date before the cancel's event came.
+create or replace function tests.lc_ended(p_label text) returns jsonb language sql as $$
+  select tests.lc_sub(p_label, jsonb_build_object('ended_at', now() - interval '1 hour')); $$;
+create or replace function tests.lc_late_charge(p_label text, p_more jsonb default '{}') returns jsonb language sql as $$
+  select tests.lc_charge('sub_' || p_label, 1, 'pay_' || p_label || 'b', now() - interval '30 minutes', p_more); $$;
+select tests.lc_new(l) from unnest(array['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7']) l;
+select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 0, 'pay_' || l || 'a'), l || 'a') from unnest(array['o1', 'o2', 'o4', 'o7']) l;
+select is(tests.lc('o1', 'charged', tests.lc_late_charge('o1'), 'o1b'), 'ok', 'late charge first: applied as a renewal');
+select is(tests.lc_state('o1'), 'active/pro/50', 'the date moves on');
+select is(tests.lc('o1', 'cancelled', tests.lc_ended('o1'), 'o1c'), 'charge_after_cancel', 'then the cancel: refund due');
+select is(tests.lc_state('o1'), 'cancelled/pro/20', 'and the date goes back to the period paid in time');
+select ok(tests.lc_late('pay_o1b') and not tests.lc_late('pay_o1a'), 'only the late payment is refund due');
+select is(tests.lc('o1', 'refund_full', tests.lc_refund('pay_o1b', 'pay_o1b'), 'o1d'), 'refund_full_not_current_payment', 'its refund changes nothing');
+select tests.lc('o2', 'cancelled', tests.lc_ended('o2'), 'o2b');
+select is(tests.lc('o2', 'charged', tests.lc_late_charge('o2'), 'o2c'), 'charge_after_cancel', 'the other order: refund due');
+select is(tests.lc_state('o2'), 'cancelled/pro/20', 'the other order: the same date');
+-- Not proven: the date stays and a person looks.
+select tests.lc('o3', 'charged', tests.lc_charge('sub_o3', 0, 'pay_o3a', now() - interval '10 days', '{"payment":{"invoice_paid_at":null}}'), 'o3a');
+select tests.lc('o3', 'charged', tests.lc_late_charge('o3'), 'o3b');
+select is(tests.lc('o3', 'cancelled', tests.lc_ended('o3'), 'o3c'), 'charge_after_cancel_check_date', 'the earlier payment proves nothing: flagged');
+select tests.lc('o5', 'charged', tests.lc_late_charge('o5'), 'o5b');
+select is(tests.lc('o5', 'cancelled', tests.lc_ended('o5'), 'o5c'), 'charge_after_cancel_check_date', 'no earlier payment: flagged');
+select tests.lc('o7', 'charged', tests.lc_late_charge('o7') || jsonb_build_object('period_end', now() + interval '51 days'), 'o7b');
+select is(tests.lc('o7', 'cancelled', tests.lc_ended('o7'), 'o7c'), 'charge_after_cancel_check_date', 'the date is not the late payment''s: flagged');
+select tests.lc('o4', 'charged', tests.lc_late_charge('o4'), 'o4b');
+select is(tests.lc('o4', 'cancelled', tests.lc_sub('o4'), 'o4c'), 'charge_after_cancel_unverified', 'when it was cancelled is not known: flagged');
+select ok(not tests.lc_late('pay_o4b'), 'and no payment is called late');
+select is((select string_agg(tests.lc_state(l), ' ' order by l) from unnest(array['o3', 'o4', 'o5', 'o7']) l),
+  'cancelled/pro/50 cancelled/pro/50 cancelled/pro/50 cancelled/pro/51', 'none of those dates moved');
+-- The period paid in time is already over: the plan is Free at once.
+select tests.lc('o6', 'charged', tests.lc_charge('sub_o6', -1, 'pay_o6a', now() - interval '40 days'), 'o6a');
+select tests.lc('o6', 'charged', tests.lc_charge('sub_o6', 0, 'pay_o6b', now() - interval '30 minutes'), 'o6b');
+select is(tests.lc('o6', 'cancelled', tests.lc_ended('o6'), 'o6c'), 'charge_after_cancel', 'the time paid for is over: refund due');
+select is(tests.lc_state('o6'), 'cancelled/free/-10', 'and the plan ends');
+
+-- A cancel whose event is older than one already applied. The subscription has ended, so it still counts.
+select tests.lc_new(l) from unnest(array['s1', 's2', 's3']) l;
+select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 0, 'pay_' || l), l || 'a') from unnest(array['s1', 's2']) l;
+select tests.lc_open('s1');
+select is(tests.lc('s1', 'cancelled', tests.lc_sub('s1', jsonb_build_object('event_at', now() - interval '1 minute')), 's1b'), 'ok',
+  'an older cancel event the coach asked for: applied');
+select is(tests.lc_state('s1'), 'cancelled/pro/20', 'the plan is cancelled');
+select is((select status from public.billing_cancel_requests where razorpay_subscription_id = 'sub_s1'), 'confirmed', 'and the request is closed');
+select is(tests.lc('s2', 'cancelled', tests.lc_ended('s2') || jsonb_build_object('event_at', now() - interval '1 minute'), 's2b'),
+  'ok', 'an older cancel event from Razorpay on a paid plan: applied');
+select is(tests.lc_state('s2'), 'cancelled/pro/20', 'the plan is cancelled there too');
+select tests.lc('s3', 'authenticated', tests.lc_sub('s3', '{"plan_id":"plan_t_inr_pro_month"}'), 's3a');
+select tests.lc_open('s3');
+select is(tests.lc('s3', 'cancelled', tests.lc_sub('s3', jsonb_build_object('event_at', now() - interval '1 minute')), 's3b'), 'ok',
+  'a chosen plan in the trial, asked for by the coach: applied');
+select is((select razorpay_subscription_id from public.workspace_billing where workspace_id = tests.lc_ws('s3')), null, 'and unlinked');
 
 -- Cancelled at Razorpay or in the bank app: no request of ours.
 select tests.lc_new('a4');

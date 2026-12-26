@@ -1,7 +1,7 @@
 // Subscription state transitions (billing plan §1.4). Pure: the database function billing_apply mirrors this table.
 // An intent is what a re-fetched Razorpay subscription/payment means for us; it is never read from the event body.
 import { instantMs } from '../awards/ladder';
-import type { ChargeTiming, RefundMark, RefundVerdict } from './late-charges';
+import type { CancelledMoney, ChargeTiming, RefundMark, RefundVerdict } from './late-charges';
 import type { IntervalCode } from './tax';
 import type { BillingStatus } from './trial';
 import type { TierCode } from './price-book';
@@ -23,8 +23,9 @@ export type BillingIntent =
   | { kind: 'charged'; tier: TierCode | null; interval: IntervalCode | null; periodEnd: string; onCancelled?: ChargeTiming }
   | { kind: 'pending' }
   | { kind: 'halted' }
-  | { kind: 'cancelled' }
-  | { kind: 'completed' }
+  // money: cancelledMoney() over the saved payments, for a charge after the cancel whose event came first.
+  | { kind: 'cancelled'; money?: CancelledMoney }
+  | { kind: 'completed'; money?: CancelledMoney }
   | { kind: 'cancel_scheduled' }
   // verdict: refundVerdict() over the saved payments. Only 'ends_plan' ends the plan; anything else is recorded and flagged.
   | { kind: 'refund_full'; verdict: RefundVerdict }
@@ -40,6 +41,7 @@ export type BillingFlag =
   | `${RefundKind}_unverified`
   | 'charge_after_cancel'
   | 'charge_after_cancel_unverified'
+  | 'charge_after_cancel_check_date'
   | 'comped_with_subscription';
 
 export type TransitionResult =
@@ -110,14 +112,22 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
       return { ok: false, reason: 'invalid' };
 
     case 'cancelled':
-    case 'completed':
+    case 'completed': {
+      const kind = intent.money?.kind ?? 'none';
+      const late = kind === 'refund_due' || kind === 'restore' || kind === 'check_date';
       if (paid) {
         // The coach paid for this period: the plan stays until it ends (the database's hourly job then drops it to Free).
-        const end = s.currentPeriodEnd ? instantMs(s.currentPeriodEnd) : Number.NaN;
-        if (end > now.getTime()) return { ok: true, next: { ...s, status: 'cancelled', cancelAtPeriodEnd: false, pastDueSince: null } };
-        return { ok: true, next: { ...s, ...NO_PLAN, status: 'cancelled' } };
+        const currentPeriodEnd = intent.money?.kind === 'restore' ? intent.money.periodEnd : s.currentPeriodEnd;
+        const end = currentPeriodEnd ? instantMs(currentPeriodEnd) : Number.NaN;
+        const flag = kind === 'check_date' ? 'charge_after_cancel_check_date' : kind === 'unverified' ? 'charge_after_cancel_unverified' : 'charge_after_cancel';
+        const next: BillingSnapshot =
+          end > now.getTime()
+            ? { ...s, currentPeriodEnd, status: 'cancelled', cancelAtPeriodEnd: false, pastDueSince: null }
+            : { ...s, currentPeriodEnd, ...NO_PLAN, status: 'cancelled' };
+        return kind === 'none' ? { ok: true, next } : { ok: true, next, flag };
       }
-      return same(s);
+      return late ? { ok: true, next: { ...s }, flag: 'charge_after_cancel' } : same(s);
+    }
 
     case 'cancel_scheduled':
       return paid ? { ok: true, next: { ...s, cancelAtPeriodEnd: true } } : same(s);

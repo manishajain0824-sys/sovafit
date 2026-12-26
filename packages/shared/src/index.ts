@@ -1794,9 +1794,10 @@ export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
-export { cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
+export { cancelledMoney, cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
 export type {
   BillingPaymentFacts,
+  CancelledMoney,
   CancelOutcome,
   ChargeTiming,
   ChargeTimingInput,

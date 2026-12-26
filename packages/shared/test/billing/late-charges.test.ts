@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cancelledMoney,
   cancelOutcome,
   chargeTiming,
   refundVerdict,
@@ -15,7 +16,7 @@ const active: BillingSnapshot = {
 };
 const pay = (id: string, o: Partial<BillingPaymentFacts> = {}): BillingPaymentFacts => ({
   id, subscriptionId: 'sub_1', status: 'captured', amountMinor: 199900, listAmountMinor: 199900,
-  periodStart: T.dec, periodEnd: T.jan, chargeAfterCancel: false, refundMark: null, ...o,
+  periodStart: T.dec, periodEnd: T.jan, invoicePaidAt: T.dec, chargeAfterCancel: false, refundMark: null, ...o,
 });
 
 describe('chargeTiming', () => {
@@ -89,6 +90,34 @@ describe('refundVerdict', () => {
   });
 });
 
+describe('cancelledMoney: charges already counted when the cancel arrives', () => {
+  const CUT = '2027-01-04T10:00:00Z';
+  const first = pay('p1');
+  const late = pay('p2', { periodStart: T.jan, periodEnd: T.feb, invoicePaidAt: '2027-01-04T10:30:00Z' });
+  const m = (payments: BillingPaymentFacts[], end: string | null = T.feb, cancelledAt: string | null = CUT) =>
+    cancelledMoney({ payments, subscriptionId: 'sub_1', currentPeriodEnd: end, cancelledAt });
+
+  it('nothing late: nothing to do', () => expect(m([first], T.jan)).toEqual({ kind: 'none' }));
+  it('a late charge moved the date: back to the end of the last period paid in time', () =>
+    expect(m([first, late])).toEqual({ kind: 'restore', periodEnd: T.jan }));
+  it('two late charges: the same', () =>
+    expect(m([first, late, pay('p3', { periodStart: T.feb, periodEnd: T.mar, invoicePaidAt: '2027-01-04T11:00:00Z' })], T.mar)).toEqual({ kind: 'restore', periodEnd: T.jan }));
+  it('a late charge that never moved the date: only the refund is due', () => expect(m([first, late], T.jan)).toEqual({ kind: 'refund_due' }));
+  it.each([
+    ['no earlier payment', [late], T.feb],
+    ['the earlier payment has no period', [pay('p1', { periodStart: null, periodEnd: null }), late], T.feb],
+    ['the earlier payment has no invoice time', [pay('p1', { invoicePaidAt: null }), late], T.feb],
+    ['the earlier payment was refunded', [pay('p1', { status: 'refunded' }), late], T.feb],
+    ['the late payment has no period', [first, { ...late, periodStart: null, periodEnd: null }], T.feb],
+    ['the date is not the late payment\'s', [first, late], T.mar],
+  ] as const)('not proven (%s): the date stays, a person checks it', (_n, payments, end) => expect(m([...payments], end)).toEqual({ kind: 'check_date' }));
+  it('the time of the cancel, or of a charge, is not known: a person checks', () => {
+    expect(m([first, late], T.feb, null)).toEqual({ kind: 'unverified' });
+    expect(m([pay('p1', { invoicePaidAt: null })], T.jan)).toEqual({ kind: 'unverified' });
+  });
+  it('another subscription\'s payments are ignored', () => expect(m([first, { ...late, subscriptionId: 'sub_2' }], T.jan)).toEqual({ kind: 'none' }));
+});
+
 describe('cancelOutcome', () => {
   const o = (s: Partial<BillingSnapshot>, hasSubscription = true, trialEndsAt: string | null = null) =>
     cancelOutcome({ ...active, ...s }, { hasSubscription, trialEndsAt }, NOW);
@@ -135,9 +164,11 @@ function run(events: Ev[], o: { start?: BillingSnapshot; marks?: Record<string, 
     seen.add(e.id);
     if (e.on === 'cancel') {
       cut = e.at;
-      step({ kind: 'cancelled' });
+      const money = cancelledMoney({ payments, subscriptionId: 'sub_1', currentPeriodEnd: s.currentPeriodEnd, cancelledAt: cut });
+      for (const p of payments) if (p.subscriptionId === 'sub_1' && p.invoicePaidAt && p.invoicePaidAt >= cut) p.chargeAfterCancel = true;
+      step({ kind: 'cancelled', money });
     } else if (e.on === 'paid') {
-      const p = pay(e.pay, { subscriptionId: e.sub ?? 'sub_1', periodStart: e.start, periodEnd: e.end, refundMark: o.marks?.[e.pay] ?? null });
+      const p = pay(e.pay, { subscriptionId: e.sub ?? 'sub_1', periodStart: e.start, periodEnd: e.end, invoicePaidAt: e.at, refundMark: o.marks?.[e.pay] ?? null });
       if (!payments.some((x) => x.id === e.pay)) payments.push(p);
       if (e.sub) {
         flags.push('second_subscription'); // the database refuses it before any rule here
@@ -194,6 +225,15 @@ describe.each([['once', (e: Ev[]) => e], ['twice', twice]] as const)('money arou
     expect(flags).toEqual(['charge_after_cancel', 'refund_full_not_current_payment']);
     expect(payments.find((p) => p.id === 'p2')?.chargeAfterCancel).toBe(true);
   });
+  it('charged after the cancel at Razorpay: the same date, whichever event comes first', () => {
+    const late = paid('p2', { start: T.jan, end: T.feb, at: '2027-01-04T10:30:00Z' });
+    for (const order of [[cancel, late], [late, cancel]]) {
+      const { s, flags, payments } = run(rep([paid('p1'), ...order]));
+      expect(s).toMatchObject({ status: 'cancelled', tier: 'pro', currentPeriodEnd: T.jan });
+      expect(flags).toEqual(['charge_after_cancel']);
+      expect(payments.find((p) => p.id === 'p2')?.chargeAfterCancel).toBe(true);
+    }
+  });
   it('charge after cancelling when the plan is already Free: stays Free, flagged', () => {
     const start = { ...active, status: 'cancelled' as const, tier: null, interval: null, currentPeriodEnd: T.dec };
     const { s, flags } = run(rep([cancel, paid('p2', { end: T.feb, at: '2027-01-04T11:00:00Z' })]), { start });
@@ -222,6 +262,21 @@ describe.each([['once', (e: Ev[]) => e], ['twice', twice]] as const)('money arou
     expect(run(events, { marks: { p1: 'our_mistake' } }).s).toEqual(active);
     expect(run(events, { marks: { p1: 'ends_plan' } })).toMatchObject({ s: { status: 'lapsed', tier: null }, flags: ['refund_partial'] });
   });
+});
+
+describe('applyBillingIntent: a cancel with late money', () => {
+  const plan: BillingSnapshot = { ...active, currentPeriodEnd: T.feb };
+  it('restored date: the plan runs to it, or is Free when it has passed', () => {
+    expect(applyBillingIntent(plan, { kind: 'cancelled', money: { kind: 'restore', periodEnd: T.jan } }, NOW)).toEqual({
+      ok: true, next: { ...plan, status: 'cancelled', currentPeriodEnd: T.jan }, flag: 'charge_after_cancel',
+    });
+    expect(applyBillingIntent(plan, { kind: 'cancelled', money: { kind: 'restore', periodEnd: T.dec } }, NOW)).toMatchObject({
+      next: { status: 'cancelled', tier: null, currentPeriodEnd: T.dec }, flag: 'charge_after_cancel',
+    });
+  });
+  it.each([['check_date', 'charge_after_cancel_check_date'], ['unverified', 'charge_after_cancel_unverified'], ['refund_due', 'charge_after_cancel']] as const)(
+    '%s: the date stays and it is flagged', (kind, flag) =>
+      expect(applyBillingIntent(plan, { kind: 'completed', money: { kind } }, NOW)).toEqual({ ok: true, next: { ...plan, status: 'cancelled' }, flag }));
 });
 
 describe('applyBillingIntent on a cancelled subscription', () => {
