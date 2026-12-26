@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { errorMessage, type BillingMarket, type RenewalConsentWords } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Card, type AdaptiveDialogHandle } from '@/components/ui';
@@ -66,8 +66,13 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
   // subscription, another tap would start (and charge) a second one.
   const [paid, setPaid] = useState(false);
   const lock = useRef(false);
+  const problemBox = useRef<HTMLDivElement>(null);
   // Refused because something changed: the page is read again once the dialog closes.
   const stale = useRef(false);
+  // On a small phone the reason is below the edge of the sheet: bring it into view, or pressing seems to do nothing.
+  useEffect(() => {
+    if (problem) problemBox.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [problem]);
   const dialog = useRef<AdaptiveDialogHandle>(null);
   const box = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -204,7 +209,7 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
             </div>
           </div>
           <p className={styles.planNote}>{offer.note}</p>
-          <div role="status" className={styles.live}>{problem ? <p className={styles.problem} data-ph-safe="">{problem}</p> : null}</div>
+          <div ref={problemBox} role="status" className={styles.live}>{problem ? <p className={styles.problem} data-ph-safe="">{problem}</p> : null}</div>
         </AdaptiveDialog>
       ) : null}
     </>

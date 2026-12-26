@@ -5,6 +5,8 @@
 
 /* The one hero (rule 27): the summary card. Accent border, top-left glow, sh-lg. */
 .page .hero {
+  display: grid;
+  gap: var(--ct-space-3);
   border: 1px solid var(--ct-hero-border);
   background: radial-gradient(240px 100px at 0 0, var(--ct-hero-glow), transparent 72%), var(--ct-card);
   box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight);

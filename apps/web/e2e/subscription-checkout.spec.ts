@@ -77,8 +77,11 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     // The connection drops: nothing was charged, and the tick stays.
     const drop = (route: import('@playwright/test').Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback());
     await page.route('**/subscription*', drop);
+    // On the smallest phone the reason would be below the edge of the sheet: it comes into view by itself.
+    if (vp.name === 'iPhone') await page.setViewportSize({ width: 320, height: 568 });
     await pay.click();
-    await expect(step.getByText('Couldn’t open the payment page. You haven’t been charged.')).toBeVisible();
+    await expect(step.getByText('Couldn’t open the payment page. You haven’t been charged.')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: vp.width, height: vp.height });
     await expect(box).toBeChecked();
     await page.unroute('**/subscription*', drop);
 

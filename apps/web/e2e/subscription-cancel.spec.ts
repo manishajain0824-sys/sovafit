@@ -70,6 +70,10 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     const plan = page.getByTestId('plan-card');
     await expect(plan.getByRole('heading', { name: 'Pro plan' })).toBeVisible();
     await expect(plan.getByText('$39 a month')).toBeVisible();
+    // The button keeps its distance from the facts above it.
+    const facts = (await plan.locator('dl').boundingBox())!;
+    const cancel = (await plan.getByRole('button', { name: 'Cancel plan' }).boundingBox())!;
+    expect(cancel.y - (facts.y + facts.height)).toBeGreaterThanOrEqual(8);
     await plan.getByRole('button', { name: 'Cancel plan' }).press('Enter');
     const question = page.getByRole('alertdialog', { name: 'Cancel your Pro plan?' });
     await expect(question.getByRole('button', { name: 'Keep my plan' })).toBeFocused();
