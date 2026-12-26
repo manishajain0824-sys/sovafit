@@ -168,6 +168,14 @@ export function cardEyebrow(date: IsoDate, today: IsoDate, programDay: ProgramDa
   return programDay ? `${day} · Week ${programDay.week} · Day ${programDay.day}` : day;
 }
 
+/**
+ * cardEyebrow over a photo (MJ, 24 Dec 2026): it breaks after its first part, "Today's workout" / "Week 2 · Day 1", so
+ * both lines stay on the shaded left of the photo. `spoken`: the same words as one sentence for a screen reader.
+ */
+export function eyebrowOnPhoto(eyebrow: string): { shown: string; spoken: string } {
+  return { shown: eyebrow.replace(' · ', '\n'), spoken: eyebrow.split(' · ').join(', ') };
+}
+
 /** "Wed 11 Nov · Strength Block · Week 2 · Day 2", leaving out what isn't known. */
 export function previewSubtitle(date: IsoDate, programName: string | null, programDay: ProgramDay | null): string {
   return [formatDayLabel(date), programName, programDay ? `Week ${programDay.week} · Day ${programDay.day}` : null]
