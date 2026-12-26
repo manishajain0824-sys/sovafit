@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { codeForMessage, formatFullName, InviteInput, invitePlanError, invitedLabel, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Chip, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -125,7 +125,8 @@ function Details({
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
   const busy = moving || resending;
   const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedAs;
-  useEffect(() => {
+  // Before the page is drawn, so Esc or × as "Sending…" shows finds the pop-up busy.
+  useLayoutEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
@@ -296,7 +297,7 @@ function ChangePlan({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const firstName = formatFullName({ firstName: invite.firstName, lastName: '' });
-  useEffect(() => {
+  useLayoutEffect(() => {
     onPending(pending);
     // Saved and gone back to the details while still marked busy: not busy any more.
     return () => onPending(false);

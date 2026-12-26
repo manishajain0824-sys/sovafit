@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import {
   SUBSCRIPTION_HREF,
   InviteInput,
@@ -310,7 +310,12 @@ function OneClientForm({
   // Something typed or picked: closing asks "Discard changes?" first.
   const dirty = firstName !== '' || lastName !== '' || email !== '' || kind !== 'none';
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  useEffect(() => onPending(pending), [pending, onPending]);
+  // Before the page is drawn, so Esc or × right then finds the window busy.
+  useLayoutEffect(() => {
+    onPending(pending);
+    // Sent: the form goes away while still marked busy. Without this, × and Esc stay dead on "Invite sent".
+    return () => onPending(false);
+  }, [pending, onPending]);
 
   const nameOf = (id: string | null) => library.find((w) => w.id === id)?.name ?? '';
 
