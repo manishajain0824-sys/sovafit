@@ -35,6 +35,13 @@ describe('InviteInput', () => {
     expect(InviteInput.safeParse({ email: 'a@b.com', firstName: 'A', lastName: long }).success).toBe(false);
   });
 
+  it('takes the id of the invite being resent: optional, and a real id', () => {
+    const inviteId = '123e4567-e89b-42d3-a456-426614174001';
+    expect(InviteInput.parse({ email: 'a@b.com', firstName: 'A', inviteId }).inviteId).toBe(inviteId);
+    expect(InviteInput.parse({ email: 'a@b.com', firstName: 'A' })).not.toHaveProperty('inviteId');
+    expect(InviteInput.safeParse({ email: 'a@b.com', firstName: 'A', inviteId: 'nope' }).success).toBe(false);
+  });
+
   it('reports which field is wrong', () => {
     const r = InviteInput.safeParse({ email: 'a@b.com', firstName: 'A', lastName: 'x'.repeat(101) });
     expect(r.success).toBe(false);

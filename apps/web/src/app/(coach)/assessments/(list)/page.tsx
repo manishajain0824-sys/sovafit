@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadLibrary, loadTemplates } from '../clients/[clientId]/assessments/load';
-import { ClientsTab } from './clients-tab';
-import { loadClientAssessments } from './data';
-import { AssessmentsTop } from './top';
-import styles from './assessments.module.css';
+import { loadLibrary, loadTemplates } from '../../clients/[clientId]/assessments/load';
+import { ClientsTab } from '../clients-tab';
+import { loadClientAssessments } from '../data';
+import { AssessmentsTop } from '../top';
+import styles from '../assessments.module.css';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Assessments' };

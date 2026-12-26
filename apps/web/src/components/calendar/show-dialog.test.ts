@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { showDialog } from './show-dialog';
+import { showDialog, tabWrapTarget } from './show-dialog';
 
 // jsdom has no dialog focusing steps, so this stand-in does what a browser does: focus the [autofocus] element (or
 // the dialog itself when it has the attribute), else the first control.
@@ -94,4 +94,41 @@ it('on a touch screen, moves off a text field when the browser ignores autofocus
   const dialog = dialogWith('<input type="search" aria-label="Search" />');
   showDialog(dialog, { noKeyboardOnTouch: true });
   expect(document.activeElement).toBe(dialog);
+});
+
+it('Tab goes round inside the dialog: last control to first, and back with Shift', () => {
+  const dialog = dialogWith('<input type="search" /><button disabled>Off</button><button tabindex="-1">Skipped</button>');
+  const search = dialog.querySelector('input')!;
+  const cancel = dialog.querySelector<HTMLElement>('button:last-child')!;
+  expect(tabWrapTarget(dialog, cancel, false)).toBe(search);
+  expect(tabWrapTarget(dialog, search, true)).toBe(cancel);
+  expect(tabWrapTarget(dialog, dialog, true)).toBe(cancel);
+  // In between, and from the dialog itself, the browser does it.
+  expect(tabWrapTarget(dialog, search, false)).toBeNull();
+  expect(tabWrapTarget(dialog, cancel, true)).toBeNull();
+  expect(tabWrapTarget(dialog, dialog, false)).toBeNull();
+});
+
+it('Tab from a picked radio at the end goes round, and a date field at the end keeps its own stops', () => {
+  document.body.innerHTML = '<dialog><button>Close</button><input type="radio" name="r" checked /><input type="radio" name="r" /></dialog>';
+  const radios = document.querySelector('dialog')!;
+  expect(tabWrapTarget(radios, radios.querySelector('input'), false)).toBe(radios.querySelector('button'));
+  document.body.innerHTML = '<dialog><button>Close</button><input type="date" /></dialog>';
+  const date = document.querySelector('dialog')!;
+  expect(tabWrapTarget(date, date.querySelector('input'), false)).toBeNull();
+  expect(tabWrapTarget(date, date.querySelector('button'), true)).toBe(date.querySelector('input'));
+});
+
+it.each(['date', 'time', 'month', 'week', 'datetime-local'])('a %s field at the end keeps its own stops', (type) => {
+  document.body.innerHTML = `<dialog><button>Close</button><input type="${type}" /></dialog>`;
+  const dialog = document.querySelector('dialog')!;
+  expect(tabWrapTarget(dialog, dialog.querySelector('input'), false)).toBeNull();
+});
+
+it.each(['<select><option>kg</option></select>', '<div contenteditable="true">Note</div>'])('Tab goes round from one stop at the end: %s', (html) => {
+  document.body.innerHTML = `<dialog><button>Close</button>${html}<div contenteditable="false">Fixed</div></dialog>`;
+  const dialog = document.querySelector('dialog')!;
+  const [close, last] = [...dialog.children] as HTMLElement[];
+  expect(tabWrapTarget(dialog, last!, false)).toBe(close);
+  expect(tabWrapTarget(dialog, close!, true)).toBe(last);
 });

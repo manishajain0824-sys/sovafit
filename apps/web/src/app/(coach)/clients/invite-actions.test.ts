@@ -67,16 +67,18 @@ const supabase = {
   },
 };
 
-vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+const reloaded = vi.hoisted(() => [] as string[]);
+vi.mock('next/cache', () => ({ revalidatePath: (path: string) => void reloaded.push(path) }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: '00000000-0000-4000-8000-000000000001' }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { changeInviteEmail, renameInvite, updateInvitePlan } from './actions';
+import { changeInviteEmail, renameInvite, sendInvites, updateInvitePlan } from './actions';
 
 beforeEach(() => {
   rpcs.length = 0;
   deletes.length = 0;
   sends.length = 0;
+  reloaded.length = 0;
   rpcError = null;
   sendStatus = 'sent';
   sendQueue.length = 0;
@@ -85,6 +87,16 @@ beforeEach(() => {
   deleteRemoves = true;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));
+});
+
+describe('sendInvites', () => {
+  it('a resend passes the invite’s id on, and the list reloads also when nothing was sent (it was out of date)', async () => {
+    sendStatus = 'error';
+    const invite = { email: 'ana@example.com', firstName: 'Ana', lastName: 'Torres', inviteId: INVITE };
+    expect(await sendInvites([invite])).toMatchObject({ ok: true, results: [{ status: 'error' }] });
+    expect(sends).toMatchObject([{ invites: [invite] }]);
+    expect(reloaded).toEqual(['/clients']);
+  });
 });
 
 describe('renameInvite', () => {
