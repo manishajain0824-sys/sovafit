@@ -41,6 +41,8 @@ jobs:
     if: github.event.pull_request.draft != true
     permissions:
       contents: read
+      actions: read
+      pull-requests: read
     uses: ./.github/workflows/changes.yml
 
   check:
@@ -81,6 +83,7 @@ jobs:
           bash scripts/ci/test-classify-changes.sh
           bash scripts/ci/test-plan-staging.sh
           bash scripts/ci/test-select-web-specs.sh
+          bash scripts/ci/test-reuse-pr-pass.sh
       - run: pnpm install --frozen-lockfile
       - name: Saved results are never replayed after a change they depend on
         run: node scripts/ci/test-turbo-inputs.mjs
@@ -229,6 +232,11 @@ jobs:
           : "${API_URL:?supabase status gave no API_URL (is the API running?)}"
           SUPABASE_URL=$API_URL SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY \
             PUBLIC_SITE_URL=$CI_SITE_URL pnpm test:integration
+      # Last step: reached only when every step above passed. db reports green even when its steps were skipped, so this
+      # is the proof a full db pass happened (scripts/ci/reuse-pr-pass.sh reads it from the jobs API).
+      - name: "Evidence: db full"
+        if: env.RUN == 'true'
+        run: echo "db tests passed in full on this commit"
       - name: Stop the CI Supabase stack
         if: always() && env.RUN == 'true'
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
