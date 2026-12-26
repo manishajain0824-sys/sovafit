@@ -49,7 +49,9 @@ let lib: {
   sendAsOutbox: typeof import('./send-as').sendAsOutbox;
   sendAsForm: typeof import('./send-as').sendAsForm;
   tidyNow: typeof import('./food-send').tidyNow;
+  sendFoodOpWith: typeof import('./food-send').sendFoodOpWith;
   noteSession: typeof import('./me').noteSession;
+  OutboxSendError: typeof import('./outbox').OutboxSendError;
 };
 beforeAll(async () => {
   lib = {
@@ -63,7 +65,9 @@ beforeAll(async () => {
     sendAsOutbox: (await import('./send-as')).sendAsOutbox,
     sendAsForm: (await import('./send-as')).sendAsForm,
     tidyNow: (await import('./food-send')).tidyNow,
+    sendFoodOpWith: (await import('./food-send')).sendFoodOpWith,
     noteSession: (await import('./me')).noteSession,
+    OutboxSendError: (await import('./outbox')).OutboxSendError,
   };
 });
 
@@ -242,5 +246,98 @@ describe('the four queues are wired that way', () => {
     ['use-food.tsx', 'send: sendAsOutbox(me, sendFoodOp),'],
   ])('%s', (file, wiring) => {
     expect(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).toContain(wiring);
+  });
+});
+
+// The writer can change while a send is already running (a photo upload takes seconds): the answer to a request made
+// as someone else must never fail the writer's item, and no save may be made as the other person.
+describe('the writer is swapped while a send is running', () => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+  const photoMeal = (): FoodOp => {
+    const m = meal() as FoodOp & { kind: 'save' };
+    return { ...m, localPhoto: { id: 'p', fullUri: 'p.webp', thumbUri: 'p-t.webp', ext: 'webp' }, meal: { ...m.meal, photo: { path: 'ws/me/p.webp', thumbPath: 'ws/me/p-t.webp', width: 1, height: 1 } } } as FoodOp;
+  };
+  const backend = (calls: string[], onUpload: () => void) => ({
+    deleteMeal: () => Promise.resolve(null),
+    deleteMealIfEmpty: () => Promise.resolve(null),
+    insertMeal: () => (calls.push('insert'), Promise.resolve(null)),
+    updateMeal: () => (calls.push('update'), Promise.resolve({ error: null, rows: 1 })),
+    upload: () => (onUpload(), Promise.resolve()),
+    removeQuietly: () => Promise.resolve(),
+  });
+
+  it('a meal whose photo is uploading is not saved as the other person; it stays sending and goes once, when the writer is back', async () => {
+    const calls: string[] = [];
+    const sent: string[] = [];
+    lib.noteSession(user('me'));
+    let swap = true;
+    const db = backend(calls, () => {
+      if (swap) lib.noteSession(user('someone-else'));
+    });
+    const q = lib.createFoodQueue({ storage: phoneStorage(), userId: 'me', workspaceId: 'ws', send: lib.sendAsOutbox('me', (op, here) => lib.sendFoodOpWith(db, op, here)), schedule: noTimer, onSent: (op) => sent.push(op.opId) });
+    await q.load();
+    await q.enqueue(photoMeal());
+    await q.flush();
+    expect(calls).toEqual([]);
+    expect([q.items().filter((o) => o.state === 'sending').length, q.items().filter((o) => o.state === 'failed').length, sent.length]).toEqual([1, 0, 0]);
+
+    swap = false;
+    lib.noteSession(user('me'));
+    await q.flush();
+    expect(calls).toEqual(['insert']);
+    expect([q.items().length, sent]).toEqual([0, ['o1']]);
+    q.stop();
+  });
+
+  it.each([['refused'], ['photo']] as const)('a "%s" failure that arrives after the swap is a wait, for a queue and for a form', async (kind) => {
+    lib.noteSession(user('me'));
+    const failing = () => {
+      lib.noteSession(user('someone-else'));
+      return Promise.reject(new lib.OutboxSendError(kind, 'refused as the other person'));
+    };
+    const e1 = await lib.sendAsOutbox('me', failing)('x').catch((e: unknown) => e);
+    expect(e1).toBeInstanceOf(lib.OutboxSendError);
+    expect((e1 as { kind: string }).kind).toBe('network');
+    lib.noteSession(user('me'));
+    const e2 = await lib.sendAsForm('me', failing)('x').catch((e: unknown) => e);
+    expect((e2 as Error).message).toBe('Waiting for its writer to be signed in.');
+    expect(e2).not.toBeInstanceOf(lib.OutboxSendError);
+    lib.noteSession(user('me'));
+    const e3 = await lib.sendAsForm('me', () => (lib.noteSession(user('someone-else')), Promise.reject(new Error('boom'))))('x').catch((e: unknown) => e);
+    expect((e3 as Error).message).toBe('Waiting for its writer to be signed in.');
+  });
+
+  it('a real refusal with the writer still signed in fails exactly as before, and a sent item is returned as is', async () => {
+    lib.noteSession(user('me'));
+    const refusal = new lib.OutboxSendError('refused', 'no');
+    await expect(lib.sendAsOutbox('me', () => Promise.reject(refusal))('x')).rejects.toBe(refusal);
+    const boom = new Error('boom');
+    await expect(lib.sendAsForm('me', () => Promise.reject(boom))('x')).rejects.toBe(boom);
+    await expect(lib.sendAsOutbox('me', () => Promise.resolve(7))('x')).resolves.toBe(7);
+    const net = new lib.OutboxSendError('network', 'offline');
+    await expect(lib.sendAsOutbox('me', () => (lib.noteSession(user('someone-else')), Promise.reject(net)))('x')).rejects.toBe(net);
+  });
+
+  it("an item waiting for its writer never holds back the sends of the person signed in now (each queue is its own user's)", async () => {
+    const storage = phoneStorage();
+    const sentA: string[] = [];
+    const sentB: string[] = [];
+    lib.noteSession(user('a'));
+    const qa = lib.createFoodQueue({ storage, userId: 'a', workspaceId: 'ws', send: lib.sendAsOutbox('a', lib.sendFoodOp), schedule: noTimer, onSent: (op) => sentA.push(op.opId) });
+    await qa.load();
+    await qa.enqueue(meal());
+    // A is replaced by B on this phone; A's provider is still alive and keeps its item waiting.
+    lib.noteSession(user('b'));
+    sessionBox.current = { user: { id: 'b' } };
+    const qb = lib.createFoodQueue({ storage, userId: 'b', workspaceId: 'ws', send: lib.sendAsOutbox('b', lib.sendFoodOp), schedule: noTimer, onSent: (op) => sentB.push(op.opId) });
+    await qb.load();
+    await qa.flush();
+    expect([qa.items().length, sentA.length]).toEqual([1, 0]);
+    await qb.enqueue({ ...meal(), opId: 'b1' } as FoodOp);
+    await qb.flush();
+    expect([sentB, qb.items().length]).toEqual([['b1'], 0]);
+    expect(sentA.length).toBe(0);
+    qa.stop();
+    qb.stop();
   });
 });
