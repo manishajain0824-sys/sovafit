@@ -255,7 +255,7 @@ describe('the writer is swapped while a send is running', () => {
   const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
   const photoMeal = (): FoodOp => {
     const m = meal() as FoodOp & { kind: 'save' };
-    return { ...m, localPhoto: { id: 'p', fullUri: 'p.webp', thumbUri: 'p-t.webp', ext: 'webp' }, meal: { ...m.meal, photo: { path: 'ws/me/p.webp', thumbPath: 'ws/me/p-t.webp', width: 1, height: 1 } } } as FoodOp;
+    return { ...m, localPhoto: { id: 'p', fullUri: 'p.webp', thumbUri: 'p-t.webp', ext: 'webp' }, meal: { ...m.meal, photo: { path: 'ws/me/p.webp', thumbPath: 'ws/me/p-t.webp', width: 1, height: 1 } } };
   };
   const backend = (calls: string[], onUpload: () => void) => ({
     deleteMeal: () => Promise.resolve(null),
@@ -333,7 +333,7 @@ describe('the writer is swapped while a send is running', () => {
     await qb.load();
     await qa.flush();
     expect([qa.items().length, sentA.length]).toEqual([1, 0]);
-    await qb.enqueue({ ...meal(), opId: 'b1' } as FoodOp);
+    await qb.enqueue({ ...meal(), opId: 'b1' });
     await qb.flush();
     expect([sentB, qb.items().length]).toEqual([['b1'], 0]);
     expect(sentA.length).toBe(0);
