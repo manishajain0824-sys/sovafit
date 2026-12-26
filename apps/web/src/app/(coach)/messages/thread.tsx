@@ -115,6 +115,8 @@ type BubbleActs = {
   lifted: false | 'mouse' | 'touch';
   roomAbove: number;
   roomBelow: number;
+  /** iPad: the room opened above this message for the list of who reacted (0: none). */
+  whoRoom: number;
   /** Its words are in the edit bar. */
   editing: boolean;
   canReact: boolean;
@@ -123,6 +125,14 @@ type BubbleActs = {
   onHold: (el: HTMLElement) => void;
   onWho: (el: HTMLElement) => void;
 };
+
+/** Between the list of who reacted and the message under it. */
+const WHO_GAP = 12;
+/** Where that list goes beside: the whole message in height (name, bubble and time), the bubble in width. */
+function besideBox(itemEl: HTMLElement) {
+  const bubble = boxOf(itemEl.querySelector('[data-bubble]') ?? itemEl);
+  return { ...boxOf(itemEl), left: bubble.left, width: bubble.width };
+}
 
 /** A finger may move this far during a press and hold without cancelling it. */
 const HOLD_SLOP_PX = 10;
@@ -354,7 +364,8 @@ function Bubble({
       data-mine={menu ? mine || undefined : undefined}
       data-lifted={live?.lifted || undefined}
       data-editing={live?.editing || undefined}
-      style={live?.lifted === 'touch' ? ({ '--room-above': `${live.roomAbove}px`, '--room-below': `${live.roomBelow}px` } as React.CSSProperties) : undefined}
+      data-who-room={live?.whoRoom ? '' : undefined}
+      style={live?.whoRoom ? ({ '--who-room': `${live.whoRoom}px` } as React.CSSProperties) : live?.lifted === 'touch' ? ({ '--room-above': `${live.roomAbove}px`, '--room-below': `${live.roomBelow}px` } as React.CSSProperties) : undefined}
     >
       {sender ? <span className={styles.sender}>{sender}</span> : null}
       {live ? (
@@ -457,7 +468,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const confirm = useConfirm();
   const [reactions, setReactions] = useState<Record<string, MessageReactionRow[]>>({});
   const [menu, setMenu] = useState<(MenuOpen & { touch: boolean; returnTo: HTMLElement | null }) | null>(null);
-  const [who, setWho] = useState<{ id: string; anchor: ReturnType<typeof boxOf>; bounds: ReturnType<typeof boxOf>; mine: boolean; returnTo: HTMLElement } | null>(null);
+  const [who, setWho] = useState<{ id: string; anchor: ReturnType<typeof boxOf>; bounds: ReturnType<typeof boxOf>; mine: boolean; room: number; returnTo: HTMLElement } | null>(null);
   const [editing, setEditing] = useState<{ id: string; body: string; createdAt: string } | null>(null);
   const [actionError, setActionError] = useState<ErrorCode | null>(null);
   const reactionsAsked = useRef(new Set<string>());
@@ -771,6 +782,31 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     remeasure();
   }, [liftedId, remeasure]);
 
+  /**
+   * iPad: the messages move apart, so the list of who reacted sits above its message and covers none of them. (On a
+   * computer it lies over the chat, at phone width it is a bottom sheet.)
+   */
+  const openWhoRoom = useCallback((height: number) => {
+    if (isTouchDevice() && window.innerWidth >= 600) setWho((cur) => cur && { ...cur, room: Math.ceil(height) + WHO_GAP });
+  }, []);
+  const whoId = who?.id ?? null;
+  const whoRoom = who?.room ?? 0;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const itemEl = whoId && list?.querySelector<HTMLElement>(`[data-message-id="${whoId}"]`);
+    if (!list || !itemEl || !whoRoom) return;
+    const before = list.scrollTop;
+    const pane = list.getBoundingClientRect();
+    // The message's end into view first, then the list above it (the list wins when both do not fit).
+    list.scrollTop += Math.max(0, itemEl.getBoundingClientRect().bottom - pane.bottom);
+    list.scrollTop += Math.min(0, itemEl.getBoundingClientRect().top - whoRoom - pane.top);
+    setWho((cur) => (cur?.id === whoId ? { ...cur, anchor: besideBox(itemEl) } : cur));
+    return () => {
+      // The room is gone by now: back to where the coach was reading.
+      list.scrollTop = before;
+    };
+  }, [whoId, whoRoom]);
+
   // Per message: the newest tap, the last row the server accepted (what an undo goes back to) and its tap number.
   const reactTaps = useRef(new Map<string, { latest: number; settled: MessageReactionRow | undefined; settledAt: number; inFlight: number }>());
   async function react(messageId: string, key: ReactionKey | null) {
@@ -942,6 +978,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
                 lifted: menu?.id === stored.id ? (menu.touch ? 'touch' : 'mouse') : false,
                 roomAbove: menu?.canReact ? 60 : 0,
                 roomBelow: menu ? menu.items.length * 44 + 24 : 0,
+                whoRoom: who?.id === stored.id ? who.room : 0,
                 editing: editing?.id === stored.id,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
                 pill: stored.deletedAt ? null : pillOf(messageReactionSummary(reactions[stored.id] ?? [], me)),
@@ -950,16 +987,8 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
                 onWho: (el) => {
                   setMenu(null);
                   setActionError(null);
-                  // Beside the whole message, inside the message list: never over the message or the header.
-                  const itemBox = boxOf(el.closest('[data-message-id]') ?? el);
-                  const bubbleBox = boxOf(el.closest('[data-message-id]')?.querySelector('[data-bubble]') ?? el);
-                  setWho({
-                    id: stored.id,
-                    anchor: { ...itemBox, left: bubbleBox.left, width: bubbleBox.width },
-                    bounds: boxOf(listRef.current ?? document.documentElement),
-                    mine,
-                    returnTo: el,
-                  });
+                  const itemEl = el.closest<HTMLElement>('[data-message-id]') ?? el;
+                  setWho({ id: stored.id, anchor: besideBox(itemEl), bounds: boxOf(listRef.current ?? document.documentElement), mine, room: 0, returnTo: el });
                 },
               }
             : undefined
@@ -1020,6 +1049,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           anchor={who.anchor}
           bounds={who.bounds}
           align={who.mine ? 'end' : 'start'}
+          onSize={openWhoRoom}
           canTakeOff={!actions.archived}
           onTakeOff={() => {
             const back = who.returnTo;

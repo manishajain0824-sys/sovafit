@@ -71,7 +71,7 @@ describe('Reports page, first page data', () => {
     tables['chat_reports'] = { data: [report({})], error: null };
     tables['group_messages'] = { data: [{ id: 'm1', sender_id: 'a1', deleted_at: T('18:00'), deleted_by: 'u', edited_at: null }], error: null };
     let out = await sent();
-    expect(out).toContain('You already removed this message.');
+    expect(out).toContain('This message was already removed.');
     expect(out).toContain('"handledOnly":true');
     expect(out).not.toContain('Open the group');
     expect(out).not.toContain('deleted this message.');

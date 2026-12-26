@@ -177,6 +177,7 @@ export function WhoReacted({
   anchor,
   bounds,
   align,
+  onSize,
   canTakeOff,
   onTakeOff,
   onClose,
@@ -190,6 +191,8 @@ export function WhoReacted({
   /** The chat's message list: the list stays inside it, off the header and the write box. */
   bounds: Box;
   align: 'start' | 'end';
+  /** Told the list's own height once, before it shows, so the caller can make room for it. */
+  onSize?: ((height: number) => void) | undefined;
   canTakeOff: boolean;
   onTakeOff: () => void;
   onClose: () => void;
@@ -197,10 +200,17 @@ export function WhoReacted({
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<ReturnType<typeof placeBeside> | null>(null);
+  // Measured once: after that a `maxHeight` may have made the list lower than its content.
+  const size = useRef<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
-    const r = root.current?.getBoundingClientRect();
-    if (r) setPos(placeBeside({ anchor, size: { width: r.width, height: r.height }, bounds, align }));
-  }, [anchor, bounds, align]);
+    if (!size.current) {
+      const r = root.current?.getBoundingClientRect();
+      if (!r) return;
+      size.current = { width: r.width, height: r.height };
+      onSize?.(r.height);
+    }
+    setPos(placeBeside({ anchor, size: size.current, bounds, align }));
+  }, [anchor, bounds, align, onSize]);
   const [touch] = useState(isTouchDevice);
   const emoji = (key: ReactionKey | null) => REACTIONS.find((r) => r.key === key)?.emoji ?? '';
   const ordered = [...rows].sort((a, b) => Number(b.userId === viewerId) - Number(a.userId === viewerId) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));

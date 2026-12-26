@@ -355,7 +355,7 @@ test('a report of a message a coach already removed says so, and Mark as handled
   await signInAsCoach(page);
   await page.goto('/messages/reports');
   const card = page.getByTestId('chat-report').filter({ hasText: words });
-  await expect(card).toContainText('You already removed this message.');
+  await expect(card).toContainText('This message was already removed.');
   await expect(card.getByRole('button', { name: 'Remove message' })).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Keep' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Mark as handled' }).click();

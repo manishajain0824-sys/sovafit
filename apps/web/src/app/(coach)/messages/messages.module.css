@@ -258,7 +258,7 @@
 }
 .error { margin: 0; color: var(--ct-info); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* Takes the write box's place at the foot of a group chat; the tab bar is hidden there too (data-no-menu-button). */
-.readOnlyNote.noteAtBottom { padding-bottom: calc(var(--ct-space-3) + env(safe-area-inset-bottom)); }
+.readOnlyNote.noteAtBottom { text-align: center; padding-bottom: calc(var(--ct-space-3) + env(safe-area-inset-bottom)); }
 .readOnlyNote { margin: 0; padding: var(--ct-space-3) var(--ct-space-4); border-top: 1px solid var(--ct-border); background: var(--ct-surface); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
 
 /* Inside the client page (a past client's history). */

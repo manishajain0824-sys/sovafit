@@ -91,7 +91,7 @@ export default async function ChatReportsPage() {
               ) : null}
               {card.coachRemoved ? (
                 <p className={styles.deletedNote} data-testid="report-removed">
-                  <strong>You already removed this message.</strong>
+                  <strong>This message was already removed.</strong>
                 </p>
               ) : null}
               {!r.group_message_id ? <p className={styles.caption}>Already deleted.</p> : r.group_id && !card.senderDeleted && !card.coachRemoved ? <p className={styles.caption}><Link href={`/messages/group/${r.group_id}`}>Open the group</Link></p> : null}

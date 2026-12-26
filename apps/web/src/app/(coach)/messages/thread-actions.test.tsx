@@ -368,6 +368,29 @@ describe('group thread actions', () => {
     }
   });
 
+  it('iPad: opening who reacted moves the messages apart above that message, and closing puts them back', async () => {
+    touch.on = true;
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 100, 300, this.getAttribute('role') === 'dialog' ? 150 : 40);
+    });
+    try {
+      const a = () => actions({ loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: 'marco', reaction: 'muscle' as const, updatedAt: ago(1), name: 'Marco' }]) });
+      await mount([msg({ id: 'm1' }), msg({ id: 'm2' })], a());
+      click(host.querySelector('[data-reaction-pill]')!);
+      expect(item('m1').getAttribute('style')).toContain('--who-room: 162px');
+      expect(item('m2').hasAttribute('data-who-room')).toBe(false);
+      act(() => void document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(item('m1').hasAttribute('data-who-room')).toBe(false);
+      // On a computer nothing moves.
+      touch.on = false;
+      click(host.querySelector('[data-reaction-pill]')!);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(item('m1').hasAttribute('data-who-room')).toBe(false);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it('writes a group message\'s time as "5:28 pm", and a private one as before', async () => {
     const at = new Date(2026, 11, 20, 17, 28).toISOString();
     await mount([msg({ id: 'm1', createdAt: at })], actions());
