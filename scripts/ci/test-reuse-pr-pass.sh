@@ -54,13 +54,15 @@ mkrepo() { # mkrepo <dir> <kind>: sets P (old main tip), H (PR head), M (new mai
 }
 
 # --- fixtures ---------------------------------------------------------------------------------------------------
-# job state per part: full | nomarker | failed | notrun
+# job state per part: full | nomarker | failed | notrun (db also: skippedsteps = green with nothing run, renamed = its
+# "Nothing to test" step has another name, cancelled = stopped before any step finished)
 jobs_json() { # jobs_json <db> <web> <admin> <visual>
   jq -n --arg db "$1" --arg web "$2" --arg adm "$3" --arg vis "$4" '
     def st($n; $c): {name: $n, conclusion: $c};
     def dbjob: if $db == "notrun" then empty else
-      {name: "db", conclusion: (if $db == "failed" then "failure" else "success" end), steps:
-        ([st("Nothing to test"; "skipped"), st("Run actions/checkout"; "success")]
+      {name: "db", conclusion: (if $db == "failed" then "failure" elif $db == "cancelled" then "cancelled" else "success" end), steps:
+        ([st((if $db == "renamed" then "No tests needed" else "Nothing to test" end);
+             (if $db == "skippedsteps" then "success" elif $db == "cancelled" then "cancelled" else "skipped" end)), st("Run actions/checkout"; "success")]
          + [st("Evidence: db full"; (if $db == "full" then "success" else "skipped" end))])} end;
     def part($state; $name): if $state == "notrun" then empty else
       {name: $name, conclusion: (if $state == "failed" then "failure" else "success" end), steps: [st("Set up job"; "success")]} end;
@@ -73,7 +75,7 @@ jobs_json() { # jobs_json <db> <web> <admin> <visual>
 run_json() { # run_json <id> <conclusion> <age seconds> [path] [event]
   jq -n --argjson id "$1" --arg c "$2" --argjson u "$((NOW - $3))" --arg path "${4:-.github/workflows/ci.yml}" --arg ev "${5:-pull_request}" --arg h "$H" '
     {id: $id, path: $path, event: $ev, head_sha: $h, head_branch: "feature/x", status: "completed", conclusion: $c,
-     repository: {full_name: "acme/app"}, head_repository: {full_name: "acme/app"}, created_at: ($u - 600 | todate), updated_at: ($u | todate)}'
+     repository: {full_name: "acme/app"}, head_repository: {full_name: "acme/app"}, created_at: ($u - 600 | todate), run_started_at: ($u - 600 | todate), updated_at: ($u | todate)}'
 }
 write_runs() { jq -s '{total_count: length, workflow_runs: .}' > "$FIX/runs.json"; }
 base_fix() { # the usual answers for a squash/merge of PR 7
@@ -113,7 +115,7 @@ if printf '%s' "$out" | grep -q '^| admin | not needed'; then ok "parts the clas
 # --- the PR's runs say no ---------------------------------------------------------------------------------------
 scenario narrowed squash; jobs_json full nomarker full full > "$FIX/jobs-101.json"; go
 runs_all "narrowed specs" web; reuses "narrowed specs" admin visual db
-scenario dbskip squash; jobs_json notrun full full full > "$FIX/jobs-101.json"; go
+scenario dbskip squash; jobs_json skippedsteps full full full > "$FIX/jobs-101.json"; go
 runs_all "db green with skipped steps (never started)" db; reuses "db skipped" web
 scenario dbnomarker squash; jobs_json nomarker full full full > "$FIX/jobs-101.json"; go
 runs_all "db started without marker" db
@@ -128,7 +130,33 @@ runs_all "newer red run (only web started)" web; reuses "newer red run (only web
 scenario newercancel squash
 { run_json 101 success 7200; run_json 102 cancelled 3600; } | write_runs
 jobs_json full full full full > "$FIX/jobs-101.json"; jobs_json notrun failed notrun notrun > "$FIX/jobs-102.json"; go
-runs_all "newer cancelled run" web; reuses "newer cancelled run" admin visual db
+runs_all "newer cancelled run" web admin visual db
+scenario newercancelempty squash
+{ run_json 101 success 7200; run_json 102 cancelled 3600; } | write_runs
+jobs_json full full full full > "$FIX/jobs-101.json"; echo '{"total_count":0,"jobs":[]}' > "$FIX/jobs-102.json"; go
+runs_all "newer run cancelled before any job" web admin visual db
+scenario newergoing squash
+{ run_json 101 success 7200; run_json 102 success 3600 | jq '.status = "queued" | .conclusion = null'; } | write_runs
+jobs_json full full full full > "$FIX/jobs-101.json"; echo '{"total_count":0,"jobs":[]}' > "$FIX/jobs-102.json"; go
+runs_all "newer run still waiting" web admin visual db
+scenario newerskipped squash
+{ run_json 101 success 7200; run_json 102 skipped 3600; } | write_runs
+jobs_json full full full full > "$FIX/jobs-101.json"; echo '{"total_count":0,"jobs":[]}' > "$FIX/jobs-102.json"; go
+reuses "newer run that had nothing to do" web admin visual db
+scenario rerun squash # run 101 was made first but run again last, and that rerun is red
+{ run_json 101 failure 1800 | jq --argjson t "$((NOW - 9000))" '.created_at = ($t | todate) | .run_attempt = 2'; run_json 102 success 3600; } | write_runs
+jobs_json full failed full full > "$FIX/jobs-101.json"; jobs_json full full full full > "$FIX/jobs-102.json"; go
+runs_all "older run, rerun later and red" web admin visual db
+scenario dbolder squash
+{ run_json 101 success 7200; run_json 102 success 3600; } | write_runs
+jobs_json full full full full > "$FIX/jobs-101.json"; jobs_json skippedsteps full full full > "$FIX/jobs-102.json"; go
+reuses "db ran in the older run, had nothing to do in the newer" db
+for st in renamed cancelled; do
+  scenario "db$st" squash
+  { run_json 101 success 7200; run_json 102 success 3600; } | write_runs
+  jobs_json full full full full > "$FIX/jobs-101.json"; jobs_json "$st" full full full > "$FIX/jobs-102.json"; go
+  runs_all "newer db job $st" db
+done
 scenario newergreen squash
 { run_json 101 failure 7200; run_json 102 success 3600; } | write_runs
 jobs_json full failed full full > "$FIX/jobs-101.json"; jobs_json full full full full > "$FIX/jobs-102.json"; go

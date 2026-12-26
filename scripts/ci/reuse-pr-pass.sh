@@ -97,24 +97,25 @@ git merge-base --is-ancestor "$before" "$pr_head" 2>/dev/null || full "the PR wa
 t_main="$(git rev-parse "$sha^{tree}" 2>/dev/null || true)"; t_head="$(git rev-parse "$pr_head^{tree}" 2>/dev/null || true)"
 [ -n "$t_main" ] && [ "$t_main" = "$t_head" ] || full "main's files differ from the PR head's files"
 
-# 5. The PR's own runs (this repo, this branch, ci.yml or e2e-ready.yml), newest first.
+# 5. The PR's own runs (this repo, this branch, ci.yml or e2e-ready.yml), newest first. By start time: a rerun keeps the
+# run's created_at but gets a new run_started_at.
 api "repos/$repo/actions/runs?head_sha=$pr_head&event=pull_request&per_page=100"; runs="$API_OUT"
 [ "$(jqs "$runs" '.total_count')" = "$(jqs "$runs" '.workflow_runs | length')" ] || full "more runs than one page"
 now="${REUSE_NOW:-$(date +%s)}"
 cand="$(jqs "$runs" --arg h "$pr_head" --arg r "$pr_ref" --arg repo "$repo" --argjson files "$RUN_FILES" '
   [.workflow_runs[] | select(.event == "pull_request" and .head_sha == $h and .head_branch == $r
      and .repository.full_name == $repo and .head_repository.full_name == $repo and (.path as $p | $files | index($p) != null))]
-  | sort_by(.created_at) | reverse | .[0:12] | .[] | [.id, .status, (.conclusion // "none"), .updated_at, .created_at] | @tsv')" || full "odd run list"
+  | sort_by(.run_started_at // .created_at) | reverse | .[0:12] | .[] | [.id, .status, (.conclusion // "none"), .updated_at] | @tsv')" || full "odd run list"
 parts="db web admin visual"
 for p in $parts; do eval "dec_$p=''"; done # dec_<part> is set by the first run that started it; fixed names only
 
-while IFS="$(printf '\t')" read -r rid rstatus rconc rupd _rcreated; do
+while IFS="$(printf '\t')" read -r rid rstatus rconc rupd; do
   [ -n "${rid:-}" ] || continue
   printf '%s' "$rid" | grep -Eq '^[0-9]+$' || full "odd run id"
   api "repos/$repo/actions/runs/$rid/jobs?per_page=100&filter=latest"; jobs="$API_OUT"
   [ "$(jqs "$jobs" '.total_count')" = "$(jqs "$jobs" '.jobs | length')" ] || full "more jobs than one page"
   age="$(jqs "$jobs" --arg u "$rupd" --argjson now "$now" '$now - ($u | fromdateiso8601)')" || age=""
-  # started = the part's job really ran; marker = its Evidence step concluded success in the aggregate job (or db itself).
+  # started = the part's job really ran (db is green with nothing run only when its "Nothing to test" step succeeded); marker = its Evidence step concluded success in the aggregate job (or db itself).
   facts="$(jqs "$jobs" --arg jdb "$J_DB" --arg jweb "$J_WEB_RE" --arg jadm "$J_ADMIN" --arg jvis "$J_VISUAL" --arg jagg "$J_AGG" \
     --arg mdb "$M_DB" --arg mweb "$M_WEB" --arg madm "$M_ADMIN" --arg mvis "$M_VISUAL" '
     def ran($j): ($j.conclusion // "none") != "skipped" and ($j.steps | length) > 0;
@@ -125,7 +126,7 @@ while IFS="$(printf '\t')" read -r rid rstatus rconc rupd _rcreated; do
     | ([$js[] | select(.name == $jadm)] | .[0]) as $adm
     | ([$js[] | select(.name == $jvis)] | .[0]) as $vis
     | ([$js[] | select(.name == $jagg)] | .[0]) as $agg
-    | [ (if $db != null and ([$db.steps[] | select(.name == "Nothing to test" and .conclusion == "skipped")] | length > 0) then "1" else "0" end),
+    | [ (if $db != null and ran($db) and ([$db.steps[] | select(.name == "Nothing to test" and .conclusion == "success")] | length == 0) then "1" else "0" end),
         (if mk($db; $mdb) then "1" else "0" end),
         (if ($web | map(select(ran(.))) | length) > 0 then "1" else "0" end),
         (if $agg != null and mk($agg; $mweb) then "1" else "0" end),
@@ -137,13 +138,15 @@ while IFS="$(printf '\t')" read -r rid rstatus rconc rupd _rcreated; do
   [ $# = 8 ] || full "odd job list"
   ok=no; [ "$rstatus" = completed ] && [ "$rconc" = success ] && printf '%s' "$age" | grep -Eq '^[0-9]+$' && [ "$age" -ge 0 ] && [ "$age" -lt 86400 ] && ok=yes
   why="run $rid ($rstatus/$rconc)"; [ "$ok" = yes ] || why="$why, not a fresh pass"
+  # A newer run that was cancelled or isn't finished may have been about to test any part: no older pass counts then.
+  case "$rstatus/$rconc" in completed/success|completed/failure|completed/skipped) open=no ;; *) open=yes ;; esac
   i=0
   for p in db web admin visual; do
     started="$(eval "echo \${$((i * 2 + 1))}")"; marker="$(eval "echo \${$((i * 2 + 2))}")"
     i=$((i + 1))
     eval "cur=\$dec_$p"
     [ -z "$cur" ] || continue
-    [ "$started" = 1 ] || continue
+    [ "$started" = 1 ] || [ "$open" = yes ] || continue
     [ -z "${REUSE_REPLAY_NO_MARKERS:-}" ] || marker="$started" # replay over old runs only, which have no markers
     if [ "$ok" = yes ] && [ "$marker" = 1 ]; then eval "dec_$p=\"reuse|\$rid\""
     else eval "dec_$p=\"run|\$why, no full-evidence marker or not green\""; fi
