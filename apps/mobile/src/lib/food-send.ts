@@ -9,6 +9,7 @@ import { isPausedRefusal, reportPausedRefusal } from './access';
 import type { FoodOp, MealRecord } from './food-queue';
 import { isSignedOutAnswer, isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
+import { waitForWriter, writerNotNameable } from './writer-name';
 
 export type DbError = { code?: string | undefined; message: string; hint?: string | undefined; /** HTTP status of the answer */ status?: number | undefined };
 
@@ -40,7 +41,8 @@ export type FoodBackend = {
   deleteMeal(id: string): Promise<DbError | null>;
   /** Deletes a meal with no foods, name, note, photo or numbers; a meal with any of them stays. */
   deleteMealIfEmpty(id: string): Promise<DbError | null>;
-  insertMeal(row: MealFields & { id: string; workspace_id: string }): Promise<DbError | null>;
+  /** `client_id`: the writer, named so the database refuses the row when someone else is signed in. Left out, the database fills it in. */
+  insertMeal(row: MealFields & { id: string; workspace_id: string; client_id?: string }): Promise<DbError | null>;
   /** The number of rows the update changed (RLS hides rows the caller may not change). */
   updateMeal(id: string, fields: MealFields): Promise<{ error: DbError | null; rows: number }>;
   /** Uploads a local file; resolves when it is there (also when it already was). Throws OutboxSendError. */
@@ -50,7 +52,6 @@ export type FoodBackend = {
 };
 
 export const SAVE_REFUSED = "Couldn't save this meal. Please try again.";
-const WRITER_AWAY = 'Waiting for its writer to be signed in.';
 export const GONE = "This meal can't be changed any more. Discard it, or log it again.";
 
 /**
@@ -99,8 +100,11 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
   };
 }
 
-/** Sends one queued operation. Safe to repeat. Throws OutboxSendError. */
-export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: () => boolean = () => true): Promise<void> {
+/**
+ * Sends one queued operation. Safe to repeat. Throws OutboxSendError. `writer`: the queue's owner, named in a new meal
+ * (the queue always gives it; see send-as.ts).
+ */
+export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: () => boolean = () => true, writer?: string): Promise<void> {
   if (op.kind === 'delete') {
     const error = await db.deleteMeal(op.mealId);
     if (error) throw fail(error, "Couldn't delete this meal. Please try again.");
@@ -123,17 +127,27 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: ()
     await db.upload(m.photo.thumbPath, op.localPhoto.thumbUri, type);
   }
   // The upload can take seconds: if someone else is signed in by now, nothing is saved as them. It waits for its writer.
-  if (!writerHere()) throw new OutboxSendError('network', WRITER_AWAY);
+  if (!writerHere()) throw waitForWriter();
 
   const fields = mealFields(op);
-  const inserted = await db.insertMeal({ id: m.id, workspace_id: m.workspaceId, ...fields });
+  const row = { id: m.id, workspace_id: m.workspaceId, ...fields };
+  let inserted = await db.insertMeal(writer ? { ...row, client_id: writer } : row);
+  if (writer && inserted && writerNotNameable(inserted, inserted.status)) {
+    // A database from before the writer could be named: as before, but still never as someone else.
+    if (!writerHere()) throw waitForWriter();
+    inserted = await db.insertMeal(row);
+  }
   if (inserted?.code === '23505') {
     const updated = await db.updateMeal(m.id, fields);
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
     // Nothing changed because the request went out as someone else: that is not a gone meal, it waits.
-    if (updated.rows === 0) throw writerHere() ? new OutboxSendError('refused', GONE) : new OutboxSendError('network', WRITER_AWAY);
+    if (updated.rows === 0) throw writerHere() ? new OutboxSendError('refused', GONE) : waitForWriter();
   } else if (inserted) {
-    if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
+    if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) {
+      // The database refuses a meal named for someone who is not the caller: someone else is signed in. It waits.
+      if (!writerHere()) throw waitForWriter();
+      throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
+    }
     throw fail(inserted, SAVE_REFUSED);
   }
   await db.removeQuietly(op.dropPaths);

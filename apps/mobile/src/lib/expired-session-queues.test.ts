@@ -247,7 +247,8 @@ describe('the four queues are wired that way', () => {
   it.each([
     ['use-forms.tsx', 'send: sendAsForm(userId, sendFormOp),'],
     ['use-messages.tsx', 'send: sendAsOutbox(me, async (entry) => {'],
-    ['use-groups.tsx', 'send: sendAsOutbox(me, async (entry) => {'],
+    ['use-groups.tsx', 'send: sendAsOutbox(me, async (entry, writerHere) => {'],
+    ['use-groups.tsx', 'await sendGroupEntry(entry, workspaceId, me, writerHere);'],
     ['use-food.tsx', 'send: sendAsOutbox(me, sendFoodOp),'],
   ])('%s', (file, wiring) => {
     expect(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).toContain(wiring);
