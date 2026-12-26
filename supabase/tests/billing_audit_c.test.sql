@@ -1,7 +1,7 @@
 -- Billing audit 21 Dec 2026, PR C (20261224245000_billing_audit_c.sql): buyer details, place of supply from the buyer's
 -- state, credit note on refund, live readiness list.
 begin;
-select plan(30);
+select plan(29);
 
 update public.app_config set billing_enabled = true, supplier_state_code = '29';
 select tests.create_user('cc-c@t.local', 'CC Coach') as c \gset

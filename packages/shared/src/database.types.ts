@@ -1486,6 +1486,7 @@ export type Database = {
           amount_minor: number
           consent_version: string
           currency: string
+          first_payment_at: string | null
           id: string
           interval: Database["public"]["Enums"]["billing_interval"]
           razorpay_subscription_id: string
@@ -1500,6 +1501,7 @@ export type Database = {
           amount_minor: number
           consent_version: string
           currency: string
+          first_payment_at?: string | null
           id?: string
           interval: Database["public"]["Enums"]["billing_interval"]
           razorpay_subscription_id: string
@@ -1514,6 +1516,7 @@ export type Database = {
           amount_minor?: number
           consent_version?: string
           currency?: string
+          first_payment_at?: string | null
           id?: string
           interval?: Database["public"]["Enums"]["billing_interval"]
           razorpay_subscription_id?: string
@@ -9451,6 +9454,20 @@ export type Database = {
               p_amount_minor: number
               p_consent_version: string
               p_currency: string
+              p_interval: Database["public"]["Enums"]["billing_interval"]
+              p_subscription_id: string
+              p_tier: Database["public"]["Enums"]["billing_tier"]
+              p_user: string
+              p_ws: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_amount_minor: number
+              p_consent_version: string
+              p_currency: string
+              p_first_payment_at: string
               p_interval: Database["public"]["Enums"]["billing_interval"]
               p_subscription_id: string
               p_tier: Database["public"]["Enums"]["billing_tier"]
