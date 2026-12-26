@@ -138,6 +138,7 @@ export type Database = {
           billing_emails_enabled: boolean
           billing_enabled: boolean
           billing_enforced: boolean
+          billing_event_cleanup_enabled: boolean
           billing_invoices_live: boolean
           billing_lock_min_build: number | null
           billing_usd_checkout: boolean
@@ -163,6 +164,7 @@ export type Database = {
           billing_emails_enabled?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_event_cleanup_enabled?: boolean
           billing_invoices_live?: boolean
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
@@ -188,6 +190,7 @@ export type Database = {
           billing_emails_enabled?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_event_cleanup_enabled?: boolean
           billing_invoices_live?: boolean
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean

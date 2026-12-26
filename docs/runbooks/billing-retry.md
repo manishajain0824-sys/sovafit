@@ -21,6 +21,15 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 - The claim counts the attempt (so a crash cannot repeat an event forever); a failure sets the next try after 5, 10, 20 ... minutes, capped at 6 hours. After 10 attempts the event is left for the admin "needs attention" list.
 - Free tier: at most 288 calls a day (about 9,000 a month) against the 500,000 Edge Function invocations free; pg_cron and pg_net are included.
 
+## How long messages are kept
+- `billing_events.payload` holds only what processing reads: `created_at` and the subscription, payment and dispute ids (`storedMessage` in `billing-webhook`). Everything else is fetched from Razorpay again. No card, bank, UPI, email, phone, address or notes. A new field that processing needs is added there first.
+- Cron `billing-event-cleanup` (03:52 daily, at most 500 rows) empties the message 180 days after the event was finished. The row stays, so the same event sent again is still recognised. Never emptied: events that aren't finished (new, waiting, retrying or given up), and events with an error or a flag. Payments are not touched.
+- Its switch, `app_config.billing_event_cleanup_enabled`, is **off**. Emptying can't be undone: only the product owner decides to turn it on. See first what the next run would empty, then switch on:
+  ```sql
+  select count(*), min(processed_at), max(processed_at) from public.billing_events
+  where processed_at < now() - interval '180 days' and error is null and flag is null and position('.' in event_type) > 0 and payload <> '{}'::jsonb;
+  ```
+
 ## Daily reconcile and "needs attention" (billing audit PR B)
 - Cron `billing-reconcile` (04:47 daily) posts `{"task":"reconcile"}` to the same function with the same Vault secrets. It re-fetches paid subscriptions a day past their period end or 4 days past due. Razorpay halted/cancelled/completed: applied as a stored `reconcile_<sub>_<status>_<date>` event. Razorpay already charged again but we never heard: flagged `reconcile_period_behind` (look in the admin billing log; nothing is changed automatically).
 - The same run settles cancel requests left open for 15+ minutes (Razorpay's answer to `billing-cancel` was lost). It only reads Razorpay and never cancels. Ended there: the cancel is applied. Still there: the request is closed as failed, with the reason in `failed_reason`, and waiting charges are handled as normal renewals. Unknown status: it stays open, flagged `reconcile_cancel_unclear`; look at the subscription in the Razorpay dashboard.
