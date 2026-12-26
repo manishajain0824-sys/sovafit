@@ -18,7 +18,7 @@ import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercis
 import { prepareAssignSource, type AssignBlank } from '../../assign/prepare-actions';
 import { ActionRefusedError, STALE_DEPLOY_MESSAGE, isStaleDeployError } from '@/lib/action-errors';
 import { useRememberUrl } from '@/lib/history-back';
-import { useLocalToday } from '@/lib/local-today';
+import { useClientToday, useLocalToday } from '@/lib/local-today';
 import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
@@ -128,6 +128,7 @@ export function ClientCalendar({
   from,
   entries: planned,
   added = NO_ADDED,
+  clientZone = null,
   clientLogs,
   assignments,
   library,
@@ -155,6 +156,8 @@ export function ClientCalendar({
   entries: CalendarEntry[];
   /** Workouts the client added to coming days and hasn't started. */
   added?: readonly AddedWorkoutEntry[];
+  /** The client's own time zone: an added workout shows until its day is over for them, not for the coach. */
+  clientZone?: string | null;
   /** Shown on the day they finished in the coach's zone, as "Added by client", linking to the log. */
   clientLogs: readonly ClientLogEntry[];
   assignments: AssignmentSummary[];
@@ -176,6 +179,7 @@ export function ClientCalendar({
   nearbyClientLogs?: readonly ClientLogEntry[];
 }) {
   const today = useLocalToday();
+  const theirToday = useClientToday(clientZone);
   const timeZone = useTimeZone();
   const readOnly = client.removedAt !== null;
   const pathname = usePathname();
@@ -723,7 +727,7 @@ export function ClientCalendar({
     }
   }
   const days: Record<IsoDate, CalendarItem[]> = {};
-  for (const { date, ...item } of items) if (!item.added || addedWorkoutVisible({ id: item.id, day: date, logId: null }, today)) (days[date] ??= []).push(item);
+  for (const { date, ...item } of items) if (!item.added || addedWorkoutVisible({ id: item.id, day: date, logId: null }, theirToday)) (days[date] ??= []).push(item);
   for (const log of clientLogs) {
     (days[localDateOf(log.finishedAt, timeZone)] ??= []).push({
       id: `log-${log.id}`,

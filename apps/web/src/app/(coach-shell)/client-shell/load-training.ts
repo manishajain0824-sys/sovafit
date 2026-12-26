@@ -17,7 +17,8 @@ import { isMonth } from '@/components/calendar/format';
 import { loadThread, type MessageRow } from '@/app/(coach)/messages/data';
 import type { AssignmentSummary, CalendarEntry, ClientLogEntry, PickerProgram } from '@/app/(coach)/clients/[clientId]/client-calendar';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
-import { loadAddedWorkouts, startedFromAdded, type AddedWorkoutEntry } from '@/lib/added-data';
+import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import { addedWorkoutsOrNone, startedFromAdded, type AddedWorkoutEntry } from '@/lib/added-data';
 import { loadAnyTime, type AnyTimeEntry } from '@/lib/any-time-data';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
 import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
@@ -101,6 +102,8 @@ export type TrainingData = {
   anyTime: AnyTimeEntry[];
   /** Workouts the client added to coming days and hasn't started (none for a past client, whose page only shows what was done). */
   added: AddedWorkoutEntry[];
+  /** The client's own time zone, or null when not known: whether an added workout's day is over goes by their clock. */
+  clientZone: string | null;
   /** N4: the client's meal plan spans, for the thin plan bar above the calendar. */
   mealPlanSpans: PlanSpan[];
   /** A past client's chat history (read-only), else null. */
@@ -208,13 +211,14 @@ export async function loadTraining(
     // Workouts shared without a day: their own reads (the calendar's drop undated rows).
     loadAnyTime(supabase, workspaceId, clientId, userId),
     // Workouts the client added to coming days: not `workouts` rows, so not in any read above.
-    loadAddedWorkouts(supabase, workspaceId, clientId, units),
+    addedWorkoutsOrNone(supabase, workspaceId, clientId, units),
+    supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
   ]);
   // A non-client: nothing to show, whatever the reads said.
   const [client, settled] = await Promise.all([clientCheck, reads.then((r) => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }))]);
   if (!client) return null;
   if (!settled.ok) throw settled.e;
-  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn, anyTime, added] = settled.r;
+  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn, anyTime, added, profile] = settled.r;
   if (workouts.error) throw new Error(`Could not load the calendar: ${workouts.error.message}`);
   if (assignments.error) throw new Error(`Could not load assignments: ${assignments.error.message}`);
   if (library.error) throw new Error(`Could not load workouts: ${library.error.message}`);
@@ -350,6 +354,7 @@ export async function loadTraining(
     strength,
     anyTime,
     added: current ? added : [],
+    clientZone: validTimeZone(profile.data?.time_zone),
     mealPlanSpans,
     history,
   };

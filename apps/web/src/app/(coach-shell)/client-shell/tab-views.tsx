@@ -63,6 +63,7 @@ export function TrainingTab({ client, coach, data, query }: { client: Client; co
         mealPlanSpans={data.mealPlanSpans}
         anyTime={data.anyTime}
         added={data.added}
+        clientZone={data.clientZone}
         openOnLoad={query.openOnLoad}
         units={coach.unitPrefs}
         workspaceId={coach.workspaceId}

@@ -19,6 +19,7 @@ import {
   type WorkoutPreview,
   type WorkoutTreeRow,
 } from '@caltracker/shared';
+import { reportClientError } from '@/lib/analytics/client';
 
 // The workouts a client added to their coming rest days, for the coach's calendar: their own read (they are not
 // `workouts` rows), with what each one points at. One that was started is left out: its log has its own card. The rules
@@ -84,6 +85,13 @@ export async function loadAddedWorkouts(supabase: SupabaseClient<Database>, work
   ]);
   return toAddedEntries(added.data, plans, units);
 }
+
+/** The same, or none when they can't be read: their cards are not worth losing the whole Training tab for. Reported. */
+export const addedWorkoutsOrNone = (...of: Parameters<typeof loadAddedWorkouts>): Promise<AddedWorkoutEntry[]> =>
+  loadAddedWorkouts(...of).catch((e: unknown) => {
+    reportClientError(e, 'page:rejection');
+    return [];
+  });
 
 /** Which of these logs were started from a workout the client added (they count as client-added whatever became of its source). */
 export async function startedFromAdded(supabase: SupabaseClient<Database>, workspaceId: string, logIds: readonly string[]): Promise<Set<string>> {

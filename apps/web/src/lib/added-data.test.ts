@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WorkoutDoc } from '@caltracker/shared';
-import { toAddedEntries } from './added-data';
+import { addedWorkoutsOrNone, toAddedEntries } from './added-data';
+
+const report = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics/client', () => ({ reportClientError: report }));
 
 const set = { id: 's', setType: 'normal' as const, targetRepsMin: null, targetRepsMax: null, targetWeightKg: null, targetDurationS: 45, targetDistanceM: null, toFailure: false, restSeconds: 60, note: null };
 const names = ['Plank', 'Dead Bug', 'Side Plank', 'Pallof Press', 'Bird Dog', 'Hollow Hold'];
@@ -25,5 +28,15 @@ describe('toAddedEntries', () => {
     const [blank, gone] = toAddedEntries([row('a1', 'blank', null), row('a2', 'past', 'l1')], new Map(), 'kg');
     expect(blank).toMatchObject({ state: 'blank', lines: [], preview: null });
     expect(gone).toMatchObject({ state: 'deleted', name: 'Core', lines: [], preview: null });
+  });
+});
+
+describe('addedWorkoutsOrNone', () => {
+  it('a failed read is reported and shows no added cards, instead of failing the Training tab', async () => {
+    const q: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'is', 'order']) q[m] = () => q;
+    q.then = (done: (r: unknown) => void) => done({ data: null, error: { message: 'down' } });
+    expect(await addedWorkoutsOrNone({ from: () => q } as never, 'w', 'c', 'kg')).toEqual([]);
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), 'page:rejection');
   });
 });
