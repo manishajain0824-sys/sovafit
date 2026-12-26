@@ -433,7 +433,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { doneBeforeSwapSetIds, isAssistedName, weightReadsEach } from './logs/swap-weight';
+export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';

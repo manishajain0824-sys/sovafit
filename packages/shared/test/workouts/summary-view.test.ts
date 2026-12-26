@@ -1,6 +1,6 @@
 import { toKg, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type TrackingType, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { compareWithLastSession } from '@caltracker/shared';
+import { compareWithLastSession, strengthSeriesAll } from '@caltracker/shared';
 import { exerciseRowsFromTallies } from '../../src/workouts/summary-view';
 import { buildSummaryView, compareCard, summaryTone } from '../../src/workouts/summary-view';
 
@@ -271,5 +271,19 @@ describe('summary view: the "yet" tag of an assisted exercise says Least help ye
       ['Lat Pulldown', true, undefined],
     ]);
     expect(rows.slice(1).every((r) => !('yetText' in r))).toBe(true);
+  });
+
+  it('from the client’s real logs: only for the least help ever, never at the first-ever session', () => {
+    const PULL = id(20);
+    const pull = (at: string, lb: number) => log(at, [{ id: PULL, name: 'Assisted Pull-Up', sets: times(2, { lb, reps: 8 }) }]);
+    const row = (now: WorkoutLogDoc, earlier: WorkoutLogDoc[]) => {
+      const r = buildSummaryView(now, earlier, LB, { strengthHistory: strengthSeriesAll([...earlier, now], 'UTC'), timeZone: 'UTC' }).rows[0]!;
+      return [r.heaviestYet, r.yetText];
+    };
+    const earlier = [pull(LAST, 50), pull('2026-11-24T10:00:00.000Z', 40)];
+    expect(row(pull(NOW, 30), earlier)).toEqual([true, 'Least help yet']);
+    expect(row(pull(NOW, 45), earlier)).toEqual([false, undefined]);
+    expect(row(pull(NOW, 60), earlier)).toEqual([false, undefined]);
+    expect(row(pull(NOW, 30), [])).toEqual([false, undefined]);
   });
 });

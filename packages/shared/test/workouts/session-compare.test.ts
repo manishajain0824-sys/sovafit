@@ -278,6 +278,36 @@ describe('compareWithLastSession: Heaviest yet', () => {
   });
 });
 
+describe('compareWithLastSession: Least help yet (assisted, from the client’s earlier logs)', () => {
+  const PULL = id(10);
+  const pull = (at: string, ...lbs: Array<number | undefined>) => log(at, [{ id: PULL, name: 'Assisted Pull-Up', sets: lbs.map((lb) => ({ ...(lb === undefined ? {} : { lb }), reps: 8 })) }]);
+  const yet = (now: WorkoutLogDoc, ...earlier: WorkoutLogDoc[]) => {
+    const history = strengthSeriesAll([...earlier, now], 'UTC');
+    return byId(compareWithLastSession(now, earlier[earlier.length - 1] ?? null, 'lb', { strengthHistory: history, timeZone: 'UTC' }), PULL).heaviestYet;
+  };
+  const first = pull('2026-11-24T10:00:00.000Z', 40, 50);
+  const second = pull(LAST, 50, 60);
+
+  it('less help than every earlier workout, not only than last time', () => {
+    expect(yet(pull(NOW, 30, 50), first, second)).toBe(true);
+    expect(yet(pull(NOW, 45), first, second)).toBe(false); // less than last time's 50, not than 40 before it
+    expect(yet(pull(NOW, 40), first, second)).toBe(false); // equal
+    expect(yet(pull(NOW, 80), first, second)).toBe(false); // more help is never a best
+  });
+
+  it('claims nothing at the first-ever session, without a weight, or without the earlier logs', () => {
+    expect(yet(pull(NOW, 30))).toBe(false);
+    expect(yet(pull(NOW, undefined), first)).toBe(false);
+    expect(byId(compareWithLastSession(pull(NOW, 30), first, 'lb'), PULL).heaviestYet).toBe(false);
+  });
+
+  it('a band’s number is no weight, so it never gets the tag', () => {
+    const band = (at: string, lb: number) => log(at, [{ id: BAND, name: 'Band Pull-Apart', sets: [{ lb, reps: 15 }] }]);
+    const [a, b] = [band(LAST, 30), band(NOW, 50)];
+    expect(byId(compareWithLastSession(b, a, 'lb', { strengthHistory: strengthSeriesAll([a, b], 'UTC'), timeZone: 'UTC' }), BAND).heaviestYet).toBe(false);
+  });
+});
+
 describe('whole-percent change (overallChange with SUMMARY_RULES)', () => {
   it('rounds to a whole percent and signs it', () => {
     const d = SUMMARY_RULES.percentDecimals;

@@ -139,3 +139,37 @@ describe('a set done on another exercise before a swap', () => {
     expect(after.bars).toEqual(before.bars);
   });
 });
+
+describe('an assisted exercise (the weight is help): the top set is the least help, as in Last time', () => {
+  type S = { kg: number | null; reps?: number; type?: 'normal' | 'drop' | 'warmup' };
+  const pull = [{ exerciseId: EX, name: 'Assisted Pull-Up' }];
+  const day = (d: number, name: string, sets: S[]) => {
+    const s = session(d, 0);
+    const e = s.doc.blocks[0].exercises[0];
+    e.exerciseName = name;
+    e.sets = sets.map((x, i) => ({ ...e.sets[0], id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`, setType: x.type ?? 'normal', actualWeightKg: x.kg, actualReps: x.reps ?? 8, completedAt: '2026-11-09T08:30:00.000Z' }));
+    return s;
+  };
+  const line = (...sessions: ReturnType<typeof day>[]) => buildPreviewHistory(sessions, pull, 'kg', 'UTC').lines[0];
+  const A = 'Assisted Pull-Up';
+
+  it('the least help of each session, and the word assist', () => {
+    const l = line(day(9, A, [{ kg: 20 }, { kg: 15 }, { kg: 25 }]), day(8, A, [{ kg: 25 }, { kg: 30 }]));
+    expect(l.topText).toBe('Top set 15 kg assist');
+    expect(linePoints(l.sets).map((p) => p.value)).toEqual([25, 15]);
+  });
+
+  it('0 help beats any help; a set with no weight written never does', () => {
+    expect(line(day(9, A, [{ kg: 10 }, { kg: 0 }])).topText).toBe('Top set 0 kg assist');
+    expect(line(day(9, A, [{ kg: null, reps: 12 }, { kg: 10 }])).topText).toBe('Top set 10 kg assist');
+    expect(line(day(9, A, [{ kg: null, reps: 12 }])).topText).toBe('Best set 12 reps');
+  });
+
+  it('a drop set can be the top set, a warm-up can’t', () => {
+    expect(line(day(9, A, [{ kg: 5, type: 'warmup' }, { kg: 20 }, { kg: 10, type: 'drop' }])).topText).toBe('Top set 10 kg assist');
+  });
+
+  it('every other exercise keeps the heaviest', () => {
+    expect(line(day(9, 'Bench press', [{ kg: 60 }, { kg: 50, type: 'drop' }, { kg: 0 }])).topText).toBe('Top set 60 kg');
+  });
+});

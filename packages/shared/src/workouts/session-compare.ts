@@ -40,7 +40,7 @@ export type ExerciseCompare = {
   /** This time and last time in the one measure (kg 1RM estimate, reps, metres or seconds); previous null when first. */
   current: number;
   previous: number | null;
-  /** An all-time heaviest weight for this exercise (needs `strengthHistory`). */
+  /** An all-time heaviest weight for this exercise, or the least help on an assisted one (needs `strengthHistory`). */
   heaviestYet: boolean;
 };
 
@@ -154,7 +154,8 @@ export function compareTallies(
       text: badge.text,
       current: metricValue(cur, metric),
       previous: badge.tone !== 'first' && prev ? metricValue(prev, metric) : null,
-      heaviestYet: metric === 'load' && records.has(cur.exerciseId),
+      // Assisted sets compare by reps but do have a weight record (the least help); a band's number is no weight.
+      heaviestYet: (metric === 'load' || cur.style === 'assisted') && records.has(cur.exerciseId),
     });
   }
   const count = exercises.filter((e) => e.status === 'up').length;

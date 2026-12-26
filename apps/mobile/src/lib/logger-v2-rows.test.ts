@@ -1,4 +1,4 @@
-import { WorkoutDoc, startLogFromWorkout, toKg, updateActual, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, completeSet, startLogFromWorkout, swapLogExercise, toKg, uncompleteSet, updateActual, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { headingSize } from './heading-size';
 import { BW_PLACEHOLDER, setsCard } from './logger-v2-rows';
@@ -145,6 +145,18 @@ describe('setsCard: an assisted exercise (the weight is help)', () => {
     expect(old.rows.every((r) => r.lifted !== true)).toBe(true);
     // The number of a lifted set is 132 even though it is far above any plausible help: still only the mark decides.
     expect(card.rows[0].cells[0].value).toBe('132');
+  });
+  it('squat 132 ticked, swapped to Assisted Pull-Up, unticked and ticked again: it is help now, so no "lifted"', () => {
+    let l = logWith('Barbell Squat', 'weight_reps', sets());
+    const id = ex(l).sets[0].id;
+    l = completeSet(updateActual(l, id, { actualWeightKg: toKg(132, 'lb'), actualReps: 8 }), id, '2026-11-30T10:05:00.000Z');
+    l = swapLogExercise(l, ex(l).id, { id: uuid(), name: 'Assisted Pull-Up', trackingType: 'weight_reps', equipment: 'Machine' }, '2026-11-30T10:06:00.000Z');
+    expect(setsCard(ex(l), 'lb', []).rows[0].lifted).toBe(true);
+    l = completeSet(uncompleteSet(l, id, '2026-11-30T10:07:00.000Z'), id, '2026-11-30T10:08:00.000Z');
+    const row = setsCard(ex(l), 'lb', []).rows[0];
+    expect(row.done).toBe(true);
+    expect(row.lifted).not.toBe(true);
+    expect(row.cells[0].note).toBeUndefined();
   });
   it('the weight box is spoken as assist, a lifted one adds "lifted"', () => {
     const l = logWith('Assisted Pull-Up', 'weight_reps', sets());

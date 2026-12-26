@@ -616,6 +616,12 @@ describe('Last time: an assisted exercise (the weight is help; top set = least h
     const s = pastSummary(assisted, [r('normal', null, 8), r('normal', lb(50), 8)], 'lb');
     expect(s.rows.map((x) => x.best)).toEqual([false, true]);
   });
+  it('no help at all (0) is the least help; a drop set can be the top set, a warm-up never', () => {
+    const zero = pastSummary(assisted, [r('normal', lb(20), 8), r('normal', 0, 5)], 'lb');
+    expect(zero.rows.map((x) => x.best)).toEqual([false, true]);
+    const drop = pastSummary(assisted, [r('warmup', lb(5), 8), r('normal', lb(40), 8), r('drop', lb(30), 6)], 'lb');
+    expect(drop.rows.map((x) => x.best)).toEqual([false, false, true]);
+  });
   it('a set done before a swap is never the top set', () => {
     const s = pastSummary(assisted, [{ ...r('normal', lb(10), 8), beforeSwap: true }, r('normal', lb(40), 8)], 'lb');
     expect(s.rows.map((x) => x.best)).toEqual([false, true]);
