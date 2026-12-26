@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
-const report = vi.fn();
-const message = vi.fn();
-const requireCoach = vi.fn();
+const report = vi.fn<() => Promise<unknown>>();
+const message = vi.fn<() => Promise<unknown>>();
+const requireCoach = vi.fn<() => Promise<unknown>>();
 const reportServerError = vi.fn();
 const eqCalls: Array<[string, unknown]> = [];
 vi.mock('@/lib/auth', () => ({ requireCoach: () => requireCoach() }));
-vi.mock('@/lib/analytics/server', () => ({ reportServerError: (e: unknown) => reportServerError(e) }));
+vi.mock('@/lib/analytics/server', () => ({ reportServerError: (e: unknown) => void reportServerError(e) }));
 vi.mock('@/lib/supabase/server', () => ({
   createServerSupabase: () =>
     Promise.resolve({
-      rpc,
+      rpc: (...a: unknown[]) => rpc(...a) as Promise<unknown>,
       from: (table: string) => {
         const chain = {
           select: () => chain,

@@ -13,7 +13,7 @@ vi.mock('@/components/ui', () => ({
   // eslint-disable-next-line no-restricted-syntax -- a stand-in for the real ErrorText
   ErrorText: ({ code }: { code: string }) => <p role="alert">⚠ Couldn’t load the earlier versions. [{code}]</p>,
 }));
-const load = vi.fn();
+const load = vi.fn<(id: string) => Promise<unknown>>();
 vi.mock('./earlier-words', () => ({ loadReportEarlierWords: (id: string) => load(id) }));
 
 import { EarlierVersions } from './earlier-versions';
@@ -59,7 +59,10 @@ describe('EarlierVersions', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
     expect(status().textContent).toBe('Loading earlier versions');
     expect(load).toHaveBeenCalledWith('r1');
-    await act(async () => done({ ok: true, rows }));
+    await act(async () => {
+      done({ ok: true, rows });
+      await Promise.resolve();
+    });
     expect(status().textContent).toBe('');
     const items = [...panel().querySelectorAll('[data-testid="report-version"]')];
     expect(items).toHaveLength(3);
