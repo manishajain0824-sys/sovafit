@@ -105,7 +105,7 @@ describe('how the screens use it', () => {
   it('one buzz each: when a barcode is read, and when a food is logged', () => {
     expect(read('app/(app)/food/scan.tsx').match(/tapHaptic\(\)/g)).toHaveLength(1);
     expect(read('app/(app)/food/detail.tsx').match(/tapHaptic\(\)/g)).toHaveLength(1);
-    for (const [file, times] of [['food/search', 1], ['food/logged-meal', 1], ['recipes/[id]', 1], ['food/add', 2]] as const) expect(read(`app/(app)/${file}.tsx`).match(/tapHaptic\(\)/g), file).toHaveLength(times);
+    for (const [file, times] of [['food/search', 1], ['food/logged-meal', 1], ['recipes/[id]', 1], ['food/add', 3]] as const) expect(read(`app/(app)/${file}.tsx`).match(/tapHaptic\(\)/g), file).toHaveLength(times);
     const add = read('app/(app)/food/add.tsx');
     // Not for a failed add, and not before one that is kept on the phone instead (log() buzzes for that one).
     expect(add.indexOf("if (r.kind !== 'added') {")).toBeLessThan(add.indexOf('tapHaptic();\n      const add ='));

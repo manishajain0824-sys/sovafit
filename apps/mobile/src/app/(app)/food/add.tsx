@@ -594,6 +594,7 @@ export default function AddMealScreen() {
     void food
       .save(null, { ...savedTime({ isNew: true, touched, day: when.day, minutes: when.minutes, openedOn: today }), name, note: '', macros, coachMealId: null, label }, { kind: 'none' })
       .then(() => {
+        tapHaptic();
         setManualName('');
         setManualText({ calories: '', protein: '', carbs: '', fat: '' });
         setLabelText(noLabel);
