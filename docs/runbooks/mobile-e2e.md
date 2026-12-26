@@ -20,7 +20,7 @@ in as the seed client `client@demo.local` ("Demo Rivera", password `demo-passwor
 |---|---|
 | `sign-in.yaml` | A wrong password shows "Wrong email or password." and keeps the form; the right one lands on Today. |
 | `log-set.yaml` | Today's "E2E Log" opens, set 1 ticks, the local DB has 1 done set, and after closing and reopening the app Today says "1 of 3 sets" and Continue shows set 1 still ticked. |
-| `rest-day-past.yaml` | On a rest day, "Log a workout anyway" opens the Log a workout sheet, Do a past workout lists the seeded "E2E Past Squat", and tapping it starts that workout. |
+| `rest-day-past.yaml` | On a rest day, "+ Add a workout" opens the Log a workout sheet, Do a past workout lists the seeded "E2E Past Squat", and tapping it starts that workout. |
 | `offline-sync.yaml` | With the app cut off from the server, a ticked set stays on the phone ("Not synced yet") and the server has none; back online, reopening uploads it. |
 | `sign-out.yaml` | Settings › Sign out asks first (Cancel keeps you in), then returns to sign-in, and a relaunch stays signed out. |
 

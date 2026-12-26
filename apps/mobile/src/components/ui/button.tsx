@@ -182,10 +182,12 @@ type TextButtonProps = {
   destructive?: boolean;
   /** 'start': flush with the text it sits under (no side padding) instead of centred. */
   align?: 'center' | 'start';
+  /** The largest text size it grows to, where it is pinned and would take the list's room. */
+  maxScale?: number;
 } & ({ href: Href; replace?: boolean; onPress?: never } | { onPress: () => void; href?: never; replace?: never });
 
 /** Ink, underlined text that acts as a link or a quiet button. At least 44 pt tall to tap. */
-export function TextButton({ title, testID, href, replace, onPress, destructive = false, align = 'center' }: TextButtonProps) {
+export function TextButton({ title, testID, href, replace, onPress, destructive = false, align = 'center', maxScale }: TextButtonProps) {
   const { text } = useTheme();
   const body = (
     <Pressable
@@ -195,7 +197,9 @@ export function TextButton({ title, testID, href, replace, onPress, destructive 
       hitSlop={4}
       style={({ pressed }) => [styles.textButton, align === 'start' && styles.textButtonStart, pressed && styles.faded]}
     >
-      <Text style={[text('body'), styles.underline, destructive && styles.destructive]}>{title}</Text>
+      <Text style={[text('body'), styles.underline, destructive && styles.destructive]} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>
+        {title}
+      </Text>
     </Pressable>
   );
   return href ? (

@@ -14,7 +14,8 @@ import { WorkoutLogDoc, draftConflicts, draftEdits, rebaseEdits, type LogEdit } 
 export const DRAFT_PREFIX = 'caltracker:session-draft:';
 export const DRAFT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
-export type Draft = { userId: string; tabId: string; savedAt: number; base: WorkoutLogDoc; doc: WorkoutLogDoc };
+/** `sent`: earlier saves of the tab since `base` that it never heard back about; one of them may be the server's copy. */
+export type Draft = { userId: string; tabId: string; savedAt: number; base: WorkoutLogDoc; doc: WorkoutLogDoc; sent?: WorkoutLogDoc[] };
 export type StoredDraft = { key: string; raw: string };
 
 export const draftKey = (logId: string, tabId: string) => `${DRAFT_PREFIX}${logId}:${tabId}`;
@@ -31,7 +32,12 @@ export function decodeDraft(raw: string | null): Draft | null {
     const base = WorkoutLogDoc.safeParse(v.base);
     const doc = WorkoutLogDoc.safeParse(v.doc);
     if (!base.success || !doc.success || base.data.id !== doc.data.id) return null;
-    return { userId: v.userId, tabId: v.tabId, savedAt: v.savedAt, base: base.data, doc: doc.data };
+    // Only a help to recognise the tab's own save: an unreadable one is left out, the copy itself still counts.
+    const sent = (Array.isArray(v.sent) ? v.sent : []).flatMap((s) => {
+      const one = WorkoutLogDoc.safeParse(s);
+      return one.success ? [one.data] : [];
+    });
+    return { userId: v.userId, tabId: v.tabId, savedAt: v.savedAt, base: base.data, doc: doc.data, ...(sent.length ? { sent } : {}) };
   } catch {
     return null;
   }
@@ -86,8 +92,11 @@ export function mergeDrafts(server: WorkoutLogDoc, drafts: readonly Draft[], loc
   if (server.status !== 'in_progress') return { doc, unsaved, partial, restored, shapeChanged };
   for (const d of drafts) {
     if (d.doc.status !== 'in_progress' || d.base.revision > server.revision || d.doc.revision <= d.base.revision) continue;
-    const { edits, complete } = draftEdits(d.base, d.doc);
-    if (doc === server && d.base.revision === server.revision) {
+    // The server's copy may be a save of that tab whose reply never came: the kept copy grew from it, so what was typed
+    // after it is simply newer, not a change made elsewhere.
+    const base = d.sent?.find((s) => ownSaveLanded(server, s)) ?? d.base;
+    const { edits, complete } = draftEdits(base, d.doc);
+    if (doc === server && base.revision === server.revision) {
       // Nothing happened on the server since: the copy is the latest, whole (shape changes included).
       doc = d.doc;
       unsaved = edits.map((edit) => ({ edit, revision: d.doc.revision }));
@@ -95,7 +104,7 @@ export function mergeDrafts(server: WorkoutLogDoc, drafts: readonly Draft[], loc
       if (!complete) shapeChanged = true;
       continue;
     }
-    if (draftConflicts(d.base, d.doc, doc)) partial = true;
+    if (draftConflicts(base, d.doc, doc)) partial = true;
     const r = rebaseEdits(doc, edits);
     if (r.doc !== doc) restored = true;
     doc = r.doc;

@@ -492,6 +492,15 @@ describe('Use these numbers (owner-approved rule)', () => {
     expect(filledSetIds).toEqual([setId(l, 0, 0, 0), setId(l, 0, 0, 1)]);
     expect(ex0(log).sets.slice(2)).toEqual(ex0(l).sets.slice(2));
   });
+  it('a set done on another exercise before a swap is not copied, and the others keep their place', () => {
+    const l = fresh();
+    const past = [r('warmup', 20, 10), { ...r('normal', 100, 5), beforeSwap: true }, r('normal', 40, 12)];
+    const { log, filledSetIds } = fillFromPast(l, ex0(l).id, past);
+    expect(filledSetIds).toEqual([setId(l, 0, 0, 0), setId(l, 0, 0, 2)]);
+    expect(ex0(log).sets[1]).toEqual(ex0(l).sets[1]);
+    expect(ex0(log).sets[2]).toMatchObject({ actualWeightKg: 40, actualReps: 12 });
+    expect(fillFromPast(l, ex0(l).id, [{ ...r('normal', 100, 5), beforeSwap: true }])).toEqual({ log: l, filledSetIds: [] });
+  });
   it('last time had more sets: no set is added', () => {
     const l = fresh();
     const past = Array.from({ length: 8 }, () => r('normal', 50, 10));

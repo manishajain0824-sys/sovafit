@@ -121,7 +121,7 @@ export function coreOf(n: CoreNutrients): CoreNutrients {
   return { kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber };
 }
 
-/** Grams for `quantity` of a serving option (0.25 steps are fine); never negative. */
+/** Grams for `quantity` of a serving option (fractions such as 0.25 are fine); never negative. */
 export function gramsForServing(option: ServingOption, quantity: number): number {
   return round(finite(option.grams) * finite(quantity), 1);
 }
@@ -270,7 +270,7 @@ export function recipeSnapshot(name: string, ingredients: readonly RecipeIngredi
   return { name, brand: null, source: 'recipe', per100g, servings: [{ label: '1 serving', grams: t.gramsPerServing }] };
 }
 
-/** Grams for a number of servings of a recipe the client chose (0.25 steps), with the grams of one serving for display. */
+/** Grams for a number of servings of a recipe the client chose (halves from the buttons, any typed amount), with the grams of one serving for display. */
 export function recipeServingGrams(gramsPerServing: number, servings: number): { gramsPerServing: number; grams: number } {
   return { gramsPerServing: round(finite(gramsPerServing), 1), grams: round(finite(gramsPerServing) * finite(servings), 1) };
 }

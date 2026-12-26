@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -41,7 +42,7 @@ export function useRevealOnFocus(): RevealField {
 }
 
 /** Tapping the tab you are already on scrolls its content to the top (React Navigation's tabPress). A component, so only tab screens need a navigator. */
-function ScrollToTopOnTabPress({ scrollRef }: { scrollRef: RefObject<ScrollViewInstance | null> }) {
+function ScrollToTopOnTabPress({ scrollRef }: { scrollRef: Parameters<typeof useScrollToTop>[0] }) {
   useScrollToTop(scrollRef);
   return null;
 }
@@ -242,6 +243,71 @@ export function Screen({
   );
 }
 
+/** How far from the end (in screen heights) the next page is asked for, so it is there before the bottom is reached. */
+const END_REACHED_SCREENS = 1.5;
+
+/**
+ * A tab screen that is one long list (the community feed): the same frame as Screen (safe area, centred column, padding,
+ * pull to refresh, a second tab press scrolls to the top, the scroll lock for press-and-slide controls), but the rows
+ * are recycled like the chats' lists, so only the rows near the screen are drawn. `header` scrolls with the rows.
+ */
+export function ListScreen<T>({
+  data,
+  keyOf,
+  renderRow,
+  header,
+  footer,
+  rowGap,
+  refreshing,
+  onRefresh,
+  onEndReached,
+  testID,
+}: {
+  data: readonly T[];
+  keyOf: (row: T) => string;
+  renderRow: (row: T) => ReactNode;
+  header: ReactNode;
+  /** Under the last row: the loading shapes, or the line that the next page failed. */
+  footer?: ReactNode;
+  rowGap: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  onEndReached?: () => void;
+  testID?: string;
+}) {
+  const listRef = useRef<FlatList<T>>(null);
+  const [scrollLocked, setScrollLocked] = useState(false);
+  const renderItem = useCallback(({ item }: { item: T }) => <View style={styles.listRow}>{renderRow(item)}</View>, [renderRow]);
+  const separator = useCallback(() => <View style={{ height: rowGap }} />, [rowGap]);
+  return (
+    <ScrollLockContext.Provider value={setScrollLocked}>
+      <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+        <ScrollToTopOnTabPress scrollRef={listRef} />
+        <FlatList
+          ref={listRef}
+          testID={testID}
+          style={styles.fill}
+          contentContainerStyle={styles.listContent}
+          data={data}
+          keyExtractor={keyOf}
+          renderItem={renderItem}
+          ItemSeparatorComponent={separator}
+          ListHeaderComponent={<View style={[styles.listRow, { marginBottom: rowGap }]}>{header}</View>}
+          ListFooterComponent={footer ? <View style={[styles.listRow, { marginTop: rowGap }]}>{footer}</View> : undefined}
+          scrollEnabled={!scrollLocked}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={onEndReached}
+          onEndReachedThreshold={END_REACHED_SCREENS}
+          initialNumToRender={4}
+          maxToRenderPerBatch={4}
+          windowSize={7}
+          refreshControl={onRefresh ? <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={palette.ink} /> : undefined}
+        />
+      </SafeAreaView>
+    </ScrollLockContext.Provider>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingVertical: PAD },
@@ -254,4 +320,6 @@ const styles = StyleSheet.create({
   underHeader: { paddingTop: space[3] },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },
+  listContent: { flexGrow: 1, paddingHorizontal: space[4], paddingVertical: PAD },
+  listRow: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
 });

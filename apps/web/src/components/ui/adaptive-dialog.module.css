@@ -26,6 +26,8 @@
   box-shadow: var(--ctx-lift-elevated, 0 18px 48px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
 }
 .wide { width: min(800px, calc(100vw - 2 * var(--ad-margin))); }
+/* A solid drawer from the right edge (iPad and desktop); a phone still gets the bottom sheet or the full screen. */
+.side { inset: 0 0 0 auto; width: min(440px, 100vw); height: 100dvh; max-height: none; margin: 0; border-radius: var(--ct-radius-card) 0 0 var(--ct-radius-card); background: var(--ct-card); }
 
 .header {
   position: relative;
@@ -167,3 +169,23 @@
 }
 @keyframes ad-fade { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes ad-slide { from { transform: translateY(100%); } to { transform: none; } }
+
+@layer ct-ui {
+/* Discard question as a centred box over the faded dialog (option discardBox). */
+.discardPlain { display: contents; }
+.discardScrim { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 5; display: grid; place-items: center; padding: var(--ct-space-4); background: var(--ct-scrim); }
+.discardCard { margin: 0; width: min(100%, 360px); flex-direction: column; align-items: stretch; padding: 20px 20px 18px; gap: 14px; border-radius: 16px; background: var(--ct-card); box-shadow: var(--ct-shadow-lg); }
+.discardCard .discardText { flex: none; font-size: 15px; }
+.discardCard .discardText strong { display: block; margin-bottom: 6px; font-family: var(--ct-family-screen-title); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.discardCard .discardActions { flex: none; width: 100%; }
+.discardCard .discardActions > * { flex: 1 1 0; min-height: 48px; }
+/* Look 5 (picture 20b): padding 24, title 20 px bold, buttons with 16 px corners. */
+.discardCard { padding: 24px; border-radius: 20px; }
+.discardCard .discardActions > :first-child { background: var(--ct-card); }
+.discardCard .discardText strong { font-size: 20px; font-weight: 700; }
+.discardCard .discardActions > * { border-radius: 16px; }
+/* A bare dialog that only carries the question box (confirmBox). */
+.questionOnly { background: transparent; box-shadow: none; border: 0; }
+.questionOnly .header, .questionOnly .body, .questionOnly .footer { display: none; }
+}
+

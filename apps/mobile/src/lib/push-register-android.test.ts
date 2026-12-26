@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+// Loaded here, not first inside a test: reading its ~300 files on a busy computer used up the test's 5 seconds.
+import '@caltracker/shared';
 
 // Android registration (Android plan, task B4). The iOS calls are covered, unchanged, in push-register.test.ts.
 const FCM = 'dQw4w9WgXcQ:APA91bH-Ab_Cd' + 'Xy'.repeat(60);

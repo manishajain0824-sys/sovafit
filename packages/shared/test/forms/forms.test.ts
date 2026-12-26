@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  FORM_QUESTION_HELP_MAX,
+  FORM_SECTION_HELP_MAX,
   INITIAL_INTERVIEW,
   OTHER_CHOICE,
   addQuestion,
@@ -35,6 +37,10 @@ import {
   toggleChoice,
   updateQuestion,
   visibleAnswers,
+  withQuestionHelp,
+  withSectionHelp,
+  helpLinesLost,
+  renameFormSection,
   withQuestionType,
   type FormAnswers,
   type FormDoc,
@@ -187,6 +193,134 @@ describe('parseFormDoc', () => {
   });
 });
 
+describe('help line under a question', () => {
+  const one = (extra: Record<string, unknown>) => ({
+    v: 1,
+    sections: [{ id: 's', title: 'S', questions: [{ id: 'a', title: 'Why now?', type: 'text', required: false, ...extra }] }],
+  });
+  const first = (d: FormDoc | null) => d?.sections[0]?.questions[0];
+
+  it('keeps a help line through save and reload, trimmed', () => {
+    const saved = parseFormDoc(one({ help: "  Tell us what's driving you to get support right now. " }));
+    expect(first(saved)?.help).toBe("Tell us what's driving you to get support right now.");
+    // Reload: the stored JSON parses to the same form.
+    expect(parseFormDoc(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+  it('still loads older forms without one', () => {
+    const d = parseFormDoc(one({}));
+    expect(d).not.toBeNull();
+    expect(first(d)?.help).toBeUndefined();
+    expect(parseFormDoc(INITIAL_INTERVIEW)).not.toBeNull();
+  });
+  it('treats an empty or blank help line as none', () => {
+    expect(first(parseFormDoc(one({ help: '' })))?.help).toBeUndefined();
+    expect(first(parseFormDoc(one({ help: '   ' })))?.help).toBeUndefined();
+    expect(JSON.stringify(parseFormDoc(one({ help: ' ' })))).not.toContain('help');
+  });
+  it('drops a help line over the limit or of the wrong kind, and still loads the form', () => {
+    expect(FORM_QUESTION_HELP_MAX).toBe(200);
+    expect(first(parseFormDoc(one({ help: 'x'.repeat(200) })))?.help).toHaveLength(200);
+    for (const help of ['x'.repeat(201), 7, null, { a: 1 }]) {
+      const d = parseFormDoc(one({ help }));
+      expect(d).not.toBeNull();
+      expect(first(d)?.help).toBeUndefined();
+      expect(first(d)?.title).toBe('Why now?');
+    }
+  });
+  it('sets, trims, caps and clears it in the builder', () => {
+    const base = q('medication');
+    expect(withQuestionHelp(base, '  Any you take daily. ').help).toBe('Any you take daily.');
+    expect(withQuestionHelp(base, 'y'.repeat(250)).help).toHaveLength(FORM_QUESTION_HELP_MAX);
+    const cleared = withQuestionHelp({ ...base, help: 'old' }, '  ');
+    expect('help' in cleared).toBe(false);
+  });
+  it('cuts at the limit without breaking an emoji', () => {
+    // A 2-unit emoji straddling the 200th unit goes whole, never half (a lone surrogate).
+    const cut = withQuestionHelp(q('medication'), `${'x'.repeat(199)}😀 more`).help!;
+    expect(cut).toBe('x'.repeat(199));
+    // A family emoji (one character, several code points) is kept whole or dropped whole.
+    const family = '👨‍👩‍👧';
+    const cut2 = withQuestionHelp(q('medication'), `${'x'.repeat(196)}${family}`).help!;
+    expect(cut2).toBe('x'.repeat(196));
+    const fits = withQuestionHelp(q('medication'), `${'x'.repeat(190)}${family}`).help!;
+    expect(fits).toBe(`${'x'.repeat(190)}${family}`);
+    // Whatever is cut still parses, so the save keeps it.
+    for (const help of [cut, cut2, fits]) expect(first(parseFormDoc(one({ help })))?.help).toBe(help);
+  });
+  it('keeps it when copying a question or a section, and when changing the type', () => {
+    const rand = seq();
+    let d = emptyForm(rand);
+    const s = d.sections[0]!.id;
+    const a = withQuestionHelp({ ...newQuestion(d, 'single', rand), title: 'Goal?' }, 'Pick the main one.');
+    d = addQuestion(d, s, a);
+    const dup = duplicateQuestion(d, a.id, rand);
+    expect(dup.doc.sections[0]!.questions.map((x) => x.help)).toEqual(['Pick the main one.', 'Pick the main one.']);
+    const sec = duplicateFormSection(d, s, rand);
+    expect(sec.doc.sections[1]!.questions[0]!.help).toBe('Pick the main one.');
+    expect(withQuestionType(a, 'text').help).toBe('Pick the main one.');
+    expect(parseFormDoc(sec.doc)).toEqual(sec.doc);
+  });
+});
+
+describe('helpLinesLost (a save must refuse, not quietly drop, a help line)', () => {
+  const doc = (qHelp: unknown, sHelp?: unknown) => ({
+    v: 1,
+    sections: [
+      {
+        id: 's',
+        title: 'S',
+        ...(sHelp === undefined ? {} : { help: sHelp }),
+        questions: [{ id: 'a', title: 'A', type: 'text', required: false, ...(qHelp === undefined ? {} : { help: qHelp }) }],
+      },
+    ],
+  });
+  it('is false for no help, blank help and help within the limit (after trimming)', () => {
+    expect(helpLinesLost(doc(undefined))).toBe(false);
+    expect(helpLinesLost(doc('', '  '))).toBe(false);
+    expect(helpLinesLost(doc(`  ${'x'.repeat(FORM_QUESTION_HELP_MAX)}  `, 'x'.repeat(FORM_SECTION_HELP_MAX)))).toBe(false);
+  });
+  it('is true for help that is too long or not text, on a question or a section', () => {
+    expect(helpLinesLost(doc('x'.repeat(FORM_QUESTION_HELP_MAX + 1)))).toBe(true);
+    expect(helpLinesLost(doc(undefined, 'x'.repeat(FORM_SECTION_HELP_MAX + 1)))).toBe(true);
+    expect(helpLinesLost(doc(7))).toBe(true);
+    expect(helpLinesLost(doc(undefined, null))).toBe(true);
+  });
+  it('leaves other shapes to the schema', () => {
+    expect(helpLinesLost(null)).toBe(false);
+    expect(helpLinesLost({ v: 1, sections: 'x' })).toBe(false);
+    expect(helpLinesLost({ v: 1, sections: [null, { questions: [null, 3] }] })).toBe(false);
+  });
+});
+
+describe('help line under a section title', () => {
+  const sec = (extra: Record<string, unknown>) => ({ v: 1, sections: [{ id: 's', title: 'Goals', questions: [], ...extra }] });
+  it('keeps it through save and reload, and loads sections without one', () => {
+    const d = parseFormDoc(sec({ help: ' Help us understand what you want to achieve. ' }));
+    expect(d?.sections[0]?.help).toBe('Help us understand what you want to achieve.');
+    expect(parseFormDoc(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    expect(parseFormDoc(sec({}))?.sections[0]?.help).toBeUndefined();
+  });
+  it('treats blank as none and drops a bad one without losing the form', () => {
+    expect(FORM_SECTION_HELP_MAX).toBe(200);
+    expect(parseFormDoc(sec({ help: '  ' }))?.sections[0]?.help).toBeUndefined();
+    expect(parseFormDoc(sec({ help: 'x'.repeat(201) }))?.sections[0]?.title).toBe('Goals');
+    expect(parseFormDoc(sec({ help: 'x'.repeat(201) }))?.sections[0]?.help).toBeUndefined();
+    expect(parseFormDoc(sec({ help: false }))?.sections[0]?.help).toBeUndefined();
+  });
+  it('sets, clears, and keeps it on rename and section copy', () => {
+    let d = withSectionHelp(emptyForm(seq()), emptyForm(seq()).sections[0]!.id, '  Why you are here. ');
+    const id = d.sections[0]!.id;
+    expect(d.sections[0]!.help).toBe('Why you are here.');
+    expect(withSectionHelp(d, id, 'y'.repeat(300)).sections[0]!.help).toHaveLength(FORM_SECTION_HELP_MAX);
+    expect(renameFormSection(d, id, 'Goals').sections[0]!.help).toBe('Why you are here.');
+    const copy = duplicateFormSection(d, id, seq());
+    expect(copy.doc.sections.find((s) => s.id === copy.id)!.help).toBe('Why you are here.');
+    d = withSectionHelp(d, id, '');
+    expect('help' in d.sections[0]!).toBe(false);
+    expect(parseFormDoc(copy.doc)).toEqual(copy.doc);
+  });
+});
+
 describe('answers', () => {
   it('counts as answered by type', () => {
     expect(isAnswered(q('main_goal'), { choices: [] })).toBe(false);
@@ -328,6 +462,19 @@ describe('builder edits', () => {
     expect(where.showIf?.questionId).toBe(pain.id);
     expect(parseFormDoc(d)).not.toBeNull();
     expect(moveFormSection(d, id, -1).sections.map((s) => s.title).at(-2)).toBe('Health & Lifestyle copy');
+  });
+
+  it('keeps the short name when a section is "renamed" to its own title (only its help line changed)', () => {
+    const d: FormDoc = { v: 1, sections: [{ id: 's', title: 'Goals & Motivation', short: 'Goals', questions: [] }] };
+    expect(renameFormSection(d, 's', 'Goals & Motivation').sections[0]!.short).toBe('Goals');
+    expect(withSectionHelp(renameFormSection(d, 's', 'Goals & Motivation'), 's', 'Why you are here.').sections[0]).toEqual({
+      id: 's',
+      title: 'Goals & Motivation',
+      short: 'Goals',
+      help: 'Why you are here.',
+      questions: [],
+    });
+    expect(renameFormSection(d, 's', 'Your goals').sections[0]).not.toHaveProperty('short');
   });
 
   it('names a copy', () => {

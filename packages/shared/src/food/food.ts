@@ -277,3 +277,95 @@ export function dayStrip(today: IsoDate, mealDays: ReadonlySet<IsoDate>, weeksBa
     };
   });
 }
+
+/** The optional label numbers on Type calories ("More from the label"), in the order the picture draws them. */
+export const LABEL_KEYS = ['sugar', 'addedSugar', 'fiber', 'satFat', 'sodium'] as const;
+export type LabelKey = (typeof LABEL_KEYS)[number];
+/** Only the numbers the client typed; a blank field is left out (never a stored 0). */
+export type LabelFields = Partial<Record<LabelKey, number>>;
+export const LABEL_NAMES: Record<LabelKey, string> = { sugar: 'Total sugars', addedSugar: 'Added sugars', fiber: 'Fiber', satFat: 'Saturated fat', sodium: 'Sodium' };
+export const LABEL_UNITS: Record<LabelKey, 'g' | 'mg'> = { sugar: 'g', addedSugar: 'g', fiber: 'g', satFat: 'g', sodium: 'mg' };
+export const LABEL_LIMITS: Record<LabelKey, number> = { sugar: 1000, addedSugar: 1000, fiber: 1000, satFat: 1000, sodium: 100000 };
+
+export function parseLabelInput(key: LabelKey, text: string): { value: number | null } | { error: string } {
+  const trimmed = typedNumberText(text);
+  if (trimmed === '') return { value: null };
+  const n = /^\d+(\.\d*)?$|^\.\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  const unit = LABEL_UNITS[key];
+  if (!Number.isFinite(n)) return { error: `Enter ${LABEL_NAMES[key].toLowerCase()} as a number of ${unit === 'g' ? 'grams' : unit}.` };
+  if (n > LABEL_LIMITS[key]) return { error: `${LABEL_NAMES[key]} can be at most ${group(LABEL_LIMITS[key])} ${unit}.` };
+  return { value: key === 'sodium' ? Math.round(n) : round1(n) };
+}
+
+/** Parts cannot outweigh the whole: the same rules and words as Create a food (customFoodPayload). Only typed numbers are compared. */
+export function labelProblems(label: LabelFields, macros: Pick<MealMacros, 'carbs' | 'fat'>): string[] {
+  const { sugar, addedSugar: added, satFat } = label;
+  const { carbs, fat } = macros;
+  const out: string[] = [];
+  if (fat !== null && satFat !== undefined && satFat > fat) out.push('Saturated fat cannot be more than total fat.');
+  if (carbs !== null && sugar !== undefined && sugar > carbs) out.push('Total sugars cannot be more than carbs.');
+  if (sugar !== undefined && added !== undefined && added > sugar) out.push('Added sugars cannot be more than total sugars.');
+  else if (sugar === undefined && carbs !== null && added !== undefined && added > carbs) out.push('Added sugars cannot be more than carbs.');
+  return out;
+}
+
+/**
+ * What a meal's label numbers become when its calories and macros are changed: `keep` always passes labelProblems. A
+ * number above its whole goes, and added sugars is then compared again with what is left. `off` names the ones that went.
+ */
+export function fitLabel(label: LabelFields, macros: Pick<MealMacros, 'carbs' | 'fat'>): { keep: LabelFields; off: { key: LabelKey; value: number; whole: string; max: number }[] } {
+  const keep = { ...label };
+  const off: { key: LabelKey; value: number; whole: string; max: number }[] = [];
+  const check = (key: LabelKey, whole: string, max: number | null | undefined) => {
+    const value = keep[key];
+    if (value === undefined || max === null || max === undefined || value <= max) return;
+    delete keep[key];
+    off.push({ key, value, whole, max });
+  };
+  check('sugar', 'carbs', macros.carbs);
+  if (keep.sugar !== undefined) check('addedSugar', 'total sugars', keep.sugar);
+  else check('addedSugar', 'carbs', macros.carbs);
+  check('satFat', 'fat', macros.fat);
+  return { keep, off };
+}
+
+/** Total minus added, shown under the fields; null unless both are typed, and while added is above total (never a negative number). */
+export function labelNaturalSugar(label: LabelFields): number | null {
+  return label.sugar !== undefined && label.addedSugar !== undefined && label.addedSugar <= label.sugar ? round1(label.sugar - label.addedSugar) : null;
+}
+
+/** The four numbers for `servings` of a meal, rounded as they are stored, blanks kept; null when one is over its limit. */
+export function scaleMacros(macros: MealMacros, servings: number): MealMacros | null {
+  const out = { ...macros };
+  for (const k of MACRO_KEYS) {
+    const v = macros[k];
+    if (v === null) continue;
+    const n = servings === 1 ? v : k === 'calories' ? Math.round(v * servings) : round1(v * servings);
+    if (n > MACRO_LIMITS[k]) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
+/** The label numbers for `servings` of a meal, rounded as they are stored; null when one is over its limit. */
+export function scaleLabel(label: LabelFields, servings: number): LabelFields | null {
+  const out: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const v = label[k];
+    if (v === undefined) continue;
+    const n = servings === 1 ? v : k === 'sodium' ? Math.round(v * servings) : round1(v * servings);
+    if (n > LABEL_LIMITS[k]) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
+/** The boxes read as numbers; blank and unreadable ones are left out (the Log button names the unreadable ones). */
+export function typedLabel(text: Record<LabelKey, string>): LabelFields {
+  const out: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const r = parseLabelInput(k, text[k]);
+    if ('value' in r && r.value !== null) out[k] = r.value;
+  }
+  return out;
+}

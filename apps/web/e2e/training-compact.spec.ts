@@ -164,7 +164,20 @@ test('a workout dropped by keyboard onto a busy day leaves focus on that day, wh
   // Arrow left (the first one lands on its own day) until dnd-kit says the workout is over the target day, then drop it.
   const live = page.locator('[id^="DndLiveRegion"]');
   const over = `is over ${formatPlainLongDay(target)}`;
-  for (let i = 0; i < 20 && !(await live.textContent())?.includes(over); i++) await page.keyboard.press('ArrowLeft');
+  await expect(live).toContainText('Picked up');
+  // dnd-kit starts listening for arrows, and measures the days, a moment after it says "Picked up", so the first arrow
+  // can get lost. Pressing it again is safe: until the workout is over a day, every arrow lands on its own day.
+  await expect(async () => {
+    if ((await live.textContent())?.includes('Picked up')) await page.keyboard.press('ArrowLeft');
+    await expect(live).toContainText('is over', { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  // One press at a time: on a slow page the words come later than the next press, and the loop ran past the target day.
+  for (let i = 0; i < 20; i++) {
+    const said = (await live.textContent()) ?? '';
+    if (said.includes(over)) break;
+    await page.keyboard.press('ArrowLeft');
+    await expect(live, 'the next day is announced').not.toHaveText(said);
+  }
   await expect(live).toContainText(over);
   await page.keyboard.press('Space');
 

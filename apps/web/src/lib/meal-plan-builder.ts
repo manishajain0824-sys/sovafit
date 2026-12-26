@@ -213,7 +213,8 @@ export function itemsFromRows(rows: readonly PlanRow[]): BuilderItem[] {
     .sort(byPlace);
 }
 
-export type PlanForm = { id: string | null; name: string; note: string; cycleWeeks: number };
+/** `dayTargets`: absent = the server keeps what was saved; `{}` = no day targets; otherwise the coach's inputs (see meal-plan-week.ts). */
+export type PlanForm = { id: string | null; name: string; note: string; cycleWeeks: number; dayTargets?: Record<string, unknown> };
 
 /** One item as the definer functions take it (no week or day): refs only for food, recipe and coach meal items. */
 export function toItemPayload(i: NewItem, position: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -247,7 +248,7 @@ export function toSavePlan(workspaceId: string, form: PlanForm, items: readonly 
           return { ...base, name: i.name, kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat };
       }
     });
-  return { workspace_id: workspaceId, ...(form.id ? { id: form.id } : {}), name: form.name.trim(), note: form.note.trim(), cycle_weeks: form.cycleWeeks, items: out };
+  return { workspace_id: workspaceId, ...(form.id ? { id: form.id } : {}), name: form.name.trim(), note: form.note.trim(), cycle_weeks: form.cycleWeeks, items: out, ...(form.dayTargets !== undefined ? { day_targets: form.dayTargets } : {}) };
 }
 
 // ---- assign dialog -------------------------------------------------------------------------------------------------

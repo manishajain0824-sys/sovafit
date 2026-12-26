@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+// Loaded here, not inside the test: the index pulls in ~300 files, which on a busy CI runner passed the test's 5 s limit.
+import * as shared from '../../src/index';
 import { SEND_MINUTE_MAX, SEND_MINUTE_MIN, suggestedSendTime } from '../../src/insights/send-time';
 
 const opts = { quietStart: '21:00', quietEnd: '07:00', fallback: '08:30' };
@@ -59,10 +61,9 @@ describe('send time stays within the allowed send_minute range', () => {
 });
 
 describe('package exports', () => {
-  it('exposes the P2a functions from the index', async () => {
-    const m = await import('../../src/index');
-    expect(typeof m.weekdayPattern).toBe('function');
-    expect(typeof m.weekdayPatterns).toBe('function');
-    expect(typeof m.suggestedSendTime).toBe('function');
+  it('exposes the P2a functions from the index', () => {
+    expect(typeof shared.weekdayPattern).toBe('function');
+    expect(typeof shared.weekdayPatterns).toBe('function');
+    expect(typeof shared.suggestedSendTime).toBe('function');
   });
 });

@@ -243,6 +243,8 @@ test('the live view shows the whole workout, where the client is, and updates as
 });
 
 test('with two people training, tabs switch between watching one and logging the other', async ({ page }) => {
+  // About 21-25 s on a normal CI machine, over 30 s on a slow one. A live update must still show within LIVE (5 s).
+  test.slow();
   const coach = await newCoach(page);
   const vera = await newClient(coach.workspaceId, 'Vera', 'Kim');
   const pat = await newClient(coach.workspaceId, 'Pat', 'Jones');

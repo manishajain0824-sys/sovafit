@@ -9,6 +9,7 @@ import { addDropSet, dropPlan, lastTickedSetId } from './drops';
 import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
 import type { ResultSet } from './format';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
+import { noCarryWeightSetIds } from './swap-weight';
 import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { completedSetCount, openSetCount } from './summary';
@@ -112,7 +113,8 @@ export function bodyweightDropPlan(
   if (!hasAddedWeight(ex)) return null;
   const chain = chainEnd(ex, setId);
   if (!chain) return null;
-  const base = chain.above.actualWeightKg;
+  // A weight a swap converted, or lifted on another exercise before it, is not a number to drop from (as dropPlan).
+  const base = noCarryWeightSetIds(ex).has(chain.above.id) ? null : chain.above.actualWeightKg;
   const weightKg = base !== null && base > 0 ? dropSetWeightKg(base, units) : null;
   const reps = chain.above.actualReps ?? resolveSetValues(ex, chain.above.id, [], units).reps;
   return { parentId: chain.parent.id, afterId: chain.above.id, weightKg, reps };
@@ -546,12 +548,13 @@ function loggedFields(ex: Named): {
  * one for one (today's 1st set gets its 1st set, and so on, warm-ups and drops included). When today has more sets, the
  * extras keep the coach's planned numbers; when that session had more, no set is added (the coach's plan decides the
  * count). A ticked set is never changed. Only the numbers the exercise logs are copied, and a number missing from
- * that session leaves today's as it is. Returns the same doc when nothing changes, with the sets filled.
+ * that session leaves today's as it is; so does a set done on another exercise before a swap (`beforeSwap`), and the
+ * sets after it keep their place. Returns the same doc when nothing changes, with the sets filled.
  */
 export function fillFromPast(
   log: WorkoutLogDoc,
   logExerciseId: string,
-  past: readonly ResultSet[],
+  past: readonly (ResultSet & { beforeSwap?: boolean })[],
 ): { log: WorkoutLogDoc; filledSetIds: string[] } {
   const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
   if (!ex) return { log, filledSetIds: [] };
@@ -560,7 +563,7 @@ export function fillFromPast(
   const filled: string[] = [];
   ex.sets.forEach((set, i) => {
     const from = past[i];
-    if (!from || set.completedAt !== null) return;
+    if (!from || from.beforeSwap || set.completedAt !== null) return;
     const patch: ActualPatch = {
       ...(fields.weight && from.actualWeightKg !== null ? { actualWeightKg: from.actualWeightKg } : {}),
       ...(fields.reps && from.actualReps !== null ? { actualReps: from.actualReps } : {}),
@@ -600,16 +603,17 @@ const loadOf = (s: ResultSet) => s.actualWeightKg ?? 0;
 
 /**
  * A past session as the Last time sheet shows it: its rows (drops as ↓, BW / "BW +25" on a bodyweight exercise), the
- * best (top) set marked, and the total. The best set is the heaviest working set or drop (more reps breaks a tie); a
+ * best (top) set marked, and the total. A set done on another exercise before a swap (`beforeSwap`) is listed and in the
+ * total, never the best. The best set is the heaviest working set or drop (more reps breaks a tie); a
  * reps-only exercise without added weight, the most reps. Warm-ups are never the best set (they do count in the Total).
  */
-export function pastSummary(ex: Named, sets: readonly ResultSet[], units: Units): PastSummary {
+export function pastSummary(ex: Named, sets: readonly (ResultSet & { beforeSwap?: boolean })[], units: Units): PastSummary {
   const bw = isBodyweightLoad(ex);
   const fields = loggedFields(ex);
   const unitless = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
   let best = -1;
   sets.forEach((s, i) => {
-    if (s.setType === 'warmup') return;
+    if (s.setType === 'warmup' || s.beforeSwap) return;
     if (best < 0) return void (best = i);
     const b = sets[best]!;
     const better = loadOf(s) > loadOf(b) || (loadOf(s) === loadOf(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0));

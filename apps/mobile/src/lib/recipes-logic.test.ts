@@ -149,8 +149,12 @@ describe('favourites', () => {
 });
 
 describe('servings', () => {
-  it('steps by a quarter and never below a quarter', () => {
-    expect(stepServings(1, 1)).toBe(1.25);
+  it('steps by a half; the buttons stop at a half and - never raises a smaller typed amount', () => {
+    expect(stepServings(1, 1)).toBe(1.5);
+    expect(stepServings(1, -1)).toBe(0.5);
+    expect(stepServings(2.25, 1)).toBe(2.5);
+    expect(stepServings(2.25, -1)).toBe(2);
+    expect(stepServings(0.5, -1)).toBe(0.5);
     expect(stepServings(0.25, -1)).toBe(0.25);
   });
   it('scales the per-serving numbers (kcal whole, grams 1 dp)', () => {

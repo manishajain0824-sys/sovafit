@@ -1172,7 +1172,7 @@ export async function confirmLink(email: string): Promise<string> {
 
 /**
  * A rest day for the demo client with one finished workout to repeat (smoke/rest-day-past.yaml): no logs or "E2E "
- * plans left, then "E2E Past Squat" finished two days ago, so Today shows the rest card's "Log a workout anyway" and
+ * plans left, then "E2E Past Squat" finished two days ago, so Today shows the rest card's "+ Add a workout" and
  * its sheet lists that workout under Do a past workout. The seed client may swap (supabase/seed.sql client_settings).
  */
 export async function seedRestDay(email: string): Promise<void> {

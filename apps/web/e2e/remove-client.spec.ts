@@ -129,7 +129,8 @@ test('remove a client: confirm, they move to Past clients, then re-invite them',
 
   // Re-invite sends a fresh invite (it shows as Invited on the list until they accept).
   await past.getByRole('button', { name: `Re-invite ${client.name}` }).click();
-  await expect(past.getByText('Invite sent')).toBeVisible();
+  // The server sends a real email first, and a busy CI runner has taken just over the default 5 s.
+  await expect(past.getByText('Invite sent')).toBeVisible({ timeout: 20_000 });
   await showInvites(page);
   await expect(page.getByRole('list', { name: 'Invites', exact: true }).getByRole('listitem').filter({ hasText: client.email })).toContainText('Invited');
 });

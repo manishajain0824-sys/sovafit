@@ -23,7 +23,7 @@ export function gramsPerServingOf(servingLabel: string): number {
   return u === 'weight' ? 1 : u === 'ounce' ? 28.3495 : 0;
 }
 
-/** One tap of + or -: 10 for grams and ml, 0.5 for ounces, 0.25 for a cup, a katori, a piece or any other serving. */
+/** One tap of + or -: 10 for grams and ml, 0.5 for ounces and for a cup, a katori, a piece or any other serving. */
 export function amountStepFor(servingLabel: string): number {
   const u = unitOf(servingLabel);
   return u === 'weight' ? 10 : u === 'ounce' ? 0.5 : AMOUNT_STEP;
@@ -34,10 +34,14 @@ export function defaultAmountFor(servingLabel: string): number {
   return unitOf(servingLabel) === 'weight' ? 100 : 1;
 }
 
-/** One tap of + or - on the amount, stepping by the serving (never below one step, never above the database limit). */
+/**
+ * One tap of + or - on the amount, stepping by the serving (never above the database limit). A cup, a piece or any other
+ * serving goes to the next half (stepAmount); grams, ml and ounces add or take one step and never go below one step.
+ */
 export function stepAmountFor(quantity: number, direction: 1 | -1, servingLabel: string): number {
+  // By the unit, not by the step: ounces also step by 0.5 but keep their own rule.
+  if (unitOf(servingLabel) === 'other') return stepAmount(quantity, direction);
   const step = amountStepFor(servingLabel);
-  if (step === AMOUNT_STEP) return stepAmount(quantity, direction);
   const q = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
   const next = Math.round((q + direction * step) * 100) / 100;
   return Math.min(AMOUNT_MAX, Math.max(step, next));

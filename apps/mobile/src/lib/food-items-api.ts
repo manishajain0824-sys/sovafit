@@ -8,9 +8,14 @@ import {
   pickWorkspaceBarcodeFood,
   parseOpenedFood,
   parseRefRows,
+  versionToLog,
+  withLabelNumbers,
+  type StoredVersion,
   parseSearchHits,
   type FoodHit,
   type FoodVersionRow,
+  type HiddenItem,
+  type HiddenKind,
   type IsoDate,
   type LoggableFood,
   type LoggedItem,
@@ -18,7 +23,7 @@ import {
   type RefFood,
   isEmptyMeal,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, NEWEST_VERSIONS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
@@ -36,6 +41,12 @@ export class FoodCallError extends Error {
     super(code ?? (offline ? 'offline' : 'failed'));
   }
 }
+
+/** True when the server answered with an error of its own, so the call saved nothing (a lost connection has no code). */
+export const isRefused = (e: unknown): boolean => e instanceof FoodCallError && !e.offline && !!e.code;
+
+/** The meal a food was sent to is not there any more (or not this person's): nothing was saved. */
+export const isMealGone = (e: unknown): boolean => e instanceof FoodCallError && e.code === '42501';
 
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
   return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
@@ -72,11 +83,32 @@ export async function searchFoods(q: string): Promise<FoodHit[]> {
   return parseSearchHits(await callSearch({ action: 'search', q: q.trim() }));
 }
 
+const EXTRA_READ_MS = 3000;
+
+/** A read the screen can do without: null on any error, or with no answer in 3 seconds. */
+async function extraRead<T>(read: () => Promise<T | null>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), EXTRA_READ_MS);
+  });
+  try {
+    return await Promise.race([read(), late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Regional (ref) foods for a name, best first; `regions` (country codes) only lifts matching ones, nothing is left out. Never touches USDA. */
 export async function searchRefFoods(q: string, regions: readonly string[] | null): Promise<RefFood[]> {
   const { data, error } = await supabase.rpc('search_ref_foods', { p_q: q.trim(), p_regions: regions && regions.length > 0 ? [...regions] : undefined, p_limit: 12 });
   if (error) throw toError(error);
-  return parseRefRows(data);
+  const foods = parseRefRows(data);
+  if (foods.length === 0) return foods;
+  // Without these numbers (an error, or no answer in time) the foods still show: sugar, saturated fat and sodium then stay not known, never 0.
+  const label = await extraRead(async () => (await supabase.from('food_versions').select(LABEL_NUMBERS_SELECT).in('id', foods.map((f) => f.versionId))).data);
+  return label ? withLabelNumbers(foods, label) : foods;
 }
 
 /** My food regions (country codes), or null when I never chose one. Only I can read this row. */
@@ -151,7 +183,7 @@ export async function fetchCustomFoodByVersion(versionId: string): Promise<Logga
 }
 
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
-export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
+export async function fetchMyFoods(workspaceId: string): Promise<(LoggableFood & { addedAt: string })[]> {
   const { data, error } = await supabase
     .from('foods')
     .select(MY_FOODS_SELECT)
@@ -161,10 +193,10 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) throw toError(error);
-  const out: LoggableFood[] = [];
+  const out: (LoggableFood & { addedAt: string })[] = [];
   for (const row of data) {
     const v = row.food_versions as unknown as FoodVersionRow | null;
-    if (v) out.push({ ...foodFromVersionRow(v, 'custom'), ownerId: row.owner_id, barcode: row.barcode });
+    if (v) out.push({ ...foodFromVersionRow(v, 'custom'), addedAt: row.created_at, ownerId: row.owner_id, barcode: row.barcode });
   }
   return out;
 }
@@ -219,6 +251,7 @@ export type LoggedRow = {
   carbs_g: Num;
   fat_g: Num;
   food_version_id: string | null;
+  created_at?: string;
   meals: { eaten_at: string; eaten_on: string; meal_type?: string | null } | null;
   food_versions: { food_id: string; foods: { deleted_at: string | null } | null } | null;
 };
@@ -247,6 +280,7 @@ export function loggedFoodsFrom(rows: LoggedRow[]): LoggedItem[] {
       fat: Number(r.fat_g),
       eatenOn: r.meals.eaten_on,
       eatenAt: r.meals.eaten_at,
+      ...(r.created_at !== undefined ? { loggedAt: r.created_at } : {}),
       mealType: r.meals.meal_type ?? null,
     });
   }
@@ -278,6 +312,27 @@ export async function fetchFoodVersion(versionId: string, last: { servingLabel: 
   return { ...foodFromVersionRow(v, v.foods?.kind ?? 'usda', last, v.foods?.source_id ?? null), dbFoodId: v.food_id };
 }
 
+/**
+ * The version to add for each food logged before, in the same order (versionToLog). Never fails and never holds up an add:
+ * no answer in 3 seconds, or any error, gives the versions they were logged at.
+ */
+export async function versionsToLog(list: readonly { versionId: string; servingLabel: string }[]): Promise<string[]> {
+  const asLogged = list.map((i) => i.versionId);
+  const data: unknown = await extraRead(async () => (await supabase.from('food_versions').select(NEWEST_VERSIONS_SELECT).in('id', [...new Set(asLogged)])).data);
+  if (!data) return asLogged;
+  const byId = new Map((data as (StoredVersion & { foods: { food_versions: StoredVersion | null } | null })[]).map((r) => [r.id, r]));
+  return list.map((i) => {
+    const row = byId.get(i.versionId);
+    return row ? versionToLog(row, row.foods?.food_versions, i.servingLabel) : i.versionId;
+  });
+}
+
+/** A food from Recent & frequent, opened at the version that adding it would log. */
+export async function fetchFoodToLog(versionId: string, last: { servingLabel: string; quantity: number }): Promise<ListedFood> {
+  const [id] = await versionsToLog([{ versionId, servingLabel: last.servingLabel }]);
+  return fetchFoodVersion(id ?? versionId, last);
+}
+
 type FavouriteRow = {
   serving_label: string;
   quantity: number | string;
@@ -301,18 +356,20 @@ export async function fetchFavouriteFoods(userId: string): Promise<ListedFood[]>
   return out;
 }
 
-type ScannedRow = { foods: FavouriteRow['foods'] };
+type ScannedRow = { created_at: string; foods: FavouriteRow['foods'] };
+/** A scanned food and when it was last scanned. */
+export type ScannedFood = ListedFood & { addedAt: string };
 
 /** Foods this person scanned, newest first (Saved > Foods). Deleted foods are left out. Only I can read these rows. */
-export async function fetchScannedFoods(userId: string): Promise<ListedFood[]> {
+export async function fetchScannedFoods(userId: string): Promise<ScannedFood[]> {
   const { data, error } = await supabase.from('scanned_foods').select(SCANNED_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
   if (error) throw toError(error);
-  const out: ListedFood[] = [];
+  const out: ScannedFood[] = [];
   for (const row of data as unknown as ScannedRow[]) {
     const f = row.foods;
     const v = f?.food_versions;
     if (!f || !v || f.deleted_at) continue;
-    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id });
+    out.push({ ...foodFromVersionRow(v, f.kind, undefined, f.source_id), dbFoodId: v.food_id, addedAt: row.created_at });
   }
   return out;
 }
@@ -334,11 +391,27 @@ export async function keepScannedQuietly(userId: string, versionId: string, wait
 }
 
 /** The scanned list for Saved > Foods; any failure (offline, a missing table) reads as an empty list, never an error. */
-export const readScannedQuietly = (userId: string): Promise<ListedFood[]> => fetchScannedFoods(userId).catch(() => []);
+export const readScannedQuietly = (userId: string): Promise<ScannedFood[]> => fetchScannedFoods(userId).catch(() => []);
 
-/** Takes a food off the scanned list only; meals already logged with it are untouched. */
-export async function removeScanned(userId: string, foodId: string): Promise<void> {
-  const { error } = await supabase.from('scanned_foods').delete().eq('user_id', userId).eq('food_id', foodId);
+/** What this person removed from the Food lists (hidden_food_items); null when it could not be read (offline, a missing table). */
+export async function readHiddenQuietly(userId: string): Promise<HiddenItem[] | null> {
+  try {
+    const { data, error } = await supabase.from('hidden_food_items').select('kind, item_key, hidden_at').eq('user_id', userId).limit(1000);
+    return error ? null : data.map((r) => ({ kind: r.kind as HiddenKind, key: r.item_key, hiddenAt: r.hidden_at }));
+  } catch {
+    return null;
+  }
+}
+
+/** Remove: hides one row from one list. Meals, totals and the food itself are untouched. */
+export async function hideFoodItem(userId: string, item: HiddenItem): Promise<void> {
+  const { error } = await supabase.from('hidden_food_items').upsert({ user_id: userId, kind: item.kind, item_key: item.key, hidden_at: item.hiddenAt });
+  if (error) throw toError(error);
+}
+
+/** Undo: the row is back in its list. */
+export async function unhideFoodItem(userId: string, item: Pick<HiddenItem, 'kind' | 'key'>): Promise<void> {
+  const { error } = await supabase.from('hidden_food_items').delete().eq('user_id', userId).eq('kind', item.kind).eq('item_key', item.key);
   if (error) throw toError(error);
 }
 
@@ -466,8 +539,11 @@ export type NewItem = { versionId: string; servingLabel: string; quantity: numbe
  * item in a single transaction (all four numbers start at 0, the database sums the items into it), so a dropped
  * connection can never leave an empty meal behind.
  */
+/** Where a food goes. `newMealId`: the id the new meal gets; the same id sent again finds that meal instead of making another. */
+export type AddTarget = { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate; newMealId?: string };
+
 export async function addFoodToMeal(
-  target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
+  target: AddTarget,
   item: NewItem | readonly NewItem[],
 ): Promise<string> {
   // Several foods (a logged meal's "Add all") go in one call: all of them or none.
@@ -478,7 +554,7 @@ export async function addFoodToMeal(
     if (error) throw toError(error);
     return target.mealId;
   }
-  const mealId = randomUUID();
+  const mealId = target.newMealId ?? randomUUID();
   const { error } = await supabase.rpc('add_food_to_new_meal', {
     p_meal_id: mealId,
     p_workspace_id: target.workspaceId,

@@ -22,6 +22,8 @@ would like to be named.
 - The Sovafit iOS app
 - The code in this repository, including its GitHub Actions workflows
 
+What we protect, who may see what and what we accept for now: [docs/security-model.md](docs/security-model.md).
+
 ## Please don't
 
 - access, change or delete data that isn't yours (use your own test accounts)
