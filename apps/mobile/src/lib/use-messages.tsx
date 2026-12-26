@@ -8,7 +8,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { mergeById, mergeOutbox, seenMessageId, unreadCount, type Message, type OutboxItem } from '@caltracker/shared';
+import { mergeFresh, mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltracker/shared';
+import type { CoachMessage } from './coach-chat-logic';
+import type { ReactionsByMessage } from './group-logic';
 import {
   PAGE_SIZE,
   loadEarlier as fetchEarlier,
@@ -28,8 +30,9 @@ import { useSession } from './session';
 import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './backoff';
 import { sendAsOutbox } from './send-as';
 import { createRecentGuard } from './shared-read';
+import { useCoachReactions } from './use-coach-reactions';
 
-export type ThreadItem = Message | OutboxItem;
+export type ThreadItem = CoachMessage | OutboxItem;
 export type Draft = { body: string; photos: OutboxPhoto[] };
 
 type MessagesState = {
@@ -40,6 +43,8 @@ type MessagesState = {
   conversationId: string | null;
   me: string | null;
   items: ThreadItem[];
+  /** Each message's reactions (shown as a pill; they can't be tapped yet). Read and heard only while the chat is on screen. */
+  reactions: ReactionsByMessage;
   /** Local file URIs of the photos of messages still on their way, by client_msg_id. */
   localPhotos: Record<string, string[]>;
   failedError: Record<string, string | undefined>;
@@ -75,7 +80,7 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [status, setStatus] = useState<MessagesState['status']>('loading');
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [myReadAt, setMyReadAt] = useState<string | null>(null);
   const [theirReadAt, setTheirReadAt] = useState<string | null>(null);
@@ -99,7 +104,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     [],
   );
 
-  const addMessages = useCallback((rows: Message[]) => setMessages((prev) => mergeById(prev, rows)), []);
+  // mergeFresh: of two copies of one message the newer edit or delete stays, so a slow read never undoes one.
+  const addMessages = useCallback((rows: CoachMessage[]) => setMessages((prev) => mergeFresh(prev, rows)), []);
+
+  // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
+  const { reactions, syncReactions } = useCoachReactions(conversationId, viewing, messages);
 
   // The outbox belongs to this user for as long as the provider lives.
   useEffect(() => {
@@ -129,7 +138,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     gate.started();
     try {
       const [rows, reads] = await Promise.all([loadMessages(id), loadReads(id, me)]);
-      setMessages((prev) => mergeById(prev, rows.map(toMessage)));
+      setMessages((prev) => mergeFresh(prev, rows.map(toMessage)));
+      syncReactions(rows.map((r) => r.id));
       setHasMore((prev) => prev || rows.length >= PAGE_SIZE);
       setMyReadAt((prev) => later(prev, reads.mine));
       setTheirReadAt((prev) => later(prev, reads.theirs));
@@ -153,7 +163,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       if (recentFetch.reset()) void refetch(id);
       return false;
     }
-  }, [me, recentFetch, gate]);
+  }, [me, recentFetch, gate, syncReactions]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -279,8 +289,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     if (!id || !oldest) return;
     const rows = await fetchEarlier(id, oldest.createdAt);
     addMessages(rows.map(toMessage));
+    syncReactions(rows.map((r) => r.id));
     if (rows.length < PAGE_SIZE) setHasMore(false);
-  }, [messages, addMessages]);
+  }, [messages, addMessages, syncReactions]);
 
   const value = useMemo<MessagesState>(() => {
     const outbox: OutboxItem[] = entries.map((e) => ({
@@ -296,6 +307,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       conversationId,
       me,
       items: mergeOutbox(messages, outbox),
+      reactions,
       localPhotos: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.photos.map((p) => photoUri(p.thumbUri))])),
       failedError: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.error])),
       unread: unreadCount(messages, me, myReadAt),
@@ -308,7 +320,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadEarlier,
       setViewing,
     };
-  }, [status, busy, conversationId, me, messages, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
+  }, [status, busy, conversationId, me, messages, reactions, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
 }

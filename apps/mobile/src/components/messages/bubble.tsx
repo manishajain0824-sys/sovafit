@@ -10,7 +10,7 @@ import { useTheme } from '@/theme/use-theme';
 
 export type BubbleProps = {
   item: (Message & { removed?: boolean; expired?: boolean; editedAt?: string | null; deleted?: DeletedBy | null }) | OutboxItem;
-  /** The reactions under the message (group chats). Only shown: it can't be tapped yet. */
+  /** The reactions under the message (both chats). Only shown: it can't be tapped yet. */
   pill?: ReactionPillFace | null | undefined;
   /** Who sent it (others' messages in a group chat). */
   sender?: string | undefined;
@@ -52,7 +52,7 @@ function ReactionPill({ face, mine }: { face: ReactionPillFace; mine: boolean })
 const PILL_MAX_SCALE = 1.5;
 
 /**
- * One message: photos, text, YouTube cards, then the time (or Sending… / Not sent · Tap to retry), "Edited" and "Seen".
+ * One message: photos, text, YouTube cards, then "Seen" (my messages), the time (or Sending… / Not sent · Tap to retry) and "Edited".
  * A deleted message is one grey line; reactions are a pill over the bubble's bottom edge, on the sender's side.
  */
 export function Bubble({ item, sender, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill }: BubbleProps) {
@@ -118,6 +118,8 @@ export function Bubble({ item, sender, onLongPress: hold, mine, seen, timeZone, 
       </Pressable>
       <View style={[styles.meta, face && styles.metaWithPill]} testID="message-meta">
         {mine ? null : reactions}
+        {/* My side is the mirror of the coach's (pictures private-1): "Seen", the time, then the pill at the edge. */}
+        {seen && mine ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
         {pending ? (
           pending.state === 'sending' ? (
             <Text style={text('caption')} testID="message-sending">Sending…</Text>
@@ -140,7 +142,7 @@ export function Bubble({ item, sender, onLongPress: hold, mine, seen, timeZone, 
         ) : (
           <Text style={text('caption')}>{edited ? `${clockTime(item.createdAt, timeZone)} · ${edited}` : clockTime(item.createdAt, timeZone)}</Text>
         )}
-        {seen ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
+        {seen && !mine ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
         {onLongPress && !removed ? (
           // The visible (and VoiceOver) way to what a long press on the bubble does.
           <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14} style={withPressed(null)}>

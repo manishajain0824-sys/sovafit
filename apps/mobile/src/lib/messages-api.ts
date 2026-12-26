@@ -1,35 +1,35 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
-import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
+import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
+import { toCoachMessage, type CoachMessageRow } from './coach-chat-logic';
+import type { GroupReactionRow } from './group-logic';
 import { confirmPaused } from './access-check';
 import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
 import { hasSession } from './has-session';
 import { requireMyId } from './me';
+import { loadReactionRows } from './reactions-api';
 import { supabase } from './supabase';
 
 type MessageInsert = Database['public']['Tables']['messages']['Insert'];
-type MessageRow = Database['public']['Tables']['messages']['Row'];
 /** The only columns a client may set when sending (the database gives the others no privilege). */
 export type NewMessage = Pick<MessageInsert, 'conversation_id' | 'body' | 'image_paths' | 'client_msg_id'>;
-export type MessageRowLite = Pick<MessageRow, 'id' | 'sender_id' | 'body' | 'image_paths' | 'client_msg_id' | 'created_at'>;
+export type MessageRowLite = CoachMessageRow;
 
-export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at';
+// edited_at and deleted_at came with the chat actions migration (private_reactions): it is live before this code ships
+// (hard gate), or the thread would not load.
+export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';
 export const BUCKET = 'message-images';
 /** Latest messages loaded for the thread and the unread badge. */
 export const PAGE_SIZE = 100;
 export const SIGNED_URL_SECONDS = 3600;
 
-export const toMessage = (r: MessageRowLite): Message => ({
-  id: r.id,
-  senderId: r.sender_id,
-  body: r.body,
-  imagePaths: r.image_paths,
-  clientMsgId: r.client_msg_id,
-  createdAt: r.created_at,
-});
+export const toMessage = toCoachMessage;
+
+/** The reactions of these private messages; null when the read failed (see loadReactionRows). */
+export const loadMessageReactions = (messageIds: readonly string[]): Promise<GroupReactionRow[] | null> => loadReactionRows('message_reactions', messageIds);
 
 // The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
 const myId = (): Promise<string> => requireMyId();
