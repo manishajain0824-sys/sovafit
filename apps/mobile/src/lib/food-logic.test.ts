@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStrip, mealSearchItems } from '@caltracker/shared';
-import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, copyItem, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withoutDeleted, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, copyItem, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { mealFields } from './food-send';
 
@@ -25,6 +25,16 @@ const save = (m: MealRecord, opId: string, state: 'sending' | 'failed' = 'sendin
   meal: m,
   localPhoto: null,
   dropPaths: [],
+});
+
+describe('withoutDeleted', () => {
+  const del: FoodOp = { opId: 'o1', createdAt: '', state: 'sending', kind: 'delete', mealId: 'a', dropPaths: [] };
+  it('hides a meal while its delete waits and after it was sent, and shows it again when the delete is dropped', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }];
+    expect(withoutDeleted(rows, [del], new Set())).toEqual([{ id: 'b' }]);
+    expect(withoutDeleted(rows, [], new Set(['a']))).toEqual([{ id: 'b' }]);
+    expect(withoutDeleted(rows, [save(meal('a'), 'o2')], new Set())).toEqual(rows);
+  });
 });
 
 describe('applyFoodOps', () => {

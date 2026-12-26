@@ -187,7 +187,7 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
       <WeightEachProvider ids={page.eachIds}>
         <CorrectForm log={log} units={units} swappedFrom={page.swappedFrom} byCoach={byCoach} canCorrect={log.status === 'completed'} startEditing={startEditing} />
       </WeightEachProvider>
-      <Comments logId={log.id} comments={page.comments} />
+      <Comments logId={log.id} clientName={client.name} comments={page.comments} />
       <LiveRefresh on={[{ table: 'workout_logs', filter: `id=eq.${log.id}` }, { table: 'awards', filter: `log_id=eq.${log.id}` }]} renderedAt={at} />
     </div>
     </MountainPage>

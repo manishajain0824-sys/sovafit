@@ -17,6 +17,7 @@ import { largeSecureStore } from './secure-storage';
 import { supabase } from './supabase';
 
 const UNREGISTER_TIMEOUT_MS = 3000;
+const CLEAR_CACHES_TIMEOUT_MS = 3000;
 /** A screen still closing may save its queue once more after sign-out: sweep again after this. */
 const LATE_SWEEP_MS = 1500;
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -31,13 +32,14 @@ export async function forgetThisPhone(): Promise<void> {
   } catch {
     // best effort
   }
-  // The image cache keeps pictures on disk (coach exercise pictures among them). Never throws, and never stops the rest.
-  await clearPhotoCaches().catch(() => undefined);
   try {
     deleteAllLocalPhotos();
   } catch {
     // already gone
   }
+  // The image cache keeps pictures on disk (coach exercise pictures among them). Last and with a limit: it never throws,
+  // and a phone that is slow to empty it still finishes signing out.
+  await Promise.race([clearPhotoCaches().catch(() => undefined), delay(CLEAR_CACHES_TIMEOUT_MS)]);
 }
 
 async function signedOut(): Promise<boolean> {

@@ -75,8 +75,8 @@ test('keyboard: Down moves the highlight, Enter picks', async ({ page }) => {
 test('a starred exercise is the first row of an empty search', async ({ page }) => {
   let dialog = await openPicker(page);
   await dialog.getByLabel('Search exercises').fill('Plank');
-  await dialog.getByRole('button', { name: 'Favourite Plank' }).click();
-  await expect(dialog.getByRole('button', { name: 'Favourite Plank' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'Favourite Plank', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Favourite Plank', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // The star shows at once, before the save reaches the server. Reloading the page now could cancel that save, so
   // wait until the favourite is really stored.
   const coachId = await demoCoachId();

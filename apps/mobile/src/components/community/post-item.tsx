@@ -21,9 +21,10 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { postCardStyle } from '@/components/ui/painter-community';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
+import { opensInCard } from '@/lib/post-gallery';
 import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
-import { CardView, LinkedText, cardFill } from './parts';
+import { CardView, LinkedText, WorkoutGallery, cardFill } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
 import type { CardPerson } from './profile-card-sheet';
@@ -196,7 +197,8 @@ export type PostVariant = 'feed' | 'pinned' | 'detail';
 
 /**
  * One post. In the feed ("feed", or "pinned" for the coach's pinned post on top) tapping it opens the post, and the
- * newest comments show under it; on its own page ("detail") it shows the full reaction chips.
+ * newest comments show under it; on its own page ("detail") it shows the full reaction chips. A shared workout keeps
+ * its card there, with the "•••" (`onMenu`) and Comment (`onOpenComments`) in it.
  */
 export function PostItem({
   post,
@@ -208,6 +210,7 @@ export function PostItem({
   fullUrls,
   pinnerName = null,
   onOpenComments,
+  onMenu,
 }: {
   post: FeedPost;
   ctx: PostContext;
@@ -220,7 +223,10 @@ export function PostItem({
   fullUrls: (path: string) => Promise<string | null>;
   /** Who pinned it, for "Pinned by …". */
   pinnerName?: string | null;
+  /** Feed: opens the post. On the post's own page: puts the cursor in the write box. */
   onOpenComments?: () => void;
+  /** The post's own page opens its own menu (deleting leaves the page). */
+  onMenu?: () => void;
 }) {
   const { text, space, radius, scheme } = useTheme();
   const [viewing, setViewing] = useState<string | null>(null);
@@ -233,16 +239,20 @@ export function PostItem({
   const reactions = useReactions({ target: { postId: post.id }, rows: post.reactions, me: ctx.me, onChanged: ctx.onChanged });
   const detail = variant === 'detail';
   const pinned = variant === 'pinned';
+  /** On its own page, without a card. */
+  const bare = detail && !opensInCard(post);
   const preview = variant === 'feed' ? commentPreview(post.recentComments, ctx.blocked, PREVIEW_COMMENTS) : [];
   const viewAll = variant === 'feed' ? viewAllCommentsLabel(post.commentCount) : null;
 
-  const menuButton = detail ? undefined : (
+  const openPhoto = (img: { path: string }) => void fullUrls(img.path).then((u) => u && setViewing(u));
+
+  const menuButton = bare ? undefined : (
     <Pressable
       testID="post-menu"
       accessibilityRole="button"
       accessibilityLabel={`More options for ${post.authorName}’s post`}
       hitSlop={8}
-      onPress={() => openPostMenu(menu, post)}
+      onPress={onMenu ?? (() => openPostMenu(menu, post))}
       style={({ pressed }) => [styles.menuButton, pressed && { opacity: pressedOpacity }]}
     >
       <Text style={text('sectionHeading')}>•••</Text>
@@ -254,9 +264,12 @@ export function PostItem({
     <Pressable
       accessible={false}
       onPress={detail ? undefined : onOpenComments}
+      // Without this the post's own page would still take the touch, and iOS holds every scroller inside whatever took
+      // it: the gallery could not be swiped from a page that is not a button itself.
+      disabled={detail}
       style={[
-        detail ? null : postCardStyle(pinned, scheme),
-        detail ? { gap: space[3] } : { padding: space[3.5], gap: space[2.5] },
+        bare ? null : postCardStyle(pinned, scheme),
+        bare ? { gap: space[3] } : { padding: space[3.5], gap: space[2.5] },
       ]}
       testID={`post-${post.id}`}
       accessibilityLabel={`Post by ${post.authorName}`}
@@ -267,12 +280,29 @@ export function PostItem({
           <Text style={[text('caption'), styles.eyebrow]}>{pinnedByLabel(pinnerName)}</Text>
         </View>
       ) : null}
-      <AuthorRow name={post.authorName} isCoach={isCoach} age={postAge(post.createdAt, ctx.now)} avatarUrl={avatarUrl} size={detail ? 44 : 40} menu={menuButton} self={post.authorId === ctx.me}
+      <AuthorRow name={post.authorName} isCoach={isCoach} age={postAge(post.createdAt, ctx.now)} avatarUrl={avatarUrl} size={bare ? 44 : 40} menu={menuButton} self={post.authorId === ctx.me}
         onOpenProfile={ctx.onOpenProfile ? () => ctx.onOpenProfile?.({ id: post.authorId, name: post.authorName, avatarUrl }) : undefined} />
 
       {post.body ? <LinkedText text={post.body} testID="post-body" /> : null}
-      {post.card && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
-      {post.images.length > 0 ? (
+      {post.card?.kind === 'workout' ? (
+        // A shared workout: sticker, Workout Summary and photos, one swipe each, every page at its own height.
+        <View onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-workout">
+          <WorkoutGallery
+            card={post.card}
+            images={post.images}
+            units={ctx.units}
+            authorName={post.authorName}
+            width={photoBox.maxWidth}
+            maxPhotoHeight={photoBox.maxHeight}
+            bleed={space[3.5]}
+            photoUrls={photoUrls}
+            onOpenPhoto={openPhoto}
+            onOpenPost={detail ? undefined : onOpenComments}
+          />
+        </View>
+      ) : null}
+      {post.card && post.card.kind !== 'workout' && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
+      {post.card?.kind !== 'workout' && post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
           {galleryIsCarousel(!!post.card, post.images.length) ? (
             // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
@@ -283,7 +313,7 @@ export function PostItem({
               onPressCard={detail ? undefined : onOpenComments}
               width={photoBox.maxWidth}
               photoUrls={photoUrls}
-              onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}
+              onOpen={openPhoto}
             />
           ) : (
             post.images.map((img, i) => (
@@ -293,7 +323,7 @@ export function PostItem({
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
                 testID={`post-photo-${i}`}
-                onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
+                onPress={() => openPhoto(img)}
                 style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
               >
                 <SharpPhoto
@@ -309,8 +339,8 @@ export function PostItem({
         </View>
       ) : null}
 
-      {/* The same Slack-style row on workout and sticker posts: chips, "+", and Comment on the right (not on the post's own page). */}
-      {detail ? reactions.row() : reactions.row({ count: post.commentCount, onOpen: onOpenComments })}
+      {/* The same Slack-style row on workout and sticker posts: chips, "+", and Comment on the right (not on the page of a post without a card). */}
+      {bare ? reactions.row() : reactions.row({ count: post.commentCount, onOpen: onOpenComments, toWriteBox: detail })}
       {preview.length > 0 || viewAll ? (
         <View style={{ gap: 6 }} testID="comment-preview">
           {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}

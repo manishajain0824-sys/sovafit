@@ -54,8 +54,9 @@ export default function SignIn() {
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="email-address"
-        textContentType="none"
-        // Android only: lets Google Password Manager fill the email (iOS keeps textContentType "none" as before).
+        // iPhone: the account name of a saved password, so the keyboard offers Passwords (MJ, 24 Dec 2026).
+        textContentType="username"
+        // Android: lets Google Password Manager fill the email (unchanged).
         autoComplete={Platform.OS === 'android' ? 'email' : undefined}
         returnKeyType="next"
         enterKeyHint="next"
@@ -79,7 +80,8 @@ export default function SignIn() {
         eyeTestID="toggle-password"
         autoCapitalize="none"
         autoCorrect={false}
-        textContentType="none"
+        // iPhone: the saved password for the email above. Never "newPassword" here: that would offer to replace it.
+        textContentType="password"
         autoComplete={Platform.OS === 'android' ? 'current-password' : undefined}
         returnKeyType="go"
         enterKeyHint="go"

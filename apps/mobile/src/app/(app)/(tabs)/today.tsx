@@ -78,7 +78,7 @@ export default function Today() {
   const units = useUnits() ?? 'lb';
   const {
     log: active,
-    pending,
+    listPending,
     banner,
     dismissBanner,
     setAside,
@@ -353,14 +353,14 @@ export default function Today() {
     }, [load, recentLoad, gate]),
   );
   const statuses = useMemo(
-    () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
-    [data, active, finished, pending],
+    () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, listPending),
+    [data, active, finished, listPending],
   );
   // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
   // finished shows Done at once, without signal too. The rest day shows only when there are none.
   const extras = useMemo(
-    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending, finishedLog }, today, today),
-    [data, active, pending, finishedLog, today],
+    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending: listPending, finishedLog }, today, today),
+    [data, active, listPending, finishedLog, today],
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);

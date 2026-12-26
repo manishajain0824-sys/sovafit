@@ -20,10 +20,11 @@ vi.mock('./outbox-files', () => ({
     calls.push('photos');
   },
 }));
-const { photoCaches } = vi.hoisted(() => ({ photoCaches: { fails: false } }));
+const { photoCaches } = vi.hoisted(() => ({ photoCaches: { fails: false, hangs: false } }));
 vi.mock('./clear-photo-cache', () => ({
   clearPhotoCaches: () => {
     calls.push('photoCaches');
+    if (photoCaches.hangs) return new Promise<void>(() => undefined);
     return photoCaches.fails ? Promise.reject(new Error('x')) : Promise.resolve();
   },
 }));
@@ -69,6 +70,7 @@ beforeEach(() => {
   session.current = { user: { id: 'u1' } };
   signOutFails.current = false;
   photoCaches.fails = false;
+  photoCaches.hangs = false;
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -154,5 +156,16 @@ describe('signOutAndForget', () => {
     expect(calls).toContain('photoCaches');
     expect(calls).toContain('forget');
     expect(calls).toContain('photos');
+  });
+
+  it('empties the image caches last and does not wait for them forever', async () => {
+    photoCaches.hangs = true;
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(done).resolves.toBe(true);
+    expect(store.has('caltracker.form.u1.f1')).toBe(false);
+    expect(calls.indexOf('photos')).toBeGreaterThan(-1);
+    expect(calls.indexOf('photoCaches')).toBeGreaterThan(calls.indexOf('photos'));
   });
 });

@@ -131,12 +131,14 @@ describe('startRenewal', () => {
     const loads = vi.fn(() => new Promise<{ pictures: Record<string, never[]>; ok: boolean }>((res) => {
       release = () => res({ pictures: {}, ok: true });
     }));
-    const pictures = { loadWithStatus: loads, renewInMs: () => HOUR_LEFT, peek: () => ({}) } as unknown as CoachPictures;
+    let left = HOUR_LEFT;
+    const pictures = { loadWithStatus: loads, renewInMs: () => left, peek: () => ({}) } as unknown as CoachPictures;
     let foreground: () => void = () => undefined;
     const stop = startRenewal({ pictures, ids: ['e1'], onResult: () => undefined, isActive: () => true, onForeground: (cb) => ((foreground = cb), () => undefined) });
     release();
     await flush();
     await vi.advanceTimersByTimeAsync(HOUR_LEFT); // the timer starts a run (pending)
+    left = 0; // the links are out, so the foreground event would start a run of its own
     foreground(); // the phone woke: the foreground event fires while that run is still going
     expect(loads).toHaveBeenCalledTimes(2); // not 3
     release();

@@ -20,8 +20,12 @@ function mount(saved: SavedPlan, onSave: (r: number, d: PlanDoc) => Promise<Save
   root = createRoot(host);
   act(() => root!.render(createElement(Editor, { saved, onSave, onReload })));
 }
+vi.mock('@/components/ui/adaptive-dialog.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }));
+vi.mock('@/lib/use-history-layer', () => ({ useHistoryLayer: () => ({ release: () => Promise.resolve() }) }));
+HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -41,6 +45,8 @@ function type(el: HTMLElement, value: string) {
 }
 const click = (el: HTMLElement) => act(() => el.click());
 const nameInput = () => host.querySelector<HTMLInputElement>('input[type="text"]')!;
+const dialogButton = (text: string) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+/* eslint-disable @typescript-eslint/require-await -- act() takes an async callback */
 const flush = () => act(async () => {});
 
 describe('presentation has no editing controls', () => {
@@ -140,30 +146,102 @@ describe('Editor', () => {
     expect(onReload).toHaveBeenCalled();
   });
 
-  it('discards back to the saved version after confirming', () => {
-    vi.stubGlobal('confirm', () => true);
+  it('Discard asks in our own box and goes back to the saved version', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
     mount(plan());
     type(nameInput(), 'Core');
     click(button('Discard'));
+    await flush();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Discard changes?');
+    expect(document.body.textContent).toContain('You have unsaved changes. They will be lost.');
+    expect(nameInput().value).toBe('Core');
+    await act(async () => { dialogButton('Discard').click(); });
+    await flush();
     expect(nameInput().value).toBe('Essential');
     expect(host.textContent).toContain('No changes');
   });
 
-  it('asks before leaving while there are unsaved changes', () => {
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
+  it('Keep editing in that box changes nothing', async () => {
+    mount(plan());
+    type(nameInput(), 'Core');
+    click(button('Discard'));
+    await flush();
+    await act(async () => { dialogButton('Keep editing').click(); });
+    await flush();
+    expect(nameInput().value).toBe('Core');
+    expect(document.body.textContent).not.toContain('They will be lost');
+  });
+
+  it('Escape in that box changes nothing', async () => {
+    mount(plan());
+    type(nameInput(), 'Core');
+    click(button('Discard'));
+    await flush();
+    await act(async () => { document.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await flush();
+    expect(nameInput().value).toBe('Core');
+  });
+
+  it('asks in our own box before following a link while there are unsaved changes', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
     mount(plan());
     const a = document.createElement('a');
     a.href = '/home';
     host.append(a);
     const clean = new MouseEvent('click', { bubbles: true, cancelable: true });
     act(() => void a.dispatchEvent(clean));
-    expect(confirm).not.toHaveBeenCalled();
+    await flush();
+    expect(document.body.textContent).not.toContain('Discard changes?');
     type(nameInput(), 'Core');
     const dirty = new MouseEvent('click', { bubbles: true, cancelable: true });
     act(() => void a.dispatchEvent(dirty));
-    expect(confirm).toHaveBeenCalled();
+    await flush();
+    expect(confirm).not.toHaveBeenCalled();
     expect(dirty.defaultPrevented).toBe(true);
+    expect(document.body.textContent).toContain('You have unsaved changes. They will be lost.');
+    await act(async () => { dialogButton('Keep editing').click(); });
+    await flush();
+    expect(nameInput().value).toBe('Core');
+  });
+
+  it('closing the tab keeps the browser’s own message', () => {
+    mount(plan());
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    type(nameInput(), 'Core');
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+  });
+
+  it('Remove package asks "Remove <name>?" in our own box; Keep it changes nothing, Remove removes', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    mount(plan());
+    const count = () => host.querySelectorAll('[aria-label="Packages, in presentation order"] li').length;
+    const before = count();
+    click(button('Remove package'));
+    await flush();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Remove Essential?');
+    expect(document.body.textContent).toContain('The package and its prices will be removed.');
+    await act(async () => { dialogButton('Keep it').click(); });
+    await flush();
+    expect(count()).toBe(before);
+    click(button('Remove package'));
+    await flush();
+    await act(async () => { dialogButton('Remove').click(); });
+    await flush();
+    expect(count()).toBe(before - 1);
+  });
+
+  it('Remove package with an empty name asks "Remove this package?"', async () => {
+    mount(plan());
+    type(nameInput(), '');
+    click(button('Remove package'));
+    await flush();
+    expect(document.body.textContent).toContain('Remove this package?');
   });
 
   it('limits accents to the palette and changes the preview accent', () => {
