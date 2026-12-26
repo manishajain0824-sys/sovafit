@@ -1,6 +1,6 @@
 import { WorkoutDoc, startLogFromWorkout, toKg, updateActual, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { BW_PLACEHOLDER, setsCard } from './logger-v2-rows';
+import { BW_PLACEHOLDER, headingSize, setsCard } from './logger-v2-rows';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -108,5 +108,74 @@ describe('setsCard', () => {
     const card = setsCard(ex(l), 'lb', [], [], [ids[1]]);
     expect(card.rows.map((r) => r.current)).toEqual([false, true, false]);
     expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.current)).toEqual([true, false, false]);
+  });
+});
+
+describe('setsCard: an assisted exercise (the weight is help)', () => {
+  const sets = () => [set('normal', 40), set('normal', 40), set('normal', 40)];
+  const withMark = (l: WorkoutLogDoc, marks: Array<{ i: number; assisted?: boolean }>): LogExerciseDoc => {
+    const e = ex(l);
+    const done = marks.map((m) => ({ setId: e.sets[m.i].id, exerciseId: uuid(), completedAt: '2026-11-30T10:05:00.000Z', ...(m.assisted === undefined ? {} : { assisted: m.assisted }) }));
+    const swappedFrom = { exerciseId: uuid(), exerciseName: 'Barbell Squat', trackingType: 'weight_reps', swappedFromExerciseId: null, substituteId: null, substituteOptions: [], done, sets: [] };
+    return { ...e, sets: e.sets.map((x, i) => (marks.some((m) => m.i === i) ? { ...x, completedAt: '2026-11-30T10:05:00.000Z', actualWeightKg: toKg(132, 'lb') } : x)), swappedFrom } as unknown as LogExerciseDoc;
+  };
+  it('the weight heading says ASSIST: LB ASSIST / KG ASSIST; SET and REPS are untouched', () => {
+    const l = logWith('Assisted Pull-Up', 'weight_reps', sets());
+    expect(setsCard(ex(l), 'lb', []).headings).toEqual(['SET', 'LB ASSIST', 'REPS']);
+    expect(setsCard(ex(l), 'kg', []).headings).toEqual(['SET', 'KG ASSIST', 'REPS']);
+    expect(setsCard(ex(l), 'lb', []).assisted).toBe(true);
+  });
+  it('every other exercise keeps its headings and never says lifted or assist', () => {
+    for (const name of ['Barbell Squat', 'Lat Pulldown', 'Dip Machine']) {
+      const card = setsCard(withMark(logWith(name, 'weight_reps', sets()), [{ i: 0, assisted: false }]), 'lb', []);
+      expect(card.headings).toEqual(['SET', 'LB', 'REPS']);
+      expect(card.assisted).toBe(false);
+      expect(card.rows.every((r) => r.lifted !== true && r.cells.every((c) => c.assist !== true))).toBe(true);
+    }
+    const bw = setsCard(ex(logWith('Weighted Pull-Up', 'weight_reps', sets())), 'lb', []);
+    expect(bw.headings.join(' ')).not.toMatch(/ASSIST/);
+  });
+  it('"lifted" only on a set whose mark says it was ticked on a non-assisted exercise (never guessed from the number)', () => {
+    const l = logWith('Assisted Pull-Up', 'weight_reps', sets());
+    const card = setsCard(withMark(l, [{ i: 0, assisted: false }, { i: 1, assisted: true }]), 'lb', []);
+    expect(card.rows.map((r) => r.lifted === true)).toEqual([true, false, false]);
+    // A mark from before the kind was saved: no word.
+    const old = setsCard(withMark(l, [{ i: 0 }]), 'lb', []);
+    expect(old.rows.every((r) => r.lifted !== true)).toBe(true);
+    // The number of a lifted set is 132 even though it is far above any plausible help: still only the mark decides.
+    expect(card.rows[0].cells[0].value).toBe('132');
+  });
+  it('the weight box is spoken as assist, a lifted one adds "lifted"', () => {
+    const l = logWith('Assisted Pull-Up', 'weight_reps', sets());
+    const card = setsCard(withMark(l, [{ i: 0, assisted: false }]), 'lb', []);
+    expect(card.rows[0].cells[0]).toMatchObject({ assist: true, note: 'lifted' });
+    expect(card.rows[0].cells[1].assist).toBeUndefined();
+    expect(card.rows[1].cells[0].note).toBeUndefined();
+  });
+  it('a set ticked with help, then swapped back to a normal exercise: an empty box ("–"), no word', () => {
+    const l = logWith('Barbell Squat', 'weight_reps', sets());
+    const e = ex(l);
+    const back = { ...e, sets: e.sets.map((x, i) => (i === 0 ? { ...x, completedAt: '2026-11-30T10:05:00.000Z', actualWeightKg: null } : x)) };
+    const card = setsCard(back, 'lb', []);
+    expect(card.rows[0].done).toBe(true);
+    expect(card.rows[0].cells[0].value).toBe('');
+    expect(card.rows[0].lifted).not.toBe(true);
+    expect(card.headings).toEqual(['SET', 'LB', 'REPS']);
+  });
+});
+
+describe('headingSize: SET, LB ASSIST and REPS share one size', () => {
+  const widths = { set: 32, box: 100 };
+  it('the base size while every heading fits (so nothing changes at normal text)', () => {
+    expect(headingSize(['SET', 'LB ASSIST', 'REPS'], widths, 13, 1)).toBe(13);
+  });
+  it('one smaller size for all of them when the widest does not fit, never below 70% of the base', () => {
+    const s = headingSize(['SET', 'KG ASSIST', 'REPS'], { set: 32, box: 70 }, 13, 1.3);
+    expect(s).toBeLessThan(13);
+    expect(s).toBeGreaterThanOrEqual(13 * 0.7);
+    expect(headingSize(['SET', 'KG ASSIST', 'REPS'], { set: 32, box: 10 }, 13, 1.3)).toBeCloseTo(13 * 0.7, 5);
+  });
+  it('unknown width (first layout): the base size', () => {
+    expect(headingSize(['SET', 'LB ASSIST', 'REPS'], { set: 0, box: 0 }, 13, 1)).toBe(13);
   });
 });

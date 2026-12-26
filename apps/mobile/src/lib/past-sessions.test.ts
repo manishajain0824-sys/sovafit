@@ -106,6 +106,16 @@ describe('sheetPages', () => {
     ]);
     expect(pages[1]).toMatchObject({ title: '2 sessions ago', trend: null, notes: [] });
   });
+  it('assisted: less help is the top set and progress; the trend is a sentence with "than", no arrow', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Assisted Pull-Up' };
+    const less = sheetPages(ex, [s('2026-11-29T12:00:00', 40), s('2026-11-22T12:00:00', 50)], 'lb', null, now);
+    expect(less[0].trend).toEqual({ text: 'Top set: 10 lb less help than Sun 22 Nov', dir: 'up' });
+    const more = sheetPages(ex, [s('2026-11-29T12:00:00', 50), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
+    expect(more[0].trend).toEqual({ text: 'Top set: 10 lb more help than Sun 22 Nov', dir: 'down' });
+    const same = sheetPages(ex, [s('2026-11-29T12:00:00', 40), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
+    expect(same[0].trend).toEqual({ text: 'Top set same vs Sun 22 Nov', dir: 'same' });
+    expect(less[0].summary.total).toBeNull();
+  });
   it('a second session the same day is skipped: compared with the previous DIFFERENT day', () => {
     const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
     const pages = sheetPages(ex, [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 135), s('2026-11-26T12:00:00', 125)], 'lb', null, now);

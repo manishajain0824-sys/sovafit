@@ -12,6 +12,7 @@ import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
+import { headingSize } from '@/lib/logger-v2-rows';
 import { historyChart } from '@/lib/logger-v2-chart';
 import { fontFamilyFor } from '@/theme/fonts';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -36,18 +37,19 @@ export function sheetMaxHeight(windowHeight: number, topInset: number): number {
 
 /** One session's chart: weight bars (left scale), reps line (right scale), the top set's bar in the accent. */
 function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bodyweight: boolean; units: UnitsLike; width: number }) {
+  const assisted = page.summary.assisted === true;
   const top = page.summary.rows.findIndex((r) => r.best);
   const c = historyChart(page.sets, (kg) => kgToInput(kg, weightUnitOf(units)), bodyweight, top >= 0 ? top : null);
   if (!c) return null;
   const h = (width * c.height) / c.width;
   const font = { fontSize: 10, fontFamily: fontFamilyFor('sans', 700) };
   return (
-    <View testID="history-chart" accessible accessibilityRole="image" accessibilityLabel="Weight per set as bars, reps as a line">
+    <View testID="history-chart" accessible accessibilityRole="image" accessibilityLabel={assisted ? 'Help per set as bars, reps as a line' : 'Weight per set as bars, reps as a line'}>
       <View style={[styles.legend, { gap: 12 }]} importantForAccessibility="no-hide-descendants">
         {c.hasWeight ? (
           <View style={styles.legendItem}>
             <View style={[styles.swatch, styles.swatchBar]} />
-            <Text style={styles.legendText}>{bodyweight ? `Added weight (${weightUnitOf(units)})` : `Weight (${weightUnitOf(units)})`}</Text>
+            <Text style={styles.legendText}>{assisted ? `${weightUnitOf(units)} assist` : bodyweight ? `Added weight (${weightUnitOf(units)})` : `Weight (${weightUnitOf(units)})`}</Text>
           </View>
         ) : null}
         <View style={styles.legendItem}>
@@ -100,9 +102,15 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: UnitsLike; width: number }) {
   const { logText: text, space, radius, scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // An assisted exercise (the weight is help): LB ASSIST, and SET, LB ASSIST and REPS share one size (owner, 30 Nov).
+  const assisted = page.summary.assisted === true;
+  const [headingBox, setHeadingBox] = useState(0);
+  const sharedSize = assisted ? headingSize(['SET', 'LB ASSIST', 'REPS'], { set: SET_COLUMN, box: headingBox }, text('caption').fontSize ?? 12, Math.min(fontScale, 1.4)) : null;
+  const headingStyle = sharedSize !== null ? { fontSize: sharedSize } : null;
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
-  const loadHeading = bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
+  const loadHeading = assisted ? `${weightUnitOf(units).toUpperCase()} ASSIST` : bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
       <View style={[painterCardStyle('l1', scheme), { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
@@ -111,16 +119,16 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
         </Text>
         <HistoryChart page={page} bodyweight={bodyweight} units={units} width={width - 2 * space[3]} />
         <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { marginTop: space[1] }]}>
-          <Text style={[text('caption'), styles.heading, styles.setCol]}>SET</Text>
-          <Text style={[text('caption'), styles.heading, styles.flex]}>{loadHeading}</Text>
-          <Text style={[text('caption'), styles.heading, styles.flex]}>REPS</Text>
+          <Text numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.setCol]}>SET</Text>
+          <Text numberOfLines={assisted ? 1 : undefined} onLayout={assisted ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>{loadHeading}</Text>
+          <Text numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>REPS</Text>
           <View style={styles.bestCol} />
         </View>
         {page.summary.rows.map((r, i) => (
           <View
             key={i}
             accessible
-            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : weightUnitOf(units)}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
+            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : weightUnitOf(units)}${assisted ? ' assist' : ''}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
             style={[styles.row, styles.setRow, { borderRadius: radius.input }, showBest && r.best && styles.best]}
           >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.setCol]}>
@@ -147,7 +155,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
               <View />
             )}
             {page.trend ? (
-              <Text testID="history-trend" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), page.trend.dir === 'up' ? styles.up : styles.soft]}>
+              <Text testID="history-trend" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), page.trend.dir === 'up' ? styles.up : styles.soft, assisted && styles.trendWraps]}>
                 {page.trend.text}
               </Text>
             ) : null}
@@ -286,6 +294,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start' },
   title: { color: palette.text },
   soft: { color: palette.text2 },
+  /** An assisted exercise's longer trend line ("Top set: 10 lb more help than Thu 17 Dec") wraps to two lines rather than being cut. */
+  trendWraps: { flexShrink: 1, textAlign: 'right' },
   centre: { textAlign: 'center' },
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   up: { color: palette.successText, fontFamily: fontFamilyFor('sans', 700) },

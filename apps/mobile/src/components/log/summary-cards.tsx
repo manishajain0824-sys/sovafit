@@ -223,14 +223,14 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
       <SectionLabel rule={!inPost}>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
-          const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ');
+          const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? (e.yetText ?? 'Heaviest yet').toLowerCase() : null].filter(Boolean).join(', ');
           return (
             <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={[styles.exRow, inPost && { backgroundColor: c.fill }]}>
               <View accessible accessibilityLabel={a11y} style={[styles.row, styles.flex, { gap: 10 }]}>
                 <View style={styles.exName}>
                   <Text style={ladder('cardTitleSmall')}>{e.name}</Text>
                   {e.detail ? <Text style={ladder('meta')}>{e.detail}</Text> : null}
-                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>Heaviest yet</Text> : null}
+                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
                 </View>
                 {e.pill ? (
                   <View style={styles.bar}>

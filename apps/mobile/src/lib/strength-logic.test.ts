@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heaviestSessions, type StrengthPoint } from '@caltracker/shared';
-import { chartModel, parseStrengthCache } from './strength-logic';
+import { chartModel, keepTimesTogether, parseStrengthCache } from './strength-logic';
 
 const ex = {
   exerciseId: 'sq',
@@ -53,5 +53,12 @@ describe('parseStrengthCache', () => {
     expect(parseStrengthCache(null)).toBeNull();
     expect(parseStrengthCache('nope')).toBeNull();
     expect(parseStrengthCache('{"exercises":[{"name":1}]}')).toBeNull();
+  });
+});
+
+describe('keepTimesTogether', () => {
+  it('joins "× 8" with a no-break space; other text is untouched', () => {
+    expect(keepTimesTogether('40 lb assist × 8')).toBe('40 lb assist ×\u00A08');
+    expect(keepTimesTogether('82.5 kg')).toBe('82.5 kg');
   });
 });

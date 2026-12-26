@@ -156,7 +156,9 @@ export function sheetPages(
     let trend: SheetPage['trend'] = null;
     if (j >= 0) {
       const t = topSetTrend(summaries[i], summaries[j], weightUnitOf(units));
-      trend = t ? { ...t, text: `${t.text} vs ${compareLabel(sessions[j].finishedAt, now)}` } : null;
+      // An assisted exercise's trend is a sentence ("Top set: 10 lb less help than Thu 17 Dec"); its "same" and every other exercise keep "vs".
+      const word = summaries[i].assisted === true && t?.dir !== 'same' ? 'than' : 'vs';
+      trend = t ? { ...t, text: `${t.text} ${word} ${compareLabel(sessions[j].finishedAt, now)}` } : null;
     } else if (complete) {
       trend = { text: 'First time logged', dir: 'same' };
     }

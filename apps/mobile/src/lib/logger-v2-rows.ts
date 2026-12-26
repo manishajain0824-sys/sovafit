@@ -1,12 +1,34 @@
 // The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, weightReadsEach, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { isAssistedName, isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, weightReadsEach, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
 /** The faint word in an empty added-weight box: bodyweight alone. */
 export const BW_PLACEHOLDER = 'BW';
+
+/** Average advance of a bold capital letter, in em (headingSize's estimate), and the headings' letter spacing in pt. */
+const HEADING_EM = 0.7;
+const HEADING_TRACKING = 0.8;
+
+/**
+ * The ONE size of the column headings (SET, LB ASSIST, REPS) when they have to share it (owner, 30 Nov): the base size
+ * while every heading fits its column, else the largest size at which the widest does, for all of them, never below
+ * 70% of the base. `textScale` is the phone's text size as the headings apply it (the drawn size is size x scale; the
+ * result is unscaled). A column of unknown width (first layout) leaves the base size.
+ */
+export function headingSize(headings: readonly string[], widths: { set: number; box: number }, size: number, textScale: number): number {
+  const scale = textScale > 0 ? textScale : 1;
+  let fit = Infinity;
+  headings.forEach((h, i) => {
+    const width = i === 0 ? widths.set : widths.box;
+    if (width <= 0 || h.length === 0) return;
+    fit = Math.min(fit, (width / h.length - HEADING_TRACKING) / HEADING_EM);
+  });
+  if (fit >= size * scale) return size;
+  return Math.max(size * 0.7, Math.min(size, fit / scale));
+}
 
 export type SetsPill = 'Weight per hand' | 'Each side';
 
@@ -16,6 +38,8 @@ export type SetsCardModel = {
   rows: RowModel[];
   /** "Weight per hand" then "Each side" in the card's header (the boxes keep the short LB / REPS); empty for none. */
   pills: SetsPill[];
+  /** An assisted exercise: its weight is help, so the heading says ASSIST (LB ASSIST) and the headings share one size. */
+  assisted: boolean;
   /** The exercise has the optional added weight column ("+LB", BW). */
   bodyweight: boolean;
   /** Cardio (treadmill, bike...): one session with intervals; no drop sets. */
@@ -55,6 +79,9 @@ export function setsCard(
   const bodyweight = isBodyweightLoad(ex);
   const cardio = isCardio(ex.trackingType);
   const words = rowWords(ex.trackingType);
+  // An assisted exercise's weight is help: the heading says so, and a set ticked BEFORE a swap to it (the swap marks it
+  // `assisted: false`, saved with the tick) is "lifted", since the heading would call it help. Never guessed from the number.
+  const assisted = isAssistedName(ex.exerciseName);
   const rows = setRows(ex, units, lastSets, undefined, lastTime).map((row): RowModel => {
     const short = row.cells.map((c) => ({ ...c, heading: c.heading.replace(/ EACH$/, '') }));
     let cells = short;
@@ -62,8 +89,13 @@ export function setsCard(
       const at = short.findIndex((c) => c.field === 'weight');
       cells = at >= 0 ? short.map((c, i) => (i === at ? addedWeightCell(ex, row.setIndex, units, lastSets) : c)) : [addedWeightCell(ex, row.setIndex, units, lastSets), ...short];
     }
+    const lifted = assisted && row.done && ex.swappedFrom?.done?.some((d) => d.setId === row.setId && d.assisted === false) === true;
+    if (assisted) {
+      cells = cells.map((c) => (c.field === 'weight' ? { ...c, heading: `${c.heading} ASSIST`, assist: true as const, ...(lifted ? { note: 'lifted' as const } : {}) } : c));
+    }
     return {
       ...row,
+      ...(lifted ? { lifted: true as const } : {}),
       tag: row.tagKind === 'drop' ? '↓' : row.tag,
       cells,
       last: null,
@@ -81,6 +113,7 @@ export function setsCard(
     headings,
     rows: marked,
     pills: [...(weightReadsEach(ex) ? (['Weight per hand'] as const) : []), ...(ex.eachSide === true ? (['Each side'] as const) : [])],
+    assisted,
     bodyweight,
     cardio,
     title: words.heading,
