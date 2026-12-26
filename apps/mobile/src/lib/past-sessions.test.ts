@@ -112,6 +112,9 @@ describe('sheetPages', () => {
     expect(less[0].trend).toEqual({ text: 'Top set: 10 lb less help than Sun 22 Nov', dir: 'up' });
     const more = sheetPages(ex, [s('2026-11-29T12:00:00', 50), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
     expect(more[0].trend).toEqual({ text: 'Top set: 10 lb more help than Sun 22 Nov', dir: 'down' });
+    // Logged without a weight both times: the reps line keeps its arrow, so it keeps "vs" too.
+    const reps = (at: string, n: number) => s(at, 0, { sets: [{ setType: 'normal', actualReps: n, actualWeightKg: null, actualDurationS: null, actualDistanceM: null }] });
+    expect(sheetPages(ex, [reps('2026-11-29T12:00:00', 8), reps('2026-11-22T12:00:00', 6)], 'lb', null, now)[0].trend).toEqual({ text: 'Top set ↑ 2 reps vs Sun 22 Nov', dir: 'up' });
     const same = sheetPages(ex, [s('2026-11-29T12:00:00', 40), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
     expect(same[0].trend).toEqual({ text: 'Top set same vs Sun 22 Nov', dir: 'same' });
     expect(less[0].summary.total).toBeNull();
