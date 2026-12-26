@@ -49,6 +49,9 @@ describe('dragging a day on the Swap page', () => {
   it('a tap on a coach\u2019s workout only selects; the button swaps, and the page stays open with Done and Undo', () => {
     // Selecting: the row picks while swapping and starts only when not swapping.
     expect(sheet).toContain("swapping ? pickWorkout({ kind: 'coach', id: c.plan.id, name: c.plan.name, plan: c.plan }) : onCoachPlan(c.plan)");
+    // A screen reader hears what the tap does, and which row is picked.
+    expect(sheet).toContain("accessibilityHint={swapping ? 'Selects your coach’s workout' : 'Starts your coach’s workout as written'}");
+    expect(sheet).toContain("disabled: locked, selected: swapping && chosen?.kind === 'coach' && chosen.id === c.plan.id }}");
     // The button shows for coach rows and swaps with the plan.
     expect(sheet).toContain('swapConfirmShown({ swapping, picks: picks.length');
     expect(sheet).toContain("else if (chosen.kind === 'coach') {\n      if (chosen.plan) onCoachPlan(chosen.plan);");

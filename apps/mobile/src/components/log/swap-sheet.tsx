@@ -567,8 +567,8 @@ export function SwapSheet({
                       disabled={locked}
                       accessibilityRole="button"
                       accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
-                      accessibilityHint="Starts your coach’s workout as written"
-                      accessibilityState={{ busy, disabled: locked }}
+                      accessibilityHint={swapping ? 'Selects your coach’s workout' : 'Starts your coach’s workout as written'}
+                      accessibilityState={{ busy, disabled: locked, selected: swapping && chosen?.kind === 'coach' && chosen.id === c.plan.id }}
                       style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), swapping && chosen?.kind === 'coach' && chosen.id === c.plan.id && styles.selectedRow, pressed && styles.pressed]}
                     >
                       <View style={[styles.flex, { gap: 2 }]}>
