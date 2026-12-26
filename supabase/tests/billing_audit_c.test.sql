@@ -1,7 +1,7 @@
 -- Billing audit 21 Dec 2026, PR C (20261224245000_billing_audit_c.sql): buyer details, place of supply from the buyer's
 -- state, credit note on refund, live readiness list.
 begin;
-select plan(25);
+select plan(30);
 
 update public.app_config set billing_enabled = true, supplier_state_code = '29';
 select tests.create_user('cc-c@t.local', 'CC Coach') as c \gset
@@ -18,14 +18,34 @@ values ('cc_1', :'ws', 'CC WS', 118000, 'INR', 'captured', '2026-12-16T10:00:00Z
 select tests.add_client(:'ws', :'cl');
 insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'st', 'staff');
 
+-- What the caller and the log get to see of a refused call: the code, the message and the detail.
+create function tests.refusal(p_ws uuid, p_name text, p_gstin text, p_state text) returns text language plpgsql as $$
+declare v_code text; v_message text; v_detail text;
+begin
+  perform public.set_billing_buyer_details(p_ws, p_name, p_gstin, p_state);
+  return 'saved';
+exception when others then
+  get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+  return concat_ws('|', v_code, v_message, v_detail);
+end $$;
+grant execute on function tests.refusal(uuid, text, text, text) to authenticated;
+
 -- Buyer details --------------------------------------------------------------------------------------------------------
 select tests.act_as_aal(:'c', 'aal2');
 select lives_ok(format($$select public.set_billing_buyer_details(%L, 'CC Fitness Pvt Ltd', '27AAAAA0000A1Z5', '27')$$, :'ws'), 'the owner sets buyer details');
 select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', '27AAAAA0000A1Z5', '29')$$, :'ws'), '22023', null, 'GSTIN and state must agree');
-select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', 'bad', null)$$, :'ws'), '23514', null, 'a malformed GSTIN is refused');
+select is(tests.refusal(:'ws', 'x', '27-not-a-gstin', null), '22023|not a GSTIN|', 'a malformed GSTIN is refused, and the error names no value');
+select is(tests.refusal(:'ws', 'x', null, '99'), '22023|not a state code|', 'a wrong state code: the same');
+select is(tests.refusal(:'ws', 'x', '00AAAAA0000A1Z5', null), '22023|not a state code|', 'a GSTIN of a state that does not exist: the same');
+select is(tests.refusal(:'ws', repeat('x', 201), null, '27'), '22023|the name is too long|', 'a name that is too long: the same');
 select throws_ok(format($$select public.set_billing_buyer_details(%L, 'x', null, '27')$$, :'ws_o'), '42501', null, 'not another workspace');
 reset role;
 select is((select buyer_state_code from public.workspace_billing where workspace_id = :'ws'), '27', 'state stored');
+update public.app_config set billing_enabled = false;
+select tests.act_as_aal(:'c', 'aal2');
+select is(tests.refusal(:'ws', 'x', null, '27'), '55000|billing is switched off|', 'refused while billing is off');
+reset role;
+update public.app_config set billing_enabled = true;
 select ok(not has_column_privilege('authenticated', 'public.workspace_billing', col, 'select'), 'coaches cannot read ' || col)
 from unnest(array['buyer_gstin', 'buyer_legal_name', 'buyer_state_code']) col;
 select tests.act_as_aal(:'st', 'aal2');

@@ -22,9 +22,13 @@ alter table public.billing_invoices add column buyer_state_code text;
 create function public.set_billing_buyer_details(p_ws uuid, p_name text, p_gstin text, p_state text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
+  v_name text := nullif(btrim(p_name), '');
   v_gstin text := nullif(upper(btrim(p_gstin)), '');
   v_state text := nullif(btrim(p_state), '');
 begin
+  if not private.billing_enabled() then
+    raise exception 'billing is switched off' using errcode = '55000';
+  end if;
   if (select auth.uid()) is null or not private.is_workspace_owner(p_ws) or not public.is_coach_of(p_ws) then
     raise exception 'only the workspace owner can set billing details' using errcode = '42501';
   end if;
@@ -32,8 +36,19 @@ begin
   if v_gstin is not null and v_state is not null and left(v_gstin, 2) <> v_state then
     raise exception 'GSTIN does not match the state' using errcode = '22023';
   end if;
+  v_state := coalesce(v_state, left(v_gstin, 2));
+  -- The table's own checks, asked first: these errors name no value.
+  if char_length(v_name) > 200 then
+    raise exception 'the name is too long' using errcode = '22023';
+  end if;
+  if v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$' then
+    raise exception 'not a GSTIN' using errcode = '22023';
+  end if;
+  if v_state !~ '^(0[1-9]|[12][0-9]|3[0-8]|97)$' then
+    raise exception 'not a state code' using errcode = '22023';
+  end if;
   update public.workspace_billing
-  set buyer_legal_name = nullif(btrim(p_name), ''), buyer_gstin = v_gstin, buyer_state_code = coalesce(v_state, left(v_gstin, 2))
+  set buyer_legal_name = v_name, buyer_gstin = v_gstin, buyer_state_code = v_state
   where workspace_id = p_ws;
   if not found then
     raise exception 'this workspace has no billing row' using errcode = 'P0002';
