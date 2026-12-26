@@ -94,7 +94,11 @@ export async function checkSignupCode(id: string, codeHash: string): Promise<Che
   }
 }
 
-export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'under_18' | 'unavailable' };
+export type CreateAccountResult =
+  | { ok: true; userId: string }
+  | { ok: false; reason: 'exists' | 'weak_password' | 'not_undone' | 'unavailable' }
+  /** accountStays: the account couldn't be removed again. The person reads the same answer; the action reports it. */
+  | { ok: false; reason: 'under_18'; accountStays?: true };
 
 /**
  * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
@@ -129,15 +133,18 @@ export async function createCoachAccount(a: {
       const { error: dobError } = await db.from('profiles').update({ date_of_birth: a.dateOfBirth }).eq('id', data.user.id);
       if (dobError) {
         logFailure('date of birth', dobError);
-        await deleteAccount(data.user.id);
-        return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : 'unavailable' };
+        const undone = await deleteAccount(data.user.id);
+        if (!undone) await markDobPending(data.user.id);
+        if (dobError.hint === 'under_18') return { ok: false, reason: 'under_18', ...(undone ? {} : { accountStays: true as const }) };
+        return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
       }
     }
-    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Three cases keep the
-    // account without a record: the switch is off, the form sent no usable note, or it named a version we don't know.
+    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Four cases keep the
+    // account without a record: the switch is off, the switch can't be read (that counts as off), the form sent no usable
+    // note, or it named a version we don't know.
     if (!(await recordSignupAgreement(db, data.user.id, a.agreementShown))) {
-      await deleteAccount(data.user.id);
-      return { ok: false, reason: 'unavailable' };
+      const undone = await deleteAccount(data.user.id);
+      return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {
@@ -146,14 +153,42 @@ export async function createCoachAccount(a: {
   }
 }
 
-/** Undoes createCoachAccount when the workspace step failed, so the same email can try again. */
-export async function deleteAccount(userId: string): Promise<void> {
+/** The account stays without its date of birth: the app then asks for it and can't be told "later" (accept-invite does the same). */
+async function markDobPending(userId: string): Promise<void> {
   try {
-    const { error } = (await siteServiceClient()?.auth.admin.deleteUser(userId)) ?? { error: null };
-    if (error) logFailure('undo account', error);
+    const { error } = (await siteServiceClient()?.auth.admin.updateUserById(userId, { app_metadata: { dob_pending: true } })) ?? {};
+    if (error) logFailure(`mark account ${userId} without date of birth`, error);
   } catch (e) {
-    logFailure('undo account', e);
+    logFailure(`mark account ${userId} without date of birth`, e);
   }
+}
+
+/**
+ * Undoes createCoachAccount when a later step failed. True: the same email can try again. False: the account is still
+ * there, so trying again would only say "already has an account"; send the coach to support instead.
+ * Deleting an account erases every client invite to its email (20261110000100_deletion_ready.sql), so the account gives
+ * the address up first; if it can't, nothing is deleted. The Edge Functions' twin: _shared/undo-new-account.ts.
+ */
+export async function deleteAccount(userId: string): Promise<boolean> {
+  const auth = siteServiceClient()?.auth.admin;
+  if (!auth) return false;
+  try {
+    const { error } = await auth.updateUserById(userId, { email: `undone-${userId}@join.invalid`, email_confirm: true });
+    if (error) {
+      logFailure(`release email of account ${userId}`, error);
+      return false;
+    }
+  } catch (e) {
+    logFailure(`release email of account ${userId}`, e);
+    return false;
+  }
+  try {
+    const { error } = await auth.deleteUser(userId);
+    if (error) logFailure(`undo account ${userId}`, error);
+  } catch (e) {
+    logFailure(`undo account ${userId}`, e);
+  }
+  return true;
 }
 
 export type CompleteResult =

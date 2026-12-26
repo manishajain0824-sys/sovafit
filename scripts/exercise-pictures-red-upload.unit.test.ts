@@ -106,3 +106,20 @@ describe('uploadAndVerify', () => {
     expect(good.calls.upload).toEqual([]);
   });
 });
+
+describe('checkExpectedCount', () => {
+  const rows = (n: number): ManifestRow[] => Array.from({ length: n }, (_, i) => ({ externalId: 'a', objectPath: `caltracker/red/a/v/${i}.webp`, bytes: 1, sha256: 'x' }));
+  it('passes only when the manifest holds exactly the expected number of files', async () => {
+    const { checkExpectedCount } = await import('./exercise-pictures-red-upload');
+    expect(() => checkExpectedCount(rows(4), 4)).not.toThrow();
+    expect(() => checkExpectedCount(rows(3), 4)).toThrow(/holds 3 files, expected 4/);
+    expect(() => checkExpectedCount(rows(5), 4)).toThrow(/expected 4/);
+    expect(() => checkExpectedCount([], 4)).toThrow(/expected 4/);
+  });
+  it('refuses to run without an expected number', async () => {
+    const { checkExpectedCount } = await import('./exercise-pictures-red-upload');
+    expect(() => checkExpectedCount(rows(4), undefined)).toThrow(/--expect-files/);
+    expect(() => checkExpectedCount(rows(4), Number.NaN)).toThrow(/--expect-files/);
+    expect(() => checkExpectedCount(rows(0), 0)).toThrow(/--expect-files/);
+  });
+});

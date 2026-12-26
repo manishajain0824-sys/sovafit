@@ -98,6 +98,7 @@ import {
   writeDraft,
 } from '@/lib/session-draft';
 import { handBackSession, loadSession, saveSession } from './actions';
+import { usePrefill } from './use-prefill';
 import { HandBackRequest } from './hand-back-request';
 import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
@@ -593,8 +594,8 @@ export function SessionLogger({
   coachId,
   scheduledOn,
   units,
-  lastTimes,
-  progression,
+  lastTimes: pageLastTimes,
+  progression: pageProgression,
   workspaceId,
   onProgress,
   flags = [],
@@ -622,6 +623,13 @@ export function SessionLogger({
   const refresh = usePageRefresh();
   const afterAction = useAfterAction();
   const [log, setLog] = useState<WorkoutLogDoc | null>(initialLog);
+  const { lastTimes, progression } = usePrefill({
+    clientId: client.id,
+    workoutId: workout.id,
+    opened: initialLog ?? workout,
+    log,
+    page: { lastTimes: pageLastTimes, progression: pageProgression },
+  });
   const [page, setPage] = useState(() => {
     const open = initialLog?.blocks.findIndex((b) => !isBlockDone(b)) ?? 0;
     return open < 0 ? 0 : open;

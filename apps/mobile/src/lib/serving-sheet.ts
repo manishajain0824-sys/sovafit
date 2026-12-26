@@ -1,6 +1,6 @@
 // The serving box a "+" opens on Add food (MJ, 24 Dec): a meal at ½, 1, 2 or any number of servings. What the box shows is
 // worked out from the same amounts it adds. Unit tested in serving-sheet.test.ts.
-import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, hiddenKey, itemTooLarge, laterOf, mealSignature, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type LoggedMealCard, type MealMacros, type MealSearchItem } from '@caltracker/shared';
+import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, hiddenKey, itemTooLarge, laterOf, mealSignature, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, stepAmount, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type LoggedMealCard, type MealMacros, type MealSearchItem } from '@caltracker/shared';
 import { copyItem } from './food-logic';
 import { mealSlot } from './log-meal-logic';
 import type { QuickItem } from './quick-add';
@@ -26,14 +26,12 @@ export const SERVING_CHIPS = [
   { text: '1', label: '1' },
   { text: '2', label: '2' },
 ] as const;
-const STEP = 0.5;
-
 const tooManyServings = (text: string) => (parseNutrient(text) ?? 0) > AMOUNT_MAX;
 
-/** One tap on − or +: never below a half, never above what the box takes. */
+/** One tap on − or +: the shared half step (stepAmount), never above what the box takes. */
 export function stepServings(text: string, direction: 1 | -1): string {
   const from = tooManyServings(text) ? AMOUNT_MAX : (parseAmount(text) ?? 0);
-  return amountText(Math.min(AMOUNT_MAX, Math.max(STEP, from + direction * STEP)));
+  return amountText(stepAmount(from, direction));
 }
 
 /** "½ serving", "1 serving", "1.5 servings" */

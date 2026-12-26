@@ -492,6 +492,11 @@ export function cellPlaceholder(cell: Pick<CellModel, 'placeholder' | 'prefix'>,
   return done && cell.prefix === undefined ? '' : cell.placeholder;
 }
 
+/** The text in an empty box, ticked or not: the faint suggestion, else "–" (never a blank box). */
+export function boxPlaceholder(cell: Pick<CellModel, 'placeholder' | 'prefix'>, done: boolean): string {
+  return cellPlaceholder(cell, done) || '\u2013';
+}
+
 export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
 
 export type RowModel = {

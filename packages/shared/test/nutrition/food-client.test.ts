@@ -14,6 +14,7 @@ import {
   parseSearchHits,
   pickTargetMeal,
   stepAmount,
+  AMOUNT_STEP,
 } from '../../src/nutrition/food-client';
 import { microRows, scaleNutrients } from '../../src/nutrition/food-nutrients';
 
@@ -70,11 +71,36 @@ describe('foodFromVersionRow', () => {
 });
 
 describe('amount', () => {
-  it('steps by 0.25 and stays in range', () => {
-    expect(stepAmount(1, 1)).toBe(1.25);
-    expect(stepAmount(0.25, -1)).toBe(0.25);
+  it('steps by a half and stays in range', () => {
+    expect(AMOUNT_STEP).toBe(0.5);
+    expect(stepAmount(1, 1)).toBe(1.5);
+    expect(stepAmount(1, -1)).toBe(0.5);
     expect(stepAmount(10000, 1)).toBe(10000);
-    expect(stepAmount(NaN, 1)).toBe(0.25);
+    expect(stepAmount(9999.75, 1)).toBe(10000);
+    expect(stepAmount(10000, -1)).toBe(9999.5);
+    expect(stepAmount(NaN, 1)).toBe(0.5);
+    expect(stepAmount(0, 1)).toBe(0.5);
+    expect(stepAmount(NaN, -1)).toBe(0.5);
+  });
+  it('from between halves goes to the next half that way, not a whole step', () => {
+    expect(stepAmount(2.25, 1)).toBe(2.5);
+    expect(stepAmount(2.25, -1)).toBe(2);
+    expect(stepAmount(1.75, 1)).toBe(2);
+    expect(stepAmount(1.75, -1)).toBe(1.5);
+    expect(stepAmount(0.75, -1)).toBe(0.5);
+    expect(stepAmount(2.1, 1)).toBe(2.5);
+    expect(stepAmount(2.1, -1)).toBe(2);
+    expect(stepAmount(0.3, 1)).toBe(0.5);
+  });
+  it('the buttons stop at a half, and - never raises a smaller typed amount', () => {
+    expect(stepAmount(0.5, -1)).toBe(0.5);
+    expect(stepAmount(0.25, -1)).toBe(0.25);
+    expect(stepAmount(0.1, -1)).toBe(0.1);
+    expect(stepAmount(0.25, 1)).toBe(0.5);
+  });
+  it('typed quarters are still amounts', () => {
+    expect(parseAmount('0.25')).toBe(0.25);
+    expect(parseAmount('1.75')).toBe(1.75);
   });
   it('parses typed amounts', () => {
     expect(parseAmount('1,5')).toBe(1.5);

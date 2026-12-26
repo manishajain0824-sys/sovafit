@@ -26,8 +26,9 @@ export const EXERCISE_OTHER_NAMES: Readonly<Record<string, readonly string[]>> =
   'Dumbbell Flyes': ['Dumbbell Chest Fly', 'Dumbbell Fly', 'Chest Fly'],
   Pushups: ['Push Up', 'Push Ups'],
   'Push-Ups - Close Triceps Position': ['Diamond Push Up', 'Diamond Push Ups'],
-  'Dips - Chest Version': ['Chest Dips', 'Chest Dip'],
+  'Dips - Chest Version': ['Chest Dips', 'Chest Dip', 'Dips Weighted'],
   'Straight-Arm Dumbbell Pullover': ['Dumbbell Pullover'],
+  'Straight-Arm Pulldown': ['Lat Pullover'],
   // Back
   'Barbell Deadlift': ['Deadlift', 'Conventional Deadlift'],
   'Trap Bar Deadlift': ['Hex Bar Deadlift'],
@@ -36,6 +37,7 @@ export const EXERCISE_OTHER_NAMES: Readonly<Record<string, readonly string[]>> =
   'Bent Over Barbell Row': ['Barbell Row', 'Bent Over Row', 'Pendlay Row'],
   'One-Arm Dumbbell Row': ['Dumbbell Row', 'Single Arm Dumbbell Row'],
   'Dumbbell Incline Row': ['Chest Supported Row', 'Chest Supported Dumbbell Row'],
+  'Leverage Iso Row': ['Chest Supported Row Machine', 'Machine Chest Supported Row'],
   'Seated Cable Rows': ['Seated Cable Row', 'Cable Row', 'Seated Row'],
   'Wide-Grip Lat Pulldown': ['Lat Pulldown', 'Lat Pull Down', 'Cable Lat Pulldown'],
   'Inverted Row': ['Australian Pull Up', 'Bodyweight Row'],
@@ -64,6 +66,7 @@ export const EXERCISE_OTHER_NAMES: Readonly<Record<string, readonly string[]>> =
   'Barbell Squat': ['Back Squat', 'Barbell Back Squat'],
   'Front Barbell Squat': ['Front Squat'],
   'Bodyweight Squat': ['Air Squat'],
+  'Standing Hip Circles': ['Hip CARS', 'Standing Hip CARS'],
   'Split Squat with Dumbbells': ['Bulgarian Split Squat', 'Rear Foot Elevated Split Squat'],
   'Dumbbell Lunges': ['Lunges', 'Lunge', 'Forward Lunge'],
   'Dumbbell Rear Lunge': ['Reverse Lunge'],
@@ -94,4 +97,6 @@ export const EXERCISE_OTHER_NAMES: Readonly<Record<string, readonly string[]>> =
   'Running, Treadmill': ['Treadmill'],
   'Rowing, Stationary': ['Rowing Machine', 'Rower'],
   'Bicycling, Stationary': ['Exercise Bike', 'Stationary Bike'],
+  // "Air Bike" is also the real name of the ab exercise; both come up for it, the ab exercise first.
+  'Fan Bike': ['Assault Bike', 'Air Bike'],
 };

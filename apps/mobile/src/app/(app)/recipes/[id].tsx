@@ -56,7 +56,7 @@ import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * One recipe (mockup 6, right): photo, name, who made it, "How many servings?" with a stepper (0.25 steps), a big kcal
+ * One recipe (mockup 6, right): photo, name, who made it, "How many servings?" with a stepper (half steps), a big kcal
  * card and Protein / Carbs / Fat cards for that amount, the whole weight, the ingredients (clients see them on coach
  * recipes) and "How to make it". "Log N servings" asks which meal, then logs the recipe's current version (the server
  * works out the numbers, so a later edit never changes what was logged).

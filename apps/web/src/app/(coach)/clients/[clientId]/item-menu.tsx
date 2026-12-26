@@ -555,6 +555,7 @@ export function LibraryNameDialog({
       titleSafe
       onClose={onClose}
       busy={pending}
+      dirty={name !== suggestion}
       footer={
         <>
           <Button variant="secondary" onClick={() => dialogRef.current?.requestClose()} disabled={pending}>

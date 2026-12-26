@@ -15,6 +15,12 @@ describe('servings of the meal box', () => {
     expect(stepServings('0.5', -1)).toBe('0.5');
     expect(stepServings('', 1)).toBe('0.5');
   });
+  it('from between halves goes to the next half, and - never raises a typed quarter', () => {
+    expect(stepServings('2.25', 1)).toBe('2.5');
+    expect(stepServings('2.25', -1)).toBe('2');
+    expect(stepServings('0.25', -1)).toBe('0.25');
+    expect(stepServings('0.25', 1)).toBe('0.5');
+  });
   it('stops at the most the box takes, and says so instead of asking for more than 0', () => {
     expect(stepServings('10000', 1)).toBe('10000');
     expect(stepServings('9999.8', 1)).toBe('10000');

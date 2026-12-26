@@ -1,10 +1,11 @@
 // Uploads the red-muscle pictures built by exercise-pictures-red.ts to the exercise-images bucket, then verifies them.
 //
 //   SUPABASE_URL=... SUPABASE_SECRET_KEY=... pnpm --filter @caltracker/scripts exec tsx exercise-pictures-red-upload.ts \
-//     --target local|staging|production --project-ref <ref> [--confirm-production <ref>] [--dir <upload-red folder>] [--verify-only]
+//     --target local|staging|production --project-ref <ref> [--confirm-production <ref>] [--dir <upload folder>] --expect-files <n> [--verify-only]
 //
 // Rules (security review, 24 Dec): the target is always named; the URL's project must be the named one; production only with
 // --target production AND --confirm-production <the same ref>; reads the key from the environment and never prints it;
+// --expect-files <n> is required: the manifest must hold exactly n files (wave 1: 372, wave 2: 1784), else it stops;
 // uploads only manifest.tsv paths under caltracker/red/ (.webp, no ".."), checks every local sha256 BEFORE any network call;
 // uploads with upsert false and contentType image/webp; a file already there with the same hash is skipped, with a different
 // hash the script STOPS (never overwrites, never deletes). It ends by downloading ALL files and comparing sha256; any
@@ -57,6 +58,12 @@ export function checkTarget(input: { target: string | undefined; projectRef: str
     if ((input.confirmProduction ?? '').toLowerCase() !== prod) throw new Error('production needs --confirm-production <the production ref>');
   }
   return target;
+}
+
+/** Throws unless the manifest holds exactly the number of files the wave needs (a short or padded manifest must never pass). Pure. */
+export function checkExpectedCount(manifest: readonly ManifestRow[], expected: number | undefined): void {
+  if (expected === undefined || !Number.isInteger(expected) || expected <= 0) throw new Error('--expect-files <number of files> is required');
+  if (manifest.length !== expected) throw new Error(`manifest holds ${manifest.length} files, expected ${expected}; stopping`);
 }
 
 export interface Prepared {
@@ -138,7 +145,7 @@ export function supabaseBucket(url: string, key: string): Bucket {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { target: { type: 'string' }, 'project-ref': { type: 'string' }, 'confirm-production': { type: 'string' }, dir: { type: 'string' }, 'verify-only': { type: 'boolean' } },
+    options: { target: { type: 'string' }, 'project-ref': { type: 'string' }, 'confirm-production': { type: 'string' }, dir: { type: 'string' }, 'expect-files': { type: 'string' }, 'verify-only': { type: 'boolean' } },
   });
   const here = path.dirname(fileURLToPath(import.meta.url));
   const productionRef = (await readFile(path.join(here, 'guard', 'production-ref.txt'), 'utf8')).trim();
@@ -146,6 +153,7 @@ async function main(): Promise<void> {
   checkTarget({ target: values.target, projectRef: values['project-ref'], confirmProduction: values['confirm-production'], url, productionRef });
   const dir = values.dir ?? path.join(os.homedir(), 'sovafit-ops/exercise-drawings/upload-red');
   const manifest = parseManifest(await readFile(path.join(dir, 'manifest.tsv'), 'utf8'));
+  checkExpectedCount(manifest, values['expect-files'] === undefined ? undefined : Number(values['expect-files']));
   const files = await prepare(manifest, path.join(dir, 'files'));
   const key = secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY);
   await uploadAndVerify(files, supabaseBucket(url!, key), { verifyOnly: values['verify-only'] === true, log: (m) => console.log(m) });

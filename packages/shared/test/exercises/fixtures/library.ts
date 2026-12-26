@@ -4,7 +4,7 @@ import type { ExerciseIndexRow } from '../../../src/exercises/search';
 import { inferTrackingType } from '../../../src/exercises/tracking';
 
 /**
- * Names-only copy of the real built-in library (free-exercise-db 876 + 10 CalTracker extras) as imported into the
+ * Names-only copy of the real built-in library (free-exercise-db 876 + 10 CalTracker extras + 11 library additions) as imported into the
  * local database: `name|equipment|primary muscles|category`, one per line.
  */
 export const LIBRARY: ExerciseIndexRow[] = readFileSync(fileURLToPath(new URL('./library-names.txt', import.meta.url)), 'utf8')

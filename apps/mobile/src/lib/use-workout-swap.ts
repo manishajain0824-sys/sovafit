@@ -97,7 +97,7 @@ export function useWorkoutSwap(
    */
   withoutStart: boolean = false,
 ): WorkoutSwapState {
-  const { log, pending } = useActiveLog();
+  const { log, listPending: pending } = useActiveLog();
   const [allowSwap, setAllowSwap] = useState(false);
   const [alternates, setAlternates] = useState<Record<string, SwapAlternate[]>>({});
   const [server, setServer] = useState<ServerSwapLog[]>([]);

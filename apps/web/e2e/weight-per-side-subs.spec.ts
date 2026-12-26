@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { addStraightBlock, addSubstitute, chooseSubstitute, completeSetWith, emptyWorkout, startLogFromWorkout, updateSubstitute, type Database, type WorkoutDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import { demoWorkspace } from './assign-helpers';
-import { pickExercise, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
+import { pickExercise, seedLoggerWorkout, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Weight per side from the equipment (board WB4; it replaced mockup LG3's checkbox) and substitutes the coach can see (LG4, LG4b), at iPhone, iPad and desktop
 // widths. Fictional people and custom exercises only. WPS_SHOTS=<dir> saves a screenshot of each screen per size.
@@ -246,3 +246,68 @@ for (const s of SIZES) {
     });
   });
 }
+
+// Not size-bound: what a swap did to a weight must survive the real save and the real read (log_exercises.swapped_from).
+// Every row of the rule is in packages/shared/test/logs/swap-weight-table.test.ts.
+test('swap to dumbbells, tick, reload, Undo: the converted weight stays marked in the saved log', async ({ page }) => {
+  test.slow();
+  const client = await newClient();
+  const db = await customExercise('Dumbbell Goodmorning', 'Dumbbell');
+  // Barbell Squat, 3 sets planned at 100 kg.
+  const workoutId = await seedLoggerWorkout(admin, { workspaceId, clientId: client.id, scheduledOn: await browserToday(page) });
+  created.workouts.push(workoutId);
+  /** The first exercise as the server has it (a position counts within its block, so the block is named too). */
+  const saved = async () => {
+    const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
+    if (!l.data) return null;
+    const e = await admin.from('log_exercises').select('weight_per_side, swapped_from, log_blocks!inner(position), log_sets(position, actual_weight_kg, completed_at)').eq('log_id', l.data.id).eq('log_blocks.position', 0).eq('position', 0).single();
+    if (e.error) throw e.error;
+    const snap = e.data.swapped_from as { exerciseName?: string; done?: { convertedKg?: number }[] } | null;
+    return {
+      each: e.data.weight_per_side,
+      from: snap?.exerciseName ?? null,
+      marks: (snap?.done ?? []).map((d) => d.convertedKg),
+      ticked: [...e.data.log_sets].sort((a, b) => a.position - b.position).filter((x) => x.completed_at !== null).map((x) => Number(x.actual_weight_kg)),
+    };
+  };
+  const kg = (name: string, n: number) => page.getByLabel(new RegExp(`^KG.*, ${name} Set ${n} of 3$`));
+  const doneButton = (name: string, n: number) => page.getByRole('button', { name: `Done: ${name} Set ${n} of 3` });
+
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client.id}/log/${workoutId}`);
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await doneButton('Barbell Squat', 1).click();
+  await page.getByRole('button', { name: 'Swap Barbell Squat' }).click();
+  const picker = page.getByRole('dialog', { name: 'Swap Barbell Squat' });
+  await picker.getByRole('searchbox').fill(db.name);
+  await picker.getByRole('listitem').filter({ hasText: db.name }).getByRole('button').click();
+  await expect(page.getByRole('heading', { level: 2, name: db.name })).toBeVisible();
+
+  // 100 on the bar is 50 each, and it does not fill the next set (the pre-fill is the box's placeholder).
+  await expect(kg(db.name, 1)).toHaveValue('50');
+  await expect(kg(db.name, 2)).toHaveValue('');
+  await expect(kg(db.name, 2)).toHaveAttribute('placeholder', '');
+  await kg(db.name, 2).fill('30');
+  await kg(db.name, 2).press('Tab');
+  await doneButton(db.name, 2).click();
+  await expect.poll(saved, { timeout: 10_000 }).toEqual({ each: true, from: 'Barbell Squat', marks: [50], ticked: [50, 30] });
+
+  // Only what the server saved: no copy kept by this browser.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: db.name })).toBeVisible();
+  await expect(kg(db.name, 1)).toHaveValue('50');
+  await page.getByRole('button', { name: 'Undo swap: back to Barbell Squat' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
+  await expect(kg('Barbell Squat', 1)).toHaveValue('100');
+  await expect(kg('Barbell Squat', 2)).toHaveValue('60');
+  await expect(kg('Barbell Squat', 3)).toHaveAttribute('placeholder', '100');
+  await expect.poll(saved, { timeout: 10_000 }).toEqual({ each: false, from: 'Barbell Squat', marks: [60], ticked: [100, 60] });
+
+  // Read back once more: still no swap to undo, and the planned 100 still wins over the converted 60.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
+  await expect(page.getByTestId('swapped-from')).toHaveCount(0);
+  await expect(kg('Barbell Squat', 3)).toHaveAttribute('placeholder', '100');
+});

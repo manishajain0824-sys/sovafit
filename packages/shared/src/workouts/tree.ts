@@ -17,7 +17,7 @@ export const WORKOUT_TREE_SELECT =
   'id, name, notes, client_id, scheduled_on, ' +
   'workout_blocks(id, position, kind, section_id, section_name, ' +
   'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side, equipment), ' +
-  'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2)), ' +
+  'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2, per_side, equipment)), ' +
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, target_incline_pct, target_level, to_failure, rest_seconds, note)))';
 
@@ -56,7 +56,7 @@ export type WorkoutTreeSubstituteRow = {
   exercise_id: string;
   note: string | null;
   sets: unknown;
-  exercises: { name: string; tracking_type: TrackingType; tracking_type_v2?: string | null } | null;
+  exercises: { name: string; tracking_type: TrackingType; tracking_type_v2?: string | null; per_side?: string | null; equipment?: string | null } | null;
 };
 
 export type WorkoutTreeRow = {
@@ -148,7 +148,17 @@ function readSubstitutes(plannedExerciseId: string, rows: readonly WorkoutTreeSu
     const sets = jsonSets(sub.sets)
       .map((s) => fitSet(trackingType, s))
       .filter((s) => WorkoutSetDoc.safeParse(s).success);
-    const candidate = { id: sub.id, exerciseId: sub.exercise_id, exerciseName: sub.exercises?.name ?? '', trackingType, note: sub.note, sets };
+    const lib = sub.exercises;
+    const candidate = {
+      id: sub.id,
+      exerciseId: sub.exercise_id,
+      exerciseName: lib?.name ?? '',
+      trackingType,
+      note: sub.note,
+      ...(lib && lib.equipment !== undefined ? { equipment: lib.equipment } : {}),
+      ...(lib && lib.per_side !== undefined ? { perSide: toPerSide(lib.per_side) } : {}),
+      sets,
+    };
     const parsed = WorkoutSubstituteDoc.safeParse(candidate);
     if (!parsed.success || used.has(sub.exercise_id) || substituteSetProblems(parsed.data).length > 0) continue;
     used.add(sub.exercise_id);

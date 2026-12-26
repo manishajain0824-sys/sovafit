@@ -87,7 +87,7 @@ select is((public.signup_check_code('11111111-0000-4000-8000-000000000006', 'has
   'a decoy never verifies, even with the hash it was started with');
 
 -- ---------- The daily total counts real codes only ----------
-select is((select hits from private.rate_counters where key = 'signup_all'),
+select is((select hits from private.rate_counters where key = private.rate_counter_key('signup_all', interval '1 day')),
   (select count(*)::int from public.coach_signups where not decoy), 'known emails (decoys) do not use up the daily total');
 
 -- ---------- Codes ----------
@@ -160,15 +160,15 @@ select throws_ok($$select public.signup_start(gen_random_uuid(), 'RL@t.local', '
   'PT429', 'signup_limit', 'the 6th start for one email in a day is refused');
 
 -- ---------- Daily totals: "busy" looks the same for new and known emails ----------
-select is((select hits from private.rate_counters where key = 'signup_notice'),
+select is((select hits from private.rate_counters where key = private.rate_counter_key('signup_notice', interval '1 day')),
   (select count(*)::int from public.coach_signups where decoy), 'notices count toward their own total');
-update private.rate_counters set hits = 60 where key = 'signup_all';
+update private.rate_counters set hits = 60 where key = private.rate_counter_key('signup_all', interval '1 day');
 select throws_ok($$select public.signup_start(gen_random_uuid(), 'busy-new@t.local', 'B', '', 'Busy Biz', 'US', null, 'h', null)$$,
   'PT429', 'signup_busy', 'codes used up: a new person is told it is busy');
 select throws_ok($$select public.signup_start(gen_random_uuid(), 'jo.coach@gmail.com', 'J', '', 'Busy Biz', 'US', null, 'h', null)$$,
   'PT429', 'signup_busy', 'and so is a known email (no oracle)');
-update private.rate_counters set hits = 0 where key = 'signup_all';
-update private.rate_counters set hits = 40 where key = 'signup_notice';
+update private.rate_counters set hits = 0 where key = private.rate_counter_key('signup_all', interval '1 day');
+update private.rate_counters set hits = 40 where key = private.rate_counter_key('signup_notice', interval '1 day');
 select throws_ok($$select public.signup_start(gen_random_uuid(), 'jo.coach@gmail.com', 'J', '', 'Busy Biz', 'US', null, 'h', null)$$,
   'PT429', 'signup_busy', 'notices used up: a known email is told it is busy');
 select throws_ok($$select public.signup_start(gen_random_uuid(), 'busy-new@t.local', 'B', '', 'Busy Biz', 'US', null, 'h', null)$$,
