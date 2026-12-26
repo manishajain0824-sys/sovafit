@@ -98,10 +98,19 @@ it("at the plan's client limit the invite keeps its id: the window still takes t
   // A Resend now goes to the new email, not the old one.
   sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana.new@example.com', status: 'resent' }] });
   await click(button('Resend invite'));
-  expect(sendInvites).toHaveBeenCalledWith([expect.objectContaining({ email: 'ana.new@example.com' })]);
+  expect(sendInvites).toHaveBeenCalledWith([{ email: 'ana.new@example.com', firstName: 'Ana', lastName: 'Torres', inviteId: 'inv-1' }]);
   // Once the list has the invite with its new email, the window follows the list again.
   await show([{ ...invite, name: 'Ana Maria Torres', email: 'ana.new@example.com' }]);
   expect(seen.dirty).toBe(false);
   await typeEmail('ana@example.com');
   expect(seen.dirty).toBe(true);
+});
+
+it("the row's Resend says which invite it means, and shows why nothing was sent", async () => {
+  const text = 'This invite was changed or cancelled, so nothing was sent.';
+  sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana@example.com', status: 'error', message: text }] });
+  const row = host.querySelector<HTMLElement>('[data-invite-id="inv-1"]')!;
+  await click(row.querySelector<HTMLElement>('[aria-label="Resend invite to ana@example.com"]')!);
+  expect(sendInvites).toHaveBeenCalledWith([{ email: 'ana@example.com', firstName: 'Ana', lastName: 'Torres', inviteId: 'inv-1' }]);
+  expect(row.textContent).toContain(text);
 });
