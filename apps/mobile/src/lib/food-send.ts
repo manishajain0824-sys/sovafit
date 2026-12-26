@@ -124,6 +124,9 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: ()
   if (op.localPhoto && m.photo) {
     const type = op.localPhoto.ext === 'webp' ? 'image/webp' : 'image/jpeg';
     await db.upload(m.photo.path, op.localPhoto.fullUri, type);
+    // The first file can take a minute on a slow line. Someone else signed in by now: the thumbnail is not even tried
+    // as them (storage would refuse it; that stays the safety net). It waits for its writer.
+    if (!writerHere()) throw waitForWriter();
     await db.upload(m.photo.thumbPath, op.localPhoto.thumbUri, type);
   }
   // The upload can take seconds: if someone else is signed in by now, nothing is saved as them. It waits for its writer.

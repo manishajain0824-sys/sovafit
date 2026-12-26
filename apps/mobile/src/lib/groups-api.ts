@@ -129,7 +129,11 @@ export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me
   for (const p of entry.photos) {
     const target = groupPhotoPaths(workspaceId, groupId, me, p.id, p.ext);
     const type = p.ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    // Asked again before every file: one can take a minute on a slow line, and nothing is even tried as someone else
+    // who signed in meanwhile (storage would refuse it; that stays the safety net). The message waits for its writer.
+    if (!writerHere()) throw waitForWriter();
     await uploadPhoto(target.full, photoUri(p.fullUri), type);
+    if (!writerHere()) throw waitForWriter();
     await uploadPhoto(target.thumb, photoUri(p.thumbUri), type);
     imagePaths.push(target.full);
   }
