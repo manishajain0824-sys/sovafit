@@ -2,7 +2,7 @@
 -- for the current subscription's latest payment; H2 a cancel keeps the tier until the paid period ends and an hourly job
 -- then drops it; H3 a charge the webhook refused (facts.mismatch) is still recorded and invoiced, the flag is readable.
 begin;
-select plan(35);
+select plan(42);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -73,9 +73,35 @@ select is((tests.brow(:'ws2')).tier_code, 'solo'::public.billing_tier, 'H2: tier
 select is((tests.brow(:'ws2')).current_period_end, '2030-01-16T00:00:00Z'::timestamptz, 'H2: period end kept');
 select is(private.client_limit(:'ws2'), 15, 'H2: paid limit kept until the period ends');
 select is(private.billing_end_cancelled_plans(), 0, 'H2: the job leaves a plan with time left alone');
+-- Seven clients and enforcement on, so a drop to Free would pause two of them.
+do $$
+declare ws uuid := (select id from public.workspaces where name = 'AA Two');
+begin
+  for i in 1..7 loop
+    perform tests.add_client(ws, tests.create_user('aa-k' || i || '@t.local', 'AA K' || i));
+  end loop;
+end;
+$$;
+update public.app_config set billing_enforced = true;
+-- The paid time runs out by itself: no edit, so the rebalance trigger must not fire for it here either.
+alter table public.workspace_billing disable trigger workspace_billing_rebalance;
 update public.workspace_billing set current_period_end = now() - interval '1 minute' where workspace_id = :'ws2';
+alter table public.workspace_billing enable trigger workspace_billing_rebalance;
+-- Billing off: the job does nothing.
+update public.app_config set billing_enabled = false;
+select to_jsonb(tests.brow(:'ws2')) as before_job \gset
+select is(private.billing_end_cancelled_plans(), 0, 'H2: billing off: the job ends nothing');
+select is(to_jsonb(tests.brow(:'ws2')), :'before_job'::jsonb, 'H2: billing off: the billing row is unchanged');
+select is((select count(*)::int from public.paused_clients where workspace_id = :'ws2'), 0, 'H2: billing off: no client is paused');
+select is((select count(*)::int from public.workspace_members where workspace_id = :'ws2' and role = 'client'), 7,
+  'H2: billing off: all clients are still there');
+update public.app_config set billing_enabled = true;
+select is((select count(*)::int from public.paused_clients where workspace_id = :'ws2'), 0, 'setup: switching billing on pauses nobody by itself');
 select is(private.billing_end_cancelled_plans(), 1, 'H2: the job ends a plan whose paid period is over');
 select is((tests.brow(:'ws2')).tier_code, 'free'::public.billing_tier, 'H2: tier Free after the job');
+select is((select count(*)::int from public.paused_clients where workspace_id = :'ws2'), 2, 'H2: the job pauses the two clients above Free');
+select is((select count(*)::int from public.workspace_members where workspace_id = :'ws2' and role = 'client'), 7, 'H2: and removes none');
+update public.app_config set billing_enforced = false;
 select is(private.client_limit(:'ws2'), 5, 'H2: Free limit after the job');
 select ok(exists (select 1 from cron.job where jobname = 'billing-end-cancelled' and schedule = '19 * * * *'),
   'H2: the hourly job is scheduled');

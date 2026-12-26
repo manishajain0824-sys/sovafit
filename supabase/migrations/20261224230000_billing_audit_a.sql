@@ -245,6 +245,10 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_n integer;
 begin
+  -- Nothing while billing is off, like the other billing jobs.
+  if not private.billing_enabled() then
+    return 0;
+  end if;
   -- The rebalance trigger follows the tier change and pauses clients above the Free limit.
   update public.workspace_billing set tier_code = 'free', interval = null
   where status = 'cancelled' and tier_code <> 'free' and current_period_end is not null and current_period_end <= now();
