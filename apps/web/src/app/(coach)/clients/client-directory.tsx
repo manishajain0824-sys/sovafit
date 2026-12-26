@@ -433,8 +433,10 @@ export function ClientDirectory({
   }, [people, rowById, filter, query, sort]);
   const shownInvites = useMemo(() => (scope.invites ? searchInvites(invites, query) : []), [scope.invites, invites, query]);
   // A resend that sent nothing because its invite was changed or cancelled: the list reloads without that invite, so its
-  // row is kept in its place with the reason, until the next resend, search or filter.
-  const [unsent, setUnsent] = useState<{ invite: DirectoryInvite; at: number; view: StatusView } | null>(null);
+  // row is kept in its place with the reason, until the next resend, search or filter. When a reloaded list still has the
+  // invite (moved to a new email in place), there is nothing to keep: a later cancel or join must not bring the old row back.
+  const [unsent, setUnsent] = useState<{ invite: DirectoryInvite; at: number; view: StatusView; list: DirectoryInvite[] } | null>(null);
+  if (unsent && invites !== unsent.list && invites.some((i) => i.id === unsent.invite.id)) setUnsent(null);
   const gone = unsent && scope.invites && !invites.some((i) => i.id === unsent.invite.id) ? unsent : null;
   // Long invite lists show 50 at a time (UI rules §7.7); a new search or filter starts again at 50.
   const listKey = `${filter}|${query}`;
@@ -552,7 +554,7 @@ export function ClientDirectory({
                 invite={i}
                 today={today}
                 onOpen={() => setOpened(i)}
-                onAnswer={(view) => setUnsent(view && view.text === INVITE_CHANGED_MESSAGE ? { invite: i, at, view } : null)}
+                onAnswer={(view) => setUnsent(view && view.text === INVITE_CHANGED_MESSAGE ? { invite: i, at, view, list: invites } : null)}
                 gone={i === gone?.invite ? gone.view : null}
               />
             ))}

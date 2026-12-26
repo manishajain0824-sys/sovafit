@@ -149,6 +149,14 @@ it('an invite moved to a new email in place keeps its row, with the new email, t
   expect(row().querySelector('[aria-label="Resend invite to ana.new@example.com"]')).not.toBeNull();
 });
 
+it('moved in place and then cancelled, the old row does not come back', async () => {
+  nothingSent();
+  await resendRow();
+  await show([{ ...invite, email: 'ana.new@example.com' }]);
+  await show([]);
+  expect(rows()).toEqual([]);
+});
+
 it('an invite that was sent and then cancelled leaves the list as before', async () => {
   sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana@example.com', status: 'resent' }] });
   await resendRow();
@@ -161,4 +169,19 @@ it('in the open window the reason stays after the list reloads without the invit
   await click(button('Resend invite'));
   await show([]);
   expect(dialog().textContent).toContain(CHANGED);
+});
+
+const emailBox = () => dialog().querySelector<HTMLInputElement>('input[type="email"]')!.value;
+
+it('moved to a new email in another tab, the open window shows the new email', async () => {
+  await show([{ ...invite, email: 'ana.new@example.com' }]);
+  expect(emailBox()).toBe('ana.new@example.com');
+  expect(seen.dirty).toBe(false);
+});
+
+it('an email the coach is typing is never replaced', async () => {
+  await typeEmail('ana.typed@example.com');
+  await show([{ ...invite, email: 'ana.new@example.com' }]);
+  expect(emailBox()).toBe('ana.typed@example.com');
+  expect(seen.dirty).toBe(true);
 });

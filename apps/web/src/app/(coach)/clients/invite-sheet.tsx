@@ -117,6 +117,12 @@ function Details({
   const savedName = useRef(invite.name);
   const [savedAs, setSavedAs] = useState(invite.name);
   const [email, setEmail] = useState(invite.email);
+  // The invite got a new email elsewhere (another tab): the box follows, unless the coach has typed in it.
+  const [shownEmail, setShownEmail] = useState(invite.email);
+  if (shownEmail !== invite.email) {
+    setShownEmail(invite.email);
+    if (email === shownEmail) setEmail(invite.email);
+  }
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
   // Not the transition's own pending: that lasts until the list has refreshed, and "Invite sent" shows before then.
