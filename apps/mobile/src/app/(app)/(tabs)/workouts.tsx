@@ -943,7 +943,7 @@ function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: (
         {large ? (
           // Largest text: the day and date sit on one line above the name, each in one piece (never broken inside).
           <View style={styles.flex}>
-            <View style={[styles.row, styles.noBreak, { gap: space[1] }]}>
+            <View style={[styles.row, { gap: space[1] }]}>
               <Text style={[text('caption'), styles.bold]} numberOfLines={1}>{weekdayShort(workout.scheduledOn)}</Text>
               <Text style={[text('sectionHeading'), styles.dayNum]} numberOfLines={1}>{day}</Text>
             </View>
@@ -1046,6 +1046,5 @@ const styles = StyleSheet.create({
     // Solid (the card's own colour) so it reads over the card's photo.
     backgroundColor: elevatedFill,
   },
-  noBreak: { flexWrap: 'nowrap' },
   dateCol: { width: tapTarget.min, alignItems: 'center' },
 });
