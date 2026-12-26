@@ -22,6 +22,12 @@ describe.each(['log-metric-sheet.tsx', 'log-metric-sheet-legacy.tsx'])('%s', (fi
   it('on every open drops only the ids whose entries the list shows, and one more after a confirmed save', () => {
     expect(src).toMatch(/if \(!visible\) return;\s*pendingIds\.opened\(entriesRef\.current\.map\(\(e\) => e\.id\)\);/);
     expect(src).not.toContain('pendingIds.reset(');
-    expect(src).toMatch(/pendingIds\.saved\(/);
+  });
+
+  it('asks for the id with the date being saved, and clears by the id that was sent (never by metric)', () => {
+    expect(src).toMatch(/const sent =\s*editing && kind === 'weighin'/);
+    expect(src).toMatch(/pendingIds\.idFor\((savedKey|key), date\)/);
+    expect(src).toContain('pendingIds.saved(sent);');
+    expect(src.match(/pendingIds\.saved\(/g)).toHaveLength(1);
   });
 });

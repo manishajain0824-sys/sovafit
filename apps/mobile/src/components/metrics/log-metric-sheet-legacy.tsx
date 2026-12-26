@@ -113,12 +113,12 @@ export function LogMetricSheetLegacy({
     setSaving(true);
     setError(null);
     try {
-      if (editing && kind === 'weighin') {
-        await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
-      } else {
-        await saveMyMetric({ workspaceId, metricKey: key, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(key) });
-      }
-      pendingIds.saved(key);
+      // The id that was sent: cleared by it (an edit sends the entry's own id and leaves the pending ones alone).
+      const sent =
+        editing && kind === 'weighin'
+          ? (await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id }), editing.id)
+          : await saveMyMetric({ workspaceId, metricKey: key, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(key, date) });
+      pendingIds.saved(sent);
       onSaved();
       onClose();
     } catch {

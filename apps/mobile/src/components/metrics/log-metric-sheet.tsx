@@ -178,12 +178,12 @@ export function LogMetricSheet({
     setError(null);
     const saved = savedLine(wordFor(sdef), metricInputValue(sdef, parsed.value, units), metricUnit(sdef, units));
     try {
-      if (editing && kind === 'weighin') {
-        await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
-      } else {
-        await saveMyMetric({ workspaceId, metricKey: savedKey, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(savedKey) });
-      }
-      pendingIds.saved(savedKey);
+      // The id that was sent: cleared by it (an edit sends the entry's own id and leaves the pending ones alone).
+      const sent =
+        editing && kind === 'weighin'
+          ? (await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id }), editing.id)
+          : await saveMyMetric({ workspaceId, metricKey: savedKey, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(savedKey, date) });
+      pendingIds.saved(sent);
       onSaved();
       if (editing) {
         onClose();
