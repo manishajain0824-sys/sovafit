@@ -150,6 +150,12 @@ async function makeGroup(stamp: string, label: string) {
   return { id: group.data.id, name };
 }
 
+/** A client can edit only in a group they are in, and only messages sent after they joined. */
+async function joinGroup(groupId: string, userId: string) {
+  const joined = await admin.from('group_chat_members').insert({ group_id: groupId, workspace_id: workspaceId, user_id: userId, joined_at: new Date(Date.now() - 3_600_000).toISOString() });
+  expect(joined.error).toBeNull();
+}
+
 async function say(groupId: string, senderId: string, body: string, ageMinutes = 1) {
   const created = new Date(Date.now() - ageMinutes * 60_000).toISOString();
   const out = await admin.from('group_messages').insert({ group_id: groupId, workspace_id: workspaceId, sender_id: senderId, body, created_at: created }).select('id').single();
@@ -199,7 +205,7 @@ test('react to a client message, change it, and take it off; the menu has Copy a
   await who.getByRole('button', { name: /^You reacted/ }).click();
   await expect(pill).toHaveText('💪');
   // Taken off means set to null, never a deleted row.
-  await expect.poll(async () => (await admin.from('group_message_reactions').select('reaction').eq('user_id', coachId)).data?.[0]?.reaction ?? 'row-missing').toBeNull();
+  await expect.poll(async () => (await admin.from('group_message_reactions').select('reaction').eq('user_id', coachId)).data).toEqual([{ reaction: null }]);
 });
 
 test('edit your own message inside 15 minutes, with Enter to save and Esc to cancel; after 15 minutes there is no Edit', async ({ page }) => {
@@ -338,6 +344,7 @@ test('a report of an edited message: the line shows the number, the earlier vers
   const cat = await makeClient(`Rep${stamp}`);
   const marco = await makeClient(`Marco${stamp}`);
   const group = await makeGroup(stamp, 'Edits');
+  await joinGroup(group.id, marco.id);
   const id = await say(group.id, marco.id, `First ${stamp}`);
   // Marco edits as himself: the earlier words are kept by the database function, not by anything the page can write.
   const phone = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -379,7 +386,8 @@ test('a photo reported, then given words: one edit counted, the words show as In
   const cat = await makeClient(`Rep${stamp}`);
   const marco = await makeClient(`Marco${stamp}`);
   const group = await makeGroup(stamp, 'Photo');
-  const made = await admin.from('group_messages').insert({ group_id: group.id, workspace_id: workspaceId, sender_id: marco.id, body: '', image_paths: [`fake/${stamp}.jpg`] }).select('id').single();
+  await joinGroup(group.id, marco.id);
+  const made = await admin.from('group_messages').insert({ group_id: group.id, workspace_id: workspaceId, sender_id: marco.id, body: '', image_paths: [`${workspaceId}/${group.id}/${marco.id}/${crypto.randomUUID()}.webp`] }).select('id').single();
   expect(made.error).toBeNull();
   const id = made.data!.id;
   const report = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: cat.id, target_author_id: marco.id, target_body: '', target_image_count: 1, reason: 'spam' });
