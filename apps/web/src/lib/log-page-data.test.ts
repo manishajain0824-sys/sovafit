@@ -8,7 +8,7 @@ const loadLog = vi.fn();
 vi.mock('@/lib/logs', () => ({ loadLog: (...a: unknown[]): unknown => loadLog(...a) }));
 vi.mock('@/app/(coach)/clients/[clientId]/client', () => ({ loadClient: () => Promise.resolve({ id: 'c1', name: 'Anika Rao' }) }));
 vi.mock('@/lib/training-now', () => ({ loadTrainingNow: () => Promise.resolve({ panes: [] }), pickActivePane: () => null }));
-vi.mock('@/lib/weight-each', () => ({ loadEachExerciseIds: () => Promise.resolve([]) }));
+vi.mock('@/lib/weight-each', async (load) => ({ ...(await load<typeof import('@/lib/weight-each')>()), loadEachExerciseIds: () => Promise.resolve([]) }));
 
 import { loadLogPage } from './log-page-data';
 
