@@ -46,6 +46,23 @@ onFlowComplete:
     text: Open
     optional: true
 - waitForAnimationToEnd
+# What they did on the question is kept when it comes back on top: the message is still there. Ticking clears it, and
+# unticking leaves the box empty for the check below.
+- extendedWaitUntil:
+    visible:
+      id: health-tick-error
+    timeout: 60000
+- takeScreenshot: top-2-link-kept
+- tapOn:
+    id: health-tick
+- extendedWaitUntil:
+    notVisible:
+      id: health-tick-error
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: health-tick
+- waitForAnimationToEnd
 - runFlow:
     file: parts/still-on-top.yaml
     env: { SHOT: top-2-link }
