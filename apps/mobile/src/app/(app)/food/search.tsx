@@ -309,10 +309,23 @@ export default function SearchFoodScreen() {
   const swipes = (kind: 'recent_food' | 'saved_food', r: PickerRow, name: string) => (searching ? undefined : () => removeRow(kind, r, name));
   const showRows = searching || listsReady;
 
+  // A search that failed, with Retry. With foods in the card it is the card's last row (drawing 2026-12-24-search-steps, 4);
+  // with none it stays under the lists.
+  const failureRow = (inCard: boolean) => (
+    <View style={[styles.quiet, inCard && styles.quietInCard]} testID="food-search-error">
+      <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
+        {failureLine(merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0)}
+      </Text>
+      <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
+        <Text style={font(700, 14)}>Retry</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
       <RowSwipeContext.Provider value={swipeRows.host}>
-      <ScrollView onScrollBeginDrag={swipeRows.closeOpen} style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView onScrollBeginDrag={swipeRows.closeOpen} style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View style={styles.column}>
           <View style={styles.head}>
             <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
@@ -439,17 +452,9 @@ export default function SearchFoodScreen() {
                 ),
               )}
               {state === 'searching' && stepsShown ? <SearchSteps noLineAbove testID="food-search-steps" /> : null}
+              {state === 'error' && merged.length > 0 ? failureRow(true) : null}
               </FoodGroup>
-              {state === 'error' ? (
-                <View style={styles.quiet} testID="food-search-error">
-                  <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
-                    {failureLine(merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0)}
-                  </Text>
-                  <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
-                    <Text style={font(700, 14)}>Retry</Text>
-                  </Pressable>
-                </View>
-              ) : state === 'searching' && stepsShown ? null : state === 'searching' ? (
+              {state === 'error' ? (merged.length > 0 ? null : failureRow(false)) : state === 'searching' && stepsShown ? null : state === 'searching' ? (
                 <View style={styles.more} testID="food-search-loading" accessibilityRole="progressbar" accessibilityLabel="Searching more">
                   <View style={styles.flex}>
                     <FoodSkeleton rows={1} />
@@ -562,6 +567,8 @@ const styles = StyleSheet.create({
   toast: { position: 'absolute', left: 0, right: 0 },
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
   quiet: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // In the card: the words start where the food names do; Retry's own padding (12) brings its word to the same 16.
+  quietInCard: { paddingLeft: 16, paddingRight: 4, paddingVertical: 2 },
   bar: { borderRadius: 16, paddingLeft: 16, paddingRight: 8 },
   retry: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   more: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },

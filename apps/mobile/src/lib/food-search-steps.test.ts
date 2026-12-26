@@ -41,7 +41,8 @@ describe('both screens', () => {
     expect(add).toContain('setOwnRead(fav !== null && rec !== null && mine !== null);');
   });
   it('Add food: the steps sit inside the card under the foods; "Searching more…" shows only without them', () => {
-    expect(search).toMatch(/\{state === 'searching' && stepsShown \? <SearchSteps noLineAbove testID="food-search-steps" \/> : null\}\s*<\/FoodGroup>/);
+    // Still inside the card, right under the foods; only the failed-search row (never shown with the steps) may follow them.
+    expect(search).toMatch(/\)\}\s*\{state === 'searching' && stepsShown \? <SearchSteps noLineAbove testID="food-search-steps" \/> : null\}\s*\{state === 'error' && merged\.length > 0 \? failureRow\(true\) : null\}\s*<\/FoodGroup>/);
     expect(search).toContain("state === 'searching' && stepsShown ? null : state === 'searching' ? (");
     // "Your foods" is ticked only when those lists really loaded: not after a failed read.
     expect(search).toContain('const stepsShown = steps(loaded && listError === null);');
@@ -64,6 +65,22 @@ describe('both screens', () => {
     expect(add + search).not.toContain("Couldn't load more foods.");
     expect(add).toContain('testID="meal-food-retry"');
     expect(search).toContain('testID="food-search-retry"');
+  });
+  it('Add food: the USDA line with Retry sits inside the card when the card has foods, as drawn for Add to a meal', () => {
+    // Inside the card: a child of FoodGroup (it draws the line above), after the steps.
+    expect(search).toMatch(/<SearchSteps noLineAbove testID="food-search-steps" \/> : null\}\s*\{state === 'error' && merged\.length > 0 \? failureRow\(true\) : null\}\s*<\/FoodGroup>/);
+    // No food in the card (only the lists above matched, or nothing): the line stays under it, as before.
+    expect(search).toContain("{state === 'error' ? (merged.length > 0 ? null : failureRow(false)) : state === 'searching' && stepsShown ? null : state === 'searching' ? (");
+    // One row, one Retry, one test id: never both places at once.
+    expect(search.split('testID="food-search-error"').length).toBe(2);
+    expect(search.split('testID="food-search-retry"').length).toBe(2);
+  });
+  it('Add food: the list scrolls above the keyboard, so the steps and the USDA foods can be reached while typing', () => {
+    const list = search.split('\n').find((l) => l.includes('<ScrollView onScrollBeginDrag={swipeRows.closeOpen}')) ?? '';
+    expect(list).toContain('automaticallyAdjustKeyboardInsets');
+    expect(list).toContain('keyboardShouldPersistTaps="handled"');
+    // Add to a meal already does.
+    expect(add.split('\n').find((l) => l.includes('<ScrollView onScrollBeginDrag={swipeRows.closeOpen}')) ?? '').toContain('automaticallyAdjustKeyboardInsets');
   });
   it('nothing found anywhere keeps today’s words', () => {
     expect(add).toContain('No matches. Try Search all foods below, or Create.');
