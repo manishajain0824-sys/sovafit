@@ -9056,6 +9056,7 @@ export type Database = {
           paid_twice_listed: boolean
           payment_id: string
           reason: string
+          right_account: boolean
           subscription_ended: boolean
           subscription_id: string
           workspace_id: string

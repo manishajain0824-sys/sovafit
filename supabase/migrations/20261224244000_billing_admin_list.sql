@@ -25,7 +25,7 @@ $$;
 
 -- 2. What Razorpay answered ------------------------------------------------------------------------------------------------
 alter table private.billing_subscription_checks
-  add column answer text check (answer in ('ended', 'there', 'not_found', 'unreadable')),
+  add column answer text check (answer in ('ended', 'there', 'not_found')),
   add column razorpay_status text,
   add column answered_at timestamptz,
   add column right_account boolean not null default false,  -- the plan of this subscription was read with the same key
@@ -73,6 +73,7 @@ $$;
 
 -- Saves one answer. p_admin: the owner admin who pressed Check (written to the audit trail), or null for the daily check.
 -- p_plan_id: the plan the same key could read right after "not found"; only the checkout's own plan counts.
+-- 'unreadable' (no answer, or one we don't understand) keeps the last answer and its time, but a proof ends with it.
 create function public.billing_check_save(p_admin uuid, p_subscription_id text, p_answer text, p_status text default null,
   p_plan_id text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -93,9 +94,11 @@ begin
     where a.razorpay_subscription_id = p_subscription_id and a.razorpay_plan_id = p_plan_id);
   insert into private.billing_subscription_checks as k (subscription_id, workspace_id, checked_at, answer, razorpay_status,
     answered_at, right_account)
-  values (p_subscription_id, v_ws, now(), p_answer, v_status, now(), v_right)
-  on conflict (subscription_id) do update set checked_at = now(), answer = excluded.answer,
-    razorpay_status = excluded.razorpay_status, answered_at = now(), right_account = excluded.right_account;
+  values (p_subscription_id, v_ws, now(), nullif(p_answer, 'unreadable'), case when p_answer <> 'unreadable' then v_status end,
+    case when p_answer <> 'unreadable' then now() end, v_right)
+  on conflict (subscription_id) do update set checked_at = now(), answer = coalesce(excluded.answer, k.answer),
+    razorpay_status = case when excluded.answer is null then k.razorpay_status else excluded.razorpay_status end,
+    answered_at = coalesce(excluded.answered_at, k.answered_at), right_account = excluded.right_account;
   v_until := private.billing_not_found_until(v_ws, p_subscription_id);
   if p_admin is not null then
     perform private.admin_audit_as(p_admin, 'check_billing_subscription', null, jsonb_build_object('workspace_id', v_ws,
@@ -227,6 +230,7 @@ alter table public.billing_email_outbox
 -- checkout nobody approved, however new. Ids, amounts, dates and our own words only: never card, UPI, contact details or
 -- the message itself. Errors come as one of our own words, never as text from Razorpay or the database.
 --   subscription_ended   its end is saved; for a double charge: one of the two subscriptions has ended
+--   right_account        "not found" was the answer of the right account, even when the hour is over
 --   paid_twice_listed    receipts: this coach also has a double charge row, which says what to refund
 --   ends_with_trial      never approved: it ends when the trial ends, not after 48 hours
 --   reason               of an event that was given up: timeout, razorpay_failed, wrong_key, not_saved or other
@@ -235,7 +239,8 @@ create function public.admin_billing_list(p_ws uuid default null, p_limit intege
 returns table (kind text, workspace_id uuid, workspace_name text, happened_at timestamptz, reason text, event_type text,
   subscription_id text, subscription_ended boolean, payment_id text, paid_at timestamptz, amount_minor bigint,
   currency text, other_payment_id text, other_paid_at timestamptz, last_answer text, last_status text,
-  last_answered_at timestamptz, delete_allowed_until timestamptz, paid_twice_listed boolean, ends_with_trial boolean, can_check boolean, handle_kind text, handle_id uuid)
+  last_answered_at timestamptz, delete_allowed_until timestamptz, right_account boolean, paid_twice_listed boolean, ends_with_trial boolean,
+  can_check boolean, handle_kind text, handle_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.admin_require('owner');
@@ -336,7 +341,8 @@ begin
   select r.kind, r.ws, coalesce(w.name, r.ws_name), r.happened_at, r.reason, r.event_type, r.sub,
     exists (select 1 from public.billing_cancel_requests c where c.razorpay_subscription_id in (r.sub, r.other_sub) and c.status = 'confirmed'),
     r.pay, r.paid_at, r.amount_minor, r.currency, r.other_id, r.other_at, k.answer, k.razorpay_status, k.answered_at,
-    case when r.ws is not null and r.sub is not null then private.billing_not_found_until(r.ws, r.sub) end, r.twice, r.with_trial,
+    case when r.ws is not null and r.sub is not null then private.billing_not_found_until(r.ws, r.sub) end,
+    coalesce(k.right_account, false), r.twice, r.with_trial,
     -- Check works for a subscription of ours whose end isn't saved yet.
     r.kind not in ('double_charge_one_subscription', 'receipt_held', 'flagged') and r.sub is not null
       and private.billing_subscription_workspace(r.sub) is not null

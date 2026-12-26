@@ -1,7 +1,7 @@
 -- 20261224244000_billing_admin_list.sql: the admin's list of what needs a person, "mark handled", and the way out when a
 -- coach can't be deleted: only a fresh, proven answer from Razorpay lets a deletion through, never a click.
 begin;
-select plan(105);
+select plan(107);
 
 -- Helpers -------------------------------------------------------------------------------------------------------------
 create or replace function tests.al_new(p_label text) returns uuid language plpgsql as $$
@@ -251,10 +251,12 @@ select is(public.admin_coach_delete_preview(:'ws_try') ->> 'blocker_kind', '', '
 select is((select delete_allowed_until from public.admin_billing_list(:'ws_try')), now() + interval '1 hour', 'the list says until when');
 update private.billing_subscription_checks set answered_at = now() - interval '61 minutes' where subscription_id = 'sub_try';
 select ok(tests.al_blocked('try'), 'an hour later it blocks again');
+select results_eq(format('select right_account, delete_allowed_until from public.admin_billing_list(%L)', :'ws_try'), 'values (true, null::timestamptz)', 'the hour is over, but the right account answered');
 select throws_ok($$select tests.al_delete('try')$$, '55000', null, 'and the delete itself is refused');
 select public.billing_check_save(:'adm', 'sub_try', 'not_found', null, 'plan_al_pro');
 select public.billing_check_save(:'adm', 'sub_try', 'unreadable');
-select ok(tests.al_blocked('try'), 'a newer answer replaces the proof');
+select ok(tests.al_blocked('try'), 'a check without an answer ends the proof');
+select results_eq(format('select last_answer, right_account from public.admin_billing_list(%L)', :'ws_try'), $$values ('not_found'::text, false)$$, 'but the last answer stays');
 select public.billing_check_save(:'adm', 'sub_try', 'there', 'created', 'plan_al_pro');
 select ok(tests.al_blocked('try'), 'still there: blocked, whatever plan goes along');
 select public.billing_check_save(:'adm', 'sub_try', 'ended', 'expired');
@@ -308,11 +310,11 @@ update public.app_config set billing_enabled = true;
 -- What is saved about a check -------------------------------------------------------------------------------------------------------------
 select throws_ok(format($$select public.billing_check_save(%L, 'sub_never_ours', 'ended')$$, :'adm'), 'P0002', null, 'not one of our subscriptions: refused');
 select throws_ok(format($$select public.billing_check_save(%L, 'sub_lap', 'fine')$$, :'adm'), '23514', null, 'an answer we do not know: refused');
-select public.billing_check_save(:'adm', 'sub_lap', 'unreadable', 'a new status, or text');
+select public.billing_check_save(:'adm', 'sub_lap', 'there', 'a new status, or text');
 select is((select last_status from public.admin_billing_list(:'ws_lap') where kind = 'deletion_blocked'), 'other', 'an unknown status is not saved as it came');
 select results_eq(format($$select admin_id::text, details ->> 'subscription_id', details ->> 'answer', details ->> 'workspace_id' from public.admin_audit_log
   where action = 'check_billing_subscription' and details ->> 'subscription_id' = 'sub_lap'$$),
-  format($$values (%L::text, 'sub_lap'::text, 'unreadable'::text, %L::text)$$, :'adm', :'ws_lap'), 'a press of an admin is in the audit trail; the daily check is not');
+  format($$values (%L::text, 'sub_lap'::text, 'there'::text, %L::text)$$, :'adm', :'ws_lap'), 'a press of an admin is in the audit trail; the daily check is not');
 select is(public.billing_check_target(:'adm', 'sub_lap'), jsonb_build_object('workspace_id', :'ws_lap', 'plan_id', 'plan_al_pro'), 'the lookup gives the coach and the plan');
 
 -- Mark handled ----------------------------------------------------------------------------------------------------------------------------

@@ -36,7 +36,7 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 - The same run settles cancel requests left open for 15+ minutes (Razorpay's answer to `billing-cancel` was lost). It only reads Razorpay and never cancels. Ended there: the cancel is applied. Still there: the request is closed as failed, with the reason in `failed_reason`, and waiting charges are handled as normal renewals. Unknown status: it stays open, flagged `reconcile_cancel_unclear`; look at the subscription in the Razorpay dashboard.
 - It also reads subscriptions that aren't proven ended and that nothing else checks (failed cancel, plan over, checkout never finished), 25 a day, the longest unread first. Ended there, by hand or expired: saved as ended. Otherwise nothing changes.
 - Running plans are read about once a week, 25 a day at most (`claim_billing_running`), so a subscription ended in the Razorpay dashboard is found even when its message got lost.
-- Every answer is saved in `private.billing_subscription_checks` (ended, there, not_found, unreadable; the newest one only).
+- Every answer is saved in `private.billing_subscription_checks` (ended, there or not_found; the newest one only). A check without an answer keeps the last one, but ends a "not found" proof.
 - Never turn `billing_cancel_enabled` off while coaches have paid plans: they could not cancel.
 - Admin Billing page, "Needs attention": events that died after 10 tries and flagged events of the last 30 days. Dead event: fix the cause, then clear it by hand (see above).
 - Deploy order: migration, then the billing-retry function. Billing stays off, so the claim returns nothing.
