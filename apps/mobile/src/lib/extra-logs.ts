@@ -14,6 +14,8 @@ export type ExtraLog = {
   lastActivityAt: string;
   /** Who logs it (workout_logs.logged_by), for Today's live updates. Missing on the phone's own copies. */
   loggedBy?: string | null;
+  /** The shared "Any time" workout it was started from (workout_logs.any_time_workout_id). Missing in older copies. */
+  anyTimeWorkoutId?: string | null;
 };
 
 /** The day an extra workout belongs to: the day it finished (else started) in the given zone (default: the phone's). */
@@ -49,8 +51,11 @@ function extraFromDoc(doc: WorkoutLogDoc): ExtraLog | null {
     startedAt: doc.startedAt,
     finishedAt: doc.finishedAt,
     lastActivityAt: doc.lastActivityAt,
+    ...(doc.anyTimeWorkoutId ? { anyTimeWorkoutId: doc.anyTimeWorkoutId } : {}),
   };
 }
+
+const NO_IDS: ReadonlySet<string> = new Set();
 
 /** The phone's own logs: the one in the slot, earlier ones still uploading, the one just finished here. */
 export type LocalLogs = {
@@ -69,6 +74,12 @@ export function extrasForDays(
   from: IsoDate,
   to: IsoDate,
   timeZone?: string,
+  /**
+   * Logs the server says belong to a planned day (fetchLogsForDays). A session started from the Any time list that the
+   * server matched to its planned day after this phone started it (no signal then) is one of them: it shows on that
+   * day, never also here as an extra.
+   */
+  planned: ReadonlySet<string> = NO_IDS,
 ): ExtraLog[] {
   const byId = new Map<string, ExtraLog>(server.map((l) => [l.id, l]));
   // Oldest copy first, so the slot's (newest) wins.
@@ -80,6 +91,7 @@ export function extrasForDays(
     else byId.delete(doc.id);
   }
   return [...byId.values()]
+    .filter((l) => !planned.has(l.id))
     .filter((l) => {
       const day = extraLogDay(l, timeZone);
       return day >= from && day <= to;

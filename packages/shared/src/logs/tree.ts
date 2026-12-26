@@ -14,7 +14,7 @@ import type { LogStatus, WorkoutLogDoc } from './schema';
  * the foreign key to follow. Embed order is not guaranteed, so logRowToDoc sorts every level by `position`.
  */
 export const LOG_TREE_SELECT =
-  'id, workout_id, name, status, started_at, finished_at, last_activity_at, auto_finished, revision, notes, ' +
+  'id, workout_id, any_time_workout_id, name, status, started_at, finished_at, last_activity_at, auto_finished, revision, notes, ' +
   'log_blocks(id, position, kind, section_id, section_name, picked_exercise_id, ' +
   'log_exercises(id, position, exercise_id, planned_workout_exercise_id, swapped_from_exercise_id, note, ' +
   'tracking_type, each_side, weight_per_side, tempo, ' +
@@ -54,6 +54,8 @@ export type LogTreeSetRow = {
 export type LogTreeRow = {
   id: string;
   workout_id: string | null;
+  /** The shared "Any time" workout this session came from. Missing on rows selected before it existed. */
+  any_time_workout_id?: string | null;
   name: string;
   status: LogStatus;
   started_at: string;
@@ -137,6 +139,7 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
   return {
     id: row.id,
     workoutId: row.workout_id,
+    ...(row.any_time_workout_id ? { anyTimeWorkoutId: row.any_time_workout_id } : {}),
     name: row.name,
     status: row.status,
     startedAt: row.started_at,

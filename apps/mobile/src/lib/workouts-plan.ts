@@ -45,6 +45,10 @@ export type PlannedWorkout = {
   programName: string | null;
   /** Only when the workout comes from a program. */
   programDay: ProgramDay | null;
+  /** A workout the coach shared with no day (workouts.any_time). It has no `scheduledOn` (''): never print it as a date. */
+  anyTime?: boolean;
+  /** Set on a planned copy made by "Give it a day": the shared workout it came from. */
+  fromAnyTimeId?: string | null;
 };
 
 /** The program week and day of `plannedOn`, counted from the assignment's start; null without a program. */
@@ -178,7 +182,8 @@ export function eyebrowOnPhoto(eyebrow: string): { shown: string; spoken: string
 
 /** "Wed 11 Nov · Strength Block · Week 2 · Day 2", leaving out what isn't known. */
 export function previewSubtitle(date: IsoDate, programName: string | null, programDay: ProgramDay | null): string {
-  return [formatDayLabel(date), programName, programDay ? `Week ${programDay.week} · Day ${programDay.day}` : null]
+  // No day (a shared Any time workout): nothing to print, never "undefined".
+  return [date ? formatDayLabel(date) : null, programName, programDay ? `Week ${programDay.week} · Day ${programDay.day}` : null]
     .filter(Boolean)
     .join(' · ');
 }
@@ -189,7 +194,9 @@ export function previewSubtitle(date: IsoDate, programName: string | null, progr
  */
 export function previewMetaLine(date: IsoDate, programName: string | null, programDay: ProgramDay | null, totals: PlanTotals): string {
   // Non-breaking spaces in the totals: on a narrow phone the line breaks before "10 exercises", never before "sets".
-  return `${previewSubtitle(date, programName, programDay)} · ${planMeta(totals, true).replace(/ /g, '\u00A0')}`;
+  const counts = planMeta(totals, true).replace(/ /g, '\u00A0');
+  const subtitle = previewSubtitle(date, programName, programDay);
+  return subtitle ? `${subtitle} · ${counts}` : counts;
 }
 
 /**
