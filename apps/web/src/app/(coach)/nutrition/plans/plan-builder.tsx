@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
-import { MEAL_PLAN_LIMITS, MEAL_PLAN_SLOTS, validateMealPlan } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ErrorText, PageHeader, PainterCard, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
+import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { AdaptiveDialog, Button, ErrorText, PageHeader, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,
@@ -12,7 +11,6 @@ import {
   cellItems,
   copyDay,
   copyWeek,
-  dayChip,
   dayName,
   dayTotals,
   removeItem,
@@ -23,23 +21,32 @@ import {
   type Cell,
   type NewItem,
 } from '@/lib/meal-plan-builder';
-import type { PlanDetail } from '@/lib/meal-plans';
+import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
+import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, gramsText, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, tapHighDay, toWeekPlan, validIsoDate, type WeekInputs } from '@/lib/meal-plan-week';
+import { createSaveRunner } from '@/lib/meal-plan-save';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
-import { archiveMealPlan, saveMealPlan } from './actions';
+import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
-import { AssignDialog } from './assign-dialog';
-import { FitChipButton } from './fit-chip';
+import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
+import { FoodNotesRow } from './food-notes-row';
+import type { FoodNotesData } from '@/lib/nutrition';
+import { EditCaloriesDrawer } from './edit-calories-drawer';
+import { goalSavedNote, higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
+import { ClientCaloriesCard } from './client-calories-card';
+import { PlanSettingsCard } from './plan-settings-card';
+import { DayTargetCell, WARN, WeeklyPlanCard, extraErrorPlan } from './weekly-plan-card';
 import styles from './plans.module.css';
 
+/** JSON with sorted keys, to compare the saved day targets with what Save would send. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-const WEEK_CHOICES = [1, 2, 3, 4] as const;
 const slotWord = (s: MealPlanSlot) => s.toLowerCase();
 const fullDay = (d: number) => FULL_DAYS[d - 1] ?? '';
 const signed = (n: number) => (n > 0 ? `+${groupNumber(n)}` : n < 0 ? `−${groupNumber(-n)}` : '0');
-const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[]) =>
-  JSON.stringify([name, note, cycle, items.map((i) => [i.week, i.day, i.slot, i.position, i.altGroup, i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal, i.protein, i.carbs, i.fat])]);
+const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[], extra = '') =>
+  JSON.stringify([extra, name, note, cycle, items.map((i) => [i.week, i.day, i.slot, i.position, i.altGroup, i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal, i.protein, i.carbs, i.fat])]);
 
 /**
  * The meal plan builder, laid out as mockup 3 (owner, 19 Dec): the week tabs and the day target on one line, the week grid
@@ -51,7 +58,14 @@ const signature = (name: string, note: string, cycle: number, items: readonly Bu
  * Phone width (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control, the meals stacked, the
  * panel under the day and the actions at the end of the page. Between the two the panel sits under the full week grid.
  */
-export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: PlanDetail | null; workspaceId: string; openAssignFor: string | null }) {
+const SLOT_ICON: Record<string, string> = {
+  Breakfast: 'M3 18h18M7 18a5 5 0 0110 0M12 6v3M5 10l2 2M19 10l-2 2',
+  Lunch: 'M4 11h16a8 8 0 01-16 0zM8 7c0-1 1-1 1-2M12 7c0-1 1-1 1-2',
+  Dinner: 'M3 18h18M5 18a7 7 0 0114 0M12 8V6',
+  Snack: 'M12 8c-3-2-7 0-6 5s4 8 6 6c2 2 5 0 6-6s-3-7-6-5zM12 8c0-2 1-3 2-3',
+};
+
+export function PlanBuilder({ detail, clients, preselect = null }: { detail: PlanDetail | null; clients: readonly AssignClient[]; /** `?assign=<client>`: that client's chip is in For from the start. */ preselect?: string | null }) {
   const router = useRouter();
   const [planId, setPlanId] = useState<string | null>(detail?.id ?? null);
   const [name, setName] = useState(detail?.name ?? '');
@@ -60,83 +74,337 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
   const [items, setItems] = useState<BuilderItem[]>(detail?.items ?? []);
   // The meal the panel adds to. Its day is also the day on screen at phone width (one day per screen).
   const [picked, setPicked] = useState<Cell>({ week: 1, day: 1, slot: 'Breakfast' });
-  const [target, setTarget] = useState('');
-  const [targetFocus, setTargetFocus] = useState(false);
-  // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
-  const [open, setOpen] = useState<Cell | null>(null);
+  const saved = inputsFromSaved(detail?.dayTargets);
+  // Edit mode (Luis, 22 Dec): the clients already on this plan are in For, with Starts and Runs for worked from their runs.
+  const todayLocal = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const existingIds = (detail?.runs ?? []).filter((r) => r.endsOn >= todayLocal).map((r) => r.clientId).filter((id, i, all) => all.indexOf(id) === i && clients.some((c) => c.id === id));
+  const prefill = prefillRun((detail?.runs ?? []).filter((r) => r.endsOn >= todayLocal && existingIds.includes(r.clientId)), todayLocal);
+  // ?assign=<client> (Assign a plan / Replace plan on her Nutrition tab): her chip is in For from the start, nothing to wait for.
+  const preId = preselect !== null && clients.some((c) => c.id === preselect && c.paused !== true) && !existingIds.includes(preselect) ? preselect : null;
+  const startPicked = preId !== null ? [...existingIds, preId] : existingIds;
+  const onlyClient = startPicked.length === 1 ? clients.find((c) => c.id === startPicked[0]) ?? null : null;
+  // Nothing saved (or {}, her own plan) must not invent higher days: one client starts from her own weekly plan, a template from the defaults.
+  // A client whose weekly plan failed to load seeds nothing: her placeholder Linear is a guess, never her plan.
+  const seedFrom = onlyClient && !onlyClient.hersFailed ? inputsFromPlan(onlyClient.hers.plan, DEFAULT_WEEK_INPUTS) : null;
+  const startInputs: WeekInputs = preId !== null && seedFrom ? seedFrom : saved?.inputs ?? seedFrom ?? DEFAULT_WEEK_INPUTS;
+  const startDaily = saved ? saved.dailyText ?? '' : detail ? '' : '2,000';
+  const [inputs, setInputs] = useState<WeekInputs>(startInputs);
+  // On an existing plan the saved inputs are not sent again until the coach touches the Weekly plan or changes who is in For.
+  const [touched, setTouched] = useState(false);
+  const [dailyText, setDailyText] = useState(startDaily);
+  const [pickedIds, setPickedIds] = useState<string[]>(startPicked);
+  const [startsOn, setStartsOn] = useState<IsoDate>(prefill?.startsOn ?? todayLocal);
+  const [runWeeks, setRunWeeks] = useState(prefill?.runWeeks ?? 4);
+  const [initialRun] = useState({ startsOn: prefill?.startsOn ?? todayLocal, runWeeks: prefill?.runWeeks ?? 4, content: signature('', '', detail?.cycleWeeks ?? 1, detail?.items ?? []) });
+  // Steps already done by a Save that failed half way: Save retries only the step that failed (answer 5). One Save at a time.
+  const [runner] = useState(createSaveRunner);
+  // A new plan gets its id here, so a Save whose reply was lost and is tried again saves the same plan, not a second one.
+  const newPlanId = useRef<string | null>(null);
+  // A Save that stored the plan but failed a later step: what is stored is not what the page was opened with, so "saved" must not come back by undoing the edit.
+  const storedPartly = useRef(false);
+  const [showing, setShowing] = useState<string | null>(null);
+  const [makeHers, setMakeHers] = useState(false);
+  // A client's row read again after Try again (her weekly plan had failed to load).
+  const [reloaded, setReloaded] = useState<Record<string, AssignClient>>({});
+  // Frame 21: what the coach typed for a template comes back when the client is taken off again.
+  const typedInputs = useRef<WeekInputs | null>(null);
+  const [addedNote, setAddedNote] = useState(preId !== null && startPicked.length === 1);
+  // The calories card: BMR and maintenance per client (loaded when a client is shown), goals saved here, the drawer.
+  const [figures, setFigures] = useState<Record<string, CalorieFigures | { failed: ErrorCode }>>({});
+  const [goals, setGoals] = useState<Record<string, number>>({});
+  const [notesById, setNotesById] = useState<Record<string, FoodNotesData | null | 'failed'>>({});
+  const asked = useRef({ figures: new Set<string>(), notes: new Set<string>() });
+  // The goal-saved line belongs to the client whose goal was saved.
+  const [goalSaved, setGoalSaved] = useState<{ id: string; note: string } | null>(null);
+  const [editingGoal, setEditingGoal] = useState(false);
+  // The item the drawer is replacing (a tap on a one-meal cell opens the drawer in Swap with suggestions).
   const [swapKey, setSwapKey] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
-  const [assigning, setAssigning] = useState(openAssignFor !== null && detail !== null);
-  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? []));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<FieldError | null>(null);
+  const [weekPending, setWeekPending] = useState<string | null>(null);
+  // Running just after a key that can change the select's value (not Enter/Space/Tab/Esc): a change while it runs only moves the choice.
+  const keyTimer = useRef<number | null>(null);
+  const [weekAsk, setWeekAsk] = useState<number | null>(null);
+  const [copying, setCopying] = useState<boolean>(false);
   const [removing, setRemoving] = useState(false);
-  const panelRef = useRef<HTMLElement>(null);
+  const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? [], JSON.stringify([startInputs, startDaily, existingIds, prefill?.startsOn ?? todayLocal, prefill?.runWeeks ?? 4, false])));
+  const [pending, setPending] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const archiveRunning = useRef(false);
+  // The name as stored: Archive sends this one, never a name still being typed.
+  const savedName = useRef(detail?.name ?? '');
+  const [error, setErrorRaw] = useState<FieldError | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const setError = (e: FieldError | null) => { setErrorRaw(e); setStepError(null); };
+  // The add / swap drawer (Addendum 4): closed until a cell is tapped.
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  const dirty = signature(name, note, cycle, items) !== baseline;
+  const formSig = JSON.stringify([inputs, dailyText, pickedIds, startsOn, runWeeks, makeHers]);
+  const dirty = signature(name, note, cycle, items, formSig) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
-  const targetKcal = Number(target.replace(',', '.')) > 0 ? Number(target.replace(',', '.')) : null;
-  // Reads "1,800" as in the mockup; plain digits while typing.
-  const targetShown = !targetFocus && targetKcal !== null && /^\d+$/.test(target.trim()) ? groupNumber(targetKcal) : target;
+  const picked_clients = pickedIds.map((id) => reloaded[id] ?? clients.find((c) => c.id === id)).filter((c): c is AssignClient => c !== undefined);
+  const first = picked_clients[0] ?? null;
+  // Billing can pause a client who is already on the plan. She stays in For, but Save leaves her out: one paused client would refuse everyone.
+  const pausedIds = new Set(clients.filter((c) => c.paused === true).map((c) => c.id));
+  const assignable = picked_clients.filter((c) => !pausedIds.has(c.id));
+  const single = picked_clients.length === 1;
+  // The client whose goal and weekly plan are on screen (the "Showing" switcher picks one when there are 2 or more).
+  const shown = picked_clients.find((c) => c.id === showing) ?? first;
+  const dailyKcal = parseDailyKcal(dailyText);
+  const shownGoal = shown ? goals[shown.id] ?? shown.calories : null;
+  const shownFig = shown ? figures[shown.id] : undefined;
+  const shownFigures = shownFig && !('failed' in shownFig) ? shownFig : null;
+  const shownFiguresFailed = shownFig && 'failed' in shownFig ? shownFig.failed : null;
+  const shownHasGoal = shownGoal != null;
+  const base: PlanBase | null = !shown
+    ? dailyKcal === null ? null : { calories: dailyKcal }
+    : shownHasGoal ? { calories: shownGoal, protein: shown.protein ?? 0, carbs: shown.carbs ?? 0, fat: shown.fat ?? 0 } : null;
+  const hersFailedShown = shown?.hersFailed === true;
+  const anyHersFailed = picked_clients.some((c) => c.hersFailed === true);
+  const hersPlan: WeekPlan | null = shown && !hersFailedShown ? shown.hers.plan : null;
+  const hersTraining = hersPlan?.pattern === 'training_rest';
+  // Read only: 2 or more clients, one with no goal, or her plan is Training / rest. What shows is her own weekly plan.
+  // N1: her higher days come from her scheduled workouts or are picked week by week, which this page cannot draw: read only.
+  const followsHers = single && hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
+  const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining || followsHers));
+  const viewInputs = readOnly && hersPlan && !hersTraining ? inputsFromPlan(hersPlan, DEFAULT_WEEK_INPUTS) : inputs;
+  const plan: WeekPlan = readOnly && (hersTraining || followsHers) && hersPlan ? hersPlan : toWeekPlan(viewInputs);
+  const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
+  const effectivePlan: WeekPlan = zigzagIsOff && plan.pattern === 'zigzag' ? { pattern: 'linear' } : plan;
+  // Her scheduled or hand-picked higher days are known for her loaded week only: Starts in another week shows the dash, never a number we did not load.
+  const shownFollows = hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
+  const outsideLoadedWeek = shownFollows && shown !== null && (startsOn < shown.hers.weekOf || startsOn > addDays(shown.hers.weekOf, 6));
+  const daysRaw = base && !outsideLoadedWeek ? planDayTargets({ base, plan, ...(shown ? { weekOf: shown.hers.weekOf } : {}), trainingDays: new Set(shown?.hers.trainingDays ?? []) }).days : null;
+  const negativeDay = (daysRaw ?? []).some((r) => r.kcal < 0);
+  // Picture 18: a lower day that would go below 0 shows one red line (never a negative number) and blocks Save.
+  const NEGATIVE_MSG = 'Lower days would go below 0 kcal. Lower the extra.';
+  const noNegative = (w: ReturnType<typeof planIssueWords> | null) => (w && negativeDay ? { ...w, errors: [...w.errors, NEGATIVE_MSG], warnings: [], belowMinimum: null, blocksSave: true } : w);
+  const issues = noNegative(base && !readOnly ? planIssueWords(base, plan, shown ? { clientName: shown.firstName } : {}) : null);
+  // 18b: while the extra or the higher days are invalid the grid keeps the last valid numbers (never a negative or a made-up one); the first view falls back to the goal every day.
+  // One exception (look 7 MUST 10, the approved picture): NO higher days at all shows the goal on all 7 days, none marked higher, even with an invalid extra (the extra is not used then); the errors stay and Save stays blocked. An invalid extra on its own, a day below 0 or below the minimum, or more than 3 higher days still hold.
+  const planInvalid = (issues?.errors.length ?? 0) > 0;
+  const noHigherDays = !readOnly && !zigzagIsOff && plan.pattern === 'zigzag' && plan.highDays.length === 0;
+  // A template can make a lower day negative (extra too big): never print it, hold the last valid numbers instead.
+  const holdBase = planInvalid || negativeDay;
+  const holdDays = holdBase && !noHigherDays;
+  const [lastValid, setLastValid] = useState<{ key: string; days: NonNullable<typeof daysRaw> } | null>(null);
+  const daysKey = daysRaw === null ? '' : JSON.stringify(daysRaw);
+  if (!holdBase && daysRaw !== null && lastValid?.key !== daysKey) setLastValid({ key: daysKey, days: daysRaw });
+  const days = holdDays && base && daysRaw !== null
+    ? (lastValid?.days ?? planDayTargets({ base, plan: { pattern: 'linear' } }).days)
+    : daysRaw;
+  const issuesPhone = noNegative(base && !readOnly ? planIssueWords(base, plan, { ...(shown ? { clientName: shown.firstName } : {}), phone: true }) : null);
+  // N1 shows "Week N kcal" only: her higher days change week to week, so no "· N higher days".
+  const weekLine = negativeDay ? 'Week – kcal' : days ? weekTotalLine(days, followsHers ? { pattern: 'linear' } : effectivePlan) : null;
+  // A template with an empty Daily calories has no day targets yet: the Weekly plan controls wait, dimmed (frame 17a).
+  const idle = picked_clients.length === 0 && dailyKcal === null;
+  const shownId0 = shown?.id ?? null;
+  const zigzagActive = viewInputs.pattern === 'zigzag' && !zigzagIsOff && !readOnly && !idle;
+  const [blockedRaw, setBlockedRaw] = useState<{ day: number; sig: string } | null>(null);
+  const MAX_HIGHER_MSG = `${ZIGZAG_MAX_HIGH_DAYS} higher days is the most. Switch another day off first.`;
+  const shownHigher = (daysRaw ?? []).flatMap((r, i) => (r.higher ? [i + 1] : []));
+  // The refused-tap error belongs to this exact state: a change of client, pattern or higher days clears it.
+  const blockSig = `${shownId0}|${viewInputs.pattern}|${shownHigher.join(',')}`;
+  const blockedDay = blockedRaw && blockedRaw.sig === blockSig && zigzagActive ? blockedRaw.day : null;
+  const belowMinimumOpen = issues?.belowMinimum != null;
+  const underRow = (() => {
+    if (!issues) return { errors: [] as string[], warnings: [] as string[] };
+    const inside = extraErrorPlan(issues.errors, viewInputs.extra).inside;
+    return { errors: issues.errors.filter((_, i) => !inside.includes(i)), warnings: issues.belowMinimum ? [] : issues.warnings };
+  })();
+  // A paused client's weekly plan can't be changed either, so it is not offered.
+  const differs = single && assignable.length === 1 && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
+  const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
+  const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
+  // Only other-plan runs that assign_meal_plan would end: they end on or after Starts and start before the new run's last day.
+  const otherPlansLine = onOtherPlanLine(picked_clients.flatMap((c) => {
+    const e = otherPlanEntry(c.runs ?? [], { thisPlanId: planId, starts: startsOn, weeks: runWeeks, today: c.hers.today });
+    return e ? [{ firstName: c.firstName || c.name, ...e }] : [];
+  }));
+  const shownId = shown?.id ?? null;
+  // A reply is stored under the client it was asked for, so a late reply never lands under whoever is shown now.
+  useEffect(() => {
+    if (!shownId || asked.current.figures.has(shownId)) return;
+    asked.current.figures.add(shownId);
+    const put = (v: CalorieFigures | { failed: ErrorCode }) => setFigures((f) => ({ ...f, [shownId]: v }));
+    loadClientCalories(shownId).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
+  }, [shownId]);
+  const pickedKey = pickedIds.join(',');
+  useEffect(() => {
+    for (const id of pickedKey === '' ? [] : pickedKey.split(',')) {
+      if (asked.current.notes.has(id)) continue;
+      asked.current.notes.add(id);
+      const put = (v: FoodNotesData | null | 'failed') => setNotesById((n) => ({ ...n, [id]: v }));
+      loadFoodNotesFor(id).then((out) => put(out.ok ? out.notes : 'failed'), () => put('failed'));
+    }
+  }, [pickedKey]);
+  const retryFigures = (id: string) => {
+    setFigures((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)));
+    const put = (v: CalorieFigures | { failed: ErrorCode }) => setFigures((f) => ({ ...f, [id]: v }));
+    loadClientCalories(id).then((out) => put(out.ok ? out.figures : { failed: out.code }), () => put({ failed: 'request_invalid' }));
+  };
+  const latest = useRef({ touched, pickedIds });
+  useEffect(() => { latest.current = { touched, pickedIds }; });
+  const retryHers = (id: string) => {
+    loadHersFor(id).then((out) => {
+      if (!out.ok) return;
+      setReloaded((r) => ({ ...r, [id]: out.client }));
+      // One client, nothing typed yet, nothing saved on this plan: her real plan seeds the choices, as a normal load does.
+      // Read when the reply arrives, not when Try again was clicked: edits or a swap made meanwhile win.
+      const now = latest.current;
+      if (now.pickedIds.length === 1 && now.pickedIds[0] === id && !now.touched && saved === null) setInputs((cur) => inputsFromPlan(out.client.hers.plan, cur));
+    }, () => {});
+  };
+  const retryNotes = (id: string) => {
+    asked.current.notes.delete(id);
+    setNotesById((n) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== id)));
+    asked.current.notes.add(id);
+    loadFoodNotesFor(id).then((out) => setNotesById((n) => ({ ...n, [id]: out.ok ? out.notes : 'failed' })), () => setNotesById((n) => ({ ...n, [id]: 'failed' })));
+  };
+  const edit = (fn: (i: WeekInputs) => WeekInputs) => { setTouched(true); setBlockedRaw(null); setInputs(fn); };
+  // Never a silent overwrite: a target week with meals opens the Copy dialog and its warning first.
+  const copyWeekTo = (to: number) => {
+    setWeekPending(null);
+    if (items.some((i) => i.week === to)) setWeekAsk(to);
+    else setItems((cur) => copyWeek(cur, shownWeek, to));
+  };
+  const tapDay = (day: number) => {
+    if (!shownHigher.includes(day) && shownHigher.length >= ZIGZAG_MAX_HIGH_DAYS) { setBlockedRaw({ day, sig: blockSig }); return; }
+    setBlockedRaw(null);
+    edit((i) => tapHighDay(i, day, shownHigher));
+  };
+  function pickClient(id: string) {
+    const c = clients.find((x) => x.id === id);
+    if (!c || pickedIds.includes(id)) return;
+    if (pickedIds.length === 0) {
+      typedInputs.current = inputs;
+      if (!c.hersFailed) setInputs(inputsFromPlan(c.hers.plan, inputs));
+      setAddedNote(true);
+      setMakeHers(false);
+    }
+    setPickedIds((cur) => [...cur, id]);
+  }
+  function unpickClient(id: string) {
+    const rest = pickedIds.filter((x) => x !== id);
+    setPickedIds(rest);
+    setMakeHers(false);
+    if (rest.length === 0) {
+      if (typedInputs.current) setInputs(typedInputs.current);
+      typedInputs.current = null;
+      setAddedNote(false);
+    } else if (rest.length === 1 && pickedIds[0] === id) {
+      const c = clients.find((x) => x.id === rest[0]);
+      if (c && !c.hersFailed) setInputs(inputsFromPlan(c.hers.plan, inputs));
+    }
+  }
   const shownWeek = Math.min(picked.week, cycle);
   const selected: Cell = { ...picked, week: shownWeek };
   const phoneDay = picked.day;
   const swapping = swapKey !== null ? items.find((i) => i.key === swapKey) ?? null : null;
   const checked = validateMealPlan({ name, note, cycleWeeks: cycle, items: toPlanItems(items.filter((i) => i.week <= cycle)) });
 
-  useEffect(() => {
-    if (!open) return () => {};
-    const off = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('[data-cell-wrap]')) setOpen(null);
-    };
-    document.addEventListener('pointerdown', off);
-    document.addEventListener('keydown', off);
-    return () => {
-      document.removeEventListener('pointerdown', off);
-      document.removeEventListener('keydown', off);
-    };
-  }, [open]);
-
   function onAdd(item: NewItem, asChoice: boolean): string | null {
-    if (swapping) {
+    if (swapping && !asChoice) {
       setItems((cur) => swapItem(cur, swapping.key, item));
       setSwapKey(null);
+      setPanelOpen(false);
       return null;
     }
     const first = cellItems(items, selected)[0];
-    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: first.key } : {});
+    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: swapping?.key ?? first.key } : {});
     if (out.problem) return out.problem;
     setItems(out.items);
     return null;
   }
 
-  async function save(): Promise<string | null> {
-    setPending(true);
-    setError(null);
-    const out = await saveMealPlan({ id: planId, name, note, cycleWeeks: cycle, items });
-    setPending(false);
-    if (!out.ok) {
-      setError({ code: out.code });
-      return null;
-    }
-    setPlanId(out.planId);
-    setBaseline(signature(name, note, cycle, items));
-    return out.planId;
-  }
+  // What Save sends as day_targets, worked out here so Save can stay off when the database would refuse it.
+  const pickedChanged = pickedIds.length !== existingIds.length || pickedIds.some((id) => !existingIds.includes(id));
+  // A failed weekly-plan read means we do not know whether this plan matches hers: send nothing rather than a guess.
+  const dayTargets = anyHersFailed || (detail && !touched && !pickedChanged) ? undefined : dayTargetsForSave({
+    clientCount: picked_clients.length,
+    inputs,
+    dailyKcal,
+    clientHasGoal: shownHasGoal,
+    matchesHers,
+    belowMinimumOpen,
+    hadSavedInputs: saved !== null,
+    zigzagOff: zigzagIsOff,
+  });
+  const targetsOk = dayTargetsValid(dayTargets);
+  // The card already says what is wrong and no number is marked red: "Check the highlighted numbers." would point at nothing.
+  const unmarkedError = (issues?.errors.length ?? 0) > 0 && extraErrorPlan(issues!.errors, viewInputs.extra).fields.size === 0;
+  // "Make this ... weekly plan" is refused by the database when a day is under max(1,200, her own minimum): say so before anything is saved.
+  const hersMinimum = Math.max(DAY_FLOOR_KCAL, first?.minCalories ?? 0);
+  const hersBelowMinimum = willChangeHers && days !== null && days.some((d) => d.kcal < hersMinimum);
 
   async function saveAndLeave() {
-    const id = await save();
-    if (!id) return;
-    await guard.release();
-    router.push('/nutrition/plans');
-    router.refresh();
+    // Nothing changed (All changes saved): Save just goes back to All meal plans, nothing is sent (Luis, 22 Dec).
+    if (planId !== null && !dirty) {
+      await guard.release();
+      router.push('/nutrition/plans');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const sig = signature(name, note, cycle, items, formSig);
+    const out = await runner.run({
+      sig,
+      s1: async () => {
+        newPlanId.current ??= crypto.randomUUID();
+        const res = await saveMealPlan({ id: planId ?? newPlanId.current, name, note, cycleWeeks: cycle, items, ...(dayTargets !== undefined ? { dayTargets } : {}) });
+        if (!res.ok) return res;
+        setPlanId(res.planId);
+        savedName.current = name;
+        return { ok: true as const, planId: res.planId };
+      },
+      ids: () => {
+        const contentChanged = storedPartly.current || signature('', '', cycle, items) !== initialRun.content || (dayTargets !== undefined && canon(dayTargets) !== canon(detail?.dayTargets ?? {}));
+        const datesTouched = startsOn !== initialRun.startsOn || runWeeks !== initialRun.runWeeks;
+        return idsToAssign({ pickedIds, existingIds, contentChanged, datesTouched }).filter((id) => !pausedIds.has(id));
+      },
+      s2: (id, ids) => assignMealPlan(id, ids, startsOn, runWeeks),
+      s3: willChangeHers && first
+        ? () => saveWeekPlan({ clientId: first.id, effectiveFrom: first.hers.today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note })
+        : null,
+    });
+    if (out.kind === 'busy') return;
+    if (out.kind === 'ok') {
+      storedPartly.current = false;
+      setPending(false);
+      setBaseline(sig);
+      await guard.release();
+      router.push('/nutrition/plans');
+      router.refresh();
+      return;
+    }
+    setPending(false);
+    if (out.kind === 's1') return setError({ code: out.code ?? 'meal_plan_save_failed' });
+    setPlanId(out.planId);
+    storedPartly.current = true;
+    setBaseline(`stored:${sig}`);
+    if (out.kind === 's2') {
+      if (out.code !== null && out.code !== 'meal_plan_assign_failed') setErrorRaw({ code: out.code });
+      const who = out.ids.length === 1 ? (clients.find((c) => c.id === out.ids[0])?.firstName || 'her') : `${out.ids.length} clients`;
+      setStepError(`Plan saved. Couldn’t assign it to ${who}. Try again.`);
+      return;
+    }
+    if (out.code !== null) setErrorRaw({ code: out.code });
+    setStepError(`Plan saved and assigned. ${first?.firstName ?? 'Her'}’s weekly plan was not changed. Try again.`);
   }
 
-  async function saveThenAssign() {
-    const id = await save();
-    if (!id) return;
+  async function archive() {
+    // A ref, not the state: the second tap of a quick double tap still sees the old state.
+    if (!planId || archiveRunning.current || pending) return;
+    archiveRunning.current = true;
+    setArchiving(true);
+    setError(null);
+    const out = await archiveMealPlan(planId, savedName.current).catch(() => ({ ok: false as const, code: 'meal_plan_save_failed' as const }));
+    if (!out.ok) {
+      archiveRunning.current = false;
+      setArchiving(false);
+      return setError({ code: out.code });
+    }
     await guard.release();
-    router.replace(`/nutrition/plans/${id}?assign=1`);
+    router.replace('/nutrition/plans');
     router.refresh();
   }
 
@@ -146,27 +414,17 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
     router.push('/nutrition/plans');
   }
 
-  async function archive() {
-    if (!planId) return;
-    const out = await archiveMealPlan(planId, name);
-    if (!out.ok) return setError({ code: out.code });
-    await guard.release();
-    router.replace('/nutrition/plans');
-    router.refresh();
-  }
-
-  const status = pending ? 'Saving…' : planId === null ? null : dirty ? 'Unsaved changes' : 'All changes saved';
   const problems = [...checked.errors];
-  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0;
-  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0];
+  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk && !hersBelowMinimum;
+  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0] ?? (targetsOk ? undefined : 'Check the highlighted numbers.');
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
-  // On a phone the panel sits under the day: bring it into view when there is nothing else to do with the meal.
-  const showPanel = () => requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  const showPanel = () => setPanelOpen(true);
 
   function pick(cell: Cell, toPanel: boolean) {
     setPicked(cell);
-    setSwapKey(null);
-    setOpen(null);
+    // A tap on a filled single-meal cell opens straight in "Swap ..." (drawn g4); a "choose one" cell keeps the add panel.
+    const filled = toPanel ? cellItems(items, cell) : [];
+    setSwapKey(filled.length === 1 && filled[0] ? filled[0].key : null);
     if (toPanel) showPanel();
   }
 
@@ -174,67 +432,150 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
     <div className={styles.page}>
       <div className={nutriStyles.inner}>
         <div className={nutriStyles.form} role="group" aria-labelledby="plan-title">
-          <PageHeader titleId="plan-title" title={name.trim() || (planId === null ? 'New meal plan' : 'Meal plan')} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals. It never changes a client's targets." />
+          <PageHeader titleId="plan-title" title={detail ? 'Edit meal plan' : 'New meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals." className={styles.hdr} />
 
-          {/* Not in mockup 3 (it shows a named plan): the plan still needs its name, note and cycle length. */}
-          <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
-            <label className={styles.field}>
-              <span className={styles.label}>Name</span>
-              <input className={styles.input} value={name} maxLength={MEAL_PLAN_LIMITS.nameMax + 10} onChange={(e) => setName(e.target.value)} data-testid="plan-name" autoComplete="off" />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.label}>Repeats every</span>
-              <select className={styles.select} value={cycle} onChange={(e) => { setCycle(Number(e.target.value)); pick({ ...picked, week: 1 }, false); }} data-testid="plan-cycle">
-                {WEEK_CHOICES.map((n) => <option key={n} value={n}>{n === 1 ? '1 week' : `${n} weeks`}</option>)}
-              </select>
-            </label>
-            <label className={cx(styles.field, styles.noteField)}>
-              <span className={styles.label}>Note <span className={styles.optional}>(optional)</span></span>
-              <textarea className={styles.textarea} rows={1} value={note} maxLength={MEAL_PLAN_LIMITS.noteMax + 10} onChange={(e) => setNote(e.target.value)} />
-            </label>
-          </PainterCard>
+          {/* While Save or Archive runs, nothing can be typed or tapped: an edit made then would be lost when the page leaves. */}
+          <div className={styles.saving} inert={pending || archiving} data-testid="plan-form">
+          <PlanSettingsCard
+            name={name}
+            onName={setName}
+            cycle={cycle}
+            onCycle={(n) => { setCycle(n); pick({ ...picked, week: 1 }, false); }}
+            note={note}
+            onNote={setNote}
+            clients={clients}
+            pickedIds={pickedIds}
+            onPick={pickClient}
+            onUnpick={unpickClient}
+            addedNote={addedNote && single && first && shownHasGoal ? `Now showing ${first.firstName}’s goal and weekly plan.` : null}
+            otherPlansLine={otherPlansLine}
+            startsOn={startsOn}
+            onStarts={(d) => { if (validIsoDate(d)) setStartsOn(d); }}
+            runWeeks={runWeeks}
+            onRunWeeks={setRunWeeks}
+          />
 
-          <div className={styles.weekRow}>
-            <Segment className={cx(styles.weeks)} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => pick({ ...picked, week: Number(v) }, false)} aria-label="Week of the cycle" />
-            <span className={styles.meta}>{cycle > 1 ? `Repeats every ${cycle} weeks` : 'Repeats every week'}</span>
-            <label className={styles.targetField} data-testid="plan-target-field">
-              <span>Check fit against</span>
-              <b>Day target</b>
-              <input className={cx(styles.targetInput, styles.num)} inputMode="numeric" placeholder="optional" aria-label="Day target in kcal" value={targetShown} onChange={(e) => setTarget(e.target.value.replace(/,(?=\d{3})/g, ''))} onFocus={() => setTargetFocus(true)} onBlur={() => setTargetFocus(false)} data-testid="plan-target" style={{ width: `${(targetShown || 'optional').length + 1}ch` }} />
-              <b>kcal</b>
-            </label>
-          </div>
+          {shown ? <ClientCaloriesCard names={picked_clients.map((c) => ({ id: c.id, firstName: c.firstName || c.name }))} showing={shown.id} onShow={setShowing} goal={shownGoal} {...(shown.id in figures ? { figures: shownFigures ?? null } : {})} figuresFailed={shownFiguresFailed} onRetryFigures={() => retryFigures(shown.id)} onEdit={() => setEditingGoal(true)}  >{picked_clients.filter((c) => c.id === shown.id).map((c) => <FoodNotesRow key={c.id} clientId={c.id} who={c.firstName || c.name} notes={notesById[c.id]} named={false} onRetry={() => retryNotes(c.id)} />)}</ClientCaloriesCard> : null}
 
           <div className={styles.cols}>
-            <PainterCard variant="hero" className={styles.gridCard}>
-              <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => pick({ ...picked, day: Number(v) }, false)} aria-label="Day of the week" />
+            <WeeklyPlanCard
+              template={picked_clients.length === 0}
+              dailyText={dailyText}
+              onDaily={(v) => { setTouched(true); setDailyText(v); }}
+              inputs={viewInputs}
+              onPattern={(pattern) => edit((i) => ({ ...i, pattern }))}
+              zigzagOff={issues?.zigzagOff ?? null}
+              readOnly={readOnly}
+              readOnlyNote={readOnlyNote}
+              noGoal={single && !shownHasGoal}
+              nutritionHref={single && first ? `/clients/${first.id}/nutrition` : null}
+              weekLine={weekLine}
+              trainingRest={readOnly && hersTraining}
+              followsHers={followsHers}
+              differs={differs}
+              madeHers={willChangeHers}
+              hersFailed={hersFailedShown}
+              onRetryHers={shown ? () => retryHers(shown.id) : undefined}
+              onRaiseGoal={single && shownHasGoal ? () => setEditingGoal(true) : undefined}
+              onGoBack={() => { setBlockedRaw(null); if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
+              onMakeHers={() => setMakeHers(true)}
+              extraKcal={gramsKcal({ protein: Number(viewInputs.extra.protein) || 0, carbs: Number(viewInputs.extra.carbs) || 0, fat: Number(viewInputs.extra.fat) || 0 })}
+              idle={idle}
+              errorsPhone={issuesPhone?.errors ?? []}
+              warningsPhone={issuesPhone?.warnings ?? []}
+              belowMinimumPhone={issuesPhone?.belowMinimum ?? null}
+              onExtra={(k, v) => edit((i) => ({ ...i, extra: { ...i.extra, [k]: gramsText(v) } }))}
+              errors={issues?.errors ?? []}
+              warnings={issues?.warnings ?? []}
+              belowMinimum={issues?.belowMinimum ?? null}
+              cycle={cycle}
+              week={shownWeek}
+              onWeek={(w) => pick({ ...picked, week: w }, false)}
+            >
+              {/* Phone (DS, 15b): the day strip shows each day's target; higher days are tinted; Linear has flat cells. */}
+              <div className={cx(styles.dayStrip, belowMinimumOpen && styles.belowMin)} role="tablist" aria-label="Day of the week">
+                {DAYS.map((d) => {
+                  const row = days?.[d - 1] ?? null;
+                  return (
+                    <button key={d} type="button" role="tab" aria-selected={d === phoneDay} className={cx(styles.dbtn, row?.higher && viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle && styles.dbtnUp)} onClick={() => pick({ ...picked, day: d }, false)} data-testid={`strip-${d}`}>
+                      <span className={styles.dn}>{dayName(d)}</span>
+                      <span className={cx(styles.dv, styles.num)}>{row && !negativeDay ? groupNumber(row.kcal) : '–'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {blockedDay !== null ? (
+                <p className={cx(styles.msg, styles.msgError, styles.stripErr)} aria-live="polite">{WARN}<span>{MAX_HIGHER_MSG}</span></p>
+              ) : null}
+              {zigzagActive && ((issuesPhone?.errors.length ?? 0) > 0 || blockedDay !== null) ? (
+                <div className={cx(styles.higherList, styles.higherOn)} aria-label="Higher days">
+                  {DAYS.map((d) => (
+                    <label key={d} className={cx(styles.higherRow, blockedDay === d && styles.higherBlocked)}>
+                      <b>{dayName(d)}</b>
+                      <span className={styles.higherSwitch}>
+                        <span>Higher day</span>
+                        <input type="checkbox" role="switch" checked={shownHigher.includes(d)} aria-disabled={blockedDay === d || undefined} onChange={() => tapDay(d)} data-testid={`higher-row-${d}`} />
+                      </span>
+                      {/* eslint-disable-next-line no-restricted-syntax -- same wording as the shared bad_high_days rule (plan-day-targets.ts), shown under the refused day */}
+                      {blockedDay === d ? <span className={styles.higherErr} role="alert">{WARN}<span>{MAX_HIGHER_MSG}</span></span> : null}
+                    </label>
+                  ))}
+                </div>
+              ) : null}
+              <div className={styles.dayHeadPhone}>
+                <b>{dayName(phoneDay)}</b>
+                {zigzagActive ? (
+                  <label className={styles.higherSwitch}>
+                    <span>Higher day</span>
+                    <input type="checkbox" role="switch" checked={shownHigher.includes(phoneDay)} onChange={() => tapDay(phoneDay)} data-testid="higher-day-switch" />
+                  </label>
+                ) : null}
+              </div>
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
                   {DAYS.map((d) => <div key={d} role="columnheader" className={styles.dayHead}>{dayName(d)}</div>)}
                 </div>
+                <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
+                  <div role="rowheader" className={styles.totalsLabel}>Day target</div>
+                  {DAYS.map((day) => (
+                    <DayTargetCell key={day} day={day} dashed={negativeDay} row={(negativeDay ? daysRaw : days)?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
+                  ))}
+                </div>
+                {/* Look 7 M10 (iPad): the card's own error and warning lines sit right under the Day target row, as drawn; the card hides its copy from 600px up. */}
+                {/* The row is always there so its polite live region exists before a line is added (announced on iPad, where the card copy is hidden); empty it takes no space. */}
+                <div role="row" className={styles.ipadErr} data-empty={underRow.errors.length + underRow.warnings.length === 0 ? 'true' : 'false'} data-testid="under-row-lines">
+                  <div role="gridcell" aria-live="polite" className={styles.underRowCell}>
+                    {underRow.errors.map((e) => <div key={e} className={styles.higherErrIpad}>{WARN}<span>{e}</span></div>)}
+                    {underRow.warnings.map((w) => <div key={w} className={cx(styles.higherErrIpad, styles.warnIpad)}>{WARN}<span>{w}</span></div>)}
+                  </div>
+                </div>
+                {blockedDay !== null ? (
+                  <div role="row" className={styles.ipadErr}>
+                    {/* eslint-disable-next-line no-restricted-syntax -- same drawn sentence as the phone row error (frame 18) */}
+                    <div role="gridcell" className={styles.higherErrIpad}>{WARN}<span role="alert">3 higher days is the most. Tap a higher day to make it a lower day first.</span></div>
+                  </div>
+                ) : null}
                 {MEAL_PLAN_SLOTS.map((slot) => (
                   <div key={slot} role="row" className={styles.gridRow}>
-                    <div role="rowheader" className={styles.slotName}>{slot}</div>
+                    <div role="rowheader" className={styles.slotName}><svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.rowIcon, styles.labIconIpad)}><path d={SLOT_ICON[slot]} /></svg>{slot}</div>
                     {DAYS.map((day) => {
                       const cell: Cell = { week: shownWeek, day, slot };
                       const here = cellItems(items, cell);
                       const on = isPicked(cell);
-                      const isOpen = open?.week === shownWeek && open.day === day && open.slot === slot;
                       const groups = cellGroups(here);
-                      const only = here.length === 1 ? here[0]! : null;
                       return (
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
                             aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
-                            onClick={() => pick(cell, here.length === 0)}
+                            onClick={() => pick(cell, true)}
                             data-testid={`cell-${day}-${slot}`}
                           >
                             {here.length === 0 ? (
-                              <span>Free</span>
+                              <span aria-hidden="true">+</span>
                             ) : (
                               groups.map((g, gi) =>
                                 g.options.length > 1 ? (
@@ -248,117 +589,141 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                               )
                             )}
                           </button>
-                          {on && here.length > 0 ? (
-                            <button type="button" className={styles.swapBtn} aria-label="Swap this meal" title="Swap this meal" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : cell)} data-testid="swap-open">
-                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h11l-3-3M17 16H6l3 3" /></svg>
-                            </button>
-                          ) : null}
-                          {isOpen ? (
-                            <div className={cx(styles.pop, day > 4 && styles.popEnd)} role="group" aria-label={`Swap ${fullDay(day)} ${slotWord(slot)}`} data-testid="cell-pop">
-                              <SectionLabel as="p" className={styles.panelTitle}>Swap {dayName(day)} {slotWord(slot)}</SectionLabel>
-                              {only
-                                ? swapSuggestions(items, only.key).map((sug) => (
-                                    <button key={`${sug.item.kind}-${sug.item.refId}-${sug.item.name}-${sug.item.kcal}`} type="button" className={styles.popRow} onClick={() => { setItems((cur) => swapItem(cur, only.key, sug.item)); setOpen(null); }} data-testid="swap-suggestion">
-                                      <span className={styles.rowText}>
-                                        <b>{sug.item.name}</b>
-                                        <span className={cx(styles.meta, styles.num)}>{groupNumber(sug.item.kcal)} kcal · {signed(sug.delta)}</span>
-                                      </span>
-                                      <span className={styles.chip}>Swap</span>
-                                    </button>
-                                  ))
-                                : here.map((i) => (
-                                    <div key={i.key} className={styles.popRow}>
-                                      <span className={styles.rowText}>
-                                        <b>{i.name}</b>
-                                        <span className={cx(styles.meta, styles.num)}>{i.kind === 'pick' ? `Up to ${groupNumber(i.kcal)} kcal` : `${groupNumber(i.kcal)} kcal`}</span>
-                                      </span>
-                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => { setSwapKey(i.key); setOpen(null); showPanel(); }} aria-label={`Swap ${i.name}`} data-testid="swap-item">Swap</button>
-                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => setItems((cur) => removeItem(cur, i.key))} aria-label={`Remove ${i.name}`} data-testid="remove-item">×</button>
-                                    </div>
-                                  ))}
-                              {only ? (
-                                <div className={styles.popFoot}>
-                                  <button type="button" className={styles.quietLink} onClick={() => { setSwapKey(only.key); setOpen(null); showPanel(); }} data-testid="swap-item">Search all recipes</button>
-                                  <button type="button" className={styles.quietLink} onClick={() => { setItems((cur) => removeItem(cur, only.key)); setOpen(null); }} aria-label={`Remove ${only.name}`} data-testid="remove-item">Remove</button>
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : null}
                         </div>
                       );
                     })}
                   </div>
                 ))}
                 <div role="row" className={cx(styles.gridRow, styles.totalRow)}>
-                  <div role="rowheader" className={styles.totalsLabel}>Day total</div>
+                  <div role="rowheader" className={styles.totalsLabel}><svg viewBox="0 0 24 24" aria-hidden="true" className={cx(styles.rowIcon, styles.labIconIpad)}><path d="M5 20V12M10 20V6M15 20v-8M20 20V9" /></svg>Day total</div>
                   {DAYS.map((day) => {
                     const t = dayTotals(items, shownWeek, day);
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
-                        {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : null}
-                        <FitChipButton chip={dayChip(t ? t.kcal : null, targetKcal)} />
+                        {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : <span className={styles.totalDash} aria-hidden="true">–</span>}
+                        {(() => { const m = dayTotalMark(t ? t.kcal : null, negativeDay ? null : days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-tone={m.startsWith('Fits') ? 'ok' : 'bad'} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );
                   })}
                 </div>
               </div>
-            </PainterCard>
+              {items.length === 0 && picked_clients.length < 2 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
+              <div className={styles.copyRow}>
+                <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} phSafe data-testid="copy-day">Copy day</Button>
+                {cycle > 1 ? (
+                  <label className={styles.copyWeek}>
+                    <span className={styles.label}>Copy week {shownWeek} to</span>
+                    <select
+                      className={cx(styles.select, styles.copyWeekBtn)}
+                      value={weekAsk !== null ? String(weekAsk) : weekPending ?? ''}
+                      aria-label={`Copy week ${shownWeek} to`}
+                      data-testid="copy-week"
+                      onKeyDown={(e) => {
+                        // A key that changes the closed select's value (arrows, letters, Home, End, PageDown) only moves the choice; Enter copies.
+                        if (e.key === 'Enter') { if (weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); } }
+                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') { window.clearTimeout(keyTimer.current ?? undefined); keyTimer.current = window.setTimeout(() => { keyTimer.current = null; }, KEY_CHANGE_MS); }
+                      }}
+                      onBlur={() => { window.clearTimeout(keyTimer.current ?? undefined); keyTimer.current = null; setWeekPending(null); }}
+                      onChange={(e) => {
+                        const to = Number(e.target.value);
+                        if (!to) return;
+                        if (keyTimer.current !== null) setWeekPending(e.target.value);
+                        else copyWeekTo(to);
+                      }}
+                    >
+                      <option value="" hidden>Pick a week</option>
+                      {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== shownWeek).map((n) => <option key={n} value={n}>Week {n}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            </WeeklyPlanCard>
 
-            <AddPanel
-              key={`${selected.week}-${selected.day}-${selected.slot}-${swapping?.key ?? ''}`}
-              panelRef={panelRef}
+            {panelOpen ? <AddPanel
+              key={`${selected.week}-${selected.day}-${selected.slot}`}
+              onClose={() => { setPanelOpen(false); setSwapKey(null); }}
+              current={cellItems(items, selected).map((i) => ({ key: i.key, name: i.name, kcal: i.kcal }))}
+              onSwapItem={(k) => setSwapKey(k)}
+              onRemoveItem={(k) => { setItems((cur) => removeItem(cur, k)); setSwapKey(null); }}
               title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
               slot={selected.slot}
               canChoose={cellItems(items, selected).length > 0}
               swapping={swapping ? swapping.name : null}
               onAdd={onAdd}
               onCancelSwap={() => setSwapKey(null)}
-            />
+              suggestions={swapping && cellItems(items, selected).length === 1 ? swapSuggestions(items, swapping.key).map((sug) => ({ item: sug.item, meta: `${groupNumber(sug.item.kcal)} kcal · ${signed(sug.delta)}` })) : []}
+            /> : null}
+          </div>
+
           </div>
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {/* Mockup 3: one row of actions at the end of the page, on every width. */}
-          <div className={styles.acts} role="group" aria-label="Meal plan actions">
-            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave || (!dirty && planId !== null)} disabledReason={saveReason ?? 'No changes to save'} phSafe data-testid="plan-save">
-              {pending ? 'Saving…' : 'Save plan'}
+          {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
+          {!targetsOk && !unmarkedError ? <ErrorText code="week_plan_invalid" /> : null}
+          {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
+          {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
+          {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{(() => { const i = goalSaved.note.indexOf('. '); return i < 0 ? goalSaved.note : <><b>{goalSaved.note.slice(0, i + 1)}</b>{goalSaved.note.slice(i + 1)}</>; })()}</p> : null}
+          <div className={styles.acts} role="group" aria-label="Meal plan actions" inert={archiving}>
+            {planId !== null ? <span className={cx(styles.hint, styles.statusPhone, stepError && styles.statusSr)} data-testid="plan-status-phone">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
+            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave} disabledReason={saveReason ?? 'Saving'} phSafe className={styles.glowSave} data-testid="plan-save" data-assign={assignable.length > 0 ? 'true' : 'false'}>
+              {pending ? 'Saving…' : saveLabel(assignable.map((c) => c.firstName || c.name))}
             </Button>
-            {planId !== null ? (
-              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setAssigning(true)} disabled={dirty || !detail || detail.items.length === 0} disabledReason={dirty ? 'Save your changes first' : 'Save the plan first'} phSafe data-testid="assign-open">
-                Assign to clients
-              </Button>
-            ) : (
-              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void saveThenAssign()} disabled={!canSave || pending} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="save-assign">
-                Save and assign
-              </Button>
-            )}
-            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} disabled={items.length === 0} disabledReason="Add a meal first" phSafe data-testid="copy-open">
-              Copy day
+            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
+              Cancel
             </Button>
-            <Button variant="quiet" size="compact" className={styles.discard} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
-              {dirty ? 'Discard changes' : 'Close'}
-            </Button>
+            {planId !== null ? <span className={cx(styles.hint, styles.statusIpad, stepError && styles.statusSr)} data-testid="plan-status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span> : null}
+            {picked_clients.length === 0 ? <span className={cx(styles.hint, styles.footTemplate)} data-testid="plan-footer-template">Only for checking this plan. It never changes a client’s calories.</span> : null}
+            {assignable.length > 0 ? <span className={styles.hint} data-testid="plan-footer-line">{planFooterLine({ clients: assignable.map((c) => c.firstName || c.name) })}</span> : null}
           </div>
-          {status ? <p className={styles.hint} role="status" aria-live="polite" data-testid="plan-status">{status}</p> : null}
           {planId !== null ? (
-            <div className={styles.footerRow} style={{ justifyContent: 'flex-start' }}>
-              <Button variant="quiet" onClick={() => setRemoving(true)} phSafe>Archive plan</Button>
+            <div className={styles.archiveRow} inert={pending || archiving}>
+              <Button variant="quiet" onClick={() => setRemoving(true)} phSafe data-testid="archive-open">Archive plan</Button>
             </div>
           ) : null}
-          {removing ? (
-            <div className={styles.note} role="group" aria-label="Archive this plan">
+          {planId !== null && removing ? (
+            <div className={styles.note} role="group" aria-label="Archive this plan" inert={pending} data-testid="archive-note">
               <strong>Archive this plan?</strong>
               <span className={styles.hint}>It leaves your library. Clients already on it keep it until it ends.</span>
-              <div className={styles.footerRow}>
-                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} phSafe>Cancel</Button>
-                <Button variant="danger" size="compact" onClick={() => void archive()} phSafe data-testid="archive-confirm">Archive</Button>
+              <div className={styles.acts}>
+                <Button variant="secondary" size="compact" onClick={() => setRemoving(false)} disabled={archiving} phSafe>Cancel</Button>
+                <Button variant="danger" size="compact" onClick={() => void archive()} pending={archiving} phSafe data-testid="archive-confirm">Archive</Button>
               </div>
             </div>
           ) : null}
         </div>
         {guard.prompt}
-        {copying ? <CopyDialog cycle={cycle} week={shownWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(false)} /> : null}
-        {assigning && detail ? <AssignDialog plan={detail} workspaceId={workspaceId} preselect={openAssignFor} onClose={() => { setAssigning(false); if (openAssignFor) router.replace(`/nutrition/plans/${detail.id}`); }} /> : null}
+        {editingGoal && shown ? (
+          <EditCaloriesDrawer
+            clientId={shown.id}
+            firstName={shown.firstName || shown.name}
+            goal={shownGoal}
+            protein={shown.protein}
+            carbs={shown.carbs}
+            fat={shown.fat}
+            figures={shownFig === undefined ? undefined : shownFigures}
+            figuresFailed={shownFiguresFailed}
+            onRetryFigures={shown ? () => retryFigures(shown.id) : undefined}
+            weekly={{ pattern: hersPlan?.pattern === 'training_rest' ? 'Training / rest' : hersPlan?.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: hersPlan?.pattern === 'zigzag' ? higherDaysCaption(hersPlan.highDays) : null }}
+            onSaved={(kcal) => {
+              const id = shown.id;
+              const who = shown.firstName || shown.name;
+              const before = hersFailedShown ? null : hersPlan;
+              setGoals((g) => ({ ...g, [id]: kcal }));
+              // Until her weekly plan is read again nothing is claimed about it; the re-read decides which line is true.
+              setGoalSaved({ id, note: goalSavedNote(kcal, who, null, null) });
+              router.refresh();
+              loadHersFor(id).then((out) => {
+                if (!out.ok) return;
+                setReloaded((r) => ({ ...r, [id]: out.client }));
+                setGoalSaved({ id, note: goalSavedNote(kcal, who, before, out.client.hers.plan) });
+              }, () => {});
+            }}
+            onClose={() => setEditingGoal(false)}
+          />
+        ) : null}
+        {weekAsk !== null ? <CopyWeekAsk from={shownWeek} to={weekAsk} onCopy={() => setItems((cur) => copyWeek(cur, shownWeek, weekAsk))} onClose={() => setWeekAsk(null)} /> : null}
+        {copying ? <CopyDialog week={shownWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(false)} /> : null}
       </div>
     </div>
   );
@@ -368,25 +733,48 @@ function Line({ item }: { item: BuilderItem }) {
   return (
     <span className={styles.item}>
       <span className={styles.itemName}>{item.kind === 'pick' ? 'Recipe book' : item.name}</span>
-      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)} kcal` : `${groupNumber(item.kcal)} kcal`}</span>
+      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)}` : groupNumber(item.kcal)}<span className={styles.itemUnit}> kcal</span></span>
     </span>
   );
 }
 
-function CopyDialog({ cycle, week, onCopy, onClose }: { cycle: number; week: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
+/**
+ * How long after a key a change of the Copy week select still counts as that key's own. A timer, not two clock times: a
+ * busy page delays the timer too, so the key's change always comes first and is never taken for a pick.
+ */
+const KEY_CHANGE_MS = 100;
+
+function CopyWeekAsk({ from, to, onCopy, onClose }: { from: number; to: number; onCopy: () => void; onClose: () => void }) {
+  // A stable object: a new one per render made the dialog move focus back to Cancel.
+  const onCopyRef = useRef(onCopy);
+  useEffect(() => { onCopyRef.current = onCopy; });
+  const confirmBox = useMemo(() => ({ title: `Copy week ${from} to week ${to}?`, text: `This replaces the meals already in week ${to}.`, cancelLabel: 'Cancel', goLabel: 'Copy', goTestId: 'copy-confirm', onGo: () => onCopyRef.current() }), [from, to]);
+  return (
+    <AdaptiveDialog
+      historyId="meal-plan-copy-week"
+      title={`Copy week ${from} to week ${to}?`}
+      onClose={onClose}
+      size="medium"
+      role="alertdialog"
+      confirmBox={confirmBox}
+    >
+      {null}
+    </AdaptiveDialog>
+  );
+}
+
+function CopyDialog({ week, onCopy, onClose }: { week: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
-  const [kind, setKind] = useState<'day' | 'week'>('day');
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(2);
-  const [toWeek, setToWeek] = useState(week === 1 && cycle > 1 ? 2 : 1);
-  const [err, setErr] = useState<ErrorCode | null>(null);
-  const bad = kind === 'day' ? from === to : toWeek === week;
+  // Look 6 (M10): this dialog copies a day only. Copying a week is the inline "Copy week 1 to" select under the grid.
+  const bad = from === to;
   return (
     <AdaptiveDialog
       ref={ref}
       historyId="meal-plan-copy"
       title="Copy"
-      subtitle="Copying replaces what is on the day or week you copy to."
+      subtitle="Copying replaces what is on the day you copy to."
       onClose={onClose}
       size="medium"
       footer={
@@ -394,11 +782,10 @@ function CopyDialog({ cycle, week, onCopy, onClose }: { cycle: number; week: num
           <Button variant="secondary" onClick={() => ref.current?.requestClose()} phSafe>Cancel</Button>
           <Button
             disabled={bad}
-            disabledReason={kind === 'day' ? 'Pick two different days' : 'Pick a different week'}
+            disabledReason="Pick two different days"
             data-testid="copy-confirm"
             onClick={() => {
-              onCopy((cur) => (kind === 'day' ? copyDay(cur, { week, day: from }, { week, day: to }) : copyWeek(cur, week, toWeek)));
-              setErr(null);
+              onCopy((cur) => copyDay(cur, { week, day: from }, { week, day: to }));
               void ref.current?.close();
             }}
             phSafe
@@ -408,31 +795,20 @@ function CopyDialog({ cycle, week, onCopy, onClose }: { cycle: number; week: num
         </>
       }
     >
-      <Segment options={[{ value: 'day', label: 'Copy day' }, ...(cycle > 1 ? [{ value: 'week', label: 'Copy week' }] : [])]} value={kind} onChange={(v) => setKind(v as 'day' | 'week')} aria-label="What to copy" />
-      {kind === 'day' ? (
-        <div className={styles.row2}>
-          <label className={styles.field}>
-            <span className={styles.label}>From</span>
-            <select className={styles.select} value={from} onChange={(e) => setFrom(Number(e.target.value))} aria-label="From day">
-              {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>To</span>
-            <select className={styles.select} value={to} onChange={(e) => setTo(Number(e.target.value))} aria-label="To day">
-              {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
-            </select>
-          </label>
-        </div>
-      ) : (
+      <div className={styles.row2}>
         <label className={styles.field}>
-          <span className={styles.label}>Copy week {week} to</span>
-          <select className={styles.select} value={toWeek} onChange={(e) => setToWeek(Number(e.target.value))} aria-label="To week">
-            {Array.from({ length: cycle }, (_, i) => i + 1).filter((n) => n !== week).map((n) => <option key={n} value={n}>Week {n}</option>)}
+          <span className={styles.label}>From</span>
+          <select className={styles.select} value={from} onChange={(e) => setFrom(Number(e.target.value))} aria-label="From day">
+            {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
           </select>
         </label>
-      )}
-      {err ? <ErrorText code={err} /> : null}
+        <label className={styles.field}>
+          <span className={styles.label}>To</span>
+          <select className={styles.select} value={to} onChange={(e) => setTo(Number(e.target.value))} aria-label="To day">
+            {DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}
+          </select>
+        </label>
+      </div>
     </AdaptiveDialog>
   );
 }

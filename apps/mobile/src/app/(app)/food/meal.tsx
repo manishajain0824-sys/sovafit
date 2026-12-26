@@ -17,6 +17,7 @@ import {
   parseMacroInput,
   type MacroKey,
   type MealMacros,
+  type LabelFields,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
@@ -28,11 +29,13 @@ import { MenuSheet } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { PhotoError } from '@/lib/compress-photo';
-import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, shownMealType, whenFromParams, whenType, type PhotoChoice, type When } from '@/lib/food-logic';
+import { defaultMinutes, deleteWhenEmptied, minutesOf, missingMealView, savedMacros, savedTime, shownMealType, whenFromParams, whenType, type MealDraft, type PhotoChoice, type When } from '@/lib/food-logic';
+import { labelFitQuestion } from '@/lib/label-fit';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
-import { draftFromParams } from '@/lib/meal-prefill';
+import { copiedLabel, draftFromParams } from '@/lib/meal-prefill';
+import { tapHaptic } from '@/lib/log-notifications';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity, radius, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -79,6 +82,8 @@ export default function MealScreen() {
   const [macroText, setMacroText] = useState<Record<MacroKey, string>>(() => toMacroText(before?.macros));
   // The coach meal this was logged from (kept even when the copied numbers are changed before saving).
   const [coachMealId, setCoachMealId] = useState<string | null>(before?.coachMealId ?? null);
+  // The label numbers of the meal this was filled in from. They fit those calories and macros, so changing one of these drops them.
+  const [copied, setCopied] = useState<Pick<MealDraft, 'macros' | 'label'> | null>(null);
   // What the form started with, so × only asks when something was changed.
   const [start, setStart] = useState(() => JSON.stringify({ name: before?.name ?? '', note: before?.note ?? '', macros: toMacroText(before?.macros) }));
   // Prefill once, when the coach meal list is there (it loads from the phone's copy a moment after opening).
@@ -92,6 +97,7 @@ export default function MealScreen() {
     setName(d.name);
     setMacroText(toMacroText(d.macros));
     setCoachMealId(d.coachMealId ?? null);
+    setCopied(d.macros && d.label ? { macros: d.macros, label: d.label } : null);
     setStart(JSON.stringify({ name: d.name, note: '', macros: toMacroText(d.macros) }));
   }, [before, prefilled, coachMeals, params, today]);
   const [picked, setPicked] = useState<PickedMealPhoto | null>(() => photoFromParams(params));
@@ -245,17 +251,27 @@ export default function MealScreen() {
   const leave = () => (params.coachMealId ? router.dismissTo('/food') : params.minutes && !before ? router.dismissAll() : router.back());
 
 
-  function save() {
+  /** `label`: the label numbers to save with, once the client chose to leave out the ones that don't fit. */
+  function save(label?: LabelFields) {
     if (!food || itemsUnknown) return;
     const all = [...parsed.errors, ...mealProblems({ macros: parsed.macros, hasPhoto: hasPhoto || hasItems, name, note })];
     setProblems(all);
     if (all.length > 0) return;
+    // A meal of foods has its label numbers from them; only typed ones can stop fitting. Nothing is saved until the answer.
+    const misfit = label || hasItems ? null : labelFitQuestion(before?.label, parsed.macros);
+    if (misfit) {
+      Alert.alert(misfit.title, misfit.text, [
+        { text: 'Go back', style: 'cancel' },
+        { text: misfit.save, onPress: () => save(misfit.keep) },
+      ]);
+      return;
+    }
     const choice: PhotoChoice = picked ? { kind: 'new', local: picked.local, width: picked.width, height: picked.height } : stored ? { kind: 'keep' } : { kind: 'none' };
     setQueueError(null);
     setBusy(true);
     void saveOnce(
       saving,
-      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...shownMealType(before !== null, timeTouched, when), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId }, choice),
+      () => food.save(before, { ...savedTime({ isNew: !before, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today }), ...shownMealType(before !== null, timeTouched, when), name, note, macros: savedMacros(hasItems, parsed.macros, before), coachMealId, ...copiedLabel(copied, parsed.macros), ...(label ? { label } : {}) }, choice),
       // The phone could not queue the meal: stay here with it still on screen, rather than closing and losing it.
       () => {
         setBusy(false);
@@ -263,6 +279,7 @@ export default function MealScreen() {
       },
     ).then((done) => {
       if (!done) return;
+      if (!before) tapHaptic();
       completeMeal({ variant: hasPhoto ? 'photo' : 'macros' });
       guard.leave(leave);
     });
@@ -297,7 +314,7 @@ export default function MealScreen() {
       footer={
         <View style={styles.footer}>
           <Pressable
-            onPress={save}
+            onPress={() => save()}
             disabled={busy || itemsUnknown}
             accessibilityRole="button"
             accessibilityLabel="Save meal"

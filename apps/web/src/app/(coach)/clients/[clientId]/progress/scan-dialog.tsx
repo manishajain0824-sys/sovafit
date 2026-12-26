@@ -200,7 +200,7 @@ export function ScanDialog({
       onClose={onClose}
       dirty={dirty}
       discardText="The numbers you typed aren’t saved yet."
-      busy={pending}
+      busy={pending || choosePending}
       fullScreenOnPhone
       // Cancel and Save stay pinned under the scrolling form on every size (Save was cut off on iPad).
       footer={

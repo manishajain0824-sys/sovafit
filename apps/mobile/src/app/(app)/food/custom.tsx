@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, type CustomFoodField, type CustomFoodForm, type LoggableFood } from '@caltracker/shared';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
@@ -20,11 +20,11 @@ import { useTheme } from '@/theme/use-theme';
 
 const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] = [
   { key: 'name', label: 'Name', placeholder: 'e.g. Peanut crunch bar' },
-  { key: 'brand', label: 'Brand' },
+  { key: 'brand', label: 'Brand (optional)' },
 ];
 
 /**
- * Create a food: name and brand, "Values per [100] [g|ml]", calories / protein / carbs / fat in a 2-column grid, then
+ * Create a food: name and brand, "Values per [100] [g|ml]" or "1 piece" (what one is called and its weight), calories / protein / carbs / fat in a 2-column grid, then
  * "More from the label". Numbers are typed per that amount and saved per 100 g; the amount becomes "1 serving (40 g)"
  * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
@@ -46,12 +46,11 @@ export default function CustomFoodScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   // The calorie note shows once a number field has been left or Save was pressed, not while typing (and is read out then).
   const [checked, setChecked] = useState(false);
-  // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
-  const [savedBarcode, setSavedBarcode] = useState<string | null>(null);
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
-  const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
+  // A new food: the scanned digits, saved with it (not shown on the page). An edit sends none, so the saved one is kept.
+  const barcode = editId ? null : cleanBarcode(params.barcode);
   const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
 
   useEffect(() => {
@@ -64,7 +63,6 @@ export default function CustomFoodScreen() {
         else {
           setForm(customFoodFormFrom(f));
           setStart(customFoodFormFrom(f));
-          setSavedBarcode(f.barcode ?? null);
         }
         setLoading(false);
       },
@@ -103,9 +101,8 @@ export default function CustomFoodScreen() {
 
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;
-    // An edit leaves the barcode out, so the saved one is kept.
     setChecked(true);
-    const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
+    const r = customFoodPayload(form, workspace.workspaceId, editId, barcode);
     if ('errors' in r) {
       const shown = errorsFromSave(r);
       setProblems(shown.problems);
@@ -144,6 +141,12 @@ export default function CustomFoodScreen() {
     if (isMoreField(key)) setMoreOpen(true);
     setForm((p) => ({ ...p, [key]: v }));
     setFieldErrors((e) => errorsAfterChange(e, key));
+    if (problems.length > 0) setProblems([]);
+  };
+
+  const changeMode = (mode: FoodMode) => {
+    setForm((p) => switchFoodMode(p, mode));
+    setFieldErrors((e) => errorsAfterChange(e, 'mode'));
     if (problems.length > 0) setProblems([]);
   };
 
@@ -194,18 +197,10 @@ export default function CustomFoodScreen() {
           {loadError}
         </ErrorText>
       ) : null}
-      {barcode ? (
-        <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-barcode">
-          <Text style={foodText.overline}>Barcode</Text>
-          <Text style={font(700, 17)} accessibilityLabel={`Barcode ${barcode.split('').join(' ')}`}>
-            {barcode}
-          </Text>
-        </View>
-      ) : null}
       {loading || loadError ? null : (
         <>
           {basics}
-          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} scheme={scheme} />
+          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
           <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
         </>
       )}

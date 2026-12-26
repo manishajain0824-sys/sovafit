@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AcceptInviteRequest, checkBirthDate, type AcceptInviteResponse } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
+import { deleteNewAccount, undoNewAccount, type UndoResult } from '../_shared/undo-new-account.ts';
 
 // Join from the invite link (docs/superpowers/specs/2026-11-05-invite-join-design.md).
 // verify_jwt is off (supabase/config.toml): callers are signed out and, with a publishable key, send no JWT at all.
@@ -18,6 +19,7 @@ type JoinRow = {
   invite_id: string | null;
   status: 'valid' | 'expired' | 'used' | 'not_found';
   email: string | null;
+  workspace_id: string | null;
   user_id: string | null;
   user_confirmed: boolean;
   user_is_coach: boolean;
@@ -44,6 +46,12 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
     const { data } = await admin.rpc('invite_for_join', { token });
     const row = (Array.isArray(data) ? data[0] : data) as JoinRow | undefined;
     return Boolean(row?.user_id);
+  }
+
+  /** The account stays without its date of birth: marked like an older app's join, so Today asks for the date. */
+  async function askForBirthDateLater(userId: string) {
+    const { error } = await admin.auth.admin.updateUserById(userId, { app_metadata: { dob_pending: true } });
+    if (error) logFailure('mark date of birth pending', error);
   }
 
   return async (req: Request): Promise<Response> => {
@@ -134,9 +142,12 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
         : { error: null };
       if (dobError) {
         logFailure('date of birth', dobError);
-        if (createdHere) {
-          const { error } = await admin.auth.admin.deleteUser(userId);
-          if (error) logFailure('remove unused account', error);
+        if (dobError.hint !== 'under_18') {
+          const undo: UndoResult = createdHere ? await undoNewAccount(admin, userId, 'accept-invite') : { kind: 'kept' };
+          if (undo.kind !== 'removed') await askForBirthDateLater(userId);
+          if (undo.kind === 'linked' && undo.workspaceId === row.workspace_id) return json({ ok: true, email: row.email });
+        } else if (createdHere) {
+          await deleteNewAccount(admin, userId, 'accept-invite');
         }
         return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
       }
@@ -150,8 +161,9 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
       if (acceptError) logFailure('accept', acceptError);
       if (createdHere) {
         // Don't leave behind an account nobody asked for.
-        const { error } = await admin.auth.admin.deleteUser(userId);
-        if (error) logFailure('remove unused account', error);
+        const undo = await undoNewAccount(admin, userId, 'accept-invite');
+        // The accept did go through and only its reply was lost: this is a join.
+        if (undo.kind === 'linked' && undo.workspaceId === row.workspace_id) return json({ ok: true, email: row.email });
       } else if (outcome === 'used' || outcome === 'expired' || outcome === 'not_found') {
         // The invite changed under us (another tap, a resend or a cancel), but the account is now confirmed with
         // the password just chosen. Signing in works, and links the coach if an open invite remains.

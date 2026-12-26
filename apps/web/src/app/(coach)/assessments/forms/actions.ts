@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { FORM_NAME_MAX, formCopyName, emptyForm, parseFormDoc } from '@caltracker/shared';
+import { FORM_NAME_MAX, formCopyName, emptyForm, helpLinesLost, parseFormDoc } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -57,7 +57,8 @@ export async function saveForm(
   const { workspaceId } = await requireCoach();
   const name = cleanName(input?.name);
   const doc = parseFormDoc(input?.doc);
-  if (!isUuid(id) || !name || !doc) return fail('form_invalid', 'action:forms.save');
+  // The parse drops a bad help line (lenient for readers); a save refuses it instead of saying "Saved" without it.
+  if (!isUuid(id) || !name || !doc || helpLinesLost(input?.doc)) return fail('form_invalid', 'action:forms.save');
   const quietFail = (code: 'form_save_failed'): ActionFailure => (opts.retry ? { ok: false, code } : fail(code, 'action:forms.save'));
   const supabase = await createServerSupabase();
   let update = supabase.from('form_templates').update({ name, doc: doc as never }).eq('id', id).eq('workspace_id', workspaceId);

@@ -105,6 +105,8 @@ select is(
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_temp_goals(client_id)>auth.users:c', 'nutrition_temp_goals(created_by)>auth.users:n',
+    'nutrition_temp_goals(updated_by)>auth.users:n',
     'nutrition_week_plan_history(client_id)>auth.users:c', 'nutrition_week_plan_history(restored_by)>auth.users:n',
     'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
     'nutrition_week_plans(updated_by)>auth.users:n',

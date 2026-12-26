@@ -85,6 +85,25 @@ describe('mergeDrafts', () => {
     expect(m.unsaved).toHaveLength(2);
   });
 
+  it('the server holds an earlier save of the same tab whose reply never came: what was typed after it wins', () => {
+    const base = started(5);
+    const first = { ...weigh(base, 0, 10), revision: 6 };
+    const kept = { ...weigh(addLogSet(first, first.blocks[0]!.exercises[0]!.id, makeId, T), 0, 100), revision: 6 };
+    const m = mergeDrafts(first, [draft(base, kept, { sent: [first] })]);
+    expect(sets(m.doc)[0]!.actualWeightKg).toBe(100);
+    expect(sets(m.doc)).toHaveLength(sets(kept).length);
+    expect(m.partial).toBe(false);
+  });
+
+  it('another tab\'s save of the same revision is not taken for the tab\'s own', () => {
+    const base = started(5);
+    const first = { ...weigh(base, 0, 10), revision: 6 };
+    const theirs = { ...weigh(base, 0, 55), revision: 6 };
+    const m = mergeDrafts(theirs, [draft(base, { ...weigh(base, 0, 100), revision: 6 }, { sent: [first] })]);
+    expect(sets(m.doc)[0]!.actualWeightKg).toBe(55);
+    expect(m.partial).toBe(true);
+  });
+
   it('merges nothing once the session ended, or from a copy newer than the server, or with no changes', () => {
     const base = started(5);
     const kept = weigh(base, 0, 47);
@@ -126,6 +145,9 @@ describe('which kept copies count', () => {
   it('reads back what it wrote; refuses the old format', () => {
     const d = draft(base, kept);
     expect(decodeDraft(encodeDraft(d))).toEqual(d);
+    const withSent = draft(base, kept, { sent: [base] });
+    expect(decodeDraft(encodeDraft(withSent))).toEqual(withSent);
+    expect(decodeDraft(JSON.stringify({ v: 2, ...d, sent: ['junk'] }))).toEqual(d);
     expect(decodeDraft(JSON.stringify({ base: 1, doc: kept }))).toBeNull();
     expect(decodeDraft(null)).toBeNull();
   });

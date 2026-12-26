@@ -54,6 +54,31 @@ export function groupListStyle(scheme: ThemeName): { card: ViewStyle; separator:
   };
 }
 
+/**
+ * Search steps (drawing 2026-12-24-search-steps): a nested card inside the list card, under the foods already found.
+ * A finished step has a success tick and text2 words; the one still running has the primary ring and the text colour.
+ */
+export function searchStepsStyle(scheme: ThemeName): { box: ViewStyle; done: string; now: string; doneText: string; nowText: string } {
+  const c = colors[scheme];
+  return {
+    box: {
+      ...painterCardStyle('nested', scheme, groupListStyle(scheme).card.borderRadius as number),
+      boxShadow: undefined,
+      gap: 6,
+      padding: undefined,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      marginHorizontal: groupSpace.cardPadding,
+      marginTop: 4,
+      marginBottom: 12,
+    },
+    done: c.success,
+    now: c.primary,
+    doneText: c.text2,
+    nowText: c.text,
+  };
+}
+
 /** The inverted undo bar (rule 27 inverse): text-colour fill, page-colour label, lg shadow. */
 export function undoBarStyle(scheme: ThemeName): { bar: ViewStyle; text: TextStyle; button: ViewStyle; buttonText: TextStyle } {
   const c = colors[scheme];

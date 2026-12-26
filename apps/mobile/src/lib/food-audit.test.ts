@@ -173,9 +173,9 @@ describe('9: a meal the phone could not read yet is not "gone" (no second copy r
     expect(missingMealView('failed')).toBe('offline');
   });
   it('the add screens open the meal with its day; the meal screen uses it', () => {
-    for (const f of ['../app/(app)/food/detail.tsx', '../app/(app)/food/logged-meal.tsx']) {
-      expect(src(f)).toMatch(/router\.push\(\{ pathname: '\/food\/meal', params: \{ id: mealId, day: [a-zA-Z.]+ \} \}\)/);
-    }
+    // The food screen opens the meal only when the add was started from it (MJ, 24 Dec: back to Food otherwise).
+    expect(src('../app/(app)/food/detail.tsx')).toMatch(/router\.dismissTo\(\{ pathname: '\/food\/meal', params: \{ id: mealId, day: day \} \}\)/);
+    expect(src('../app/(app)/food/logged-meal.tsx')).toMatch(/router\.push\(\{ pathname: '\/food\/meal', params: \{ id: mealId, day: [a-zA-Z.]+ \} \}\)/);
     const m = src('../app/(app)/food/meal.tsx');
     expect(m).toMatch(/missingMealView\(params\.day \? food\.statusOf\(params\.day\) : undefined\)/);
     expect(m).toMatch(/testID="meal-missing-retry"/);

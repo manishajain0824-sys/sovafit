@@ -338,7 +338,10 @@ test.describe('Who is it for?: Someone else and New person keep their own state'
     await expect(name).toHaveValue('Bo');
     await expect(who.getByRole('radio', { name: /Someone else/ })).toBeChecked();
     await expect(who.getByRole('radio', { name: 'New person: “Bo”' })).not.toBeChecked();
+    // A typed Name is work: Cancel asks first, and Discard closes.
     await who.getByRole('button', { name: 'Cancel' }).click();
+    await expect(who.getByText('Discard changes?')).toBeVisible();
+    await who.getByRole('button', { name: 'Discard' }).click();
     await expect(who).toBeHidden();
 
     // New person: picked after three letters, then the search keeps focus while the rest is typed, and Start uses it all.

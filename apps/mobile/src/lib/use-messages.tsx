@@ -26,6 +26,7 @@ import { deletePhotoFiles, persistPhoto, photoUri } from './outbox-files';
 import { shouldMarkRead } from './read-rules';
 import { useSession } from './session';
 import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './backoff';
+import { sendAsOutbox } from './send-as';
 import { createRecentGuard } from './shared-read';
 
 export type ThreadItem = Message | OutboxItem;
@@ -105,10 +106,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const box = createOutbox({
       storage: AsyncStorage,
       userId: me,
-      send: async (entry) => {
+      send: sendAsOutbox(me, async (entry) => {
         const row = await sendEntry(entry, workspaceId);
         addMessages([toMessage(row)]);
-      },
+      }),
       onChange: setEntries,
       // The queued photo files go once the message is on the server or the person deleted it.
       onSent: (entry) => deletePhotoFiles(entry.photos),

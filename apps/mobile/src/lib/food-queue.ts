@@ -8,7 +8,7 @@
 //
 // States: 'sending' retries on its own; 'failed' (the server refused, or a photo would not upload) waits for Retry or
 // Discard on the Food screen.
-import type { IsoDate, MealMacros, MealPhotoExt } from '@caltracker/shared';
+import type { IsoDate, LabelFields, LabelKey, MealMacros, MealPhotoExt, NutrientSum } from '@caltracker/shared';
 import { OUTBOX_BACKOFF_MS, OutboxSendError, type OutboxPhoto, type SendFailure } from './outbox';
 import type { KeyValueStorage } from './log-store';
 
@@ -24,6 +24,10 @@ export type MealRecord = {
   name: string | null;
   note: string;
   macros: MealMacros;
+  /** Optional label numbers typed on Type calories (only the typed ones); left out of the save when absent, so a stored value is never cleared. */
+  label?: LabelFields;
+  /** Label numbers an edit took off because they no longer fit: sent as empty, so the stored ones are cleared too. */
+  labelOff?: LabelKey[];
   photo: StoredPhoto | null;
   /** The coach meal this was logged from (its numbers are copied, never referenced). */
   coachMealId: string | null;
@@ -41,6 +45,8 @@ export type MealRecord = {
   mealType?: StoredMealType | null;
   /** Each food's kcal, same order as foodNames (null = unknown); missing on an older cached copy. */
   foodKcals?: (number | null)[];
+  /** The five label numbers as read with the meal (its foods added up, or the typed ones). Never sent; missing on an older cached copy. */
+  nutrients?: NutrientSum;
 };
 
 export type StoredMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -53,7 +59,10 @@ export type LocalMealPhoto = OutboxPhoto & { ext: MealPhotoExt };
 type Base = { opId: string; createdAt: string; state: 'sending' | 'failed'; error?: string | undefined };
 export type FoodOp =
   | (Base & { kind: 'save'; meal: MealRecord; localPhoto: LocalMealPhoto | null; dropPaths: string[] })
-  | (Base & { kind: 'delete'; mealId: string; dropPaths: string[] });
+  | (Base & { kind: 'delete'; mealId: string; dropPaths: string[] })
+  /** Undo took a food out: the meal goes too, but only if nothing is left in it (checked by the server, not here). An app
+   * version that does not know this kind drops it, so it can never become a plain delete. */
+  | (Base & { kind: 'tidy'; mealId: string; dropPaths: string[] });
 
 export const foodQueueKey = (userId: string, workspaceId: string) => `caltracker.foodQueue.${userId}.${workspaceId}`;
 
@@ -86,7 +95,7 @@ function isOp(e: unknown): e is FoodOp {
   if (!isObj(e) || typeof e.opId !== 'string' || typeof e.createdAt !== 'string') return false;
   if (e.state !== 'sending' && e.state !== 'failed') return false;
   if (!Array.isArray(e.dropPaths)) return false;
-  if (e.kind === 'delete') return typeof e.mealId === 'string';
+  if (e.kind === 'delete' || e.kind === 'tidy') return typeof e.mealId === 'string';
   if (e.kind !== 'save' || !isObj(e.meal)) return false;
   const m = e.meal;
   return typeof m.id === 'string' && typeof m.workspaceId === 'string' && typeof m.eatenAt === 'string' && typeof m.eatenOn === 'string' && isObj(m.macros);

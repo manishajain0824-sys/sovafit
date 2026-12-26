@@ -268,7 +268,9 @@ Deno.test('open: fetches, caches and returns the version id', async () => {
   assertEquals(r.json.food.snapshot.per100g.kcal, 120);
   assertEquals(r.json.food.snapshot.servings, [{ label: '1 breast', grams: 174 }]);
   const p = r.store.calls.cache[0] as Record<string, unknown>;
-  assertEquals([p.kind, p.source_id, p.kcal, p.sat_fat], ['usda', '171077', 120, 0]);
+  // USDA gives no saturated fat here: stored and answered as unknown, not 0.
+  assertEquals([p.kind, p.source_id, p.kcal, p.sat_fat], ['usda', '171077', 120, null]);
+  assertEquals(r.json.food.snapshot.per100g.satFat, null);
 });
 
 Deno.test('open: a fresh cached food costs no quota and no fetch', async () => {

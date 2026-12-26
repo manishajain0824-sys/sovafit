@@ -20,6 +20,7 @@ export function ReactionChipRow({
   add,
   commentCount,
   onOpenComments,
+  toWriteBox = false,
 }: {
   chips: ReactionChip[];
   onToggle: (key: ReactionKey) => void;
@@ -29,6 +30,8 @@ export function ReactionChipRow({
   /** Omitted on the post's own page, where the comments are right below. */
   commentCount?: number;
   onOpenComments?: () => void;
+  /** On the opened post, Comment puts the cursor in the write box instead of opening the post. */
+  toWriteBox?: boolean;
 }) {
   const { text, radius, space, scheme } = useTheme();
   const colors = commentColors(scheme);
@@ -61,7 +64,7 @@ export function ReactionChipRow({
         <Pressable
           testID="comments-button"
           accessibilityRole="button"
-          accessibilityLabel={`${comment.accessibilityLabel}. Opens the post.`}
+          accessibilityLabel={`${comment.accessibilityLabel}. ${toWriteBox ? 'Write a comment.' : 'Opens the post.'}`}
           onPress={onOpenComments}
           style={({ pressed }) => [styles.chip, styles.comment, { borderRadius: radius.pill, paddingHorizontal: space[3], backgroundColor: palette.fill, boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
         >

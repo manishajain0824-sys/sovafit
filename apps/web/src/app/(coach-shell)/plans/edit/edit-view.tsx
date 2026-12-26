@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { PlanAccent, PlanDoc, PlanEmphasis, SavedPlan } from '@caltracker/shared';
 import { Button, ButtonLink, ErrorText, PageHeader } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { DiscardPrompt, useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import {
   ACCENTS,
   EMPHASES,
@@ -129,27 +130,9 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
   const pkg = draft.packages.find((p) => p.id === selected) ?? draft.packages[0]!;
   const blocked = problems.length > 0 || badPrices.size > 0;
 
-  // Unsaved-changes guard: closing the tab, and any in-app link while there are unsaved edits.
-  useEffect(() => {
-    if (!dirty) return;
-    const beforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.('a[href]');
-      if (!a || (a as HTMLAnchorElement).target === '_blank' || e.defaultPrevented) return;
-      if (!window.confirm('You have unsaved changes. Leave without saving?')) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener('beforeunload', beforeUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [dirty]);
+  // Unsaved-changes guard: closing the tab (the browser's own message), Back and any in-app link ask "Discard changes?".
+  const guard = useUnsavedGuard(dirty, { message: 'You have unsaved changes. They will be lost.', parentHref: '/plans' });
+  const [removing, setRemoving] = useState(false);
 
   const edit = (next: PlanDoc) => {
     setDraft(next);
@@ -194,8 +177,8 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
       setState(e instanceof StalePlanError ? 'stale' : 'failed');
     }
   }
-  function discard() {
-    if (dirty && !window.confirm('Discard your unsaved changes?')) return;
+  async function discard() {
+    if (!(await guard.confirm())) return;
     setDraft(base.doc);
     setPriceText({});
     setSelected(base.doc.packages[0]!.id);
@@ -212,6 +195,24 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
 
   return (
     <div className={styles.page}>
+      {guard.prompt}
+      {removing ? (
+        <DiscardPrompt
+          historyId="remove-package"
+          title={`Remove ${pkg.name.trim() || 'this package'}?`}
+          titleSafe={false}
+          message="The package and its prices will be removed."
+          keepLabel="Keep it"
+          goLabel="Remove"
+          onAnswer={(go) => {
+            setRemoving(false);
+            if (!go) return;
+            const next = removePackage(draft, pkg.id);
+            edit(next);
+            setSelected(next.packages[0]!.id);
+          }}
+        />
+      ) : null}
       <PageHeader title="Edit Coaching Plans" subtitle="Changes show in the preview. Present always shows the last saved version." />
       <div className={styles.bar} role="region" aria-label="Save">
         <span className={styles.status} aria-live="polite">
@@ -220,7 +221,7 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
         <ButtonLink href="/plans" variant="quiet" phSafe>
           Back
         </ButtonLink>
-        <Button variant="secondary" onClick={discard} disabled={!dirty || state === 'saving'} phSafe>
+        <Button variant="secondary" onClick={() => void discard()} disabled={!dirty || state === 'saving'} phSafe>
           Discard
         </Button>
         <Button onClick={() => void save()} pending={state === 'saving'} disabled={!dirty} phSafe>
@@ -274,12 +275,7 @@ export function Editor({ saved, onSave, onReload }: { saved: SavedPlan; onSave: 
               <Button
                 variant="danger"
                 size="compact"
-                onClick={() => {
-                  if (!window.confirm(`Remove “${pkg.name}” and its prices?`)) return;
-                  const next = removePackage(draft, pkg.id);
-                  edit(next);
-                  setSelected(next.packages[0]!.id);
-                }}
+                onClick={() => setRemoving(true)}
                 disabled={draft.packages.length <= 1}
                 phSafe
               >

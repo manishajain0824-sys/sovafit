@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRoute, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -31,14 +31,18 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { PacketServingField } from '@/components/food/packet-serving-field';
+import { listWrites } from '@/lib/list-writes';
 import { readSavedServing, saveServing } from '@/lib/food-items-api';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { sendFoodAdd, type FoodAdd } from '@/lib/add-food-flow';
+import type { AddedFood } from '@/lib/added-food';
+import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, isMealGone, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { landsOnFood, leaveAddedLine, leaveFailedLine, lineTicket } from '@/lib/food-added-line';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
+import { tapHaptic } from '@/lib/log-notifications';
 import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
@@ -46,7 +50,7 @@ import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity } from '@/theme/theme';
 
 /**
- * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. Opened from Add a meal, the
+ * One food: serving chips, amount (half steps; 10 for g and ml) and the numbers for that amount as they change. Opened from Add a meal, the
  * button reads "Add to Lunch" (the meal and day chosen there) and adds at once; otherwise "Add to" opens the Breakfast / Lunch /
  * Dinner / Snack card (time of day preselected). Recents start at the serving and amount last used. A failed add says so
  * and offers Try again; a repeat can't add the food twice (the add carries a key).
@@ -54,6 +58,8 @@ import { palette, pressedOpacity } from '@/theme/theme';
  */
 export default function FoodDetailScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const screenKey = useRoute().key;
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ fdcId?: string; day?: string; pick?: string }>();
@@ -63,7 +69,16 @@ export default function FoodDetailScreen() {
   const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
   const day = dayParam && dayParam <= today ? dayParam : today;
 
-  const [scannedSaved] = useState(takeScannedNote);
+  // A scanned food is still being saved to Saved > Foods when this opens: the line keeps its place and shows once it is (gone if it isn't).
+  const [scanned] = useState(takeScannedNote);
+  const [scannedSaved, setScannedSaved] = useState<boolean | null>(scanned ? null : false);
+  useEffect(() => {
+    let alive = true;
+    void scanned?.then((kept) => alive && setScannedSaved(kept));
+    return () => {
+      alive = false;
+    };
+  }, [scanned]);
   const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -167,7 +182,7 @@ export default function FoodDetailScreen() {
   const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // One key per add, kept for Try again; a different serving or amount is a different add.
-  const addKey = useRef<{ for: string; key: string } | null>(null);
+  const lastAdd = useRef<{ for: string; add: FoodAdd } | null>(null);
   const lastType = useRef<DefaultMeal | null>(null);
 
   const me = session?.user.id ?? null;
@@ -194,9 +209,9 @@ export default function FoodDetailScreen() {
     setFavBusy(true);
     setFavError(false);
     try {
-      if (fav) await removeFavourite(me, item.versionId);
+      if (fav) await listWrites.track(removeFavourite(me, item.versionId));
       else {
-        await saveFavourite(me, item.versionId, serving.label, quantity);
+        await listWrites.track(saveFavourite(me, item.versionId, serving.label, quantity));
       }
       setFav(!fav);
     } catch {
@@ -213,27 +228,56 @@ export default function FoodDetailScreen() {
     setBusy(true);
     setError(null);
     const what = `${item.versionId}|${serving.label}|${quantity}`;
-    if (addKey.current?.for !== what) addKey.current = { for: what, key: randomUUID() };
+    // False on "Try again": the add that failed may have reached the server all the same.
+    const before = lastAdd.current?.for === what ? lastAdd.current.add : null;
+    const firstTry = before === null;
+    const line = { versionId: item.versionId, servingLabel: serving.label, quantity, key: before?.item.key ?? randomUUID() };
+    const asked: FoodAdd = before?.meal === type && before.day === day ? before : { food: item.snapshot.name, item: line, meal: type, day, sentTo: null };
+    lastAdd.current = { for: what, add: asked };
+    // Read now: once this screen is closed it can't tell any more.
+    const fromFood = landsOnFood(navigation.getState());
+    const ticket = lineTicket();
+    // A picture of the food as it is now: the amount on screen may change while the add is on its way.
+    const n = nutrientsForServings(item.snapshot, serving, quantity);
+    const logged: AddedFood['food'] = { name: item.snapshot.name, macros: { calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat } };
     try {
-      const mealId = await addFoodToDayWithRetry(
-        { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
-        type,
-        day,
-        { versionId: item.versionId, servingLabel: serving.label, quantity, key: addKey.current.key },
-        { isTransient: (e) => e instanceof FoodCallError && e.offline },
+      const sentTo: AddedFood['target'][] = [];
+      const mealId = await sendFoodAdd(
+        {
+          workspaceId,
+          mealRefs: (d) => fetchMealRefs(me, workspaceId, d),
+          add: (to, sent) => {
+            sentTo.push(to);
+            return addFoodToMeal(to, sent);
+          },
+          isTransient: (e) => e instanceof FoodCallError && e.offline,
+          isGone: isMealGone,
+          newId: randomUUID,
+        },
+        asked,
       );
       setCardOpen(false);
-      await food?.loadDay(day);
-      // Back to Food, then the meal it went to (the next screen is the meal view). Its day lets that screen tell "not read
-      // yet" from "gone", so a failed read never invites adding the food a second time (audit 9).
-      // Added from Edit meal's "+ Add food": back to that screen (its typing is kept), not a second copy of it.
+      tapHaptic();
+      // The food goes into its day first, so Food shows it at once; the day is read again behind it. After a retry the
+      // first try may have landed too (its food could already be in the day), so that one waits for the read.
+      const [to] = sentTo;
+      const put = firstTry && sentTo.length === 1 && !!to && !!food?.putAddedFood(day, { mealId, target: to, food: logged });
+      if (!put) await food?.loadDay(day);
+      // Closed while it said "Adding…": the food is in, and there is nothing left to close (dismissAll would close whatever
+      // was opened since) or to say on Food.
+      if (!navigation.isFocused()) return;
+      // Added from Edit meal's "+ Add food": back to that screen (its typing is kept). Anything else: back to where the add
+      // was started (MJ, 24 Dec), with "Added … to Lunch." and Undo when that is Food. Tapping the meal there edits it.
       if (editMealFor(type, day) === mealId) router.dismissTo({ pathname: '/food/meal', params: { id: mealId, day: day } });
       else {
+        if (fromFood) leaveAddedLine({ food: item.snapshot.name, mealId, key: asked.item.key, meal: type, day });
         router.dismissAll();
-        router.push({ pathname: '/food/meal', params: { id: mealId, day: day } });
       }
     } catch (e) {
       setCardOpen(false);
+      // Closed while it said "Adding…": Food says it, with Try again (MJ, 24 Dec). Still open: the message is here.
+      const open = navigation.getState()?.routes.some((r) => r.key === screenKey);
+      if (!open && fromFood) leaveFailedLine({ failed: asked, userId: me, workspaceId }, ticket);
       setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal));
     } finally {
       adding.current = false;
@@ -273,7 +317,7 @@ export default function FoodDetailScreen() {
               onPress={() => void toggleFav()}
               disabled={favBusy || quantity === null}
               accessibilityRole="button"
-              accessibilityLabel={fav ? 'Remove from favourites' : 'Add to favourites'}
+              accessibilityLabel={fav ? 'Remove from favorites' : 'Add to favorites'}
               accessibilityState={{ selected: fav }}
               testID="food-fav-toggle"
               hitSlop={4}
@@ -309,8 +353,13 @@ export default function FoodDetailScreen() {
         </View>
       }
     >
-      {scannedSaved && item ? (
-        <Text style={[font(700, 13), { color: palette.copperText }]} testID="food-scanned-saved">
+      {scannedSaved !== false && item ? (
+        <Text
+          style={[font(700, 13), { color: palette.copperText }, !scannedSaved && styles.unseen]}
+          accessibilityElementsHidden={!scannedSaved}
+          importantForAccessibility={scannedSaved ? 'auto' : 'no-hide-descendants'}
+          testID={scannedSaved ? 'food-scanned-saved' : undefined}
+        >
           {'✓ Saved to Saved > Foods'}
         </Text>
       ) : null}
@@ -332,7 +381,7 @@ export default function FoodDetailScreen() {
         <>
           {favError ? (
             <ErrorText testID="food-fav-error" code="form_save_failed">
-              Couldn't update favourites. Please try again.
+              Couldn't update favorites. Please try again.
             </ErrorText>
           ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
@@ -393,6 +442,7 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  unseen: { opacity: 0 },
   ownRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   licenceLink: { textDecorationLine: 'underline', color: palette.text },
   licenceTap: { minHeight: 44, justifyContent: 'center' },

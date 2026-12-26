@@ -64,6 +64,8 @@ export const LogSubstituteOption = z.object({
   eachSide: z.boolean().optional(),
   /** The plan's Weight per side ("lb / side") for that option; only the planned exercise has it. */
   weightPerSide: z.boolean().optional(),
+  /** The library's "/ leg" or "/ side" wording of that option's exercise, so choosing it moves the label (older options have none). */
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   tempo: z.string().max(40).nullable().optional(),
   sets: z
     .array(z.object({ setType: z.enum(SET_TYPES), target: LogSetTarget }))
@@ -87,6 +89,29 @@ export const LogSwapSnapshot = z.object({
   tempo: z.string().max(40).nullable().optional(),
   substituteId: z.uuid().nullable().default(null),
   substituteOptions: z.array(LogSubstituteOption).max(4).default([]),
+  /**
+   * What the swap(s) did to the sets, at most one entry per set there is (max 30), read and written by swap-weight.ts.
+   * With the key (even empty) every number means what the exercise now says. Without it an older build made the swap or
+   * saved over it: a kg equal to the original's is then still the original's (swapUnmarked).
+   * - `setId`: the set.
+   * - `convertedKg`: the kg the swap, or an Undo, produced for this set by converting it; the set counts as converted
+   *   while its weight is still exactly this (the client changing it makes it their own number). Never pre-fills.
+   * - `exerciseId`, `completedAt`: the exercise the set was ticked on and when. While the set still has that tick and the
+   *   exercise is another one now, it counts for no personal best (doneBeforeSwapSetIds). Without them it is unknown and
+   *   counts as it always did. An entry can have convertedKg, these two, or both.
+   * - `assisted`: whether that exercise was an assisted one (its weight is help, not load), saved with the tick so a swap
+   *   or Undo never has to guess the kind of a number from its size. Absent on marks from before it (swap-weight.ts guesses).
+   * A removed set's entry goes at the next swap (kept until then: a deleted set can be put back).
+   * After Undo or a swap back the snapshot may stay with only these entries, naming the exercise being done (activeSwap reads
+   * that as no swap).
+   */
+  done: z.array(z.object({ setId: z.uuid(), convertedKg: z.number().min(0).max(1000).optional(), exerciseId: z.uuid().optional(), completedAt: z.string().optional(), assisted: z.boolean().optional() })).max(30).optional(),
+  /**
+   * The kinds of number that an exercise since the original doesn't measure, so the swap to it cleared them. After
+   * more swaps an empty one is then the swap's doing, and Undo brings the original's back; without the entry it was
+   * cleared on purpose and stays empty.
+   */
+  cleared: z.array(z.enum(['reps', 'weight', 'duration', 'distance', 'incline', 'level'])).max(6).optional(),
   sets: z
     .array(
       z.object({
@@ -99,6 +124,8 @@ export const LogSwapSnapshot = z.object({
         actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
         actualInclinePct: InclinePct,
         actualLevel: Level,
+        /** The kg here was itself a converted one (an earlier swap and Undo), so it is again when it comes back. */
+        converted: z.boolean().optional(),
       }),
     )
     .max(30),

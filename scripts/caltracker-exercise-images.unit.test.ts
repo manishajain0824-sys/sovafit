@@ -49,7 +49,8 @@ describe('caltracker-exercise-images.json', () => {
     }
   });
 
-  it('has every committed picture as a WebP of at most 1600 px with a 320 px thumbnail', async () => {
+  // Opens every committed picture, so it grows with the library: 4.1 s on a busy GitHub runner, of vitest's 5 s limit.
+  it('has every committed picture as a WebP of at most 1600 px with a 320 px thumbnail', { timeout: 20_000 }, async () => {
     const table = await loadOwnImages();
     for (const entry of Object.values(table.exercises)) {
       for (const objectPath of ownImageObjectPaths(entry)) {

@@ -94,7 +94,7 @@ describe('extrasForDays', () => {
 describe('Today with extra workouts', () => {
   const base = { workoutIds: [] as string[], statuses: {}, coachWorkoutId: null, hasNext: false };
 
-  it('only an extra workout, finished: it takes the rest day’s place, done, with "+ Log a workout anyway" or "Next" under it', () => {
+  it('only an extra workout, finished: it takes the rest day’s place, done, with "+ Add a workout" or "Next" under it', () => {
     expect(todayCards({ ...base, extras: [{ id: 'x1', status: 'completed' }] })).toEqual([
       { kind: 'extra-done', id: 'x1' },
       { kind: 'rest-none', compact: true },

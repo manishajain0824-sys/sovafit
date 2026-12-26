@@ -4,8 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { findBannedWord, validateMealPlan, type MealPlanSlot, type PlanMacros } from '@caltracker/shared';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { dayTargetsValid, type DayTargetsPayload } from '@/lib/meal-plan-week';
 import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { FOOD_NOTES_COLUMNS } from '@/lib/food-notes-view';
+import type { FoodNotesData } from '@/lib/nutrition';
+import { calorieFigures, type CalorieFigures } from '@/lib/client-calories';
+import { loadEnergy } from '@/lib/energy';
+import { listAssignClients, type AssignClient } from '@/lib/meal-plans';
 import { IsoDateSchema, type ErrorCode } from '@caltracker/shared';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -29,7 +35,7 @@ function planCode(error: NonNullable<DbError>, fallback: ErrorCode, where: strin
   }
 }
 
-export type PlanInput = { id: string | null; name: string; note: string; cycleWeeks: number; items: BuilderItem[] };
+export type PlanInput = { id: string | null; name: string; note: string; cycleWeeks: number; items: BuilderItem[]; dayTargets?: DayTargetsPayload | Record<string, never> };
 export type SavePlanOutcome = { ok: true; planId: string; versionId: string | null } | ActionFailure;
 
 /** Saves a plan: new items make a new version (clients already on the plan keep theirs until it is assigned again). */
@@ -42,9 +48,10 @@ export async function saveMealPlan(input: PlanInput): Promise<SavePlanOutcome> {
   if (word) return fail('meal_plan_word_not_allowed', where);
   const checked = validateMealPlan({ name: input.name, note: input.note, cycleWeeks: input.cycleWeeks, items: toPlanItems(input.items.filter((i) => i.week <= input.cycleWeeks)) });
   if (checked.errors.length > 0) return fail('meal_plan_invalid', where);
+  if (!dayTargetsValid(input.dayTargets)) return fail('meal_plan_invalid', where);
 
   const supabase = await createServerSupabase();
-  const p_plan = toSavePlan(workspaceId, { id: input.id, name: input.name, note: input.note, cycleWeeks: input.cycleWeeks }, input.items);
+  const p_plan = toSavePlan(workspaceId, { id: input.id, name: input.name, note: input.note, cycleWeeks: input.cycleWeeks, ...(input.dayTargets !== undefined ? { dayTargets: input.dayTargets } : {}) }, input.items);
   const { data, error } = await supabase.rpc('save_meal_plan', { p_plan: p_plan as never });
   if (error) return planCode(error, 'meal_plan_save_failed', where);
   const out = data as { plan_id: string; version_id: string | null } | null;
@@ -171,4 +178,41 @@ export async function searchPlanSources(q: string): Promise<PlanSources> {
     fat: Number(m.fat_g ?? 0),
   }));
   return { ok: true, recipes: recipeItems, coachMeals: mealItems };
+}
+
+/** BMR, maintenance and weight for the plan page's calories card. Read only, with the coach's own token (RLS). */
+export async function loadClientCalories(clientId: string): Promise<{ ok: true; figures: CalorieFigures } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadClientCalories';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  try {
+    const supabase = await createServerSupabase();
+    return { ok: true, figures: calorieFigures(await loadEnergy(supabase, workspaceId, clientId)) };
+  } catch (e) {
+    return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
+  }
+}
+
+/** One client's row again (her weekly plan included) for the plan page's Try again. Read only, the coach's own token (RLS). */
+export async function loadHersFor(clientId: string): Promise<{ ok: true; client: AssignClient } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadHersFor';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  try {
+    const c = (await listAssignClients(workspaceId)).find((x) => x.id === clientId);
+    return c && c.hersFailed !== true ? { ok: true, client: c } : fail('request_invalid', where);
+  } catch (e) {
+    return failFor({ message: e instanceof Error ? e.message : String(e) }, 'request_invalid', where);
+  }
+}
+
+/** The client's Food notes for the calories card. Read only; opening them marks them seen from the page (markFoodNotesSeen). */
+export async function loadFoodNotesFor(clientId: string): Promise<{ ok: true; notes: FoodNotesData | null } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.loadFoodNotesFor';
+  if (!isUuid(clientId)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.from('client_food_notes').select(FOOD_NOTES_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle();
+  if (error) return failFor(error, 'food_notes_load_failed', where);
+  return { ok: true, notes: data ? { row: data, updatedAt: data.updated_at, seen: data.coach_seen_at !== null } : null };
 }

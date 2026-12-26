@@ -1,13 +1,14 @@
 import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { groupNumber, type MealGroup } from '@caltracker/shared';
-import type { ShownMeal } from '@/lib/food-logic';
+import { nutrientsOfMeals, type ShownMeal } from '@/lib/food-logic';
 import { mealIconTile, palette, pressedOpacity, radius, space, tileFill } from '@/theme/theme';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
 import { FoodSmallPlusButton } from './food-ui';
 import { font, foodText } from './food-type';
 import { MealTypeIcon } from './meal-type-icon';
+import { MoreNutrients } from './more-nutrients';
 import { ThinChevron } from './tab-icons';
 
 /** One line of an open meal: a food's name and its own kcal (null = show nothing here). */
@@ -188,6 +189,7 @@ export function MealRow({ group, onOpen, onAdd, planChip, expanded, onToggle }: 
             </Pressable>
           ))
         : null}
+      {open ? <MoreNutrients sum={nutrientsOfMeals(meals)} of="foods" testID={`food-nutrients-${key}`} style={styles.nutrients} /> : null}
     </View>
   );
 }
@@ -201,6 +203,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   lineName: { flex: 1 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingVertical: 0, paddingLeft: 30 + space[2], paddingRight: 28 + space[2] },
+  // Under the foods, on the same edges as their lines.
+  nutrients: { paddingLeft: 30 + space[2], paddingRight: 28 + space[2], paddingBottom: space[2] },
   tile: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mealIconTile },
   text: { flex: 1, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },

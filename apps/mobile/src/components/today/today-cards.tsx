@@ -45,6 +45,7 @@ import {
 } from '@/lib/today-logic';
 import { fetchAwardBatched } from '@/lib/awards';
 import { newBestCount } from '@/lib/awards-logic';
+import { awardRetryDelayMs } from '@/lib/awards-retry';
 import { fetchLog } from '@/lib/log-api';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -54,20 +55,20 @@ import { foodTodayHref } from '@/lib/food-logic';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { onPhoto, palette, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
-import { SwapIcon } from '@/components/ui/icons';
+import { SwapIcon, TickIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
 const HERO_RADIUS_LOCAL = 24;
-/** The done row's green ✓ circle (pt). */
-const DONE_TICK = 40;
+/** The done row's green ✓ circle (pt), as tall as the title's first line. */
+const DONE_TICK = 28;
 /** The Newest sticker tile's sticker: the hero of the tile (head coach #48, 9 Dec), the name small under it. */
 const STICKER_HERO = 76;
 
@@ -96,7 +97,7 @@ function GoButton({ title, testID, onPress, busy, plain = false }: { title: stri
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ busy, disabled: busy }}
-      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.go, plain && { backgroundColor: colors.primary }, { paddingHorizontal: space[4.5], gap: space[2] }, pressed && styles.pressed]}
     >
       {busy ? <ActivityIndicator color={plain ? colors.onPrimary : photoCard.onPrimary} /> : null}
       <Text style={[text('button'), styles.goText, plain && { color: colors.onPrimary }, bigLabel()]} maxFontSizeMultiplier={1.6}>
@@ -266,7 +267,30 @@ export function WorkoutCard({
             </View>
           )}
         </View>
-        <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+        {/* Side by side; at large text or on a narrow phone Preview wraps under Start (Swap drawing v7, 24 Dec 2026). */}
+        <View pointerEvents="box-none" style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
+          <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
+          {going ? null : (
+            <Pressable
+              testID={`today-preview-${workout.id}`}
+              onPress={onCard}
+              accessibilityRole="button"
+              accessibilityLabel="Preview"
+              accessibilityHint="Shows the whole plan"
+              style={({ pressed }) => [
+                styles.previewPill,
+                { borderRadius: radius.pill, paddingHorizontal: space[4.5] },
+                photo && styles.photoPill,
+                plain && { backgroundColor: colors.card, borderColor: colors.line },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[text('button'), styles.onPhoto, photo && photoTextShadow, ink]} maxFontSizeMultiplier={1.6}>
+                Preview
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </>
   );
@@ -316,26 +340,39 @@ function DoneRow({
 }) {
   const { text, space, restyled, scheme } = useTheme();
   const photo = useCardPhoto(photoIn);
-  // Over the photo (a dark card in both themes, theme.ts onPhoto): the title keeps to PHOTO_TITLE_EDGE of the card,
-  // the sets line and View log to PHOTO_TEXT_EDGE, over the stronger half of the shade.
-  const [cardWidth, setCardWidth] = useState(0);
-  const textLeft = space[4.5] + DONE_TICK + space[3];
-  const upTo = (edge: number, fallback: object) => (photo ? (cardWidth > 0 ? { maxWidth: Math.max(0, cardWidth * edge - textLeft) } : fallback) : null);
-  const textWidth = upTo(PHOTO_TEXT_EDGE, styles.doneTextFallback);
-  const titleWidth = upTo(PHOTO_TITLE_EDGE, styles.doneTitleFallback);
+  const stacked = useStacked();
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
-  const [bests, setBests] = useState<number | null>(null);
+  // Kept with its workout, so another workout's count can never show for a moment.
+  const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
+  const bests = shown?.logId === logId ? shown.n : null;
   useEffect(() => {
     let alive = true;
     if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    void fetchAwardBatched(logId).then((a) => alive && setBests(a ? newBestCount(a) : null));
     return () => {
       alive = false;
     };
   }, [logId, local]);
   const log = local ?? remote;
+  // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
+  const finishedAt = log?.finishedAt ?? null;
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (attempt: number) =>
+      void fetchAwardBatched(logId).then((a) => {
+        if (!alive) return;
+        setBests({ logId, n: a ? newBestCount(a) : null });
+        const wait = a ? null : awardRetryDelayMs(finishedAt, Date.now(), attempt);
+        if (wait !== null) timer = setTimeout(() => read(attempt + 1), wait);
+      });
+    read(0);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [logId, finishedAt]);
   const counts = log ? logSetCount(log) : null;
   const line = doneLine(counts ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS), withTime);
   const summary = (
@@ -346,27 +383,27 @@ function DoneRow({
       accessibilityLabel={`${workout.name} done. ${line}`}
       accessibilityHint="Opens the workout summary"
       style={({ pressed }) => [
-        styles.row,
-        styles.top,
         !upNext && l1Card(scheme),
-        { padding: space[4.5], gap: space[3], minHeight: 64 },
+        { paddingHorizontal: space[4.5], paddingTop: space[4.5], paddingBottom: space[4], gap: space[2], minHeight: 64 },
         photo && !upNext && [styles.photoDone, styles.photoEdge],
         pressed && styles.pressed,
       ]}
-      onLayout={photo ? (e) => setCardWidth(e.nativeEvent.layout.width) : undefined}
     >
-      {photo && !upNext ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
-      <View style={styles.doneTick}>
-        <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
-      </View>
-      <View style={styles.flex}>
+      {photo && !upNext ? <CardPhoto wide photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
+      <View style={[styles.row, styles.top, { gap: space[2.5] }]}>
+        <View style={styles.doneTick}>
+          <TickIcon size={14} strokeWidth={4.2} color={palette.onSuccess} />
+        </View>
         <Text
           testID={`done-${workout.id}`}
-          style={[text('sectionHeading'), restyled && styles.doneTitleRefresh, titleWidth, photo && styles.photoTitleText]}
+          style={[text('sectionHeading'), styles.flex, restyled && styles.doneTitleRefresh, photo && styles.photoTitleText]}
           numberOfLines={photo ? 3 : 2}
         >{`${workout.name} done`}</Text>
-        <Text style={[text('body'), styles.muted, textWidth, photo && styles.photoMuted]}>{line}</Text>
-        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, textWidth, photo && styles.photoCopper, { marginTop: space[2] }]}>
+      </View>
+      {/* Sets and bests at the card's left edge, the link at the right on the same line; large text: the link under them. */}
+      <View style={stacked ? [styles.upNextStacked, { gap: space[1] }] : [styles.row, { gap: space[3] }]}>
+        <Text style={[text('body'), styles.muted, !stacked && styles.flex, photo && styles.photoMuted]}>{line}</Text>
+        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, photo && styles.photoCopper]}>
           View log ›
         </Text>
       </View>
@@ -376,8 +413,8 @@ function DoneRow({
   // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board). With
   // a photo, it spans both rows.
   return (
-    <View style={[l1Card(scheme), styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>
-      {photo ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
+    <View style={[l1Card(scheme), styles.doneShell, styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>
+      {photo ? <CardPhoto wide photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       {summary}
       <UpNextRow upNext={upNext} overPhoto={photo !== null} />
     </View>
@@ -397,11 +434,11 @@ function UpNextRow({ upNext, overPhoto = false }: { upNext: UpNext; overPhoto?: 
       accessibilityLabel={upNext.accessibilityLabel}
       style={({ pressed }) => [
         stacked ? styles.upNextStacked : styles.row,
-        { paddingHorizontal: space[4.5], paddingVertical: space[3], gap: stacked ? space[1] : space[2.5], minHeight: tapTarget.min },
+        { paddingHorizontal: space[4.5], paddingTop: space[3.5], paddingBottom: space[4], gap: stacked ? space[1] : space[3], minHeight: tapTarget.min },
         pressed && styles.pressed,
       ]}
     >
-      {overPhoto ? <View style={[styles.photoDivider, { left: space[4.5] }]} /> : <Divider edge="top" inset={space[4.5]} />}
+      {overPhoto ? <View style={[styles.photoDivider, { left: space[4.5], right: space[4.5] }]} /> : <Divider edge="top" inset={space[4.5]} insetEnd={space[4.5]} />}
       <View style={stacked ? undefined : styles.flex}>
         <Text style={[styles.upNextLabel, overPhoto && styles.photoCopper]}>{upNext.label}</Text>
         <Text testID="today-up-next-name" style={[text('body'), styles.bold, styles.ink, overPhoto && styles.photoTitleText]}>
@@ -450,7 +487,7 @@ export function SwapLogCard({
 }
 
 /**
- * A workout logged today that isn't on the plan (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on
+ * A workout logged today that isn't on the plan (a rest day's "+ Add a workout", Workouts' "+ Log a workout not on
  * the plan"): done, the same row as a planned one ("Run done · … · View log ›"); still going, the quiet card with
  * Resume. It takes the rest day's place, so a client never thinks the workout was lost.
  */
@@ -502,15 +539,17 @@ export function RestCard({
 }: {
   next: WorkoutSummary | null;
   today: string;
-  /** (c) nothing planned: start an unplanned workout. Left out (no button) when the coach doesn't allow it. */
+  /** "+ Add a workout": opens the Log a workout sheet. Left out (no button) when the coach doesn't allow it. */
   onLogAnyway?: (() => void) | undefined;
-  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Log a workout anyway". */
+  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Add a workout". */
   compact?: boolean;
 }) {
   const { text, space, colors, lift, restyled } = useTheme();
   const push = usePushOnce();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
+  // The rest day itself: the filled button, with a next workout or not (approved 24 Dec 2026).
+  const addOnCard = compact ? undefined : onLogAnyway;
   const body = (
     <>
       {compact ? null : (
@@ -527,31 +566,38 @@ export function RestCard({
         </>
       )}
       {next ? (
-        <>
-          <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>
-            <Text style={styles.muted}>Next: </Text>
-            {restNextText(next.name, next.scheduledOn, today)}
-          </Text>
-          <Pressable
-            testID="today-next-preview"
-            onPress={() => push(previewHref(next.id))}
-            accessibilityRole="button"
-            accessibilityLabel={`View ${next.name}`}
-            style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
-          >
-            <Text style={text('sectionHeading')}>View</Text>
-          </Pressable>
-        </>
-      ) : onLogAnyway ? (
+        <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>
+          <Text style={styles.muted}>Next: </Text>
+          {restNextText(next.name, next.scheduledOn, today)}
+        </Text>
+      ) : null}
+      {addOnCard || next ? (
+        // Side by side; at large text sizes View goes under the first button.
+        <View style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
+          {addOnCard ? <AddPill label="Add a workout" testID="today-log-anyway" onPress={addOnCard} /> : null}
+          {next ? (
+            <Pressable
+              testID="today-next-preview"
+              onPress={() => push(previewHref(next.id))}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${next.name}`}
+              style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+            >
+              <Text style={text('sectionHeading')}>View</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {compact && !next && onLogAnyway ? (
         <Pressable
           testID="today-log-anyway"
           onPress={onLogAnyway}
           accessibilityRole="button"
-          accessibilityLabel="Log a workout anyway"
+          accessibilityLabel="Add a workout"
           style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), styles.row, { paddingHorizontal: space[4], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
         >
           <PlusIcon color={colors.text} />
-          <Text style={text('sectionHeading')}>Log a workout anyway</Text>
+          <Text style={text('sectionHeading')}>Add a workout</Text>
         </Pressable>
       ) : null}
     </>
@@ -852,7 +898,7 @@ const styles = StyleSheet.create({
   // The photo card: dark in both themes, the workout's photo across it under the subtle shade (CardPhoto).
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
-  // Over a photo (theme.ts, onPhoto): the title keeps to about PHOTO_TITLE_EDGE of the card, the overline and counts
+  // Over a photo (theme.ts, onPhoto), except the done card (PHOTO_SHADE_WIDE): the title keeps to about PHOTO_TITLE_EDGE of the card, the overline and counts
   // to about PHOTO_TEXT_EDGE, over the stronger half of the shade; every word has the soft shadow.
   photoText: { maxWidth: '66%' },
   photoMeta: { maxWidth: '92%' },
@@ -864,7 +910,7 @@ const styles = StyleSheet.create({
   photoMuted: { color: onPhoto.text2, ...photoTextShadow },
   photoCopper: { color: onPhoto.copper, ...photoTextShadow },
   photoPill: { backgroundColor: onPhoto.pillFill, borderColor: onPhoto.pillEdge, borderWidth: 1 },
-  photoDivider: { position: 'absolute', top: 0, right: 0, height: 1, backgroundColor: onPhoto.divider },
+  photoDivider: { position: 'absolute', top: 0, height: 1, backgroundColor: onPhoto.divider },
   spread: { justifyContent: 'space-between' },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   photoTitle: { fontSize: 32, color: photoCard.text, letterSpacing: -0.3 },
@@ -885,6 +931,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { color: photoCard.onPrimary },
+  previewPill: { minHeight: 52, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   swapPill: {
     minHeight: tapTarget.min,
     flexDirection: 'row',
@@ -898,12 +945,10 @@ const styles = StyleSheet.create({
   restCard: { backgroundColor: palette.card, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden' },
   restTitle: { fontSize: 32, letterSpacing: -0.3 },
   restText: { fontSize: 15.5 },
-  onSuccess: { color: palette.onSuccess },
   doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
-  // Before the card is measured: about PHOTO_TEXT_EDGE and PHOTO_TITLE_EDGE of a phone card (the text column starts 70 pt in).
-  doneTextFallback: { maxWidth: '52%' },
-  doneTitleFallback: { maxWidth: '57%' },
   clip: { overflow: 'hidden' },
+  /** The done card with Up next under it: the two rows carry the padding (18), so the card's own 16 and its 8 gap go. */
+  doneShell: { padding: 0, gap: 0 },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {
     fontFamily: fontFamilyFor('sans', 800),
@@ -945,5 +990,5 @@ const styles = StyleSheet.create({
   /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow); dark: charcoal. */
   whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */
-  doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22 },
+  doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22, lineHeight: 28 },
 });

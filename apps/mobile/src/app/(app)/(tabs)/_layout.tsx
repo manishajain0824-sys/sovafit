@@ -1,5 +1,6 @@
 import { Tabs, useSegments } from 'expo-router';
 import { StyleSheet, Text, type ColorValue } from 'react-native';
+import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
 import { TabIcon } from '@/components/tab-icons';
@@ -7,6 +8,7 @@ import { REFRESH_EXTRA_DARK } from '@/theme/dark-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useUnreadCount } from '@/lib/use-messages';
 import { useGroupUnreadCount } from '@/lib/use-groups';
+import { foodDayReset } from '@/lib/food-day-reset';
 import { useTheme } from '@/theme/use-theme';
 
 /** Tab labels, like iOS's, stop growing past this text size. */
@@ -29,7 +31,9 @@ export default function TabsLayout() {
   const unread = useUnreadCount() + useGroupUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
   // Your week is a hidden tab with no button of its own: the Food tab stays lit while it is open (mockup v19 screen 5).
-  const foodLit = (useSegments() as string[]).includes('your-week');
+  const segments = useSegments() as string[];
+  const foodLit = segments.includes('your-week');
+  useEffect(() => foodDayReset.route(segments), [segments]);
   return (
     <Tabs
       screenOptions={{
@@ -54,6 +58,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="today"
+        listeners={{ tabPress: () => foodDayReset.todayTapped() }}
         options={{
           title: 'Today',
           tabBarButtonTestID: 'tab-today',

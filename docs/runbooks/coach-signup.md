@@ -45,6 +45,9 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
   If the last step's answer is lost, the website checks whether it committed before undoing the account; if even that
   check fails, the account is kept, `signup_complete_unknown` is reported, and the coach is asked to email support
   (an admin checks `coach_signups` for that email and finishes or removes it).
+  If the undo itself fails, the account also stays: `signup_undo_failed` is reported, the server log has the account id,
+  and the coach gets the same message. Before removing such an account by hand, change its email to
+  `undone-<id>@join.invalid`: deleting it under its own email erases every client invite sent to that person.
 
 ## Data kept
 
