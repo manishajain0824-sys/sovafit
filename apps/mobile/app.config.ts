@@ -29,7 +29,13 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     ...(config as ExpoConfig),
     ios: {
       ...config.ios,
-      associatedDomains: UNIVERSAL_LINK_HOSTS.map((host) => `applinks:${host}`),
+      associatedDomains: [
+        ...UNIVERSAL_LINK_HOSTS.map((host) => `applinks:${host}`),
+        // Saved passwords on the website's two hosts (not staging, which only redirects). Written here, not in shared:
+        // universal-links.ts is hashed into the fingerprint of builds already out.
+        'webcredentials:sovafit.app',
+        'webcredentials:coach.sovafit.app',
+      ],
     },
     android: {
       ...config.android,
