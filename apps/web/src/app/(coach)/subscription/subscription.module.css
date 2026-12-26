@@ -52,13 +52,16 @@
 .note a { color: var(--ct-copper-text); }
 
 /* Choosing a plan (approved pictures, 24 Dec 2026). */
-.page .interval { align-self: flex-start; }
+/* As wide as its words: the card is a grid, which would stretch it across. */
+.page .interval { justify-self: start; width: fit-content; max-width: 100%; }
 .page .interval > button { flex: 1 0 auto; min-height: 48px; padding: 0 var(--ct-space-4); font-size: 14px; }
 .page .choose { font-size: 14px; }
 .planList { list-style: none; margin: 0; padding: 0; }
 .planRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); padding: var(--ct-space-3) 0; }
 .planRow + .planRow { border-top: 1px solid var(--ct-divider); }
 .planText { display: grid; gap: 2px; min-width: 0; color: var(--ct-text2); font-size: 13px; line-height: 16px; font-weight: 600; }
+/* The price is as big as the client line (the list rule above would make the last line smaller). */
+.page .card .planText > span:last-child { font-size: 13px; line-height: 16px; }
 .planText > strong { color: var(--ct-text); font-size: 15px; line-height: 20px; font-weight: 800; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

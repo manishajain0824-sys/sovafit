@@ -64,6 +64,13 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await fakeRazorpay(page);
     await open(page);
+    // Drawn small: Monthly/Yearly is only as wide as its words, and the price is as big as the client line.
+    const period = page.getByRole('tablist');
+    await expect(period.getByRole('tab')).toHaveCount(2);
+    expect((await period.boundingBox())!.width).toBeLessThan(220);
+    const lines = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Choose Pro' }) }).locator('strong ~ span');
+    await expect(lines).toHaveCount(2);
+    expect(new Set(await lines.evaluateAll((all) => all.map((l) => getComputedStyle(l).fontSize)))).toEqual(new Set(['13px']));
     await page.getByRole('button', { name: 'Choose Pro' }).press('Enter');
     const step = page.getByRole('dialog', { name: 'Pro, monthly' });
     const box = step.getByRole('checkbox', { name: 'Test words: Pro, each month, $39.' });
