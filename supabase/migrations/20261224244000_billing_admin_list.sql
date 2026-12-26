@@ -233,6 +233,7 @@ alter table public.billing_email_outbox
 --   right_account        "not found" was the answer of the right account, even when the hour is over
 --   paid_twice_listed    receipts: this coach also has a double charge row, which says what to refund
 --   ends_with_trial      never approved: it ends when the trial ends, not after 48 hours
+--   plan_running         rows about a subscription: this coach has a running plan on another one
 --   reason               of an event that was given up: timeout, razorpay_failed, wrong_key, not_saved or other
 -- The most urgent rows come first: money, then what to look at, what is waiting, and the rest.
 create function public.admin_billing_list(p_ws uuid default null, p_limit integer default 200)
@@ -240,6 +241,7 @@ returns table (kind text, workspace_id uuid, workspace_name text, happened_at ti
   subscription_id text, subscription_ended boolean, payment_id text, paid_at timestamptz, amount_minor bigint,
   currency text, other_payment_id text, other_paid_at timestamptz, last_answer text, last_status text,
   last_answered_at timestamptz, delete_allowed_until timestamptz, right_account boolean, paid_twice_listed boolean, ends_with_trial boolean,
+  plan_running boolean,
   can_check boolean, handle_kind text, handle_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -266,6 +268,7 @@ begin
       q.status as asked, q.requested_at, q.failed_reason, b.plan_ended_at,
       u.sub in (select x from private.billing_unapproved_checkouts(b.workspace_id) x) as unapproved,
       (u.place < 2 and b.status in ('active', 'past_due')) as running,
+      (u.place >= 2 and b.status in ('active', 'past_due')) as other_running,
       (b.status = 'trialing' and coalesce(b.trial_ends_at > now(), false)) as in_trial,
       -- The rule of billing_checkout_prepare: Solo chosen in the trial starts when the trial ends.
       (b.status = 'trialing' and coalesce(b.trial_ends_at > now(), false) and exists (select 1 from public.billing_checkout_attempts a
@@ -286,6 +289,8 @@ begin
         -- It ends by itself within 48 hours, or when the trial ends: only a person who wants to delete now needs it sooner.
         when s.unapproved then case when p_ws is not null or (s.made < now() - interval '3 days' and not s.with_trial) then 'never_approved' end
         when s.in_trial then null  -- a plan chosen in the trial: it starts when the trial ends
+        -- The Paid twice row already says to cancel this one. The Delete dialog has no such row, so there it stays.
+        when p_ws is null and exists (select 1 from doubles d where d.two and d.workspace_id = s.ws and d.razorpay_subscription_id = s.sub) then null
         else 'deletion_blocked'
       end as row_kind
     from subs s
@@ -307,12 +312,12 @@ begin
     select case when d.two then 'double_charge_two_subscriptions' else 'double_charge_one_subscription' end as kind,
       d.workspace_id as ws, d.workspace_name as ws_name, d.at as happened_at, null::text as reason, null::text as event_type,
       d.razorpay_subscription_id as sub, d.razorpay_payment_id as pay, d.at as paid_at, d.amount_minor, d.currency,
-      d.other_id, d.other_at, d.other_sub, false as twice, false as with_trial, null::text as handle_kind, null::uuid as handle_id
+      d.other_id, d.other_at, d.other_sub, false as twice, false as with_trial, false as other_running, null::text as handle_kind, null::uuid as handle_id
     from doubles d
     union all
     select 'receipt_held', r.workspace_id, null, r.created_at, r.reason, null, r.razorpay_subscription_id,
       bp.razorpay_payment_id, bp.paid_at, bp.amount_minor, bp.currency, null, null, null,
-      exists (select 1 from doubles d where d.workspace_id = r.workspace_id), false, 'receipt', r.id
+      exists (select 1 from doubles d where d.workspace_id = r.workspace_id), false, false, 'receipt', r.id
     from public.billing_email_outbox r
     left join public.billing_payments bp on bp.id = r.payment_id
     where r.handled_at is null and r.status = 'skipped'
@@ -323,7 +328,7 @@ begin
         when 'cancel_failed' then s.requested_at when 'cancel_waiting' then s.requested_at
         when 'never_approved' then s.made else coalesce(s.plan_ended_at, s.made) end,
       case when s.row_kind = 'cancel_failed' then substring(s.failed_reason from '^still [a-z]{1,20} at Razorpay$') end, null, s.sub,
-      null, null, null, null, null, null, null, false, s.with_trial, null, null
+      null, null, null, null, null, null, null, false, s.with_trial, s.other_running, null, null
     from sub_rows s where s.row_kind is not null
     union all
     select case when e.processed_at is null then 'gave_up' else 'flagged' end, e.ws, e.ws_name, e.received_at,
@@ -333,7 +338,7 @@ begin
         when e.error ~ '^key mode:' then 'wrong_key'
         when e.error ~ '^billing_apply:' then 'not_saved'
         else 'other' end,
-      e.event_type, e.sub, e.pay, e.paid_at, e.amount_minor, e.currency, null, null, null, false, false, case when e.processed_at is not null then 'event' end,
+      e.event_type, e.sub, e.pay, e.paid_at, e.amount_minor, e.currency, null, null, null, false, false, false, case when e.processed_at is not null then 'event' end,
       case when e.processed_at is not null then e.id end
     from events e
     where p_ws is null or e.ws = p_ws
@@ -342,7 +347,7 @@ begin
     exists (select 1 from public.billing_cancel_requests c where c.razorpay_subscription_id in (r.sub, r.other_sub) and c.status = 'confirmed'),
     r.pay, r.paid_at, r.amount_minor, r.currency, r.other_id, r.other_at, k.answer, k.razorpay_status, k.answered_at,
     case when r.ws is not null and r.sub is not null then private.billing_not_found_until(r.ws, r.sub) end,
-    coalesce(k.right_account, false), r.twice, r.with_trial,
+    coalesce(k.right_account, false), r.twice, r.with_trial, r.other_running,
     -- Check works for a subscription of ours whose end isn't saved yet.
     r.kind not in ('double_charge_one_subscription', 'receipt_held', 'flagged') and r.sub is not null
       and private.billing_subscription_workspace(r.sub) is not null

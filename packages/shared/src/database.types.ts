@@ -9055,6 +9055,7 @@ export type Database = {
           paid_at: string
           paid_twice_listed: boolean
           payment_id: string
+          plan_running: boolean
           reason: string
           right_account: boolean
           subscription_ended: boolean

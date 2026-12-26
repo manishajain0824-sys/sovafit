@@ -1,7 +1,7 @@
 -- 20261224244000_billing_admin_list.sql: the admin's list of what needs a person, "mark handled", and the way out when a
 -- coach can't be deleted: only a fresh, proven answer from Razorpay lets a deletion through, never a click.
 begin;
-select plan(107);
+select plan(111);
 
 -- Helpers -------------------------------------------------------------------------------------------------------------
 create or replace function tests.al_new(p_label text) returns uuid language plpgsql as $$
@@ -137,6 +137,14 @@ select results_eq(format($$select payment_id, subscription_id, other_payment_id,
   $$values ('pay2_two'::text, 'sub_two_b'::text, 'pay_two'::text, 199900::bigint, 'INR'::text, false, true, null::text)$$,
   'two subscriptions: refund and cancel the one the plan does not run on');
 select is((select kind from public.admin_billing_list(:'ws_two') where kind like 'double%'), 'double_charge_two_subscriptions', 'as its own kind');
+select is((select string_agg(l.kind, ' ') from public.admin_billing_list() l where l.workspace_id = :'ws_two'), 'double_charge_two_subscriptions',
+  'the big list: one row, it already says to cancel that subscription');
+select results_eq(format($$select subscription_id, plan_running from public.admin_billing_list(%L) where kind = 'deletion_blocked'$$, :'ws_two'),
+  $$values ('sub_two_b'::text, true)$$, 'the Delete dialog keeps its own row, and knows that another plan is running');
+update public.billing_payments set status = 'refunded' where razorpay_payment_id = 'pay2_two';
+select is((select string_agg(l.kind, ' ') from public.admin_billing_list() l where l.workspace_id = :'ws_two'), 'deletion_blocked',
+  'refunded but not cancelled: it may still charge, so the big list shows that');
+update public.billing_payments set status = 'captured' where razorpay_payment_id = 'pay2_two';
 select tests.al('two', 'cancelled', tests.al_sub('sub_two_b'), 'al_two_b_end');
 select results_eq(format($$select payment_id, subscription_id, subscription_ended, can_check from public.admin_billing_list(%L) where kind like 'double%%'$$, :'ws_two'),
   $$values ('pay2_two'::text, 'sub_two_b'::text, true, false)$$, 'one of the two has ended: the row says so');
@@ -218,6 +226,7 @@ select tests.al_pay('lap');
 select tests.al('lap', 'halted', tests.al_sub('sub_lap'), 'al_lap_halted');
 select results_eq(format($$select kind, subscription_id, last_answer, can_check from public.admin_billing_list(%L) where kind <> 'flagged'$$, :'ws_lap'),
   $$values ('deletion_blocked'::text, 'sub_lap'::text, null::text, true)$$, 'no running plan, not proven ended: the deletion is blocked');
+select is((select plan_running from public.admin_billing_list(:'ws_lap') where kind = 'deletion_blocked'), false, 'and no plan is running');
 select public.billing_check_save(null, 'sub_lap', 'there', 'halted');
 select results_eq(format($$select last_answer, last_status, last_answered_at from public.admin_billing_list(%L) where kind = 'deletion_blocked'$$, :'ws_lap'),
   $$values ('there'::text, 'halted'::text, now())$$, 'with what Razorpay answered last, and when');
