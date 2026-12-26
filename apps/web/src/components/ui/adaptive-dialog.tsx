@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -120,7 +121,8 @@ export function AdaptiveDialog({
   const [asking, setAsking] = useState(false);
   const closed = useRef(false);
   const state = useRef({ dirty, busy, onClose });
-  useEffect(() => {
+  // Before the page is drawn: Esc or × in the moment "Saving…" shows must already find the pop-up busy.
+  useLayoutEffect(() => {
     state.current = { dirty, busy, onClose };
   }, [dirty, busy, onClose]);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
@@ -686,7 +686,7 @@ export function NewMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = [name, unit, min, max].some((v) => v.trim() !== '');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  useEffect(() => onBusy(busy), [busy, onBusy]);
+  useLayoutEffect(() => onBusy(busy), [busy, onBusy]); // before the button says so: Esc right then must not close
   const named = name.trim() !== '';
   useEffect(() => onNamed(named), [named, onNamed]);
   const shownUnit = rangeUnit(kind, unit, units);
@@ -778,7 +778,7 @@ function RenameMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = name.trim() !== tile.def.label;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
@@ -852,7 +852,7 @@ function ConfirmPanel({
   const textId = useId();
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
