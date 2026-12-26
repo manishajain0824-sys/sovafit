@@ -74,6 +74,7 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     const facts = (await plan.locator('dl').boundingBox())!;
     const cancel = (await plan.getByRole('button', { name: 'Cancel plan' }).boundingBox())!;
     expect(cancel.y - (facts.y + facts.height)).toBeGreaterThanOrEqual(8);
+    expect(cancel.y - (facts.y + facts.height)).toBeLessThanOrEqual(16);
     await plan.getByRole('button', { name: 'Cancel plan' }).press('Enter');
     const question = page.getByRole('alertdialog', { name: 'Cancel your Pro plan?' });
     await expect(question.getByRole('button', { name: 'Keep my plan' })).toBeFocused();
