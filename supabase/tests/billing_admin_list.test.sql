@@ -1,7 +1,7 @@
 -- 20261224244000_billing_admin_list.sql: the admin's list of what needs a person, "mark handled", and the way out when a
 -- coach can't be deleted: only a fresh, proven answer from Razorpay lets a deletion through, never a click.
 begin;
-select plan(91);
+select plan(105);
 
 -- Helpers -------------------------------------------------------------------------------------------------------------
 create or replace function tests.al_new(p_label text) returns uuid language plpgsql as $$
@@ -137,12 +137,18 @@ select results_eq(format($$select payment_id, subscription_id, other_payment_id,
   $$values ('pay2_two'::text, 'sub_two_b'::text, 'pay_two'::text, 199900::bigint, 'INR'::text, false, true, null::text)$$,
   'two subscriptions: refund and cancel the one the plan does not run on');
 select is((select kind from public.admin_billing_list(:'ws_two') where kind like 'double%'), 'double_charge_two_subscriptions', 'as its own kind');
+select tests.al('two', 'cancelled', tests.al_sub('sub_two_b'), 'al_two_b_end');
+select results_eq(format($$select payment_id, subscription_id, subscription_ended, can_check from public.admin_billing_list(%L) where kind like 'double%%'$$, :'ws_two'),
+  $$values ('pay2_two'::text, 'sub_two_b'::text, true, false)$$, 'one of the two has ended: the row says so');
 -- The plan runs on the later one: the earlier payment is the one to refund.
 update public.workspace_billing set razorpay_subscription_id = 'sub_two_b' where workspace_id = :'ws_two';
 select results_eq(format($$select payment_id, subscription_id from public.admin_billing_list(%L) where kind like 'double%%'$$, :'ws_two'),
   $$values ('pay_two'::text, 'sub_two'::text)$$, 'never the subscription the plan runs on, whichever came first');
 update public.billing_payments set status = 'refunded' where razorpay_payment_id = 'pay_two';
 select is((select count(*)::int from public.admin_billing_list(:'ws_two') where kind like 'double%'), 0, 'refunded: it leaves the list');
+update public.billing_payments set status = 'captured', razorpay_subscription_id = null where razorpay_payment_id = 'pay_two';
+select results_eq(format($$select payment_id, subscription_id from public.admin_billing_list(%L) where kind like 'double%%'$$, :'ws_two'),
+  $$values ('pay_two'::text, null::text)$$, 'subscription unknown: the row stays, only that id is empty');
 select tests.al_new('one') as ws_one \gset
 select tests.al_pay('one');
 select tests.al_second('one', 'sub_one');
@@ -161,6 +167,11 @@ insert into public.billing_email_outbox (workspace_id, kind, email_key, razorpay
 values (:'ws_mail', 'cancelled', 'cancelled:sub_mail', 'sub_mail', 'skipped', 'too_old');
 select results_eq(format($$select kind, reason, payment_id, handle_kind, handle_id::text from public.admin_billing_list(%L)$$, :'ws_mail'),
   format($$values ('receipt_held'::text, 'amount_differs'::text, 'pay_mail'::text, 'receipt'::text, %L::text)$$, :'held'), 'a held receipt, with its reason; an ordinary skip is not listed');
+
+select is((select paid_twice_listed from public.admin_billing_list(:'ws_mail') where kind = 'receipt_held'), false, 'no paid-twice row for this coach');
+select tests.al_second('mail', 'sub_mail');
+select is((select paid_twice_listed from public.admin_billing_list(:'ws_mail') where kind = 'receipt_held'), true, 'now there is one, and the receipt row can point to it');
+delete from public.billing_payments where razorpay_payment_id = 'pay2_mail';
 
 -- Cancels ---------------------------------------------------------------------------------------------------------------------
 select tests.al_new('can') as ws_can \gset
@@ -186,10 +197,20 @@ select tests.al_event('al_noise', 'subscription.cancelled', 'sub_never_ours', 'u
 select tests.al_event('al_unknown', 'subscription.charged', 'sub_never_ours', 'unknown_subscription', null, true) as ev_unknown \gset
 select results_eq(format($$select kind, reason, event_type, subscription_id, can_check, handle_kind from public.admin_billing_list(%L) order by kind$$, :'ws_ev'),
   $$values ('flagged'::text, 'charge_after_cancel'::text, 'subscription.charged'::text, 'sub_ev'::text, false, 'event'::text),
-    ('gave_up', 'razorpay subscriptions call failed (500)', 'subscription.cancelled', 'sub_ev', true, null)$$,
+    ('gave_up', 'razorpay_failed', 'subscription.cancelled', 'sub_ev', true, null)$$,
   'given up after 10 tries, and flagged; not one that is still tried, not one that went well');
 select results_eq($$select event_type, workspace_id from public.admin_billing_list() where subscription_id = 'sub_never_ours'$$,
   $$values ('subscription.charged'::text, null::uuid)$$, 'a charge on an unknown subscription is listed, the end of one is not');
+
+-- Errors are our own words: text from the database or Razorpay never leaves it.
+select tests.al_event('al_err_' || k, 'refund.processed', 'sub_err_' || k, null, e, false, 10)
+from (values ('time', 'Signal timed out.'), ('key', 'key mode: a test key'), ('apply', 'billing_apply: 23505 Key (email)=(ann@x.y)'), ('else', 'ann@x.y said no')) v (k, e);
+select is((select string_agg(reason, ' ' order by reason) from public.admin_billing_list() where subscription_id like 'sub_err_%'), 'not_saved other timeout wrong_key', 'an error is one of our words');
+insert into public.billing_events (razorpay_event_id, event_type, payload, attempts, error)
+values ('al_refund', 'refund.processed', '{"payload":{"refund":{"entity":{"payment_id":"pay_ev"}}}}', 10, 'Signal timed out.');
+select results_eq(format($$select workspace_id, payment_id, subscription_id from public.admin_billing_list(%L) where event_type = 'refund.processed'$$, :'ws_ev'),
+  format($$values (%L::uuid, 'pay_ev'::text, null::text)$$, :'ws_ev'), 'a refund names only the payment: the coach comes from there');
+delete from public.billing_events where razorpay_event_id = 'al_refund';
 
 -- What blocks a deletion ---------------------------------------------------------------------------------------------------------
 select tests.al_new('lap') as ws_lap \gset
@@ -200,10 +221,18 @@ select results_eq(format($$select kind, subscription_id, last_answer, can_check 
 select public.billing_check_save(null, 'sub_lap', 'there', 'halted');
 select results_eq(format($$select last_answer, last_status, last_answered_at from public.admin_billing_list(%L) where kind = 'deletion_blocked'$$, :'ws_lap'),
   $$values ('there'::text, 'halted'::text, now())$$, 'with what Razorpay answered last, and when');
+select is(public.admin_coach_delete_preview(:'ws_lap') ->> 'blocker_kind', 'may_charge', 'the Delete window: it may still charge');
 select tests.al_new('try') as ws_try \gset
 update public.workspace_billing set status = 'free', trial_ends_at = now() - interval '1 day' where workspace_id = :'ws_try';
 select tests.al_checkout('try', 'sub_try', '1 hour');
 select is(tests.al_kinds('try'), 'never_approved', 'only a checkout nobody approved: its own row, in the Delete dialog');
+select is(public.admin_coach_delete_preview(:'ws_try') ->> 'blocker_kind', 'never_approved', 'the Delete window: nobody approved it');
+update public.workspace_billing set status = 'trialing', trial_ends_at = now() + interval '5 days' where workspace_id = :'ws_try';
+select is((select ends_with_trial from public.admin_billing_list(:'ws_try')), false, 'Pro in the trial: 48 hours');
+update public.billing_checkout_attempts set tier_code = 'solo' where razorpay_subscription_id = 'sub_try';
+select is((select ends_with_trial from public.admin_billing_list(:'ws_try')), true, 'Solo in the trial: when the trial ends');
+update public.billing_checkout_attempts set tier_code = 'pro' where razorpay_subscription_id = 'sub_try';
+update public.workspace_billing set status = 'free', trial_ends_at = now() - interval '1 day' where workspace_id = :'ws_try';
 select is((select count(*)::int from public.admin_billing_list() where subscription_id = 'sub_try'), 0, 'not on the big list: it ends by itself');
 update public.billing_checkout_attempts set created_at = now() - interval '4 days' where razorpay_subscription_id = 'sub_try';
 select is((select kind from public.admin_billing_list() where subscription_id = 'sub_try'), 'never_approved', 'until it should have ended by now');
@@ -218,6 +247,7 @@ select ok(tests.al_blocked('try'), 'still blocked');
 select is((public.billing_check_save(:'adm', 'sub_try', 'not_found', null, 'plan_al_pro') ->> 'delete_allowed_until')::timestamptz, now() + interval '1 hour',
   'not found, and the same key read its own plan: allowed for an hour');
 select ok(not tests.al_blocked('try'), 'no longer blocked');
+select is(public.admin_coach_delete_preview(:'ws_try') ->> 'blocker_kind', '', 'and the Delete window has no blocker');
 select is((select delete_allowed_until from public.admin_billing_list(:'ws_try')), now() + interval '1 hour', 'the list says until when');
 update private.billing_subscription_checks set answered_at = now() - interval '61 minutes' where subscription_id = 'sub_try';
 select ok(tests.al_blocked('try'), 'an hour later it blocks again');
@@ -286,6 +316,10 @@ select results_eq(format($$select admin_id::text, details ->> 'subscription_id',
 select is(public.billing_check_target(:'adm', 'sub_lap'), jsonb_build_object('workspace_id', :'ws_lap', 'plan_id', 'plan_al_pro'), 'the lookup gives the coach and the plan');
 
 -- Mark handled ----------------------------------------------------------------------------------------------------------------------------
+update public.admin_secure_sessions set code_at = now() - interval '11 minutes' where user_id = :'adm';
+select throws_ok(format($$select public.admin_billing_mark_handled('event', %L, 'done')$$, :'ev_flag'), '42501', 'admin: fresh code needed', 'a code over 10 minutes old: asked again');
+select lives_ok('select * from public.admin_billing_list()', 'the list itself needs no new code');
+update public.admin_secure_sessions set code_at = now() where user_id = :'adm';
 select throws_ok(format($$select public.admin_billing_mark_handled('event', %L, '  x ')$$, :'ev_flag'), '22023', 'note_required', 'a note is required');
 select throws_ok(format($$select public.admin_billing_mark_handled('event', %L, null)$$, :'ev_flag'), '22023', 'note_required', 'no note at all: refused');
 select throws_ok(format($$select public.admin_billing_mark_handled('event', %L, %L)$$, :'ev_flag', repeat('x', 501)), '22023', 'note_required', 'nor a note that is too long');
@@ -310,6 +344,8 @@ select throws_ok(format($$update public.billing_events set handled_at = now() wh
 
 -- The big list, and what it never shows -------------------------------------------------------------------------------------------------------
 select ok(exists (select 1 from public.admin_billing_list() where workspace_id = :'ws_lap' and kind = 'deletion_blocked'), 'the big list has every coach');
+select ok((select min(n) filter (where kind = 'gave_up') > max(n) filter (where kind = 'deletion_blocked') and min(n) filter (where kind = 'flagged') > max(n) filter (where kind = 'deletion_blocked')
+  from (select kind, row_number() over () as n from public.admin_billing_list()) l), 'money first, what is stuck last');
 update public.workspaces set is_test = true where id = :'ws_lap';
 select ok(not exists (select 1 from public.admin_billing_list() where workspace_id = :'ws_lap'), 'but no test workspaces');
 select ok(exists (select 1 from public.admin_billing_list(:'ws_lap') where kind = 'deletion_blocked'), 'which the Delete dialog does show');

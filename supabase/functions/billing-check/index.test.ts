@@ -7,7 +7,7 @@ type Read = string | Error; // a subscription status, or a failed read
 const GONE = () => new RazorpayNotFound('razorpay subscriptions call failed (400)');
 const UNTIL = '2026-12-26T11:00:00+00:00';
 interface Options {
-  user?: boolean; owner?: string; target?: string; planId?: string | null; reads?: Read[]; plan?: string | Error; noApi?: boolean;
+  user?: boolean; owner?: string; ownerSays?: string; fresh?: boolean; target?: string; planId?: string | null; reads?: Read[]; plan?: string | Error; noApi?: boolean;
   processFails?: boolean; saveFails?: string; until?: string | null; alreadySaved?: boolean; answersAs?: string;
 }
 
@@ -19,7 +19,7 @@ function setup(o: Options = {}) {
   let ended = o.alreadySaved ?? false;
   const caller = {
     auth: { getUser: () => Promise.resolve(o.user === false ? { data: { user: null }, error: { message: 'bad' } } : { data: { user: { id: 'admin-1' } }, error: null }) },
-    rpc: (name: string) => (calls.push(name), Promise.resolve({ data: null, error: o.owner ? { code: o.owner, message: 'x' } : null })),
+    rpc: (name: string) => (calls.push(name), Promise.resolve({ data: o.owner ? null : (o.fresh ?? true), error: o.owner ? { code: o.owner, message: o.ownerSays ?? 'x' } : null })),
   } as unknown as SupabaseClient;
   const admin = {
     rpc: (name: string, args: Record<string, unknown>) => {
@@ -57,7 +57,7 @@ function setup(o: Options = {}) {
 }
 
 Deno.test('only a signed-in owner admin with two-step: everyone else is refused before anything is read', async () => {
-  for (const [o, init, status] of [[{}, { headers: {} }, 401], [{ user: false }, {}, 401], [{ owner: '42501' }, {}, 403], [{ owner: 'XX000' }, {}, 403], [{ target: '42501' }, {}, 403]] as [Options, RequestInit, number][]) {
+  for (const [o, init, status] of [[{}, { headers: {} }, 401], [{ user: false }, {}, 401], [{ owner: '42501' }, {}, 403], [{ owner: 'XX000' }, {}, 403], [{ fresh: false }, {}, 403], [{ owner: '42501', ownerSays: 'admin: fresh code needed' }, {}, 428], [{ target: '42501' }, {}, 403]] as [Options, RequestInit, number][]) {
     const t = setup(o);
     assertEquals((await t.call(undefined, init)).status, status);
     assertEquals([t.calls.some((c) => c.startsWith('read')), t.saved], [false, []]);

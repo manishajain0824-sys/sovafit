@@ -14,6 +14,7 @@ import { createRazorpayApi, keyModeProblem, readSubscription, type RazorpayApi, 
 //                   then. Null: not proven, or we know that it was approved once; it keeps blocking
 //       unreadable  no answer, or one we don't understand
 //   400 bad request   401 no or bad JWT   403 not an owner admin / not signed in with two-step
+//   428 { error: 'fresh_code' }   the admin's last 6-digit code is over 10 minutes old, as for the other owner changes
 //   404 not one of our subscriptions   500 { error: 'retry' }   the answer could not be saved: nothing changed
 // It never cancels, refunds or changes anything at Razorpay. A press proves nothing: only Razorpay's answer counts, and an
 // end is read a second time by the webhook's own processing before billing_apply saves it. Called by the admin site's
@@ -71,10 +72,12 @@ export function createHandler({ supabaseAdmin: admin, createCallerClient, api, k
     const { data: userData, error: userError } = await caller.auth.getUser(authHeader.slice('Bearer '.length));
     if (userError || !userData.user) return json({ error: 'unauthorized' }, 401);
     const adminId = userData.user.id;
-    // Owner admin with two-step, from the caller's own JWT. The database functions check the owner again by id.
-    const { error: ownerError } = await caller.rpc('admin_require_owner');
-    if (ownerError) {
-      if (ownerError.code !== '42501') console.error('billing-check: owner check failed', ownerError.code ?? '');
+    // Owner admin with two-step and a code from the last 10 minutes, from the caller's own JWT (as admin-coach's delete).
+    // The database functions check the owner again by id.
+    const { data: fresh, error: ownerError } = await caller.rpc('admin_require_owner_fresh');
+    if (ownerError?.message === 'admin: fresh code needed') return json({ error: 'fresh_code' }, 428);
+    if (ownerError || fresh !== true) {
+      if (ownerError && ownerError.code !== '42501') console.error('billing-check: owner check failed', ownerError.code ?? '');
       return json({ error: 'forbidden' }, 403);
     }
 

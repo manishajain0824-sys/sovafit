@@ -43,7 +43,7 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 
 ## The admin's list and the way out of a blocked deletion
 - `admin_billing_list` (owner admins): what needs a person, one row each. With a workspace id: that coach only, for the Delete dialog.
-- `admin_billing_mark_handled`: a flagged event or a held receipt, with a note. Nothing changes at Razorpay and nothing is sent. An event that was given up can't be marked: it was never applied, so fix it first.
+- `admin_billing_mark_handled`: a flagged event or a held receipt, with a note. Nothing changes at Razorpay and nothing is sent. Like the other owner changes it asks for a 6-digit code from the last 10 minutes; so does `billing-check`. An event that was given up can't be marked: it was never applied, so fix it first.
 - The function `billing-check` asks Razorpay about one subscription now. It only reads. Ended: saved through `billing_apply` like the daily check. "Not found" allows the deletion for one hour, and only when the same key could read the plan the subscription was made on, the checkout is over a day old, and nobody ever approved it. Checkouts from before `razorpay_plan_id` was saved can't be proven this way and stay blocked.
 - Deploy order: migration 20261224244000, then billing-check, billing-checkout and billing-retry.
 

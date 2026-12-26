@@ -137,6 +137,45 @@ language sql stable security definer set search_path = '' as $$
   end;
 $$;
 
+-- The Delete coach window, as in 20261110004000; new: blocker_kind, so the window can say what fits.
+--   may_charge       a subscription that was approved, or that we can't tell
+--   never_approved   only checkouts nobody approved: there is no plan to cancel
+--   other            not about Razorpay; '' = nothing blocks
+create or replace function public.admin_coach_delete_preview(p_workspace_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_name text;
+  v_owner uuid;
+  v_blocker text;
+  v_kind text;
+begin
+  perform private.admin_require('owner');
+  select w.name into v_name from public.workspaces w where w.id = p_workspace_id;
+  if v_name is null then
+    raise exception 'admin: no such workspace' using errcode = 'P0002';
+  end if;
+  select m.user_id into v_owner from public.workspace_members m
+  where m.workspace_id = p_workspace_id and m.role = 'owner' order by m.created_at limit 1;
+  v_blocker := private.admin_delete_coach_blocker(auth.uid(), p_workspace_id);
+  v_kind := case
+    when v_blocker = '' then ''
+    when position('Razorpay may still charge' in v_blocker) = 0 then 'other'
+    when exists (select 1 from private.billing_unended_subscriptions(p_workspace_id) u
+      where u.sub not in (select x from private.billing_unapproved_checkouts(p_workspace_id) x)) then 'may_charge'
+    else 'never_approved'
+  end;
+  return jsonb_build_object(
+    'workspace_id', p_workspace_id,
+    'workspace_name', v_name,
+    'coach_id', v_owner,
+    'coach_name', private.admin_name(v_owner),
+    'counts', private.admin_workspace_counts(p_workspace_id),
+    'delete_account_ids', to_jsonb(private.admin_workspace_accounts_to_delete(p_workspace_id)),
+    'blocker', v_blocker,
+    'blocker_kind', v_kind);
+end;
+$$;
+
 -- 4. Running plans, about once a week --------------------------------------------------------------------------------------
 -- claim_billing_unended leaves them out and claim_billing_reconcile waits for the end of the paid period (up to a year).
 create function public.claim_billing_running(p_limit integer default 25)
@@ -186,12 +225,17 @@ alter table public.billing_email_outbox
 
 -- p_ws null: every coach, without test workspaces. With p_ws: that coach only (the Delete coach dialog), and then also a
 -- checkout nobody approved, however new. Ids, amounts, dates and our own words only: never card, UPI, contact details or
--- the message itself.
+-- the message itself. Errors come as one of our own words, never as text from Razorpay or the database.
+--   subscription_ended   its end is saved; for a double charge: one of the two subscriptions has ended
+--   paid_twice_listed    receipts: this coach also has a double charge row, which says what to refund
+--   ends_with_trial      never approved: it ends when the trial ends, not after 48 hours
+--   reason               of an event that was given up: timeout, razorpay_failed, wrong_key, not_saved or other
+-- The most urgent rows come first: money, then what to look at, what is waiting, and the rest.
 create function public.admin_billing_list(p_ws uuid default null, p_limit integer default 200)
 returns table (kind text, workspace_id uuid, workspace_name text, happened_at timestamptz, reason text, event_type text,
   subscription_id text, subscription_ended boolean, payment_id text, paid_at timestamptz, amount_minor bigint,
   currency text, other_payment_id text, other_paid_at timestamptz, last_answer text, last_status text,
-  last_answered_at timestamptz, delete_allowed_until timestamptz, can_check boolean, handle_kind text, handle_id uuid)
+  last_answered_at timestamptz, delete_allowed_until timestamptz, paid_twice_listed boolean, ends_with_trial boolean, can_check boolean, handle_kind text, handle_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.admin_require('owner');
@@ -206,7 +250,7 @@ begin
   ), doubles as (
     -- Two payments for the same time (the rule of billing_queue_receipt). x is the one to refund: the one that isn't on
     -- the subscription the plan runs on, else the later one.
-    select x.*, o.razorpay_payment_id as other_id, o.at as other_at,
+    select x.*, o.razorpay_payment_id as other_id, o.at as other_at, o.razorpay_subscription_id as other_sub,
       x.razorpay_subscription_id is distinct from o.razorpay_subscription_id as two
     from paid x
     join paid o on o.workspace_id = x.workspace_id and o.id <> x.id
@@ -217,7 +261,10 @@ begin
       q.status as asked, q.requested_at, q.failed_reason, b.plan_ended_at,
       u.sub in (select x from private.billing_unapproved_checkouts(b.workspace_id) x) as unapproved,
       (u.place < 2 and b.status in ('active', 'past_due')) as running,
-      (b.status = 'trialing' and coalesce(b.trial_ends_at > now(), false)) as in_trial
+      (b.status = 'trialing' and coalesce(b.trial_ends_at > now(), false)) as in_trial,
+      -- The rule of billing_checkout_prepare: Solo chosen in the trial starts when the trial ends.
+      (b.status = 'trialing' and coalesce(b.trial_ends_at > now(), false) and exists (select 1 from public.billing_checkout_attempts a
+        where a.razorpay_subscription_id = u.sub and a.tier_code = 'solo')) as with_trial
     from public.workspace_billing b
     cross join lateral private.billing_unended_subscriptions(b.workspace_id) u
     left join private.billing_subscription_checks k on k.subscription_id = u.sub
@@ -232,17 +279,19 @@ begin
         when s.asked = 'open' then case when s.requested_at < now() - interval '15 minutes' then 'cancel_waiting' end
         when s.running then null
         -- It ends by itself within 48 hours, or when the trial ends: only a person who wants to delete now needs it sooner.
-        when s.unapproved then case when p_ws is not null or (s.made < now() - interval '3 days' and not s.in_trial) then 'never_approved' end
+        when s.unapproved then case when p_ws is not null or (s.made < now() - interval '3 days' and not s.with_trial) then 'never_approved' end
         when s.in_trial then null  -- a plan chosen in the trial: it starts when the trial ends
         else 'deletion_blocked'
       end as row_kind
     from subs s
   ), events as (
-    select e.*, coalesce(e.workspace_id, private.billing_subscription_workspace(i.sub)) as ws, i.sub, i.pay
+    select e.*, coalesce(e.workspace_id, private.billing_subscription_workspace(i.sub), bp.workspace_id) as ws, i.sub, i.pay,
+      bp.paid_at, bp.amount_minor, bp.currency, coalesce(e.workspace_name, bp.workspace_name) as ws_name
     from public.billing_events e
     cross join lateral (select e.payload #>> '{payload,subscription,entity,id}' as sub,
       coalesce(e.payload #>> '{payload,payment,entity,id}', e.payload #>> '{payload,refund,entity,payment_id}',
         e.payload #>> '{payload,dispute,entity,payment_id}') as pay) i
+    left join public.billing_payments bp on bp.razorpay_payment_id = i.pay
     where e.handled_at is null
       and ((e.processed_at is null and e.attempts >= 10)
         or (e.processed_at is not null and (e.error is not null or e.flag is not null)
@@ -253,11 +302,12 @@ begin
     select case when d.two then 'double_charge_two_subscriptions' else 'double_charge_one_subscription' end as kind,
       d.workspace_id as ws, d.workspace_name as ws_name, d.at as happened_at, null::text as reason, null::text as event_type,
       d.razorpay_subscription_id as sub, d.razorpay_payment_id as pay, d.at as paid_at, d.amount_minor, d.currency,
-      d.other_id, d.other_at, null::text as handle_kind, null::uuid as handle_id
+      d.other_id, d.other_at, d.other_sub, false as twice, false as with_trial, null::text as handle_kind, null::uuid as handle_id
     from doubles d
     union all
     select 'receipt_held', r.workspace_id, null, r.created_at, r.reason, null, r.razorpay_subscription_id,
-      bp.razorpay_payment_id, bp.paid_at, bp.amount_minor, bp.currency, null, null, 'receipt', r.id
+      bp.razorpay_payment_id, bp.paid_at, bp.amount_minor, bp.currency, null, null, null,
+      exists (select 1 from doubles d where d.workspace_id = r.workspace_id), false, 'receipt', r.id
     from public.billing_email_outbox r
     left join public.billing_payments bp on bp.id = r.payment_id
     where r.handled_at is null and r.status = 'skipped'
@@ -267,21 +317,26 @@ begin
     select s.row_kind, s.ws, null, case s.row_kind when 'ended_not_saved' then s.answered_at when 'not_found' then s.answered_at
         when 'cancel_failed' then s.requested_at when 'cancel_waiting' then s.requested_at
         when 'never_approved' then s.made else coalesce(s.plan_ended_at, s.made) end,
-      case when s.row_kind = 'cancel_failed' then s.failed_reason end, null, s.sub, null, null, null, null, null, null, null, null
+      case when s.row_kind = 'cancel_failed' then substring(s.failed_reason from '^still [a-z]{1,20} at Razorpay$') end, null, s.sub,
+      null, null, null, null, null, null, null, false, s.with_trial, null, null
     from sub_rows s where s.row_kind is not null
     union all
-    select case when e.processed_at is null then 'gave_up' else 'flagged' end, e.ws, e.workspace_name, e.received_at,
-      coalesce(e.flag, e.error), e.event_type, e.sub, coalesce(e.pay, bp.razorpay_payment_id), bp.paid_at, bp.amount_minor,
-      bp.currency, null, null, case when e.processed_at is not null then 'event' end,
+    select case when e.processed_at is null then 'gave_up' else 'flagged' end, e.ws, e.ws_name, e.received_at,
+      case when e.processed_at is not null then coalesce(substring(e.flag from '^[a-z_]{1,80}$'), 'other')
+        when e.error ~* 'timed? ?out' then 'timeout'
+        when e.error ~ '^razorpay [a-z]+ call failed' then 'razorpay_failed'
+        when e.error ~ '^key mode:' then 'wrong_key'
+        when e.error ~ '^billing_apply:' then 'not_saved'
+        else 'other' end,
+      e.event_type, e.sub, e.pay, e.paid_at, e.amount_minor, e.currency, null, null, null, false, false, case when e.processed_at is not null then 'event' end,
       case when e.processed_at is not null then e.id end
     from events e
-    left join public.billing_payments bp on bp.razorpay_payment_id = e.pay
     where p_ws is null or e.ws = p_ws
   )
   select r.kind, r.ws, coalesce(w.name, r.ws_name), r.happened_at, r.reason, r.event_type, r.sub,
-    exists (select 1 from public.billing_cancel_requests c where c.razorpay_subscription_id = r.sub and c.status = 'confirmed'),
+    exists (select 1 from public.billing_cancel_requests c where c.razorpay_subscription_id in (r.sub, r.other_sub) and c.status = 'confirmed'),
     r.pay, r.paid_at, r.amount_minor, r.currency, r.other_id, r.other_at, k.answer, k.razorpay_status, k.answered_at,
-    case when r.ws is not null and r.sub is not null then private.billing_not_found_until(r.ws, r.sub) end,
+    case when r.ws is not null and r.sub is not null then private.billing_not_found_until(r.ws, r.sub) end, r.twice, r.with_trial,
     -- Check works for a subscription of ours whose end isn't saved yet.
     r.kind not in ('double_charge_one_subscription', 'receipt_held', 'flagged') and r.sub is not null
       and private.billing_subscription_workspace(r.sub) is not null
@@ -291,7 +346,9 @@ begin
   left join public.workspaces w on w.id = r.ws
   left join private.billing_subscription_checks k on k.subscription_id = r.sub
   where p_ws is not null or not coalesce(w.is_test, false)
-  order by r.happened_at desc nulls last, r.kind, r.sub, r.pay, r.handle_id
+  order by array_position(array['cancel_failed', 'double_charge_two_subscriptions', 'double_charge_one_subscription', 'deletion_blocked',
+      'receipt_held', 'flagged', 'cancel_waiting', 'ended_not_saved', 'not_found', 'never_approved', 'gave_up'], r.kind),
+    r.happened_at desc nulls last, r.sub, r.pay, r.handle_id
   limit least(greatest(coalesce(p_limit, 200), 1), 500);
 end;
 $$;
@@ -305,6 +362,7 @@ declare
   v_about text;
 begin
   perform private.admin_require('owner');
+  perform private.admin_require_fresh();  -- can't be undone: a code from the last 10 minutes, like the other owner changes
   if char_length(v_note) not between 3 and 500 then
     raise exception 'note_required' using errcode = '22023';
   end if;

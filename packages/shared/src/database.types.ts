@@ -9041,6 +9041,7 @@ export type Database = {
           can_check: boolean
           currency: string
           delete_allowed_until: string
+          ends_with_trial: boolean
           event_type: string
           handle_id: string
           handle_kind: string
@@ -9052,6 +9053,7 @@ export type Database = {
           other_paid_at: string
           other_payment_id: string
           paid_at: string
+          paid_twice_listed: boolean
           payment_id: string
           reason: string
           subscription_ended: boolean
