@@ -7,16 +7,17 @@ import { editMealFor, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt, MealNumbers } from './serving-sheet';
 
-/** `rowVersionId`: the version on the row that was tapped, when the box opened the food at another one (the version to log). */
-export type QuickItem = Omit<NewItem, 'key' | 'recipe'> & { rowVersionId?: string };
-/** A food from the serving box, with the version of the row it was opened from. */
-export const fromRow = (item: QuickItem, rowVersionId: string | undefined): QuickItem => (rowVersionId ? { ...item, rowVersionId } : item);
+/** `rowFoodId`: the food of the row that was tapped (the same at every version of it), when the row has one. */
+export type QuickItem = Omit<NewItem, 'key' | 'recipe'> & { rowFoodId?: string };
+/** A food from the serving box, with the food id of the row it was opened from. */
+export const fromRow = (item: QuickItem, rowFoodId: string | undefined): QuickItem => (rowFoodId ? { ...item, rowFoodId } : item);
 /**
- * What an add's key is kept by: the food on the row at its amount. Not the version the box opened at: that can be another
- * one when the box is opened again after a lost reply (the look-up for a newer version answered this time), and a new key
- * there would save the food twice. Another amount is another add.
+ * What an add's key is kept by: the food of the row at its amount. Never a version of it when the row's food is known:
+ * the box can open at another version the second time (the look-up for a newer one answered this time), and the row
+ * itself changes version when a save that landed at a newer one is read back after its reply was lost. A new key in
+ * either case would save the food twice. Another amount is another add; a row without a food id goes by its version.
  */
-export const addKeyAt = (i: QuickItem): string => `${i.rowVersionId ?? i.versionId}|${i.servingLabel}|${i.quantity}`;
+export const addKeyAt = (i: QuickItem): string => `${i.rowFoodId ?? i.versionId}|${i.servingLabel}|${i.quantity}`;
 
 /** More foods than one meal holds: nothing was sent. */
 export class QuickAddTooMany extends Error {

@@ -178,7 +178,7 @@ export default function SearchFoodScreen() {
   // "+" opens the serving box (MJ, 24 Dec), starting at the amount on the row; its button adds.
   const [box, setBox] = useState<Extract<ServingTarget, { kind: 'food' }> | null>(null);
   // A row logged at an older version of the food opens at the version adding it logs, as on the main page (an old one can
-  // hold false 0s), so the numbers shown are what is added. The add's key still goes by the row's version (addKeyAt).
+  // hold false 0s), so the numbers shown are what is added. The add's key goes by the row's food, not by a version (addKeyAt).
   const readRow = (r: PickerRow, add: NewItem) => withPacketsRead(fetchFoodToLog(add.versionId, add), r.id, Promise.resolve(packets));
   const loadErrorText = (e: unknown) => foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
   const openBox = (r: PickerRow, name: string) => {
@@ -186,7 +186,7 @@ export default function SearchFoodScreen() {
     if (quickBusy.current || !add) return;
     Keyboard.dismiss();
     setAddError(null);
-    setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowVersionId: add.versionId });
+    setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowFoodId: r.id });
     if (r.atAmount) return;
     // A late answer only fills the box it was read for.
     const fill = (got: { food?: LoggableFood; loadError: string | null }) => mounted.current && setBox((b) => (b?.key === r.id ? { ...b, ...got } : b));
@@ -496,7 +496,7 @@ export default function SearchFoodScreen() {
           setBox(null);
           setAddError(null);
         }}
-        onAddFood={(item) => box?.food && void quickAdd(box.food, fromRow(item, box.rowVersionId))}
+        onAddFood={(item) => box?.food && void quickAdd(box.food, fromRow(item, box.rowFoodId))}
         onAddMeal={() => undefined}
         onRetry={() => {
           const r = matchRecent.find((x) => x.id === box?.key);

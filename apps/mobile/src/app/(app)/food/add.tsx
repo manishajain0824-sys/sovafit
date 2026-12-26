@@ -530,7 +530,7 @@ export default function AddMealScreen() {
 
   function addRecentFood(f: RecentFood) {
     const key = `food:${f.foodId}`;
-    openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowVersionId: f.versionId });
+    openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowFoodId: f.foodId });
     // The list rows carry no servings: read them now. A late answer only fills the box it was read for.
     const fill = (got: Partial<Extract<ServingTarget, { kind: 'food' }>>) => mounted.current && setBox((b) => (b?.kind === 'food' && b.key === key ? { ...b, ...got } : b));
     withPacketsRead(fetchFoodToLog(f.versionId, f.usual), f.foodId, packetsRead.current).then(
@@ -1289,7 +1289,7 @@ export default function AddMealScreen() {
         error={boxError}
         // Stays open while adding, so a failed add is always seen.
         onClose={() => !logging.current && closeBox()}
-        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [box.key], [fromRow(item, box.rowVersionId)]).then((r) => r === 'added' && closeBox())}
+        onAddFood={(item) => box?.kind === 'food' && void quickAdd(box.key, [box.key], [fromRow(item, box.rowFoodId)]).then((r) => r === 'added' && closeBox())}
         onAddMeal={(at) => box?.kind === 'meal' && void addMealBox(box.box, at)}
         onRetry={() => {
           const f = box?.kind === 'food' ? recentFoods.find((r) => `food:${r.foodId}` === box.key) : undefined;

@@ -71,29 +71,42 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
     expect(sent(0)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]);
     expect(sent(1)).toEqual([{ ...oats, key: 'k1' }]);
   });
-  it('reopened at another version, same key: the key goes by the version on the row, not the one the box opened at', async () => {
+  it('reopened at another version, same key: the key goes by the food on the row, not the version the box opened at', async () => {
     const { deps, keys, sent } = setup([refused]);
     // The first box opened at the logged version (the look-up for a newer one took too long); its reply was lost.
-    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'v-oats')], keys)).rejects.toBe(refused);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'f-oats')], keys)).rejects.toBe(refused);
     // Reopened: now the look-up answered, and the box holds the newer version.
-    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'v-oats')], keys);
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
     expect(sent(0)).toEqual([{ ...oats, key: 'k1' }]);
-    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]); // and the row's version is not sent along
+    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: 'k1' }]); // and the row's food id is not sent along
   });
-  it('addKeyAt: the row version when there is one, else the food as given; the amount is part of it', () => {
+  it('saved at a newer version, reply lost, list read again: the row now shows that version, and the retry still has the same key', async () => {
+    const { deps, keys, sent } = setup([refused]);
+    deps.versionsToLog.mockResolvedValueOnce(['v-oats-new']);
+    await expect(quickAddFoods(deps, target, ['food:oats'], [fromRow(oats, 'f-oats')], keys)).rejects.toBe(refused);
+    // The save did land; the list was read again, so the row itself is at the newer version now.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
+    expect(sent(1)).toEqual([{ ...oats, versionId: 'v-oats-new', key: sent(0)[0]?.key }]);
+    // It is in. Adding that row once more, on purpose, is a new add with a new key.
+    await quickAddFoods(deps, target, ['food:oats'], [fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats')], keys);
+    expect(sent(2)[0]?.key).not.toBe(sent(1)[0]?.key);
+    expect(deps.add).toHaveBeenCalledTimes(3);
+  });
+  it('addKeyAt: the food of the row when it is known, else the version as given; the amount is part of it', () => {
     expect(addKeyAt(oats)).toBe('v-oats|g|40');
-    expect(addKeyAt(fromRow({ ...oats, versionId: 'v-oats-new' }, 'v-oats'))).toBe('v-oats|g|40');
-    expect(addKeyAt(fromRow({ ...oats, quantity: 80 }, 'v-oats'))).toBe('v-oats|g|80');
+    expect(addKeyAt(fromRow({ ...oats, versionId: 'v-oats-new' }, 'f-oats'))).toBe('f-oats|g|40');
+    expect(addKeyAt(fromRow(oats, 'f-oats'))).toBe('f-oats|g|40');
+    expect(addKeyAt(fromRow({ ...oats, quantity: 80 }, 'f-oats'))).toBe('f-oats|g|80');
     expect(fromRow(oats, undefined)).toEqual(oats);
   });
-  it('both pickers hand the row version to the add (Recent on Add food, the lists on Search foods)', () => {
+  it('both pickers hand the food of the row to the add (Recent on Add food, the lists on Search foods)', () => {
     const read = (p: string) => readFileSync(new URL(`../app/(app)/food/${p}`, import.meta.url), 'utf8');
     const add = read('add.tsx');
-    expect(add).toContain("openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowVersionId: f.versionId });");
-    expect(add).toContain('quickAdd(box.key, [box.key], [fromRow(item, box.rowVersionId)])');
+    expect(add).toContain("openBox({ kind: 'food', key, name: f.name, food: null, loadError: null, rowFoodId: f.foodId });");
+    expect(add).toContain('quickAdd(box.key, [box.key], [fromRow(item, box.rowFoodId)])');
     const search = read('search.tsx');
-    expect(search).toContain("setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowVersionId: add.versionId });");
-    expect(search).toContain('quickAdd(box.food, fromRow(item, box.rowVersionId))');
+    expect(search).toContain("setBox({ kind: 'food', key: r.id, name, food: r.atAmount, loadError: null, rowFoodId: r.id });");
+    expect(search).toContain('quickAdd(box.food, fromRow(item, box.rowFoodId))');
     expect(search).toContain('const keyAt = addKeyAt(chosen);');
     // Recent rows logged at an older version open at the version to log, never at old false 0s.
     expect(search).toContain('fetchFoodToLog(add.versionId, add)');
