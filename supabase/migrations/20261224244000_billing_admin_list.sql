@@ -324,9 +324,8 @@ begin
       and r.reason in ('double_charge', 'amount_differs', 'period_unknown', 'date_unverified')
       and coalesce(bp.status, 'captured') <> 'refunded' and (p_ws is null or r.workspace_id = p_ws)
     union all
-    select s.row_kind, s.ws, null, case s.row_kind when 'ended_not_saved' then s.answered_at when 'not_found' then s.answered_at
-        when 'cancel_failed' then s.requested_at when 'cancel_waiting' then s.requested_at
-        when 'never_approved' then s.made else coalesce(s.plan_ended_at, s.made) end,
+    -- When it began: the coach asked to cancel, the plan ended, or they started to buy. An answer doesn't move it.
+    select s.row_kind, s.ws, null, coalesce(s.requested_at, case when not s.unapproved then s.plan_ended_at end, s.made, s.answered_at),
       case when s.row_kind = 'cancel_failed' then substring(s.failed_reason from '^still [a-z]{1,20} at Razorpay$') end, null, s.sub,
       null, null, null, null, null, null, null, false, s.with_trial, s.other_running, null, null
     from sub_rows s where s.row_kind is not null

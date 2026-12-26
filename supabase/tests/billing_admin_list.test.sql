@@ -1,7 +1,7 @@
 -- 20261224244000_billing_admin_list.sql: the admin's list of what needs a person, "mark handled", and the way out when a
 -- coach can't be deleted: only a fresh, proven answer from Razorpay lets a deletion through, never a click.
 begin;
-select plan(111);
+select plan(112);
 
 -- Helpers -------------------------------------------------------------------------------------------------------------
 create or replace function tests.al_new(p_label text) returns uuid language plpgsql as $$
@@ -251,6 +251,8 @@ select ok(tests.al_blocked('try'), 'blocked before the check');
 select is(public.billing_check_save(null, 'sub_try', 'not_found') ->> 'delete_allowed_until', null, 'not found, no proof of the right key: not allowed');
 select ok(tests.al_blocked('try'), 'and still blocked');
 select is(tests.al_kinds('try'), 'not_found', 'the list says so');
+select is((select happened_at from public.admin_billing_list(:'ws_try')), (select created_at from public.billing_checkout_attempts where razorpay_subscription_id = 'sub_try'),
+  'with the date it began, not the date of the answer');
 select is(public.billing_check_save(:'adm', 'sub_try', 'not_found', null, 'plan_other') ->> 'delete_allowed_until', null, 'another plan proves nothing');
 select ok(tests.al_blocked('try'), 'still blocked');
 select is((public.billing_check_save(:'adm', 'sub_try', 'not_found', null, 'plan_al_pro') ->> 'delete_allowed_until')::timestamptz, now() + interval '1 hour',
