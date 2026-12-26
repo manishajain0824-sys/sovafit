@@ -4,6 +4,8 @@ import { type PillVariant } from '@caltracker/design-tokens';
 import { PlusIcon } from '@/components/today/icons';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { addPillLargeStyle } from '@/lib/large-text';
 import { addPillStyle, chipStyle, iconButtonStyle, iconTileStyle, ladderText, pillStyle, sectionLabelSpacing, sectionRuleStyle, segmentStyle, segmentTrackStyle } from './painter-style';
 
 /** The hairline after a section label (rule 29): decorative, reaches the card edge. */
@@ -105,6 +107,7 @@ export function Segment<T extends string>({ options, value, onChange, testID }: 
 export function AddPill({ label, onPress, accessibilityLabel, accessibilityHint, testID, disabled = false, style, 'ph-label': phLabel }: { label: string; onPress: () => void; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean; style?: StyleProp<ViewStyle>; 'ph-label'?: string }) {
   const { scheme, colors } = useTheme();
   const s = addPillStyle(scheme);
+  const large = useLargeText();
   return (
     <Pressable
       {...(phLabel ? { 'ph-label': phLabel } : null)}
@@ -115,10 +118,10 @@ export function AddPill({ label, onPress, accessibilityLabel, accessibilityHint,
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.box, style, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [s.box, addPillLargeStyle(large), style, pressed && { opacity: pressedOpacity }]}
     >
       <PlusIcon color={colors.onPrimary} size={16} />
-      <Text style={s.text}>{label}</Text>
+      <Text style={[s.text, large && { flexShrink: 1, textAlign: 'center' }]}>{label}</Text>
     </Pressable>
   );
 }

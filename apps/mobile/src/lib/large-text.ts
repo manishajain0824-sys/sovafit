@@ -18,3 +18,27 @@ export function wrapWhenLarge(large: boolean): { flexWrap?: 'wrap'; rowGap?: num
 export function composerDirection(large: boolean): 'row' | 'column' {
   return large ? 'column' : 'row';
 }
+
+/** A row whose parts no longer fit side by side at large text: the parts go one under the other, left-aligned. */
+export function stackWhenLarge(large: boolean): { flexDirection?: 'column'; alignItems?: 'flex-start' } {
+  return large ? { flexDirection: 'column', alignItems: 'flex-start' } : {};
+}
+
+/** For a child that was `flex: 1` in a row: in the stacked column it keeps its own height and the full width. */
+export function stackedFill(large: boolean): { flex?: 0; alignSelf?: 'stretch' } {
+  return large ? { flex: 0, alignSelf: 'stretch' } : {};
+}
+
+/** The Add pill when its words wrap at large text: more room at the sides and top so wrapped words clear the round ends. */
+export function addPillLargeStyle(large: boolean): { paddingHorizontal?: number; paddingVertical?: number } {
+  return large ? { paddingHorizontal: 28, paddingVertical: 10 } : {};
+}
+
+/**
+ * A one-word button label ("Continue") at large text shrinks to fit its line instead of breaking inside the word.
+ * Several-word labels already wrap between words; at normal sizes nothing changes.
+ */
+export function buttonLabelFit(title: string, large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  if (!large || /\s/.test(title.trim())) return {};
+  return { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 };
+}
