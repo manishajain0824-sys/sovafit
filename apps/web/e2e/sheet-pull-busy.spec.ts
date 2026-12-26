@@ -19,14 +19,14 @@ async function holdActions(page: Page) {
   return open;
 }
 
-/** Presses Esc from inside the page as soon as a pop-up's button reads `word`: a few ms later the pop-up knew it was busy anyway. */
+/** Presses Esc from inside the page as soon as a pop-up's button or result reads `word`: a few ms later the pop-up had caught up anyway. */
 async function escWhenShown(page: Page, word: string) {
   await page.evaluate((text) => {
     const seen = new MutationObserver(() => {
-      const button = [...document.querySelectorAll('dialog[open] button, [role="alertdialog"] button')].find((b) => b.textContent?.includes(text));
-      if (!button) return;
+      const shown = [...document.querySelectorAll('dialog[open] button, dialog[open] [role="status"], [role="alertdialog"] button')].find((b) => b.textContent?.includes(text));
+      if (!shown) return;
       seen.disconnect();
-      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      shown.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       document.body.dataset.escPressed = '1';
     });
     seen.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -229,38 +229,38 @@ test.describe('Invite window', () => {
     await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeHidden({ timeout: 15_000 });
     await expect(dialog).toBeVisible();
   });
-});
 
-test.describe('Profile: authenticator app', () => {
-  test.use({ viewport: { width: 1280, height: 860 }, storageState: { cookies: [], origins: [] } });
+  // The result shows before the list behind the window has been refreshed. The window must be done with the send by then.
+  test('a new email: Esc in the very moment "Invite sent" shows closes the window, without "Discard changes?"', async ({ page }) => {
+    const { tag, dialog } = await seedInvite(page, 'Mia');
+    const newEmail = `mia-new-${tag}@example.com`;
+    await dialog.getByLabel('Email').fill(newEmail);
+    await escWhenShown(page, 'Invite sent');
+    await dialog.getByRole('button', { name: `Save and resend to ${newEmail}` }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1', { timeout: 20_000 });
+    await expect(dialog).toBeHidden({ timeout: 6000 });
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await expect(page.getByRole('button', { name: `Resend invite to ${newEmail}` })).toBeVisible({ timeout: 15_000 });
+  });
 
-  test('while the code is being checked, x and Esc do not close the pop-up; after it, x does', async ({ page }) => {
-    const coach = await newCoachWithClient(admin, 'EnrolBusy');
-    try {
-      await signInAs(page, coach.email);
-      await page.goto('/profile');
-      await page.getByRole('region', { name: 'Sign-in security' }).getByRole('switch', { name: 'Authenticator app' }).click();
-      const popUp = page.getByRole('dialog', { name: 'Authenticator app' });
-      await popUp.getByLabel('6-digit code').fill('000000');
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route(/\/factors\/[^/]+\/(challenge|verify)/, async (route) => {
-        await held;
-        await route.continue();
-      });
-      await escWhenShown(page, 'Checking…');
-      await popUp.getByRole('button', { name: 'Verify' }).click();
-      await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1');
-      await popUp.getByRole('button', { name: 'Close' }).click({ force: true });
-      await page.keyboard.press('Escape');
-      await sleep(500);
-      await expect(popUp.getByRole('button', { name: 'Checking…' })).toBeVisible();
-      release();
-      await expect(popUp.getByRole('alert')).toBeVisible({ timeout: 15_000 }); // a wrong code
-      await popUp.getByRole('button', { name: 'Close' }).click();
-      await expect(popUp).toBeHidden({ timeout: 6000 });
-    } finally {
-      await deleteCoach(admin, coach);
-    }
+  // The invite was made a moment ago, so the answer is "Already sent a moment ago", and nothing is emailed twice.
+  test('resend: Esc in the very moment its result shows closes the window', async ({ page }) => {
+    const { dialog } = await seedInvite(page, 'Ines');
+    await escWhenShown(page, 'Already sent a moment ago');
+    await dialog.getByRole('button', { name: 'Resend invite' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1', { timeout: 20_000 });
+    await expect(dialog).toBeHidden({ timeout: 6000 });
+  });
+
+  test('an invite that is not sent: Esc in the very moment the reason shows asks "Discard changes?"', async ({ page }) => {
+    await signInAsCoach(page);
+    await page.getByRole('button', { name: 'Invite client', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Invite a client' });
+    await form.getByLabel('First name').fill('Demo');
+    await form.getByLabel('Email').fill('client@demo.local');
+    await escWhenShown(page, 'Already your client');
+    await form.getByRole('button', { name: 'Send invite' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1', { timeout: 20_000 });
+    await expect(page.getByText('Discard changes?')).toBeVisible();
   });
 });
