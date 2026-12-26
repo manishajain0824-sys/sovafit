@@ -238,7 +238,7 @@ export function WhoReacted({
         }
       }}
     >
-      <div className={styles.scrimDim} aria-hidden="true" onPointerDown={onClose} />
+      <div className={cx(styles.scrim, styles.whoScrim)} aria-hidden="true" onPointerDown={onClose} />
       <div
         ref={set}
         role="dialog"

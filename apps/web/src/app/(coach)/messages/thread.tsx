@@ -115,6 +115,8 @@ type BubbleActs = {
   lifted: false | 'mouse' | 'touch';
   roomAbove: number;
   roomBelow: number;
+  /** Its words are in the edit bar. */
+  editing: boolean;
   canReact: boolean;
   pill: ReturnType<typeof pillOf>;
   onOpen: (el: HTMLElement, mode: 'react' | 'actions') => void;
@@ -339,6 +341,7 @@ function Bubble({
       data-message-id={menu ? stored?.id : undefined}
       data-mine={menu ? mine || undefined : undefined}
       data-lifted={live?.lifted || undefined}
+      data-editing={live?.editing || undefined}
       style={live?.lifted === 'touch' ? ({ '--room-above': `${live.roomAbove}px`, '--room-below': `${live.roomBelow}px` } as React.CSSProperties) : undefined}
     >
       {sender ? <span className={styles.sender}>{sender}</span> : null}
@@ -926,6 +929,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
                 lifted: menu?.id === stored.id ? (menu.touch ? 'touch' : 'mouse') : false,
                 roomAbove: menu?.canReact ? 60 : 0,
                 roomBelow: menu ? menu.items.length * 44 + 24 : 0,
+                editing: editing?.id === stored.id,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
                 pill: stored.deletedAt ? null : pillOf(messageReactionSummary(reactions[stored.id] ?? [], me)),
                 onOpen: (el, mode) => openMenu(stored.id, el, mode),
