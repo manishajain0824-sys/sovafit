@@ -7,7 +7,7 @@ import { FoodChip } from './food-ui';
 import { font, foodText } from './food-type';
 
 /**
- * Serving chips and the amount (0.25 steps): "how much did you have". `quantityText` is what is typed, so a half-typed
+ * Serving chips and the amount (half steps; 10 for g and ml): "how much did you have". `quantityText` is what is typed, so a half-typed
  * "1." never jumps; the buttons step from the number it reads as.
  */
 export function AmountPicker({
