@@ -2,13 +2,14 @@
 // helper ports. scripts/e2e-own.sh holds the two rules that decide it (the lock per stack, one run per simulator),
 // run here in real bash; the rest is how mobile-e2e.sh uses them, with today's values for a run that sets nothing.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const OWN = join(__dirname, 'e2e-own.sh');
 const RUNNER = readFileSync(join(__dirname, 'mobile-e2e.sh'), 'utf8');
+const REPO = join(__dirname, '..', '..', '..');
 
 let dir = '';
 let holders: ChildProcess[] = [];
@@ -72,6 +73,21 @@ describe('one run per simulator', () => {
     expect(bash('e2e_claim_sim SIM-B').code).toBe(0);
   });
 
+  it('of runs that start at the same moment exactly one gets the simulator', async () => {
+    const tries = Array.from({ length: 8 }, () => {
+      const child = spawn('bash', ['-c', `source "${OWN}"; e2e_claim_sim SIM-A && echo claimed && sleep 20`], {
+        env: { ...process.env, E2E_CLAIM_DIR: dir },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      holders.push(child);
+      return new Promise<boolean>((resolve) => {
+        child.stdout.on('data', (d: Buffer) => String(d).includes('claimed') && resolve(true));
+        child.on('exit', () => resolve(false));
+      });
+    });
+    expect((await Promise.all(tries)).filter(Boolean)).toHaveLength(1);
+  });
+
   it('a run that ended without tidying up (killed) does not keep its simulator', async () => {
     const first = await runHolding('SIM-A');
     await ended(first);
@@ -111,10 +127,273 @@ describe('mobile-e2e.sh', () => {
     expect(RUNNER).toMatch(/cleanup\(\) \{[\s\S]*?e2e_release_sim "\$UDID"[\s\S]*?\n\}/);
   });
 
-  // The Debug app asks Metro on 8081 unless told otherwise. A simulator used once on another port must not go on
-  // asking there: the next run on it would get another run's app.
-  it('points the app at its own Metro port, and back at the usual one otherwise', () => {
-    expect(RUNNER).toContain('defaults write "$BUNDLE_ID" RCT_jsLocation "127.0.0.1:$METRO_PORT"');
-    expect(RUNNER).toContain('defaults delete "$BUNDLE_ID" RCT_jsLocation');
+  it('sets the trap before it claims the simulator, so a run stopped right after the claim still gives it back', () => {
+    expect(RUNNER.indexOf('trap cleanup EXIT')).toBeGreaterThan(-1);
+    expect(RUNNER.indexOf('trap cleanup EXIT')).toBeLessThan(RUNNER.indexOf('e2e_claim_sim "$UDID" || fail'));
+  });
+
+  it('can wait on a heavy-work lock of its own, the shared one when nothing is set', () => {
+    expect(RUNNER).toContain('HEAVY_LOCK="${E2E_HEAVY_LOCK:-/tmp/sovafit-heavy.lock}"');
+  });
+
+});
+
+// The Debug app finds Metro by a saved setting (wiped by every clearState), then ip.txt inside the app, then
+// localhost:8081. A run on another port therefore installs its own copy of the app with its port inside.
+describe('the app a run installs', () => {
+  let app = '';
+  let bin = '';
+  const withFakeCodesign = (exit: number) => {
+    bin = join(dir, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'codesign'), `#!/usr/bin/env bash\necho "$*" >> "${join(dir, 'codesign.log')}"\nexit ${exit}\n`);
+    chmodSync(join(bin, 'codesign'), 0o755);
+  };
+  const appFor = (port: number) => {
+    try {
+      const out = execFileSync('bash', ['-c', `source "${OWN}"; e2e_app_for_port "${app}" ${port} "${join(dir, 'copy')}"`], {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      return { code: 0, out: out.trim() };
+    } catch (e) {
+      const failed = e as { status?: number; stdout?: string };
+      return { code: failed.status ?? -1, out: (failed.stdout ?? '').trim() };
+    }
+  };
+  beforeEach(() => {
+    app = join(dir, 'built', 'Sovafit.app');
+    mkdirSync(app, { recursive: true });
+    writeFileSync(join(app, 'Sovafit'), 'binary');
+    withFakeCodesign(0);
+  });
+
+  it('is the built app itself on the usual port: nothing is copied or signed', () => {
+    expect(appFor(8081)).toEqual({ code: 0, out: app });
+    expect(existsSync(join(dir, 'copy'))).toBe(false);
+    expect(existsSync(join(dir, 'codesign.log'))).toBe(false);
+  });
+
+  it('is a signed copy with its own Metro address inside on any other port; the built app is left as it was', () => {
+    const copy = join(dir, 'copy', 'Sovafit.app');
+    expect(appFor(8083)).toEqual({ code: 0, out: copy });
+    expect(readFileSync(join(copy, 'ip.txt'), 'utf8')).toBe('127.0.0.1:8083\n');
+    expect(readFileSync(join(copy, 'Sovafit'), 'utf8')).toBe('binary');
+    expect(readdirSync(app)).toEqual(['Sovafit']);
+    expect(readFileSync(join(dir, 'codesign.log'), 'utf8').trim()).toBe(`--force --sign - ${copy}`);
+  });
+
+  it('a second run on the same folder starts from the built app again, never from the old copy', () => {
+    appFor(8083);
+    writeFileSync(join(dir, 'copy', 'Sovafit.app', 'left-over'), 'x');
+    expect(appFor(8085).code).toBe(0);
+    expect(readdirSync(join(dir, 'copy', 'Sovafit.app')).sort()).toEqual(['Sovafit', 'ip.txt']);
+    expect(readFileSync(join(dir, 'copy', 'Sovafit.app', 'ip.txt'), 'utf8')).toBe('127.0.0.1:8085\n');
+  });
+
+  it('gives no app at all when the copy cannot be signed (an unsigned app loses its keychain: sign-in would fail)', () => {
+    rmSync(bin, { recursive: true });
+    withFakeCodesign(1);
+    expect(appFor(8083)).toEqual({ code: 1, out: '' });
+  });
+});
+
+// mobile-e2e.sh from start to end, in a copy of the scripts, with stand-ins for the simulator, Maestro, Metro, the
+// helper, the Supabase CLI and the locks: each one writes down how it was called.
+describe('a whole run, with stand-in tools', () => {
+  const UDID = '11111111-2222-3333-4444-555555555555';
+  const OTHER = 'Other Phone (AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE) (Booted)';
+  const FAKE = String.raw`#!/usr/bin/env bash
+name=$(basename "$0"); log() { echo "$*" >> "$FAKE_LOG"; }
+case $name in
+  lockf) while [ $# -gt 0 ]; do case $1 in -k|-s|-n) shift ;; -t) shift 2 ;; *) break ;; esac; done; log "lockf $1"; shift; exec "$@" ;;
+  df) printf 'Filesystem 1G-blocks Used Available
+/dev/x 400 300 100
+' ;;
+  supabase) [ "$1 $2 $3" = "status -o env" ] && printf 'API_URL="http://127.0.0.1:%s"
+ANON_KEY="anon-local"
+SERVICE_ROLE_KEY="service-local"
+' "$FAKE_API_PORT" ;;
+  xcrun)
+    shift
+    case "$1 $2 $3" in
+      "list devices booted") [ -z "$FAKE_BOOTED" ] || printf '    %s
+' "$FAKE_BOOTED"; exit 0 ;;
+      "list devices available") printf '    Fake Phone (%s) (Shutdown)
+' "$FAKE_UDID"; exit 0 ;;
+    esac
+    case $1 in
+      install) log "install $3 ip=$(cat "$3/ip.txt" 2>/dev/null || echo none)" ;;
+      spawn) log "spawn $*" ;;
+      boot|shutdown) log "$1 $2" ;;
+    esac ;;
+  lsof) exit 1 ;;
+  codesign) log "codesign $*" ;;
+  pnpm)
+    key=$SUPABASE_SERVICE_ROLE_KEY; [ -n "$key" ] || key=unset
+    mail=$MAILPIT_URL; [ -n "$mail" ] || mail=unset
+    log "pnpm $* | url=$SUPABASE_URL sim=$E2E_SIM_UDID relay=$E2E_PROXY_PORT key=$key mail=$mail" ;;
+  maestro) log "maestro $*" ;;
+esac
+exit 0
+`;
+  let repo = '';
+  let log = '';
+  let app = '';
+
+  beforeEach(() => {
+    repo = join(dir, 'repo');
+    const scripts = join(repo, 'apps', 'mobile', 'scripts');
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(join(repo, 'apps', 'mobile', '.maestro'));
+    for (const f of ['mobile-e2e.sh', 'e2e-own.sh', 'local-supabase-env.sh']) cpSync(join(__dirname, f), join(scripts, f));
+    cpSync(join(REPO, 'scripts', 'assert-not-production.sh'), join(repo, 'scripts', 'assert-not-production.sh'));
+    cpSync(join(REPO, 'scripts', 'guard'), join(repo, 'scripts', 'guard'), { recursive: true });
+    const bin = join(dir, 'fakes');
+    mkdirSync(bin);
+    for (const tool of ['lockf', 'df', 'supabase', 'xcrun', 'lsof', 'curl', 'codesign', 'pnpm', 'maestro']) {
+      writeFileSync(join(bin, tool), FAKE);
+      chmodSync(join(bin, tool), 0o755);
+    }
+    app = join(dir, 'built', 'Sovafit.app');
+    mkdirSync(app, { recursive: true });
+    log = join(dir, 'calls.log');
+    writeFileSync(log, '');
+  });
+
+  /** Runs the copy of mobile-e2e.sh; gives its exit code, what it said, and every call the stand-ins saw. */
+  function run(env: Record<string, string>): { code: number; said: string; calls: string[] } {
+    const home = join(dir, 'home');
+    const base = {
+      PATH: `${join(dir, 'fakes')}:/usr/bin:/bin`,
+      HOME: home,
+      JAVA_HOME: join(home, 'java'),
+      TMPDIR: join(dir, 'tmp'),
+      E2E_CLAIM_DIR: dir,
+      FAKE_LOG: log,
+      FAKE_UDID: UDID,
+      FAKE_BOOTED: '',
+      FAKE_API_PORT: '54321',
+      MOBILE_E2E_APP: app,
+      MOBILE_E2E_DEVICE: 'Fake Phone',
+    };
+    mkdirSync(join(dir, 'tmp'), { recursive: true });
+    // Only what is listed: nothing of the shell the tests run in reaches the script.
+    const all: Record<string, string> = { ...base, ...env };
+    const done = (code: number, said: string) => ({ code, said, calls: readFileSync(log, 'utf8').trim().split('\n') });
+    try {
+      return done(
+        0,
+        execFileSync('bash', [join(repo, 'apps', 'mobile', 'scripts', 'mobile-e2e.sh'), 'smoke/one.yaml'], {
+          env: all as NodeJS.ProcessEnv, // Expo's types make NODE_ENV a required key; the script needs none
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }),
+      );
+    } catch (e) {
+      const failed = e as { status?: number; stdout?: string; stderr?: string };
+      return done(failed.status ?? -1, `${failed.stdout ?? ''}${failed.stderr ?? ''}`);
+    }
+  }
+  const one = (calls: string[], start: string) => calls.filter((c) => c.startsWith(start));
+  // the short lock a run holds while it looks at and writes its simulator claim
+  const claimLock = () => join(dir, `sovafit-sim-${UDID}.claim.lock`);
+
+  it('a run that sets nothing: the built app, port 8081, the shared locks, the usual helper ports', () => {
+    const r = run({});
+    expect(r.code, r.said).toBe(0);
+    expect(one(r.calls, 'lockf')).toEqual(['lockf /tmp/sovafit-heavy.lock', `lockf ${claimLock()}`, 'lockf /tmp/sovafit-localdb.lock']);
+    expect(one(r.calls, 'install')).toEqual([`install ${app} ip=none`]);
+    expect(one(r.calls, 'codesign')).toEqual([]);
+    expect(one(r.calls, 'pnpm exec expo')).toHaveLength(1);
+    expect(one(r.calls, 'pnpm exec expo')[0]).toContain('expo start --port 8081 --localhost');
+    expect(one(r.calls, 'maestro')[0]).toContain(`--device ${UDID} test -e HELPER_URL=http://127.0.0.1:54399`);
+    expect(one(r.calls, 'pnpm exec tsx')[0]).toContain('e2e-helper.ts serve 54399');
+  });
+
+  it('a run with everything of its own: its app copy names its Metro, and nothing of the other run is touched', () => {
+    const heavy = join(dir, 'heavy-2.lock');
+    const r = run({
+      E2E_METRO_PORT: '8083',
+      E2E_HELPER_PORT: '54499',
+      E2E_PROXY_PORT: '54498',
+      E2E_HEAVY_LOCK: heavy,
+      MOBILE_E2E_OWN_SIM: '1',
+      FAKE_BOOTED: OTHER,
+      FAKE_API_PORT: '55321',
+      // what a shell that worked on the default stack could have left behind
+      SUPABASE_URL: 'http://127.0.0.1:54321',
+      SUPABASE_SERVICE_ROLE_KEY: 'key-of-the-other-stack',
+      MAILPIT_URL: 'http://127.0.0.1:54324',
+    });
+    expect(r.code, r.said).toBe(0);
+    expect(one(r.calls, 'lockf')).toEqual([`lockf ${heavy}`, `lockf ${claimLock()}`, 'lockf /tmp/sovafit-localdb-55321.lock']);
+    const installed = one(r.calls, 'install');
+    expect(installed).toHaveLength(1);
+    expect(installed[0]).toMatch(/^install .*sovafit-e2e-app\.[^/]+\/Sovafit\.app ip=127\.0\.0\.1:8083$/);
+    expect(installed[0]).not.toContain(app);
+    expect(one(r.calls, 'codesign')).toHaveLength(1);
+    // the saved setting is never relied on, and an old one is removed
+    expect(r.calls.filter((c) => c.includes('defaults write'))).toEqual([]);
+    expect(one(r.calls, `spawn spawn ${UDID} defaults delete app.sovafit.client RCT_jsLocation`)).toHaveLength(1);
+    expect(one(r.calls, 'pnpm exec expo')[0]).toContain('expo start --port 8083 --localhost');
+    expect(one(r.calls, 'maestro')[0]).toContain(`--device ${UDID} test -e HELPER_URL=http://127.0.0.1:54499`);
+    // the helper: this run's stack and simulator, no inherited key or mailbox
+    expect(one(r.calls, 'pnpm exec tsx')[0]).toContain(`serve 54499 | url=http://127.0.0.1:55321 sim=${UDID} relay=54498 key=unset mail=unset`);
+    // the other run's simulator is never shut down; the copy and the claim are gone at the end
+    expect(r.calls.filter((c) => c.startsWith('shutdown') && !c.includes(UDID))).toEqual([]);
+    expect(readdirSync(join(dir, 'tmp'))).toEqual([]);
+    expect(existsSync(join(dir, `sovafit-sim-${UDID}.claim`))).toBe(false);
+    expect(readdirSync(app)).toEqual([]);
+  });
+
+  it('another booted simulator still stops a run that did not say it has its own', () => {
+    const r = run({ FAKE_BOOTED: OTHER });
+    expect(r.code).toBe(1);
+    expect(r.said).toContain('another simulator is booted');
+    expect(one(r.calls, 'install')).toEqual([]);
+    expect(one(r.calls, 'maestro')).toEqual([]);
+  });
+
+  it("a simulator another live run has: it stops, names the claim, and leaves that run's claim and simulator alone", async () => {
+    await runHolding(UDID);
+    const claim = join(dir, `sovafit-sim-${UDID}.claim`);
+    const holder = readFileSync(claim, 'utf8').trim();
+    const r = run({ MOBILE_E2E_OWN_SIM: '1', E2E_METRO_PORT: '8083' });
+    expect(r.code).toBe(1);
+    expect(r.said).toContain('is in use by another run');
+    expect(r.said).toContain(`${claim}, held by process ${holder}`);
+    expect(readFileSync(claim, 'utf8').trim()).toBe(holder);
+    expect(r.calls.filter((c) => /^(install|boot|shutdown|maestro)/.test(c))).toEqual([]);
+  });
+});
+
+describe('the other runners and the helper', () => {
+  const read = (...parts: string[]) => readFileSync(join(REPO, ...parts), 'utf8');
+
+  it('run-e2e.sh drives the named simulator and holds the lock of the stack it runs on', () => {
+    const sh = read('apps', 'mobile', 'scripts', 'run-e2e.sh');
+    expect(sh).toContain('DEVICE_ARGS=(--device "$E2E_SIM_UDID")');
+    expect(sh).toContain('lockf -k "$(e2e_db_lock "${API_URL##*:}")" "${RUN[@]}"');
+  });
+
+  it("visual-tests.sh holds the lock of the stack it runs on, not always the default stack's", () => {
+    const sh = read('scripts', 'visual-tests.sh');
+    expect(sh).toContain('lockf -k "$(e2e_db_lock "${api_url##*:}")" bash "$0" "$@"');
+    expect(sh).not.toContain('lockf -k /tmp/sovafit-localdb.lock');
+  });
+
+  it('the lock is the default one when the stack port is not known (stack down)', () => {
+    expect(bash('e2e_db_lock ""').out).toBe('/tmp/sovafit-localdb.lock');
+    expect(bash('e2e_db_lock').out).toBe('/tmp/sovafit-localdb.lock');
+  });
+
+  it("the helper pushes to the run's simulator and reads the mailbox of the run's stack", () => {
+    const helper = read('apps', 'mobile', 'scripts', 'e2e-helper.ts');
+    expect(helper).toContain("['simctl', 'push', pushTarget(process.env.E2E_SIM_UDID as string | undefined), 'app.sovafit.client', '-']");
+    expect(helper).not.toContain('simctl push booted');
+    expect(helper).toContain('localMailboxUrl(localStatus, localUrl(), process.env.MAILPIT_URL as string | undefined)');
+    expect(helper).not.toContain("?? 'http://127.0.0.1:54324'");
   });
 });

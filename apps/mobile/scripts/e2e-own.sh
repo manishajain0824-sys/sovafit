@@ -4,33 +4,61 @@
 # than a number live here, so they can be tested without a simulator (scripts/e2e-own.test.ts).
 
 # The lock the flows hold while they run: they reset the stack's seed client, so one run per stack. The default stack
-# (API on 54321) keeps the lock every other tool on this Mac already uses for it; any other stack has its own.
+# (API on 54321, also when the port is not known) keeps the lock every other tool on this Mac already uses for it; any
+# other stack has its own.
 e2e_db_lock() { # <the stack's API port>
-  if [ "$1" = 54321 ]; then echo /tmp/sovafit-localdb.lock; else echo "/tmp/sovafit-localdb-$1.lock"; fi
+  if [ -z "${1:-}" ] || [ "$1" = 54321 ]; then echo /tmp/sovafit-localdb.lock; else echo "/tmp/sovafit-localdb-$1.lock"; fi
 }
 
-_e2e_claim_file() { echo "${E2E_CLAIM_DIR:-/tmp}/sovafit-sim-$1.claim"; }
+# The file that says which run has a simulator (it holds that run's process id).
+e2e_claim_file() { echo "${E2E_CLAIM_DIR:-/tmp}/sovafit-sim-$1.claim"; }
+
+# Runs a command while holding a lock file, waiting up to 20 s for it (lockf on a Mac, flock on Linux).
+_e2e_locked() { # <lock file> <command...>
+  local lock=$1; shift
+  if command -v lockf >/dev/null 2>&1; then lockf -k -t 20 "$lock" "$@"
+  elif command -v flock >/dev/null 2>&1; then flock -w 20 "$lock" "$@"
+  else echo "e2e-own: neither lockf nor flock is here" >&2; return 1; fi
+}
 
 # One run per simulator. Fails (1) when another run that is still going has this simulator. A claim left behind by a
-# run that was killed counts for nothing. Safe to call twice.
+# run that was killed counts for nothing. Safe to call twice. Looking and claiming happen under one lock, so of two
+# runs that start together exactly one gets the simulator.
 e2e_claim_sim() { # <simulator id>
-  local f other _
-  f="$(_e2e_claim_file "$1")"
-  for _ in 1 2; do
-    # noclobber: of two runs that start together only one can create the file.
-    if (set -o noclobber; echo "$$" > "$f") 2>/dev/null; then return 0; fi
-    other="$(cat "$f" 2>/dev/null || true)"
-    if [ "$other" = "$$" ]; then return 0; fi
-    if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then return 1; fi
-    rm -f "$f"
-  done
-  return 1
+  local f
+  f="$(e2e_claim_file "$1")"
+  # shellcheck disable=SC2016  # the inner script's variables are its own
+  _e2e_locked "$f.lock" bash -c '
+    other="$(cat "$1" 2>/dev/null || true)"
+    if [ -n "$other" ] && [ "$other" != "$2" ] && kill -0 "$other" 2>/dev/null; then exit 1; fi
+    echo "$2" > "$1"' _ "$f" "$$"
 }
 
 # Gives the simulator back. Never removes another run's claim.
 e2e_release_sim() { # <simulator id>
   local f
-  f="$(_e2e_claim_file "$1")"
+  f="$(e2e_claim_file "$1")"
   if [ "$(cat "$f" 2>/dev/null || true)" = "$$" ]; then rm -f "$f"; fi
   return 0
+}
+
+# The app a run installs. The Debug app looks for Metro in this order: a saved setting (RCT_jsLocation, which every
+# launchApp with clearState wipes), then ip.txt inside the app, then localhost:8081; and it only ever takes an address
+# where a Metro answers. So a run on another port cannot rely on the setting: after the first clearState its app would
+# load the JS of whoever is on 8081, another run's, pointed at that run's database. Such a run installs its own copy
+# of the app with ip.txt = 127.0.0.1:<port>: that copy asks its own Metro or nobody. A run on 8081 installs the app as
+# it is. Prints the path to install. The copy is signed again (ad hoc, like the build): a changed bundle no longer
+# matches its seal, and an app that fails that check loses its keychain, which sign-in needs. The entitlements are in
+# the binary itself on a simulator build and are not touched.
+e2e_app_for_port() { # <Sovafit.app> <Metro port> <folder for the copy>
+  local app=$1 port=$2 dir=$3 copy
+  if [ "$port" = 8081 ]; then echo "$app"; return 0; fi
+  copy="$dir/$(basename "$app")"
+  rm -rf "$copy"
+  mkdir -p "$dir" || return 1
+  # -c: a copy-on-write clone where the disk can do it (no extra space), else a plain copy.
+  cp -cR "$app" "$copy" 2>/dev/null || { rm -rf "$copy"; cp -R "$app" "$copy"; } || return 1
+  printf '127.0.0.1:%s\n' "$port" > "$copy/ip.txt" || return 1
+  codesign --force --sign - "$copy" >/dev/null 2>&1 || { echo "e2e-own: could not sign the app copy $copy" >&2; return 1; }
+  echo "$copy"
 }

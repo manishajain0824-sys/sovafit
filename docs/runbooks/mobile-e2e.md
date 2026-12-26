@@ -63,11 +63,18 @@ and 54399 must be free (another Metro on 8081 would serve the app its JS, so the
 
 Only where the Mac's rules allow two simulators. The two runs must share nothing, so the second one sets all of:
 
+- its own checkout (worktree): the Metro log, `.maestro/out` and `ios/build` live in the checkout;
 - its own simulator: `MOBILE_E2E_DEVICE`, plus `MOBILE_E2E_OWN_SIM=1` (another booted simulator no longer stops it; a
-  simulator that another run is using always does);
-- its own local Supabase stack (the flows reset the seed client), which gives it its own lock (step 6);
-- its own ports: `E2E_METRO_PORT`, `E2E_HELPER_PORT`, `E2E_PROXY_PORT`. With another Metro port the runner tells the
-  app where to ask for its JS, and tells it to ask on 8081 again on the next run without one.
+  simulator that another run is using always does). The first run needs `MOBILE_E2E_OWN_SIM=1` too when the second
+  one's simulator may already be on;
+- its own local Supabase stack (the flows reset the seed client), which gives it its own lock (step 6). The helper
+  takes the address, the keys and the mailbox from that stack only; a stack that names no mailbox cannot run the
+  flows that read an email;
+- its own ports: `E2E_METRO_PORT`, `E2E_HELPER_PORT`, `E2E_PROXY_PORT`. On another Metro port the runner installs its
+  own copy of the app with the port written inside it (`ip.txt`), because the app's saved setting is wiped by every
+  `clearState`. That copy asks its own Metro or nobody, never the Metro on 8081;
+- its own heavy-work lock: `E2E_HEAVY_LOCK=<file>`. With the shared `/tmp/sovafit-heavy.lock` it would simply wait for
+  the first run to end.
 
 A run that sets none of these behaves as before.
 
@@ -91,7 +98,9 @@ changes.
 
 - Look at `apps/mobile/.maestro/out/run-<n>/` (screenshot at the failing step) and `apps/mobile/.expo-e2e-metro.log`.
 - "port 8081 is in use": another Metro is running (`lsof -nP -iTCP:8081`); stop it.
-- "another simulator is booted": shut it down (`xcrun simctl shutdown all`) if it's yours.
-- "the simulator … is in use by another run": two runs named the same simulator; give one of them another.
+- "another simulator is booted": shut yours down by name (`xcrun simctl shutdown "<its name>"`), never `all`: another
+  run may be using its own.
+- "the simulator … is in use by another run": two runs named the same simulator; give one of them another. The message
+  names the claim file and the process that holds it.
 - Missing Barbell Squat: `pnpm import:exercises`.
 - After native changes: `pnpm mobile:e2e --rebuild`.
