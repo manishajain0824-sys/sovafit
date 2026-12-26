@@ -61,8 +61,8 @@ reset role;
 -- Allowed calls so far: ua 30 + 1, ub 1 + 1 = 33. The refused ones (ua's 31st, ub's 401st) did not count.
 select is((select hits from private.rate_counters where key = 'food_global_off'), 33,
   'only allowed calls count against the shared Open Food Facts allowance');
-insert into private.rate_counters (key, window_start, hits)
-  values ('food_global_fdc', to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), 900);
+insert into private.rate_counters (key, window_secs, window_start, hits)
+  values ('food_global_fdc', 3600, to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), 900);
 set local role service_role;
 select is(public.take_food_search_quota(:'uc', 'fdc'), false, 'when the shared USDA hour is used up, everyone is refused');
 reset role;

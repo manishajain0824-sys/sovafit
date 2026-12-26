@@ -65,9 +65,9 @@ select is((select count(*)::int from public.meal_items where meal_id = :'m3'), 3
 
 -- Rate limit: a retry of keys that all exist costs no turn, so it passes at the limit; a new key is refused (PT429).
 reset role;
-insert into private.rate_counters (key, window_start, hits)
-values ('meal_items:' || :'a1', to_timestamp(floor(extract(epoch from now()) / 60) * 60), 120)
-on conflict (key, window_start) do update set hits = 120;
+insert into private.rate_counters (key, window_secs, window_start, hits)
+values ('meal_items:' || :'a1', 60, to_timestamp(floor(extract(epoch from now()) / 60) * 60), 120)
+on conflict (key, window_secs, window_start) do update set hits = 120;
 select tests.act_as(:'a1');
 select lives_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'slice', 'quantity', 1, 'client_key', %L))::jsonb)$$,
   :'m1', current_setting('app.ver'), :'k2'), 'a retry of an existing key passes while rate-limited');

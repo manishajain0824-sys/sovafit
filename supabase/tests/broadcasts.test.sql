@@ -141,15 +141,15 @@ reset role;
 
 -- ---------- Daily limits ----------
 select tests.bc_reset(:'coach');
-insert into private.rate_counters (key, window_start, hits)
-values ('broadcast:' || :'coach', to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 5);
+insert into private.rate_counters (key, window_secs, window_start, hits)
+values ('broadcast:' || :'coach', 86400, to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 5);
 select tests.act_as(:'coach');
 select is(tests.bc_send(:'ws', null, 'Sixth', gen_random_uuid()), 'PT429:broadcasts_per_day', 'five broadcasts a day');
 reset role;
 select tests.bc_reset(:'coach');
 delete from private.rate_counters where key = 'broadcast_ws:' || :'ws';
-insert into private.rate_counters (key, window_start, hits)
-values ('broadcast_ws:' || :'ws', to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 498);
+insert into private.rate_counters (key, window_secs, window_start, hits)
+values ('broadcast_ws:' || :'ws', 86400, to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 498);
 select tests.act_as(:'coach');
 select is(tests.bc_send(:'ws', null, 'Over quota', gen_random_uuid()), 'PT429:deliveries_per_day',
   '500 deliveries a day per workspace (3 more would pass it)');

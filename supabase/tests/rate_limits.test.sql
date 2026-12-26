@@ -68,9 +68,9 @@ select public.give_back_invite_quota(:'ws', 'never@x.com');
 select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 200,
   'giving back for an address that was never counted changes nothing');
 -- Yesterday's window does not count, and windows older than 2 days are cleaned up.
-insert into private.rate_counters (key, window_start, hits) values
-  ('invite_ws:' || :'ws2', :'today'::timestamptz - interval '1 day', 200),
-  ('invite_ws:' || :'ws2', :'today'::timestamptz - interval '3 days', 200);
+insert into private.rate_counters (key, window_secs, window_start, hits) values
+  ('invite_ws:' || :'ws2', 86400, :'today'::timestamptz - interval '1 day', 200),
+  ('invite_ws:' || :'ws2', 86400, :'today'::timestamptz - interval '3 days', 200);
 select lives_ok(format($$select public.take_invite_quota(%L, 'b@x.com')$$, :'ws2'), 'yesterday''s full quota does not block today');
 select is((select array_agg(window_start order by window_start) from private.rate_counters where key = 'invite_ws:' || :'ws2'),
   array[:'today'::timestamptz - interval '1 day', :'today'::timestamptz], 'the 3-day-old window was removed');
@@ -89,12 +89,12 @@ select public.get_or_create_conversation(:'kim') as kconv \gset
 select lives_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'hi')$$, :'kconv'),
   'another client is not affected');
 reset role;
-update private.rate_counters set hits = 1000 where key = 'messages:' || :'kim' and window_start = :'today';
+update private.rate_counters set hits = 1000 where key = 'messages:' || :'kim' and window_secs = 86400 and window_start = :'today';
 select tests.act_as(:'kim');
 select throws_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'again')$$, :'kconv'),
   'PT429', 'rate_limited', 'over the daily limit is refused too');
 reset role;
-select is((select hits from private.rate_counters where key = 'messages:' || :'kim'
+select is((select hits from private.rate_counters where key = 'messages:' || :'kim' and window_secs = 60
   and window_start = to_timestamp(floor(extract(epoch from now()) / 60) * 60)), 1,
   'a refused message gives back the minute hit it took');
 select tests.act_as(:'coach');
