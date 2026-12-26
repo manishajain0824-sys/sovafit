@@ -52,7 +52,7 @@ export function setsCard(
   units: UnitsLike,
   lastSets: readonly LastResultSet[],
   lastTime: readonly LastResultSet[] = lastSets,
-  /** A superset step's round: these rows are the ones being worked on (outlined). Unset: the first open row. */
+  /** A superset step's round: the first of these rows still open is the one being worked on (outlined). Unset: the first open row. */
   currentSetIds?: readonly string[],
 ): SetsCardModel {
   const bodyweight = isBodyweightLoad(ex);
@@ -84,9 +84,9 @@ export function setsCard(
       canDrop: !cardio && loggerRowCanDrop(ex, row.setId, weightUnitOf(units), lastSets),
     };
   });
-  // The set being worked on: the superset round's rows, else the first open one (the card outlines it).
-  const current = currentSetIds ? null : rows.find((r) => !r.done);
-  const marked = rows.map((r) => ((currentSetIds ? currentSetIds.includes(r.setId) : r === current) ? { ...r, current: true } : { ...r, current: false }));
+  // The set being worked on, one row at a time: the first open one, in a superset the first open one of its round.
+  const current = rows.find((r) => !r.done && (!currentSetIds || currentSetIds.includes(r.setId)));
+  const marked = rows.map((r) => ({ ...r, current: r === current }));
   const first = marked[0];
   const headings = [cardio ? '#' : 'SET', ...(first ? first.cells.map((c) => c.heading) : [])];
   return {

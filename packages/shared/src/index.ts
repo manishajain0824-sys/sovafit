@@ -1456,6 +1456,7 @@ export {
   jumpStop,
   exerciseSetProgress,
   stopKey,
+  moveName,
   stopName,
   stopPosition,
   stopRounds,

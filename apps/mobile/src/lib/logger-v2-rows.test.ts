@@ -110,6 +110,14 @@ describe('setsCard', () => {
     expect(card.rows.map((r) => r.current)).toEqual([false, true, false]);
     expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.current)).toEqual([true, false, false]);
   });
+  it('a round with a drop set outlines one row at a time: the first one still open', () => {
+    const l = logWith('Bench Press', 'weight_reps', [set(), set('drop'), set()]);
+    const ids = ex(l).sets.map((x) => x.id);
+    const round = [ids[0], ids[1]];
+    expect(setsCard(ex(l), 'lb', [], [], round).rows.map((r) => r.current)).toEqual([true, false, false]);
+    const ticked = { ...ex(l), sets: ex(l).sets.map((s, i) => (i === 0 ? { ...s, completedAt: '2026-12-26T10:00:00.000Z' } : s)) };
+    expect(setsCard(ticked, 'lb', [], [], round).rows.map((r) => r.current)).toEqual([false, true, false]);
+  });
 });
 
 describe('setsCard: an assisted exercise (the weight is help)', () => {

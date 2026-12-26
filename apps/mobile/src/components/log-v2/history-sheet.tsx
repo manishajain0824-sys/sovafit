@@ -49,12 +49,12 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
         {c.hasWeight ? (
           <View style={styles.legendItem}>
             <View style={[styles.swatch, styles.swatchBar]} />
-            <Text style={styles.legendText}>{assisted ? `${weightUnitOf(units)} assist` : bodyweight ? `Added weight (${weightUnitOf(units)})` : `Weight (${weightUnitOf(units)})`}</Text>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.legendText}>{assisted ? `${weightUnitOf(units)} assist` : bodyweight ? `Added weight (${weightUnitOf(units)})` : `Weight (${weightUnitOf(units)})`}</Text>
           </View>
         ) : null}
         <View style={styles.legendItem}>
           <View style={[styles.swatch, styles.swatchLine]} />
-          <Text style={styles.legendText}>Reps</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.legendText}>Reps</Text>
         </View>
       </View>
       <Svg width={width} height={h} viewBox={`0 0 ${c.width} ${c.height}`}>

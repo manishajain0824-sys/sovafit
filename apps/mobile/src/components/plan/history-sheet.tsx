@@ -6,6 +6,7 @@ import { Card } from '@/components/ui';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { linePoints, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -57,7 +58,7 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
       <SafeAreaView style={{ flex: 1, backgroundColor: sheetFill }} edges={['top', 'bottom']}>
         <ScrollView testID="history-sheet" contentContainerStyle={{ padding: space[4], gap: space[2.5] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-            <Text style={[text('screenTitle'), { flex: 1 }]} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[text('screenTitle'), { flex: 1 }]} accessibilityRole="header">
               History
             </Text>
             <CloseButton testID="history-sheet-close" onPress={onClose} />
