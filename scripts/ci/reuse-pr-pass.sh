@@ -105,21 +105,25 @@ now="${REUSE_NOW:-$(date +%s)}"
 cand="$(jqs "$runs" --arg h "$pr_head" --arg r "$pr_ref" --arg repo "$repo" --argjson files "$RUN_FILES" '
   [.workflow_runs[] | select(.event == "pull_request" and .head_sha == $h and .head_branch == $r
      and .repository.full_name == $repo and .head_repository.full_name == $repo and (.path as $p | $files | index($p) != null))]
-  | sort_by(.run_started_at // .created_at) | reverse | .[0:12] | .[] | [.id, .status, (.conclusion // "none"), .updated_at] | @tsv')" || full "odd run list"
+  | sort_by(.run_started_at // .created_at) | reverse | .[0:12] | .[] | [.id, .status, (.conclusion // "none")] | @tsv')" || full "odd run list"
 parts="db web admin visual"
 for p in $parts; do eval "dec_$p=''"; done # dec_<part> is set by the first run that started it; fixed names only
 
-while IFS="$(printf '\t')" read -r rid rstatus rconc rupd; do
+while IFS="$(printf '\t')" read -r rid rstatus rconc; do
   [ -n "${rid:-}" ] || continue
   printf '%s' "$rid" | grep -Eq '^[0-9]+$' || full "odd run id"
   api "repos/$repo/actions/runs/$rid/jobs?per_page=100&filter=latest"; jobs="$API_OUT"
   [ "$(jqs "$jobs" '.total_count')" = "$(jqs "$jobs" '.jobs | length')" ] || full "more jobs than one page"
-  age="$(jqs "$jobs" --arg u "$rupd" --argjson now "$now" '$now - ($u | fromdateiso8601)')" || age=""
   # started = the part's job really ran (db is green with nothing run only when its "Nothing to test" step succeeded); marker = its Evidence step concluded success in the aggregate job (or db itself).
-  facts="$(jqs "$jobs" --arg jdb "$J_DB" --arg jweb "$J_WEB_RE" --arg jadm "$J_ADMIN" --arg jvis "$J_VISUAL" --arg jagg "$J_AGG" \
+  # fresh = its oldest job finished under 24 h ago. Not the run's own time: a rerun of the failed jobs renews that and
+  # keeps the older results of the others.
+  facts="$(jqs "$jobs" --argjson now "$now" --arg jdb "$J_DB" --arg jweb "$J_WEB_RE" --arg jadm "$J_ADMIN" --arg jvis "$J_VISUAL" --arg jagg "$J_AGG" \
     --arg mdb "$M_DB" --arg mweb "$M_WEB" --arg madm "$M_ADMIN" --arg mvis "$M_VISUAL" '
     def ran($j): ($j.conclusion // "none") != "skipped" and ($j.steps | length) > 0;
     def mk($j; $m): [$j.steps[]? | select(.name == $m and .conclusion == "success")] | length > 0;
+    def fresh($js): if ($js | length) > 0 and all($js[]; (.completed_at | type) == "string")
+      then ($js | map($now - (.completed_at | fromdateiso8601)) | min >= 0 and max < 86400) else false end;
+    def bit($b): if $b then "1" else "0" end;
     [.jobs[]] as $js
     | ([$js[] | select(.name == $jdb)] | .[0]) as $db
     | ([$js[] | select(.name | test($jweb))]) as $web
@@ -133,23 +137,25 @@ while IFS="$(printf '\t')" read -r rid rstatus rconc rupd; do
         (if $adm != null and ran($adm) then "1" else "0" end),
         (if $agg != null and mk($agg; $madm) then "1" else "0" end),
         (if $vis != null and ran($vis) then "1" else "0" end),
-        (if $agg != null and mk($agg; $mvis) then "1" else "0" end) ] | join(" ")')" || full "odd job list"
+        (if $agg != null and mk($agg; $mvis) then "1" else "0" end),
+        bit(fresh([$db])), bit(fresh($web + [$agg])), bit(fresh([$adm, $agg])), bit(fresh([$vis, $agg])) ] | join(" ")')" || full "odd job list"
   set -- $facts
-  [ $# = 8 ] || full "odd job list"
-  ok=no; [ "$rstatus" = completed ] && [ "$rconc" = success ] && printf '%s' "$age" | grep -Eq '^[0-9]+$' && [ "$age" -ge 0 ] && [ "$age" -lt 86400 ] && ok=yes
-  why="run $rid ($rstatus/$rconc)"; [ "$ok" = yes ] || why="$why, not a fresh pass"
+  [ $# = 12 ] || full "odd job list"
+  ok=no; [ "$rstatus" = completed ] && [ "$rconc" = success ] && ok=yes
   # A newer run that was cancelled or isn't finished may have been about to test any part: no older pass counts then.
   case "$rstatus/$rconc" in completed/success|completed/failure|completed/skipped) open=no ;; *) open=yes ;; esac
   i=0
   for p in db web admin visual; do
-    started="$(eval "echo \${$((i * 2 + 1))}")"; marker="$(eval "echo \${$((i * 2 + 2))}")"
+    started="$(eval "echo \${$((i * 2 + 1))}")"; marker="$(eval "echo \${$((i * 2 + 2))}")"; fresh="$(eval "echo \${$((i + 9))}")"
     i=$((i + 1))
     eval "cur=\$dec_$p"
     [ -z "$cur" ] || continue
     [ "$started" = 1 ] || [ "$open" = yes ] || continue
     [ -z "${REUSE_REPLAY_NO_MARKERS:-}" ] || marker="$started" # replay over old runs only, which have no markers
-    if [ "$ok" = yes ] && [ "$marker" = 1 ]; then eval "dec_$p=\"reuse|\$rid\""
-    else eval "dec_$p=\"run|\$why, no full-evidence marker or not green\""; fi
+    why="run $rid ($rstatus/$rconc)"
+    if [ "$ok" != yes ]; then why="$why is not a pass"; elif [ "$marker" != 1 ]; then why="$why has no full-evidence marker"; elif [ "$fresh" != 1 ]; then why="$why is over 24 h old for this part"; fi
+    if [ "$ok" = yes ] && [ "$marker" = 1 ] && [ "$fresh" = 1 ]; then eval "dec_$p=\"reuse|\$rid\""
+    else eval "dec_$p=\"run|\$why\""; fi
   done
 done <<EOF2
 $cand

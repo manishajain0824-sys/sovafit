@@ -56,8 +56,8 @@ mkrepo() { # mkrepo <dir> <kind>: sets P (old main tip), H (PR head), M (new mai
 # --- fixtures ---------------------------------------------------------------------------------------------------
 # job state per part: full | nomarker | failed | notrun (db also: skippedsteps = green with nothing run, renamed = its
 # "Nothing to test" step has another name, cancelled = stopped before any step finished)
-jobs_json() { # jobs_json <db> <web> <admin> <visual>
-  jq -n --arg db "$1" --arg web "$2" --arg adm "$3" --arg vis "$4" '
+jobs_json() { # jobs_json <db> <web> <admin> <visual>: every job finished an hour ago
+  jq -n --argjson t "$((NOW - 3600))" --arg db "$1" --arg web "$2" --arg adm "$3" --arg vis "$4" '
     def st($n; $c): {name: $n, conclusion: $c};
     def dbjob: if $db == "notrun" then empty else
       {name: "db", conclusion: (if $db == "failed" then "failure" elif $db == "cancelled" then "cancelled" else "success" end), steps:
@@ -70,7 +70,7 @@ jobs_json() { # jobs_json <db> <web> <admin> <visual>
     def mk($s; $n): st($n; (if $s == "full" then "success" else "skipped" end));
     {jobs: ([dbjob, shards, part($adm; "e2e / admin-e2e"), part($vis; "e2e / visual regression"),
       {name: "e2e / e2e", conclusion: "success", steps: [st("Set up job"; "success"), mk($web; "Evidence: web full"), mk($adm; "Evidence: admin full"), mk($vis; "Evidence: visual full")]}]
-      | map(. + {status: "completed"}))} | .total_count = (.jobs | length)'
+      | map(. + {status: "completed", completed_at: ($t | todate)}))} | .total_count = (.jobs | length)'
 }
 run_json() { # run_json <id> <conclusion> <age seconds> [path] [event]
   jq -n --argjson id "$1" --arg c "$2" --argjson u "$((NOW - $3))" --arg path "${4:-.github/workflows/ci.yml}" --arg ev "${5:-pull_request}" --arg h "$H" '
@@ -161,8 +161,27 @@ scenario newergreen squash
 { run_json 101 failure 7200; run_json 102 success 3600; } | write_runs
 jobs_json full failed full full > "$FIX/jobs-101.json"; jobs_json full full full full > "$FIX/jobs-102.json"; go
 reuses "older red, newer green" web admin visual db
-scenario old squash; run_json 101 success $((25 * 3600)) | write_runs; go
-runs_all "25 h old" web admin visual db
+job_time() { # job_time <job name> <age seconds | null>: gives one job of run 101 another finish time
+  jq --arg n "$1" --argjson t "$([ "$2" = null ] && echo null || echo $((NOW - $2)))" \
+    '(.jobs[] | select(.name == $n)).completed_at = (if $t == null then null else ($t | todate) end)' "$FIX/jobs-101.json" > "$FIX/t" && mv "$FIX/t" "$FIX/jobs-101.json"
+}
+# Age counts per part, from its oldest job: a rerun of only the failed jobs keeps the other jobs' old results but gives
+# the run a new updated_at.
+scenario old squash
+for j in db "e2e / e2e"; do job_time "$j" $((25 * 3600)); done; go
+runs_all "25 h old, run touched since" web admin visual db
+scenario oldshard squash; job_time "e2e / e2e (shard 3/8)" $((25 * 3600)); go
+runs_all "one shard 25 h old" web; reuses "one shard 25 h old" admin visual db
+scenario oldadmin squash; job_time "e2e / admin-e2e" $((25 * 3600)); go
+runs_all "admin job 25 h old" admin; reuses "admin job 25 h old" web visual db
+scenario oldvisual squash; job_time "e2e / visual regression" $((25 * 3600)); go
+runs_all "visual job 25 h old" visual; reuses "visual job 25 h old" web admin db
+scenario olddb squash; job_time db $((25 * 3600)); go
+runs_all "db job 25 h old" db; reuses "db job 25 h old" web admin visual
+scenario almostold squash; job_time db $((23 * 3600)); go; reuses "db job 23 h old" db
+scenario notime squash; job_time "e2e / e2e (shard 8/8)" null; go
+runs_all "a shard without a finish time" web; reuses "a shard without a finish time" admin visual db
+scenario future squash; job_time db -600; go; runs_all "finish time in the future" db
 scenario wrongpath squash; run_json 101 success 3600 .github/workflows/other.yml | write_runs; go
 runs_all "wrong workflow path" web admin visual db
 scenario dispatch squash; run_json 101 success 3600 .github/workflows/ci.yml workflow_dispatch | write_runs; go
@@ -217,7 +236,8 @@ scenario modeunk squash; echo maybe > "$tmp/mode"; go; if printf '%s' "$out" | g
 scenario modeempty squash; : > "$tmp/mode"; go; if printf '%s' "$out" | grep -q 'Mode off'; then ok "empty mode = off"; else bad "empty mode" "$out"; fi
 scenario modenone squash; rm -f "$tmp/mode"; go; if printf '%s' "$out" | grep -q 'Mode off'; then ok "missing mode file = off"; else bad "missing mode file" "$out"; fi
 scenario modeon squash; echo on > "$tmp/mode"; go; if printf '%s' "$out" | grep -q 'not supported'; then ok "mode on is unsupported here"; else bad "mode on" "$out"; fi
-if [ "$(cat "$here/reuse-mode")" = shadow ]; then ok "the committed mode file says shadow"; else bad "mode file" "reuse-mode must be exactly shadow in this step"; fi
+# "off" is the way back, so it must pass here too; "on" isn't built.
+case "$(cat "$here/reuse-mode")" in shadow|off) ok "the committed mode file says shadow or off" ;; *) bad "mode file" "reuse-mode must be exactly shadow or off in this step" ;; esac
 
 # --- shadow changes nothing that runs ----------------------------------------------------------------------------
 scenario summaryonly squash; : > "$tmp/gh-out"; go GITHUB_OUTPUT="$tmp/gh-out"
