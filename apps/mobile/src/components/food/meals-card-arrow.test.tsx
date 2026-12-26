@@ -10,6 +10,8 @@ vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'Plus' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon' }));
 vi.mock('./tab-icons', () => ({ ThinChevron: 'ThinChevron' }));
+vi.mock('./more-nutrients', () => ({ MoreNutrients: 'MoreNutrients' }));
+vi.mock('@/lib/food-logic', () => ({ nutrientsOfMeals: () => 'sum' }));
 
 const { MealRow } = await import('./meals-card');
 
@@ -32,6 +34,10 @@ describe('Lunch row arrow', () => {
     const t = row([meal]);
     expect(t.filter((e) => e.type === 'ThinChevron').map((e) => e.props.size)).toEqual([14]);
     expect(JSON.stringify(t.map((e) => e.props.children))).not.toContain('›');
+  });
+  it('shows More nutrients only while the row is open', () => {
+    expect(row([meal]).some((e) => e.type === 'MoreNutrients')).toBe(false);
+    expect(row([meal], true).find((e) => e.type === 'MoreNutrients')?.props).toMatchObject({ of: 'foods', testID: 'food-nutrients-lunch' });
   });
   it('keeps the same slot but draws nothing when nothing is logged', () => {
     const t = row([]);

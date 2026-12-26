@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealPlanSlot } from '@caltracker/shared';
-import { Button, ErrorText, PainterCard, SectionLabel, Segment, notAContact } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, Segment, notAContact } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { newQuickItem, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
 import { searchPlanSources } from './actions';
+import { groupNumber } from '@caltracker/shared';
 import styles from './plans.module.css';
 
 type Tab = 'recipes' | 'foods' | 'meals' | 'quick';
@@ -24,7 +25,8 @@ const numOr0 = (s: string) => (Number.isFinite(Number(s.replace(',', '.'))) && s
 const servingsText = (n: number) => `${n} ${n === 1 ? 'serving' : 'servings'}`;
 
 /**
- * "Add to Tuesday lunch" (mockup 3): a card on the page, beside the week grid (under it on narrower screens). Recipes,
+ * "Add to Tuesday lunch" (Addendum 4): the same solid right drawer as Edit calories on iPad, a full-screen sheet on phone,
+ * opened by a tap on a cell. Recipes,
  * foods, coach meals or a quick line; "Offer a choice" makes the next one an "or" option next to the meal's first item
  * (up to 3); "Client picks from recipe book" adds a slot with a budget instead. It stays put so several can be added.
  */
@@ -35,7 +37,11 @@ export function AddPanel({
   swapping,
   onAdd,
   onCancelSwap,
-  panelRef,
+  onClose,
+  current,
+  onSwapItem,
+  onRemoveItem,
+  suggestions = [],
 }: {
   title: string;
   slot: MealPlanSlot;
@@ -46,7 +52,14 @@ export function AddPanel({
   /** Returns the refusal (plain words) or null when added. */
   onAdd: (item: NewItem, asChoice: boolean) => string | null;
   onCancelSwap: () => void;
-  panelRef: RefObject<HTMLElement | null>;
+  /** The drawer closed (×, Esc, Back). */
+  onClose: () => void;
+  /** The meal now in the cell, each with Swap and Remove. */
+  current: ReadonlyArray<{ key: string; name: string; kcal: number }>;
+  onSwapItem: (key: string) => void;
+  onRemoveItem: (key: string) => void;
+  /** Up to 3 other meals the plan already uses for this slot (Addendum 5 g6): shown on the Recipes tab of a swap before anything is typed. `meta` is the line under the name. */
+  suggestions?: ReadonlyArray<{ item: NewItem; meta: string }> | undefined;
 }) {
   const [tab, setTab] = useState<Tab>('recipes');
   const [q, setQ] = useState('');
@@ -83,6 +96,10 @@ export function AddPanel({
             setUsda(r.usda);
             setError(null);
           } else setError(r.code);
+        }).catch(() => {
+          if (mine !== seq.current) return;
+          setBusy(false);
+          setError('ingredient_search_failed');
         });
       } else {
         void searchPlanSources(text).then((r) => {
@@ -93,6 +110,10 @@ export function AddPanel({
             setMeals(r.coachMeals);
             setError(null);
           } else setError(r.code);
+        }).catch(() => {
+          if (mine !== seq.current) return;
+          setBusy(false);
+          setError('ingredient_search_failed');
         });
       }
     }, 200);
@@ -100,7 +121,7 @@ export function AddPanel({
   }, [q, tab]);
 
   function add(item: NewItem, id: string, choice = asChoice) {
-    const refusal = onAdd(item, choice && canChoose && swapping === null);
+    const refusal = onAdd(item, choice && canChoose);
     setProblem(refusal);
     if (refusal) return false;
     setAdded((a) => new Set(a).add(id));
@@ -115,10 +136,15 @@ export function AddPanel({
   }
   async function pickUsda(h: FoodHit) {
     setBusy(true);
-    const r = await openUsdaIngredient(h.fdcId);
-    setBusy(false);
-    if (r.ok) pickFood(r.food);
-    else setError('ingredient_search_failed');
+    try {
+      const r = await openUsdaIngredient(h.fdcId);
+      if (r.ok) pickFood(r.food);
+      else setError('ingredient_search_failed');
+    } catch {
+      setError('ingredient_search_failed');
+    } finally {
+      setBusy(false);
+    }
   }
   function foodItem(): NewItem | null {
     if (!food) return null;
@@ -129,11 +155,12 @@ export function AddPanel({
     return { kind: 'food', refId: food.food.versionId, servingLabel: option.label, quantity: qty, name: food.food.snapshot.name, kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat };
   }
 
+  const showSuggestions = swapping !== null && !asChoice && tab === 'recipes' && q.trim() === '' && suggestions.length > 0;
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
     <li key={id}>
-      <button type="button" className={styles.irow} onClick={onPick} data-testid="plan-result">
+      <button type="button" className={styles.irow} onClick={onPick} data-testid="plan-result" aria-label={swapping !== null && !asChoice ? `Swap ${swapping} for ${name}` : undefined}>
         <span className={styles.thumb} aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
         </span>
@@ -141,18 +168,28 @@ export function AddPanel({
           <b>{name}</b>
           <span className={cx(styles.meta, styles.num)}>{meta}</span>
         </span>
-        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null ? 'Swap' : 'Add'}</span>
+        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null && !asChoice ? 'Swap' : 'Add'}</span>
       </button>
     </li>
   );
 
   return (
-    <section className={styles.panelWrap} ref={panelRef} aria-label={title} data-testid="add-panel">
-    <PainterCard variant="hero" className={styles.panel}>
-      <SectionLabel as="h2" className={styles.panelTitle}>{title}</SectionLabel>
+    <AdaptiveDialog historyId="meal-plan-add" dirty={[...Object.values(line), ...Object.values(budget)].some((v) => v.trim() !== '')} side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
+    <section className={cx(styles.panelWrap, styles.panel)} aria-label={title} data-testid="add-panel">
+      {current.length > 0 ? (
+        <ul className={styles.currentMeal} aria-label="Meal now in this cell">
+          {current.map((c) => (
+            <li key={c.key} className={styles.currentRow}>
+              <span className={styles.rowText}><b>{c.name}</b><span className={styles.meta}>{groupNumber(Math.round(c.kcal))} kcal</span></span>
+              {swapping === null ? <button type="button" className={styles.quietLink} onClick={() => onSwapItem(c.key)} data-testid="swap-item-in-panel">Swap</button> : null}
+              <button type="button" className={styles.quietLink} onClick={() => onRemoveItem(c.key)} aria-label={`Remove ${c.name}`} data-testid="remove-item-in-panel">Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {swapping !== null ? (
         <div className={styles.swapNote}>
-          <span className={styles.meta}>Pick what replaces {swapping}.</span>
+          <span className={styles.meta}>{asChoice && canChoose ? `Pick an option to offer next to ${swapping}.` : `Pick what replaces ${swapping}.`}</span>
           <button type="button" className={styles.quietLink} onClick={onCancelSwap} data-testid="swap-cancel">Cancel</button>
         </div>
       ) : null}
@@ -163,7 +200,7 @@ export function AddPanel({
         <>
           <label className={styles.searchField}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </label>
           {tab === 'recipes' ? (
             <label className={styles.servings}>
@@ -172,7 +209,28 @@ export function AddPanel({
             </label>
           ) : null}
           {error ? <ErrorText code={error} /> : null}
-          {tab === 'recipes' || tab === 'meals' ? (
+          {showSuggestions ? <span className={styles.meta} data-testid="swap-suggestions-title">Suggestions for {swapping}</span> : null}
+          {showSuggestions ? (
+            <ul className={styles.results} aria-label="Swap suggestions">
+              {suggestions.map((sug) => {
+                const id = `sug-${sug.item.kind}-${sug.item.refId}-${sug.item.name}-${sug.item.kcal}`;
+                return (
+                  <li key={id}>
+                    <button type="button" className={styles.irow} onClick={() => add(sug.item, id)} data-testid="swap-suggestion" aria-label={`Swap ${swapping} for ${sug.item.name}`}>
+                      <span className={styles.thumb} aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
+                      </span>
+                      <span className={styles.rowText}>
+                        <b>{sug.item.name}</b>
+                        <span className={cx(styles.meta, styles.num)}>{sug.meta}</span>
+                      </span>
+                      <span className={styles.chip}>Swap</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : tab === 'recipes' || tab === 'meals' ? (
             <ul className={styles.results} aria-label={tab === 'recipes' ? 'Recipes found' : 'Coach meals found'} aria-busy={busy}>
               {(tab === 'recipes' ? recipes : meals).map((r) => {
                 const item = tab === 'recipes' ? scaleRecipe(r) : r;
@@ -191,7 +249,7 @@ export function AddPanel({
               </div>
               <div className={styles.footerRow}>
                 <Button variant="secondary" size="compact" onClick={() => setFood(null)} phSafe>Back</Button>
-                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>Add</Button>
+                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>{swapping !== null && !asChoice ? 'Swap' : 'Add'}</Button>
               </div>
             </div>
           ) : (
@@ -217,14 +275,13 @@ export function AddPanel({
           </div>
           <div className={styles.footerRow}>
             <Button size="compact" disabled={!(line.name.trim() !== '' && line.kcal.trim() !== '')} disabledReason="Add a name and calories" data-testid="line-add" onClick={() => { if (add(newQuickItem.quick(line.name, macros(line)), `line-${Date.now()}`)) setLine(EMPTY); }} phSafe>
-              {swapping !== null ? 'Swap' : 'Add'}
+              {swapping !== null && !asChoice ? 'Swap' : 'Add'}
             </Button>
           </div>
         </div>
       )}
 
-      {swapping === null ? (
-        <>
+      <>
           <div className={styles.nest}>
             <label className={styles.check}>
               <input type="checkbox" checked={asChoice} onChange={(e) => setAsChoice(e.target.checked)} data-testid="offer-choice" />
@@ -232,6 +289,8 @@ export function AddPanel({
             </label>
             <span className={styles.meta}>The client picks one of up to 3 options for this meal.</span>
           </div>
+          {swapping === null ? (
+          <>
           <div className={styles.nest}>
             <label className={styles.check}>
               <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} data-testid="book-toggle" />
@@ -256,10 +315,11 @@ export function AddPanel({
               </>
             ) : null}
           </div>
-        </>
-      ) : null}
+          </>
+          ) : null}
+      </>
       <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
-    </PainterCard>
     </section>
+    </AdaptiveDialog>
   );
 }

@@ -54,7 +54,7 @@ test('trade two days: pending in the Save bar, nothing written until Save, Save 
   await expect(dialog.getByRole('searchbox', { name: 'Search workouts' })).toBeVisible();
   // Focus stays in the dialog (focus trap): Tab never reaches the page behind it.
   // Once round the whole dialog, however many workouts the Library has, then back past the first control.
-  const stops = await dialog.locator('button, input').count();
+  const stops = await dialog.locator('button, input, a[href]').count();
   for (const key of [...Array<string>(stops + 2).fill('Tab'), ...Array<string>(4).fill('Shift+Tab')]) {
     await page.keyboard.press(key);
     expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);

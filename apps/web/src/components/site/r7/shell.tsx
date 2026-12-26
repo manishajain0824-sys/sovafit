@@ -169,8 +169,8 @@ export async function SiteShell({
               <ThemeSwitch className={s.seg} id="theme-foot" />
             </div>
             <p className={s.tm}>
-              Demo names and sample data. Apple, iPhone and Apple Health are trademarks of Apple Inc. InBody is a
-              trademark of InBody Co., Ltd.
+              Demo names and sample data. Apple, iPhone and Apple Health are trademarks of Apple Inc. InBody is a trademark
+              of&nbsp;InBody&nbsp;Co.,&nbsp;Ltd.
             </p>
           </div>
         </footer>

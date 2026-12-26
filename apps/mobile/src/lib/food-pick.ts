@@ -8,15 +8,16 @@ export const setPickedFood = (food: LoggableFood | null): void => {
 };
 export const getPickedFood = (): LoggableFood | null => picked;
 
-// Set by the scanner when the scanned food was kept in Saved > Foods; the detail screen shows a quiet line once.
-let scannedNote = false;
-export const setScannedNote = (on: boolean): void => {
-  scannedNote = on;
+// Set by the scanner while the scanned food is being kept in Saved > Foods (true once it is); the detail screen, which
+// opens at once, shows a quiet line when it is. Read once.
+let scannedNote: Promise<boolean> | null = null;
+export const setScannedNote = (kept: Promise<boolean>): void => {
+  scannedNote = kept;
 };
-export const takeScannedNote = (): boolean => {
-  const on = scannedNote;
-  scannedNote = false;
-  return on;
+export const takeScannedNote = (): Promise<boolean> | null => {
+  const kept = scannedNote;
+  scannedNote = null;
+  return kept;
 };
 
 // Set by Create a food after a new food is saved; Add food shows where it went, once.

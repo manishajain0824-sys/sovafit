@@ -10,6 +10,7 @@ import {
   firstSelectedDay,
   lastTimeLine,
   cardEyebrow,
+  eyebrowOnPhoto,
   lastTimeText,
   planRowLabel,
   muscleTags,
@@ -429,6 +430,17 @@ describe('cardEyebrow', () => {
     expect(cardEyebrow('2026-12-14', '2026-12-14', { week: 2, day: 1 })).toBe("Today's workout · Week 2 · Day 1");
     expect(cardEyebrow('2026-12-17', '2026-12-14', { week: 2, day: 3 })).toMatch(/^Thu 17 Dec · Week 2 · Day 3$/);
     expect(cardEyebrow('2026-12-14', '2026-12-14', null)).toBe("Today's workout");
+  });
+});
+
+describe('eyebrowOnPhoto', () => {
+  it('breaks after the first part, with no dot at the break, and is read as one sentence', () => {
+    expect(eyebrowOnPhoto("Today's workout · Week 2 · Day 4")).toEqual({ shown: "Today's workout\nWeek 2 · Day 4", spoken: "Today's workout, Week 2, Day 4" });
+    expect(eyebrowOnPhoto(cardEyebrow('2026-12-17', '2026-12-14', { week: 12, day: 3 }))).toEqual({ shown: 'Thu 17 Dec\nWeek 12 · Day 3', spoken: 'Thu 17 Dec, Week 12, Day 3' });
+  });
+
+  it('stays one line without a week and day', () => {
+    expect(eyebrowOnPhoto("Today's workout")).toEqual({ shown: "Today's workout", spoken: "Today's workout" });
   });
 });
 

@@ -1,9 +1,83 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  // A saved result is replayed only when nothing listed here changed. A file that a task reads but that is not covered
+  // here lets an old pass hide a real failure. scripts/ci/test-turbo-inputs.mjs checks these rules in CI.
+  "futureFlags": { "affectedUsingTaskInputs": true },
+  "globalDependencies": ["eslint.config.mjs", "tsconfig.base.json", "pnpm-workspace.yaml", ".npmrc", ".nvmrc"],
   "tasks": {
+    // No package has a "transit" script. It only passes a change in a package on to the packages that use it, so their
+    // tests and lint run again, without first waiting for that package's own tests.
+    "transit": { "dependsOn": ["^transit"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "lint": {},
-    "test": {},
+    "lint": { "dependsOn": ["transit"] },
+    "test": { "dependsOn": ["transit"] },
+    // These also read files outside their own folder. An entry here replaces the general one, so it repeats dependsOn.
+    // The scripts import the logo code and a phone script by path, so all three of their tasks list those folders.
+    "@caltracker/shared#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/design/animal-facts.md",
+        "$TURBO_ROOT$/scripts/fixtures/free-exercise-db/**",
+        "$TURBO_ROOT$/supabase/config.toml",
+        "$TURBO_ROOT$/supabase/migrations/**",
+        "$TURBO_ROOT$/supabase/templates/**",
+        "$TURBO_ROOT$/supabase/tests/**"
+      ]
+    },
+    "web#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/supabase/config.toml",
+        "$TURBO_ROOT$/supabase/migrations/**",
+        "$TURBO_ROOT$/supabase/templates/**"
+      ]
+    },
+    "@caltracker/scripts#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/mobile/scripts/**",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**"
+      ]
+    },
+    "@caltracker/scripts#lint": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/mobile/scripts/**",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**"
+      ]
+    },
+    "@caltracker/scripts#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.claude/agents/**",
+        "$TURBO_ROOT$/.claude/hooks/**",
+        "$TURBO_ROOT$/.claude/settings.json",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/tsconfig.json",
+        "$TURBO_ROOT$/apps/*/wrangler*.jsonc",
+        "$TURBO_ROOT$/apps/*/src/app/icon.svg",
+        "$TURBO_ROOT$/apps/mobile/assets/stickers/**",
+        "$TURBO_ROOT$/apps/mobile/scripts/**",
+        "$TURBO_ROOT$/apps/mobile/src/lib/sticker-assets.ts",
+        "$TURBO_ROOT$/apps/web/public/email/**",
+        "$TURBO_ROOT$/apps/web/public/stickers/**",
+        "$TURBO_ROOT$/apps/web/src/lib/sticker-art.ts",
+        "$TURBO_ROOT$/packages/design-tokens/assets/**",
+        "$TURBO_ROOT$/packages/design-tokens/src/**",
+        "$TURBO_ROOT$/supabase/config.toml",
+        "$TURBO_ROOT$/supabase/functions/*/index.ts",
+        "$TURBO_ROOT$/supabase/migrations/**",
+        "$TURBO_ROOT$/supabase/seed/**"
+      ]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]

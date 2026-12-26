@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The real useMealPlan, rendered with the fake hook runtime: a failed save's error must not go stale (PR 714 review).
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'meal-1' }));
+const made = vi.hoisted(() => ({ n: 0 }));
+const { tapHaptic } = vi.hoisted(() => ({ tapHaptic: vi.fn() }));
+vi.mock('./log-notifications', () => ({ tapHaptic }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => `meal-${++made.n}` }));
 vi.mock('expo-router', async () => {
   const { hooks } = await import('./fake-hooks');
   // Focused the whole test: re-runs when the callback changes, as React Navigation does.
@@ -35,7 +38,10 @@ vi.mock('./meal-plan-logic', () => ({
   planErrorText: (code: string | null, noSignal: boolean) => (noSignal ? 'No signal.' : `Failed ${code ?? ''}`),
 }));
 vi.mock('./session', () => ({ useSession: () => ({ session: { user: { id: 'u1' } }, workspace: { workspaceId: 'w1' } }) }));
-vi.mock('./use-food', () => ({ useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()) }) }));
+const gone = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock('./use-food', () => ({
+  useFood: () => ({ loadDay: vi.fn(() => Promise.resolve()), withoutDeleted: (meals: { id: string }[]) => meals.filter((m) => !gone.ids.includes(m.id)) }),
+}));
 
 const { mount, unmount } = await import('./fake-hooks');
 const { useMealPlan } = await import('./use-meal-plan');
@@ -57,6 +63,8 @@ async function failedSwap() {
 
 beforeEach(() => {
   day = '2026-12-16';
+  made.n = 0;
+  gone.ids = [];
   Object.values(api).forEach((f) => f.mockReset());
   api.fetchPlanData.mockResolvedValue(PLAN);
   api.fetchEatenRows.mockResolvedValue([]);
@@ -109,5 +117,80 @@ describe('false "No signal" (Luis rule): only a request that never reached the s
     await (view.result() as State).swap('Lunch', 'i1');
     await flush();
     expect((view.result() as State).error).toBe('Failed ');
+  });
+});
+
+describe('a meal deleted on the phone', () => {
+  it("leaves Today's plan at once, before the next read", async () => {
+    api.fetchEatenRows.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
+    gone.ids = [];
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m1', 'm2']);
+    gone.ids = ['m1'];
+    view.rerender();
+    expect((view.result() as State).eaten.map((m) => m.id)).toEqual(['m2']);
+    expect(api.fetchEatenRows).toHaveBeenCalledTimes(1);
+  });
+  it('"Log this" that failed on one day never shares its meal with the same item on another day', async () => {
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    const logOn = async (d: string) => {
+      day = d;
+      view.rerender();
+      await flush();
+      await (view.result() as State).log('Lunch', 'i1');
+      await flush();
+      return api.logPlannedItem.mock.lastCall?.[0] as { mealId: string; day: string };
+    };
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true)).mockResolvedValue(undefined);
+    expect(await logOn('2026-12-16')).toMatchObject({ mealId: 'meal-1', day: '2026-12-16' });
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-2', day: '2026-12-17' });
+    expect(await logOn('2026-12-16')).toMatchObject({ mealId: 'meal-1', day: '2026-12-16' });
+    // Another plan with the same slot and item is another meal too.
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true));
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-3' });
+    api.fetchPlanData.mockResolvedValue({ ...PLAN, assignment: { id: 'a2' } });
+    await (view.result() as State).reload();
+    await flush();
+    expect(await logOn('2026-12-17')).toMatchObject({ mealId: 'meal-4' });
+  });
+  it('"Log this" again after a failed try keeps the meal id, but takes a new one once that meal was deleted', async () => {
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    const log = async () => {
+      await (view.result() as State).log('Lunch', 'i1');
+      await flush();
+    };
+    const lastId = () => (api.logPlannedItem.mock.lastCall?.[0] as { mealId: string }).mealId;
+    api.logPlannedItem.mockRejectedValue(new FoodCallError(null, true));
+    await log();
+    expect(lastId()).toBe('meal-1');
+    await log();
+    expect(lastId()).toBe('meal-1');
+    gone.ids = ['meal-1']; // the save had landed, and the person deleted that meal
+    view.rerender();
+    await log();
+    expect(lastId()).toBe('meal-2');
+    await log();
+    expect(lastId()).toBe('meal-2');
+  });
+});
+
+describe('the light touch buzz on Log this', () => {
+  it('buzzes once when the meal is logged; not when it failed, and not for a swap', async () => {
+    tapHaptic.mockClear();
+    const view = mount(() => useMealPlan(day));
+    await flush();
+    api.logPlannedItem.mockRejectedValueOnce(new FoodCallError(null, true));
+    await (view.result() as State).log('Lunch', 'i1');
+    await flush();
+    api.swapPlannedItem.mockResolvedValueOnce(undefined);
+    await (view.result() as State).swap('Lunch', 'i1');
+    await flush();
+    expect(tapHaptic).not.toHaveBeenCalled();
+    api.logPlannedItem.mockResolvedValueOnce(undefined);
+    await (view.result() as State).log('Lunch', 'i1');
+    expect(tapHaptic).toHaveBeenCalledTimes(1);
   });
 });

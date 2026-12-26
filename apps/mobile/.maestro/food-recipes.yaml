@@ -32,7 +32,7 @@ env:
 - takeScreenshot: n2-food-recipes-row
 
 # The first open baselines what exists as seen: nothing is new. Then the coach shares a recipe: the row says 1 new.
-- assertVisible: 'From your coach, yours and your favourites'
+- assertVisible: 'From your coach, yours and your favorites'
 - runScript:
     file: helpers/call.js
     env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }

@@ -32,9 +32,37 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage });
 }
 
-async function audit(page: Page, size: Size) {
+// The answer pills are drawn 40 px tall (questionnaire drawing); their tap area is 44 px through a ::after the audit
+// cannot see. So only the pill buttons are excused from the 44 px size rule, and every pill must prove it: points about
+// 21.5 px from its centre (left, right, up, down) must land on that same pill. Any other control under 44 px still fails.
+const PILL = 'button[class*="pill"]';
+const isPillFinding = (f: { rule: string; detail: string }) => f.rule === 'target' && /^<button [^>]*pill/.test(f.detail);
+
+async function auditPills(page: Page, required: boolean) {
+  const misses = await page.evaluate((sel) => {
+    const out: string[] = [];
+    const pills = [...document.querySelectorAll<HTMLElement>(sel)];
+    for (const pill of pills) {
+      pill.scrollIntoView({ block: 'center' });
+      const r = pill.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      for (const [name, x, y] of [['left', cx - 21.5, cy], ['right', cx + 21.5, cy], ['up', cx, cy - 21.5], ['down', cx, cy + 21.5]] as const) {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !pill.contains(hit)) out.push(`${(pill.innerText || '').trim()} ${name}: ${hit ? hit.tagName + '.' + String(hit.className).slice(0, 30) : 'nothing'}`);
+      }
+    }
+    return { pills: pills.length, out };
+  }, PILL);
+  if (required) expect(misses.pills, 'answer pills on screen').toBeGreaterThan(0);
+  expect(misses.out).toEqual([]);
+}
+
+async function audit(page: Page, size: Size, opts: { pills?: boolean } = {}) {
   const result = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow: [{ i: 0, rule: 'logo' }] });
-  expect(result.found.map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
+  expect(result.found.filter((f) => !isPillFinding(f)).map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
+  await auditPills(page, opts.pills === true);
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 for (const { size, width, use } of SIZES) {
@@ -75,7 +103,7 @@ for (const { size, width, use } of SIZES) {
       await page.getByRole('group', { name: 'Other goals' }).getByRole('checkbox', { name: 'Feel better' }).click();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
-      await audit(page, size);
+      await audit(page, size, { pills: true });
       await shot(page, `qn9-fill-${size}`);
 
       // The last section: a Yes shows its follow-up.
@@ -89,9 +117,27 @@ for (const { size, width, use } of SIZES) {
       const saved = await admin.from('client_form_answers').select('question_id').eq('form_id', formId);
       expect((saved.data ?? []).map((a) => a.question_id).sort()).toEqual(['main_goal', 'other_goals', 'pain', 'pain_where']);
 
-      await page.getByRole('button', { name: 'Mark complete' }).click();
+      // Last section: Mark complete at the top (outlined) and in the bottom bar (filled).
+      await expect(page.getByRole('button', { name: 'Mark complete' })).toHaveCount(2);
       const blanks = page.getByRole('alertdialog', { name: /left blank — complete anyway\?$/ });
-      await expect(blanks).toBeVisible();
+      // A double tap on Next must not complete the form: Next then Mark complete in the same instant does nothing...
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await page.evaluate(async () => {
+        const buttons = () => [...document.querySelectorAll('button')];
+        const marks = () => buttons().filter((b) => (b.textContent ?? '').trim() === 'Mark complete');
+        buttons().find((b) => /^Next: Health/.test(b.textContent ?? ''))!.click();
+        // The bottom Mark complete appears with the last section (a frame or two, far inside the guard).
+        while (marks().length < 2) await new Promise((r) => requestAnimationFrame(r));
+        marks().pop()!.click();
+      });
+      await page.waitForTimeout(250);
+      await expect(blanks).toHaveCount(0);
+      await expect(page).toHaveURL(/\/forms\/filled\/[0-9a-f-]{36}$/);
+      // ...and a tap once the guard has ended (retried until then) asks about the blanks.
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Mark complete' }).last().click();
+        await expect(blanks).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 10_000 });
       await blanks.getByRole('button', { name: 'Complete anyway' }).click();
       await expect(page).toHaveURL(/\/forms\?view=filled$/);
 

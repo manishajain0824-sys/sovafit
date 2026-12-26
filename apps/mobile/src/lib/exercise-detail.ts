@@ -8,6 +8,7 @@
 // still used when the server can't be reached). At most 200 entries are kept; the oldest go first.
 import { ownExerciseImages } from '@caltracker/shared';
 import { demoUrl } from './demo-link';
+import type { CoachPicture } from './coach-pictures';
 import type { KeyValueStorage } from './log-store';
 
 export type ExerciseDetail = {
@@ -21,6 +22,11 @@ export type ExerciseDetail = {
   instructions: string[];
   /** A canonical YouTube watch link (the coach's pinned one, else the exercise's own), or null. */
   videoUrl: string | null;
+  /**
+   * The coach's own pictures of this built-in exercise, signed for showing (they expire, so never saved with the
+   * detail): added by useExerciseDetails. Absent means the library pictures.
+   */
+  coachPictures?: CoachPicture[];
 };
 
 export const DETAIL_TTL_MS = 24 * 60 * 60 * 1000;

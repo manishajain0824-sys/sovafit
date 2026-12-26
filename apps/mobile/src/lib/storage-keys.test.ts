@@ -34,6 +34,8 @@ const KNOWN_NAMES = new Set([
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
   'caltracker.today.',
+  // The coach's exercise picture PATHS per user and workspace (never signed links); forgotten on Sign out.
+  'caltracker.coachPictures.',
   'caltracker.album.',
   'caltracker.ladderAwards.',
   'caltracker.pendingReveals.',
@@ -46,6 +48,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.exerciseIndexUser.v1',
   'caltracker.food.',
   'caltracker.foodQueue.',
+  // First amounts of the logged meals, for no signal (per account and coach, forgotten on Sign out).
+  'caltracker.mealSizes.',
   'caltracker.formQueue.',
   'caltracker.forms.',
   'caltracker.form.',
@@ -101,6 +105,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
@@ -150,6 +155,7 @@ const KNOWN_WRITERS = new Set([
   'lib/launch-cache.ts', // caltracker.today.claim.<user> (build 18)
   'lib/today-cache.ts', // caltracker.today.main.<user> (build 18)
   'lib/community-cache.ts', // caltracker.today.community / .feed.<user> (build 18)
+  'lib/coach-pictures.ts', // caltracker.coachPictures.<user>.<workspace>: picture paths only
   'lib/signed-url-cache.ts', // caltracker.today.signedUrls.<user> (build 18)
   'lib/log-fixtures.ts', // test fixture store
   'lib/secure-storage.ts', // the encrypted session (sb-… keys; supabase signOut removes them)

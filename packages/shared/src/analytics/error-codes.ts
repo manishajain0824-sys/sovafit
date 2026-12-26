@@ -381,7 +381,7 @@ export const ERROR_CODES = {
   messages_load_failed: 'Something went wrong on our side. Check your connection and try again.',
   assign_partial_failed: "Some clients couldn't be assigned. Please try again.",
   program_missing: 'This program is no longer in your library.',
-  favourite_save_failed: "Couldn't save favourite. Try again.",
+  favourite_save_failed: "Couldn't save favorite. Try again.",
   exercises_load_failed: "Couldn't load exercises. Please try again.",
   history_load_failed: 'Couldn’t load your history. Check your connection and pull down to try again.',
   workout_load_failed: 'Couldn’t load this workout. Check your connection and try again.',

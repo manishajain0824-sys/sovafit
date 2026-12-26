@@ -140,6 +140,13 @@ env:
     timeout: 10000
 - tapOn:
     id: 'meal-log-Maestro toast'
+# The + opens the serving box first; its button logs.
+- extendedWaitUntil:
+    visible:
+      id: serving-sheet-add
+    timeout: 5000
+- tapOn:
+    id: serving-sheet-add
 - assertVisible: 'Logged Maestro toast · 300 kcal'
 - tapOn:
     id: food-undo
@@ -147,6 +154,13 @@ env:
     id: food-undo-toast
 - tapOn:
     id: 'meal-log-Maestro toast'
+# The + opens the serving box first; its button logs.
+- extendedWaitUntil:
+    visible:
+      id: serving-sheet-add
+    timeout: 5000
+- tapOn:
+    id: serving-sheet-add
 - assertVisible:
     id: food-undo-toast
 - tapOn:

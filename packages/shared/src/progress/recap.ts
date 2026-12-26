@@ -5,6 +5,7 @@ import { beatsWeight, epley1rm, heavierLift } from '../awards/prs';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
+import { doneBeforeSwapSetIds } from '../logs/swap-weight';
 import {
   displayWeight,
   distanceUnitFor,
@@ -56,7 +57,7 @@ export const SUMMARY_RULES: Readonly<RecapRules> = { asShown: true, bandByReps: 
 
 const BAND = /\bband(ed|s)?\b/i;
 
-/** What one exercise did in one log (completed sets, warm-ups left out). */
+/** What one exercise did in one log (completed sets; warm-ups and sets done on another exercise before a swap left out). */
 export type ExerciseTally = {
   exerciseId: string;
   name: string;
@@ -79,7 +80,8 @@ export function exerciseTallies(log: WorkoutLogDoc): Map<string, ExerciseTally> 
   const out = new Map<string, ExerciseTally>();
   for (const b of log.blocks) {
     for (const { exercise: e } of liveExercises(b)) {
-      const done = e.sets.filter((s) => s.setType !== 'warmup' && s.completedAt !== null);
+      const other = doneBeforeSwapSetIds(e);
+      const done = e.sets.filter((s) => s.setType !== 'warmup' && s.completedAt !== null && !other.has(s.id));
       if (done.length === 0) continue;
       const style = loadStyleOf(e.exerciseName);
       const t: ExerciseTally = out.get(e.exerciseId) ?? {

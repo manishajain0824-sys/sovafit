@@ -4,6 +4,7 @@ import { targetFieldsFor } from '../workouts/targets';
 import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
+import { clearedBySwap, dropsAcrossKind, isAssistedName, undoneWeight, weightReadsEach, swapMarks, swappedWeight, swapSnapshot, swapUnmarked, emptiedWeight, tickMarks, withTypedKind, type SwappedWeight } from './swap-weight';
 import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
@@ -120,7 +121,15 @@ export function uncompleteSet(log: WorkoutLogDoc, setId: string, nowIso: string)
 export function updateActual(log: WorkoutLogDoc, setId: string, patch: ActualPatch): WorkoutLogDoc {
   if (isUnpickedSet(log, setId)) return log;
   const r = mapSet(log, setId, (s) => ({ ...s, ...patch }));
-  return r.found ? { ...r.log, revision: log.revision + 1 } : log;
+  if (!r.found) return log;
+  const typed = patch.actualWeightKg !== undefined && patch.actualWeightKg !== null;
+  const emptied = patch.actualWeightKg === null;
+  // A weight typed on a set that was ticked before a swap is entered on the exercise it is on NOW: the saved kind (help or
+  // load) follows it. Which exercise the set was ticked on (for bests) stays.
+  // Typed: the kind follows (withTypedKind). Emptied on a ticked set: the original's own number must not come back
+  // into it after Undo or a swap back, so the snapshot forgets it (emptiedWeight).
+  const blocks = !typed && !emptied ? r.log.blocks : r.log.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (!e.sets.some((x) => x.id === setId) ? e : typed ? withTypedKind(e, setId) : emptiedWeight(e, setId))) }));
+  return { ...r.log, blocks, revision: log.revision + 1 };
 }
 
 const ACTUAL_KEY: Record<StepField, keyof ActualPatch> = {
@@ -252,32 +261,6 @@ export function removeLogSet(
   );
 }
 
-/** The exercise as it is now, for Undo of the swap about to happen. */
-function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
-  return {
-    exerciseId: ex.exerciseId,
-    exerciseName: ex.exerciseName,
-    trackingType: ex.trackingType,
-    swappedFromExerciseId: ex.swappedFromExerciseId,
-    ...(ex.eachSide !== undefined ? { eachSide: ex.eachSide } : {}),
-    ...(ex.weightPerSide !== undefined ? { weightPerSide: ex.weightPerSide } : {}),
-    ...(ex.tempo !== undefined ? { tempo: ex.tempo } : {}),
-    substituteId: ex.substituteId,
-    substituteOptions: ex.substituteOptions,
-    sets: ex.sets.map((s) => ({
-      id: s.id,
-      setType: s.setType,
-      target: { ...s.target },
-      actualReps: s.actualReps,
-      actualWeightKg: s.actualWeightKg,
-      actualDurationS: s.actualDurationS,
-      actualDistanceM: s.actualDistanceM,
-      ...(s.actualInclinePct !== undefined ? { actualInclinePct: s.actualInclinePct } : {}),
-      ...(s.actualLevel !== undefined ? { actualLevel: s.actualLevel } : {}),
-    })),
-  };
-}
-
 /**
  * The exercise's free swap that Undo can take back, or null. A snapshot naming the exercise being done is stale (an older
  * phone build, which doesn't know the snapshot, swapped back to the original): that is no swap.
@@ -304,8 +287,9 @@ function usedFields(trackingType: LogExerciseDoc['trackingType']) {
  * Swaps the exercise for any library exercise (the client's own choice, not a coach-added substitute). Keeps
  * swappedFromExerciseId pointing at the planned exercise and drops the coach's substitutes for this exercise. Allowed
  * before and after ticks: ticked sets stay ticked with their numbers, and numbers (and targets) the new exercise doesn't
- * use are cleared. The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
- * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too.
+ * use are cleared, the planned weight always (it was the planned exercise's). The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
+ * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too. Picking the exercise it
+ * already is changes nothing (same object back).
  */
 export function swapLogExercise(
   log: WorkoutLogDoc,
@@ -314,32 +298,44 @@ export function swapLogExercise(
   nowIso: string,
 ): WorkoutLogDoc {
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
-  if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
-  const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
+  // Already that exercise (a swap back applied again after a lost reply, or made in two tabs): swapping it for itself
+  // would only throw away the coach's options, Each side and Tempo.
+  if (current?.exerciseId === ex.id) return log;
+  if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwap(log, logExerciseId, nowIso, true);
+  const used = usedFields(ex.trackingType);
+  const { reps, weight, duration, distance, incline, level } = used;
+  const perSide = weightIsEach(ex.equipment, ex.name);
+  const toEach = weightReadsEach({ trackingType: ex.trackingType, weightPerSide: perSide });
   return mapExercise(
     log,
     logExerciseId,
-    (old) => ({
-      ...old,
-      swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
-      // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
-      swappedFrom: activeSwap(old) ?? swapSnapshot(old),
-      exerciseId: ex.id,
-      exerciseName: ex.name,
-      trackingType: ex.trackingType,
-      // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
-      eachSide: false,
-      weightPerSide: weightIsEach(ex.equipment, ex.name),
-      tempo: null,
-      substituteId: null,
-      substituteOptions: [],
-      sets: old.sets.map((s) => ({
+    (old) => {
+      // The weight changes meaning (total <-> each): typed-but-unticked kg are cleared (a number meant for the
+      // other exercise must never be read as this one's), unless it is the original's own number coming back; a done set
+      // keeps the load it counted, a bodyweight set's added weight (push-ups +25 kg) too. The rule is swappedWeight's
+      // (swap-weight.ts).
+      const first = activeSwap(old);
+      const oldWeighs = usedFields(old.trackingType).weight;
+      const meaningChanged = weight && weightReadsEach(old) !== toEach;
+      const weigh = swappedWeight(old, first, toEach);
+      // Two reps-only exercises both take the body's added weight (push-ups +25): it stays, as typed.
+      const addedKept = old.trackingType === 'reps' && ex.trackingType === 'reps';
+      const drops = dropsAcrossKind(old, first, isAssistedName(ex.name), false);
+      const weights = new Map(
+        old.sets.map((s): [string, SwappedWeight] => {
+          if (drops(s)) return [s.id, { kg: null, converted: false, restored: false }];
+          const w = (weight || addedKept) && (oldWeighs || s.actualWeightKg !== null) ? weigh(s) : { kg: null, converted: false, restored: false };
+          return [s.id, meaningChanged && s.completedAt === null && !w.restored ? { ...w, kg: null } : w];
+        }),
+      );
+      const swapped = old.sets.map((s) => ({
         ...s,
         target: {
           ...s.target,
           repsMin: reps ? s.target.repsMin : null,
           repsMax: reps ? s.target.repsMax : null,
-          weightKg: weight ? s.target.weightKg : null,
+          // The coach typed it for the planned exercise: never this one's, whatever the weight means. The snapshot keeps it.
+          weightKg: null,
           durationS: duration ? s.target.durationS : null,
           distanceM: distance ? s.target.distanceM : null,
           // Incline is optional on the doc: cleared where it is present and the new exercise has none.
@@ -347,13 +343,39 @@ export function swapLogExercise(
           ...(s.target.level !== undefined ? { level: level ? s.target.level : null } : {}),
         },
         actualReps: reps ? s.actualReps : null,
-        actualWeightKg: weight ? s.actualWeightKg : null,
+        actualWeightKg: weights.get(s.id)!.kg,
         actualDurationS: duration ? s.actualDurationS : null,
         actualDistanceM: distance ? s.actualDistanceM : null,
         ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
         ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
-      })),
-    }),
+      }));
+      const original = first ?? swapSnapshot(old);
+      const rest = { ...original };
+      delete rest.done;
+      const cleared = clearedBySwap(original, used);
+      if (old.sets.some((s) => s.actualWeightKg !== null && drops(s)) && !cleared.includes('weight')) cleared.push('weight');
+      const snapshot = cleared.length > 0 ? { ...rest, cleared } : rest;
+      // An unmarked swap (older build) between two exercises of one meaning stays unmarked: a kept original is still there
+      // to be told apart later. Otherwise every number is settled now, and the marks (even none) say so.
+      const unmarked = first !== null && weight && oldWeighs && !meaningChanged && swapUnmarked(first, old);
+      const marks = swapMarks(swapped, (s) => weights.get(s.id)!.converted, tickMarks(old, ex.id, false, isAssistedName(ex.name)));
+      return {
+      ...old,
+      swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
+      // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
+      swappedFrom: unmarked ? snapshot : { ...snapshot, done: marks },
+      exerciseId: ex.id,
+      exerciseName: ex.name,
+      trackingType: ex.trackingType,
+      // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
+      eachSide: false,
+      weightPerSide: perSide,
+      tempo: null,
+      substituteId: null,
+      substituteOptions: [],
+      sets: swapped,
+      };
+    },
     nowIso,
   );
 }
@@ -367,8 +389,15 @@ export function swapLogExercise(
  * the swap keep their place and take the original's last working-set target; sets removed since stay removed.
  * Refused (same object back) when the exercise has no active swap (activeSwap: not swapped, swapped on an older phone
  * build, or swapped back to the original there).
+ *
+ * Undo says the swap was a mistake, so every tick then counts for the original. Swapping back by the picker is a swap:
+ * sets ticked on the other exercise keep saying so (swappedFrom.done), and never count for the original's bests.
  */
 export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
+  return undoSwap(log, logExerciseId, nowIso, false);
+}
+
+function undoSwap(log: WorkoutLogDoc, logExerciseId: string, nowIso: string, keepTicks: boolean): WorkoutLogDoc {
   return mapExercise(
     log,
     logExerciseId,
@@ -376,9 +405,24 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
       const snap = activeSwap(cur);
       if (!snap) return cur;
       const { reps, weight, duration, distance, incline, level } = usedFields(snap.trackingType);
-      // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
+      // What the swapped-in exercise uses: those numbers stay. The others come back, and so does one that is empty
+      // because an exercise in between didn't use it.
       const now = usedFields(cur.trackingType);
+      const kept = (k: keyof typeof now, v: number | null | undefined, was: number | null | undefined): number | null =>
+        now[k] && ((v ?? null) !== null || !snap.cleared?.includes(k)) ? (v ?? null) : (was ?? null);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
+      const weigh = undoneWeight(cur, snap);
+      const drops = dropsAcrossKind(cur, snap, isAssistedName(snap.exerciseName), true);
+      const weights = new Map(
+        cur.sets.map((s): [string, SwappedWeight] => {
+          const was = before.get(s.id);
+          // A number typed on the other kind (help <-> load) goes; the original's own comes back, or the box is empty.
+          // A set ticked with help (or load) of the other kind comes back empty: never a number nobody took there.
+          if (drops(s)) return [s.id, s.completedAt === null ? { kg: was?.actualWeightKg ?? null, converted: was?.converted === true, restored: true } : { kg: null, converted: false, restored: true }];
+          // Back to an exercise that measures no weight: only a set that had added weight gets one.
+          return [s.id, weight || (was?.actualWeightKg ?? null) !== null ? weigh(s) : { kg: was?.actualWeightKg ?? null, converted: false, restored: true }];
+        }),
+      );
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
         const was = before.get(s.id);
@@ -395,15 +439,15 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             ...(target.inclinePct !== undefined ? { inclinePct: incline ? target.inclinePct : null } : {}),
             ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
-          actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
-          actualWeightKg: weight ? (now.weight ? s.actualWeightKg : (was?.actualWeightKg ?? null)) : null,
-          actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
-          actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
+          actualReps: reps ? kept('reps', s.actualReps, was?.actualReps) : null,
+          actualWeightKg: weights.get(s.id)!.kg,
+          actualDurationS: duration ? kept('duration', s.actualDurationS, was?.actualDurationS) : null,
+          actualDistanceM: distance ? kept('distance', s.actualDistanceM, was?.actualDistanceM) : null,
           ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
-            ? { actualInclinePct: incline ? (now.incline ? (s.actualInclinePct ?? null) : (was?.actualInclinePct ?? null)) : null }
+            ? { actualInclinePct: incline ? kept('incline', s.actualInclinePct, was?.actualInclinePct) : null }
             : {}),
           ...(s.actualLevel !== undefined || was?.actualLevel !== undefined
-            ? { actualLevel: level ? (now.level ? (s.actualLevel ?? null) : (was?.actualLevel ?? null)) : null }
+            ? { actualLevel: level ? kept('level', s.actualLevel, was?.actualLevel) : null }
             : {}),
         };
       });
@@ -424,6 +468,10 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
         // Null, not absent: the server clears its copy only when the doc says so.
         swappedFrom: null,
       };
+      // Sets whose kg is a converted one keep their mark, so they never pre-fill another set and the coach's planned number
+      // wins; with keepTicks so do sets ticked on the other exercise. It rides in a snapshot of the exercise being done, which every reader takes as "no swap" (activeSwap).
+      const marks = swapMarks(sets, (s) => weights.get(s.id)!.converted, keepTicks ? tickMarks(cur, snap.exerciseId, snap.done === undefined, isAssistedName(snap.exerciseName)) : []);
+      if (marks.length > 0) return { ...restored, swappedFrom: { ...swapSnapshot(restored), done: marks } };
       return restored;
     },
     nowIso,
