@@ -1,4 +1,4 @@
--- Billing audit 21 Dec 2026, PR C (20261222000000_billing_audit_c.sql): buyer details, place of supply from the buyer's
+-- Billing audit 21 Dec 2026, PR C (20261224245000_billing_audit_c.sql): buyer details, place of supply from the buyer's
 -- state, credit note on refund, live readiness list.
 begin;
 select plan(25);

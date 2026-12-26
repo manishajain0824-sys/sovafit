@@ -1,3 +1,5 @@
+set local lock_timeout = '5s';
+
 -- Billing audit (21 Dec 2026), PR C (DRAFT, waits for the CA's answers: ~/sovafit-ops/audits/billing-ca-questions.md):
 --   H4a the buyer's state and GSTIN are stored; place of supply (CGST+SGST or IGST) follows the buyer's state vs ours
 --   H4b public.billing_live_readiness() lists what is still missing before real money (invoice switch, our state, ...)
