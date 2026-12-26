@@ -94,8 +94,9 @@
 .message[data-tone='waiting'] { border-color: var(--ct-warning); background: var(--ct-warning-bg); color: var(--ct-warning); }
 .message[data-tone='failed'] { border-color: var(--ct-error); background: var(--ct-error-bg); color: var(--ct-error); }
 .message[data-tone='stopped'] { border-color: var(--ct-success-text); background: var(--ct-success-bg); color: var(--ct-success-text); }
-/* Always there, so a screen reader hears the message when it appears; empty, it takes no room. */
-.hero > .live:empty, .card > .live:empty { margin-top: calc(-1 * var(--ct-space-3)); }
+/* Always there, so a screen reader hears the message when it appears; empty, it takes no room: out of the grid, or the
+   gap around it would count twice. */
+.hero > .live:empty, .card > .live:empty { position: absolute; }
 /* A 44 px tap area without pushing the lines apart. */
 .mail { padding: 14px 0; color: inherit; text-decoration: underline; }
 
