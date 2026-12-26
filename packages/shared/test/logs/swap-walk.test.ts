@@ -216,9 +216,10 @@ describe('the allowed exceptions, one by one', () => {
 
 /**
  * Each case walks thousands of swaps: about 1.5 s alone, and over the default 5 s when the whole check shares a busy
- * machine (6.2 s measured on 25 Dec 2026). It is pure computing, so a longer limit hides nothing.
+ * machine (6.2 s measured on 25 Dec 2026). On GitHub's machines one case took 11 to 41 s inside the whole check, so
+ * 30 s was too tight. It is pure computing, so a longer limit hides nothing.
  */
-const WALK_LIMIT_MS = 30_000;
+const WALK_LIMIT_MS = 120_000;
 
 describe('the walk: a number never counts for a kind it was not entered on', () => {
   const all = paths();
