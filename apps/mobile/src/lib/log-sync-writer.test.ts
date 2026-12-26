@@ -10,6 +10,8 @@ import { memoryStorage, sampleLog } from './log-fixtures';
 import { createLogStore, type LogStore } from './log-store';
 import { NOT_A_CLIENT, STUCK_AFTER, RETRY_BACKOFF_MS, createLogSync, type SaveLogResult } from './log-sync';
 import { isSignedInAs, noteSession } from './me';
+import { keepDiscarded } from './active-log-logic';
+import { discardLog } from '@caltracker/shared';
 
 // me.ts listens to the sign-in here; the tests tell it who is signed in themselves (noteSession).
 vi.mock('./supabase', () => ({ supabase: { auth: { onAuthStateChange: () => undefined } } }));
@@ -147,5 +149,34 @@ describe('on the phone', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(await store.loadPending()).toEqual([]);
     sync.stop();
+  });
+});
+
+describe('a discard made while the writer is signed out (follow-up to #880)', () => {
+  it('uploads once when the writer is back, and the phone still offers no Resume from an old list row', async () => {
+    const store = createLogStore(memoryStorage(), WRITER);
+    const open = sampleLog({ revision: 5 });
+    const gone = discardLog(open, '2026-11-05T09:29:00.000Z');
+    await store.save({ log: gone, lastSyncedRevision: 2 });
+    await store.park(); // a discard waits for its upload in the pending list
+    let writerHere = false;
+    const save = vi.fn((doc: WorkoutLogDoc) => Promise.resolve(applied(doc)));
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, writerSignedIn: () => writerHere });
+    await sync.flushNow();
+    expect(save).not.toHaveBeenCalled();
+    // Waking (app start or return to active) reads the phone's copy: the discard is remembered, not dropped.
+    expect(keepDiscarded(null, (await store.loadPending())[0]?.log ?? null)?.id).toBe(gone.id);
+    writerHere = true;
+    await sync.flushNow();
+    expect(save).toHaveBeenCalledTimes(1);
+    // The upload cleared the phone's copy; a later wake must still remember the discard.
+    expect(keepDiscarded(gone, (await store.load())?.log ?? null)?.id).toBe(gone.id);
+    sync.stop();
+  });
+
+  it('wake() pairs replaced() with setLog(), like the other places that swap the log', () => {
+    const source = readFileSync(join(__dirname, 'use-active-log.tsx'), 'utf8');
+    const wake = source.slice(source.indexOf('const wake = async'), source.indexOf('void wake();'));
+    expect(wake).toMatch(/setLog\(s\?\.log \?\? null\);\s*replaced\(s\?\.log \?\? null\);/);
   });
 });
