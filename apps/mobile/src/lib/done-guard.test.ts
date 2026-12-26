@@ -91,8 +91,10 @@ describe('where the buzz sits on the screens', () => {
   });
   it('a day buzzes when it is picked up, not when it can’t be moved', () => {
     const src = read('(tabs)/workouts.tsx');
-    const pick = src.slice(src.indexOf('function pickUp('), src.indexOf('const letGo'));
+    const pick = src.slice(src.indexOf('const lift = ('), src.indexOf('pickUp(date);'));
     expect(pick.indexOf('dragBlock(')).toBeGreaterThan(-1);
     expect(pick.indexOf('tapHaptic()')).toBeGreaterThan(pick.indexOf('dragBlock('));
+    expect(src).toContain('() => lift(d.date)'); // the day's press and hold goes through it
+    expect(src).not.toContain('() => pickUp(d.date)');
   });
 });
