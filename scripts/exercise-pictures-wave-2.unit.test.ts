@@ -6,9 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { keepRedPictures, parseManifest } from './exercise-pictures-red';
 import { buildWave2, checkExcluded, composeWave, expectedFileCount, matchSlugs, nameDifferences, orderPaths, parseWaveList, reuseSources, HELD_BACK, SWAP_ORDER, WAVE_3_RELEASED } from './exercise-pictures-wave-2';
 
-// These tests encode real 1600 px and 320 px pictures. Measured 25 Dec 2026: 0.3 s on a Mac, but 2.2 to 3.9 s on GitHub's
-// runners and once 5.03 s, over vitest's 5 s limit. Nothing hangs; the runner is just slower at encoding.
-const PICTURES = { timeout: 20_000 };
+// Nothing here checks a picture's size, so the pictures are small: encoding large ones is slow on GitHub's runners.
+const SMALL = { width: 160, height: 80 };
 
 describe('parseWaveList', () => {
   it('reads quoted names and refuses a bad picture kind or a repeated slug', () => {
@@ -93,7 +92,7 @@ describe('composeWave', () => {
   });
 });
 
-describe('expectedFileCount and buildWave2', PICTURES, () => {
+describe('expectedFileCount and buildWave2', () => {
   it('counts a picture and a preview for each own picture', () => {
     expect(expectedFileCount(new Map([['A', ['a/0.webp', 'a/1.webp']], ['H', ['h/0.webp']]]))).toBe(6);
   });
@@ -101,8 +100,8 @@ describe('expectedFileCount and buildWave2', PICTURES, () => {
   async function fixture() {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'w2-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#c33' } }).png().toBuffer();
-    const png2 = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#33c' } }).png().toBuffer();
+    const png = await sharp({ create: { ...SMALL, channels: 3, background: '#c33' } }).png().toBuffer();
+    const png2 = await sharp({ create: { ...SMALL, channels: 3, background: '#33c' } }).png().toBuffer();
     for (const s of ['Alpha']) { await writeFile(path.join(lib, 'out', `${s}-start.png`), png); await writeFile(path.join(lib, 'out', `${s}-end.png`), png2); }
     await writeFile(path.join(lib, 'out', 'plank-hold.png'), png);
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify(['Alpha', 'caltracker:plank', 'Reuse_Me', 'Triceps_Overhead_Extension_with_Rope', 'Rope_Src', 'Old1'].map((slug) => ({ slug, name: slug }))));
@@ -146,12 +145,12 @@ describe('expectedFileCount and buildWave2', PICTURES, () => {
   });
 });
 
-describe('wave 3 (extra rows, released exercises, earlier waves, drawings without an exercise)', PICTURES, () => {
+describe('wave 3 (extra rows, released exercises, earlier waves, drawings without an exercise)', () => {
   async function fixture3() {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'w3-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#c33' } }).png().toBuffer();
-    const png2 = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#33c' } }).png().toBuffer();
+    const png = await sharp({ create: { ...SMALL, channels: 3, background: '#c33' } }).png().toBuffer();
+    const png2 = await sharp({ create: { ...SMALL, channels: 3, background: '#33c' } }).png().toBuffer();
     for (const s of ['Alpha', 'Barbell_Deadlift', 'drawing-only']) { await writeFile(path.join(lib, 'out', `${s}-start.png`), png); await writeFile(path.join(lib, 'out', `${s}-end.png`), png2); }
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify(['Alpha', 'Barbell_Deadlift', 'Standing_Hip', 'Wave2_Ex', 'Reuse_W2'].map((slug) => ({ slug, name: slug }))));
     await writeFile(path.join(lib, 'coach-made.json'), JSON.stringify([{ name: 'Mine' }]));

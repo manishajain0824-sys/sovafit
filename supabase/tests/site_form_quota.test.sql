@@ -19,7 +19,7 @@ select lives_ok($$select public.take_site_form_quota('contact', 'visitor-e' || g
   from unnest(array['a@x.com', 'A@X.com', ' a@x.com ']) with ordinality as t(e, g)$$, '3 messages from one email in a day are allowed');
 select throws_ok($$select public.take_site_form_quota('contact', 'visitor-e9', 'a@x.com')$$, 'PT429', 'site_form_limit',
   'the 4th from that email is refused');
-select is((select count(*)::int from private.rate_counters where key = private.site_form_key('ip_h', 'visitor-e9')), 0,
+select is((select count(*)::int from private.rate_counters where key = private.rate_counter_key(private.site_form_key('ip_h', 'visitor-e9'), interval '1 hour')), 0,
   'the refused one did not use the visitor''s allowance');
 
 -- ---------- Per visitor: 5 an hour ----------
@@ -45,10 +45,10 @@ select public.give_back_site_form_quota('access', null, 'r40@x.com');
 select lives_ok($$select public.take_site_form_quota('access', null, 'r41@x.com')$$,
   'after a failed send is given back, the next request for access fits again');
 select public.give_back_site_form_quota('contact', 'visitor-1', 'p5@x.com');
-select is((select hits from private.rate_counters where key = private.site_form_key('ip_h', 'visitor-1')), 4,
+select is((select hits from private.rate_counters where key = private.rate_counter_key(private.site_form_key('ip_h', 'visitor-1'), interval '1 hour')), 4,
   'the visitor gets that send back too');
 select public.give_back_site_form_quota('contact', 'visitor-1', 'never@x.com');
-select is((select hits from private.rate_counters where key = private.site_form_key('ip_h', 'visitor-1')), 4,
+select is((select hits from private.rate_counters where key = private.rate_counter_key(private.site_form_key('ip_h', 'visitor-1'), interval '1 hour')), 4,
   'giving back for an email that was never counted changes nothing');
 
 select * from finish();
