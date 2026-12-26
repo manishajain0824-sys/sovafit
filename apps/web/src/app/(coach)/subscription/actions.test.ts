@@ -52,10 +52,10 @@ describe('startCheckout', () => {
   });
   it('sends what the coach agreed to, and nothing else the browser adds', async () => {
     result = { data: { subscriptionId: 'sub_1', keyId: 'k' } };
-    const consent = { version: 'words-2', amountMinor: 3900, currency: 'USD' };
+    const consent = { version: 'words-2', amountMinor: 3900, currency: 'USD', firstPaymentAt: '2027-01-02T09:00:00Z' };
     await startCheckout({ tier: 'pro', interval: 'monthly', consent: { ...consent, planId: 'plan_x' } as never });
     expect(invokes[0]!.body).toEqual({ workspaceId: '00000000-0000-4000-8000-000000000001', tier: 'pro', interval: 'monthly', consent });
-    for (const bad of [{ version: '' }, { amountMinor: 0 }, { amountMinor: 1.5 }, { currency: 5 }]) {
+    for (const bad of [{ version: '' }, { amountMinor: 0 }, { amountMinor: 1.5 }, { currency: 5 }, { firstPaymentAt: undefined }, { firstPaymentAt: 'soon' }]) {
       expect(await startCheckout({ tier: 'pro', interval: 'monthly', consent: { ...consent, ...bad } as never })).toEqual({ ok: false, code: 'request_invalid' });
     }
     expect(invokes).toHaveLength(1);
@@ -67,6 +67,10 @@ describe('startCheckout', () => {
   ])('the refusal %s has its own message (%s)', async (error, code) => {
     result = { error: { context: new Response(JSON.stringify({ error }), { status: 409 }) } };
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code });
+  });
+  it.each([['2027-01-02T09:00:00Z', '2027-01-02T09:00:00Z'], [null, null], ['soon', null], [undefined, null]])('another first payment (%s): its own message, with the time to ask again', async (sent, firstPaymentAt) => {
+    result = { error: { context: new Response(JSON.stringify({ error: 'first_payment_changed', firstPaymentAt: sent }), { status: 409 }) } };
+    expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_first_payment', firstPaymentAt });
   });
   it('a malformed answer is a failure, not a half-open Checkout', async () => {
     result = { data: { subscriptionId: '', keyId: 'k' } };

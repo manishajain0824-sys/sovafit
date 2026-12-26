@@ -6,8 +6,8 @@ import { publishableKey, secretKey } from '../_shared/keys.ts';
 import { createRazorpayApi, keyModeProblem, subscriptionEnded, type RazorpayApi, type RzpSubscription } from '../_shared/razorpay.ts';
 
 // Starts a Razorpay subscription for the signed-in coach (billing plan §1.2, §1.7, §4). POST, the coach's JWT.
-//   body { workspaceId, tier: 'solo'|'pro'|'studio', interval: 'monthly'|'yearly', consent: { version, amountMinor, currency } }
-//        consent: the words the coach ticked and the price in them. Checked against the database before anything is asked of
+//   body { workspaceId, tier: 'solo'|'pro'|'studio', interval: 'monthly'|'yearly', consent: { version, amountMinor, currency, firstPaymentAt } }
+//        consent: the words the coach ticked, the price in them, and when the first payment is (null: today). Checked against the database before anything is asked of
 //        Razorpay, and saved with the checkout (also a reused one) before a subscription is handed out.
 //   200 { subscriptionId, keyId }   keyId is Razorpay's public key id, handed to Checkout
 //   401 no or bad JWT   403 not the workspace owner / not signed in with two-step
@@ -16,6 +16,7 @@ import { createRazorpayApi, keyModeProblem, subscriptionEnded, type RazorpayApi,
 //       old_checkout_not_ended   an earlier try nobody approved couldn't be proven ended: try again later
 //       consent_required / consent_changed / consent_not_ready   no tick / not the newest words / no approved words yet
 //       price_changed            the coach saw another price
+//       first_payment_changed    the coach saw another first payment; with { firstPaymentAt } when it is known: ask again
 //       country_not_supported    paid plans can't be bought in the sign-up country
 //   502/500 { error: 'retry' }
 // Calls are made by the web server (a server action), never from the browser, so there is no CORS preflight (no OPTIONS).
@@ -29,7 +30,8 @@ const Body = z.object({
   tier: z.enum(['solo', 'pro', 'studio']),
   interval: z.enum(['monthly', 'yearly']),
   // Missing is answered with its own reason (consent_required), not as a bad request.
-  consent: z.object({ version: z.string().min(1).max(64), amountMinor: z.int().positive(), currency: z.string().length(3) }).optional(),
+  consent: z.object({ version: z.string().min(1).max(64), amountMinor: z.int().positive(), currency: z.string().length(3),
+    firstPaymentAt: z.iso.datetime({ offset: true }).nullable() }).optional(),
 });
 
 export interface HandlerDeps {
@@ -63,13 +65,16 @@ type Prepared = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 // The database enum is 'month' | 'year'; the request says monthly / yearly.
 const DB_INTERVAL = { monthly: 'month', yearly: 'year' } as const;
-const REASONS = new Set(['old_plan_not_ended', 'old_checkout_not_ended', 'consent_not_ready', 'consent_required', 'consent_changed', 'country_not_supported', 'price_changed', 'checkout_changed', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
+const REASONS = new Set(['old_plan_not_ended', 'old_checkout_not_ended', 'consent_not_ready', 'consent_required', 'consent_changed', 'country_not_supported', 'price_changed', 'first_payment_changed', 'checkout_changed', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
 
 /** How long a coach has to approve a new subscription. */
 const APPROVE_WITHIN_S = 48 * 60 * 60;
 /** Waits before each read after a cancel call. */
 const READ_WAITS_MS = [0, 1000];
 const RETRY_MS = 5 * 60 * 1000;
+
+/** Razorpay keeps whole seconds; null means at once. */
+const seconds = (iso: string | null) => (iso === null ? null : Math.floor(Date.parse(iso) / 1000));
 
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 200);
 
@@ -142,11 +147,15 @@ export function createHandler(deps: HandlerDeps) {
     if (!consent) return json({ error: 'consent_required' }, 409);
     if (consent.version !== plan.consent_version) return json({ error: 'consent_changed' }, 409);
     if (consent.amountMinor !== plan.amount_minor || consent.currency.toUpperCase() !== plan.currency.toUpperCase()) return json({ error: 'price_changed' }, 409);
+    // "You pay today: Nothing" must still be true (or "today" still wrong): the trial can end while the coach reads.
+    const startAt = seconds(plan.start_at);
+    if (seconds(consent.firstPaymentAt) !== startAt) return json({ error: 'first_payment_changed', firstPaymentAt: plan.start_at }, 409);
     /** Saves the checkout and the agreement together. Null: saved. */
     const record = async (subscriptionId: string): Promise<Response | null> => {
       const { error } = await admin.rpc('billing_checkout_record', {
         p_ws: workspaceId, p_user: userId, p_subscription_id: subscriptionId, p_tier: tier, p_interval: dbInterval,
         p_consent_version: consent.version, p_amount_minor: consent.amountMinor, p_currency: consent.currency.toUpperCase(),
+        p_first_payment_at: consent.firstPaymentAt,
       });
       if (!error) return null;
       if (error.code === '55000' && REASONS.has(error.message)) return json({ error: error.message }, 409);
@@ -182,14 +191,15 @@ export function createHandler(deps: HandlerDeps) {
         if (sub.status !== 'created' && !subscriptionEnded(sub)) return json({ error: 'subscription_pending' }, 409);
         earlier.push(sub);
       }
-      // An unpaid subscription of the same plan from the last day is reused, not duplicated.
-      const reuse = earlier.find((e) => e.id === plan.reuse_subscription_id && e.status === 'created' && e.plan_id === plan.plan_id);
+      // An unpaid subscription of the same plan from the last day is reused, not duplicated, if it also charges first when
+      // the coach was told. Razorpay may name a time for one that starts at once: never later than now, then.
+      const sameStart = (e: RzpSubscription) => (startAt === null ? (e.start_at ?? 0) * 1000 <= Date.now() : e.start_at === startAt);
+      const reuse = earlier.find((e) => e.id === plan.reuse_subscription_id && e.status === 'created' && e.plan_id === plan.plan_id && sameStart(e));
       for (const sub of earlier) {
         if (sub !== reuse && !(await endUnapproved(deps.api, workspaceId, sub))) return json({ error: 'old_checkout_not_ended' }, 409);
       }
       // Each time it is handed out the coach has just ticked the box again: that is saved too. If not, it isn't handed out.
       if (reuse) return (await record(reuse.id)) ?? json({ subscriptionId: reuse.id, keyId: deps.keyId });
-      const startAt = plan.start_at ? Math.floor(new Date(plan.start_at).getTime() / 1000) : undefined;
       const sub = await deps.api.createSubscription({
         plan_id: plan.plan_id,
         total_count: interval === 'yearly' ? 10 : 120,

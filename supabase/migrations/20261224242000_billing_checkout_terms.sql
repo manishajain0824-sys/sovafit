@@ -7,6 +7,9 @@ set local lock_timeout = '5s';
 --     consent             version and sentence of the newest approved words, null while there are none
 --   billing_checkout_prepare   also returns consent_version, so the function can refuse old words before it asks Razorpay
 --   billing_checkout_record    refuses words that are not the newest: 55000 consent_changed
+--                              and another first payment than the coach was shown: 55000 first_payment_changed. That day is
+--                              saved with the agreement (billing_renewal_consents.first_payment_at).
+--   my_billing -> payments -> ended_plan   also on a trial or the Free plan, where an old plan may still charge
 --
 -- The sentence has three blanks, filled in by the page: {plan}, {period} (month or year) and {price}. The page treats a
 -- sentence without them as "no words yet". billing_consent_versions stays EMPTY here: the words are not approved yet.
@@ -18,6 +21,16 @@ create function private.billing_consent_current() returns text
 language sql stable security definer set search_path = '' as $$
   select v.id from public.billing_consent_versions v order by v.created_at desc, v.id desc limit 1;
 $$;
+
+-- When the first payment of a new checkout is taken: the end of the free trial (Solo only), null = at once.
+create function private.billing_checkout_start(p_ws uuid, p_tier public.billing_tier) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select b.trial_ends_at from public.workspace_billing b
+  where b.workspace_id = p_ws and p_tier = 'solo' and b.status = 'trialing' and b.trial_ends_at > now() + interval '10 minutes';
+$$;
+alter table public.billing_renewal_consents add column first_payment_at timestamptz;
+comment on column public.billing_renewal_consents.first_payment_at is
+  'When the first payment would be taken, as the coach was shown it. Null: at once.';
 
 -- 2. The owner's page: as in 20261224241000, plus 'checkout' ------------------------------------------------------------
 create or replace function private.billing_owner_payments(p_ws uuid) returns jsonb
@@ -60,7 +73,8 @@ begin
       where u.sub not in (select x from private.billing_unapproved_checkouts(p_ws) x)),
     'new_plan_blocked', private.billing_checkout_blocked(p_ws),
     -- The paid plan that ended here, while nothing replaced it. ended_at: when the plan stopped, not the payments.
-    'ended_plan', case when b.tier_code = 'free' and b.status in ('lapsed', 'cancelled') and b.plan_ended_tier is not null then
+    'ended_plan', case when b.tier_code = 'free' and b.status in ('lapsed', 'cancelled', 'trialing', 'free')
+        and b.plan_ended_tier is not null then
       jsonb_build_object('tier', b.plan_ended_tier, 'ended_at', b.plan_ended_at, 'reason', b.plan_ended_reason) end,
     'cancelled_on', case when r.status = 'confirmed' and r.source = 'owner' then r.requested_at end,
     'subscription_plan', (select jsonb_build_object('tier', a.tier_code, 'interval', a.interval)
@@ -81,12 +95,10 @@ create or replace function public.billing_checkout_prepare(p_ws uuid, p_user uui
 language plpgsql security definer set search_path = '' as $$
 declare
   t public.billing_tiers%rowtype := private.billing_checkout_tier(p_ws, p_user, p_tier, p_interval);
-  b public.workspace_billing%rowtype;
   v_reuse text;
   v_recent jsonb;
   v_unapproved jsonb;
 begin
-  select * into b from public.workspace_billing wb where wb.workspace_id = p_ws;
   v_reuse := (select a.razorpay_subscription_id from public.billing_checkout_attempts a
       where a.workspace_id = p_ws and a.tier_code = t.code and a.interval = t.interval and a.status = 'created'
         and a.created_at > now() - interval '1 day'
@@ -105,17 +117,27 @@ begin
   return jsonb_build_object(
     'plan_id', t.razorpay_plan_id, 'amount_minor', t.amount_minor, 'currency', upper(t.market::text),
     'client_limit', t.client_limit, 'market', t.market,
-    'start_at', case when b.status = 'trialing' and t.code = 'solo' and b.trial_ends_at > now() + interval '10 minutes'
-                     then b.trial_ends_at end,
+    'start_at', private.billing_checkout_start(p_ws, t.code),
     'reuse_subscription_id', v_reuse, 'recent_subscription_ids', v_recent,
     'unapproved_subscription_ids', v_unapproved,
     'consent_version', private.billing_consent_current());
 end;
 $$;
 
+-- The version without a first payment day is closed like the one before it: nobody may run it, and it always refuses.
 create or replace function public.billing_checkout_record(p_ws uuid, p_user uuid, p_subscription_id text,
   p_tier public.billing_tier, p_interval public.billing_interval, p_consent_version text, p_amount_minor bigint,
   p_currency text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  raise exception 'first_payment_changed' using errcode = '55000';
+end;
+$$;
+
+-- p_first_payment_at is what the coach was shown (null: "you pay today"), and what Razorpay was asked for.
+create function public.billing_checkout_record(p_ws uuid, p_user uuid, p_subscription_id text,
+  p_tier public.billing_tier, p_interval public.billing_interval, p_consent_version text, p_amount_minor bigint,
+  p_currency text, p_first_payment_at timestamptz) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   t public.billing_tiers%rowtype := private.billing_checkout_tier(p_ws, p_user, p_tier, p_interval);  -- locks the billing row
@@ -132,6 +154,10 @@ begin
   end if;
   if p_amount_minor is distinct from t.amount_minor or upper(p_currency) is distinct from upper(t.market::text) then
     raise exception 'price_changed' using errcode = '55000';
+  end if;
+  -- To the second, as Razorpay keeps it.
+  if date_trunc('second', p_first_payment_at) is distinct from date_trunc('second', private.billing_checkout_start(p_ws, t.code)) then
+    raise exception 'first_payment_changed' using errcode = '55000';
   end if;
 
   select * into a from public.billing_checkout_attempts x where x.razorpay_subscription_id = p_subscription_id;
@@ -159,21 +185,24 @@ begin
   where workspace_id = p_ws and status = 'created' and razorpay_subscription_id <> p_subscription_id;
 
   insert into public.billing_renewal_consents (user_id, user_name, workspace_id, workspace_name, consent_version, tier_code,
-    interval, amount_minor, currency, razorpay_subscription_id)
+    interval, amount_minor, currency, razorpay_subscription_id, first_payment_at)
   values (p_user, private.admin_name(p_user), p_ws, (select w.name from public.workspaces w where w.id = p_ws),
-    p_consent_version, t.code, t.interval, t.amount_minor, upper(t.market::text), p_subscription_id);
+    p_consent_version, t.code, t.interval, t.amount_minor, upper(t.market::text), p_subscription_id,
+    p_first_payment_at);
   return a.id;
 end;
 $$;
 
 -- 4. Rights: as before ----------------------------------------------------------------------------------------------------
-revoke execute on function private.billing_consent_current(), private.billing_owner_payments(uuid)
+revoke execute on function private.billing_consent_current(), private.billing_owner_payments(uuid),
+  private.billing_checkout_start(uuid, public.billing_tier),
+  public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)
   from public, anon, authenticated, service_role;
 revoke execute on function
   public.billing_checkout_prepare(uuid, uuid, public.billing_tier, public.billing_interval),
-  public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)
+  public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text, timestamptz)
   from public, anon, authenticated;
 grant execute on function
   public.billing_checkout_prepare(uuid, uuid, public.billing_tier, public.billing_interval),
-  public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)
+  public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text, timestamptz)
   to service_role;

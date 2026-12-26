@@ -5,13 +5,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BillingState, OwnerPayments } from '@caltracker/shared';
-import type { CancelPlanOutcome } from './actions';
+import type { CancelPlanOutcome, CheckPlanOutcome } from './actions';
 import { planView } from './plan-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-vi.mock('./actions', () => ({ cancelPlan: vi.fn() }));
+vi.mock('./actions', () => ({ cancelPlan: vi.fn(), checkPlan: vi.fn() }));
 vi.mock('@/lib/use-history-layer', () => ({ useHistoryLayer: () => ({ release: () => Promise.resolve() }) }));
 HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
 HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
@@ -39,6 +39,7 @@ const GREEN = 'The payments are stopped. Your card won’t be tried again for yo
 let root: Root;
 let host: HTMLElement;
 let answer: (o: CancelPlanOutcome | Error) => Promise<void>;
+let onCheck: ReturnType<typeof vi.fn<() => Promise<CheckPlanOutcome>>>;
 let onCancel: ReturnType<typeof vi.fn<() => Promise<CancelPlanOutcome>>>;
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
 const button = (name: string, last = false) => {
@@ -46,7 +47,7 @@ const button = (name: string, last = false) => {
   return last ? all.at(-1)! : all[0]!;
 };
 const dialog = () => document.querySelector('dialog');
-const show = (v: ReturnType<typeof view>, summary: string | null = null) => act(() => root.render(<PlanCards view={v} summary={summary} onCancel={onCancel} />));
+const show = (v: ReturnType<typeof view>, summary: string | null = null) => act(() => root.render(<PlanCards view={v} summary={summary} onCancel={onCancel} onCheck={onCheck} />));
 async function press(name: string) {
   button(name).focus();
   act(() => button(name).click());
@@ -58,6 +59,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   refresh.mockClear();
+  onCheck = vi.fn(() => Promise.resolve({ state: 'nothing' as const }));
   onCancel = vi.fn(() => new Promise<CancelPlanOutcome>((resolve, reject) => {
     answer = async (o) => {
       if (o instanceof Error) reject(o);
@@ -122,12 +124,56 @@ describe('the answer', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(host.textContent).not.toMatch(/cancelled|stopped/i);
   });
-  it('cancel-6: a lost answer leaves the question open with the "not confirmed" words', async () => {
+  const said = () => dialog()?.querySelector('[role="status"]')?.textContent;
+  it.each([new Error('network'), { state: 'unknown' } as const])('cancel-6: no answer, and nothing was saved: the drawn words, and it can be pressed again', async (lost) => {
     await ask(running, 'Cancel plan');
-    await answer(new Error('network'));
-    expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('We couldn’t confirm your cancellation yet. We’re checking with Razorpay. Please look here again tomorrow.');
+    await answer(lost);
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(said()).toBe('Couldn’t cancel. Your plan is still running. Check your connection and try again.');
     expect(refresh).not.toHaveBeenCalled();
     expect(button('Keep my plan').getAttribute('aria-disabled')).not.toBe('true');
+    // The second press finds what the first one saved after all.
+    act(() => button('Cancel plan', true).click());
+    await settle();
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(said()).toBe('');
+    await answer({ state: 'waiting' });
+    expect(dialog()).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it.each(['waiting', 'changed', 'stopped'] as const)('no answer, but the plan says %s: closes and shows that', async (state) => {
+    onCheck.mockResolvedValue({ state });
+    await ask(running, 'Cancel plan');
+    await answer(new Error('network'));
+    expect(dialog()).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('no answer, and the plan can’t be read either: says that it isn’t known', async () => {
+    onCheck.mockRejectedValue(new Error('network'));
+    await ask(running, 'Cancel plan');
+    await answer(new Error('network'));
+    expect(said()).toBe('No connection. We can’t tell yet if your plan was cancelled. Check your connection and try again.');
+  });
+  it('Stop the payments: the same, in its own words', async () => {
+    await ask(over(), 'Stop the payments');
+    await answer(new Error('network'));
+    expect(said()).toBe('Couldn’t stop the payments. Razorpay may still try your card. Check your connection and try again.');
+    onCheck.mockResolvedValue({ state: 'unknown' });
+    act(() => button('Stop the payments', true).click());
+    await settle();
+    await answer(new Error('network'));
+    expect(said()).toBe('No connection. We can’t tell yet if the payments were stopped. Check your connection and try again.');
+  });
+  it('both buttons wait until the plan is read again', async () => {
+    let read!: (o: CheckPlanOutcome) => void;
+    onCheck.mockImplementation(() => new Promise((r) => (read = r)));
+    await ask(running, 'Cancel plan');
+    await answer(new Error('network'));
+    expect(button('Cancelling…').getAttribute('aria-disabled')).toBe('true');
+    expect(said()).toBe('');
+    read({ state: 'nothing' });
+    await settle();
+    expect(button('Cancelling…')).toBeUndefined();
   });
   it('nothing was asked of Razorpay: says so, with the support address as a link', async () => {
     await ask(running, 'Cancel plan');

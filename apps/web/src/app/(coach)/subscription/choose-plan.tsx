@@ -106,6 +106,11 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
     try {
       const started = await onStart({ tier: chosen.tier, interval: chosen.interval, consent: chosen.consent });
       if (!started.ok) {
+        // Another first payment than the dialog showed (the trial ended meanwhile): ask again with the right one.
+        if (started.code === 'checkout_first_payment') {
+          setOffer(offerFor({ tier: chosen.tier, interval: chosen.interval, market, words, trialEndsAt, firstPaymentAt: started.firstPaymentAt ?? null, now: clock() }));
+          setTicked(false);
+        }
         stale.current = started.code !== 'checkout_failed' && started.code !== 'checkout_busy';
         setProblem(started.code === 'checkout_failed' ? WORDS.couldNotOpen : errorMessage(started.code));
         return release();
@@ -153,13 +158,13 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
                 <span>{WORDS.upToClients(t.clientLimit)}</span>
                 <span>{planPrice(t.code, interval === 'yearly' ? 'year' : 'month', market)}</span>
               </span>
-              <Button variant="secondary" disabled={disabled} aria-busy={disabled} phSafe onClick={() => choose(t.code as Tier)}>
+              <Button variant="secondary" size="compact" className={styles.choose} disabled={disabled} aria-busy={disabled} phSafe onClick={() => choose(t.code as Tier)}>
                 <span>{WORDS.choose}<span className={styles.srOnly}>{` ${t.name}`}</span></span>
               </Button>
             </li>
           ))}
         </ul>
-        <p className={billingStyles.muted} role="status">{message ?? WORDS.payNote}</p>
+        <p className={styles.words} role="status">{message ?? WORDS.payNote}</p>
       </Card>
 
       {offer ? (
@@ -171,7 +176,7 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
           describedBy={`${ids}-facts`}
           busy={starting}
           stackFooterOnPhone
-          className={styles.ask ?? ''}
+          className={`${styles.ask} ${styles.agreeSheet}`}
           onClose={() => {
             setOffer(null);
             if (stale.current) router.refresh();
@@ -179,8 +184,8 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
           }}
           footer={
             <>
-              <Button variant="secondary" disabled={starting} phSafe onClick={() => dialog.current?.requestClose()}>{WORDS.notNow}</Button>
-              <Button pending={starting} phSafe onClick={() => void pay(offer)}>{starting ? WORDS.opening : WORDS.toPayment}</Button>
+              <Button variant="secondary" disabled={starting} data-waiting={starting ? '' : undefined} phSafe onClick={() => dialog.current?.requestClose()}>{WORDS.notNow}</Button>
+              <Button pending={starting} data-waiting={starting ? '' : undefined} phSafe onClick={() => void pay(offer)}>{starting ? WORDS.opening : WORDS.toPayment}</Button>
             </>
           }
         >
@@ -208,7 +213,7 @@ export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startC
               {missing ? <p id={`${ids}-missing`} className={styles.tickFirst}><Icon name="failed" size={16} />{WORDS.tickFirst}</p> : null}
             </div>
           </div>
-          <p className={styles.planNote}>{offer.note}</p>
+          <p className={styles.planNote} data-testid="agree-note">{offer.note}</p>
           <div ref={problemBox} role="status" className={styles.live}>{problem ? <p className={styles.problem} data-ph-safe="">{problem}</p> : null}</div>
         </AdaptiveDialog>
       ) : null}

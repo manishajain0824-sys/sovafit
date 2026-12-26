@@ -60,6 +60,8 @@ export interface RzpSubscription {
   status?: string;
   current_end?: number | null;
   current_start?: number | null;
+  /** When the first payment is taken; a new one without it starts at once. */
+  start_at?: number | null;
   /** When it was cancelled or completed. */
   ended_at?: number | null;
 }

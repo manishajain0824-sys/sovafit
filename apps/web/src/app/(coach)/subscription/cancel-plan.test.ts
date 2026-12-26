@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 vi.mock('@/lib/billing-read', () => ({ loadBilling }));
 
-import { cancelPlan } from './actions';
+import { cancelPlan, checkPlan } from './actions';
 
 const refusal = (status: number, body: string) => ({ error: { context: new Response(body, { status }) } });
 
@@ -62,5 +62,33 @@ describe('cancelPlan', () => {
     expect(await cancelPlan()).toEqual({ state: 'unknown' });
     result = { data: { state: 'something' } };
     expect(await cancelPlan()).toEqual({ state: 'unknown' });
+  });
+});
+
+describe('checkPlan', () => {
+  const reads = (payments: object | null) => loadBilling.mockResolvedValue({ payments });
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  it('reads the signed-in workspace and asks nobody anything', async () => {
+    reads({ cancelRequest: 'none', mayStillCharge: true, cancelledOn: null });
+    expect(await checkPlan()).toEqual({ state: 'nothing' });
+    expect(loadBilling.mock.calls[0]?.[1]).toBe('ws-of-the-session');
+    expect(invoked).toEqual([]);
+  });
+  it.each([
+    [{ cancelRequest: 'open', mayStillCharge: true, cancelledOn: null }, 'waiting'],
+    [{ cancelRequest: 'unconfirmed', mayStillCharge: true, cancelledOn: null }, 'waiting'],
+    [{ cancelRequest: 'confirmed', mayStillCharge: false, cancelledOn: ago(0) }, 'stopped'],
+    // Another subscription is left: this press ended one, or it is the page's old news.
+    [{ cancelRequest: 'confirmed', mayStillCharge: true, cancelledOn: ago(1) }, 'changed'],
+    [{ cancelRequest: 'confirmed', mayStillCharge: true, cancelledOn: ago(60) }, 'nothing'],
+    [{ cancelRequest: 'failed', mayStillCharge: true, cancelledOn: null }, 'nothing'],
+    [null, 'unknown'],
+  ])('%j → %s', async (payments, state) => {
+    reads(payments);
+    expect(await checkPlan()).toEqual({ state });
+  });
+  it('the plan can’t be read: unknown', async () => {
+    loadBilling.mockResolvedValue(null);
+    expect(await checkPlan()).toEqual({ state: 'unknown' });
   });
 });

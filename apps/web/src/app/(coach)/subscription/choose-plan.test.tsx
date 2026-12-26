@@ -33,7 +33,7 @@ async function buy(name: string) {
   tick();
   await go();
 }
-const consent = (amountMinor: number, currency = 'INR') => ({ version: 'words-2', amountMinor, currency });
+const consent = (amountMinor: number, currency = 'INR', firstPaymentAt: string | null = null) => ({ version: 'words-2', amountMinor, currency, firstPaymentAt });
 
 let root: Root;
 let host: HTMLElement;
@@ -191,6 +191,25 @@ describe('the step before paying', () => {
     act(() => button('Not now').click());
     await settle();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('another first payment than shown: asked again with the new amount and an empty box, never sent on', async () => {
+    const end = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const onStart = vi.fn().mockResolvedValueOnce({ ok: false, code: 'checkout_first_payment', firstPaymentAt: null }).mockResolvedValue({ ok: false, code: 'checkout_busy' });
+    show({ onStart, trialEndsAt: end });
+    act(() => button('Choose Solo').click());
+    await settle();
+    expect(dialog()!.textContent).toContain('You pay todayNothing');
+    tick();
+    await go();
+    expect(onStart).toHaveBeenLastCalledWith({ tier: 'solo', interval: 'monthly', consent: consent(149900, 'INR', end) });
+    expect(dialog()!.textContent).toContain('You pay today₹1,499');
+    expect(dialog()!.textContent).toContain('What you pay today has changed.');
+    expect(dialog()!.querySelector('input')!.checked).toBe(false);
+    await go();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    tick();
+    await go();
+    expect(onStart).toHaveBeenLastCalledWith({ tier: 'solo', interval: 'monthly', consent: consent(149900) });
   });
   it('every colour is a token with a light and a dark value', () => {
     const css = readFileSync(join(process.cwd(), 'src/app/(coach)/subscription/subscription.module.css'), 'utf8');

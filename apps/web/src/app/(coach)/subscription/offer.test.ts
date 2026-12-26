@@ -12,7 +12,7 @@ describe('offerFor', () => {
   it('renew-2: monthly', () => {
     const o = offer();
     expect(o).toMatchObject({ title: 'Pro, monthly', sentence: 'Test: Pro, each month, **$39**.', onTrial: false,
-      consent: { version: 'words-2', amountMinor: 3900, currency: 'USD' },
+      consent: { version: 'words-2', amountMinor: 3900, currency: 'USD', firstPaymentAt: null },
       note: 'You can cancel any time in Settings › Subscription. You keep the plan to the end of the time you paid for.' });
     expect(rows(o)).toEqual({ Clients: 'Up to 30', 'You pay today': '$39', 'Next payment': '$39 on 24 January 2027' });
   });
@@ -33,11 +33,19 @@ describe('offerFor', () => {
   it('renew-7: Solo on the free trial: nothing today, first payment when it ends', () => {
     const o = offer({ tier: 'solo', trialEndsAt: '2027-01-02T09:00:00Z' });
     expect(rows(o)).toEqual({ Clients: 'Up to 15', 'You pay today': 'Nothing', 'First payment': '$29 on 2 January 2027' });
-    expect(o).toMatchObject({ onTrial: true, note: 'Razorpay checks your card today. You can cancel any time in Settings › Subscription.' });
+    expect(o).toMatchObject({ onTrial: true, consent: { firstPaymentAt: '2027-01-02T09:00:00Z' }, note: 'Razorpay checks your card today. You can cancel any time in Settings › Subscription.' });
   });
   it('Pro on the trial, or Solo in its last 10 minutes, is paid today', () => {
     expect(rows(offer({ trialEndsAt: '2027-01-02T09:00:00Z' }))['You pay today']).toBe('$39');
     expect(rows(offer({ tier: 'solo', trialEndsAt: '2026-12-24T09:10:00Z' }))['You pay today']).toBe('$29');
+  });
+  it('the first payment the server names wins over this device’s clock', () => {
+    const solo = { tier: 'solo', trialEndsAt: '2027-01-02T09:00:00Z' } as const;
+    const today = offer({ ...solo, firstPaymentAt: null });
+    expect(rows(today)['You pay today']).toBe('$29');
+    expect(today).toMatchObject({ onTrial: false, consent: { firstPaymentAt: null } });
+    const later = offer({ ...solo, now: Date.parse('2027-01-02T08:55:00Z'), firstPaymentAt: '2027-01-02T09:00:00Z' });
+    expect(rows(later)).toMatchObject({ 'You pay today': 'Nothing', 'First payment': '$29 on 2 January 2027' });
   });
   it('words without their blanks: nothing to agree to', () => {
     expect(offer({ words: { version: 'v', sentence: 'Test words only.' } })).toBeNull();

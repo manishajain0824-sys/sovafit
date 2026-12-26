@@ -57,6 +57,11 @@ export const WORDS = {
   stopUnconfirmed: `We couldn’t confirm the payments are stopped yet. ${CHECKING}`,
   cancelFailed: `We couldn’t cancel your plan. ${RETRY}`,
   stopFailed: `We couldn’t stop the payments, so Razorpay may still try your card. ${RETRY}`,
+  // No answer after pressing (picture cancel-6), once the plan was read again. The three others are drafts in its words.
+  cancelNothing: 'Couldn’t cancel. Your plan is still running. Check your connection and try again.',
+  stopNothing: 'Couldn’t stop the payments. Razorpay may still try your card. Check your connection and try again.',
+  cancelUnknown: 'No connection. We can’t tell yet if your plan was cancelled. Check your connection and try again.',
+  stopUnknown: 'No connection. We can’t tell yet if the payments were stopped. Check your connection and try again.',
   stoppedNow: (name: string | null) => `The payments are stopped. Your card won’t be tried again for ${old(name)}.`,
 
   // The questions

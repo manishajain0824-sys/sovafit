@@ -94,11 +94,37 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
   });
 }
 
-test('asked but not confirmed: "Checking", no next payment and no button', async ({ page }) => {
-  const asked = await admin.rpc('billing_cancel_open', { p_ws: coach.workspaceId, p_user: coach.coachId });
-  if (asked.error) throw asked.error;
+test('the answer is lost: the plan is read again, and a second press finds what was saved: "Checking", no next payment and no button', async ({ page }) => {
   await open(page);
   const plan = page.getByTestId('plan-card');
+  await expect(plan.getByText('Active', { exact: true })).toBeVisible();
+  // The page says it all itself: no banner on top of it.
+  await expect(page.locator('[data-billing-banner]')).toHaveCount(0);
+  // How many of the page's calls lose their answer, and what the server did before.
+  let lose = 0;
+  let before: () => Promise<void> = () => Promise.resolve();
+  await page.route('**/subscription*', async (route) => {
+    if (route.request().method() !== 'POST' || !route.request().headers()['next-action'] || lose === 0) return route.fallback();
+    lose -= 1;
+    await before();
+    await route.abort();
+  });
+  await plan.getByRole('button', { name: 'Cancel plan' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Cancel your Pro plan?' });
+  const press = question.getByRole('button', { name: 'Cancel plan' });
+  lose = 2;
+  await press.click();
+  await expect(question.getByRole('status')).toHaveText('No connection. We can’t tell yet if your plan was cancelled. Check your connection and try again.');
+  lose = 1;
+  await press.click();
+  await expect(question.getByRole('status')).toHaveText('Couldn’t cancel. Your plan is still running. Check your connection and try again.');
+  lose = 1;
+  before = async () => {
+    const asked = await admin.rpc('billing_cancel_open', { p_ws: coach.workspaceId, p_user: coach.coachId });
+    if (asked.error) throw asked.error;
+  };
+  await press.click();
+  await expect(question).toBeHidden();
   await expect(plan.getByText('Checking', { exact: true })).toBeVisible();
   await expect(plan.getByRole('status')).toContainText('We couldn’t confirm your cancellation yet.');
   await expect(plan.getByText('Next payment')).toHaveCount(0);

@@ -25,7 +25,7 @@ select throws_ok(format($$select public.billing_apply(%L, 'ignore', '{}', 'sw_e'
   'off: billing_apply refused');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws_in', :'owner_in'),
   '55000', 'billing_disabled', 'off: checkout refused');
-select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_x', 'solo', 'month', 'test-1', 149900, 'INR')$$, :'ws_in', :'owner_in'),
+select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_x', 'solo', 'month', 'test-1', 149900, 'INR', null)$$, :'ws_in', :'owner_in'),
   '55000', 'billing_disabled', 'off: recording a checkout refused');
 select tests.act_as(:'owner_in');
 select throws_ok(format($$select * from public.my_billing_payments(%L)$$, :'ws_in'), '55000', null, 'off: payments refused');
@@ -66,15 +66,15 @@ select is(public.billing_checkout_prepare(:'ws_in', :'owner_in', 'pro', 'month')
   'Pro during the trial: charged now');
 
 -- Recording and reusing an unpaid subscription.
-select lives_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_a', 'solo', 'month', 'test-1', 149900, 'INR')$$, :'ws_in', :'owner_in'),
+select lives_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_a', 'solo', 'month', 'test-1', 149900, 'INR', private.billing_checkout_start(%1$L, 'solo'))$$, :'ws_in', :'owner_in'),
   'the owner''s new subscription is recorded');
 select is(public.billing_checkout_prepare(:'ws_in', :'owner_in', 'solo', 'month') ->> 'reuse_subscription_id', 'sub_a',
   'a second click reuses the unpaid subscription');
-select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_b', 'pro', 'month', 'test-1', 199900, 'INR')$$, :'ws_in', :'owner_in'),
+select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_b', 'pro', 'month', 'test-1', 199900, 'INR', null)$$, :'ws_in', :'owner_in'),
   '55000', 'old_checkout_not_ended', 'another one while the first may still be paid: refused');
 insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at)
 values (:'ws_in', 'sub_a', 'razorpay', 'confirmed', now());
-select public.billing_checkout_record(:'ws_in', :'owner_in', 'sub_b', 'pro', 'month', 'test-1', 199900, 'INR');
+select public.billing_checkout_record(:'ws_in', :'owner_in', 'sub_b', 'pro', 'month', 'test-1', 199900, 'INR', null);
 select is((select status from public.billing_checkout_attempts where razorpay_subscription_id = 'sub_a'), 'superseded',
   'a newer checkout supersedes the unpaid one');
 

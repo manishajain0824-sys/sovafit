@@ -25,7 +25,7 @@ begin
 end; $$;
 create or replace function tests.pf_record(p_label text, p_sub text, p_tier public.billing_tier, p_amount bigint) returns text language sql as $$
   select case when public.billing_checkout_record(tests.pf_ws(p_label), tests.pf_user(p_label), p_sub, p_tier, 'month', 'pf-1',
-    p_amount, 'INR') is not null then 'recorded' end; $$;
+    p_amount, 'INR', private.billing_checkout_start(tests.pf_ws(p_label), p_tier)) is not null then 'recorded' end; $$;
 create or replace function tests.pf_pay(p_label text, p_sub text) returns text language sql as $$
   select tests.pf_apply(p_label, 'charged', p_sub, 'pro', jsonb_build_object('period_end', now() + interval '20 days', 'payment',
     jsonb_build_object('id', 'pay_' || p_sub, 'amount_minor', 199900, 'currency', 'INR', 'status', 'captured', 'method', 'card',

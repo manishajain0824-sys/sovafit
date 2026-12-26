@@ -208,6 +208,8 @@ export const TRIAL_BANNER_DAYS = 14;
  */
 export function billingBanner(s: BillingState | null, now: number): BillingBanner | null {
   if (!s || !s.enforced || s.limit === null) return null;
+  // While an old plan may still charge, no new one can be bought: the banner never offers it.
+  const blocked = s.payments !== null && (s.payments.mayStillCharge || s.payments.newPlanBlocked !== null);
   if (s.status === 'past_due') {
     return {
       kind: 'payment_failed',
@@ -223,7 +225,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
       tone: 'warning',
       title: s.paused === 1 ? '1 client is paused.' : `${s.paused} clients are paused.`,
       body: "They can't use the app until they're active again. Nothing is deleted.",
-      action: { label: "Upgrade or choose who's active", href: CHOOSE_ACTIVE_HREF },
+      action: { label: blocked ? "Choose who's active" : "Upgrade or choose who's active", href: CHOOSE_ACTIVE_HREF },
     };
   }
   const ended = s.status === 'lapsed'
@@ -234,7 +236,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
       tone: 'info',
       title: `Your subscription has ended. You're on Free (${s.limit} clients).`,
       body: 'All your data is kept.',
-      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+      action: { label: blocked ? 'Subscription' : 'Choose a plan', href: SUBSCRIPTION_HREF },
     };
   }
   if (s.status === 'trialing' && s.trialEndsAt) {
@@ -248,7 +250,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
         ? 'Your free trial ends today.'
         : `${days} ${days === 1 ? 'day' : 'days'} left in your free trial.`,
       body: 'Your clients and programs stay whatever you choose.',
-      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+      action: { label: blocked ? 'Subscription' : 'Choose a plan', href: SUBSCRIPTION_HREF },
     };
   }
   return null;

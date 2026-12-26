@@ -13,7 +13,8 @@ export type Offer = {
   /** The saved words with the plan and price filled in, the price in bold. */
   sentence: string;
   note: string;
-  consent: { version: string; amountMinor: number; currency: string };
+  /** `firstPaymentAt`: null when it is paid today. The server compares it, so what the coach read is what happens. */
+  consent: { version: string; amountMinor: number; currency: string; firstPaymentAt: string | null };
   /** The free trial decides the first payment: nothing is paid today. */
   onTrial: boolean;
   /** "Next payment" or "First payment", and its day. */
@@ -30,10 +31,12 @@ export const PAID_TIERS = PRICE_TIERS.filter((t) => t.code !== 'free');
 
 /** The small step before paying (pictures renew-2 to renew-7): what is paid today, the next payment and the words to agree to.
  *  Null when the words can't be shown: then there is nothing to agree to and nothing to buy. */
-export function offerFor({ tier, interval, market, words, trialEndsAt, now }: {
+export function offerFor({ tier, interval, market, words, trialEndsAt, firstPaymentAt, now }: {
   tier: Tier; interval: Interval; market: BillingMarket; words: RenewalConsentWords;
   /** While the free trial runs, else null. */
   trialEndsAt: string | null;
+  /** What the server said when it refused another one: it wins over our own clock. Null: today. */
+  firstPaymentAt?: string | null;
   now: number;
 }): Offer | null {
   const t = PAID_TIERS.find((p) => p.code === tier);
@@ -45,7 +48,8 @@ export function offerFor({ tier, interval, market, words, trialEndsAt, now }: {
   const sentence = renewalSentence(words.sentence, { plan: t.name, period, price: `**${price}**` });
   if (sentence === null) return null;
   // As billing_checkout_prepare: only Solo waits for the end of the trial, and only while more than 10 minutes are left.
-  const start = tier === 'solo' && trialEndsAt !== null && Date.parse(trialEndsAt) > now + TEN_MINUTES ? trialEndsAt : null;
+  const own = tier === 'solo' && trialEndsAt !== null && Date.parse(trialEndsAt) > now + TEN_MINUTES ? trialEndsAt : null;
+  const start = firstPaymentAt === undefined ? own : firstPaymentAt;
   const next = { label: start ? WORDS.firstPayment : WORDS.nextPayment, day: longDate(start ?? nextRenewal(now, period)) };
   const note = [
     ...(start ? [WORDS.cardCheck] : []),
@@ -62,6 +66,6 @@ export function offerFor({ tier, interval, market, words, trialEndsAt, now }: {
       { label: next.label, value: WORDS.amountOn(price, next.day) },
     ],
     sentence,
-    consent: { version: words.version, amountMinor, currency: market.toUpperCase() },
+    consent: { version: words.version, amountMinor, currency: market.toUpperCase(), firstPaymentAt: start },
   };
 }

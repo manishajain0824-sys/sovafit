@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdaptiveDialog, Button, Card, Chip, type AdaptiveDialogHandle } from '@/components/ui';
 import billingStyles from '@/components/billing/billing.module.css';
-import { cancelPlan } from './actions';
+import { cancelPlan, checkPlan } from './actions';
+import type { CancelPlanOutcome, CheckPlanOutcome } from './actions';
 import type { Message, PlanView, Question } from './plan-view';
 import { Facts } from './facts';
 import { Icon } from './line-icon';
@@ -26,16 +27,17 @@ function PlanMessage({ message }: { message: Message }) {
  * The plan card, the old plan's card, and the one question behind "Cancel plan" and "Stop the payments". One press asks
  * Razorpay to end one subscription; what the page then says comes from the database, read again, never from the press.
  */
-export function PlanCards({ view, summary = null, onCancel = cancelPlan }: {
+export function PlanCards({ view, summary = null, onCancel = cancelPlan, onCheck = checkPlan }: {
   view: PlanView;
   /** Said instead of the plan's name and rows (a comped account). */
   summary?: string | null;
   onCancel?: typeof cancelPlan;
+  onCheck?: typeof checkPlan;
 }) {
   const router = useRouter();
   const [question, setQuestion] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Message | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [justStopped, setJustStopped] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const dialog = useRef<AdaptiveDialogHandle>(null);
@@ -56,13 +58,16 @@ export function PlanCards({ view, summary = null, onCancel = cancelPlan }: {
     lock.current = true;
     setBusy(true);
     setProblem(null);
-    // A lost answer proves nothing: the same words as when Razorpay gave no clear answer.
-    const { state } = await onCancel().catch(() => ({ state: 'unknown' as const }));
+    const lost = () => ({ state: 'unknown' as const });
+    let { state }: { state: CancelPlanOutcome['state'] | CheckPlanOutcome['state'] } = await onCancel().catch(lost);
+    // A lost answer proves nothing: read the plan again. Pressing again is safe, the server finds the request it already saved.
+    if (state === 'unknown') ({ state } = await onCheck().catch(lost));
     lock.current = false;
     setBusy(false);
-    if (state === 'failed' || state === 'unknown') {
-      const words = kind === 'cancel' ? { failed: WORDS.cancelFailed, unknown: WORDS.cancelUnconfirmed } : { failed: WORDS.stopFailed, unknown: WORDS.stopUnconfirmed };
-      setProblem({ tone: state === 'failed' ? 'failed' : 'waiting', text: words[state] });
+    if (state === 'failed' || state === 'nothing' || state === 'unknown') {
+      const words = kind === 'cancel' ? { failed: WORDS.cancelFailed, nothing: WORDS.cancelNothing, unknown: WORDS.cancelUnknown }
+        : { failed: WORDS.stopFailed, nothing: WORDS.stopNothing, unknown: WORDS.stopUnknown };
+      setProblem(words[state]);
       return;
     }
     answered.current = true;
@@ -110,7 +115,7 @@ export function PlanCards({ view, summary = null, onCancel = cancelPlan }: {
         <Card className={`${billingStyles.section} ${styles.card}`} data-testid="old-plan-card">
           <h2 className={billingStyles.sectionTitle}>{old.title}</h2>
           {/* The message says the same and more, so it takes the place of the grey sentence. */}
-          {old.message ? null : <p className={billingStyles.muted}>{old.text}</p>}
+          {old.message ? null : <p className={styles.words}>{old.text}</p>}
           <div role="status" className={styles.live}>{old.message ? <PlanMessage message={old.message} /> : null}</div>
           {view.oldPlan ? button : null}
         </Card>
@@ -130,16 +135,16 @@ export function PlanCards({ view, summary = null, onCancel = cancelPlan }: {
           onClose={() => setQuestion(null)}
           footer={
             <>
-              <Button variant="secondary" disabled={busy} phSafe onClick={() => dialog.current?.requestClose()}>
+              <Button variant="secondary" disabled={busy} data-waiting={busy ? '' : undefined} phSafe onClick={() => dialog.current?.requestClose()}>
                 {question.kind === 'cancel' ? WORDS.keepPlan : WORDS.notNow}
               </Button>
-              <Button variant="danger" pending={busy} phSafe onClick={() => void confirm(question.kind)}>
+              <Button variant="danger" pending={busy} data-waiting={busy ? '' : undefined} phSafe onClick={() => void confirm(question.kind)}>
                 {question.kind === 'cancel' ? (busy ? WORDS.cancelling : WORDS.cancelPlan) : busy ? WORDS.stopping : WORDS.stopPayments}
               </Button>
             </>
           }
         >
-          <div role="status" className={styles.live}>{problem ? <PlanMessage message={problem} /> : null}</div>
+          <div role="status" className={styles.live}>{problem ? <p className={styles.problem} data-ph-safe=""><PlanWords text={problem} /></p> : null}</div>
           <ul id={pointsId} className={styles.points}>
             {question.points.map((p) => (
               <li key={p.text} data-alert={p.alert ? '' : undefined}>

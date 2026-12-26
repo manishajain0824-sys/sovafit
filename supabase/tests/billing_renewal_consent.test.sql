@@ -20,7 +20,8 @@ update public.billing_tiers set razorpay_plan_id = 'plan_rc_' || market || '_' |
 create or replace function tests.rc(p_ws uuid, p_user uuid, p_sub text, p_version text default 'test-1',
   p_amount bigint default 199900, p_currency text default 'INR', p_tier public.billing_tier default 'pro') returns uuid
 language sql as $$
-  select public.billing_checkout_record(p_ws, p_user, p_sub, p_tier, 'month', p_version, p_amount, p_currency); $$;
+  select public.billing_checkout_record(p_ws, p_user, p_sub, p_tier, 'month', p_version, p_amount, p_currency,
+    private.billing_checkout_start(p_ws, p_tier)); $$;
 
 -- No approved words ----------------------------------------------------------------------------------------------------
 select is((select count(*)::int from public.billing_consent_versions), 0, 'no words are approved yet: the table starts empty');
@@ -116,7 +117,7 @@ select throws_ok('truncate public.billing_renewal_consents', '42501', null, 'nor
 select throws_ok($$update public.billing_consent_versions set sentence = 'x'$$, '42501', null, 'the words are never edited');
 select throws_ok('delete from public.billing_consent_versions', '42501', null, 'nor deleted');
 select is((select count(*)::int from pg_proc p where p.oid in (
-    'public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)'::regprocedure,
+    'public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text, timestamptz)'::regprocedure,
     'private.billing_checkout_tier(uuid, uuid, public.billing_tier, public.billing_interval)'::regprocedure,
     'private.billing_consent_immutable()'::regprocedure, 'private.billing_blocked_countries()'::regprocedure,
     'private.billing_country_allowed(text, public.billing_market)'::regprocedure)

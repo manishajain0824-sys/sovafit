@@ -310,6 +310,7 @@ export const ERROR_CODES = {
   checkout_not_allowed: 'Only the account owner can choose a plan.',
   checkout_busy: "You've started a lot of payments in the last hour. Please try again later.",
   checkout_country: "Paid plans aren't available in your country yet.",
+  checkout_first_payment: 'What you pay today has changed. Check it above, then tick the box again.',
   checkout_changed: 'The price or the words have changed. Refresh this page, then choose your plan again.',
   checkout_last_try_open: 'Your last try to pay is still being closed. Please wait a few minutes, then try again.',
   checkout_old_plan: "The payments for your old plan aren't stopped yet. Refresh this page to see what to do.",

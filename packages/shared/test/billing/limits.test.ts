@@ -114,6 +114,15 @@ describe('billingBanner', () => {
       action: { label: 'Choose a plan', href: '/subscription' },
     });
   });
+  it('an old plan may still charge: never offers a new one', () => {
+    const payments = (mayStillCharge: boolean, newPlanBlocked: string | null) => ({ payments: { cancelRequest: 'none' as const, cancelRequestedAt: null, paymentsStoppedAt: null,
+      mayStillCharge, newPlanBlocked, endedPlan: null, cancelledOn: null, subscriptionPlan: null, checkout: null } });
+    const label = (o: Partial<BillingState>) => billingBanner(state({ limit: 5, ...o }), NOW)?.action.label;
+    expect(label({ status: 'lapsed', ...payments(true, 'old_plan_not_ended') })).toBe('Subscription');
+    expect(label({ status: 'lapsed', ...payments(false, 'old_plan_not_ended') })).toBe('Subscription');
+    expect(label({ status: 'lapsed', ...payments(false, null) })).toBe('Choose a plan');
+    expect(label({ status: 'lapsed', paused: 2, ...payments(true, 'old_plan_not_ended') })).toBe("Choose who's active");
+  });
   it('trial days left only in the last 14 days', () => {
     expect(billingBanner(state({ trialEndsAt: new Date(NOW + 20 * DAY).toISOString() }), NOW)).toBeNull();
     expect(billingBanner(state({ trialEndsAt: new Date(NOW + 12 * DAY - 1000).toISOString() }), NOW)).toEqual({

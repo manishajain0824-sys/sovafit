@@ -74,6 +74,18 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     await expect(box).toBeFocused();
     await box.press('Space');
 
+    if (vp.name === 'iPhone') {
+      // The smallest phone: when the button comes into view, everything the coach agrees to is in view above it.
+      await page.setViewportSize({ width: 320, height: 568 });
+      const note = step.getByTestId('agree-note');
+      await step.evaluate((d) => { d.scrollTop = 0; });
+      await expect(pay).not.toBeInViewport();
+      await pay.scrollIntoViewIfNeeded();
+      await expect(pay).toBeInViewport({ ratio: 1 });
+      await expect(note).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+    }
+
     // The connection drops: nothing was charged, and the tick stays.
     const drop = (route: import('@playwright/test').Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback());
     await page.route('**/subscription*', drop);

@@ -6,7 +6,7 @@ import type { RazorpayApi, RzpSubscription } from '../_shared/razorpay.ts';
 const WS = '11111111-1111-4111-8111-111111111111';
 type RpcResult = { data?: unknown; error?: { code?: string; message: string } | null };
 
-function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean; subs?: Record<string, string>; cancelFails?: boolean; cancelIgnored?: boolean; notSaved?: boolean } = {}) {
+function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string; start_at?: number | null } | null; createFails?: boolean; noApi?: boolean; subs?: Record<string, string>; cancelFails?: boolean; cancelIgnored?: boolean; notSaved?: boolean } = {}) {
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const created: Record<string, unknown>[] = [];
   const cancelled: string[] = [];
@@ -53,8 +53,8 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
     process: (id) => (order.push(`saved ${id}`), o.notSaved ? Promise.reject(new Error('db down')) : Promise.resolve()),
     savedEnd: () => Promise.resolve(!o.notSaved), keyProblem: o.noApi ? 'a live key is refused outside production' : null });
   // A coach who ticked the newest words at the price in the catalog, unless the test sends its own consent.
-  const price = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string };
-  const consent = { version: 'words-2', amountMinor: price.amount_minor, currency: price.currency };
+  const price = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string; start_at?: string | null };
+  const consent = { version: 'words-2', amountMinor: price.amount_minor, currency: price.currency, firstPaymentAt: price.start_at ?? null };
   const call = (body: unknown, headers: Record<string, string> = { Authorization: 'Bearer jwt' }) =>
     handler(new Request('https://x.test/', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify({ consent, ...(body as object) }) }));
   return { call, rpcCalls, created, handler, cancelled, events, order };
@@ -250,11 +250,11 @@ Deno.test('the agreement is saved with the checkout: the words, the price and th
   const t = setup();
   assertEquals((await t.call(good)).status, 200);
   assertEquals(t.rpcCalls[1], { name: 'billing_checkout_record', args: { p_ws: WS, p_user: 'user-1', p_subscription_id: 'sub_new', p_tier: 'solo',
-    p_interval: 'month', p_consent_version: 'words-2', p_amount_minor: 149900, p_currency: 'INR' } });
+    p_interval: 'month', p_consent_version: 'words-2', p_amount_minor: 149900, p_currency: 'INR', p_first_payment_at: null } });
 });
 
 Deno.test('no tick, old words, another price or another currency: refused with its own reason, Razorpay is not asked', async () => {
-  const ok = { version: 'words-2', amountMinor: 149900, currency: 'INR' };
+  const ok = { version: 'words-2', amountMinor: 149900, currency: 'INR', firstPaymentAt: null };
   for (const [consent, reason] of [[undefined, 'consent_required'], [{ ...ok, version: 'words-1' }, 'consent_changed'],
     [{ ...ok, amountMinor: 149800 }, 'price_changed'], [{ ...ok, currency: 'USD' }, 'price_changed']] as const) {
     // An unapproved try is there too: it must not be ended for a checkout that is refused.
@@ -264,6 +264,46 @@ Deno.test('no tick, old words, another price or another currency: refused with i
     assertEquals([t.order, t.rpcCalls.length], [[], 1]);
   }
   assertEquals((await setup().call({ ...good, consent: { ...ok, amountMinor: 1.5 } })).status, 400);
+  assertEquals((await setup().call({ ...good, consent: { ...ok, firstPaymentAt: 'soon' } })).status, 400);
+  const { firstPaymentAt: _, ...old } = ok; // never silently taken as "today"
+  assertEquals((await setup().call({ ...good, consent: old })).status, 400);
+});
+
+const TRIAL_END = '2099-12-30T00:00:00.123456+00:00';
+const inTrial = (start_at: string | null, reuse: string | null = null) => ({
+  data: { ...prepared(reuse, reuse ? [reuse] : []).data, start_at },
+});
+
+Deno.test('another first payment than the coach was shown: refused with the new one, Razorpay is not asked', async () => {
+  const shown = (firstPaymentAt: string | null) => ({ ...good, consent: { version: 'words-2', amountMinor: 149900, currency: 'INR', firstPaymentAt } });
+  for (const [start, seen] of [[null, TRIAL_END], [TRIAL_END, null], [TRIAL_END, '2099-12-29T00:00:00Z']] as const) {
+    const t = setup({ prepare: inTrial(start) });
+    const res = await t.call(shown(seen));
+    assertEquals([res.status, await res.json()], [409, { error: 'first_payment_changed', firstPaymentAt: start }]);
+    assertEquals([t.order, t.rpcCalls.length], [[], 1]);
+  }
+  // The same second, written in another way.
+  const t = setup({ prepare: inTrial(TRIAL_END) });
+  assertEquals((await t.call(shown('2099-12-30T00:00:00Z'))).status, 200);
+  assertEquals(t.rpcCalls[1]!.args.p_first_payment_at, '2099-12-30T00:00:00Z');
+});
+
+Deno.test('the trial ended while Razorpay answered: refused while saving, and the new subscription is ended', async () => {
+  const t = setup({ record: { error: { code: '55000', message: 'first_payment_changed' } } });
+  const res = await t.call(good);
+  assertEquals([res.status, await res.json(), t.cancelled], [409, { error: 'first_payment_changed' }, ['sub_new']]);
+});
+
+Deno.test('an unpaid subscription is only reused when its first payment is the one the coach was shown', async () => {
+  const end = Math.floor(Date.parse(TRIAL_END) / 1000);
+  const now = Math.floor(Date.now() / 1000);
+  for (const [start, theirs, reused] of [[TRIAL_END, end, true], [TRIAL_END, end - 60, false], [TRIAL_END, null, false],
+    [null, null, true], [null, now - 60, true], [null, end, false]] as const) {
+    const t = setup({ prepare: inTrial(start, 'sub_same'), reuse: { id: 'sub_same', status: 'created', plan_id: 'plan_solo_m', start_at: theirs } });
+    // Otherwise the old one is ended first, then a new one is made.
+    const body = await (await t.call(good)).json();
+    assertEquals([start, theirs, body.subscriptionId, t.cancelled], [start, theirs, reused ? 'sub_same' : 'sub_new', reused ? [] : ['sub_same']]);
+  }
 });
 
 Deno.test('a reused checkout: the new tick is saved before it is handed out', async () => {

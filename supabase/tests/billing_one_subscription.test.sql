@@ -18,7 +18,7 @@ create or replace function tests.os_prepare(p_label text, p_tier public.billing_
   select public.billing_checkout_prepare(tests.os_ws(p_label), tests.os_user(p_label), p_tier, 'month'); $$;
 create or replace function tests.os_record(p_label text, p_sub text, p_tier public.billing_tier default 'pro') returns text language sql as $$
   select case when public.billing_checkout_record(tests.os_ws(p_label), tests.os_user(p_label), p_sub, p_tier, 'month', 'test-1',
-    case when p_tier = 'pro' then 199900 else 149900 end, 'INR') is not null then 'recorded' end; $$;
+    case when p_tier = 'pro' then 199900 else 149900 end, 'INR', private.billing_checkout_start(tests.os_ws(p_label), p_tier)) is not null then 'recorded' end; $$;
 create or replace function tests.os(p_label text, p_intent text, p_facts jsonb, p_event text) returns text language plpgsql as $$
 declare r jsonb;
 begin

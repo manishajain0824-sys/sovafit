@@ -72,7 +72,7 @@ export default async function SubscriptionPage() {
         {view?.whosActive ? (
           <Card className={`${billingStyles.section} ${styles.card}`}>
             <h2 className={billingStyles.sectionTitle}>{view.whosActive.title}</h2>
-            <p className={billingStyles.muted}>{view.whosActive.text}</p>
+            <p className={styles.words}>{view.whosActive.text}</p>
             <div className={styles.actions} data-main="">
               <ButtonLink href={CHOOSE_ACTIVE_HREF} phSafe>{WORDS.chooseActive}</ButtonLink>
             </div>
@@ -80,10 +80,10 @@ export default async function SubscriptionPage() {
         ) : limited && limits.paused > 0 ? (
           <Card className={`${billingStyles.section} ${styles.card}`}>
             <h2 className={billingStyles.sectionTitle}>Who&apos;s active</h2>
-            <p className={billingStyles.muted}>
+            <p className={styles.words}>
               {`${limits.paused} ${limits.paused === 1 ? 'client is' : 'clients are'} paused. Paused clients can't use the app until you make them active. Nothing is deleted.`}
             </p>
-            <p className={billingStyles.muted}>
+            <p className={styles.words}>
               {limits.choiceFree || !limits.nextChoiceAt
                 ? 'You can choose who stays active now.'
                 : `You can change who's active again on ${longDate(limits.nextChoiceAt)}.`}
@@ -101,20 +101,20 @@ export default async function SubscriptionPage() {
         {view?.choose === 'later' ? (
           <Card className={`${billingStyles.section} ${styles.card}`}>
             <h2 className={billingStyles.sectionTitle}>{WORDS.choosePlan}</h2>
-            <p className={billingStyles.muted}>{WORDS.chooseLater}</p>
+            <p className={styles.words}>{WORDS.chooseLater}</p>
           </Card>
         ) : null}
 
         {choose === 'country' ? (
           <Card className={`${billingStyles.section} ${styles.card}`}>
             <h2 className={billingStyles.sectionTitle}>{WORDS.paidPlans}</h2>
-            <p className={billingStyles.muted}>{status === 'trialing' ? WORDS.noCountry : `${WORDS.noCountry} ${WORDS.freeKeepsWorking(FREE_LIMIT)}`}</p>
+            <p className={styles.words}>{status === 'trialing' ? WORDS.noCountry : `${WORDS.noCountry} ${WORDS.freeKeepsWorking(FREE_LIMIT)}`}</p>
           </Card>
         ) : null}
         {choose === 'noWords' ? (
           <Card className={`${billingStyles.section} ${styles.card}`}>
             <h2 className={billingStyles.sectionTitle}>{WORDS.choosePlan}</h2>
-            <p className={billingStyles.muted}><PlanWords text={WORDS.cannotBuy} /></p>
+            <p className={styles.words}><PlanWords text={WORDS.cannotBuy} /></p>
           </Card>
         ) : null}
 
