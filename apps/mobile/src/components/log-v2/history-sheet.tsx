@@ -12,7 +12,7 @@ import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
-import { headingSize } from '@/lib/logger-v2-rows';
+import { headingSize } from '../../lib/heading-size';
 import { historyChart } from '@/lib/logger-v2-chart';
 import { fontFamilyFor } from '@/theme/fonts';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';

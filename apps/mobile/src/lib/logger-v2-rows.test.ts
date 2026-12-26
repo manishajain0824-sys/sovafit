@@ -1,6 +1,7 @@
 import { WorkoutDoc, startLogFromWorkout, toKg, updateActual, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { BW_PLACEHOLDER, headingSize, setsCard } from './logger-v2-rows';
+import { headingSize } from './heading-size';
+import { BW_PLACEHOLDER, setsCard } from './logger-v2-rows';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
