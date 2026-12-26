@@ -20,7 +20,7 @@ const info = (key: ReactionSummary['key'], emoji: string, count: number, mine = 
   mine,
   userIds: Array.from({ length: count }, (_, i) => `${key}${i}`),
   names: [],
-});
+}) as ReactionSummary;
 
 describe('deletedLine', () => {
   it('uses the viewer-relative words for a sender delete and keeps today\'s line for a removal', () => {
@@ -81,7 +81,7 @@ describe('reactionPill', () => {
   it('counts people from two up, and flags mine', () => {
     const p = reactionPill([info('muscle', '💪', 2), info('fire', '🔥', 1, true)]);
     expect(p).toMatchObject({ emojis: ['💪', '🔥'], total: 3, countLabel: '3', mine: true });
-    expect(p.label).toBe('3 reactions: 2 muscle, 1 fire. Show who reacted');
+    expect(p?.label).toBe('3 reactions: 2 muscle, 1 fire. Show who reacted');
   });
   it('is null with no reactions', () => {
     expect(reactionPill([])).toBeNull();
