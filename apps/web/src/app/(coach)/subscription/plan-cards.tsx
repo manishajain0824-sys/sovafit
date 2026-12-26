@@ -7,7 +7,7 @@ import billingStyles from '@/components/billing/billing.module.css';
 import { cancelPlan } from './actions';
 import type { Message, PlanView, Question } from './plan-view';
 import { Facts } from './facts';
-import { Icon } from './icon';
+import { Icon } from './line-icon';
 import { PlanWords } from './plan-words';
 import { WORDS } from './words';
 import styles from './subscription.module.css';

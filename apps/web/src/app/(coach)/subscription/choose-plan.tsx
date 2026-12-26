@@ -9,7 +9,7 @@ import billingStyles from '@/components/billing/billing.module.css';
 import { startCheckout } from './actions';
 import { useOnPaid } from './checkout-stage';
 import { Facts } from './facts';
-import { Icon } from './icon';
+import { Icon } from './line-icon';
 import { offerFor, PAID_TIERS, type Interval, type Offer, type Tier } from './offer';
 import { planPrice } from './plan-view';
 import { PlanWords } from './plan-words';
