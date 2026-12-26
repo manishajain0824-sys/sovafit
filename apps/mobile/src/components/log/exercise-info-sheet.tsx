@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseDemoUrl } from '@/lib/demo-link';
+import { coachPairOk } from '@/lib/coach-photo-layers';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
+import { coachFullSource } from '@/components/log/coach-photo';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -38,6 +41,14 @@ export function ExerciseInfoSheet({
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
+  // The coach's own pictures replace the library's for this exercise (start, then end). Each slot shows the library's
+  // picture until the coach's has loaded, and keeps it if the coach's can't load.
+  // The pair is shown together: if either of the coach's links failed, both fall back to the library's.
+  const [failedLinks, setFailedLinks] = useState<readonly string[]>([]);
+  const coach = (detail?.coachPictures ?? []).slice(0, 2).map(coachFullSource);
+  const coachOk = coachPairOk(coach.map((c) => c?.uri), failedLinks);
+  const library = detail ? detail.imagePaths.slice(0, 2).map((p) => exerciseImageUrl(p)) : [];
+  const photos = (coachOk ? coach : library).map((_, i) => ({ library: library[i], coach: coachOk ? coach[i] : undefined }));
 
   return (
     <Modal visible={name !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
@@ -54,11 +65,12 @@ export function ExerciseInfoSheet({
             <CloseButton testID="exercise-sheet-close" onPress={onClose} />
           </View>
 
-          {detail && detail.imagePaths.length > 0 ? (
+          {photos.length > 0 ? (
             <ExerciseGallery
-              // A different exercise starts again on its start picture.
-              key={detail.imagePaths.slice(0, 2).join('|')}
-              uris={detail.imagePaths.slice(0, 2).map(exerciseImageUrl)}
+              // A different exercise starts again on its start picture; the coach's pictures arriving later do not.
+              key={`${photos.length}|${photos.map((p) => p.library ?? p.coach?.cacheKey ?? '').join('|')}`}
+              photos={photos}
+              onCoachError={(uri) => setFailedLinks((f) => [...f, uri])}
               name={name}
               estimatedWidth={Math.min(windowWidth, contentMaxWidth) - 2 * space[4]}
             />

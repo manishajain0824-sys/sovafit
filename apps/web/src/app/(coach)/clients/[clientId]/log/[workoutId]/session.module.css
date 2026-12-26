@@ -337,7 +337,7 @@
     border: 0;
     border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
   }
-  .grab { display: block; align-self: center; width: 40px; height: 5px; border-radius: var(--ct-radius-pill); background: var(--ct-border); }
+  .grab { display: block; align-self: center; width: 40px; height: 5px; border-radius: var(--ct-radius-pill); background: var(--ct-line); }
 }
 
 /* The Finish / Hand back bar (PhoneActionBar). On a phone the buttons say just "Finish" / "Hand back". */

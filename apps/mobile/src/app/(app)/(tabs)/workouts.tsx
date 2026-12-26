@@ -7,6 +7,7 @@ import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek,
 import { SwapSheet, type SwapPageTrade } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { buttonPair } from '@/components/ui/button-pair';
 import { AddPill } from '@/components/ui/kit-parts';
 import { Overline } from '@/components/today/parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
@@ -41,6 +42,7 @@ import {
   firstSelectedDay,
   keepTailTogether,
   cardEyebrow,
+  eyebrowOnPhoto,
   planMeta,
   planTotals,
   selectedHeading,
@@ -49,7 +51,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { chipOnFill, chipOnText, elevatedFill, onPhoto, palette, photoTextShadow, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, elevatedFill, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoTextShadow, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -758,12 +760,13 @@ function DayCard({
 }) {
   const theme = useTheme();
   const { text, space, lift } = theme;
-  // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
-  const done = status?.kind === 'done';
-  // A finished workout is a smaller, summarised card (no photo, counts, muscles or pictures), below the open ones (Luis #55).
-  const photo = useCardPhoto(done ? null : photoIn);
+  // The planned card is the screen's key (elevated) card; a done one (below) sits one step below it.
+  // A finished workout is a smaller, summarised card (no counts or muscles), below the open ones (Luis #55). It keeps
+  // the photo it had before it was finished (MJ, 24 Dec 2026).
+  const photo = useCardPhoto(photoIn);
   // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
+  const onPhotoLines = p ? eyebrowOnPhoto(heading) : null;
   const totals = planTotals(workout.doc);
   const name = chosen ? chosen.name : workout.doc.name;
   const meta = chosen
@@ -773,22 +776,23 @@ function DayCard({
     : planMeta(totals, true);
   if (status?.kind === 'done') {
     return (
-      <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[3], gap: space[2] }, lift('card')]}>
+      <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[3], gap: space[2] }, lift('card'), p && styles.photoEdge]}>
+        {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
         <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
-          <Text style={[text('caption'), styles.overline, styles.headText]}>{heading}</Text>
+          <Text accessibilityLabel={onPhotoLines?.spoken} style={[text('caption'), styles.overline, styles.headText, p && [styles.onPhotoHeading, styles.photoLine]]}>{onPhotoLines?.shown ?? heading}</Text>
         </View>
-        <Text style={text('sectionHeading')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+        <Text style={[text('sectionHeading'), p && [styles.onPhotoTitle, styles.photoName]]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {keepTailTogether(name)}
         </Text>
-        <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done]}>
+        <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done, p && [styles.onPhotoDone, styles.photoLine]]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
-        <View style={[styles.row, { gap: space[2.5] }]}>
-          <View style={styles.flex}>
-            <Button variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+        <View style={[buttonPair.row, { gap: space[2.5] }]}>
+          <View style={buttonPair.main}>
+            <Button onPhoto={p} variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           </View>
-          <View>
-            <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
+          <View style={buttonPair.second}>
+            <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         </View>
       </View>
@@ -801,7 +805,7 @@ function DayCard({
     >
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
+        <Text accessibilityLabel={onPhotoLines?.spoken} style={[text('caption'), styles.overline, styles.headText, p && [styles.onPhotoHeading, styles.photoLine]]}>{onPhotoLines?.shown ?? heading}</Text>
       </View>
       <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
         <Text style={[text('screenTitle'), styles.flex, p && styles.onPhotoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
@@ -819,8 +823,8 @@ function DayCard({
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
-        <View style={styles.flex}>
+      <View style={[buttonPair.row, { gap: space[2.5], marginTop: space[1] }]}>
+        <View style={buttonPair.main}>
           {swap && !status ? (
             swap.status === 'in_progress' ? (
               <Button onPhoto={p} title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
@@ -836,7 +840,7 @@ function DayCard({
           )}
         </View>
         {status?.kind === 'in_progress' || canStart || swap ? (
-          <View>
+          <View style={buttonPair.second}>
             <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
@@ -1005,6 +1009,8 @@ const styles = StyleSheet.create({
   headText: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   pushRight: { marginLeft: 'auto', flexShrink: 0 },
   onPhotoDone: { color: onPhoto.done, ...photoTextShadow },
+  photoName: { maxWidth: `${PHOTO_TITLE_EDGE * 100}%` },
+  photoLine: { maxWidth: `${PHOTO_TEXT_EDGE * 100}%` },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
   photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
   photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },

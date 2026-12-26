@@ -1,6 +1,6 @@
 // The preview's History: this workout's last sessions as total-load bars and one top-set line per exercise. Pure
 // (volume, units and wording come from @caltracker/shared); the read is in preview-history-api.ts.
-import { formatLogVolume, formatResult, formatWeight, logVolumeKg, localDateOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
+import { doneBeforeSwapSetIds, formatLogVolume, formatResult, formatWeight, logVolumeKg, localDateOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** Sessions drawn ("Total load, last 6 sessions"). */
 export const HISTORY_SESSIONS = 6;
@@ -35,7 +35,8 @@ export type PreviewHistory = {
 
 /**
  * The best ticked set of one exercise in a session (null when none was ticked with a number). The heaviest weight when
- * any set had one; with no weight (bodyweight) the most reps; else the longest distance, else the longest time.
+ * any set had one; with no weight (bodyweight) the most reps; else the longest distance, else the longest time. Sets done
+ * on another exercise before a swap are left out.
  */
 function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
   let best: TopSet | null = null;
@@ -46,8 +47,9 @@ function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
   for (const b of doc.blocks) {
     for (const e of b.exercises) {
       if (e.exerciseId !== exerciseId) continue;
+      const other = doneBeforeSwapSetIds(e);
       for (const s of e.sets) {
-        if (s.completedAt === null) continue;
+        if (s.completedAt === null || other.has(s.id)) continue;
         const base = { weightKg: s.actualWeightKg, reps: s.actualReps, durationS: s.actualDurationS, distanceM: s.actualDistanceM, trackingType: e.trackingType };
         if (s.actualWeightKg !== null && s.actualWeightKg > 0) take({ ...base, kind: 'weight', value: s.actualWeightKg });
         else if (s.actualReps !== null && s.actualReps > 0) take({ ...base, kind: 'reps', value: s.actualReps });

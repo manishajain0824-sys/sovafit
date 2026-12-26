@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest, type UnitsLike } from '@caltracker/shared';
+import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest, weightIsEach, type UnitsLike } from '@caltracker/shared';
 import type { WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { AddSetButton, rowNames } from './block-editor';
@@ -36,6 +36,8 @@ type Props = {
  */
 export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units, errors, actions, restOff = false, stacked = false }: Props) {
   const setsId = useId();
+  // Dumbbells and kettlebells read "each", as on the exercise itself.
+  const weightEach = weightIsEach(sub.equipment, sub.exerciseName);
   const [open, setOpen] = useState(false);
   const hasErrors =
     errors.has(`substitute:${sub.id}`) || sub.sets.some((s) => errors.has(`set:${s.id}`));
@@ -50,7 +52,7 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           <span aria-hidden="true">⇄ </span>or: {sub.exerciseName}
         </span>
         <span className={styles.caption}>
-          {trackingTypeLabel(sub.trackingType)} · {formatSetsSummary(sub.sets, sub.trackingType, units).text}
+          {trackingTypeLabel(sub.trackingType)} · {formatSetsSummary(sub.sets, sub.trackingType, units, { weightPerSide: weightEach, weightEach }).text}
         </span>
         <div className={styles.blockTools}>
           <button
@@ -90,6 +92,8 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           onRemove={actions.onRemoveSet}
           onAddDrop={actions.onAddDrop}
           compact={stacked}
+          weightEach={weightEach}
+          perSide={sub.perSide}
         />
         <div className={styles.exerciseFooter}>
           <AddSetButton label={`Add a set to substitute ${sub.exerciseName}`} trackingType={sub.trackingType} onClick={actions.onAddSet} />

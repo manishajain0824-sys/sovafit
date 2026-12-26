@@ -18,23 +18,31 @@ describe('pictures on the exercise details sheet', () => {
     expect(sheet).not.toContain('maxHeight: 360');
     expect(sheet.indexOf('<ExerciseGallery')).toBeLessThan(sheet.indexOf('testID="exercise-sheet-demo"'));
   });
+  it('the coach’s own pictures show in the same gallery, over the library’s, and only as a pair', () => {
+    expect(sheet).toContain('coachPairOk(coach.map((c) => c?.uri), failedLinks)');
+    expect(sheet).toContain('coach: coachOk ? coach[i] : undefined');
+    expect(sheet).toContain('photos={photos}');
+    expect(gallery).toContain('<LayeredPhoto');
+    expect(gallery).toContain('coach={photo.coach}');
+    expect(gallery).toContain('onCoachError={onCoachError}');
+  });
   it('swipes one picture at a time and never crops', () => {
     expect(gallery).toContain('horizontal');
     expect(gallery).toContain('pagingEnabled');
-    expect(gallery).toContain('resizeMode="contain"');
-    expect(gallery).not.toMatch(/resizeMode="cover"/);
+    expect(gallery).toContain('fit="contain"');
+    expect(gallery).not.toMatch(/(resizeMode|fit)="cover"/);
     expect(gallery).toContain('exerciseGalleryFrame(');
   });
   it('one picture has no dots and nothing to swipe', () => {
-    expect(gallery).toContain('if (uris.length === 1)');
-    const single = gallery.slice(gallery.indexOf('if (uris.length === 1)'), gallery.indexOf('// Two pictures'));
+    expect(gallery).toContain('if (photos.length === 1)');
+    const single = gallery.slice(gallery.indexOf('if (photos.length === 1)'), gallery.indexOf('// Two pictures'));
     expect(single).not.toContain('<PageDots');
     expect(single).not.toContain('<ScrollView');
   });
   it('VoiceOver reads the picture and its place, and changes picture without a swipe', () => {
     expect(gallery).toContain('accessibilityRole="adjustable"');
-    expect(gallery).toContain('accessibilityLabel={exercisePhotoLabel(name, page, uris.length)}');
-    expect(gallery).toContain('accessibilityValue={{ text: exercisePhotoPosition(page, uris.length) }}');
+    expect(gallery).toContain('accessibilityLabel={exercisePhotoLabel(name, page, photos.length)}');
+    expect(gallery).toContain('accessibilityValue={{ text: exercisePhotoPosition(page, photos.length) }}');
     expect(gallery).toContain("accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}");
     expect(gallery).toContain("go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1))");
   });

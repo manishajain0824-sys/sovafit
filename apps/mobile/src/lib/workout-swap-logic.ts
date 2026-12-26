@@ -514,3 +514,12 @@ export const SWAP_READ_WAIT_MS = 4500;
 export function swapReadSettled(read: Promise<unknown>, ms: number = SWAP_READ_WAIT_MS): Promise<void> {
   return within(read, ms).then(() => undefined);
 }
+
+/**
+ * Swapping: whether the sheet shows the "Swap to …" button, and so whether a row only selects. Every list that can be
+ * swapped to uses it: the coach's picks, "From your program", and "Your program" (the coach's workouts, shown when the
+ * client has no program).
+ */
+export function swapConfirmShown(p: { swapping: boolean; picks: number; program: number; coachRows: number }): boolean {
+  return p.swapping && (p.picks > 0 || p.program > 0 || p.coachRows > 0);
+}
