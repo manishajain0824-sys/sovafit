@@ -354,7 +354,7 @@ describe('AgreementGate over pop-ups and sheets', () => {
     close();
   });
 
-  it('Delete account: pop-ups close and sheets step aside before it opens; the sheets are back once it’s left', async () => {
+  it('Delete account: pop-ups close and sheets step aside before it opens; the sheets are back once the question is gone', async () => {
     const sheet = vi.fn();
     const close = openSheets.open(sheet);
     app.pathname = '/food/add';
@@ -371,7 +371,11 @@ describe('AgreementGate over pop-ups and sheets', () => {
     render();
     expect(sheet).toHaveBeenLastCalledWith(true);
     app.pathname = '/';
-    expect(question(render())).not.toBeNull();
+    const again = question(render());
+    expect(again).not.toBeNull();
+    expect(sheet).toHaveBeenLastCalledWith(true); // not over the question
+    (again?.props.onDone as () => void)();
+    render();
     expect(sheet).toHaveBeenLastCalledWith(false);
     close();
   });
