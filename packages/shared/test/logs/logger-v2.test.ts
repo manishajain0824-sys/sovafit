@@ -602,6 +602,53 @@ describe('Last time: a past session in short', () => {
   });
 });
 
+describe('Last time: an assisted exercise (the weight is help; top set = least help)', () => {
+  const lb = (n: number) => toKg(n, 'lb');
+  const assisted = { trackingType: 'weight_reps' as const, exerciseName: 'Assisted Pull-Up' };
+  it('the top set is the LEAST help (more reps break a tie), no total', () => {
+    const s = pastSummary(assisted, [r('normal', lb(50), 8), r('normal', lb(40), 6), r('normal', lb(40), 8)], 'lb');
+    expect(s.rows.map((x) => x.best)).toEqual([false, false, true]);
+    expect(s.total).toBeNull();
+    expect(s.bestKg).toBeCloseTo(lb(40));
+    expect(s.assisted).toBe(true);
+  });
+  it('a set without a weight is never the top set when another has one', () => {
+    const s = pastSummary(assisted, [r('normal', null, 8), r('normal', lb(50), 8)], 'lb');
+    expect(s.rows.map((x) => x.best)).toEqual([false, true]);
+  });
+  it('a set done before a swap is never the top set', () => {
+    const s = pastSummary(assisted, [{ ...r('normal', lb(10), 8), beforeSwap: true }, r('normal', lb(40), 8)], 'lb');
+    expect(s.rows.map((x) => x.best)).toEqual([false, true]);
+  });
+  it('trend: less help is progress (up, no arrow), more help is neutral (down)', () => {
+    const now = pastSummary(assisted, [r('normal', lb(40), 8)], 'lb');
+    const before = pastSummary(assisted, [r('normal', lb(50), 8)], 'lb');
+    expect(topSetTrend(now, before, 'lb')).toEqual({ text: 'Top set: 10 lb less help', dir: 'up' });
+    expect(topSetTrend(before, now, 'lb')).toEqual({ text: 'Top set: 10 lb more help', dir: 'down' });
+    expect(topSetTrend(now, now, 'lb')).toEqual({ text: 'Top set same', dir: 'same' });
+    expect(topSetTrend(now, null, 'lb')).toBeNull();
+  });
+  it('kg wording', () => {
+    const now = pastSummary(assisted, [r('normal', 30, 8)], 'kg');
+    const before = pastSummary(assisted, [r('normal', 35, 8)], 'kg');
+    expect(topSetTrend(now, before, 'kg')).toEqual({ text: 'Top set: 5 kg less help', dir: 'up' });
+  });
+  it('every other exercise keeps its words, numbers and arrows', () => {
+    const lifted = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
+    const bw = { trackingType: 'reps' as const, exerciseName: 'Pull-up' };
+    const added = { trackingType: 'weight_reps' as const, exerciseName: 'Weighted Pull-Up' };
+    for (const ex of [lifted, bw, added]) {
+      const lo = pastSummary(ex, [r('normal', lb(30), 8), r('normal', lb(40), 6)], 'lb');
+      expect(lo.assisted).toBeUndefined();
+      expect(lo.rows.map((x) => x.best)).toEqual([false, true]); // heaviest is still the top set
+    }
+    const a = pastSummary(lifted, [r('normal', lb(135), 6)], 'lb');
+    const b = pastSummary(lifted, [r('normal', lb(130), 6)], 'lb');
+    expect(topSetTrend(a, b, 'lb')).toEqual({ text: 'Top set ↑ 5 lb', dir: 'up' });
+    expect(topSetTrend(b, a, 'lb')).toEqual({ text: 'Top set ↓ 5 lb', dir: 'down' });
+  });
+});
+
 describe('overview: tap an exercise to jump to it', () => {
   it('a single: its one step, ticked or not', () => {
     expect(jumpStop(fresh(), ORDER, 0, 0)).toEqual(S(0, 0, 1));

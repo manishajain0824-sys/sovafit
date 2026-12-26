@@ -1,6 +1,7 @@
 import { toKg, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type TrackingType, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { compareWithLastSession } from '@caltracker/shared';
+import { exerciseRowsFromTallies } from '../../src/workouts/summary-view';
 import { buildSummaryView, compareCard, summaryTone } from '../../src/workouts/summary-view';
 
 let counter = 0;
@@ -248,5 +249,27 @@ describe('summary view: Steady wording follows the data', () => {
     expect(view(worse, [prev]).hero?.sentence).toBe('Steady work builds strength.');
     const fresh = log(NOW, [{ id: SQUAT, name: 'Back Squat', sets: times(3, { lb: 150, reps: 8 }) }]);
     expect(view(fresh, [prev]).hero?.sentence).toBe('Steady work builds strength.');
+  });
+});
+
+describe('summary view: the "yet" tag of an assisted exercise says Least help yet', () => {
+  const tally = (exerciseId: string, name: string) => ({ exerciseId, name, style: 'weight' as const, perSide: false, best: null, heaviestKg: null, bestReps: 0, bestSeconds: 0, meters: 0 });
+  const compare = (names: Array<[string, string]>) =>
+    ({
+      improved: { count: 0, total: 0, text: '0/0' },
+      total: null,
+      hasPrevious: true,
+      exercises: names.map(([exerciseId, name]) => ({ exerciseId, name, metric: 'load' as const, status: 'up' as const, text: '+5 lb', current: 2, previous: 1, heaviestYet: true })),
+    }) as unknown as Parameters<typeof exerciseRowsFromTallies>[0];
+  it('only the assisted row has the other words; every other exercise keeps "Heaviest yet" (no yetText)', () => {
+    const names: Array<[string, string]> = [['a', 'Assisted Pull-Up'], ['b', 'Barbell Squat'], ['c', 'Weighted Pull-Up'], ['d', 'Lat Pulldown']];
+    const rows = exerciseRowsFromTallies(compare(names), new Map(names.map(([id, n]) => [id, tally(id, n)])), new Map(), LB, true);
+    expect(rows.map((r) => [r.name, r.heaviestYet, r.yetText])).toEqual([
+      ['Assisted Pull-Up', true, 'Least help yet'],
+      ['Barbell Squat', true, undefined],
+      ['Weighted Pull-Up', true, undefined],
+      ['Lat Pulldown', true, undefined],
+    ]);
+    expect(rows.slice(1).every((r) => !('yetText' in r))).toBe(true);
   });
 });
