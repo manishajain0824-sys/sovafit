@@ -19,14 +19,6 @@ async function holdActions(page: Page) {
   return open;
 }
 
-/** Holds every server action back for `ms`. */
-async function slowActions(page: Page, ms: number) {
-  await page.route('**/*', async (route) => {
-    if (route.request().method() === 'POST' && route.request().headers()['next-action']) await sleep(ms);
-    await route.continue().catch(() => undefined);
-  });
-}
-
 /** Presses Esc from inside the page as soon as a pop-up's button reads `word`: a few ms later the pop-up knew it was busy anyway. */
 async function escWhenShown(page: Page, word: string) {
   await page.evaluate((text) => {
@@ -158,14 +150,26 @@ test.describe('Invite window', () => {
     await expect(dialog).toBeHidden({ timeout: 6000 });
   });
 
-  test('changing to the plan step while a resend runs does not leave the window stuck', async ({ page }) => {
+  test('while a resend runs, "Change plan" and "Cancel invite…" do nothing; after it, both work', async ({ page }) => {
     const { dialog } = await seedInvite(page, 'Rae');
-    await expect(dialog).toBeVisible();
-    await slowActions(page, 2500);
+    const changePlan = dialog.getByRole('button', { name: 'Change plan' });
+    const cancelInvite = dialog.getByRole('button', { name: 'Cancel invite…' });
+    const release = await holdActions(page);
     await dialog.getByRole('button', { name: 'Resend invite' }).click();
-    await dialog.getByRole('button', { name: 'Change plan' }).click();
+    await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeVisible();
+    await expect(changePlan).toBeDisabled();
+    await expect(cancelInvite).toBeDisabled();
+    // Leaving the details would let the window close mid-send, and a fresh Resend send the email twice.
+    await changePlan.click({ force: true });
+    await cancelInvite.click({ force: true });
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeVisible();
+    release();
+    await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeHidden({ timeout: 15_000 });
+    await expect(cancelInvite).toBeEnabled();
+    await changePlan.click();
     await expect(page.getByRole('dialog', { name: 'Change plan' })).toBeVisible();
-    await sleep(3500);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: 6000 });
   });
@@ -224,5 +228,39 @@ test.describe('Invite window', () => {
     release();
     await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeHidden({ timeout: 15_000 });
     await expect(dialog).toBeVisible();
+  });
+});
+
+test.describe('Profile: authenticator app', () => {
+  test.use({ viewport: { width: 1280, height: 860 }, storageState: { cookies: [], origins: [] } });
+
+  test('while the code is being checked, x and Esc do not close the pop-up; after it, x does', async ({ page }) => {
+    const coach = await newCoachWithClient(admin, 'EnrolBusy');
+    try {
+      await signInAs(page, coach.email);
+      await page.goto('/profile');
+      await page.getByRole('region', { name: 'Sign-in security' }).getByRole('switch', { name: 'Authenticator app' }).click();
+      const popUp = page.getByRole('dialog', { name: 'Authenticator app' });
+      await popUp.getByLabel('6-digit code').fill('000000');
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\/factors\/[^/]+\/(challenge|verify)/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await escWhenShown(page, 'Checking…');
+      await popUp.getByRole('button', { name: 'Verify' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1');
+      await popUp.getByRole('button', { name: 'Close' }).click({ force: true });
+      await page.keyboard.press('Escape');
+      await sleep(500);
+      await expect(popUp.getByRole('button', { name: 'Checking…' })).toBeVisible();
+      release();
+      await expect(popUp.getByRole('alert')).toBeVisible({ timeout: 15_000 }); // a wrong code
+      await popUp.getByRole('button', { name: 'Close' }).click();
+      await expect(popUp).toBeHidden({ timeout: 6000 });
+    } finally {
+      await deleteCoach(admin, coach);
+    }
   });
 });
