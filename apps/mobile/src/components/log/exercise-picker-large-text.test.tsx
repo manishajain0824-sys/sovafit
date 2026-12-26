@@ -40,6 +40,9 @@ vi.mock('@/components/ui/painter-logger', () => ({ sheetOptionStyle: () => ({ bo
 vi.mock('@/components/log/exercise-thumb', () => ({ ExerciseThumb: 'ExerciseThumb' }));
 vi.mock('./log-sheets', () => ({ RemoveExerciseButton: 'RemoveExerciseButton' }));
 vi.mock('@/lib/exercise-index-api', () => ({ loadExerciseIndexCached: () => new Promise(() => {}), loadRecentExerciseIds: () => new Promise(() => {}) }));
+// The list's coach pictures (fix/phone-coach-pictures): signed out here, so none.
+vi.mock('@/lib/session', () => ({ useSession: () => ({ session: null, workspace: null }) }));
+vi.mock('@/lib/use-exercise-details', () => ({ useCoachPictures: () => ({}) }));
 vi.mock('@/lib/large-text', async () => await import('../../lib/large-text'));
 vi.mock('@/lib/analytics/client', () => ({ track: vi.fn() }));
 vi.mock('@/theme/theme', () => ({ contentMaxWidth: 600, palette: {}, sheetFill: 'fill' }));
