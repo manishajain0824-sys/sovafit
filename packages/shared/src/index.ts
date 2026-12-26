@@ -1980,3 +1980,13 @@ export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWord
 export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';
+export {
+  clockLabel,
+  photoCountLabel,
+  reportDeletedSentence,
+  reportEditedLabel,
+  reportVersionFacts,
+  reportVersionRows,
+  shownUntilLabel,
+} from './messages/report-versions';
+export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';

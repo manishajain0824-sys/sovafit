@@ -101,6 +101,7 @@ export const ERROR_CODES = {
   group_icon_failed: "Couldn't save the icon. Please try again.",
   group_photo_limit: 'You can add up to 2 photos to a group message.',
   group_message_remove_failed: "Couldn't remove the message. Please try again.",
+  report_earlier_words_failed: "Couldn't load the earlier versions.",
   group_report_failed: "Couldn't update the report. Please try again.",
   broadcast_no_recipients: 'Pick at least one client.',
   broadcast_too_many: 'A broadcast can go to at most 200 clients. Pick fewer.',
