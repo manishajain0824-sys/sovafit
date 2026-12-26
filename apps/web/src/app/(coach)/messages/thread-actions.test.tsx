@@ -353,6 +353,29 @@ describe('group thread actions', () => {
     }
   });
 
+  it('a menu opened without a finger down (a screen reader\'s long press) does not swallow the next click', async () => {
+    vi.useFakeTimers();
+    try {
+      touch.on = true;
+      const react = vi.fn(async () => ({ ok: true }));
+      await mount([msg({ id: 'm1' })], actions({ react: react as never }));
+      act(() => void item('m1').querySelector('[data-bubble]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      const fire = document.querySelector('[aria-label="React with fire"]')!;
+      await act(async () => void fire.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+      expect(react).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes a group message\'s time as "5:28 pm", and a private one as before', async () => {
+    const at = new Date(2026, 11, 20, 17, 28).toISOString();
+    await mount([msg({ id: 'm1', createdAt: at })], actions());
+    expect(host.querySelector('time')!.textContent).toBe('5:28 pm');
+    await mount([msg({ id: 'm1', createdAt: at })], undefined);
+    expect(host.querySelector('time')!.textContent).toBe('17:28');
+  });
+
   it('two quick taps: when the first fails after the second went through, the second stays', async () => {
     const calls: Array<(r: { ok: boolean; code?: string; row?: unknown }) => void> = [];
     const a = actions({ react: vi.fn(() => new Promise((resolve) => calls.push(resolve))) as never });

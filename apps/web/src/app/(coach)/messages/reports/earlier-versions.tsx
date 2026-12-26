@@ -85,6 +85,11 @@ export function EarlierVersions({ reportId, label }: { reportId: string; label: 
         {status === 'loading' ? 'Loading earlier versions' : ''}
       </span>
       <div id={panelId} className={styles.panel} hidden={!open}>
+        {status === 'loading' ? (
+          <div aria-hidden="true" className={styles.loading} data-testid="report-loading">
+            <i /><i /><i /><i />
+          </div>
+        ) : null}
         {status === 'failed' ? (
           <div className={styles.failed}>
             <ErrorText code="report_earlier_words_failed" />

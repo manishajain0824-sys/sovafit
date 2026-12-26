@@ -74,7 +74,7 @@ export default async function ChatReportsPage() {
                 {nameOf(r.reporter_id)} reported {author}’s message
                 {r.group_id ? ` in ${groupName.get(r.group_id) ?? 'a group'}` : ''}{' '}<span className={styles.nowrap}>· {postAge(r.created_at, now)}</span>
               </p>
-              <p>{REPORT_REASON_LABELS[r.reason as ReportReason] ?? r.reason}</p>
+              <p className={styles.reason}>{REPORT_REASON_LABELS[r.reason as ReportReason] ?? r.reason}</p>
               {card.note ? <p className={styles.caption}>“{card.note}”</p> : null}
               {card.words || card.photos > 0 ? (
                 <blockquote className={styles.quote}>
@@ -89,8 +89,13 @@ export default async function ChatReportsPage() {
                   {card.wordsStay ? ' The words stay in this report only, so you can still act on it.' : card.photos > 0 && !laterWords ? ` ${reportDeletedSentence(card.photos)}` : ''}
                 </p>
               ) : null}
-              {!r.group_message_id ? <p className={styles.caption}>Already deleted.</p> : r.group_id && !card.senderDeleted ? <p className={styles.caption}><Link href={`/messages/group/${r.group_id}`}>Open the group</Link></p> : null}
-              <ChatReportActions reportId={r.id} handledOnly={card.senderDeleted} />
+              {card.coachRemoved ? (
+                <p className={styles.deletedNote} data-testid="report-removed">
+                  <strong>You already removed this message.</strong>
+                </p>
+              ) : null}
+              {!r.group_message_id ? <p className={styles.caption}>Already deleted.</p> : r.group_id && !card.senderDeleted && !card.coachRemoved ? <p className={styles.caption}><Link href={`/messages/group/${r.group_id}`}>Open the group</Link></p> : null}
+              <ChatReportActions reportId={r.id} handledOnly={card.senderDeleted || card.coachRemoved} />
             </article>
           </Card>
         );

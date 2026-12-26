@@ -23,6 +23,12 @@
 @media (prefers-reduced-motion: no-preference) { .chevron { transition: transform 150ms ease-out; } }
 .panel { display: flex; flex-direction: column; border-top: 1px solid var(--ct-divider); }
 .panel[hidden] { display: none; }
+/* While the versions load: two grey pairs, a time and its words. */
+.loading { display: grid; gap: var(--ct-space-2); padding: var(--ct-space-3) 0 var(--ct-space-1); }
+.loading i { width: 90px; height: 12px; border-radius: 6px; background: var(--ct-fill); }
+.loading i:nth-child(2n) { width: 72%; height: 16px; }
+.loading i:nth-child(3) { margin-top: 10px; }
+.loading i:nth-child(4) { width: 54%; }
 .versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .version { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-3) 0; border-bottom: 1px solid var(--ct-divider); }
 .version:last-child { border-bottom: 0; }

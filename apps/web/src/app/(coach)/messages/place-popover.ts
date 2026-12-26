@@ -1,6 +1,8 @@
 export type Box = { top: number; left: number; width: number; height: number };
 
 const GAP = 6;
+/** A list squeezed beside a message is never lower than this (it scrolls inside). */
+const MIN_BESIDE = 160;
 
 /**
  * Where a floating menu goes: its corner on the button that opened it, opening up and to the right (or to the left
@@ -18,4 +20,15 @@ export function placePopover(input: { anchor: Box; size: { width: number; height
   const maxTop = Math.max(bounds.top, bounds.top + bounds.height - size.height);
   const maxLeft = Math.max(bounds.left, bounds.left + bounds.width - size.width);
   return { side, top: Math.min(Math.max(rawTop, bounds.top), maxTop), left: Math.min(Math.max(rawLeft, bounds.left), maxLeft) };
+}
+
+/**
+ * A list beside a message: above it, or under it when there is no room above, never over the message itself. When it
+ * fits on neither side it takes the roomier one and gets a `maxHeight`, so it scrolls inside.
+ */
+export function placeBeside(input: { anchor: Box; size: { width: number; height: number }; bounds: Box; align: 'start' | 'end' }): { top: number; left: number; side: 'up' | 'down'; maxHeight: number | null } {
+  const { anchor, size, bounds } = input;
+  const room = Math.max(anchor.top - GAP - bounds.top, bounds.top + bounds.height - (anchor.top + anchor.height + GAP));
+  const height = Math.min(size.height, Math.max(room, MIN_BESIDE));
+  return { ...placePopover({ ...input, size: { width: size.width, height }, prefer: 'up' }), maxHeight: height < size.height ? height : null };
 }

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
 
 // Coach group chats and broadcasts (~/sovafit-ops/plans/group-chat-stage1.md PR-2). Each test makes its own clients
@@ -340,6 +340,30 @@ test('the report card of a message its sender deleted says so, keeps the words, 
   await expect(card).toHaveCount(0);
 });
 
+test('a report of a message a coach already removed says so, and Mark as handled only closes it', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const cat = await makeClient(`Rem${stamp}`);
+  const marco = await makeClient(`Marc${stamp}`);
+  const group = await makeGroup(stamp, 'Removed');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  const words = `Off you go ${stamp}`;
+  const id = await say(group.id, marco.id, words);
+  const report = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: cat.id, target_author_id: marco.id, target_body: words, reason: 'harassment' }).select('id').single();
+  expect(report.error).toBeNull();
+  const gone = await admin.from('group_messages').update({ deleted_at: new Date(Date.now() - 60_000).toISOString(), deleted_by: coachId, body: '' }).eq('id', id).select('deleted_at').single();
+  expect(gone.error).toBeNull();
+  await signInAsCoach(page);
+  await page.goto('/messages/reports');
+  const card = page.getByTestId('chat-report').filter({ hasText: words });
+  await expect(card).toContainText('You already removed this message.');
+  await expect(card.getByRole('button', { name: 'Remove message' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Keep' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Mark as handled' }).click();
+  await expect(card).toHaveCount(0);
+  const after = await admin.from('group_messages').select('body, deleted_at, deleted_by').eq('id', id).single();
+  expect(after.data).toEqual({ body: '', deleted_at: gone.data!.deleted_at, deleted_by: coachId });
+});
+
 test('a report of an edited message: the line shows the number, the earlier versions load on a tap, a coach-made report has no line', async ({ page }) => {
   const stamp = unique().slice(-6);
   const cat = await makeClient(`Rep${stamp}`);
@@ -418,6 +442,12 @@ test('who reacted with no reaction of your own: the list takes focus, Esc closes
   await pill.click();
   const who = page.getByRole('dialog', { name: '1 reaction' });
   await expect(who).toBeFocused();
+  // Inside the chat: off the header, the write box and its own message.
+  const at = async (l: Locator) => (await l.boundingBox())!;
+  const [list, pane, message] = [await at(who), await at(log), await at(log.locator('[data-message-id]').filter({ hasText: 'Reacted by someone else' }))];
+  expect(list.y).toBeGreaterThanOrEqual(pane.y - 1);
+  expect(list.y + list.height).toBeLessThanOrEqual(pane.y + pane.height + 1);
+  expect(list.y >= message.y + message.height || list.y + list.height <= message.y).toBe(true);
   // No row of mine, so there is no button to take a reaction off: Tab stays inside and Esc closes.
   await page.keyboard.press('Tab');
   await expect(who).toBeVisible();
@@ -463,6 +493,17 @@ test('after Cancel in Delete or Remove, focus goes back to the message\'s ···
 
 test.describe('touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('an archived group says so at the foot of the chat, not behind the tab bar', async ({ page }) => {
+    const stamp = unique().slice(-6);
+    const group = await makeGroup(stamp, 'Closed');
+    const archived = await admin.from('group_chats').update({ archived_at: new Date().toISOString() }).eq('id', group.id);
+    expect(archived.error).toBeNull();
+    await signInAsCoach(page);
+    await page.goto(`/messages/group/${group.id}`);
+    await expect(page.getByText('This group is archived, so you can read it but no one can post.')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-tab-bar]')).toBeHidden();
+  });
 
   test('press and hold opens the menu, and letting go does not tap what opened under the finger', async ({ page }) => {
     const stamp = unique().slice(-6);

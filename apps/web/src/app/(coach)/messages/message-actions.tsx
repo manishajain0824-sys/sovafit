@@ -15,7 +15,7 @@ import {
 import { Button, ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { isTouchDevice } from '@/lib/touch-device';
-import { placePopover, type Box } from './place-popover';
+import { placeBeside, placePopover, type Box } from './place-popover';
 import { CloseIcon, CopyIcon, DotsIcon, PencilIcon, SmileIcon, TrashIcon } from './message-icons';
 import styles from './message-actions.module.css';
 
@@ -54,6 +54,8 @@ export type MenuOpen = {
   items: MenuItem[];
   canReact: boolean;
   myReaction: ReactionKey | null;
+  /** Opened with the keyboard: only then does the first button show its focus ring. */
+  byKeyboard: boolean;
 };
 
 const LABEL: Record<MenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', remove: 'Remove message' };
@@ -90,9 +92,11 @@ function ActionMenu({ open, onPick, anchor, prefer, align }: { open: MenuOpen; o
  * The floating reaction row and menu. With a mouse each opens from its own button, over the chat; on a touch screen
  * (press and hold, or ···) the row sits above the lifted bubble and the menu under it, over a dimmed chat.
  * Arrow keys move between the buttons, Esc and a tap outside close it, and Tab leaves it (the caller returns focus).
+ * The first button always takes focus, but its ring shows only in keyboard use: on a tap it would read as "you picked this".
  */
 export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: MenuOpen; touch: boolean; onReact: (key: ReactionKey) => void; onPick: (item: MenuItem) => void; onClose: () => void }) {
   const layer = useRef<HTMLDivElement>(null);
+  const [keys, setKeys] = useState(open.byKeyboard);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -112,6 +116,7 @@ export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: M
     return () => window.removeEventListener('resize', close);
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {
+    setKeys(true);
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -133,7 +138,7 @@ export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: M
   const rowAnchor = touch ? open.bubble : open.anchor;
   const menuAnchor = touch ? open.bubble : open.anchor;
   return (
-    <div ref={layer} onKeyDown={onKeyDown}>
+    <div ref={layer} className={styles.layer} data-no-ring={keys ? undefined : ''} onKeyDown={onKeyDown}>
       <div className={touch ? styles.scrimDim : styles.scrim} aria-hidden="true" onPointerDown={onClose} />
       {showRow ? <ReactionRow open={open} onReact={onReact} anchor={rowAnchor} prefer="up" align={align} /> : null}
       {showMenu ? <ActionMenu open={open} onPick={onPick} anchor={menuAnchor} prefer={touch ? 'down' : 'up'} align={align} /> : null}
@@ -142,9 +147,9 @@ export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: M
 }
 
 /** The small button beside a bubble (mouse) or by the time (touch): a smiley opens the row, ··· the menu. */
-export function ToolButton({ kind, onOpen, label }: { kind: 'react' | 'more'; onOpen: (el: HTMLElement) => void; label: string }) {
+export function ToolButton({ kind, onOpen, label }: { kind: 'react' | 'more'; onOpen: (el: HTMLElement, byKeyboard: boolean) => void; label: string }) {
   return (
-    <button type="button" className={cx(styles.tool, kind === 'react' ? styles.toolReact : styles.toolMore)} aria-label={label} aria-haspopup={kind === 'react' ? 'true' : 'menu'} data-tool={kind} onClick={(e) => onOpen(e.currentTarget)}>
+    <button type="button" className={cx(styles.tool, kind === 'react' ? styles.toolReact : styles.toolMore)} aria-label={label} aria-haspopup={kind === 'react' ? 'true' : 'menu'} data-tool={kind} onClick={(e) => onOpen(e.currentTarget, e.detail === 0)}>
       {kind === 'react' ? <SmileIcon /> : <DotsIcon />}
     </button>
   );
@@ -162,7 +167,7 @@ export function ReactionPill({ model, onOpen }: { model: ReactionPillModel; onOp
 
 /**
  * Who reacted, with each person's emoji. Your own row takes your reaction off (unless the group is archived).
- * A popover on a computer, a bottom sheet at phone width (CSS).
+ * A popover in the chat beside its message on a computer or iPad, a bottom sheet at phone width (CSS).
  */
 export function WhoReacted({
   rows,
@@ -170,6 +175,8 @@ export function WhoReacted({
   viewerName,
   nameOf,
   anchor,
+  bounds,
+  align,
   canTakeOff,
   onTakeOff,
   onClose,
@@ -178,14 +185,22 @@ export function WhoReacted({
   viewerId: string;
   viewerName: string;
   nameOf: (userId: string) => string;
+  /** The whole message (name, bubble and time): the list never covers it. */
   anchor: Box;
+  /** The chat's message list: the list stays inside it, off the header and the write box. */
+  bounds: Box;
+  align: 'start' | 'end';
   canTakeOff: boolean;
   onTakeOff: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
-  const { ref, pos } = usePlaced(anchor, 'up', 'start');
   const root = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<ReturnType<typeof placeBeside> | null>(null);
+  useLayoutEffect(() => {
+    const r = root.current?.getBoundingClientRect();
+    if (r) setPos(placeBeside({ anchor, size: { width: r.width, height: r.height }, bounds, align }));
+  }, [anchor, bounds, align]);
   const [touch] = useState(isTouchDevice);
   const emoji = (key: ReactionKey | null) => REACTIONS.find((r) => r.key === key)?.emoji ?? '';
   const ordered = [...rows].sort((a, b) => Number(b.userId === viewerId) - Number(a.userId === viewerId) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -205,10 +220,6 @@ export function WhoReacted({
     window.addEventListener('resize', close);
     return () => window.removeEventListener('resize', close);
   }, []);
-  const set = (el: HTMLDivElement | null) => {
-    ref.current = el;
-    root.current = el;
-  };
   return (
     <div
       onKeyDown={(e) => {
@@ -240,13 +251,13 @@ export function WhoReacted({
     >
       <div className={cx(styles.scrim, styles.whoScrim)} aria-hidden="true" onPointerDown={onClose} />
       <div
-        ref={set}
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         className={styles.who}
-        style={pos ? ({ '--who-top': `${pos.top}px`, '--who-left': `${pos.left}px` } as React.CSSProperties) : { visibility: 'hidden' }}
+        style={pos ? ({ '--who-top': `${pos.top}px`, '--who-left': `${pos.left}px`, ...(pos.maxHeight === null ? {} : { '--who-max': `${pos.maxHeight}px` }) } as React.CSSProperties) : { visibility: 'hidden' }}
       >
         <span aria-hidden="true" className={styles.whoHandle} />
         <h3 id={titleId} className={styles.whoTitle}>

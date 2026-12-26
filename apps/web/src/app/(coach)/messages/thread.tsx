@@ -35,7 +35,7 @@ import { PhotoError, compressPhoto } from '@/lib/image-resize';
 import { isTouchDevice } from '@/lib/touch-device';
 import { useConfirm } from '../community/use-confirm';
 import { Composer, type Draft } from './composer';
-import { clockTime, useNow, useTimeZone } from './time';
+import { clockTime, messageTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake, type ChangeSpec } from './use-realtime';
 import { EditBar, MessageMenu, ReactionPill, ToolButton, WhoReacted, boxOf, type MenuOpen } from './message-actions';
 import acts from './message-actions.module.css';
@@ -119,7 +119,7 @@ type BubbleActs = {
   editing: boolean;
   canReact: boolean;
   pill: ReturnType<typeof pillOf>;
-  onOpen: (el: HTMLElement, mode: 'react' | 'actions') => void;
+  onOpen: (el: HTMLElement, mode: 'react' | 'actions', byKeyboard: boolean) => void;
   onHold: (el: HTMLElement) => void;
   onWho: (el: HTMLElement) => void;
 };
@@ -256,15 +256,18 @@ function Bubble({
   // release must not tap anything (dropReleaseClick), and the timer and "contextmenu" (the same hold) open the menu only once.
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
+  const fingerDown = useRef(false);
   const fire = (el: HTMLElement) => {
     stopHold();
     held.current = true;
-    dropReleaseClick();
+    // Only a finger that is still down sends a click at its release. A screen reader's long press sends none, and its
+    // next click is a real one.
+    if (fingerDown.current) dropReleaseClick();
     live?.onHold(el);
   };
   const toolMeta = live ? (
     <span className={acts.toolMeta}>
-      <ToolButton kind="more" label="More actions" onOpen={(el) => live.onOpen(el, 'actions')} />
+      <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} />
     </span>
   ) : null;
   const pill = live?.pill ? <ReactionPill model={live.pill} onOpen={live.onWho} /> : null;
@@ -279,6 +282,7 @@ function Bubble({
               held.current = false;
               if (e.pointerType !== 'touch' || !bubbleRef.current) return;
               stopHold();
+              fingerDown.current = true;
               start.current = { x: e.clientX, y: e.clientY };
               const el = bubbleRef.current;
               hold.current = setTimeout(() => fire(el), 450);
@@ -289,11 +293,19 @@ function Bubble({
         live
           ? () => {
               stopHold();
+              fingerDown.current = false;
               if (held.current) setTimeout(() => (held.current = false), 400);
             }
           : undefined
       }
-      onPointerCancel={live ? stopHold : undefined}
+      onPointerCancel={
+        live
+          ? () => {
+              stopHold();
+              fingerDown.current = false;
+            }
+          : undefined
+      }
       onPointerMove={
         live
           ? (e: ReactPointerEvent) => {
@@ -349,8 +361,8 @@ function Bubble({
         <div className={cx(acts.row, mine && acts.rowMine)}>
           {bubble}
           <span className={acts.tools}>
-            {live.canReact ? <ToolButton kind="react" label="React" onOpen={(el) => live.onOpen(el, 'react')} /> : null}
-            <ToolButton kind="more" label="More actions" onOpen={(el) => live.onOpen(el, 'actions')} />
+            {live.canReact ? <ToolButton kind="react" label="React" onOpen={(el, keys) => live.onOpen(el, 'react', keys)} /> : null}
+            <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} />
           </span>
         </div>
       ) : (
@@ -369,7 +381,7 @@ function Bubble({
             </>
           )
         ) : (
-          <time dateTime={item.createdAt}>{clockTime(item.createdAt, timeZone)}</time>
+          <time dateTime={item.createdAt}>{(menu ? messageTime : clockTime)(item.createdAt, timeZone)}</time>
         )}
         {edited ? <span>· {edited}</span> : null}
         {seen ? <span>Seen</span> : null}
@@ -445,7 +457,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const confirm = useConfirm();
   const [reactions, setReactions] = useState<Record<string, MessageReactionRow[]>>({});
   const [menu, setMenu] = useState<(MenuOpen & { touch: boolean; returnTo: HTMLElement | null }) | null>(null);
-  const [who, setWho] = useState<{ id: string; anchor: ReturnType<typeof boxOf>; returnTo: HTMLElement } | null>(null);
+  const [who, setWho] = useState<{ id: string; anchor: ReturnType<typeof boxOf>; bounds: ReturnType<typeof boxOf>; mine: boolean; returnTo: HTMLElement } | null>(null);
   const [editing, setEditing] = useState<{ id: string; body: string; createdAt: string } | null>(null);
   const [actionError, setActionError] = useState<ErrorCode | null>(null);
   const reactionsAsked = useRef(new Set<string>());
@@ -712,7 +724,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     else focusMore(messageId);
   }
 
-  function openMenu(messageId: string, trigger: HTMLElement, mode: 'react' | 'actions' | 'both') {
+  function openMenu(messageId: string, trigger: HTMLElement, mode: 'react' | 'actions' | 'both', byKeyboard = false) {
     const m = messageById(messageId);
     if (!actions || !m) return;
     const itemEl = trigger.closest<HTMLElement>('[data-message-id]');
@@ -729,6 +741,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       bubble: boxOf(bubbleEl),
       mine: mineMsg,
       touch,
+      byKeyboard,
       returnTo: trigger.hasAttribute('data-tool') ? trigger : null,
       canReact: canReactToMessage({ deleted: Boolean(m.deletedAt), archived: actions.archived }),
       myReaction: (reactions[m.id] ?? []).find((r) => r.userId === me)?.reaction ?? null,
@@ -932,12 +945,21 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
                 editing: editing?.id === stored.id,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
                 pill: stored.deletedAt ? null : pillOf(messageReactionSummary(reactions[stored.id] ?? [], me)),
-                onOpen: (el, mode) => openMenu(stored.id, el, mode),
+                onOpen: (el, mode, byKeyboard) => openMenu(stored.id, el, mode, byKeyboard),
                 onHold: (el) => openMenu(stored.id, el, 'both'),
                 onWho: (el) => {
                   setMenu(null);
                   setActionError(null);
-                  setWho({ id: stored.id, anchor: boxOf(el), returnTo: el });
+                  // Beside the whole message, inside the message list: never over the message or the header.
+                  const itemBox = boxOf(el.closest('[data-message-id]') ?? el);
+                  const bubbleBox = boxOf(el.closest('[data-message-id]')?.querySelector('[data-bubble]') ?? el);
+                  setWho({
+                    id: stored.id,
+                    anchor: { ...itemBox, left: bubbleBox.left, width: bubbleBox.width },
+                    bounds: boxOf(listRef.current ?? document.documentElement),
+                    mine,
+                    returnTo: el,
+                  });
                 },
               }
             : undefined
@@ -996,6 +1018,8 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           viewerName={actions.meName}
           nameOf={actions.nameOf}
           anchor={who.anchor}
+          bounds={who.bounds}
+          align={who.mine ? 'end' : 'start'}
           canTakeOff={!actions.archived}
           onTakeOff={() => {
             const back = who.returnTo;

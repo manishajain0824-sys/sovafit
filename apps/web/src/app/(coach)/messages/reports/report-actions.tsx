@@ -4,11 +4,12 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { useConfirm } from '../../community/use-confirm';
 import { resolveChatReport } from '../group-actions';
 import styles from '../group.module.css';
 
-/** `handledOnly`: the message is already gone (its sender deleted it), so there is nothing to remove or keep: one button. */
+/** `handledOnly`: the message is already gone (its sender deleted it, or a coach removed it), so there is nothing to remove or keep: one button. */
 export function ChatReportActions({ reportId, handledOnly = false }: { reportId: string; handledOnly?: boolean }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -21,7 +22,7 @@ export function ChatReportActions({ reportId, handledOnly = false }: { reportId:
   };
   if (handledOnly) {
     return (
-      <div className={styles.inline}>
+      <div className={cx(styles.inline, styles.reportActions)}>
         <Button
           variant="secondary"
           size="compact"
@@ -43,7 +44,7 @@ export function ChatReportActions({ reportId, handledOnly = false }: { reportId:
     );
   }
   return (
-    <div className={styles.inline}>
+    <div className={cx(styles.inline, styles.reportActions)}>
       <Button
         variant="secondary"
         size="compact"

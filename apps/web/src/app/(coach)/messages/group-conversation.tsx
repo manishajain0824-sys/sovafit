@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { GROUP_MAX_PHOTOS, GROUP_PHOTO_MAX_BYTES, groupPhotoPaths } from '@caltracker/shared';
 import { Button, ParentLink } from '@/components/ui';
 import { messageDraftKey } from '@/lib/message-draft';
+import { cx } from '@/components/ui/cx';
 import { useConfirm } from '../community/use-confirm';
 import { GroupIcon } from './group-icon';
 import { PAGE_SIZE } from './data';
@@ -16,7 +17,7 @@ import { useBrowserSupabase } from './use-realtime';
 import styles from './messages.module.css';
 
 /** A group chat: the shared thread, with sender names, member management and message removal for the coach. */
-export function GroupConversation({ group, workspaceId, me }: { group: GroupDetail; workspaceId: string; me: string }) {
+export function GroupConversation({ group, workspaceId, me, myName }: { group: GroupDetail; workspaceId: string; me: string; /** The coach's own full name, for their initials. */ myName: string }) {
   const supabase = useBrowserSupabase();
   const confirm = useConfirm();
   const [managing, setManaging] = useState(false);
@@ -56,7 +57,7 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     },
     actions: {
       archived: group.archived,
-      meName: nameOf(me),
+      meName: myName || nameOf(me),
       nameOf,
       loadReactions: async (ids) => (await loadGroupReactions(supabase, ids)).flatMap((r) => toReactionEntry(r, nameOf) ?? []),
       react: (messageId, key) => setGroupReaction(messageId, key),
@@ -80,15 +81,18 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     },
   };
 
-  const members = `${group.members.length} ${group.members.length === 1 ? 'member' : 'members'}`;
+  const count = `${group.members.length} ${group.members.length === 1 ? 'member' : 'members'}`;
   return (
     <>
-      <header className={styles.threadHead}>
-        <ParentLink href="/messages" label="Messages" className={styles.back} />
+      <header className={cx(styles.threadHead, styles.groupHead)}>
+        <ParentLink href="/messages" label="Messages" className={styles.backRound} iconOnly />
         <GroupIcon name={group.name} iconPath={group.iconPath} />
         <div className={styles.threadWho}>
           <h2 className={styles.threadTitle}>{group.name}</h2>
-          <p className={styles.threadSub}>{group.archived ? `${members} · Archived` : members}</p>
+          <p className={styles.threadSub}>
+            <span className={styles.nowrap}>{count}</span>
+            {group.archived ? <> <span className={styles.nowrap}>· Archived</span></> : null}
+          </p>
         </div>
         <Button variant="quiet" size="compact" onClick={() => setManaging(true)} phSafe>
           {group.archived ? 'Members' : 'Manage'}
@@ -102,7 +106,7 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
         readOnly={group.archived}
         logLabel={`Group chat ${group.name}`}
         emptyText={group.archived ? 'There are no messages in this group.' : 'No messages yet. Say hello to the group.'}
-        note={group.archived ? <p className={styles.readOnlyNote}>This group is archived, so you can read it but no one can post.</p> : undefined}
+        note={group.archived ? <p className={cx(styles.readOnlyNote, styles.noteAtBottom)} data-no-menu-button="">This group is archived, so you can read it but no one can post.</p> : undefined}
         draftKey={messageDraftKey(me, `group-${group.id}`)}
         senderName={nameOf}
         onRemove={(messageId, done, closed) =>

@@ -58,6 +58,7 @@ describe('EarlierVersions', () => {
     click(toggle());
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
     expect(status().textContent).toBe('Loading earlier versions');
+    expect(host.querySelectorAll('[data-testid="report-loading"] i')).toHaveLength(4);
     expect(load).toHaveBeenCalledWith('r1');
     await act(async () => {
       done({ ok: true, rows });

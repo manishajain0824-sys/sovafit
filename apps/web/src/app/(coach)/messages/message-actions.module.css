@@ -94,9 +94,10 @@
   line-height: 1;
   cursor: pointer;
 }
-.emoji:hover { background: var(--ct-surface); }
 .emojiMine { background: var(--ct-selected-tint); box-shadow: inset 0 0 0 1.5px var(--ct-selected-edge); }
 .emoji:focus-visible, .menuItem:focus-visible, .whoRow:focus-visible, .editCancel:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
+/* Focus is on the first button from the start; the ring shows once the keyboard is used. */
+.layer[data-no-ring] button:focus-visible { outline: none; }
 @media (max-width: 359.98px) { .emoji { width: 40px; font-size: 22px; } }
 
 .menu { display: flex; flex-direction: column; min-width: 180px; max-width: calc(100vw - 16px); padding: var(--ct-space-1) 0; border-radius: var(--ct-radius-input); }
@@ -121,7 +122,7 @@
 .menuIcon { width: 1.25em; text-align: center; }
 
 /* ---------- Who reacted ---------- */
-.who { width: min(320px, calc(100vw - 16px)); padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-input); top: var(--who-top, 0); left: var(--who-left, 0); max-height: min(70dvh, 420px); overflow-y: auto; }
+.who { width: min(320px, calc(100vw - 16px)); padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-input); top: var(--who-top, 0); left: var(--who-left, 0); max-height: var(--who-max, min(70dvh, 420px)); overflow-y: auto; }
 .whoHandle { display: none; }
 .whoTitle { margin: 0 0 var(--ct-space-2); font-family: var(--ct-font-serif); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .whoList { margin: 0; padding: 0; list-style: none; }
@@ -147,7 +148,7 @@ button.whoRow { cursor: pointer; }
 /* Phone width: a bottom sheet. */
 @media (max-width: 599.98px) {
   .whoScrim { background: var(--ct-scrim); }
-  .who { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-radius: 20px 20px 0 0; padding-bottom: calc(var(--ct-space-4) + env(safe-area-inset-bottom)); }
+  .who { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: min(70dvh, 420px); border-radius: 20px 20px 0 0; padding-bottom: calc(var(--ct-space-4) + env(safe-area-inset-bottom)); }
   .whoHandle { display: block; width: 36px; height: 4px; margin: 0 auto var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-border-strong); }
 }
 
@@ -186,6 +187,11 @@ button.whoRow { cursor: pointer; }
 .acts[data-lifted='touch'] { margin-top: var(--room-above, 0); margin-bottom: var(--room-below, 0); }
 .composerWrap { display: contents; }
 .composerWrap[hidden] { display: none; }
+/* The smallest phones: "Message the group" stays on one line. */
+@media (max-width: 359.98px) {
+  .composerWrap textarea { padding-inline: var(--ct-space-2-5); }
+  .composerWrap button[type='submit'] { padding-inline: var(--ct-space-3); }
+}
 .metaActs { align-items: center; }
 @media (hover: none), (pointer: coarse) {
   /* No iPhone callout or text selection on a bubble (the menu has Copy); a hold on a photo or link does not preview it. */

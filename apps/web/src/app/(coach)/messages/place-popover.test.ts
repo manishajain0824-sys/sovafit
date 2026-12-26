@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placePopover } from './place-popover';
+import { placeBeside, placePopover } from './place-popover';
 
 const bounds = { top: 0, left: 0, width: 800, height: 600 };
 const size = { width: 200, height: 100 };
@@ -24,5 +24,30 @@ describe('placePopover', () => {
     const q = placePopover({ anchor: { top: 590, left: 0, width: 30, height: 10 }, size, bounds, prefer: 'down', align: 'start' });
     expect(q.side).toBe('up');
     expect(q.top).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('placeBeside', () => {
+  const pane = { top: 60, left: 200, width: 600, height: 440 };
+  const list = { width: 300, height: 150 };
+  const covers = (p: { top: number }, height: number, a: { top: number; height: number }) => p.top < a.top + a.height && p.top + height > a.top;
+  it('sits above the message when there is room in the pane', () => {
+    const p = placeBeside({ anchor: { top: 300, left: 216, width: 200, height: 80 }, size: list, bounds: pane, align: 'start' });
+    expect(p).toEqual({ side: 'up', top: 144, left: 216, maxHeight: null });
+  });
+  it('goes under the first message instead of over the header', () => {
+    const anchor = { top: 100, left: 216, width: 200, height: 80 };
+    const p = placeBeside({ anchor, size: list, bounds: pane, align: 'start' });
+    expect(p.side).toBe('down');
+    expect(covers(p, list.height, anchor)).toBe(false);
+  });
+  it('no room on either side: takes the roomier one, made lower, never over the message', () => {
+    const anchor = { top: 250, left: 216, width: 200, height: 60 };
+    const p = placeBeside({ anchor, size: { width: 300, height: 400 }, bounds: pane, align: 'start' });
+    expect(p).toMatchObject({ side: 'up', top: 60, maxHeight: 184 });
+    expect(covers(p, p.maxHeight!, anchor)).toBe(false);
+  });
+  it('for your own message it lines up with the end of the bubble', () => {
+    expect(placeBeside({ anchor: { top: 300, left: 500, width: 280, height: 80 }, size: list, bounds: pane, align: 'end' }).left).toBe(480);
   });
 });

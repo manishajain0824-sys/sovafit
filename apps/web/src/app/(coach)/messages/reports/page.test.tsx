@@ -67,6 +67,20 @@ describe('Reports page, first page data', () => {
     expect(out).toContain('SECRET reported words');
     expect(out).toContain('"label":"Edited 2 times, also after the report"');
   });
+  it('a message a coach already removed: says so, with only Mark as handled and no link to it', async () => {
+    tables['chat_reports'] = { data: [report({})], error: null };
+    tables['group_messages'] = { data: [{ id: 'm1', sender_id: 'a1', deleted_at: T('18:00'), deleted_by: 'u', edited_at: null }], error: null };
+    let out = await sent();
+    expect(out).toContain('You already removed this message.');
+    expect(out).toContain('"handledOnly":true');
+    expect(out).not.toContain('Open the group');
+    expect(out).not.toContain('deleted this message.');
+    tables['group_messages'] = { data: [{ id: 'm1', sender_id: 'a1', deleted_at: null, deleted_by: null, edited_at: null }], error: null };
+    out = await sent();
+    expect(out).not.toContain('already removed');
+    expect(out).toContain('"handledOnly":false');
+    expect(out).toContain('Open the group');
+  });
   it('a failed read says just Edited', async () => {
     tables['chat_reports'] = { data: [report({})], error: null };
     rpc.mockResolvedValue({ data: null, error: { code: 'XX000' } });
