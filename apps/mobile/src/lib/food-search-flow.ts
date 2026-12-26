@@ -181,20 +181,32 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   return true;
 }
 
+/** `tidy` deletes the meal when nothing is left in it, so its plan slot is open again; a meal with anything in it stays. */
+export type UndoDeps = { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void>; tidy: (mealId: string) => Promise<void> };
+
+/** Also after a failure: the delete may have arrived without its answer. Not waited for then, so the message comes at once. */
+async function tidyAfterUndo(deps: UndoDeps, mealId: string, wait: boolean): Promise<void> {
+  const done = deps.tidy(mealId).catch(() => undefined); // the food is out: an empty meal left is no reason to say it failed
+  if (wait) await done;
+}
+
 /**
  * undoQuickAdd that never leaves the person guessing: ok, or plain words saying the food is still in the meal (not found,
  * or the call failed). The caller reloads the day either way so the screen shows what is really there.
  */
 export async function undoQuickAddSafely(
-  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  deps: UndoDeps,
   mealId: string,
   key: string,
   mealName: string,
 ): Promise<{ ok: true } | { ok: false; text: string }> {
   try {
-    if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    const removed = await undoQuickAdd(deps, mealId, key);
+    await tidyAfterUndo(deps, mealId, true);
+    if (removed) return { ok: true };
     return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
   } catch {
+    void tidyAfterUndo(deps, mealId, false);
     return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
   }
 }
@@ -202,13 +214,14 @@ export async function undoQuickAddSafely(
 /** Undo of several foods added at once, one after another: the database adds the meal's total up again after each delete, and
  * deletes side by side can leave it too high. Every one is tried, and foods already gone are fine. False text = some are still there. */
 export async function undoFoodsSafely(
-  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  deps: UndoDeps,
   mealId: string,
   keys: readonly string[],
   mealName: string,
 ): Promise<{ ok: true } | { ok: false; text: string }> {
   let left = 0;
   for (const k of keys) await undoQuickAdd(deps, mealId, k).catch(() => (left += 1));
+  await tidyAfterUndo(deps, mealId, left === 0);
   if (left === 0) return { ok: true };
   return { ok: false, text: left === keys.length ? `Couldn't undo. Remove the foods from ${mealName} instead.` : `Couldn't undo everything. Check ${mealName} and remove what is left.` };
 }

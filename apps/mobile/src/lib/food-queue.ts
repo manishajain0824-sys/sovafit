@@ -55,7 +55,10 @@ export type LocalMealPhoto = OutboxPhoto & { ext: MealPhotoExt };
 type Base = { opId: string; createdAt: string; state: 'sending' | 'failed'; error?: string | undefined };
 export type FoodOp =
   | (Base & { kind: 'save'; meal: MealRecord; localPhoto: LocalMealPhoto | null; dropPaths: string[] })
-  | (Base & { kind: 'delete'; mealId: string; dropPaths: string[] });
+  | (Base & { kind: 'delete'; mealId: string; dropPaths: string[] })
+  /** Undo took a food out: the meal goes too, but only if nothing is left in it (checked by the server, not here). An app
+   * version that does not know this kind drops it, so it can never become a plain delete. */
+  | (Base & { kind: 'tidy'; mealId: string; dropPaths: string[] });
 
 export const foodQueueKey = (userId: string, workspaceId: string) => `caltracker.foodQueue.${userId}.${workspaceId}`;
 
@@ -88,7 +91,7 @@ function isOp(e: unknown): e is FoodOp {
   if (!isObj(e) || typeof e.opId !== 'string' || typeof e.createdAt !== 'string') return false;
   if (e.state !== 'sending' && e.state !== 'failed') return false;
   if (!Array.isArray(e.dropPaths)) return false;
-  if (e.kind === 'delete') return typeof e.mealId === 'string';
+  if (e.kind === 'delete' || e.kind === 'tidy') return typeof e.mealId === 'string';
   if (e.kind !== 'save' || !isObj(e.meal)) return false;
   const m = e.meal;
   return typeof m.id === 'string' && typeof m.workspaceId === 'string' && typeof m.eatenAt === 'string' && typeof m.eatenOn === 'string' && isObj(m.macros);

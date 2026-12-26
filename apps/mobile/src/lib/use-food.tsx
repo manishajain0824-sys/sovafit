@@ -58,6 +58,8 @@ type FoodState = {
   findMeal: (id: string) => ShownMeal | null;
   save: (before: MealRecord | null, draft: MealDraft, photo: PhotoChoice) => Promise<void>;
   remove: (meal: MealRecord) => Promise<void>;
+  /** After an Undo: deletes the meal if nothing is left in it. No signal = it waits with the other unsent meals. */
+  tidyMeal: (mealId: string) => Promise<void>;
   retry: (opId: string) => void;
   discard: (opId: string) => void;
   /** Saves and deletes the server refused, waiting for Retry or Discard. */
@@ -352,6 +354,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // Deleting a copied meal offers that copy again.
         await marks.removeMeals([meal.id]).catch(() => undefined);
         void box.flush();
+      },
+      async tidyMeal(mealId) {
+        const op: FoodOp = { opId: randomUUID(), createdAt: new Date().toISOString(), state: 'sending', kind: 'tidy', mealId, dropPaths: [] };
+        try {
+          await sendFoodOp(op); // straight away, not behind a photo that is still uploading
+        } catch {
+          await boxRef.current?.enqueue(op);
+        }
       },
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),

@@ -359,18 +359,18 @@ describe('undoQuickAdd', () => {
 
 describe('undoQuickAddSafely (Undo always says what happened)', () => {
   it('is ok when the item was removed', async () => {
-    const deps = { findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
+    const deps = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve('i1'), remove: () => Promise.resolve() };
     expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: true });
   });
   it('says "Already removed." when the item is not found (it is not in the meal)', async () => {
-    const deps = { findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
+    const deps = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve(null), remove: vi.fn(() => Promise.resolve()) };
     expect(await undoQuickAddSafely(deps, 'm', 'k', 'Breakfast')).toEqual({ ok: false, text: 'Already removed.' });
     expect(deps.remove).not.toHaveBeenCalled();
   });
   it('says so when the lookup or the delete fails, instead of throwing', async () => {
-    const find = { findItemId: () => Promise.reject(new Error('offline')), remove: () => Promise.resolve() };
+    const find = { tidy: () => Promise.resolve(), findItemId: () => Promise.reject(new Error('offline')), remove: () => Promise.resolve() };
     expect(await undoQuickAddSafely(find, 'm', 'k', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
-    const del = { findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
+    const del = { tidy: () => Promise.resolve(), findItemId: () => Promise.resolve('i'), remove: () => Promise.reject(new Error('42501')) };
     expect((await undoQuickAddSafely(del, 'm', 'k', 'Lunch')).ok).toBe(false);
   });
 });
@@ -378,13 +378,14 @@ describe('undoQuickAddSafely (Undo always says what happened)', () => {
 describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
   it('removes exactly the foods added, by their keys', async () => {
     const remove = vi.fn(() => Promise.resolve());
-    const deps = { findItemId: (m: string, k: string) => Promise.resolve(k === 'gone' ? null : `${m}:${k}`), remove };
+    const deps = { tidy: () => Promise.resolve(), findItemId: (m: string, k: string) => Promise.resolve(k === 'gone' ? null : `${m}:${k}`), remove };
     expect(await undoFoodsSafely(deps, 'm', ['a', 'gone', 'b'], 'Lunch')).toEqual({ ok: true });
     expect(remove.mock.calls).toEqual([['m:a'], ['m:b']]);
   });
   it('deletes one after another, in order, and goes on after a failure: side by side the meal total can stay too high', async () => {
     const log: string[] = [];
     const deps = {
+      tidy: () => Promise.resolve(),
       findItemId: (_: string, k: string) => Promise.resolve(k),
       remove: async (id: string) => {
         log.push(`start ${id}`);
@@ -397,9 +398,57 @@ describe('undoFoodsSafely (Undo after a whole meal was added)', () => {
     expect(log).toEqual(['start a', 'end a', 'start b', 'end b', 'start c', 'end c']);
   });
   it('tries every food and says when some or all are left', async () => {
-    const deps = (bad: string[]) => ({ findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
+    const deps = (bad: string[]) => ({ tidy: () => Promise.resolve(), findItemId: (_: string, k: string) => Promise.resolve(k), remove: (id: string) => (bad.includes(id) ? Promise.reject(new Error('offline')) : Promise.resolve()) });
     expect(await undoFoodsSafely(deps(['a']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo everything. Check Lunch and remove what is left." });
     expect(await undoFoodsSafely(deps(['a', 'b']), 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove the foods from Lunch instead." });
+  });
+});
+
+describe('Undo leaves no empty meal (MJ, 24 Dec)', () => {
+  /** One meal on the server: tidy deletes it only when nothing is left in it, as the real one does. */
+  function server(foods: string[]) {
+    const s = { foods: [...foods], meal: true, offline: false };
+    const net = () => (s.offline ? Promise.reject(new Error('offline')) : Promise.resolve());
+    const deps = {
+      findItemId: (_: string, k: string) => net().then(() => (s.foods.includes(k) ? k : null)),
+      remove: (id: string) => net().then(() => void (s.foods = s.foods.filter((f) => f !== id))),
+      tidy: vi.fn(() => {
+        if (s.foods.length === 0) s.meal = false;
+        return Promise.resolve();
+      }),
+    };
+    return { s, deps };
+  }
+  it('Undo of the first food takes the meal away', async () => {
+    const one = server(['a']);
+    expect(await undoQuickAddSafely(one.deps, 'm', 'a', 'Lunch')).toEqual({ ok: true });
+    expect(one.s.meal).toBe(false);
+    const several = server(['a', 'b']);
+    expect(await undoFoodsSafely(several.deps, 'm', ['a', 'b'], 'Lunch')).toEqual({ ok: true });
+    expect(several.s.meal).toBe(false);
+    expect(several.deps.tidy).toHaveBeenCalledTimes(1);
+    expect(several.deps.tidy).toHaveBeenCalledWith('m');
+  });
+  it('a meal with other foods, from before or added in between, loses only that food', async () => {
+    const { s, deps } = server(['before', 'a', 'between']);
+    await undoQuickAddSafely(deps, 'm', 'a', 'Lunch');
+    expect(s).toMatchObject({ foods: ['before', 'between'], meal: true });
+    const many = server(['before', 'a', 'b']);
+    await undoFoodsSafely(many.deps, 'm', ['a', 'b'], 'Lunch');
+    expect(many.s).toMatchObject({ foods: ['before'], meal: true });
+  });
+  it('no signal: says so and the food stays; the meal is still checked later, as the delete may have arrived', async () => {
+    const { s, deps } = server(['a']);
+    s.offline = true;
+    expect(await undoQuickAddSafely(deps, 'm', 'a', 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove it from Lunch instead." });
+    expect(await undoFoodsSafely(deps, 'm', ['a'], 'Lunch')).toEqual({ ok: false, text: "Couldn't undo. Remove the foods from Lunch instead." });
+    expect(s).toMatchObject({ foods: ['a'], meal: true });
+    expect(deps.tidy).toHaveBeenCalledTimes(2);
+  });
+  it('a failed tidy does not turn a done Undo into an error', async () => {
+    const { deps } = server(['a']);
+    deps.tidy.mockRejectedValue(new Error('storage full'));
+    expect(await undoQuickAddSafely(deps, 'm', 'a', 'Lunch')).toEqual({ ok: true });
   });
 });
 

@@ -258,7 +258,7 @@ export default function SearchFoodScreen() {
     if (!a) return;
     clearTimeout(undoTimer.current);
     setAdded(null);
-    const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem }, a.mealId, a.key, a.meal);
+    const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem, tidy: async (id) => food?.tidyMeal(id) }, a.mealId, a.key, a.meal);
     // Reload either way, so the day shows what is really there.
     void food?.loadDay(a.day);
     void readLogged().then((l) => l && mounted.current && setLogged(l));
