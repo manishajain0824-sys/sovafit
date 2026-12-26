@@ -453,6 +453,12 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Starts a Razorpay subscription for the signed-in coach. The gateway checks the JWT; the function checks coach, two-step
+# and workspace owner.
+[functions.billing-checkout]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
 # Called only by the pg_cron retry job (public.billing_retry_dispatch), which has no JWT and sends the x-billing-secret
 # header instead (checked in the function against BILLING_RETRY_SECRET). So the gateway check is off.
 [functions.billing-retry]

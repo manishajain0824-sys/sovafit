@@ -51,6 +51,8 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
 function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceSub: string | null; fail: boolean; dispute: RzpDispute; cancelFails: boolean }> = {}) {
   const calls: string[] = [];
   const api: RazorpayApi = {
+    createSubscription: () => Promise.reject(new Error('not used by the webhook')),
+    getPlan: () => Promise.reject(new Error('not used by the webhook')),
     getSubscription(id) {
       calls.push(`sub:${id}`);
       if (over.fail) return Promise.reject(new Error('razorpay subscriptions call failed (500)'));
