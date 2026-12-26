@@ -2,7 +2,7 @@
 // helper ports. scripts/e2e-own.sh holds the two rules that decide it (the lock per stack, one run per simulator),
 // run here in real bash; the rest is how mobile-e2e.sh uses them, with today's values for a run that sets nothing.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -181,7 +181,24 @@ describe('the app a run installs', () => {
     expect(readFileSync(join(copy, 'ip.txt'), 'utf8')).toBe('127.0.0.1:8083\n');
     expect(readFileSync(join(copy, 'Sovafit'), 'utf8')).toBe('binary');
     expect(readdirSync(app)).toEqual(['Sovafit']);
-    expect(readFileSync(join(dir, 'codesign.log'), 'utf8').trim()).toBe(`--force --sign - ${copy}`);
+    expect(readFileSync(join(dir, 'codesign.log'), 'utf8').trim()).toBe(`--force --sign - --preserve-metadata=entitlements ${copy}`);
+  });
+
+  it('a built app given as a link is copied as a real folder: the app behind the link is never written to', () => {
+    const real = app;
+    app = join(dir, 'Link.app');
+    symlinkSync(real, app);
+    const r = appFor(8083);
+    expect(r.code).toBe(0);
+    expect(lstatSync(r.out).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(r.out, 'ip.txt'), 'utf8')).toBe('127.0.0.1:8083\n');
+    expect(readdirSync(real)).toEqual(['Sovafit']);
+    expect(readFileSync(join(dir, 'codesign.log'), 'utf8')).not.toContain(real);
+  });
+
+  it('gives no app when the built app is not there', () => {
+    app = join(dir, 'nowhere', 'Sovafit.app');
+    expect(appFor(8083)).toEqual({ code: 1, out: '' });
   });
 
   it('a second run on the same folder starts from the built app again, never from the old copy', () => {
@@ -211,7 +228,7 @@ case $name in
   df) printf 'Filesystem 1G-blocks Used Available
 /dev/x 400 300 100
 ' ;;
-  supabase) [ "$1 $2 $3" = "status -o env" ] && printf 'API_URL="http://127.0.0.1:%s"
+  supabase) [ -n "$FAKE_API_PORT" ] || exit 1; [ "$1 $2 $3" = "status -o env" ] && printf 'API_URL="http://127.0.0.1:%s"
 ANON_KEY="anon-local"
 SERVICE_ROLE_KEY="service-local"
 ' "$FAKE_API_PORT" ;;
@@ -247,7 +264,7 @@ exit 0
     const scripts = join(repo, 'apps', 'mobile', 'scripts');
     mkdirSync(scripts, { recursive: true });
     mkdirSync(join(repo, 'apps', 'mobile', '.maestro'));
-    for (const f of ['mobile-e2e.sh', 'e2e-own.sh', 'local-supabase-env.sh']) cpSync(join(__dirname, f), join(scripts, f));
+    for (const f of ['mobile-e2e.sh', 'run-e2e.sh', 'e2e-own.sh', 'local-supabase-env.sh']) cpSync(join(__dirname, f), join(scripts, f));
     cpSync(join(REPO, 'scripts', 'assert-not-production.sh'), join(repo, 'scripts', 'assert-not-production.sh'));
     cpSync(join(REPO, 'scripts', 'guard'), join(repo, 'scripts', 'guard'), { recursive: true });
     const bin = join(dir, 'fakes');
@@ -262,8 +279,8 @@ exit 0
     writeFileSync(log, '');
   });
 
-  /** Runs the copy of mobile-e2e.sh; gives its exit code, what it said, and every call the stand-ins saw. */
-  function run(env: Record<string, string>): { code: number; said: string; calls: string[] } {
+  /** Runs the copy of a runner; gives its exit code, what it said, and every call the stand-ins saw. */
+  function run(env: Record<string, string>, script = 'mobile-e2e.sh'): { code: number; said: string; calls: string[] } {
     const home = join(dir, 'home');
     const base = {
       PATH: `${join(dir, 'fakes')}:/usr/bin:/bin`,
@@ -285,7 +302,7 @@ exit 0
     try {
       return done(
         0,
-        execFileSync('bash', [join(repo, 'apps', 'mobile', 'scripts', 'mobile-e2e.sh'), 'smoke/one.yaml'], {
+        execFileSync('bash', [join(repo, 'apps', 'mobile', 'scripts', script), 'smoke/one.yaml'], {
           env: all as NodeJS.ProcessEnv, // Expo's types make NODE_ENV a required key; the script needs none
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
@@ -367,16 +384,68 @@ exit 0
     expect(readFileSync(claim, 'utf8').trim()).toBe(holder);
     expect(r.calls.filter((c) => /^(install|boot|shutdown|maestro)/.test(c))).toEqual([]);
   });
+  // run-e2e.sh: the plain runner for an app that is already installed.
+  const HELPER = 'pnpm exec tsx scripts/e2e-helper.ts serve';
+
+  it('run-e2e.sh that sets nothing: the booted simulator, the default stack and its lock', () => {
+    const r = run({}, 'run-e2e.sh');
+    expect(r.code, r.said).toBe(0);
+    expect(one(r.calls, 'lockf')).toEqual(['lockf /tmp/sovafit-localdb.lock']);
+    expect(one(r.calls, HELPER)).toEqual([`${HELPER} 54399 | url=http://127.0.0.1:54321 sim= relay= key=unset mail=unset`]);
+    expect(one(r.calls, 'maestro')).toEqual(['maestro test -e HELPER_URL=http://127.0.0.1:54399 smoke/one.yaml']);
+  });
+
+  it("run-e2e.sh: the helper and the lock follow this checkout's stack, whatever the shell had from another one", () => {
+    const r = run(
+      {
+        FAKE_API_PORT: '55321',
+        E2E_SIM_UDID: UDID,
+        E2E_HELPER_PORT: '54499',
+        FAKE_BOOTED: `Fake Phone (${UDID}) (Booted)\n    ${OTHER}`,
+        SUPABASE_URL: 'http://127.0.0.1:54321',
+        SUPABASE_SERVICE_ROLE_KEY: 'key-of-the-other-stack',
+        MAILPIT_URL: 'http://127.0.0.1:54324',
+      },
+      'run-e2e.sh',
+    );
+    expect(r.code, r.said).toBe(0);
+    expect(one(r.calls, 'lockf')).toEqual(['lockf /tmp/sovafit-localdb-55321.lock']);
+    expect(one(r.calls, HELPER)).toEqual([`${HELPER} 54499 | url=http://127.0.0.1:55321 sim=${UDID} relay= key=unset mail=unset`]);
+    expect(one(r.calls, 'maestro')).toEqual([`maestro --device ${UDID} test -e HELPER_URL=http://127.0.0.1:54499 smoke/one.yaml`]);
+  });
+
+  it('run-e2e.sh stops when several simulators are booted and none is named', () => {
+    const r = run({ FAKE_BOOTED: `Fake Phone (${UDID}) (Booted)\n    ${OTHER}` }, 'run-e2e.sh');
+    expect(r.code).toBe(1);
+    expect(r.said).toContain('more than one simulator is booted');
+    expect(r.calls.filter((c) => /^(pnpm|maestro|lockf)/.test(c))).toEqual([]);
+  });
+
+  it('run-e2e.sh stops when the local stack is down, instead of using an address the shell had', () => {
+    const r = run({ FAKE_API_PORT: '', SUPABASE_URL: 'http://127.0.0.1:54321' }, 'run-e2e.sh');
+    expect(r.code).toBe(1);
+    expect(r.said).toContain('local Supabase is not running here');
+    expect(r.calls.filter((c) => /^(pnpm|maestro|lockf)/.test(c))).toEqual([]);
+  });
+
+  it("run-e2e.sh skips the lock only for a caller that names this stack's own lock", () => {
+    const mine = run({ E2E_DB_LOCK_HELD: '/tmp/sovafit-localdb.lock' }, 'run-e2e.sh');
+    expect(mine.code, mine.said).toBe(0);
+    expect(one(mine.calls, 'lockf')).toEqual([]);
+    expect(one(mine.calls, 'maestro')).toHaveLength(1);
+
+    writeFileSync(log, '');
+    for (const held of ['1', '/tmp/sovafit-localdb-55321.lock']) {
+      const other = run({ E2E_DB_LOCK_HELD: held }, 'run-e2e.sh');
+      expect(other.code, other.said).toBe(0);
+      expect(other.said).toContain('taking /tmp/sovafit-localdb.lock');
+    }
+    expect(one(readFileSync(log, 'utf8').split('\n'), 'lockf')).toEqual(['lockf /tmp/sovafit-localdb.lock', 'lockf /tmp/sovafit-localdb.lock']);
+  });
 });
 
 describe('the other runners and the helper', () => {
   const read = (...parts: string[]) => readFileSync(join(REPO, ...parts), 'utf8');
-
-  it('run-e2e.sh drives the named simulator and holds the lock of the stack it runs on', () => {
-    const sh = read('apps', 'mobile', 'scripts', 'run-e2e.sh');
-    expect(sh).toContain('DEVICE_ARGS=(--device "$E2E_SIM_UDID")');
-    expect(sh).toContain('lockf -k "$(e2e_db_lock "${API_URL##*:}")" "${RUN[@]}"');
-  });
 
   it("visual-tests.sh holds the lock of the stack it runs on, not always the default stack's", () => {
     const sh = read('scripts', 'visual-tests.sh');

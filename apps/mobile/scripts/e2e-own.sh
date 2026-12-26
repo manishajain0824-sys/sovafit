@@ -48,17 +48,19 @@ e2e_release_sim() { # <simulator id>
 # load the JS of whoever is on 8081, another run's, pointed at that run's database. Such a run installs its own copy
 # of the app with ip.txt = 127.0.0.1:<port>: that copy asks its own Metro or nobody. A run on 8081 installs the app as
 # it is. Prints the path to install. The copy is signed again (ad hoc, like the build): a changed bundle no longer
-# matches its seal, and an app that fails that check loses its keychain, which sign-in needs. The entitlements are in
-# the binary itself on a simulator build and are not touched.
+# matches its seal, and an app that fails that check loses its keychain, which sign-in needs. Entitlements are kept:
+# those in the signature by codesign, those in the binary itself (a simulator build) are not touched.
 e2e_app_for_port() { # <Sovafit.app> <Metro port> <folder for the copy>
   local app=$1 port=$2 dir=$3 copy
   if [ "$port" = 8081 ]; then echo "$app"; return 0; fi
+  # The real folder: copying a link would copy the link, and ip.txt and the new signature would land in the built app.
+  app="$(cd "$app" 2>/dev/null && pwd -P)" || { echo "e2e-own: no app at $1" >&2; return 1; }
   copy="$dir/$(basename "$app")"
   rm -rf "$copy"
   mkdir -p "$dir" || return 1
   # -c: a copy-on-write clone where the disk can do it (no extra space), else a plain copy.
   cp -cR "$app" "$copy" 2>/dev/null || { rm -rf "$copy"; cp -R "$app" "$copy"; } || return 1
   printf '127.0.0.1:%s\n' "$port" > "$copy/ip.txt" || return 1
-  codesign --force --sign - "$copy" >/dev/null 2>&1 || { echo "e2e-own: could not sign the app copy $copy" >&2; return 1; }
+  codesign --force --sign - --preserve-metadata=entitlements "$copy" >/dev/null 2>&1 || { echo "e2e-own: could not sign the app copy $copy" >&2; return 1; }
   echo "$copy"
 }

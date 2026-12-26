@@ -76,6 +76,11 @@ Only where the Mac's rules allow two simulators. The two runs must share nothing
 - its own heavy-work lock: `E2E_HEAVY_LOCK=<file>`. With the shared `/tmp/sovafit-heavy.lock` it would simply wait for
   the first run to end.
 
+Locks wait on themselves: don't wrap `mobile-e2e.sh` in `lockf` on the file you gave as `E2E_HEAVY_LOCK` (the script
+takes it itself; a wrapper that must hold it sets `SOVAFIT_HEAVY_LOCK_HELD=1`), and when `run-e2e.sh` already runs under its stack's database lock, say so with the lock's path:
+`E2E_DB_LOCK_HELD=/tmp/sovafit-localdb.lock` (it prints the lock it takes). `run-e2e.sh` always works on the stack
+`supabase status` shows in its checkout, and stops when more than one simulator is booted and `E2E_SIM_UDID` is unset.
+
 A run that sets none of these behaves as before.
 
 ## Test IDs
