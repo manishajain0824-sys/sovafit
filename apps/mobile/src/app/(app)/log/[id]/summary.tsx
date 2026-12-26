@@ -51,9 +51,9 @@ const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try
 const AWARD_SLOW_MS = 10_000;
 const AWARD_RETRY_MS = 2000;
 const AWARD_RETRY_MAX_MS = 30_000;
-/** The phone's time zone: which day a workout belongs to, as the Strength screen reads it. */
 /** Words in the lower part stop growing here, so they never break inside a word. */
 const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
+/** The phone's time zone: which day a workout belongs to, as the Strength screen reads it. */
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 type Remote = { kind: 'loading' } | { kind: 'ok'; log: WorkoutLogDoc | null } | { kind: 'failed' };
