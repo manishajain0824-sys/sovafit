@@ -50,6 +50,7 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
+import { warmSavedWeek } from '@/lib/week-warm-run';
 import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -196,6 +197,9 @@ export default function Today() {
           next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs, extras: next.extras },
         );
       }
+      // The Workouts tab's week, kept saved for when there is no signal (week-warm.ts): in the background, at most
+      // once per 12 hours, never waited for and never an error here.
+      if (uid && (next.kind === 'first-time' || !next.offline)) void warmSavedWeek(day);
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       fromSaved.current = false;

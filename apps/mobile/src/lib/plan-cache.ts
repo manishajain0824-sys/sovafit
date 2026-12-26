@@ -16,6 +16,8 @@ export type CachedPlan = {
   extras?: ExtraLog[];
   /** The Any time list (shared workouts with no day) and its sessions, so it still lists, starts and resumes without signal. Missing in older copies. */
   anyTime?: AnyTimeData;
+  /** When this copy was saved (ms). Missing in copies saved before Today kept the week ready (week-warm.ts). */
+  savedAt?: number;
 };
 
 /** A saved LogForDay that can be trusted to drive Done ✓ and Resume. */
@@ -81,13 +83,22 @@ function validAnyTime(v: unknown): AnyTimeData | undefined {
 export function parseCachedPlan(raw: string | null): CachedPlan | null {
   if (raw === null) return null;
   try {
-    const v = JSON.parse(raw) as { weekStart?: unknown; week?: unknown; comingUp?: unknown; logs?: unknown; extras?: unknown; anyTime?: unknown };
+    const v = JSON.parse(raw) as { weekStart?: unknown; week?: unknown; comingUp?: unknown; logs?: unknown; extras?: unknown; anyTime?: unknown; savedAt?: unknown };
     if (typeof v.weekStart !== 'string' || !Array.isArray(v.week) || !Array.isArray(v.comingUp)) return null;
     const list = (xs: unknown[]) => xs.map(validPlanned).filter((x): x is PlannedWorkout => x !== null);
     const logs = Array.isArray(v.logs) ? v.logs.filter(isLogForDay) : [];
     const extras = Array.isArray(v.extras) ? v.extras.filter(isExtraLog) : [];
     const anyTime = validAnyTime(v.anyTime);
-    return { weekStart: v.weekStart, week: list(v.week), comingUp: list(v.comingUp), logs, extras, ...(anyTime ? { anyTime } : {}) };
+    const savedAt = typeof v.savedAt === 'number' && Number.isFinite(v.savedAt) ? v.savedAt : undefined;
+    return {
+      weekStart: v.weekStart,
+      week: list(v.week),
+      comingUp: list(v.comingUp),
+      logs,
+      extras,
+      ...(anyTime ? { anyTime } : {}),
+      ...(savedAt !== undefined ? { savedAt } : {}),
+    };
   } catch {
     return null;
   }

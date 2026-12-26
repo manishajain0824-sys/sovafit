@@ -7,7 +7,7 @@ import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@
 import { todayCacheKey } from './device-cache-keys';
 import type { AnyTimeEntry } from './any-time-logic';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
-import { requireMyId } from './me';
+import { isSignedInAs, requireMyId } from './me';
 import { isPostgrestShapeError } from './network-failure';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
@@ -268,10 +268,23 @@ export type { CachedPlan } from './plan-cache';
 // Under the Today prefix, so Sign out forgets it (device-cache-keys).
 const planKey = (userId: string) => todayCacheKey('workoutsPlan', userId);
 
-/** Saves this week's plan, Coming up and the week's logs (see plan-cache.ts). */
-export async function cachePlan(plan: CachedPlan): Promise<void> {
+/** Saves this week's plan, Coming up and the week's logs (see plan-cache.ts), with the time it was saved. */
+export async function cachePlan(plan: Omit<CachedPlan, 'savedAt'>): Promise<void> {
   try {
-    await AsyncStorage.setItem(planKey(await myId()), JSON.stringify(plan));
+    await AsyncStorage.setItem(planKey(await myId()), JSON.stringify({ ...plan, savedAt: Date.now() }));
+  } catch {
+    // the copy on the phone is a convenience
+  }
+}
+
+/**
+ * The same save for a week read in the background for `userId` (week-warm.ts): under that person's own key, and not
+ * at all once they have signed out or someone else has signed in (Sign out forgot the copy; it must stay forgotten).
+ */
+export async function cachePlanFor(userId: string, plan: Omit<CachedPlan, 'savedAt'>): Promise<void> {
+  if (!isSignedInAs(userId)) return;
+  try {
+    await AsyncStorage.setItem(planKey(userId), JSON.stringify({ ...plan, savedAt: Date.now() }));
   } catch {
     // the copy on the phone is a convenience
   }

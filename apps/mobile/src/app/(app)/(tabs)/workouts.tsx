@@ -25,6 +25,7 @@ import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
+import { weekLoadErrorText } from '@/lib/week-warm';
 import { LOAD_FAILED, cachePlan, fetchAnyTimeItems, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { DRAG_HOLD_MS, type Measurable } from '@/lib/day-drag';
@@ -200,12 +201,13 @@ export default function Workouts() {
       setData(next);
       // The list couldn't be read and none is saved: say so, never an empty list as if nothing was shared.
       setError(next.anyTime === null && !next.offline ? { code: 'workouts_load_failed', text: LOAD_FAILED } : null);
-    } catch {
+    } catch (e) {
       if (ticket !== latest.current) return;
       setLoading(false);
       // The saved week stays on screen under the error, no longer "Updating…".
       setData((d) => (d?.saved ? { ...d, saved: false } : d));
-      setError({ code: 'workouts_load_failed', text: LOAD_FAILED });
+      // No signal and no saved week: the app's usual no-signal line; any other failure keeps the usual text.
+      setError({ code: 'workouts_load_failed', text: weekLoadErrorText(e, LOAD_FAILED) });
     }
   }, []);
 
