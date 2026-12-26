@@ -432,7 +432,7 @@ export default function SearchFoodScreen() {
 
           {searching ? (
             <View style={styles.section}>
-              <FoodGroup>
+              <FoodGroup insetRight>
               {merged.map((m) =>
                 m.ref ? (
                   <Row

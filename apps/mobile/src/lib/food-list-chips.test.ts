@@ -72,4 +72,8 @@ describe('Add food screen wiring', () => {
     expect(src).toContain("searching ? 'Favorite matches' : 'Favorites'");
     expect(readFileSync(join(__dirname, '..', 'app/(app)/food/detail.tsx'), 'utf8')).toContain("'Remove from favorites' : 'Add to favorites'");
   });
+
+  it('the database result rows have the same inset divider as the Recent and Favorites rows', () => {
+    expect(src).toMatch(/<FoodGroup insetRight>\s*\{merged\.map/);
+  });
 });
