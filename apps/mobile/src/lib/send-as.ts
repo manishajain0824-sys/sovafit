@@ -18,13 +18,18 @@ function sendAs<T, R>(
   const here = () => isSignedInAs(userId);
   return async (item) => {
     if (!here()) throw wait();
+    let sent: R;
     try {
-      return await send(item, here);
+      sent = await send(item, here);
     } catch (e) {
       // The writer changed while this was running: whatever the server answered, it answered someone else's request.
       if (!here() && !keep(e)) throw wait();
       throw e;
     }
+    // The same for a success: the database lets someone else change nothing and reports no error (a delete or an update
+    // of a row that is not theirs). The item stays and goes again as its writer; every send here is safe to repeat.
+    if (!here()) throw wait();
+    return sent;
   };
 }
 
