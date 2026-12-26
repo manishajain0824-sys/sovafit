@@ -31,6 +31,7 @@
 import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
 import { isPausedRefusal } from './access';
 import type { LogStore, StoredLog } from './log-store';
+import { isNetworkWording } from './network-failure';
 
 export const SYNC_DEBOUNCE_MS = 1000;
 /** Wait before each retry: 5 s, 15 s, 60 s, then 300 s steady. */
@@ -116,6 +117,11 @@ export type LogSyncDeps = {
    * phone and is still retried; the screen tells the client once (per log, per sync instance).
    */
   onStuck?: (doc: WorkoutLogDoc, reason: StuckReason) => void;
+  /**
+   * A log the client was told about (onStuck) has saved after all, was settled by the server's copy or has left the
+   * phone: what the screen said about it no longer holds.
+   */
+  onUnstuck?: (id: string) => void;
   /**
    * A log left the pending list (uploaded or settled). The status may still read "pending" while another log is
    * stuck, so the screen can't wait for "synced" to show the shorter list.
@@ -233,7 +239,9 @@ const isSynced = (s: StoredLog) => s.log.revision <= s.lastSyncedRevision;
 
 function isNetworkError(e: unknown): boolean {
   const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-  return /network request failed|failed to fetch|network ?error|load failed|timed? ?out/i.test(text);
+  // One list for the whole app (network-failure.ts). Its own shorter list here missed what this React Native's fetch
+  // says on iOS ("fetch failed: Could not connect to the server."), so being offline counted as the server refusing.
+  return isNetworkWording(text);
 }
 
 const defaultSchedule = (fn: () => void, ms: number) => {
@@ -268,8 +276,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   function refused(doc: WorkoutLogDoc, e: unknown): boolean {
     const n = (refusals.get(doc.id) ?? 0) + 1;
     refusals.set(doc.id, n);
-    // A paused account refuses every log alike, and the paused screen already says why.
-    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e)) {
+    // A paused account refuses every log alike, and the paused screen already says why. A discarded workout is kept
+    // and retried like any other, but the client gave it up: "hasn't saved yet" about it would only worry them.
+    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e) && doc.status !== 'discarded') {
       toldStuck.add(doc.id);
       notify('onStuck', deps.onStuck, doc, stuckReason(e));
     }
@@ -277,7 +286,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   }
   function saved(id: string) {
     refusals.delete(id);
-    toldStuck.delete(id);
+    if (toldStuck.delete(id)) notify('onUnstuck', deps.onUnstuck, id);
   }
   function setStatus(next: SyncStatus) {
     if (next === current) return;

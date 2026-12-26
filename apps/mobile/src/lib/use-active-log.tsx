@@ -39,6 +39,8 @@ import {
   foregroundCheck,
   goneNote,
   stuckNote,
+  bannerAfterSettled,
+  type StuckNoteShown,
   setAsideClosedNote,
   setAsideTooLateNote,
   type SetAsideOffer,
@@ -272,6 +274,14 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [banner, setBanner] = useState<string | null>(null);
+  // The "hasn't saved yet" note on screen and its workout: it goes as soon as that workout saved or was discarded.
+  const stuckShown = useRef<StuckNoteShown | null>(null);
+  const unstick = useCallback((logId: string) => {
+    const shown = stuckShown.current;
+    if (shown?.logId !== logId) return;
+    stuckShown.current = null;
+    setBanner((b) => bannerAfterSettled(b, shown, logId));
+  }, []);
   // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
   const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
@@ -358,6 +368,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setReady(false);
     setSyncStatus('synced');
     setBanner(null);
+    stuckShown.current = null;
     setSetAside(null);
     setFinished(null);
     setFinishedLog(null);
@@ -430,7 +441,12 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       },
       onStuck: (doc, reason) => {
         if (!mine()) return;
-        setBanner(stuckNote(doc.name, reason));
+        const text = stuckNote(doc.name, reason);
+        stuckShown.current = { logId: doc.id, text };
+        setBanner(text);
+      },
+      onUnstuck: (id) => {
+        if (mine()) unstick(id);
       },
       onAutoFinish: (doc) => {
         if (!mine()) return;
@@ -671,12 +687,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (!me) return false;
       const s = await applyEdit(me.store, (l) => (l.id === heldRef.current ? l : fn(l)));
       if (current.current !== me || !s || s.log.status !== status) return false;
+      if (status === 'discarded') unstick(s.log.id);
       setLog(s.log);
       ended(s.log);
       void me.sync.flushNow().then(me.reload);
       return true;
     },
-    [ended, setLog],
+    [ended, setLog, unstick],
   );
 
   const reopen = useCallback(async (logId: string): Promise<WorkoutLogDoc> => {

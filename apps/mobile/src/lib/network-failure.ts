@@ -4,6 +4,9 @@
 const NETWORK =
   /network request failed|failed to fetch|fetch failed|network ?error|load failed|timed? ?out|internet connection|network connection was lost|could not connect to the server|AbortError|TimeoutError/i;
 
+/** The same list for a caller that has only the error's words (log-sync.ts), so a new wording is added in one place. */
+export const isNetworkWording = (text: string): boolean => NETWORK.test(text);
+
 /**
  * True when the failure is the connection (no signal), not an answer from the server. Handles the shapes the app sees:
  * PostgREST errors ({ message: 'TypeError: Network request failed', code: '' }), storage-js errors
