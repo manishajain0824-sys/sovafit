@@ -221,7 +221,8 @@
   color: var(--ct-ink);
 }
 .confirmInput:focus-visible { outline: none; border-color: var(--ct-ink); }
-.dangerButton { background: var(--ct-danger); box-shadow: 0 var(--ct-base) 0 var(--ct-danger-deep); }
+/* Doubled: the kit's .primary has the same weight and can load later. */
+.dangerButton.dangerButton { background: var(--ct-danger); box-shadow: 0 var(--ct-base) 0 var(--ct-danger-deep); }
 
 /* Logs: the Person filter (a search box with suggestions). */
 .personFilter { flex: 0 1 360px; }
