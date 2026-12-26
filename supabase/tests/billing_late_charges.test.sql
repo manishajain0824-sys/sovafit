@@ -75,6 +75,7 @@ select ok(not has_column_privilege('authenticated', 'public.app_config', 'billin
   and not has_column_privilege('authenticated', 'public.app_config', 'billing_cancel_enabled', 'update')
   and not has_column_privilege('anon', 'public.app_config', 'billing_emails_enabled', 'update'), 'users cannot change the switches');
 
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');
 update public.billing_tiers set razorpay_plan_id = 'plan_t_' || market || '_' || code || '_' || interval where interval is not null;
 select tests.lc_new('sw') as ws_sw \gset
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_sw', tests.lc_owner('sw')), '55000', 'billing_disabled',
@@ -84,7 +85,7 @@ select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_sw', t
   'cancel switch off: a cancel request is refused');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_sw', tests.lc_owner('sw')),
   '55000', 'billing_disabled', 'checkout switch off: prepare is refused');
-select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_new', 'pro', 'month')$$, :'ws_sw', tests.lc_owner('sw')),
+select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_new', 'pro', 'month', 'test-1', 199900, 'INR')$$, :'ws_sw', tests.lc_owner('sw')),
   '55000', 'billing_disabled', 'checkout switch off: record is refused');
 update public.app_config set billing_checkout_enabled = true, billing_cancel_enabled = true;
 select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_sw', tests.lc_owner('sw')),
@@ -181,7 +182,7 @@ select throws_ok($$select tests.lc_open('lim')$$, '55000', 'too_many_attempts', 
 -- No second purchase while paid time is left ----------------------------------------------------------------------------
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_acc', :'acc_owner'),
   '55000', 'already_subscribed', 'cancelled with paid time left: checkout refused');
-select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_acc2', 'pro', 'month')$$, :'ws_acc', :'acc_owner'),
+select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_acc2', 'pro', 'month', 'test-1', 199900, 'INR')$$, :'ws_acc', :'acc_owner'),
   '55000', 'already_subscribed', 'cancelled with paid time left: recording one refused');
 update public.workspace_billing set current_period_end = now() - interval '1 minute' where workspace_id = :'ws_acc';
 select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_acc', :'acc_owner'),

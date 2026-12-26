@@ -21,6 +21,7 @@ returns jsonb language sql as $$
       'status', 'captured', 'method', 'card', 'card_network', 'Visa', 'card_last4', '4242',
       'card_issuer_country', 'IN', 'paid_at', '2026-12-16T10:00:00Z')));
 $$;
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');  -- checkout needs approved words (20261224235000)
 update public.billing_tiers set razorpay_plan_id = 'plan_t_' || market || '_' || code || '_' || interval where interval is not null;
 update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_checkout_enabled = true;
 

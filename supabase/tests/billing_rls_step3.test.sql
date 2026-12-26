@@ -149,7 +149,8 @@ insert into r3_fns values
   ('private.billing_apply(uuid, text, jsonb, text)', true), ('public.billing_apply(uuid, text, jsonb, text)', true),
   ('private.billing_checkout_tier(uuid, uuid, public.billing_tier, public.billing_interval)', true),
   ('public.billing_checkout_prepare(uuid, uuid, public.billing_tier, public.billing_interval)', true),
-  ('public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval)', true),
+  ('public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval)', true),  -- closed by 20261224235000
+  ('public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)', true),
   ('public.my_billing_payments(uuid)', true), ('public.my_billing_invoices(uuid)', true);
 
 select is((select count(*)::int from r3_fns f join pg_proc p on p.oid = f.sig::regprocedure
@@ -167,7 +168,7 @@ select is((select array_agg(f.sig order by f.sig) from r3_fns f where has_functi
 select is((select array_agg(f.sig order by f.sig) from r3_fns f where has_function_privilege('service_role', f.sig, 'execute')),
   array['public.billing_apply(uuid, text, jsonb, text)',
         'public.billing_checkout_prepare(uuid, uuid, public.billing_tier, public.billing_interval)',
-        'public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval)'],
+        'public.billing_checkout_record(uuid, uuid, text, public.billing_tier, public.billing_interval, text, bigint, text)'],
   'the service role runs only the three public entry points (nothing in private)');
 select ok(not has_function_privilege('authenticated', 'public.billing_apply(uuid, text, jsonb, text)', 'execute')
   and not has_function_privilege('anon', 'public.billing_apply(uuid, text, jsonb, text)', 'execute'),

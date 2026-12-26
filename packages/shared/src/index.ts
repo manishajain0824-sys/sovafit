@@ -1794,6 +1794,7 @@ export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { PAID_PLAN_BLOCKED_COUNTRIES, canBuyPaidPlan } from './billing/paid-countries';
 export { cancelledMoney, cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
 export type {
   BillingPaymentFacts,

@@ -1,5 +1,5 @@
 begin;
-select plan(70);
+select plan(71);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -27,6 +27,8 @@ select is(
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
+    -- The proof of what was agreed is kept like the payments, with the name at that time.
+    'billing_renewal_consents(user_id)>auth.users:n',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
     'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
     'body_metrics(entered_by)>auth.users:n',
@@ -229,6 +231,11 @@ values (:'ws', 'dr_sub_vic', 'solo', 'month', 'usd', :'vic');
 -- The same for a cancel request (billing_cancel_requests.requested_by).
 insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, requested_by)
 values (:'ws', 'dr_sub_vic', 'owner', :'vic');
+-- The same for a renewal consent (billing_renewal_consents.user_id), which also keeps the name.
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');
+insert into public.billing_renewal_consents (user_id, user_name, workspace_id, workspace_name, consent_version, tier_code,
+  interval, amount_minor, currency, razorpay_subscription_id)
+values (:'vic', 'Vic Leaves', :'ws', 'DR', 'test-1', 'solo', 'month', 2900, 'USD', 'dr_sub_vic');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
@@ -649,6 +656,8 @@ select is((select created_by from public.billing_checkout_attempts where razorpa
   'a checkout attempt stays with the workspace, its creator cleared');
 select results_eq($$select status, requested_by from public.billing_cancel_requests where razorpay_subscription_id = 'dr_sub_vic'$$,
   $$values ('open', null::uuid)$$, 'a cancel request stays with the workspace, its requester cleared');
+select results_eq(format($$select user_id, user_name, workspace_id = %L from public.billing_renewal_consents$$, :'ws'),
+  $$values (null::uuid, 'Vic Leaves'::text, true)$$, 'a renewal consent stays, its user cleared and the name kept');
 select is((select kay_logs from after_counts), (select kay_logs from before_counts), 'Kay keeps her logs');
 select is((select kay_sets from after_counts), (select kay_sets from before_counts), 'Kay keeps her sets');
 select is((select kay_messages from after_counts), (select kay_messages from before_counts), 'Kay keeps her messages');

@@ -14,6 +14,9 @@ insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_
 select tests.create_user('sw-u@t.local', 'SW USD') as owner_us \gset
 select tests.create_workspace('SW USD', :'owner_us') as ws_us \gset
 update public.workspace_billing set market = 'inr' where workspace_id = :'ws_in';
+-- Checkout also needs approved words, and dollars a known country (20261224235000).
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');
+update public.workspace_billing set signup_ip_country = 'US' where workspace_id = :'ws_us';
 insert into public.billing_events (razorpay_event_id, event_type, payload) values ('sw_e', 'x', '{}');
 
 -- Everything refused while billing is off -----------------------------------------------------------------------------
@@ -22,7 +25,7 @@ select throws_ok(format($$select public.billing_apply(%L, 'ignore', '{}', 'sw_e'
   'off: billing_apply refused');
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws_in', :'owner_in'),
   '55000', 'billing_disabled', 'off: checkout refused');
-select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_x', 'solo', 'month')$$, :'ws_in', :'owner_in'),
+select throws_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_x', 'solo', 'month', 'test-1', 149900, 'INR')$$, :'ws_in', :'owner_in'),
   '55000', 'billing_disabled', 'off: recording a checkout refused');
 select tests.act_as(:'owner_in');
 select throws_ok(format($$select * from public.my_billing_payments(%L)$$, :'ws_in'), '55000', null, 'off: payments refused');
@@ -63,11 +66,11 @@ select is(public.billing_checkout_prepare(:'ws_in', :'owner_in', 'pro', 'month')
   'Pro during the trial: charged now');
 
 -- Recording and reusing an unpaid subscription.
-select lives_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_a', 'solo', 'month')$$, :'ws_in', :'owner_in'),
+select lives_ok(format($$select public.billing_checkout_record(%L, %L, 'sub_a', 'solo', 'month', 'test-1', 149900, 'INR')$$, :'ws_in', :'owner_in'),
   'the owner''s new subscription is recorded');
 select is(public.billing_checkout_prepare(:'ws_in', :'owner_in', 'solo', 'month') ->> 'reuse_subscription_id', 'sub_a',
   'a second click reuses the unpaid subscription');
-select public.billing_checkout_record(:'ws_in', :'owner_in', 'sub_b', 'pro', 'month');
+select public.billing_checkout_record(:'ws_in', :'owner_in', 'sub_b', 'pro', 'month', 'test-1', 199900, 'INR');
 select is((select status from public.billing_checkout_attempts where razorpay_subscription_id = 'sub_a'), 'superseded',
   'a newer checkout supersedes the unpaid one');
 
