@@ -67,6 +67,36 @@ test.describe('Customize metrics: saving keeps the sheet open', () => {
     }
   });
 
+  test('delete: Esc in the very moment "Deleting…" shows does not close the sheet', async ({ page }) => {
+    const c = await newCoachWithClient(admin, 'BusyGap');
+    try {
+      await withMetric(page, c.email, c.clientId);
+      await sheet(page).getByRole('button', { name: 'More for Leg mass' }).click();
+      await page.getByRole('menuitem', { name: 'Delete…' }).click();
+      const ask = sheet(page).getByRole('alertdialog');
+      const release = await holdActions(page);
+      // Presses Esc from inside the page as soon as the word is there: a few ms later the sheet knew it was busy anyway.
+      await page.evaluate(() => {
+        const seen = new MutationObserver(() => {
+          const button = [...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent?.includes('Deleting…'));
+          if (!button) return;
+          seen.disconnect();
+          button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          document.body.dataset.escPressed = '1';
+        });
+        seen.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      await ask.getByRole('button', { name: 'Delete metric' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-esc-pressed', '1');
+      await sleep(500);
+      await expect(ask.getByRole('button', { name: 'Deleting…' })).toBeVisible();
+      release();
+      await expect(sheet(page).getByText(/Leg mass deleted/)).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await deleteCoach(admin, c);
+    }
+  });
+
   test('delete: x and Esc do nothing while the metric is being deleted', async ({ page }) => {
     const c = await newCoachWithClient(admin, 'BusyDelete');
     try {
