@@ -29,6 +29,10 @@ const sendInvites = vi.fn<(input: unknown) => Promise<unknown>>();
 vi.mock('./actions', () => ({ changeInviteEmail, sendInvites, renameInvite: vi.fn(), updateInvitePlan: vi.fn(), inviteClient: vi.fn(), cancelInvite: vi.fn() }));
 
 const { ClientDirectory } = await import('./client-directory');
+// Next's router wraps this after our own code has, and marks every address write it hears. Unmarked, a write is repeated
+// for up to 2 s (lib/url-state.ts): past the end of this file, when there is no window any more.
+const writeAddress = window.history.replaceState.bind(window.history);
+window.history.replaceState = (state: Record<string, unknown>, ...rest) => writeAddress(Object.assign(state, { __NA: true }), ...rest);
 type Invite = Parameters<typeof ClientDirectory>[0]['invites'][number];
 
 const invite: Invite = {
