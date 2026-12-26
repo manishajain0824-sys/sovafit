@@ -43,6 +43,7 @@ export function TextField({ label, error, hint, className, id, ...rest }: TextFi
 }
 
 type ControlProps = { label: string; hint?: string };
+type TextAreaFieldProps = TextareaHTMLAttributes<HTMLTextAreaElement> & ControlProps & { error?: string };
 
 /** Native select styled like TextField. */
 export function SelectField({ label, hint, className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & ControlProps) {
@@ -61,15 +62,23 @@ export function SelectField({ label, hint, className, children, ...rest }: Selec
 }
 
 /** Multi-line text field styled like TextField. */
-export function TextAreaField({ label, hint, className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & ControlProps) {
-  const hintId = `${useId()}-hint`;
+export function TextAreaField({ label, error, hint, className, ...rest }: TextAreaFieldProps) {
+  const autoId = useId();
+  const hintId = hint ? `${autoId}-hint` : undefined;
+  const errorId = error ? `${autoId}-error` : undefined;
   return (
     <div className={cx(styles.field, className)}>
       <label className={styles.fieldLabel}>
         <span className={styles.fieldLabelText}>{label}</span>
-        <textarea {...rest} aria-describedby={hint ? hintId : undefined} className={cx(styles.input, styles.textarea)} />
+        <textarea
+          {...rest}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
+          className={cx(styles.input, styles.textarea)}
+        />
       </label>
       {hint ? <p id={hintId} className={styles.hint}>{hint}</p> : null}
+      {error ? <ErrorText id={errorId}>{error}</ErrorText> : null}
     </div>
   );
 }

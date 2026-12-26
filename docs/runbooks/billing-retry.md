@@ -38,7 +38,7 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 - Running plans are read about once a week, 25 a day at most (`claim_billing_running`), so a subscription ended in the Razorpay dashboard is found even when its message got lost.
 - Every answer is saved in `private.billing_subscription_checks` (ended, there or not_found; the newest one only). A check without an answer keeps the last one, but ends a "not found" proof.
 - Never turn `billing_cancel_enabled` off while coaches have paid plans: they could not cancel.
-- Admin Billing page, "Needs attention": events that died after 10 tries and flagged events of the last 30 days. Dead event: fix the cause, then clear it by hand (see above).
+- Admin Billing log page, "Needs attention": `admin_billing_list` (next section). An event that died after 10 tries says "Ask a developer": fix the cause, then clear it by hand (see above).
 - Deploy order: migration, then the billing-retry function. Billing stays off, so the claim returns nothing.
 
 ## The admin's list and the way out of a blocked deletion
@@ -50,7 +50,7 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 ## Refunds, cancels and second subscriptions (billing audit PR D)
 - **Second subscription** (two tabs, two tiers): the webhook cancels the extra one at Razorpay and flags the event `second_subscription_cancelled`, or `second_subscription_refund_due` when it already charged. Refund that payment in the Razorpay dashboard; the plan the coach already pays for stays.
 - **Pro-rata yearly refund (M7)**: a partial refund changes nothing in the app. Until an admin action exists, do both by hand, in this order: cancel the subscription in Razorpay (the plan runs to the period end once billing PR A is deployed), then refund the amount. Nothing else is needed; the app follows the cancel.
-- **Deleting a coach**: refused while any subscription we stored isn't proven ended, whatever the plan's status (comped too). No admin page shows their ids yet: a developer reads them with `private.billing_unended_subscriptions(<workspace id>)`. Cancel them in the Razorpay dashboard; the webhook saves it, or else the daily check does (once a day). Then delete.
+- **Deleting a coach**: refused while any subscription we stored isn't proven ended, whatever the plan's status (comped too). The Delete coach window shows their ids, except of a running plan (`private.billing_unended_subscriptions(<workspace id>)` lists all). Cancel them in the Razorpay dashboard; the webhook saves it, or else the daily check does (once a day). Then delete.
 - **A coach can't buy a new plan** (`old_plan_not_ended`): an approved subscription of theirs isn't proven ended. They cancel it, or you do in the Razorpay dashboard. `old_checkout_not_ended`: an earlier try nobody approved couldn't be ended at Razorpay; it expires by itself within 48 hours (Solo in a trial: when the trial ends).
 - Only admin Delete coach has this check. Never delete a workspace with SQL or in the Supabase dashboard without looking in Razorpay first. While `billing_enabled` is off nothing is saved as ended, so a blocked workspace stays blocked.
 - If the webhook dies between recording a second subscription's charge and cancelling it, nothing retries the cancel; it heals on the next charge (another refund). Watch the flagged list.
