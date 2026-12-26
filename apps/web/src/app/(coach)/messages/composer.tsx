@@ -25,11 +25,14 @@ export function Composer({
   initialBody = '',
   draftKey,
   maxPhotos = MAX_PHOTOS,
+  placeholder = 'Write a message',
 }: {
   onSend: (draft: Draft) => void;
   initialBody?: string | undefined;
   draftKey?: string | undefined;
   maxPhotos?: number | undefined;
+  /** The hint in the empty box; a group says "Message the group". */
+  placeholder?: string | undefined;
 }) {
   const [body, setBody] = useState(initialBody.slice(0, BODY_MAX));
   // Starts when the coach begins typing, so just opening a thread is not counted as a reply given up.
@@ -154,7 +157,7 @@ export function Composer({
           rows={1}
           maxLength={BODY_MAX}
           aria-label="Message"
-          placeholder="Write a message"
+          placeholder={placeholder}
           value={body}
           onChange={(e) => {
             setBody(e.target.value);

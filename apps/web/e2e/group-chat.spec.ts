@@ -328,3 +328,41 @@ test('the report card of a message its sender deleted says so, keeps the words, 
   await card.getByRole('button', { name: 'Mark as handled' }).click();
   await expect(card).toHaveCount(0);
 });
+
+test('who reacted with no reaction of your own: the list takes focus, Esc closes it and focus returns to the pill', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Who${stamp}`);
+  const group = await makeGroup(stamp, 'Who');
+  const id = await say(group.id, ann.id, 'Reacted by someone else');
+  const added = await admin.from('group_message_reactions').insert({ message_id: id, group_id: group.id, workspace_id: workspaceId, user_id: ann.id, reaction: 'fire' });
+  expect(added.error).toBeNull();
+  const log = await openGroup(page, group.name);
+  const pill = bubble(log, 'Reacted by someone else').locator('[data-reaction-pill]');
+  await pill.click();
+  const who = page.getByRole('dialog', { name: '1 reaction' });
+  await expect(who).toBeFocused();
+  // No row of mine, so there is no button to take a reaction off: Tab stays inside and Esc closes.
+  await page.keyboard.press('Tab');
+  await expect(who).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(who).toHaveCount(0);
+  await expect(pill).toBeFocused();
+});
+
+test('editing keeps the photos you had chosen in the write box', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const group = await makeGroup(stamp, 'Keeps');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'Edit while photos wait', 2);
+  const log = await openGroup(page, group.name);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.getByLabel('Choose photos').setInputFiles({ name: 'rack.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+  await bubble(log, 'Edit while photos wait').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  // The write box is out of sight and out of reach while editing.
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeHidden();
+  await page.getByRole('button', { name: 'Cancel editing' }).click();
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+  await expect(page.getByPlaceholder('Message the group')).toBeVisible();
+});

@@ -4,7 +4,7 @@ const rpc = vi.fn();
 const maybeSingle = vi.fn();
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ userId: 'u', workspaceId: 'w' }) }));
 vi.mock('@/lib/supabase/server', () => ({
-  createServerSupabase: () => Promise.resolve({ rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }) }),
+  createServerSupabase: () => Promise.resolve({ rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle, eq: () => ({ maybeSingle }) }) }) }) }),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 
@@ -21,7 +21,8 @@ beforeEach(() => {
 describe('setGroupReaction', () => {
   it('sends the key, or null to take it off', async () => {
     rpc.mockResolvedValue({ error: null });
-    await expect(setGroupReaction(M, 'fire')).resolves.toEqual({ ok: true });
+    maybeSingle.mockResolvedValue({ data: { reaction: 'fire', updated_at: '2026-12-26T10:00:00Z' } });
+    await expect(setGroupReaction(M, 'fire')).resolves.toEqual({ ok: true, row: { reaction: 'fire', updatedAt: '2026-12-26T10:00:00Z' } });
     expect(rpc).toHaveBeenLastCalledWith('set_group_reaction', { p_message_id: M, p_reaction: 'fire' });
     await setGroupReaction(M, null);
     expect(rpc).toHaveBeenLastCalledWith('set_group_reaction', { p_message_id: M, p_reaction: null });

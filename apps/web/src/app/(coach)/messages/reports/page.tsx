@@ -65,7 +65,8 @@ export default async function ChatReportsPage() {
               ) : null}
               {card.senderDeleted ? (
                 <p className={styles.deletedNote} data-testid="report-deleted">
-                  <strong>{author} deleted this message.</strong> It’s gone from the chat. The words stay in this report only, so you can still act on it.
+                  <strong>{author} deleted this message.</strong> It’s gone from the chat.
+                  {card.wordsStay ? ' The words stay in this report only, so you can still act on it.' : ''}
                 </p>
               ) : null}
               {!r.group_message_id ? <p className={styles.caption}>Already deleted.</p> : r.group_id && !card.senderDeleted ? <p className={styles.caption}><Link href={`/messages/group/${r.group_id}`}>Open the group</Link></p> : null}

@@ -16,6 +16,7 @@ import { Button, ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { isTouchDevice } from '@/lib/touch-device';
 import { placePopover, type Box } from './place-popover';
+import { CloseIcon, CopyIcon, DotsIcon, PencilIcon, SmileIcon, TrashIcon } from './message-icons';
 import styles from './message-actions.module.css';
 
 // The pieces of a group message's actions, as drawn in desk/coach-1..3 and desk/rare-2: the smiley and ··· buttons,
@@ -56,7 +57,7 @@ export type MenuOpen = {
 };
 
 const LABEL: Record<MenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', remove: 'Remove message' };
-const ICON: Record<MenuItem, string> = { copy: '⧉', edit: '✎', delete: '🗑', remove: '🗑' };
+const ICON: Record<MenuItem, () => ReactNode> = { copy: () => <CopyIcon />, edit: () => <PencilIcon />, delete: () => <TrashIcon />, remove: () => <TrashIcon /> };
 
 function ReactionRow({ open, onReact, anchor, prefer, align }: { open: MenuOpen; onReact: (key: ReactionKey) => void; anchor: Box; prefer: 'up' | 'down'; align: 'start' | 'end' }) {
   const { ref, style } = usePlaced(anchor, prefer, align);
@@ -77,7 +78,7 @@ function ActionMenu({ open, onPick, anchor, prefer, align }: { open: MenuOpen; o
     <div ref={ref} role="menu" aria-label="Message actions" className={styles.menu} style={style}>
       {open.items.map((item) => (
         <button key={item} type="button" role="menuitem" className={cx(styles.menuItem, (item === 'delete' || item === 'remove') && styles.menuDanger)} onClick={() => onPick(item)}>
-          <span aria-hidden="true" className={styles.menuIcon}>{ICON[item]}</span>
+          <span aria-hidden="true" className={styles.menuIcon}>{ICON[item]()}</span>
           {LABEL[item]}
         </button>
       ))}
@@ -92,6 +93,10 @@ function ActionMenu({ open, onPick, anchor, prefer, align }: { open: MenuOpen; o
  */
 export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: MenuOpen; touch: boolean; onReact: (key: ReactionKey) => void; onPick: (item: MenuItem) => void; onClose: () => void }) {
   const layer = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   const showRow = open.canReact && (open.mode === 'react' || open.mode === 'both');
   const showMenu = open.items.length > 0 && (open.mode === 'actions' || open.mode === 'both');
   const align = open.mine && touch ? 'end' : 'start';
@@ -102,10 +107,10 @@ export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: M
     return () => cancelAnimationFrame(t);
   }, []);
   useEffect(() => {
-    const close = () => onClose();
+    const close = () => closeRef.current();
     window.addEventListener('resize', close);
     return () => window.removeEventListener('resize', close);
-  }, [onClose]);
+  }, []);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -140,7 +145,7 @@ export function MessageMenu({ open, touch, onReact, onPick, onClose }: { open: M
 export function ToolButton({ kind, onOpen, label }: { kind: 'react' | 'more'; onOpen: (el: HTMLElement) => void; label: string }) {
   return (
     <button type="button" className={cx(styles.tool, kind === 'react' ? styles.toolReact : styles.toolMore)} aria-label={label} aria-haspopup={kind === 'react' ? 'true' : 'menu'} data-tool={kind} onClick={(e) => onOpen(e.currentTarget)}>
-      <span aria-hidden="true">{kind === 'react' ? '☺' : '···'}</span>
+      {kind === 'react' ? <SmileIcon /> : <DotsIcon />}
     </button>
   );
 }
@@ -184,12 +189,18 @@ export function WhoReacted({
   const [touch] = useState(isTouchDevice);
   const emoji = (key: ReactionKey | null) => REACTIONS.find((r) => r.key === key)?.emoji ?? '';
   const ordered = [...rows].sort((a, b) => Number(b.userId === viewerId) - Number(a.userId === viewerId) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  // The caller's onClose is a new function on every render (a live update re-renders): it is read through a ref, and
+  // focus moves once, to the dialog itself, so it works with or without a button of your own to take a reaction off.
+  const closeRef = useRef(onClose);
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>('button')?.focus();
-    const close = () => onClose();
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    root.current?.focus();
+    const close = () => closeRef.current();
     window.addEventListener('resize', close);
     return () => window.removeEventListener('resize', close);
-  }, [onClose]);
+  }, []);
   const set = (el: HTMLDivElement | null) => {
     ref.current = el;
     root.current = el;
@@ -201,6 +212,25 @@ export function WhoReacted({
           e.stopPropagation();
           e.preventDefault();
           onClose();
+          return;
+        }
+        if (e.key !== 'Tab' || !root.current) return;
+        // Tab stays inside the dialog (it is modal).
+        const inside = [...root.current.querySelectorAll<HTMLElement>('button')];
+        const first = inside[0];
+        const last = inside.at(-1);
+        const at = document.activeElement;
+        if (!first || !last) {
+          e.preventDefault();
+        } else if (e.shiftKey && (at === first || at === root.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && at === last) {
+          e.preventDefault();
+          first.focus();
+        } else if (at === root.current) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
         }
       }}
     >
@@ -210,6 +240,7 @@ export function WhoReacted({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className={styles.who}
         style={pos ? ({ '--who-top': `${pos.top}px`, '--who-left': `${pos.left}px` } as React.CSSProperties) : { visibility: 'hidden' }}
       >
@@ -313,10 +344,10 @@ export function EditBar({
       }}
     >
       <div className={styles.editHead}>
-        <span aria-hidden="true" className={styles.editIcon}>✎</span>
+        <span aria-hidden="true" className={styles.editIcon}><PencilIcon size={16} /></span>
         <span className={styles.editTitle}>Edit message</span>
         <button type="button" className={styles.editCancel} aria-label="Cancel editing" onClick={onCancel}>
-          <span aria-hidden="true">×</span>
+          <CloseIcon size={18} />
         </button>
       </div>
       {over ? <ErrorText code="message_edit_too_late" className={styles.editError} /> : error ? <ErrorText code={error} className={styles.editError} /> : null}

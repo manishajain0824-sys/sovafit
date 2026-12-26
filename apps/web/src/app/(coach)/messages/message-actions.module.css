@@ -174,3 +174,15 @@ button.whoRow { cursor: pointer; }
 @media (max-width: 599.98px) {
   .editBar { padding: var(--ct-space-2) var(--ct-space-3) calc(var(--ct-space-2) + env(safe-area-inset-bottom)); }
 }
+.who:focus { outline: none; }
+
+/* ---------- Touch: the neighbours move apart (rules.png), measured after they moved ---------- */
+.acts[data-lifted='touch'] { margin-top: var(--room-above, 0); margin-bottom: var(--room-below, 0); }
+.composerWrap { display: contents; }
+.composerWrap[hidden] { display: none; }
+.metaActs { align-items: center; }
+@media (hover: none), (pointer: coarse) {
+  /* No iPhone callout or text selection on a bubble (the menu has Copy); a hold on a photo or link does not preview it. */
+  .acts [data-bubble] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .acts [data-bubble] a, .acts [data-bubble] img { -webkit-touch-callout: none; }
+}

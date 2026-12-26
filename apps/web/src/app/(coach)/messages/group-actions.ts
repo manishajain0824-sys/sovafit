@@ -145,14 +145,17 @@ export async function removeGroupMessage(messageId: string): Promise<Outcome> {
 // Nothing here is queued: with no connection the call fails and the screen goes back.
 
 /** `reaction` null takes your reaction off. */
-export async function setGroupReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome> {
+export async function setGroupReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome<{ row: { reaction: ReactionKey | null; updatedAt: string } | null }>> {
   const where = 'action:messages.setGroupReaction';
-  await requireCoach();
+  const { userId } = await requireCoach();
   if (!isId(messageId) || (reaction !== null && !MESSAGE_REACTION_KEYS.includes(reaction))) return fail('request_invalid', where);
   const supabase = await createServerSupabase();
   // The generated type has no null; null takes the reaction off.
   const { error } = await supabase.rpc('set_group_reaction', { p_message_id: messageId, p_reaction: reaction as string });
-  return error ? refused(error, 'message_react_failed', where) : { ok: true };
+  if (error) return refused(error, 'message_react_failed', where);
+  // The stored row (with the server's own time) wins over what the screen guessed.
+  const { data } = await supabase.from('group_message_reactions').select('reaction, updated_at').eq('message_id', messageId).eq('user_id', userId).maybeSingle();
+  return { ok: true, row: data ? { reaction: data.reaction as ReactionKey | null, updatedAt: data.updated_at } : null };
 }
 
 async function messageAfter(messageId: string): Promise<GroupMessageRow | null> {

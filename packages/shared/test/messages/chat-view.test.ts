@@ -130,10 +130,21 @@ describe('mergeFresh', () => {
   });
 });
 
+describe('reportCardParts wordsStay', () => {
+  const del = { deletedAt: '2026-12-24T10:00:00Z', deletedBy: 'marco', senderId: 'marco' };
+  it('is false when the sender deleted it and no words or photos are left in the report', () => {
+    expect(reportCardParts({ body: '', imageCount: 0, note: 'x', message: del }).wordsStay).toBe(false);
+  });
+  it('is true while the report still holds words or photos', () => {
+    expect(reportCardParts({ body: 'hi', imageCount: 0, note: '', message: del }).wordsStay).toBe(true);
+    expect(reportCardParts({ body: '', imageCount: 1, note: '', message: del }).wordsStay).toBe(true);
+  });
+});
+
 describe('reportCardParts', () => {
   const live = { deletedAt: null, deletedBy: null, senderId: 'marco' };
   it('leaves out words and note that were cleared after 90 days, and invents nothing', () => {
-    expect(reportCardParts({ body: '', imageCount: 0, note: '', message: live })).toEqual({ words: null, photos: 0, note: null, senderDeleted: false, coachRemoved: false });
+    expect(reportCardParts({ body: '', imageCount: 0, note: '', message: live })).toEqual({ words: null, photos: 0, note: null, senderDeleted: false, coachRemoved: false, wordsStay: false });
     expect(reportCardParts({ body: '   ', imageCount: 2, note: null, message: live })).toMatchObject({ words: null, photos: 2, note: null });
   });
   it('keeps the words as reported and the reporter\'s note', () => {

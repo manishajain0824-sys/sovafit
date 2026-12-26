@@ -18,11 +18,25 @@ vi.mock('@/components/ui', () => ({
     </button>
   ),
 }));
-vi.mock('./use-realtime', () => ({ useBrowserSupabase: () => ({}), useChanges: () => undefined, useOnWake: () => undefined }));
+const live: { onChange?: (table: string, row: unknown) => void } = {};
+vi.mock('./use-realtime', () => ({
+  useBrowserSupabase: () => ({}),
+  useChanges: (_s: unknown, _n: string, _specs: unknown, opts: { onChange: (table: string, row: unknown) => void }) => {
+    live.onChange = opts.onChange;
+  },
+  useOnWake: () => undefined,
+}));
 const ask = vi.fn();
 vi.mock('../community/use-confirm', () => ({ useConfirm: () => ({ ask, dialog: null }) }));
-vi.mock('./composer', () => ({ Composer: () => <div data-testid="composer" /> }));
-vi.mock('@/lib/touch-device', () => ({ isTouchDevice: () => false }));
+vi.mock('./composer', () => ({
+  Composer: ({ onSend, placeholder }: { onSend: (d: { body: string; files: File[] }) => void; placeholder?: string }) => (
+    <div data-testid="composer" data-placeholder={placeholder ?? 'Write a message'}>
+      <button type="button" data-testid="send" onClick={() => onSend({ body: 'hi', files: [] })} />
+    </div>
+  ),
+}));
+const touch = { on: false };
+vi.mock('@/lib/touch-device', () => ({ isTouchDevice: () => touch.on }));
 
 import type { ThreadActions, ThreadMessage, ThreadSource } from './thread';
 import { Thread } from './thread';
@@ -39,10 +53,14 @@ const msg = (over: Partial<ThreadMessage> & { id: string }): ThreadMessage => ({
   ...over,
 });
 
+let fromChange: ThreadSource['fromChange'] = () => ({});
 let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
   ask.mockReset();
+  touch.on = false;
+  fromChange = () => ({});
+  delete live.onChange;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -80,7 +98,7 @@ async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, no
     load: async () => [],
     markRead: async () => undefined,
     changes: [],
-    fromChange: () => ({}),
+    fromChange: (t, r) => fromChange(t, r),
     photoPaths: () => ({ full: 'f', thumb: 't' }),
     send: async () => ({ ok: false as const, code: 'message_send_failed' as const }),
     actions: a,
@@ -100,26 +118,27 @@ describe('group thread actions', () => {
   it('offers a client message Copy and Remove message, and no Report', async () => {
     await mount([msg({ id: 'm1' })], actions());
     click(tool('m1', 'more'));
-    expect(names('[role="menuitem"]')).toEqual(['⧉Copy', '🗑Remove message']);
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Remove message']);
     expect(document.body.textContent).not.toContain('Report');
   });
 
   it('offers own words Copy, Edit and Delete message inside 15 minutes, and drops Edit after', async () => {
     await mount([msg({ id: 'a', senderId: ME, createdAt: ago(2) }), msg({ id: 'b', senderId: ME, createdAt: ago(20) })], actions());
     click(tool('a', 'more'));
-    expect(names('[role="menuitem"]')).toEqual(['⧉Copy', '✎Edit', '🗑Delete message']);
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Edit', 'Delete message']);
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     // Esc closes the menu.
     act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(document.querySelector('[role="menu"]')).toBeNull();
     click(tool('b', 'more'));
-    expect(names('[role="menuitem"]')).toEqual(['⧉Copy', '🗑Delete message']);
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
   });
 
-  it('shows no buttons in a private thread (no actions)', async () => {
-    await mount([msg({ id: 'm1' })], undefined);
-    expect(tool('m1', 'more')).toBeNull();
-    expect(host.querySelector('[data-reaction-pill]')).toBeNull();
+  it('leaves a private thread exactly as it was: no buttons, no wrapper, no extra attributes', async () => {
+    await mount([msg({ id: 'm1', senderId: ME, body: 'Mine' }), msg({ id: 'm2', body: 'Theirs' })], undefined);
+    expect(host.querySelector('[data-tool], [data-reaction-pill], [data-bubble], [data-message-id], [data-mine], [data-lifted]')).toBeNull();
+    // Identical to what the thread drew before the group actions (checked against origin/main's thread.tsx).
+    expect(host.querySelector('[role="log"]')!.innerHTML.replace(/<time[^>]*>[^<]*<\/time>/g, '<time/>').replace(/<div class="_day_\w+">[^<]*<\/div>/, '<day/>')).toMatchInlineSnapshot(`"<day/><div class="_item_4d8b0f _itemMine_4d8b0f" data-message="sent"><div class="_bubble_4d8b0f"><p class="_text_4d8b0f">Mine</p></div><div class="_meta_4d8b0f"><time/><button type="button" class="_retry_4d8b0f" aria-label="Remove message">Remove</button></div></div><div class="_item_4d8b0f _itemTheirs_4d8b0f" data-message="sent"><span class="_sender_4d8b0f">priya</span><div class="_bubble_4d8b0f"><p class="_text_4d8b0f">Theirs</p></div><div class="_meta_4d8b0f"><time/><button type="button" class="_retry_4d8b0f" aria-label="Remove message">Remove</button></div></div>"`);
   });
 
   it('reacts: the pill shows at once, and a failure puts it back with the error', async () => {
@@ -173,7 +192,7 @@ describe('group thread actions', () => {
     await mount([msg({ id: 'm1', senderId: ME, createdAt: ago(1) })], a, <p>archived</p>);
     expect(tool('m1', 'react')).toBeNull();
     click(tool('m1', 'more'));
-    expect(names('[role="menuitem"]')).toEqual(['⧉Copy', '🗑Delete message']);
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
     expect(document.querySelector('[aria-label="React with fire"]')).toBeNull();
     act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     click(host.querySelector('[data-reaction-pill]')!);
@@ -240,5 +259,178 @@ describe('group thread actions', () => {
   it('a delete that arrives while a slow earlier copy is merged is not undone', async () => {
     await mount([msg({ id: 'm1', body: '', selfDeleted: true, deletedAt: ago(1) })], actions());
     expect(item('m1').textContent).toContain('This message was deleted');
+  });
+
+  it('puts the line under a bubble in the order it is seen: mine "··· time · Edited 💪", theirs "💪 time · Edited ···"', async () => {
+    const a = actions({
+      loadReactions: vi.fn(async () => [
+        { messageId: 'mine', userId: 'marco', reaction: 'muscle' as const, updatedAt: ago(1), name: 'Marco' },
+        { messageId: 'theirs', userId: 'marco', reaction: 'muscle' as const, updatedAt: ago(1), name: 'Marco' },
+      ]),
+    });
+    await mount([msg({ id: 'mine', senderId: ME, editedAt: ago(1), createdAt: ago(3) }), msg({ id: 'theirs', editedAt: ago(1) })], a);
+    const order = (id: string) => {
+      const parts = [item(id).querySelector('[class*="toolMeta"] [data-tool]'), item(id).querySelector('time'), [...item(id).querySelectorAll('span')].find((x) => x.textContent?.startsWith('· Edited')), item(id).querySelector('[data-reaction-pill]')];
+      return parts.map((el) => (el ? [...item(id).querySelectorAll('*')].indexOf(el) : -1));
+    };
+    const [moreM, timeM, editedM, pillM] = order('mine');
+    expect(moreM).toBeGreaterThan(-1);
+    expect(moreM! < timeM! && timeM! < editedM! && editedM! < pillM!).toBe(true);
+    const [moreT, timeT, editedT, pillT] = order('theirs');
+    expect(pillT! < timeT! && timeT! < editedT! && editedT! < moreT!).toBe(true);
+  });
+
+  it('press and hold: a 10 px jitter still opens it, a 20 px move does not, and the release does not open a link', async () => {
+    vi.useFakeTimers();
+    try {
+      await mount([msg({ id: 'm1', body: 'Look https://www.youtube.com/watch?v=dQw4w9WgXcQ' })], actions());
+      const bubble = item('m1').querySelector<HTMLElement>('[data-bubble]')!;
+      const pointer = (type: string, x: number, y: number) => {
+        const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperty(e, 'pointerType', { value: 'touch' });
+        act(() => void bubble.dispatchEvent(e));
+      };
+      pointer('pointerdown', 100, 100);
+      pointer('pointermove', 108, 106);
+      act(() => void vi.advanceTimersByTime(500));
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
+      expect(item('m1').getAttribute('data-lifted')).toBe('touch');
+      expect(item('m1').getAttribute('style')).toContain('--room-below');
+      // The release is not a tap on the link.
+      pointer('pointerup', 108, 106);
+      const link = bubble.querySelector('a')!;
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      act(() => void link.dispatchEvent(click));
+      expect(click.defaultPrevented).toBe(true);
+      act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      // Focus goes to the message's ··· (a bubble cannot take focus).
+      act(() => void vi.advanceTimersByTime(50));
+      expect((document.activeElement as HTMLElement | null)?.getAttribute('data-tool')).toBe('more');
+      act(() => void vi.advanceTimersByTime(500));
+
+      pointer('pointerdown', 100, 100);
+      pointer('pointermove', 100, 120);
+      act(() => void vi.advanceTimersByTime(500));
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('two quick taps: when the first fails after the second went through, the second stays', async () => {
+    const calls: Array<(r: { ok: boolean; code?: string; row?: unknown }) => void> = [];
+    const a = actions({ react: vi.fn(() => new Promise((resolve) => calls.push(resolve))) as never });
+    await mount([msg({ id: 'm1' })], a);
+    for (const key of ['fire', 'muscle']) {
+      click(tool('m1', 'react'));
+      act(() => void document.querySelector(`[aria-label="React with ${key}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    }
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('💪');
+    await act(async () => calls[1]!({ ok: true, row: { reaction: 'muscle', updatedAt: new Date().toISOString() } }));
+    await act(async () => calls[0]!({ ok: false, code: 'message_react_failed' }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('💪');
+    expect(host.querySelector('[data-error-code]')).toBeNull();
+  });
+
+  it('two quick taps: when the second fails, it goes back to the first that the server accepted', async () => {
+    const calls: Array<(r: { ok: boolean; code?: string; row?: unknown }) => void> = [];
+    const a = actions({ react: vi.fn(() => new Promise((resolve) => calls.push(resolve))) as never });
+    await mount([msg({ id: 'm1' })], a);
+    for (const key of ['fire', 'muscle']) {
+      click(tool('m1', 'react'));
+      act(() => void document.querySelector(`[aria-label="React with ${key}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    }
+    await act(async () => calls[0]!({ ok: true, row: { reaction: 'fire', updatedAt: new Date().toISOString() } }));
+    await act(async () => calls[1]!({ ok: false, code: 'message_react_failed' }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('🔥');
+    expect(host.querySelector('[data-error-code="message_react_failed"]')).not.toBeNull();
+  });
+
+  it('a live change is never ignored because this computer\'s clock runs ahead; the server row wins', async () => {
+    fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : {});
+    let done!: (r: unknown) => void;
+    const a = actions({ react: vi.fn(() => new Promise((resolve) => (done = resolve))) as never });
+    await mount([msg({ id: 'm1' })], a);
+    click(tool('m1', 'react'));
+    act(() => void document.querySelector('[aria-label="React with fire"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    // The server's own change comes first by Realtime, stamped by the server (earlier than this computer's "now").
+    act(() => live.onChange?.('group_message_reactions', { messageId: 'm1', userId: ME, reaction: 'clap', updatedAt: ago(1), name: 'Sam Mercer' }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+    await act(async () => done({ ok: true, row: { reaction: 'clap', updatedAt: ago(1) } }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+  });
+
+  it('keeps the write box mounted but hidden and unreachable while editing, and its hint in a group is "Message the group"', async () => {
+    await mount([msg({ id: 'm1', senderId: ME, createdAt: ago(1) })], actions());
+    const box = host.querySelector('[data-testid="composer"]')!;
+    expect(box.getAttribute('data-placeholder')).toBe('Message the group');
+    const wrap = box.parentElement!;
+    expect(wrap.hasAttribute('hidden')).toBe(false);
+    click(tool('m1', 'more'));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Edit'))!);
+    expect(host.querySelector('[data-testid="composer"]')).toBe(box);
+    expect(wrap.hasAttribute('hidden') && wrap.hasAttribute('inert')).toBe(true);
+    act(() => void host.querySelector('form')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="composer"]')).toBe(box);
+    expect(wrap.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('a private thread keeps today\'s hint, "Write a message"', async () => {
+    await mount([msg({ id: 'm1' })], undefined);
+    expect(host.querySelector('[data-testid="composer"]')!.getAttribute('data-placeholder')).toBe('Write a message');
+  });
+
+  it('clears the action error when a menu opens or a message is sent', async () => {
+    const a = actions({ react: vi.fn(async () => ({ ok: false as const, code: 'message_react_failed' as const })) });
+    await mount([msg({ id: 'm1' })], a);
+    const fail = async () => {
+      click(tool('m1', 'react'));
+      await act(async () => void document.querySelector('[aria-label="React with fire"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      expect(host.querySelector('[data-error-code="message_react_failed"]')).not.toBeNull();
+    };
+    await fail();
+    click(tool('m1', 'more'));
+    expect(host.querySelector('[data-error-code]')).toBeNull();
+    act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await fail();
+    await act(async () => void host.querySelector<HTMLElement>('[data-testid="send"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.querySelector('[data-error-code="message_react_failed"]')).toBeNull();
+  });
+
+  it('a coach removing the message while you edit it keeps the bar and the words, and Save shows the message_gone text', async () => {
+    const a = actions({ edit: vi.fn(async () => ({ ok: false as const, code: 'message_gone' as const })) });
+    await mount([msg({ id: 'm1', senderId: ME, body: 'Draft words', createdAt: ago(1) })], a);
+    click(tool('m1', 'more'));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Edit'))!);
+    const area = () => host.querySelector<HTMLTextAreaElement>('textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Draft words, changed');
+      area().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    fromChange = () => ({ message: msg({ id: 'm1', senderId: ME, body: '', removed: true, deletedAt: new Date().toISOString(), createdAt: ago(1) }) });
+    act(() => live.onChange?.('group_messages', {}));
+    expect(item('m1').textContent).toContain('Message removed');
+    expect(host.textContent).toContain('Edit message');
+    expect(area().value).toBe('Draft words, changed');
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
+    await act(async () => void save.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.querySelector('[data-error-code="message_gone"]')).not.toBeNull();
+    expect(area().value).toBe('Draft words, changed');
+  });
+
+  it('on touch, the row and menu follow the lifted bubble after the room opens and after a scroll', async () => {
+    touch.on = true;
+    await mount([msg({ id: 'm1' })], actions());
+    let top = 300;
+    const bubble = item('m1').querySelector<HTMLElement>('[data-bubble]')!;
+    bubble.getBoundingClientRect = () => ({ top, left: 20, width: 100, height: 40, right: 120, bottom: top + 40, x: 20, y: top, toJSON: () => ({}) });
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('innerWidth', 400);
+    click(tool('m1', 'more'));
+    const rowTop = () => Number.parseFloat((document.querySelector<HTMLElement>('[data-testid="reaction-row"]')!).style.top);
+    const before = rowTop();
+    top = 200;
+    act(() => void host.querySelector('[role="log"]')!.dispatchEvent(new Event('scroll', { bubbles: true })));
+    expect(rowTop()).toBeLessThan(before);
   });
 });

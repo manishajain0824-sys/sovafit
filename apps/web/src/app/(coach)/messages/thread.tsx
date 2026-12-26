@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   applyMessageReaction,
   canEditMessage,
@@ -66,7 +66,7 @@ export type ThreadActions = {
   nameOf: (userId: string) => string;
   loadReactions: (messageIds: string[]) => Promise<ReactionEntry[]>;
   /** `null` takes the reaction off. */
-  react: (messageId: string, key: ReactionKey | null) => Promise<{ ok: true } | ActionFailure>;
+  react: (messageId: string, key: ReactionKey | null) => Promise<{ ok: true; row?: { reaction: ReactionKey | null; updatedAt: string } | null } | ActionFailure>;
   edit: (messageId: string, body: string) => Promise<{ ok: true; message: ThreadMessage } | ActionFailure>;
   delete: (messageId: string) => Promise<{ ok: true; message: ThreadMessage } | ActionFailure>;
 };
@@ -94,13 +94,21 @@ export type ThreadSource = {
 
 /** What a stored message of an actions-enabled thread needs from the Thread to draw its buttons and pill. */
 type BubbleActs = {
-  lifted: boolean;
+  /** Open menu on this message: 'touch' moves the neighbours apart (room above and under), 'mouse' moves nothing. */
+  lifted: false | 'mouse' | 'touch';
+  roomAbove: number;
+  roomBelow: number;
   canReact: boolean;
   pill: ReturnType<typeof reactionPill>;
   onOpen: (el: HTMLElement, mode: 'react' | 'actions') => void;
   onHold: (el: HTMLElement) => void;
   onWho: (el: HTMLElement) => void;
 };
+
+/** A finger may move this far during a press and hold without cancelling it. */
+const HOLD_SLOP_PX = 10;
+/** The time of a reaction that only the screen has seen yet: older than any the server can send. */
+const GUESS_TIME = '1970-01-01T00:00:00.000Z';
 
 type Pending = OutboxItem & { photoIds: string[]; files: File[]; previews: string[]; error?: FieldError | undefined };
 type Compressed = { full: Blob; thumb: Blob; ext: PhotoExt };
@@ -200,75 +208,123 @@ function Bubble({
     ? pending.previews.map((src) => ({ full: src, thumb: undefined }))
     : item.imagePaths.map((p) => ({ full: urls[p], thumb: urls[thumbPathOf(p)] }));
   const live = menu && stored && !deleted ? menu : undefined;
-  const edited = stored && !deleted ? editedLabel(stored.editedAt) : null;
+  const edited = menu && stored && !deleted ? editedLabel(stored.editedAt) : null;
+  // Press and hold (touch): moves of up to 10 px (a real finger jitters) do not cancel it; once it has fired, the
+  // release must not open a photo or link, and the timer and "contextmenu" (the same hold) open the menu only once.
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const fire = (el: HTMLElement) => {
+    stopHold();
+    held.current = true;
+    live?.onHold(el);
+  };
+  const toolMeta = live ? (
+    <span className={acts.toolMeta}>
+      <ToolButton kind="more" label="More actions" onOpen={(el) => live.onOpen(el, 'actions')} />
+    </span>
+  ) : null;
+  const pill = live?.pill ? <ReactionPill model={live.pill} onOpen={live.onWho} /> : null;
+  const bubble = (
+    <div
+      ref={bubbleRef}
+      data-bubble={menu ? '' : undefined}
+      className={cx(styles.bubble, pending?.state === 'failed' && styles.bubbleFailed)}
+      onPointerDown={
+        live
+          ? (e: ReactPointerEvent) => {
+              held.current = false;
+              if (e.pointerType !== 'touch' || !bubbleRef.current) return;
+              stopHold();
+              start.current = { x: e.clientX, y: e.clientY };
+              const el = bubbleRef.current;
+              hold.current = setTimeout(() => fire(el), 450);
+            }
+          : undefined
+      }
+      onPointerUp={
+        live
+          ? () => {
+              stopHold();
+              // The click that follows a hold comes straight after the release.
+              if (held.current) setTimeout(() => (held.current = false), 400);
+            }
+          : undefined
+      }
+      onPointerCancel={live ? stopHold : undefined}
+      onPointerMove={
+        live
+          ? (e: ReactPointerEvent) => {
+              const from = start.current;
+              if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > HOLD_SLOP_PX) stopHold();
+            }
+          : undefined
+      }
+      onClickCapture={
+        live
+          ? (e) => {
+              if (!held.current) return;
+              e.preventDefault();
+              e.stopPropagation();
+              held.current = false;
+            }
+          : undefined
+      }
+      onContextMenu={
+        live
+          ? (e) => {
+              if (!isTouchDevice() || !bubbleRef.current) return;
+              e.preventDefault();
+              if (!held.current) fire(bubbleRef.current);
+            }
+          : undefined
+      }
+    >
+      {removed ? <p className={cx(styles.text, styles.gone)}>Message removed</p> : null}
+      {selfDeleted ? <p className={cx(styles.text, styles.gone)}>{deletedLine('sender', mine)}</p> : null}
+      {photos.length > 0 ? (
+        <div className={styles.photos}>
+          {photos.map((p, i) => (
+            <a key={i} className={styles.photo} href={p.full} target="_blank" rel="noreferrer" aria-label={`Open photo ${i + 1}`}>
+              {p.full ? <SharpPhoto full={p.full} thumb={p.thumb} alt={`Photo ${i + 1}`} maxHeight="360px" /> : null}
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {item.body ? <p className={styles.text}>{item.body}</p> : null}
+      {stored?.expired && !deleted ? <p className={cx(styles.text, styles.gone)}>Photo no longer kept</p> : null}
+      {youtube.map((id) => (
+        <a key={id} className={styles.youtube} href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
+          {/* eslint-disable-next-line @next/next/no-img-element -- YouTube's public thumbnail */}
+          <img src={`https://img.youtube.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" />
+          <span>Watch on YouTube</span>
+        </a>
+      ))}
+    </div>
+  );
   return (
     <div
       className={cx(styles.item, mine ? styles.itemMine : styles.itemTheirs, menu && acts.acts)}
       data-message={pending ? 'pending' : 'sent'}
-      data-message-id={stored?.id}
-      data-mine={mine || undefined}
+      data-message-id={menu ? stored?.id : undefined}
+      data-mine={menu ? mine || undefined : undefined}
       data-lifted={live?.lifted || undefined}
+      style={live?.lifted === 'touch' ? ({ '--room-above': `${live.roomAbove}px`, '--room-below': `${live.roomBelow}px` } as React.CSSProperties) : undefined}
     >
       {sender ? <span className={styles.sender}>{sender}</span> : null}
-      <div className={live ? cx(acts.row, mine && acts.rowMine) : undefined}>
-        <div
-          ref={bubbleRef}
-          data-bubble=""
-          className={cx(styles.bubble, pending?.state === 'failed' && styles.bubbleFailed)}
-          // Press and hold (touch) opens the reactions and the menu; so does a long press that sends "contextmenu".
-          onPointerDown={
-            live
-              ? (e: ReactPointerEvent) => {
-                  if (e.pointerType !== 'touch' || !bubbleRef.current) return;
-                  stopHold();
-                  const el = bubbleRef.current;
-                  hold.current = setTimeout(() => live.onHold(el), 450);
-                }
-              : undefined
-          }
-          onPointerUp={live ? stopHold : undefined}
-          onPointerCancel={live ? stopHold : undefined}
-          onPointerMove={live ? stopHold : undefined}
-          onContextMenu={
-            live
-              ? (e) => {
-                  if (!isTouchDevice() || !bubbleRef.current) return;
-                  e.preventDefault();
-                  live.onHold(bubbleRef.current);
-                }
-              : undefined
-          }
-        >
-          {removed ? <p className={cx(styles.text, styles.gone)}>Message removed</p> : null}
-          {selfDeleted ? <p className={cx(styles.text, styles.gone)}>{deletedLine('sender', mine)}</p> : null}
-          {photos.length > 0 ? (
-            <div className={styles.photos}>
-              {photos.map((p, i) => (
-                <a key={i} className={styles.photo} href={p.full} target="_blank" rel="noreferrer" aria-label={`Open photo ${i + 1}`}>
-                  {p.full ? <SharpPhoto full={p.full} thumb={p.thumb} alt={`Photo ${i + 1}`} maxHeight="360px" /> : null}
-                </a>
-              ))}
-            </div>
-          ) : null}
-          {item.body ? <p className={styles.text}>{item.body}</p> : null}
-          {stored?.expired && !deleted ? <p className={cx(styles.text, styles.gone)}>Photo no longer kept</p> : null}
-          {youtube.map((id) => (
-            <a key={id} className={styles.youtube} href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element -- YouTube's public thumbnail */}
-              <img src={`https://img.youtube.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" />
-              <span>Watch on YouTube</span>
-            </a>
-          ))}
-        </div>
-        {live ? (
+      {live ? (
+        <div className={cx(acts.row, mine && acts.rowMine)}>
+          {bubble}
           <span className={acts.tools}>
             {live.canReact ? <ToolButton kind="react" label="React" onOpen={(el) => live.onOpen(el, 'react')} /> : null}
             <ToolButton kind="more" label="More actions" onOpen={(el) => live.onOpen(el, 'actions')} />
           </span>
-        ) : null}
-      </div>
-      <div className={styles.meta}>
-        {live?.pill ? <ReactionPill model={live.pill} onOpen={live.onWho} /> : null}
+        </div>
+      ) : (
+        bubble
+      )}
+      {/* Reading and Tab order match what is seen: mine "··· time · Edited 💪", theirs "💪 time · Edited ···". */}
+      <div className={cx(styles.meta, live && acts.metaActs)}>
+        {mine ? toolMeta : pill}
         {pending ? (
           pending.state === 'sending' ? (
             <span>Sending…</span>
@@ -283,11 +339,7 @@ function Bubble({
         )}
         {edited ? <span>· {edited}</span> : null}
         {seen ? <span>Seen</span> : null}
-        {live ? (
-          <span className={acts.toolMeta}>
-            <ToolButton kind="more" label="More actions" onOpen={(el) => live.onOpen(el, 'actions')} />
-          </span>
-        ) : null}
+        {mine ? pill : toolMeta}
         {onRemove && stored && !deleted && !menu ? (
           <button type="button" className={styles.retry} onClick={onRemove} aria-label="Remove message">
             Remove
@@ -544,6 +596,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       previews: draft.files.map((f) => URL.createObjectURL(f)),
     };
     stick.current = true;
+    setActionError(null);
     setPending((prev) => [...prev, p]);
     void deliver(p);
   }
@@ -561,8 +614,12 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
 
   function closeMenu(restoreFocus = true) {
     const back = menu?.returnTo;
+    const messageId = menu?.id;
     setMenu(null);
-    if (restoreFocus && back) requestAnimationFrame(() => (back.isConnected ? back.focus() : undefined));
+    if (!restoreFocus || !messageId) return;
+    // Back to the button that opened it; after a press and hold (a bubble cannot take focus) to the message's ···.
+    if (back?.isConnected && back.hasAttribute('data-tool')) requestAnimationFrame(() => back.focus());
+    else focusMore(messageId);
   }
 
   function openMenu(messageId: string, trigger: HTMLElement, mode: 'react' | 'actions' | 'both') {
@@ -572,9 +629,9 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     const bubbleEl = itemEl?.querySelector<HTMLElement>('[data-bubble]') ?? trigger;
     // Touch (press and hold, or ···): the bubble is lifted and shows both the row and the menu.
     const touch = mode === 'both' || isTouchDevice();
-    if (touch) itemEl?.scrollIntoView?.({ block: 'center' });
     const mineMsg = m.senderId === me;
     setWho(null);
+    setActionError(null);
     setMenu({
       id: m.id,
       mode: touch ? 'both' : mode,
@@ -582,7 +639,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       bubble: boxOf(bubbleEl),
       mine: mineMsg,
       touch,
-      returnTo: trigger,
+      returnTo: trigger.hasAttribute('data-tool') ? trigger : null,
       canReact: canReactToMessage({ deleted: Boolean(m.deletedAt), archived: actions.archived }),
       myReaction: (reactions[m.id] ?? []).find((r) => r.userId === me)?.reaction ?? null,
       items: messageMenuItems({
@@ -595,22 +652,56 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     });
   }
 
+  /** Measures the lifted bubble again (after the neighbours moved apart, and after every scroll) so the row and menu follow it. */
+  const remeasure = useCallback(() => {
+    setMenu((cur) => {
+      if (!cur?.touch) return cur;
+      const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${cur.id}"] [data-bubble]`);
+      return el ? { ...cur, bubble: boxOf(el) } : cur;
+    });
+  }, []);
+  const liftedId = menu?.touch ? menu.id : null;
+  useLayoutEffect(() => {
+    if (!liftedId) return;
+    // The room above and under is in place by now: bring the message to the middle, then measure.
+    listRef.current?.querySelector<HTMLElement>(`[data-message-id="${liftedId}"]`)?.scrollIntoView?.({ block: 'center' });
+    remeasure();
+  }, [liftedId, remeasure]);
+
+  // Per message: the newest tap, the last row the server accepted (what an undo goes back to) and its tap number.
+  const reactTaps = useRef(new Map<string, { latest: number; settled: MessageReactionRow | undefined; settledAt: number; started: boolean }>());
   async function react(messageId: string, key: ReactionKey | null) {
     if (!actions) return;
-    const before = (reactions[messageId] ?? []).find((r) => r.userId === me);
+    const mine = (list: MessageReactionRow[] | undefined) => (list ?? []).find((r) => r.userId === me);
     const put = (row: MessageReactionRow | undefined) =>
       setReactions((prev) => ({ ...prev, [messageId]: [...(prev[messageId] ?? []).filter((r) => r.userId !== me), ...(row ? [row] : [])] }));
-    put(key === null ? (before ? { ...before, reaction: null } : undefined) : { userId: me, reaction: key, updatedAt: new Date().toISOString(), name: actions.meName });
+    let taps = reactTaps.current.get(messageId);
+    if (!taps) {
+      taps = { latest: 0, settled: mine(reactions[messageId]), settledAt: 0, started: false };
+      reactTaps.current.set(messageId, taps);
+    }
+    const tap = ++taps.latest;
+    const before = mine(reactions[messageId]);
+    // The guess uses the oldest possible time: any change that arrives live (including the server's copy of this one) is newer.
+    const guess: MessageReactionRow | undefined = key === null ? (before ? { ...before, reaction: null, updatedAt: GUESS_TIME } : undefined) : { userId: me, reaction: key, updatedAt: GUESS_TIME, name: actions.meName };
+    put(guess);
     setActionError(null);
-    // Nothing waits in a queue: a refused or failed tap goes back to how it was, and the error shows.
+    // Nothing waits in a queue. Only the newest tap may undo, and it goes back to the last row the server accepted.
     const undo = (code: ErrorCode) => {
-      put(before);
+      if (tap !== taps.latest) return;
+      put(taps.settled);
       setActionError(code);
       if (code === 'message_gone') refetch();
     };
     try {
       const r = await actions.react(messageId, key);
-      if (!r.ok) undo(r.code);
+      if (!r.ok) return undo(r.code);
+      if (tap > taps.settledAt) {
+        taps.settledAt = tap;
+        // The server's row wins over the guess (and over this computer's clock).
+        taps.settled = r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : guess;
+      }
+      if (tap === taps.latest && r.row !== undefined) put(r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : undefined);
     } catch (e) {
       undo(failureCode(e, 'message_react_failed'));
     }
@@ -711,13 +802,16 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         menu={
           actions && stored
             ? {
-                lifted: menu?.id === stored.id,
+                lifted: menu?.id === stored.id ? (menu.touch ? 'touch' : 'mouse') : false,
+                roomAbove: menu?.canReact ? 60 : 0,
+                roomBelow: menu ? menu.items.length * 44 + 24 : 0,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
                 pill: stored.deletedAt ? null : reactionPill(messageReactionSummary(reactions[stored.id] ?? [], me)),
                 onOpen: (el, mode) => openMenu(stored.id, el, mode),
                 onHold: (el) => openMenu(stored.id, el, 'both'),
                 onWho: (el) => {
                   setMenu(null);
+                  setActionError(null);
                   setWho({ id: stored.id, anchor: boxOf(el), returnTo: el });
                 },
               }
@@ -737,6 +831,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          remeasure();
         }}
       >
         {hasMore ? (
@@ -752,9 +847,16 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           setEditing(null);
           focusMore(editing.id);
         }} />
-      ) : (
-        (note ?? <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} />)
-      )}
+      ) : null}
+      {note ??
+        (actions ? (
+          // Kept mounted while editing (photos in the box would be lost), but hidden and out of reach.
+          <div className={acts.composerWrap} hidden={editing !== null} inert={editing !== null}>
+            <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} placeholder="Message the group" />
+          </div>
+        ) : (
+          <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} />
+        ))}
       {menu && !isGone(menu.id) ? (
         <MessageMenu open={menu} touch={menu.touch} onReact={(key) => {
           const next = nextReactionOnTap(reactions[menu.id] ?? [], me, key);
