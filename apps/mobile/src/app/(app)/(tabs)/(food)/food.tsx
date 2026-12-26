@@ -27,6 +27,7 @@ import { sendFoodAdd } from '@/lib/add-food-flow';
 import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, takeFoodLine, type FoodAddedLine, type FoodFailedLine } from '@/lib/food-added-line';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, findItemIdByKey, isMealGone } from '@/lib/food-items-api';
 import { undoQuickAddSafely } from '@/lib/food-search-flow';
+import { kcalCardWait } from '@/lib/kcal-card-wait';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { foodDayReset } from '@/lib/food-day-reset';
@@ -255,6 +256,8 @@ export default function FoodScreen() {
   const dayName = day === today ? 'Next up' : formatPlainLongWeekday(day);
   const logLabel = heroLogLabel(day, today);
   // Loading (mockup rule): grey rows in the list's shape, never "Loading…" or the meals card flashing before the plan.
+  // The calorie card: grey shapes until the day (and, for an empty day, the targets) are read; see kcalCardWait.
+  const cardWait = kcalCardWait({ dayStatus: status, mealCount: meals.length, hasTargets: dayTarget.targets !== null, targets: food.targetsRead });
   const loading = !showWeek && ((plan.status === 'loading' && !plan.data) || (status === 'loading' && meals.length === 0 && !showList));
   const earlier = weeksBack < MAX_WEEKS_BACK - 1 ? () => pickDay(addDays(day, -7)) : null;
   const later = weeksBack > 0 ? () => { const n = addDays(day, 7); pickDay(n > today ? today : n); } : null;
@@ -360,7 +363,7 @@ export default function FoodScreen() {
           <WeekPlanCard week={week} />
         </>
       ) : (
-        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null}>
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} loading={cardWait.loading} noTargetsLine={cardWait.noTargetsLine}>
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
         </KcalCard>
       )}

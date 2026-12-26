@@ -10,6 +10,7 @@ import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
 import { kcalCardLight } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
+import { Skeleton } from '@/components/ui/skeleton';
 import { font } from './food-type';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
@@ -29,6 +30,8 @@ export function KcalCard({
   kind = null,
   eaten = 0,
   kcalTarget = null,
+  loading = false,
+  noTargetsLine = true,
   children,
 }: {
   card: KcalCardData;
@@ -38,6 +41,10 @@ export function KcalCard({
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the number. */
   eaten?: number;
   kcalTarget?: number | null;
+  /** That day's food is still being read (nothing saved for it yet): grey shapes where the numbers go, never zeros (MJ 24 Dec, pic-2). */
+  loading?: boolean;
+  /** False until the targets were really read and there are none: the card never says "hasn't set targets yet" before it knows. */
+  noTargetsLine?: boolean;
   /** The add row (Search, Scan, Manual, Recipes), drawn at the bottom of the card. */
   children?: ReactNode;
 }) {
@@ -48,23 +55,32 @@ export function KcalCard({
   const on = lt ? { color: lt.on } : styles.on;
   const muted = lt ? { color: lt.on2 } : styles.muted;
   const line = kcalLeftLine(eaten, kcalTarget);
+  // Dark: the card is filled with the `loading` colour itself, so its shapes take the card's track colour to be seen.
+  const shape = lt ? undefined : trackOnFeature;
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
-  const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
+  const footer = card.hasTargets ? byYou : noTargetsLine ? "Your coach hasn't set targets yet" : null;
   // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">
       <View style={styles.headRow}>
-        <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={`${line.headline} ${line.caption}`} />
-        <View style={styles.headText}>
-          <Text style={[styles.big, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
-            {line.headline}
-          </Text>
-          <Text style={[font(500, 13), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
-            {line.caption}
-          </Text>
-        </View>
-        {chip ? (
+        <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={!loading && kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={loading ? 'Loading' : `${line.headline} ${line.caption}`} />
+        {loading ? (
+          <View style={[styles.headText, styles.headLoading]} testID="food-kcal-loading">
+            <Skeleton color={shape} width="78%" height={26} radius={8} />
+            <Skeleton color={shape} width="34%" height={10} radius={5} />
+          </View>
+        ) : (
+          <View style={styles.headText}>
+            <Text style={[styles.big, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+              {line.headline}
+            </Text>
+            <Text style={[font(500, 13), muted]} testID="food-kcal-caption" maxFontSizeMultiplier={1.6}>
+              {line.caption}
+            </Text>
+          </View>
+        )}
+        {chip && !loading ? (
           <View style={styles.chip} testID="food-day-kind">
             <Text style={[font(800, 12), on]}>{chip}</Text>
           </View>
@@ -76,6 +92,14 @@ export function KcalCard({
           const color = lt ? lt.macro[b.key] : macroColor[b.key];
           return (
             <View key={b.key} style={styles.macro}>
+              {loading ? (
+                <>
+                  <Skeleton color={shape} width="55%" height={12} radius={6} />
+                  <Text style={[font(500, 12), muted]}>{NAMES[b.key]}</Text>
+                  <Skeleton color={shape} width="100%" height={5} radius={3} />
+                </>
+              ) : (
+                <>
               {/* One line at every text size: at the largest Dynamic Type the number shrinks to fit its column instead of wrapping mid-number. */}
               <Text style={[font(500, 12), muted]} testID={`food-bar-${b.key}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
                 <Text style={[font(800, 13), on]}>{b.eaten}</Text>
@@ -88,6 +112,8 @@ export function KcalCard({
                   <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
                 </View>
               ) : null}
+                </>
+              )}
             </View>
           );
         })}
@@ -140,6 +166,7 @@ const styles = StyleSheet.create({
   chip: { minHeight: 24, paddingHorizontal: 10, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
   ring: { alignItems: 'center', justifyContent: 'center' },
   headRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 },
+  headLoading: { gap: 6 },
   headText: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
   // The big number (UI rules §1.10).
   big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 26, lineHeight: 30, color: onFeature },

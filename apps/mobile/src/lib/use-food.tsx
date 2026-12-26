@@ -23,6 +23,7 @@ import { logMealsVia } from './log-meals';
 import { putAdded, type AddedFood } from './added-food';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, withoutDeleted, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
+import type { TargetsRead } from './kcal-card-wait';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { sendAsOutbox } from './send-as';
@@ -47,6 +48,8 @@ type FoodState = {
   dayFeedback: (day: IsoDate, eaten: number | null, target: number | null) => Feedback | null;
   weekFeedback: (week: WeekView) => Feedback | null;
   /** Who set the active goal (null until known, e.g. offline): the card says "Changed by you" for the client's own. */
+  /** Whether the coach's targets were really read (a null `targets` alone can't tell "none" from "not read yet"). */
+  targetsRead: TargetsRead;
   goalSource: GoalSource | null;
   /** The one-line confirmation after the client saved their goals (shown once on the Food tab). */
   goalNotice: string | null;
@@ -120,6 +123,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const daysRef = useRef(days);
   daysRef.current = days;
   const [targets, setTargets] = useState<MacroTargets | null>(null);
+  const [targetsRead, setTargetsRead] = useState<TargetsRead>('unknown');
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
   const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
   const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
@@ -277,8 +281,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       await Promise.all([
         refreshDay(day),
         fetchTargets(me, workspaceId)
-          .then(setTargets)
-          .catch(() => undefined),
+          .then((t) => {
+            setTargets(t);
+            setTargetsRead('read');
+          })
+          // A failed read keeps what was read before; with nothing read, the card must not say "no targets".
+          .catch(() => setTargetsRead((s) => (s === 'read' ? s : 'failed'))),
         fetchGoalSource(me, workspaceId)
           .then(setGoalSource)
           .catch(() => undefined),
@@ -336,6 +344,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         return out;
       },
       targets,
+      targetsRead,
       goalSource,
       goalNotice,
       setGoalNotice,
@@ -381,7 +390,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, deleted, targets, plan, goalSource, goalNotice, loadDay, putAddedFood, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
+  }, [days, ops, deleted, targets, targetsRead, plan, goalSource, goalNotice, loadDay, putAddedFood, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
