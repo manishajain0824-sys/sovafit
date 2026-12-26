@@ -60,16 +60,18 @@ export function applyMessageReaction(rows: readonly MessageReactionRow[], change
  * Each snapshot row merges like a live change (an older one never wins). A held reaction missing from the snapshot was
  * taken off while the page was away, so it goes, unless `untouched(userId)` says a live change or tap for that person
  * came after the read began (then the held row is newer than the snapshot). A held taken-off marker stays: it keeps
- * an older row from coming back.
+ * an older row from coming back. A person `pinned` (my own tap that is still being saved, or made after the read began)
+ * keeps the held row whatever the snapshot says: my tap is dated before any server row, so the date can't decide.
  */
 export function reconcileMessageReactions(
   held: readonly MessageReactionRow[],
   snapshot: readonly MessageReactionRow[],
   untouched: (userId: string) => boolean,
+  pinned: (userId: string) => boolean = () => false,
 ): MessageReactionRow[] {
   const inSnapshot = new Set(snapshot.map((r) => r.userId));
-  const kept = held.filter((r) => inSnapshot.has(r.userId) || r.reaction === null || !untouched(r.userId));
-  return snapshot.reduce<MessageReactionRow[]>((rows, r) => applyMessageReaction(rows, r), kept);
+  const kept = held.filter((r) => pinned(r.userId) || inSnapshot.has(r.userId) || r.reaction === null || !untouched(r.userId));
+  return snapshot.filter((r) => !pinned(r.userId)).reduce<MessageReactionRow[]>((rows, r) => applyMessageReaction(rows, r), kept);
 }
 
 export const MESSAGE_REACTION_KEYS: readonly ReactionKey[] = REACTIONS.map((r) => r.key);

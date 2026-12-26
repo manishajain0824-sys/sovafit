@@ -137,4 +137,20 @@ describe('reconcileMessageReactions (a read that returns only the reactions stil
   it('an empty snapshot with nothing touched clears the message', () => {
     expect(reconcileMessageReactions([row('a', 'fire', ago(2000))], [], always)).toEqual([]);
   });
+  it('a pinned person keeps the held row whatever the snapshot says (my own tap not yet settled)', () => {
+    const pinned = (u: string) => u === 'a';
+    const guess = '1970-01-01T00:00:00.000Z';
+    // my tap puts fire (dated 1970); the snapshot has my old heart, which would win by date
+    expect(reconcileMessageReactions([row('a', 'fire', guess)], [row('a', 'heart', ago(5000))], always, pinned).map((r) => r.reaction)).toEqual(['fire']);
+    // my tap takes mine off (marker dated 1970); the snapshot still lists it
+    expect(reconcileMessageReactions([row('a', null, guess)], [row('a', 'heart', ago(5000))], always, pinned)[0]?.reaction).toBeNull();
+    // nothing held for me (took off a reaction that was never shown): the snapshot row is not drawn
+    expect(reconcileMessageReactions([], [row('a', 'heart', ago(5000)), row('b', 'clap', ago(5000))], always, pinned).map((r) => r.userId)).toEqual(['b']);
+    // a pinned held row stays even when the snapshot lacks it
+    expect(reconcileMessageReactions([row('a', 'fire', guess)], [], always, pinned).map((r) => r.userId)).toEqual(['a']);
+  });
+  it('once nothing is pinned a later snapshot wins again over a row dated 1970', () => {
+    const next = reconcileMessageReactions([row('a', 'fire', '1970-01-01T00:00:00.000Z')], [row('a', 'heart', ago(5000))], always, () => false);
+    expect(next.map((r) => r.reaction)).toEqual(['heart']);
+  });
 });

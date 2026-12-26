@@ -614,6 +614,108 @@ describe('group thread actions', () => {
     });
   });
 
+  describe('reads that overlap, and my own taps', () => {
+    const entry = (userId: string, reaction: 'heart' | 'muscle' | 'fire' | 'clap' | 'laugh' | 'party', at = ago(10)) => ({ messageId: 'm1', userId, reaction, updatedAt: at, name: userId });
+    const pill = () => host.querySelector('[data-reaction-pill]')?.textContent ?? null;
+    const pick = (key: string) => {
+      click(tool('m1', 'react'));
+      act(() => void document.querySelector(`[aria-label="React with ${key}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    };
+    type Wait = { ok: (v: unknown) => void; fail: (e: unknown) => void };
+    const slowReads = (loadReactions: ReturnType<typeof vi.fn>) => {
+      const waits: Wait[] = [];
+      loadReactions.mockImplementation(() => new Promise((ok, fail) => waits.push({ ok, fail })) as never);
+      return waits;
+    };
+
+    it('two reads of one message answering in reverse: the older answer is ignored (nothing comes back, nothing is lost)', async () => {
+      const loadReactions = vi.fn(async () => [entry('marco', 'muscle')]);
+      await mount([msg({ id: 'm1' })], actions({ loadReactions }));
+      const waits = slowReads(loadReactions);
+      await act(async () => live.onReady?.());
+      await act(async () => live.onReady?.());
+      expect(waits).toHaveLength(2);
+      // Between the two reads priya reacted and marco took his off: only the second read knows.
+      await act(async () => waits[1]!.ok([entry('priya', 'fire', ago(1))]));
+      expect(pill()).toBe('🔥');
+      await act(async () => waits[0]!.ok([entry('marco', 'muscle', ago(10))]));
+      expect(pill()).toBe('🔥');
+    });
+
+    it('a failed newer read does not count as applied: the older good answer still lands', async () => {
+      const loadReactions = vi.fn(async () => [entry('marco', 'muscle')]);
+      await mount([msg({ id: 'm1' })], actions({ loadReactions }));
+      const waits = slowReads(loadReactions);
+      await act(async () => live.onReady?.());
+      await act(async () => live.onReady?.());
+      await act(async () => waits[1]!.fail(new Error('offline')));
+      await act(async () => waits[0]!.ok([entry('marco', 'muscle'), entry('priya', 'fire')]));
+      expect(pill()).toBe('💪🔥2');
+    });
+
+    it('read begins, then my tap, then the answer: my tap stays, whatever row of mine the answer lists', async () => {
+      const loadReactions = vi.fn(async () => [entry(ME, 'heart')]);
+      const react = vi.fn(() => new Promise(() => undefined)) as never;
+      await mount([msg({ id: 'm1' })], actions({ loadReactions, react }));
+      const waits = slowReads(loadReactions);
+      await act(async () => live.onReady?.());
+      pick('fire');
+      expect(pill()).toBe('🔥');
+      await act(async () => waits[0]!.ok([entry(ME, 'heart', ago(5))]));
+      expect(pill()).toBe('🔥');
+    });
+
+    it('read begins, then my tap takes mine off, then the answer still lists it: it stays off', async () => {
+      const loadReactions = vi.fn(async () => [entry(ME, 'fire')]);
+      const react = vi.fn(() => new Promise(() => undefined)) as never;
+      await mount([msg({ id: 'm1' })], actions({ loadReactions, react }));
+      expect(pill()).toBe('🔥');
+      const waits = slowReads(loadReactions);
+      await act(async () => live.onReady?.());
+      pick('fire');
+      expect(pill()).toBeNull();
+      await act(async () => waits[0]!.ok([entry(ME, 'fire', ago(5))]));
+      expect(pill()).toBeNull();
+    });
+
+    for (const readBack of ['works', 'fails'] as const) {
+      it(`my tap still saving, then a read begins and answers, then the save ends (read-back ${readBack}): the tap stays, and a later read wins again`, async () => {
+        const loadReactions = vi.fn(async (): Promise<Awaited<ReturnType<ThreadActions['loadReactions']>>> => []);
+        let saved!: (v: unknown) => void;
+        const react = vi.fn(() => new Promise((r) => (saved = r))) as never;
+        await mount([msg({ id: 'm1' })], actions({ loadReactions, react }));
+        pick('fire');
+        const waits = slowReads(loadReactions);
+        await act(async () => live.onReady?.());
+        await act(async () => waits[0]!.ok([entry(ME, 'heart', ago(5))]));
+        expect(pill()).toBe('🔥');
+        await act(async () => saved(readBack === 'works' ? { ok: true, row: { reaction: 'fire', updatedAt: new Date().toISOString() } } : { ok: true }));
+        expect(pill()).toBe('🔥');
+        // Everything has settled: the next read decides again, even over a row dated before any server row.
+        loadReactions.mockImplementation(async () => [entry(ME, 'party', new Date(Date.now() + 5000).toISOString())]);
+        await act(async () => live.onReady?.());
+        expect(pill()).toBe('🎉');
+      });
+    }
+
+    it('a failed save falls back to the settled value, then a later read decides', async () => {
+      const loadReactions = vi.fn(async () => [entry(ME, 'heart')]);
+      let saved!: (v: unknown) => void;
+      const react = vi.fn(() => new Promise((r) => (saved = r))) as never;
+      await mount([msg({ id: 'm1' })], actions({ loadReactions, react }));
+      pick('fire');
+      const waits = slowReads(loadReactions);
+      await act(async () => live.onReady?.());
+      await act(async () => waits[0]!.ok([entry(ME, 'heart', ago(5))]));
+      expect(pill()).toBe('🔥');
+      await act(async () => saved({ ok: false, code: 'message_react_failed' }));
+      expect(pill()).toBe('❤️');
+      loadReactions.mockImplementation(async () => []);
+      await act(async () => live.onReady?.());
+      expect(pill()).toBeNull();
+    });
+  });
+
   describe('older answers and photos', () => {
     it('a deleted or removed message shows no photo links: live, and when found again after being away', async () => {
       const photo = (id: string) => msg({ id, imagePaths: [`g/${id}.jpg`], body: '' });

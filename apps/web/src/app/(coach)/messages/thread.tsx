@@ -439,6 +439,9 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const reactionEpoch = useRef(0);
   const reactionTouched = useRef(new Map<string, number>());
   const touchReaction = (messageId: string, userId: string) => reactionTouched.current.set(`${messageId}:${userId}`, ++reactionEpoch.current);
+  // Reads of reactions are numbered per message when they START; an answer older than the last one applied is ignored.
+  const readCount = useRef(0);
+  const readApplied = useRef(new Map<string, number>());
 
   // Fresh data from the server (after a router refresh) joins the local copy; it never wipes live messages.
   const [shownRows, setShownRows] = useState(initial);
@@ -545,24 +548,31 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       const chunk = wanted.slice(i, i + 100);
       for (const m of chunk) reactionsAsked.current.add(m);
       const began = reactionEpoch.current;
+      const seq = ++readCount.current;
       sourceRef.current.actions?.loadReactions(chunk).then(
-        (entries) =>
+        (entries) => {
+          // An answer older than one already applied for the message is dropped (a failed read never counts as applied).
+          const fresh = chunk.filter((m) => seq > (readApplied.current.get(m) ?? 0));
+          for (const m of fresh) readApplied.current.set(m, seq);
+          // My own tap wins over the answer while it is being saved, and when made after this read began.
+          const mine = new Set(fresh.filter((m) => (reactTaps.current.get(m)?.inFlight ?? 0) > 0 || (reactionTouched.current.get(`${m}:${me}`) ?? 0) > began));
           setReactions((prev) => {
             // The read gives only reactions still on: for each message asked about, what is held and not in it was
             // taken off while the page was away, unless a change newer than this read began says otherwise.
             const next = { ...prev };
-            for (const m of chunk) {
+            for (const m of fresh) {
               const snapshot = entries.filter((e) => e.messageId === m).map((e) => ({ userId: e.userId, reaction: e.reaction, updatedAt: e.updatedAt, name: e.name }));
-              next[m] = reconcileMessageReactions(next[m] ?? [], snapshot, (userId) => (reactionTouched.current.get(`${m}:${userId}`) ?? 0) <= began);
+              next[m] = reconcileMessageReactions(next[m] ?? [], snapshot, (userId) => (reactionTouched.current.get(`${m}:${userId}`) ?? 0) <= began, (userId) => userId === me && mine.has(m));
             }
             return next;
-          }),
+          });
+        },
         () => {
           for (const m of chunk) reactionsAsked.current.delete(m);
         },
       );
     }
-  }, [actions, messages, tick]);
+  }, [actions, messages, tick, me]);
 
   const items = useMemo(() => {
     const outbox: OutboxItem[] = pending.map(({ clientMsgId, body, imagePaths, createdAt, state }) => ({ clientMsgId, body, imagePaths, createdAt, state }));
