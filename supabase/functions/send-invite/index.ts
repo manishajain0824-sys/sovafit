@@ -40,6 +40,8 @@ const DEFAULT_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Shown for rows that were never written (no Pending row exists, so there is no Resend button). */
 const NOT_SENT_MESSAGE = 'Not sent — add this client again';
+/** A resend whose invite is no longer open for that email (the same words whatever the reason). */
+const INVITE_CHANGED_MESSAGE = 'This invite was changed or cancelled, so nothing was sent.';
 const ANOTHER_COACH_MESSAGE =
   "This person already trains with another coach on Sovafit. They'll need to leave that coach first.";
 /**
@@ -214,10 +216,10 @@ export function createHandler(deps: HandlerDeps) {
     return json({ results } satisfies SendInvitesResponse);
 
     async function processOne(
-      invite: { email: string; firstName: string; lastName: string },
+      invite: { email: string; firstName: string; lastName: string; inviteId?: string | undefined },
       memberships: { role: string; workspace_id: string }[],
     ): Promise<Result> {
-      const { email, firstName, lastName } = invite;
+      const { email, firstName, lastName, inviteId } = invite;
       try {
         const isCoachAccount = memberships.some((m) => m.role === 'owner' || m.role === 'staff');
         if (isCoachAccount) {
@@ -246,6 +248,12 @@ export function createHandler(deps: HandlerDeps) {
           .is('accepted_at', null)
           .maybeSingle();
         if (findError) throw findError;
+
+        // A resend names its invite. If the open invite for this email is another one, or there is none (its email was
+        // changed, it was replaced or cancelled, or it belongs to another workspace), inviting the email again would
+        // send a stranger or a mistyped address a working link: write nothing, send nothing, count nothing.
+        const inviteChanged = (): Result => ({ email, status: 'error', message: INVITE_CHANGED_MESSAGE });
+        if (inviteId && existing?.id !== inviteId) return inviteChanged();
 
         // Double-click / retry guard: an email went out moments ago, so its link is still good.
         // Do not rotate the token (that would kill the link already in the inbox) and do not email again.
@@ -304,8 +312,10 @@ export function createHandler(deps: HandlerDeps) {
           await giveBack();
           // Lost to the client accepting the invite just now (not to another send): say they joined.
           if (existing) {
-            const { data: now } = await admin.from('client_invites').select('accepted_at').eq('id', existing.id).maybeSingle();
+            const { data: now, error } = await admin.from('client_invites').select('email, accepted_at').eq('id', existing.id).maybeSingle();
             if (now?.accepted_at) return { email, status: 'already_member' };
+            // Changed or cancelled since it was read above: no email went out to this address a moment ago.
+            if (inviteId && !error && now?.email !== email) return inviteChanged();
           }
           return sentMomentAgo();
         }

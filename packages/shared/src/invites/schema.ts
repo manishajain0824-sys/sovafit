@@ -10,6 +10,11 @@ export const InviteInput = z.object({
   email: z.string().trim().toLowerCase().email(),
   firstName: FirstName,
   lastName: LastName.default(''),
+  /**
+   * Resend only: the pending invite it means. send-invite then sends nothing unless that invite is still open for this
+   * email (a list or a tab that hasn't refreshed may still show the old one). Left out for a new invite.
+   */
+  inviteId: z.string().uuid().optional(),
 });
 export type InviteInput = z.infer<typeof InviteInput>;
 
