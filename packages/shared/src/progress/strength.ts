@@ -9,7 +9,7 @@ import type { IsoDate } from '../dates/dates';
 import { buildExerciseIndex, searchExercises } from '../exercises/search';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { formatWeight, fromKg, groupThousands } from '../units/units';
-import { bestOf, heaviestSessions, heaviestTile, loadStyleOf, loadText } from './heaviest';
+import { bestOf, bestWord, heaviestSessions, heaviestTile, loadStyleOf, loadText } from './heaviest';
 import type { Units } from '../units/units';
 
 /**
@@ -91,8 +91,11 @@ export function strengthTile(exercises: readonly StrengthExerciseLite[], units: 
   return heaviestTile(top, units, today);
 }
 
-/** `bestKg`: the heaviest weight lifted (least help when assisted; the headline, 2026-11-19); `best` says it ("+7.5 kg"). */
-export type PickerItem = { exerciseId: string; name: string; bestKg: number; best: string };
+/**
+ * `bestKg`: the heaviest weight lifted (least help when assisted; the headline, 2026-11-19); `best` says it ("+7.5 kg");
+ * `bestLine` is the row's words ("heaviest 60 kg", assisted: "least help 40 lb"), empty with no sets.
+ */
+export type PickerItem = { exerciseId: string; name: string; bestKg: number; best: string; bestLine: string };
 export type PickerSection = { title: string; items: PickerItem[] };
 
 const titleCase = (s: string) => s.replace(/^\p{L}/u, (c) => c.toUpperCase());
@@ -105,7 +108,11 @@ export function strengthPickerSections(exercises: readonly StrengthExerciseLite[
   const item = (e: StrengthExerciseLite): PickerItem => {
     const style = loadStyleOf(e.name);
     const top = bestOf(heaviestSessions(e.points, style), style);
-    return { exerciseId: e.exerciseId, name: e.name, bestKg: top?.heaviest.weightKg ?? 0, best: top ? loadText(top.heaviest.weightKg, units, style) : '' };
+    const bestKg = top?.heaviest.weightKg ?? 0;
+    const best = top ? loadText(bestKg, units, style) : '';
+    // "least help" already says the weight is help, so no "assist" after it.
+    const bestLine = top ? `${bestWord(style)} ${style === 'assisted' ? formatWeight(bestKg, units) : best}` : '';
+    return { exerciseId: e.exerciseId, name: e.name, bestKg, best, bestLine };
   };
   const byName = (a: StrengthExerciseLite, b: StrengthExerciseLite) => a.name.localeCompare(b.name);
   const lastDate = (e: StrengthExerciseLite) => e.points.at(-1)?.date ?? '';

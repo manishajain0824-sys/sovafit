@@ -4,9 +4,15 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
 
 /** N3 mockup: one centred "Message coach" pill (chat icon) as the last element of the Food scroll, above the tab bar. */
-export function MessageCoachButton({ onPress }: { onPress: () => void }) {
+/** `hidden`: a bottom bar (Added / Couldn't add) is showing over it. It keeps its space, so nothing jumps. */
+export function MessageCoachButton({ onPress, hidden = false }: { onPress: () => void; hidden?: boolean }) {
   return (
-    <View style={styles.wrap}>
+    <View
+      style={hidden ? [styles.wrap, { opacity: 0 }] : styles.wrap}
+      pointerEvents={hidden ? 'none' : undefined}
+      accessibilityElementsHidden={hidden || undefined}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : undefined}
+    >
       <Pressable
         onPress={onPress}
         accessibilityRole="button"

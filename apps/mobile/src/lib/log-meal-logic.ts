@@ -172,6 +172,11 @@ export function savedMealRows<T extends MealSearchItem>(items: readonly T[], log
 }
 
 export type FoodTag = 'Scanned' | 'Created';
+/** The heading of Saved > Foods when there is nothing to list: a search with no match, or the selected chip's kind. */
+export function savedFoodsEmptyTitle(query: string, tag: 'all' | FoodTag): string {
+  if (query.trim()) return 'No foods match';
+  return tag === 'all' ? 'No foods yet' : tag === 'Created' ? 'No created foods yet' : 'No scanned foods yet';
+}
 /** A food row of Saved > Foods: the food, its database id and why it is listed. */
 export type SavedFoodRow<F> = { id: string; food: F; tag: FoodTag };
 /** The tag chips above the list (board 6): All, Scanned, Created. */

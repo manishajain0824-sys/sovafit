@@ -30,11 +30,14 @@ import {
   type IsoDate,
   type MacroKey,
   type MacroTargets,
+  stretchTag,
+  tempGoalOn,
+  type TempGoal,
 } from '@caltracker/shared';
 import calendar from '@/components/calendar/calendar.module.css';
 import { SharpPhoto } from '@/components/sharp-photo';
 import { useStableSrc } from '@/components/stable-img';
-import { AdaptiveDialog, Button, ButtonLink, Card, Chip, ErrorText, TextField, errorFromText, type AdaptiveDialogHandle } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, Card, Chip, ErrorText, IconTile, PainterCard, TextField, errorFromText, type AdaptiveDialogHandle } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
 import sheet from '@/components/ui/sheet.module.css';
@@ -104,6 +107,27 @@ function BowlIcon({ size }: { size: number }) {
   );
 }
 
+/** The bowl in today's meal card (feedback/2026-12-24-food-tab-holiday, painter). */
+function BowlLineIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <path d="M3 12h18a9 9 0 0 1-18 0z" />
+      <circle cx="9" cy="8" r="1.6" />
+      <circle cx="14" cy="7" r="1.6" />
+    </svg>
+  );
+}
+
+function TargetIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 function SpeechIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -128,6 +152,8 @@ export function FoodView({
   firstName,
   monday,
   targets,
+  dayTargets = {},
+  stretches = [],
   meals,
   everLogged,
   readOnly,
@@ -139,6 +165,10 @@ export function FoodView({
   firstName: string;
   monday: IsoDate;
   targets: MacroTargets | null;
+  /** Days of temporary calorie weeks, with their own targets. */
+  dayTargets?: Record<IsoDate, MacroTargets>;
+  /** The temporary calorie weeks that touch this week. */
+  stretches?: TempGoal[];
   meals: CoachMeal[];
   /** Whether the client has ever logged a meal (any week). */
   everLogged: boolean;
@@ -164,13 +194,17 @@ export function FoodView({
   const days = weekDays(monday);
   const byDay = mealsByDay(meals, days);
   const shownTargets = hasAnyTarget(targets) ? targets : null;
+  const targetsOn = (day: IsoDate): MacroTargets | null => dayTargets[day] ?? shownTargets;
   const atThisWeek = monday >= startOfWeek(today);
   const hasToday = days.includes(today);
   const daysWithMeals = days.filter((d) => byDay[d]!.length > 0);
   const mealZone = clientZone ?? timeZone;
   const ctx: MealContext = { clientId, firstName, today, timeZone, mealZone, readOnly, onPhoto: setPhoto };
 
-  const targetsRow = <TargetsSummary clientId={clientId} firstName={firstName} targets={targets} readOnly={readOnly} />;
+  // Only while this week is open and today is in a stretch: a past week stays as it was.
+  const tag = hasToday ? stretchTag(tempGoalOn(stretches, today)) : null;
+
+  const targetsRow = <TargetsSummary title={tag ? 'Normal targets' : 'Targets'} clientId={clientId} firstName={firstName} targets={targets} readOnly={readOnly} />;
   const photoDialog = photo?.photo ? <PhotoDialog meal={photo} timeZone={mealZone} onClose={() => setPhoto(null)} /> : null;
 
   // A client who never logged food: one message in place of a week of zeros.
@@ -194,7 +228,7 @@ export function FoodView({
     );
   }
 
-  const rows = weekRows(days, byDay, today, shownTargets?.calories ?? null);
+  const rows = weekRows(days, byDay, today, (day) => targetsOn(day)?.calories ?? null);
   // Desktop and iPad: the days other than today (shown at the top) with their meals, newest first.
   const earlierDays = [...daysWithMeals].reverse().filter((d) => d !== today);
 
@@ -202,7 +236,7 @@ export function FoodView({
     <div className={styles.page}>
       {hasToday ? (
         <div className={styles.section}>
-          <TodaySection meals={byDay[today]!} targets={shownTargets} ctx={ctx} />
+          <TodaySection meals={byDay[today]!} targets={targetsOn(today)} tag={tag} ctx={ctx} />
           {targetsRow}
         </div>
       ) : (
@@ -257,7 +291,7 @@ export function FoodView({
                   <tr key={d} data-testid={`food-day-${d}`} data-today={d === today ? 'true' : undefined}>
                     <th scope="row">{d === today ? 'Today' : shortDayLabel(d, today)}</th>
                     {MACRO_KEYS.map((k) => (
-                      <TotalCell key={k} macro={k} total={totals[k]} target={shownTargets?.[k] ?? null} />
+                      <TotalCell key={k} macro={k} total={totals[k]} target={targetsOn(d)?.[k] ?? null} />
                     ))}
                     <td className={styles.num}>{list.length}</td>
                   </tr>
@@ -299,7 +333,7 @@ export function FoodView({
 }
 
 /** Today's totals against the targets, then every meal logged today with its photo. */
-function TodaySection({ meals, targets, ctx }: { meals: CoachMeal[]; targets: MacroTargets | null; ctx: MealContext }) {
+function TodaySection({ meals, targets, tag, ctx }: { meals: CoachMeal[]; targets: MacroTargets | null; /** Today is in a temporary calorie stretch: "Holiday · until 28 Dec". */ tag: string | null; ctx: MealContext }) {
   const totals = dailyTotals(meals.map((m) => m.macros));
   const kcal = macroProgress(totals.calories, targets?.calories ?? null);
   const gap = targetGap('calories', totals.calories, kcal.target);
@@ -309,9 +343,9 @@ function TodaySection({ meals, targets, ctx }: { meals: CoachMeal[]; targets: Ma
         <h2 id="food-today-heading" className={styles.heading}>
           Today · {formatPlainDay(ctx.today)}
         </h2>
-        <span className={styles.muted}>so far</span>
+        {tag ? <span className={styles.stretchTag} data-testid="food-stretch-tag">{tag}</span> : <span className={styles.muted}>so far</span>}
       </div>
-      <Card className={styles.todayCard} data-testid="food-today-totals">
+      <PainterCard variant="hero" className={styles.todayCard} data-testid="food-today-totals">
         <p className={styles.kcalLine}>
           <span className={styles.big}>{bare('calories', totals.calories)}</span>
           <span className={styles.muted}>{kcal.target !== null ? ` / ${bare('calories', kcal.target)} kcal` : ' kcal'}</span>
@@ -337,15 +371,15 @@ function TodaySection({ meals, targets, ctx }: { meals: CoachMeal[]; targets: Ma
             );
           })}
         </dl>
-      </Card>
+      </PainterCard>
       {meals.length === 0 ? (
         <p className={styles.muted} data-testid="food-today-empty">
           No meals logged yet today.
         </p>
       ) : (
-        <ul className={styles.meals}>
+        <ul className={styles.mealCards}>
           {meals.map((m) => (
-            <MealRow key={m.id} meal={m} ctx={ctx} />
+            <MealRow key={m.id} meal={m} ctx={ctx} card />
           ))}
         </ul>
       )}
@@ -401,7 +435,7 @@ function PhoneDay({ row, meals, ctx }: { row: ReturnType<typeof weekRows>[number
 }
 
 /** A meal: its photo (tap for the whole photo), name, time and macros, note, and the link to message about it. */
-function MealRow({ meal, ctx, small = false }: { meal: CoachMeal; ctx: MealContext; small?: boolean }) {
+function MealRow({ meal, ctx, small = false, card = false }: { meal: CoachMeal; ctx: MealContext; small?: boolean; /** Its own card (today's meals). */ card?: boolean }) {
   // Breakfast / Lunch / Dinner / Snack come from the time (the same rule as the client's app): the title when the
   // meal has no name, otherwise a tag before the time.
   const title = mealTitle(meal, ctx.mealZone);
@@ -410,11 +444,15 @@ function MealRow({ meal, ctx, small = false }: { meal: CoachMeal; ctx: MealConte
   const time = tag ? `${tag} · ${formatMealTime(meal.eatenAt, ctx.timeZone)}` : formatMealTime(meal.eatenAt, ctx.timeZone);
   const detail = small && meal.macros.calories !== null ? `${time} · ${formatMacro('calories', meal.macros.calories)}` : [time, macros].filter(Boolean).join(' · ');
   return (
-    <li className={cx(styles.meal, small && styles.mealSmall)} data-testid="coach-meal">
+    <li className={card ? cx('card-l1', styles.mealCard) : cx(styles.meal, small && styles.mealSmall)} data-testid="coach-meal">
       {meal.photo ? (
         <button type="button" className={styles.thumb} aria-label={`See ${title} photo larger`} onClick={() => ctx.onPhoto(meal)}>
           <Thumb src={meal.photo.thumb ?? meal.photo.full} />
         </button>
+      ) : card ? (
+        <IconTile>
+          <BowlLineIcon />
+        </IconTile>
       ) : (
         <span className={cx(styles.thumb, styles.thumbEmpty)}>
           <BowlIcon size={small ? 26 : 36} />
@@ -422,7 +460,8 @@ function MealRow({ meal, ctx, small = false }: { meal: CoachMeal; ctx: MealConte
       )}
       <div className={styles.mealBody}>
         <p className={styles.mealTitle}>{title}</p>
-        <p className={styles.caption}>{detail}</p>
+        {/* A line breaks only after a dot, never inside "P 100 g". */}
+        <p className={styles.caption}>{detail.replaceAll(' ', '\u00a0').replaceAll('·\u00a0', '· ')}</p>
         {meal.note && !small ? <p className={styles.note}>{meal.note}</p> : null}
       </div>
       {ctx.readOnly ? null : (
@@ -495,7 +534,7 @@ function targetsLine(t: MacroTargets): string {
 }
 
 /** The targets in one line, with Edit (or Set) opening the targets form. */
-function TargetsSummary({ clientId, firstName, targets, readOnly }: { clientId: string; firstName: string; targets: MacroTargets | null; readOnly: boolean }) {
+function TargetsSummary({ title, clientId, firstName, targets, readOnly }: { title: string; clientId: string; firstName: string; targets: MacroTargets | null; readOnly: boolean }) {
   const [editing, setEditing] = useState(false);
   // A refresh or shared link with ?sheet=daily-targets opens the form again (UI rules §8.3).
   useSheetOnLoad((id) => {
@@ -506,9 +545,12 @@ function TargetsSummary({ clientId, firstName, targets, readOnly }: { clientId: 
   const [saved, setSaved] = useState(false);
   const any = hasAnyTarget(targets);
   return (
-    <div className={styles.targetsRow} data-testid="food-targets">
+    <PainterCard variant="row" className={styles.targetsRow} data-testid="food-targets">
+      <IconTile>
+        <TargetIcon />
+      </IconTile>
       <div className={styles.targetsText}>
-        <span className={styles.targetsTitle}>Targets</span>
+        <span className={styles.targetsTitle}>{title}</span>
         <span className={cx(styles.caption, styles.targetsLine)} data-testid="food-targets-line">
           {any ? targetsLine(targets!) : readOnly ? 'No targets were set.' : `None yet. ${firstName} sees them in the app.`}
         </span>
@@ -541,7 +583,7 @@ function TargetsSummary({ clientId, firstName, targets, readOnly }: { clientId: 
           onClose={() => setEditing(false)}
         />
       ) : null}
-    </div>
+    </PainterCard>
   );
 }
 

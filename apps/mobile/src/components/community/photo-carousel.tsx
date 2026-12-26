@@ -101,6 +101,8 @@ export function PhotoCarousel({
               <SharpPhoto
                 full={photoUrls[img.path]}
                 thumb={photoUrls[img.thumbPath]}
+                fullKey={img.path}
+                thumbKey={img.thumbPath}
                 size={photoDisplaySize(img, { maxWidth: frame.width, maxHeight: frame.height })}
                 testID={`post-photo-${i}-image`}
               />

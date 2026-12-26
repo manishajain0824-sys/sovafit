@@ -20,6 +20,7 @@ import { groupPreview, type GroupMember, type GroupMessageRow } from './group-lo
 import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
+import { waitForWriter } from './writer-name';
 import { supabase } from './supabase';
 
 type Insert = Database['public']['Tables']['group_messages']['Insert'];
@@ -119,17 +120,24 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
 }
 
 /** Uploads an entry's photos (under my own folder), then inserts the message. Safe to repeat. */
-export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me: string): Promise<GroupMessageRow> {
+export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me: string, writerHere: () => boolean = () => true): Promise<GroupMessageRow> {
   const groupId = entry.conversationId;
   const imagePaths: string[] = [];
   for (const p of entry.photos) {
     const target = groupPhotoPaths(workspaceId, groupId, me, p.id, p.ext);
     const type = p.ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    // Asked again before every file: one can take a minute on a slow line, and nothing is even tried as someone else
+    // who signed in meanwhile (storage would refuse it; that stays the safety net). The message waits for its writer.
+    if (!writerHere()) throw waitForWriter();
     await uploadPhoto(target.full, photoUri(p.fullUri), type);
+    if (!writerHere()) throw waitForWriter();
     await uploadPhoto(target.thumb, photoUri(p.thumbUri), type);
     imagePaths.push(target.full);
   }
   const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId };
+  // The message row names no sender (the database fills in the caller): after a slow upload it must not go out as
+  // someone else who signed in meanwhile. It waits for its writer.
+  if (!writerHere()) throw waitForWriter();
   // workspace_id is copied by a trigger (no privilege to set it), so the narrow row is cast.
   const { data, error, status } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
   if (!error) return data;

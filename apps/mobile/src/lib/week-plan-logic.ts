@@ -15,9 +15,11 @@ import {
   type IsoDate,
   type MacroTargets,
   type MealMacros,
+  type TempGoal,
   type WeekPlanRecord,
   type WeekView,
 } from '@caltracker/shared';
+import type { FoodDay } from './food-logic';
 
 /** The coach's switches for the client from a date on (nutrition_week_plans.hints_on / positive_on). */
 export type FeedbackSwitch = { effectiveFrom: IsoDate; hintsOn: boolean; positiveOn: boolean };
@@ -33,6 +35,8 @@ export const EMPTY_FEEDBACK: FeedbackState = { switches: [], direction: null, wo
 export type PlanState = {
   /** Every saved plan of this client (newest wins per day); empty = Linear. */
   records: WeekPlanRecord[];
+  /** Temporary calorie weeks (never two on one day); empty = only the normal goal. */
+  temps: TempGoal[];
   /** The coach's own minimum (N1); the floor is max(1,200, this). */
   minCalories: number | null;
   /** Scheduled workout dates by week (key = the Monday). A week missing here is unknown. */
@@ -40,7 +44,7 @@ export type PlanState = {
   feedback: FeedbackState;
 };
 
-export const EMPTY_PLAN_STATE: PlanState = { records: [], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
+export const EMPTY_PLAN_STATE: PlanState = { records: [], temps: [], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
 /** Weeks of workout dates kept (the Food tab pages back a few weeks). */
 const KEEP_WEEKS = 8;
 
@@ -72,6 +76,20 @@ function isRecord(v: unknown): v is WeekPlanRecord {
   return false;
 }
 
+const isNumOrNull = (v: unknown) => v === null || isNum(v);
+function isTempGoal(v: unknown): v is TempGoal {
+  if (!isRec(v) || typeof v.startsOn !== 'string' || !ISO.test(v.startsOn) || typeof v.endsOn !== 'string' || !ISO.test(v.endsOn)) return false;
+  const t = v.targets;
+  return (
+    (v.label === null || typeof v.label === 'string') &&
+    isRec(t) && isNum(t.calories) && isNumOrNull(t.protein) && isNumOrNull(t.carbs) && isNumOrNull(t.fat) &&
+    isRecord({ effectiveFrom: v.startsOn, plan: v.plan })
+  );
+}
+
+/** The saved copy's stretches; anything unreadable is left out. */
+export const parseTempGoals = (v: unknown): TempGoal[] => (Array.isArray(v) ? v.filter(isTempGoal) : []);
+
 const DIRECTIONS: readonly string[] = ['lose', 'maintain', 'gain'];
 function parseFeedback(v: unknown): FeedbackState {
   if (!isRec(v)) return EMPTY_FEEDBACK;
@@ -102,6 +120,7 @@ export function parsePlanCache(raw: string | null): PlanState {
     }
     return {
       records: Array.isArray(v.records) ? v.records.filter(isRecord) : [],
+      temps: parseTempGoals(v.temps),
       minCalories: isNum(v.minCalories) ? v.minCalories : null,
       trainingWeeks,
       feedback: parseFeedback(v.feedback),
@@ -124,15 +143,28 @@ export function trainingSetFor(s: PlanState, day: IsoDate): Set<IsoDate> | null 
   return list ? new Set(list) : null;
 }
 
-/** True when any saved plan is Training / rest or a zigzag that follows workouts (E8): only then are workout dates needed. */
+/** True when any saved plan or stretch is Training / rest or a zigzag that follows workouts (E8): only then are workout dates needed. */
 export const needsCalendar = (s: PlanState): boolean =>
-  s.records.some((r) => r.plan.pattern === 'training_rest' || (r.plan.pattern === 'zigzag' && (r.plan.highDaysFrom === 'scheduled' || r.plan.highDaysFrom === 'manual')));
+  [...s.records, ...s.temps].some(({ plan: p }) => p.pattern === 'training_rest' || (p.pattern === 'zigzag' && (p.highDaysFrom === 'scheduled' || p.highDaysFrom === 'manual')));
+
+/**
+ * The state after reading the plans and the temporary weeks. A failed read of either (null) keeps its saved copy.
+ */
+export function withPlanRead(s: PlanState, got: Pick<PlanState, 'records' | 'minCalories'> | null, temps: TempGoal[] | null): PlanState {
+  return { ...s, ...(got ? { records: got.records, minCalories: got.minCalories } : {}), temps: temps ?? s.temps };
+}
+
+/** The Food tab's offline mark: the day's meals or its temporary weeks could not be read, so what shows may be old. */
+export const foodOffline = (status: FoodDay['status'], tempsFailed: boolean): boolean => status === 'offline' || status === 'failed' || tempsFailed;
+
+/** Who set the goal on the card. On a stretch day the number is the coach's stretch, so "Changed by you" would be false. */
+export const goalSourceOn = <T>(view: DayTargetView, source: T | null): T | null => (view.stretch ? null : source);
 
 type Meal = { id: string; eatenOn: IsoDate; macros: MealMacros };
 
 /** A day's targets for the Food tab and Today: the base targets unchanged while no plan applies (or none is known). */
 export function foodDayTarget(targets: MacroTargets | null, plan: PlanState, day: IsoDate): DayTargetView {
-  return dayTargetView(targets, plan.records, day, trainingSetFor(plan, day), clientFloorKcal(plan.minCalories));
+  return dayTargetView(targets, plan.records, day, trainingSetFor(plan, day), clientFloorKcal(plan.minCalories), plan.temps);
 }
 
 /**
@@ -148,7 +180,7 @@ export function foodWeekOf(a: {
   today: IsoDate;
   knownFrom: IsoDate;
 }): WeekView | null {
-  if (a.plan.records.length === 0) return null;
+  if (a.plan.records.length === 0 && a.plan.temps.length === 0) return null;
   const byId = new Map<string, Meal>(a.history.map((m) => [m.id, m]));
   for (const m of a.shown) byId.set(m.id, m);
   return weekView({
@@ -160,6 +192,7 @@ export function foodWeekOf(a: {
     kcalByDay: kcalByDay([...byId.values()]),
     knownFrom: a.knownFrom,
     floor: clientFloorKcal(a.plan.minCalories),
+    temps: a.plan.temps,
   });
 }
 
@@ -188,3 +221,6 @@ export function weekFeedbackOf(plan: PlanState, week: WeekView): Feedback | null
 export function weekPlanSubtitle(patternLabel: string, fromLabel: string | null): string {
   return fromLabel ? `${patternLabel} plan · since ${fromLabel}` : `${patternLabel} plan`;
 }
+
+/** The tag on the Food target card on a stretch day; the coach's site uses the same words. */
+export { stretchTag } from '@caltracker/shared';

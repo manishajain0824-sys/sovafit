@@ -17,8 +17,8 @@ env:
     file: ../helpers/start-first-section.yaml
     env: { NAME: 'E2E Log' }
 - assertVisible:
-    id: exercise-name-0
-    text: 'Barbell Squat'
+    id: classic-name
+    text: 'Barbell Squat.*'
 - tapOn:
     id: tick-0-0-0
 - assertVisible:

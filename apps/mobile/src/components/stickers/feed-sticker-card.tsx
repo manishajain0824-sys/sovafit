@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { forwardRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { INFO_HIT, type StickerCardData } from '@/lib/sticker-card-logic';
+import { INFO_HIT, enlargeLabel, type StickerCardData } from '@/lib/sticker-card-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { radius, space, stickerCardColors as C } from '@/theme/theme';
 import { Badge, InfoIcon, RimmedArt, Sparks } from './sticker-card';
@@ -27,20 +27,16 @@ const INFO_K = 0.88;
  * With `onInfo` the "i" is a button (44 pt hit area) and the picture part of the card is the one VoiceOver image, so the button stays reachable.
  * The shiny sheen is left out: a moving band on every shiny post in a scrolling list is too much.
  */
-export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo, bare }: { data: StickerCardData; testID?: string; onInfo?: () => void; bare?: boolean }) {
+export const FeedStickerCard = forwardRef<ComponentRef<typeof Pressable>, { data: StickerCardData; testID?: string; onInfo?: () => void; onEnlarge?: () => void; bare?: boolean }>(function FeedStickerCard(
+  { data, testID = 'feed-sticker-card', onInfo, onEnlarge, bare },
+  enlargeRef,
+) {
   // Drawn from the first frame at a good guess, then at the measured size: the art never waits on (or is lost to) a layout event.
   const { width: windowWidth } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
   const art = measured > 0 ? measured : feedArtGuess(windowWidth);
-  return (
-    <View
-      testID={testID}
-      accessible={!onInfo}
-      accessibilityRole={onInfo ? undefined : 'image'}
-      accessibilityLabel={onInfo ? undefined : data.label}
-      style={[styles.card, bare ? styles.bare : { borderRadius: radius.card }, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
-    >
-      <View accessible={!!onInfo} accessibilityRole={onInfo ? 'image' : undefined} accessibilityLabel={onInfo ? data.label : undefined}>
+  const picture = (
+    <>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={BADGE_K} /> : null}
       <View style={styles.artRow}>
         <Sparks shiny={data.shiny} k={SPARK_K} />
@@ -69,7 +65,34 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo, ba
           </Text>
         </View>
       </View>
-      </View>
+    </>
+  );
+  return (
+    <View
+      testID={testID}
+      accessible={!onInfo}
+      accessibilityRole={onInfo ? undefined : 'image'}
+      accessibilityLabel={onInfo ? undefined : data.label}
+      style={[styles.card, bare ? styles.bare : { borderRadius: radius.card }, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
+    >
+      {onEnlarge ? (
+        <Pressable
+          ref={enlargeRef}
+          testID={`${testID}-enlarge`}
+          onPress={onEnlarge}
+          // A swipe in the gallery must never open it: the press only shows once the finger has rested, and a scroll cancels it.
+          unstable_pressDelay={150}
+          accessibilityRole="button"
+          accessibilityLabel={enlargeLabel(data.label)}
+        >
+          {picture}
+        </Pressable>
+      ) : (
+        // Nothing to tap (the new-post preview): a plain picture, or VoiceOver would call it "dimmed".
+        <View accessible={!!onInfo} accessibilityRole={onInfo ? 'image' : undefined} accessibilityLabel={onInfo ? data.label : undefined}>
+          {picture}
+        </View>
+      )}
       <View style={styles.rule} />
       <View style={styles.info}>
         {onInfo ? (
@@ -92,21 +115,30 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo, ba
             {data.title}
           </Text>
           <Text testID={`${testID}-info`} maxFontSizeMultiplier={1.3} style={[styles.soft, styles.body]}>
-            {data.info.map((p, i) =>
-              p.bold ? (
-                // Short bold phrases ("almost 10 times") stay on one line; a long one ("personal bests on 3
-                // exercises") must wrap inline with the sentence, not jump to its own line.
-                <Text key={i} style={{ fontFamily: SANS_800, color: C.accent }}>
-                  {p.text.length <= 18 ? p.text.replace(/ /g, '\u00A0') : p.text}
-                </Text>
-              ) : (
-                p.text
-              ),
-            )}
+            <InfoParts parts={data.info} />
           </Text>
         </View>
       </View>
     </View>
+  );
+});
+
+/** The info sentence's pieces, the bold part in the card's orange. Also used under the big sticker. */
+export function InfoParts({ parts }: { parts: StickerCardData['info'] }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.bold ? (
+          // Short bold phrases ("almost 10 times") stay on one line; a long one ("personal bests on 3
+          // exercises") must wrap inline with the sentence, not jump to its own line.
+          <Text key={i} style={{ fontFamily: SANS_800, color: C.accent }}>
+            {p.text.length <= 18 ? p.text.replace(/ /g, '\u00A0') : p.text}
+          </Text>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
   );
 }
 

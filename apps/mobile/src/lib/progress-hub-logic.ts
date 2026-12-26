@@ -8,6 +8,7 @@ import {
   localDay,
   strengthExercises,
   strengthSeriesAll,
+  zeroHelpAll,
   swapLogIdsOnPlan,
   withDoneSwaps,
   type DoneSwapLog,
@@ -19,10 +20,13 @@ import {
   type ProgramAssignmentLite,
   type StrengthPoint,
   type StrengthSession,
+  type TempGoal,
   type WorkoutLogDoc,
+  type ZeroHelp,
   type FoodMealLite,
   type FinishedLite,
 } from '@caltracker/shared';
+import { parseTempGoals } from './week-plan-logic';
 import { foodCachePrefix, progressCachePrefix } from './device-cache-keys';
 
 /** Recent sessions kept per exercise (the Strength screen lists a few). */
@@ -40,6 +44,8 @@ export type HubExercise = {
 export type HubData = {
   version: 1;
   exercises: HubExercise[];
+  /** When assisted exercises were done with 0 help ("Least help yet"). Missing in copies saved before it: then no claim. */
+  zeroHelp?: ZeroHelp;
   /**
    * Each finished workout's day (phone's time zone), oldest first, whether it followed a plan, and (missing in copies
    * saved before them) when it finished, its log and whether the server has awarded it yet (shared progressFacts).
@@ -100,6 +106,7 @@ export function buildHub(input: {
   return {
     version: 1,
     exercises,
+    zeroHelp: zeroHelpAll(logs),
     finished,
     workouts: withDoneSwaps(input.workouts, swapLogs),
     assignments: input.assignments,
@@ -137,7 +144,17 @@ export function parseHubCache(raw: string | null): HubData | null {
   }
 }
 
-export type FoodRange = { meals: FoodMealLite[]; targets: MacroTargets | null };
+/** `temps`: temporary calorie weeks in the range; absent in a copy saved before them. */
+export type FoodRange = {
+  meals: FoodMealLite[];
+  targets: MacroTargets | null;
+  temps?: TempGoal[];
+  /** The temporary weeks could not be read: `temps` is the phone's copy and may be old. */
+  tempsFailed?: true;
+};
+
+/** Fresh meals over an old copy of the temporary weeks still get the offline mark. */
+export const foodRangeStatus = <S extends string>(status: S, data: FoodRange | null): S | 'offline' => (data?.tempsFailed ? 'offline' : status);
 
 export function parseFoodRangeCache(raw: string | null): FoodRange | null {
   if (!raw) return null;
@@ -145,7 +162,7 @@ export function parseFoodRangeCache(raw: string | null): FoodRange | null {
     const v = JSON.parse(raw) as unknown;
     if (!isObj(v) || !Array.isArray(v.meals) || !(v.targets === null || isObj(v.targets))) return null;
     const ok = (v.meals as unknown[]).every((m) => isObj(m) && typeof m.eatenOn === 'string' && isObj(m.macros));
-    return ok ? (v as unknown as FoodRange) : null;
+    return ok ? ({ ...v, ...(v.temps === undefined ? {} : { temps: parseTempGoals(v.temps) }) } as unknown as FoodRange) : null;
   } catch {
     return null;
   }

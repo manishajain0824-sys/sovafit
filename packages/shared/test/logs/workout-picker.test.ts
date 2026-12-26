@@ -172,6 +172,20 @@ describe('workoutPickerGroups', () => {
     expect(repeat).toEqual([]);
   });
 
+  it('never compares a session of a workout shared without a day with that workout as the coach has it now', () => {
+    const shared = plan();
+    const done = doAll(startLogFromWorkout(shared, uuid, AT));
+    // The coach has since put another exercise in place of the first one, in the same workout.
+    const edited: WorkoutDoc = {
+      ...shared,
+      blocks: shared.blocks.map((b, bi) => (bi === 0 ? { ...b, exercises: b.exercises.map((e, i) => (i === 0 ? { ...e, id: uuid(), exerciseId: uuid(), exerciseName: 'Lunge' } : e)) } : b)),
+    };
+    const groups = (log: WorkoutLogDoc) => workoutPickerGroups({ planned: [], past: [past(log, AT)], plans: new Map([[edited.id, edited]]), today: TODAY });
+    expect(groups({ ...done, workoutId: null, anyTimeWorkoutId: shared.id }).repeat).toMatchObject([{ logId: done.id, plan: null, changes: null }]);
+    // Done as that day's planned workout: still compared.
+    expect(groups({ ...done, anyTimeWorkoutId: uuid() }).repeat[0]!.changes).not.toBeNull();
+  });
+
   it('tags a changed one, with the plan it followed', () => {
     let log = startLogFromWorkout(fullA, uuid, AT);
     log = swapLogExercise(log, exAt(log, 0, 0).id, { id: uuid(), name: 'Push-up', trackingType: 'reps' }, AT);

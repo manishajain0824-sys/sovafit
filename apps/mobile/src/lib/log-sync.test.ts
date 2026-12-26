@@ -1156,6 +1156,150 @@ describe('a log the server refuses (not the connection)', () => {
     expect((await store.loadPending()).map((p) => p.log.id)).toEqual([BAD]);
   });
 
+  it('never tells the client about a workout they discarded: it is still kept and retried', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), 1);
+    let refuse = true;
+    const save = vi.fn((doc: WorkoutLogDoc) => (refuse ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i <= STUCK_AFTER + 1; i++) expect((await sync.flushNow()).status).toBe('pending');
+    expect(onStuck).not.toHaveBeenCalled();
+    expect((await store.load())?.log.id).toBe(NOW); // kept
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(save.mock.calls.length).toBe(STUCK_AFTER + 3); // retried every time
+  });
+
+  it('says so when a workout the client was told about has saved after all (the note goes away)', async () => {
+    const store = await threeLogs();
+    let refuse = true;
+    const save = vi.fn((doc: WorkoutLogDoc) => (refuse && doc.id === BAD ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const told: string[] = [];
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck: (d) => told.push(`stuck ${d.id}`), onUnstuck: (id) => told.push(`saved ${id}`) });
+    for (let i = 0; i <= STUCK_AFTER; i++) await sync.flushNow();
+    // The two that saved at once were never called stuck, so nothing is said about them.
+    expect(told).toEqual([`stuck ${BAD}`]);
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(told).toEqual([`stuck ${BAD}`, `saved ${BAD}`]);
+    await sync.flushNow();
+    expect(told).toHaveLength(2);
+  });
+
+  // A database timeout says "timeout" like a dropped connection does, but it carries a code: the server answered.
+  it('a database timeout (57014) on one old workout does not hold up the ones behind it', async () => {
+    const store = await threeLogs();
+    const timeout = Object.assign(new Error('save_workout_log: canceling statement due to statement timeout'), { code: '57014' });
+    const save = vi.fn((doc: WorkoutLogDoc) => (doc.id === BAD ? Promise.reject(timeout) : Promise.resolve(applied(doc))));
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    const result = await sync.flushNow();
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual([BAD, GOOD, NOW]);
+    expect((await store.loadPending()).map((p) => p.log.id)).toEqual([BAD]);
+    expect((await store.load())?.lastSyncedRevision).toBe(3);
+    expect(result.status).toBe('pending');
+  });
+
+  it('a timeout with no code is still the connection: nothing is passed over or counted', async () => {
+    const store = await threeLogs();
+    const save = vi.fn((doc: WorkoutLogDoc): Promise<SaveLogResult> => Promise.reject(Object.assign(new Error('save_workout_log: AbortError: Aborted (timed out)'), { code: '', id: doc.id })));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 1; i++) await sync.flushNow();
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual(Array(STUCK_AFTER + 1).fill(BAD));
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
+  it('discarded while its third refusal was on the way: no note (the phone\'s copy now, not the copy that was sent)', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let calls = 0;
+    const save = vi.fn(async () => {
+      calls += 1;
+      if (calls === STUCK_AFTER) {
+        await store.save({ log: sampleLog({ id: NOW, revision: 4, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), lastSyncedRevision: 1 });
+      }
+      throw refusal('23514');
+    });
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) await sync.flushNow();
+    expect(onStuck).not.toHaveBeenCalled();
+  });
+
+  it('the note stays when the server answers but the workout is still not saved (its copy cannot be read)', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let refuse = true;
+    const save = vi.fn(
+      (doc: WorkoutLogDoc): Promise<SaveLogResult> =>
+        refuse ? Promise.reject(refusal('23514')) : Promise.resolve({ applied: false, revision: doc.revision + 2, status: 'in_progress' }),
+    );
+    const told: string[] = [];
+    const sync = createLogSync({ save, fetchLog: vi.fn(() => Promise.resolve(null)), store, onStuck: () => told.push('stuck'), onUnstuck: () => told.push('saved') });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    expect(told).toEqual(['stuck']);
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('pending');
+    expect(told).toEqual(['stuck']);
+  });
+
+  it('the note goes only when the phone\'s latest copy has saved, not an older copy that was on the way', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let refuse = true;
+    const told: string[] = [];
+    const save = vi.fn(async (doc: WorkoutLogDoc): Promise<SaveLogResult> => {
+      if (refuse) throw refusal('23514');
+      told.push(`save r${doc.revision}`);
+      // A set ticked while revision 3 was being saved.
+      if (doc.revision === 3) await store.save({ log: sampleLog({ id: NOW, revision: 4 }), lastSyncedRevision: 1 });
+      return applied(doc);
+    });
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck: () => told.push('stuck'), onUnstuck: () => told.push('saved') });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(told).toEqual(['stuck', 'save r3', 'save r4', 'saved']);
+  });
+
+  it('a workout stuck while open and then discarded: the screen is not told a second time', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    const save = vi.fn(() => Promise.reject(refusal('23514')));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    expect(onStuck).toHaveBeenCalledTimes(1);
+    await store.save({ log: sampleLog({ id: NOW, revision: 4, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), lastSyncedRevision: 1 });
+    for (let i = 0; i <= STUCK_AFTER; i++) await sync.flushNow();
+    expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+
+  // What this React Native's fetch says on iOS with no connection, as log-api.ts hands it on. Seen on the simulator
+  // (26 Dec): after 80 s offline these counted as three refusals and "hasn't saved yet" came up.
+  it.each([
+    'save_workout_log: Error: fetch failed: Could not connect to the server.',
+    'save_workout_log: TypeError: fetch failed: The network connection was lost.',
+    'save_workout_log: The Internet connection appears to be offline.',
+  ])('being offline is never a refusal: %s', async (message) => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    const save = vi.fn(() => Promise.reject(Object.assign(new Error(message), { code: '' })));
+    const onStuck = vi.fn();
+    const onError = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck, onError });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) expect((await sync.flushNow()).status).not.toBe('synced');
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
+  it('offline with older logs waiting: none of them is set aside as refused', async () => {
+    const store = await threeLogs();
+    const save = vi.fn(() => Promise.reject(Object.assign(new Error('save_workout_log: Error: fetch failed: Could not connect to the server.'), { code: '' })));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) await sync.flushNow();
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
   it('second phone: the active log refused with 23505 stays on the phone, and the client is told why', async () => {
     const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
     const save = vi.fn(() => Promise.reject(refusal('23505')));

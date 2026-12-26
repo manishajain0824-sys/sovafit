@@ -11,6 +11,26 @@ export async function signOutNow(): Promise<boolean> {
   return ok;
 }
 
+/**
+ * For a button that already says it signs out ("Sign out and continue" on the new-password page): asks only when
+ * something on this phone hasn't been sent, with the same question and warning as Sign out. True: go on and sign out.
+ */
+export async function okToLoseUnsent(): Promise<boolean> {
+  const unsent = await unsentOnThisPhone();
+  if (unsent <= 0) return true;
+  return new Promise((resolve) =>
+    Alert.alert(
+      SIGN_OUT_QUESTION,
+      signOutMessage(unsent),
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Sign out', style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
 /** "Sign out of Sovafit?" with the unsent-items warning, then signOutNow(). */
 export async function askToSignOut(): Promise<void> {
   const unsent = await unsentOnThisPhone();

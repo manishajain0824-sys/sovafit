@@ -57,6 +57,12 @@ export function intakeProjection(p: {
   };
 }
 
+/** The change over `days` days of the same intake, in the client's unit, never negative, 1 decimal (a temporary calorie week). */
+export function intakeChangeOver(p: { goalKcal: number; maintenanceKcal: number; days: number; unit: ProjectionUnit }): number {
+  const lb = (Math.abs(Math.round(p.goalKcal - p.maintenanceKcal)) * p.days) / KCAL_PER_LB;
+  return round1(p.unit === 'lb' ? lb : lb * KG_PER_LB);
+}
+
 export type IntakeProjectionText = { weekly: string; fourWeeks: string | null; warnings: string[] };
 
 /** `verb` finishes "You can still ...", e.g. 'save it' or 'send it'. */

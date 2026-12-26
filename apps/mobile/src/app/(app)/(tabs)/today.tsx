@@ -359,7 +359,16 @@ export default function Today() {
   // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
   // finished shows Done at once, without signal too. The rest day shows only when there are none.
   const extras = useMemo(
-    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending: listPending, finishedLog }, today, today),
+    () =>
+      extrasForDays(
+        data?.kind === 'today' ? data.extras : [],
+        { log: active, pending: listPending, finishedLog },
+        today,
+        today,
+        undefined,
+        // A list session the server matched to a planned day is on that day's card, not also an extra.
+        new Set(data?.kind === 'today' ? data.logs.map((l) => l.id) : []),
+      ),
     [data, active, listPending, finishedLog, today],
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).

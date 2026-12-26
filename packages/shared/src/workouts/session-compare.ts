@@ -1,4 +1,4 @@
-import type { StrengthPoint } from '../awards/strength-series';
+import type { StrengthPoint, ZeroHelp } from '../awards/strength-series';
 import type { WorkoutLogDoc } from '../logs/schema';
 import {
   SUMMARY_RULES,
@@ -40,7 +40,7 @@ export type ExerciseCompare = {
   /** This time and last time in the one measure (kg 1RM estimate, reps, metres or seconds); previous null when first. */
   current: number;
   previous: number | null;
-  /** An all-time heaviest weight for this exercise (needs `strengthHistory`). */
+  /** An all-time heaviest weight for this exercise, or the least help on an assisted one (needs `strengthHistory`). */
   heaviestYet: boolean;
 };
 
@@ -74,6 +74,8 @@ export type LastSessionCompare = {
 export type CompareOptions = {
   /** Each exercise's strength series (the Progress tab's, oldest first), for Heaviest yet. */
   strengthHistory?: ReadonlyMap<string, readonly StrengthPoint[]> | null;
+  /** When assisted exercises were done with 0 help (zeroHelpAll of the same logs); without it they never say Least help yet. */
+  zeroHelp?: ZeroHelp | null;
   /** The client's time zone, for the strength series' days (required with strengthHistory). */
   timeZone?: string;
 };
@@ -117,7 +119,7 @@ export function compareWithLastSession(
 ): LastSessionCompare {
   const last = previous && previous.id !== log.id ? previous : null;
   const records =
-    options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone) : new Set<string>();
+    options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone, options.zeroHelp) : new Set<string>();
   return compareTallies(
     [...exerciseTallies(log).values()],
     last ? exerciseTallies(last) : null,
@@ -154,7 +156,8 @@ export function compareTallies(
       text: badge.text,
       current: metricValue(cur, metric),
       previous: badge.tone !== 'first' && prev ? metricValue(prev, metric) : null,
-      heaviestYet: metric === 'load' && records.has(cur.exerciseId),
+      // Assisted sets compare by reps but do have a weight record (the least help); a band's number is no weight.
+      heaviestYet: (metric === 'load' || cur.style === 'assisted') && records.has(cur.exerciseId),
     });
   }
   const count = exercises.filter((e) => e.status === 'up').length;

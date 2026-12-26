@@ -10,6 +10,7 @@ import { TrashIcon } from '@/components/ui/icons';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { Cell, FieldNavContext, SpeedCaption, useRowNumberSize, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
+import { headingSize } from '@/lib/heading-size';
 import type { SetsCardModel, SetsPill } from '@/lib/logger-v2-rows';
 import { pillsBelow } from '@/lib/pills-fit';
 import { useLogLayout } from '@/lib/log-layout';
@@ -266,7 +267,11 @@ export function SetsCard({
   const { logText: text, space, radius, scheme } = useTheme();
   const hero = painterCardStyle('hero', scheme);
   const layout = useLogLayout();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  // An assisted exercise's headings (SET, LB ASSIST, REPS) share ONE size (owner, 30 Nov); the others shrink alone as before.
+  const [headingBox, setHeadingBox] = useState(0);
+  const captionSize = text('caption').fontSize ?? 12;
+  const sharedHeadingSize = model.assisted ? headingSize(model.headings, { set: SET_COLUMN, box: headingBox }, captionSize, Math.min(fontScale, MAX_FONT_SCALE)) : null;
   // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts). Other
   // screens are a touch tighter too since the coach's feedback (8 Dec: "slightly more compact", same layout).
   const compact = isCompact(width, height);
@@ -324,10 +329,12 @@ export function SetsCard({
             key={`${h}-${i}`}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             numberOfLines={1}
-            // "DIST (KM)" and "INCLINE %" on a four-box cardio row shrink a little rather than cut off.
-            adjustsFontSizeToFit
+            onLayout={i === 1 && sharedHeadingSize !== null ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined}
+            // "DIST (KM)" and "INCLINE %" on a four-box cardio row shrink a little rather than cut off. An assisted
+            // exercise's headings don't shrink alone: headingSize picks one size for the row.
+            adjustsFontSizeToFit={sharedHeadingSize === null}
             minimumFontScale={0.7}
-            style={[text('caption'), styles.heading, i === 0 ? styles.setCol : styles.flex]}
+            style={[text('caption'), styles.heading, sharedHeadingSize !== null && { fontSize: sharedHeadingSize }, i === 0 ? styles.setCol : styles.flex]}
           >
             {h}
           </Text>

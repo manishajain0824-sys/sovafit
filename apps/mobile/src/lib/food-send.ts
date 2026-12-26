@@ -9,6 +9,7 @@ import { isPausedRefusal, reportPausedRefusal } from './access';
 import type { FoodOp, MealRecord } from './food-queue';
 import { isSignedOutAnswer, isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
+import { waitForWriter } from './writer-name';
 
 export type DbError = { code?: string | undefined; message: string; hint?: string | undefined; /** HTTP status of the answer */ status?: number | undefined };
 
@@ -99,7 +100,7 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
 }
 
 /** Sends one queued operation. Safe to repeat. Throws OutboxSendError. */
-export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void> {
+export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: () => boolean = () => true): Promise<void> {
   if (op.kind === 'delete') {
     const error = await db.deleteMeal(op.mealId);
     if (error) throw fail(error, "Couldn't delete this meal. Please try again.");
@@ -119,15 +120,21 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
   if (op.localPhoto && m.photo) {
     const type = op.localPhoto.ext === 'webp' ? 'image/webp' : 'image/jpeg';
     await db.upload(m.photo.path, op.localPhoto.fullUri, type);
+    // The first file can take a minute on a slow line. Someone else signed in by now: the thumbnail is not even tried
+    // as them (storage would refuse it; that stays the safety net). It waits for its writer.
+    if (!writerHere()) throw waitForWriter();
     await db.upload(m.photo.thumbPath, op.localPhoto.thumbUri, type);
   }
+  // The upload can take seconds: if someone else is signed in by now, nothing is saved as them. It waits for its writer.
+  if (!writerHere()) throw waitForWriter();
 
   const fields = mealFields(op);
   const inserted = await db.insertMeal({ id: m.id, workspace_id: m.workspaceId, ...fields });
   if (inserted?.code === '23505') {
     const updated = await db.updateMeal(m.id, fields);
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
-    if (updated.rows === 0) throw new OutboxSendError('refused', GONE);
+    // Nothing changed because the request went out as someone else: that is not a gone meal, it waits.
+    if (updated.rows === 0) throw writerHere() ? new OutboxSendError('refused', GONE) : waitForWriter();
   } else if (inserted) {
     if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
     throw fail(inserted, SAVE_REFUSED);

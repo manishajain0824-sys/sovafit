@@ -15,6 +15,7 @@ import {
   type PrKind,
 } from '@caltracker/shared';
 import { fetchTargets } from './food-api';
+import { fetchTempGoals, readPlanCache } from './week-plan-api';
 import {
   buildHub,
   foodRangeCacheKey,
@@ -177,15 +178,17 @@ export const readCachedFoodRange = (userId: string, workspaceId: string) => read
 
 /** The client's meals over the last 4 weeks and this week, with the coach's targets. Throws offline. */
 export async function fetchFoodRange(userId: string, workspaceId: string, today: IsoDate): Promise<FoodRange> {
-  const [meals, targets] = await Promise.all([
+  const since = addDays(today, -27);
+  const [meals, targets, temps] = await Promise.all([
     supabase
       .from('meals')
       .select('eaten_on, name, note, calories, protein_g, carbs_g, fat_g, photo_path, meal_items(position)')
       .eq('client_id', userId)
       .eq('workspace_id', workspaceId)
-      .gte('eaten_on', addDays(today, -27))
+      .gte('eaten_on', since)
       .lte('eaten_on', addDays(startOfWeek(today), 6)),
     fetchTargets(userId, workspaceId),
+    fetchTempGoals(userId, workspaceId, since).catch(() => null),
   ]);
   if (meals.error) throw new Error(`meals: ${meals.error.message}`);
   const num = (v: number | string | null) => (v === null ? null : Number(v));
@@ -200,8 +203,11 @@ export async function fetchFoodRange(userId: string, workspaceId: string, today:
       return isEmptyMeal({ macros: meal.macros, foodCount: m.meal_items.length, hasPhoto: meal.hasPhoto, name: m.name, note: m.note }) ? [] : [meal];
     }),
     targets,
+    // Unreadable: the copy the Food tab keeps, marked offline, rather than no Food numbers at all.
+    ...(temps ? { temps } : { temps: (await readPlanCache(userId, workspaceId)).temps, tempsFailed: true as const }),
   };
-  save(foodRangeCacheKey(userId, workspaceId), range);
+  // Not saved without the stretches: the last full copy stays, rather than one that may have lost them.
+  if (!range.tempsFailed) save(foodRangeCacheKey(userId, workspaceId), range);
   return range;
 }
 

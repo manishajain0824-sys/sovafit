@@ -7,12 +7,12 @@ import { useTheme } from '@/theme/use-theme';
 import { chipStyle } from '@/components/ui/painter-style';
 
 /** "Logged by Luca" on a finished workout the coach logged in a session ("Logged by coach" without a name). */
-export function LoggedByCoachPill({ coachFirst = null }: { coachFirst?: string | null }) {
+export function LoggedByCoachPill({ coachFirst = null, maxScale }: { coachFirst?: string | null; maxScale?: number }) {
   const { text, space, radius, scheme } = useTheme();
   const chip = chipStyle(false, scheme);
   return (
     <View testID="logged-by-coach" style={[styles.pill, chip.box, { borderRadius: radius.card, paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
-      <Text style={[text('caption'), { color: chip.text.color }]}>{loggedByLabel(coachFirst)}</Text>
+      <Text style={[text('caption'), { color: chip.text.color }]} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>{loggedByLabel(coachFirst)}</Text>
     </View>
   );
 }

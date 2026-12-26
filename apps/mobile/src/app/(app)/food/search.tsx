@@ -35,6 +35,8 @@ import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
 import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { stackedFill, stackWhenLarge } from '@/lib/large-text';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
 const SEARCH_DELAY_MS = 450;
@@ -52,6 +54,7 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
  * lists say so instead of looking empty.
  */
 export default function SearchFoodScreen() {
+  const large = useLargeText();
   const { scheme } = useTheme();
   const inv = undoBarStyle(scheme);
   const router = useRouter();
@@ -315,8 +318,8 @@ export default function SearchFoodScreen() {
   // A search that failed, with Retry. With foods in the card it is the card's last row (drawing 2026-12-24-search-steps, 4);
   // with none it stays under the lists.
   const failureRow = (inCard: boolean) => (
-    <View style={[styles.quiet, inCard && styles.quietInCard]} testID="food-search-error">
-      <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
+    <View style={[styles.quiet, inCard && styles.quietInCard, stackWhenLarge(large)]} testID="food-search-error">
+      <Text style={[font(500, 14), foodText.muted, styles.flex, stackedFill(large)]} accessibilityLiveRegion="polite">
         {failureLine(merged.length + matchFavs.length + matchRecent.length + matchMine.length > 0)}
       </Text>
       <Pressable onPress={() => retry()} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
@@ -432,7 +435,7 @@ export default function SearchFoodScreen() {
 
           {searching ? (
             <View style={styles.section}>
-              <FoodGroup>
+              <FoodGroup insetRight>
               {merged.map((m) =>
                 m.ref ? (
                   <Row
