@@ -1,0 +1,173 @@
+# Join consent: "One quick thing" is above everything the app can have open (iOS pop-up pages, sheets, a page opened by a
+# link), a finished workout doesn't put it off, and Delete account opened from it is a page that can really be used.
+# Needs scripts/mobile-e2e.sh: pnpm mobile:e2e consent/above-everything.yaml
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+onFlowComplete:
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: consent-switch, EMAIL: 'off' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: seed-rest-day, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# 1. A pop-up page open on return.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://food/add' }
+- extendedWaitUntil:
+    visible:
+      id: add-meal-bar
+    timeout: 30000
+- runFlow: parts/leave-and-return.yaml
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-1-popup }
+# 2. Another pop-up page opened by a link while the question is up.
+- openLink: 'caltracker://food/search'
+- tapOn:
+    text: Open
+    optional: true
+- waitForAnimationToEnd
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-2-link }
+# 3. A sheet on a pop-up page.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://food/add' }
+- extendedWaitUntil:
+    visible:
+      id: add-meal-create
+    timeout: 30000
+- tapOn:
+    id: add-meal-create
+- extendedWaitUntil:
+    visible:
+      id: create-menu
+    timeout: 20000
+- runFlow: parts/leave-and-return.yaml
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-3-popup-and-sheet }
+# 4. A finished workout's own page.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://history' }
+- extendedWaitUntil:
+    visible:
+      id: 'history-row-.*'
+    timeout: 30000
+- tapOn:
+    id: 'history-row-.*'
+- extendedWaitUntil:
+    visible: 'Workout summary'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow: parts/leave-and-return.yaml
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-4-finished-workout }
+# 5. A sheet on an ordinary page; Delete account and back; then their yes, and the sheet is there as they left it.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://progress-detail/body' }
+- extendedWaitUntil:
+    visible:
+      id: metric-log-open
+    timeout: 30000
+- tapOn:
+    id: metric-log-open
+- extendedWaitUntil:
+    visible:
+      id: metric-sheet-title
+    timeout: 20000
+- runFlow: parts/leave-and-return.yaml
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-5-sheet }
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: agreement-question
+- assertNotVisible:
+    id: metric-sheet-title
+- takeScreenshot: top-6-delete-account
+# Cancel gets the touch: nothing is typed, so nothing can be deleted.
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: health-tick
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: health-tick
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- extendedWaitUntil:
+    notVisible:
+      id: agreement-question
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: metric-sheet-title
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: top-7-sheet-back
+- tapOn:
+    id: metric-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: metric-sheet-title
+    timeout: 20000
+- assertVisible:
+    id: metric-log-open

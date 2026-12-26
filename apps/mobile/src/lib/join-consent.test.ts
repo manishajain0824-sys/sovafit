@@ -103,6 +103,33 @@ describe('createAgreementQueue', () => {
     expect(await q.flush('u1')).toBe('sent');
   });
 
+  it('forgets everything on Sign out, also what was still being read or sent', async () => {
+    const storage = fakeStorage();
+    let answer: (r: SendResult) => void = () => undefined;
+    const send = vi.fn(() => new Promise<SendResult>((r) => (answer = r)));
+    const q = createAgreementQueue({ storage, send });
+    await q.add('u1', tick());
+    const sending = q.flush('u1');
+    await vi.advanceTimersByTimeAsync(0);
+    q.forget();
+    storage.map.clear(); // Sign out removes every account key
+    answer('kept');
+    await sending;
+    expect(await q.waiting('u1')).toEqual([]);
+    expect(await q.flush('u1')).toBe('sent');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(storage.map.size).toBe(0);
+
+    let read: (v: string) => void = () => undefined;
+    storage.getItem.mockImplementationOnce(() => new Promise((r) => (read = r)));
+    const slow = createAgreementQueue({ storage, send });
+    const reading = slow.waiting('u1');
+    slow.forget();
+    read(JSON.stringify([tick()]));
+    expect(await reading).toEqual([]);
+    expect(await slow.waiting('u1')).toEqual([]);
+  });
+
   it('never sends one person’s yes for another', async () => {
     const send = vi.fn(() => Promise.resolve<SendResult>('sent'));
     const q = createAgreementQueue({ storage: fakeStorage(), send });
@@ -229,9 +256,15 @@ describe('questionPlace', () => {
     expect(questionPlace({ ...calm, hasLog: true })).toBe('drop');
     expect(questionPlace({ ...calm, unsent: 1 })).toBe('drop');
   });
-  it('drops on the logging, reveal and summary screens, and once the account is deleted', () => {
-    for (const pathname of ['/log/abc', '/log/abc/reveal', '/log/abc/summary', '/account-deleted']) expect(questionPlace({ ...calm, pathname })).toBe('drop');
-    expect(questionPlace({ ...calm, pathname: '/logbook' })).toBe('cover');
+  it('a workout’s own page puts it off only while that workout is running or unsent', () => {
+    for (const pathname of ['/log/abc', '/log/abc/reveal', '/log/abc/summary']) {
+      expect(questionPlace({ ...calm, pathname })).toBe('cover');
+      expect(questionPlace({ ...calm, pathname, hasLog: true })).toBe('drop');
+      expect(questionPlace({ ...calm, pathname, unsent: 1 })).toBe('drop');
+    }
+  });
+  it('drops once the account is deleted', () => {
+    expect(questionPlace({ ...calm, pathname: '/account-deleted' })).toBe('drop');
   });
   it('steps aside on Delete account, but a workout still drops it there', () => {
     const there = { ...calm, pathname: '/delete-account' };

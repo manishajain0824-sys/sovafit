@@ -48,13 +48,10 @@ appId: app.sovafit.client
     id: agreement-continue
 - assertVisible:
     id: agreement-question
-- scrollUntilVisible:
-    element:
-      id: health-tick-error
-    direction: UP
-    visibilityPercentage: 60
-    timeout: 30000
-    centerElement: true
+# The app itself scrolls to the message, at any text size.
+- waitForAnimationToEnd
+- assertVisible:
+    id: health-tick-error
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-missing

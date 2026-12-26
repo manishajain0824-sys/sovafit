@@ -169,13 +169,8 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - tapOn:
     id: join-invite
-- scrollUntilVisible:
-    element:
-      id: health-tick-error
-    direction: UP
-    visibilityPercentage: 60
-    timeout: 30000
-    centerElement: true
+# The app itself scrolls to the message, at any text size.
+- waitForAnimationToEnd
 - assertVisible:
     id: health-tick-error
 - scrollUntilVisible:

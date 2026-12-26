@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SavedAgreement } from '@caltracker/shared';
 import { createAgreementQueue, missingAgreement, orAfter, readSwitch, shouldAsk, type AgreementTick, type SendResult } from './join-consent';
+import { reportError } from './error-reporting';
 import { fetchInProgressLog } from './log-api';
 import { isNoSignal } from './network-failure';
 import { supabase } from './supabase';
@@ -33,7 +34,10 @@ export async function sendTick(userId: string, tick: AgreementTick): Promise<Sen
       // This person's own sign-in: if the account changes meanwhile, it can't be saved for someone else.
       .setHeader('Authorization', `Bearer ${data.session.access_token}`);
     if (!error) return 'sent';
-    return isNoSignal(error) ? 'offline' : 'kept';
+    if (isNoSignal(error)) return 'offline';
+    // Refused (e.g. a version the server doesn't know): the yes stays and is tried again. The code only, once a session.
+    reportError('other', Object.assign(new Error('agreement not saved'), { code: error.code }), { step: 'save_agreement' });
+    return 'kept';
   } catch (e) {
     return isNoSignal(e) ? 'offline' : 'kept';
   }

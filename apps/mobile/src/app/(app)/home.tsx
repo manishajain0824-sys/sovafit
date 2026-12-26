@@ -66,7 +66,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
   // Join consent (lib/join-consent.ts): today's question until we know the switch is on and something is missing.
   const [ask, setAsk] = useState(false);
   const [health, setHealth] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState(0);
   const invited = pendingInvite !== null;
   useEffect(() => {
     if (!invited || !userId) return;
@@ -82,7 +82,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
   async function joinCoach() {
     if (joining) return;
     if (ask && !health) {
-      setMissing(true);
+      setMissing((n) => n + 1);
       return;
     }
     setJoining(true);
@@ -118,7 +118,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
             on={health}
             onToggle={() => {
               setHealth((h) => !h);
-              setMissing(false);
+              setMissing(0);
             }}
             missing={missing}
           />

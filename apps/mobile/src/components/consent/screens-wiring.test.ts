@@ -47,7 +47,8 @@ describe('Delete account on "One quick thing" (approved 25 Dec 2026)', () => {
   const shell = read('components/auth-shell.tsx');
   it('sits on the page under the card, in every state, and only opens today’s delete screen', () => {
     expect(question).toContain('below={<PageLink testID="agreement-delete-account" title="Delete account" onPress={openDelete} />}');
-    expect(question).toContain("router.push('/delete-account')");
+    expect(question).toContain('onDelete();');
+    expect(read('components/consent/agreement-gate.tsx')).toContain("router.push('/delete-account')");
     expect(shell).toMatch(/<\/Card>\s+\{below\}\s+<\/Screen>/);
   });
   it('is nowhere on the join screens', () => {

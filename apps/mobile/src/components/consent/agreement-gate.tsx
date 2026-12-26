@@ -1,26 +1,31 @@
-import { usePathname } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { questionPlace } from '../../lib/join-consent';
 import { agreementQueue, askExistingClient } from '@/lib/join-consent-api';
+import { openSheets } from '../../lib/open-sheets';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
-import { palette } from '@/theme/theme';
+import { AgreementCover } from './agreement-cover';
 import { AgreementQuestion } from './agreement-question';
 
 /** How often a yes still on the phone is tried again while the app is open (also at launch and on every return). */
 const RESEND_MS = 60_000;
+/** A screen or sheet opened behind the question (a link, a tapped notification) has slid in by now. */
+export const RAISE_MS = 700;
 
 /**
  * Join consent for clients who have already joined (lib/join-consent.ts): covers the app with "One quick thing" when the
  * app is opened, or a coach was just linked, and the server says something is missing. Never offline (the reads fail),
- * during a workout or with one unsent: then it waits for the next open. The app stays mounted underneath in the same
- * tree, so nothing typed is lost and a workout is never touched. On Delete account it steps aside but stays asked.
+ * during a workout or with one unsent: then it waits for the next open. The app stays mounted underneath, pop-ups and
+ * sheets too, so nothing typed is lost and a workout is never touched. On Delete account it steps aside but stays asked;
+ * what is open over the app gets out of the way first, or it would hide that page and be usable without a yes.
  */
 export function AgreementGate({ children }: { children: ReactNode }) {
   const { session, workspace } = useSession();
   const { log, pending, ready } = useActiveLog();
   const pathname = usePathname();
+  const router = useRouter();
   const signedIn = session?.user.id ?? null;
   // Only a client with a coach is asked; a coach's own account never is.
   const client = workspace ? signedIn : null;
@@ -73,20 +78,49 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   }, [signedIn, opens]);
 
   const shown = asking !== null && asking.userId === client && place === 'cover';
+
+  // Anything opened behind the question goes on top of it: put the question on top again.
+  const [raise, setRaise] = useState(0);
+  useEffect(() => {
+    if (!shown) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setRaise((n) => n + 1), RAISE_MS);
+    };
+    soon();
+    const stop = openSheets.onOpened(soon);
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, [shown, pathname]);
+
+  // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside until it's left again.
+  function openDelete() {
+    openSheets.putAside();
+    if (router.canDismiss()) router.dismissAll();
+    router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
+  }
+  useEffect(() => {
+    if (place !== 'aside') openSheets.bringBack();
+  }, [place]);
+
   return (
     <View style={styles.fill}>
       <View style={styles.fill} accessibilityElementsHidden={shown} importantForAccessibility={shown ? 'no-hide-descendants' : 'auto'}>
         {children}
       </View>
       {shown ? (
-        <View style={[StyleSheet.absoluteFill, styles.page]} accessibilityViewIsModal testID="agreement-question">
+        <AgreementCover raise={raise}>
           <AgreementQuestion
             userId={asking.userId}
             kept={asking.kept}
             onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
             onDone={() => setAsking(null)}
+            onDelete={openDelete}
           />
-        </View>
+        </AgreementCover>
       ) : null}
     </View>
   );
@@ -94,5 +128,4 @@ export function AgreementGate({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { backgroundColor: palette.bg },
 });

@@ -10,6 +10,8 @@ type State = {
 const state = vi.hoisted((): State => ({ session: null, sessionError: null, answer: { data: null, error: null }, calls: [] }));
 
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn(() => Promise.resolve(null)), setItem: vi.fn(() => Promise.resolve()), removeItem: vi.fn(() => Promise.resolve()) } }));
+const reported = vi.hoisted(() => vi.fn());
+vi.mock('./error-reporting', () => ({ reportError: reported }));
 vi.mock('./log-api', () => ({ fetchInProgressLog: vi.fn(() => Promise.resolve(null)) }));
 vi.mock('./supabase', () => {
   // A query builder that records each step and settles with state.answer.
@@ -37,6 +39,7 @@ beforeEach(() => {
   state.sessionError = null;
   state.answer = { data: null, error: null };
   state.calls = [];
+  reported.mockClear();
 });
 
 describe('sendTick', () => {
@@ -65,6 +68,26 @@ describe('sendTick', () => {
     state.session = null;
     state.sessionError = new TypeError('Network request failed');
     expect(await sendTick('u1', tick)).toBe('offline');
+  });
+});
+
+describe('a refused save', () => {
+  it('is reported with its code only, never the server’s words, the person or their answer', async () => {
+    state.answer = { data: null, error: { message: 'Unknown text or version for u1.', code: '22023', hint: 'unknown_version' } };
+    await sendTick('u1', tick);
+    expect(reported).toHaveBeenCalledTimes(1);
+    const [area, error, extra] = reported.mock.calls[0] as [string, Error & { code: string }, unknown];
+    expect([area, error.message, error.code, extra]).toEqual(['other', 'agreement not saved', '22023', { step: 'save_agreement' }]);
+    expect(Object.keys(error)).toEqual(['code']);
+  });
+
+  it('says nothing when saved, with no signal, or when somebody else is signed in', async () => {
+    await sendTick('u1', tick);
+    state.answer = { data: null, error: { message: 'TypeError: Network request failed', code: '' } };
+    await sendTick('u1', tick);
+    state.session = null;
+    await sendTick('u1', tick);
+    expect(reported).not.toHaveBeenCalled();
   });
 });
 

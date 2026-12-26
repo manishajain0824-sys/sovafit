@@ -59,25 +59,27 @@ type Fake = {
   pathname: string;
   onState?: (s: string) => void;
 };
+type Page = { raise: number };
 const app = vi.hoisted(() => {
   const fake: Fake = { session: null, workspace: null, activeLog: { log: null, pending: [], ready: true }, pathname: '/' };
-  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn() });
+  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { canDismiss: vi.fn(() => true), dismissAll: vi.fn(), push: vi.fn() } });
 });
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...hooks.react }));
 vi.mock('react-native', () => ({
   AppState: { addEventListener: (_: string, f: (s: string) => void) => ((app.onState = f), { remove: () => undefined }) },
-  StyleSheet: { create: (s: unknown) => s, absoluteFill: {} },
+  StyleSheet: { create: (s: unknown) => s },
   View: 'View',
 }));
-vi.mock('expo-router', () => ({ usePathname: () => app.pathname }));
+vi.mock('expo-router', () => ({ usePathname: () => app.pathname, useRouter: () => app.router }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: app.session, workspace: app.workspace }) }));
 vi.mock('@/lib/use-active-log', () => ({ useActiveLog: () => app.activeLog }));
 vi.mock('@/lib/join-consent-api', () => ({ askExistingClient: app.ask, agreementQueue: { flush: app.flush } }));
-vi.mock('@/theme/theme', () => ({ palette: { bg: 'bg' } }));
+vi.mock('./agreement-cover', () => ({ AgreementCover: 'AgreementCover' }));
 vi.mock('./agreement-question', () => ({ AgreementQuestion: 'AgreementQuestion' }));
 
-const { AgreementGate } = await import('./agreement-gate');
+const { AgreementGate, RAISE_MS } = await import('./agreement-gate');
+const { openSheets } = await import('../../lib/open-sheets');
 
 type El = { type: unknown; props: { children?: unknown } & Record<string, unknown> };
 const render = () => hooks.run(() => AgreementGate({ children: 'the app' }) as unknown as El);
@@ -324,6 +326,54 @@ describe('AgreementGate and Delete account', () => {
   });
 });
 
+describe('AgreementGate over pop-ups and sheets', () => {
+  const raised = (el: El) => (parts(el)[1]?.props as Page | undefined)?.raise;
+
+  it('goes back on top once a screen opened behind it has slid in', async () => {
+    render();
+    await settle();
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    const before = raised(render()) ?? 0;
+    app.pathname = '/food/add';
+    render();
+    await vi.advanceTimersByTimeAsync(RAISE_MS - 1);
+    expect(raised(render())).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(raised(render())).toBe(before + 1);
+  });
+
+  it('and when a sheet opens behind it', async () => {
+    render();
+    await settle();
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    const before = raised(render()) ?? 0;
+    const close = openSheets.open(vi.fn());
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    expect(raised(render())).toBe(before + 1);
+    close();
+  });
+
+  it('Delete account: pop-ups close and sheets step aside before it opens; the sheets are back once it’s left', async () => {
+    const sheet = vi.fn();
+    const close = openSheets.open(sheet);
+    app.pathname = '/food/add';
+    render();
+    const el = await settle();
+    sheet.mockClear();
+    (question(el)?.props.onDelete as () => void)();
+    expect(sheet).toHaveBeenLastCalledWith(true);
+    expect(app.router.dismissAll.mock.invocationCallOrder[0]).toBeLessThan(app.router.push.mock.invocationCallOrder[0] ?? 0);
+    expect(app.router.push).toHaveBeenCalledExactlyOnceWith('/delete-account');
+    app.pathname = '/delete-account';
+    render();
+    expect(sheet).toHaveBeenLastCalledWith(true);
+    app.pathname = '/';
+    expect(question(render())).not.toBeNull();
+    expect(sheet).toHaveBeenLastCalledWith(false);
+    close();
+  });
+});
+
 describe('where it sits', () => {
   const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
   it('wraps every signed-in screen, inside the workout in progress', () => {
@@ -335,7 +385,7 @@ describe('where it sits', () => {
 
   it('the question itself is taken away when it steps aside, so its box starts empty and Android’s Back is free', () => {
     const src = read('components/consent/agreement-question.tsx');
-    expect(src).toContain('return () => sub.remove();');
+    expect(src).not.toContain('BackHandler');
     // Ticked again only for a yes already recorded.
     expect(src).toContain('const [ticked, setTicked] = useState(kept);');
   });

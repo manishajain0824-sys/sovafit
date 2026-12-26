@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { PRIVACY_URL, TERMS_URL, type ErrorCode } from '@caltracker/shared';
 import { TickIcon } from '@/components/forms/form-icons';
+import { useShowInScreen } from '@/components/ui/screen';
 import { ladderText } from '@/components/ui/painter-style';
 import { reportErrorShown } from '@/lib/error-shown';
 import { useLargeText } from '@/lib/use-large-text';
@@ -30,8 +31,12 @@ const WORDS = {
 } as const;
 export const ADULT_MISSING = 'Tick this box to confirm you’re 18 or older.';
 
-/** Everything the agreement is about, in one piece, so a screen can't record a yes without showing all of it. */
-export function AgreementAsk({ on, onToggle, missing, when }: { on: boolean; onToggle: () => void; missing: boolean; when: keyof typeof WORDS }) {
+/**
+ * Everything the agreement is about, in one piece, so a screen can't record a yes without showing all of it.
+ * `missing`: how many times the button was pressed without the tick (0: nothing to say). Every press shows the message
+ * again: it scrolls into view and is read out.
+ */
+export function AgreementAsk({ on, onToggle, missing, when }: { on: boolean; onToggle: () => void; missing: number; when: keyof typeof WORDS }) {
   const { scheme } = useTheme();
   const words = WORDS[when];
   return (
@@ -42,7 +47,7 @@ export function AgreementAsk({ on, onToggle, missing, when }: { on: boolean; onT
         helper={HEALTH_HELPER}
         on={on}
         onToggle={onToggle}
-        {...(missing ? { error: { code: 'health_consent_required' as const, text: words.missing } } : {})}
+        {...(missing > 0 ? { error: { code: 'health_consent_required' as const, text: words.missing, press: missing } } : {})}
       />
       <View>
         <Text testID="consent-legal" style={ladderText('secondary', scheme)}>
@@ -84,7 +89,7 @@ export function ConsentTick({
   onToggle: () => void;
   label: string;
   helper?: string;
-  error?: { code: ErrorCode; text: string };
+  error?: { code: ErrorCode; text: string; press?: number };
   testID: string;
 }) {
   const { text, scheme } = useTheme();
@@ -116,18 +121,26 @@ export function ConsentTick({
 }
 
 /** Counts a shown error (its code, never its words) and says it out loud, as ErrorText does. */
-function useSaid(words: string, code?: ErrorCode) {
+function useSaid(words: string, code?: ErrorCode, press?: number) {
   useEffect(() => {
     if (code) reportErrorShown(code);
-    AccessibilityInfo.announceForAccessibility(words);
   }, [words, code]);
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(words);
+  }, [words, press]);
 }
 
-function MissingLine({ code, text: words, testID }: { code: ErrorCode; text: string; testID: string }) {
+/** `press`: the press it answers; given, the message scrolls into view on each one. */
+function MissingLine({ code, text: words, press, testID }: { code: ErrorCode; text: string; press?: number; testID: string }) {
   const { scheme } = useTheme();
-  useSaid(words, code);
+  useSaid(words, code, press);
+  const line = useRef<HostInstance>(null);
+  const show = useShowInScreen();
+  useEffect(() => {
+    if (press) show(line);
+  }, [press, show]);
   return (
-    <View testID={testID} style={styles.missing}>
+    <View ref={line} testID={testID} style={styles.missing}>
       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={palette.error} strokeWidth={2.2} strokeLinecap="round" accessibilityElementsHidden importantForAccessibility="no">
         <Circle cx={12} cy={12} r={9} />
         <Path d="M12 7.5v5.5M12 16.5h.01" />

@@ -1,0 +1,10 @@
+# The switch goes on while the app is in the background, then the app comes back.
+appId: app.sovafit.client
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- pressKey: Home
+- waitForAnimationToEnd
+- launchApp:
+    stopApp: false

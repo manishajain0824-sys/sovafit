@@ -50,6 +50,8 @@ export default function JoinInvite() {
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
+  /** Presses of Join, so the missing health tick is shown again on each one. */
+  const [presses, setPresses] = useState(0);
   const [failure, setFailure] = useState<JoinFailure | null>(null);
 
   const load = useCallback(async () => {
@@ -90,6 +92,7 @@ export default function JoinInvite() {
       health: !consentOn || health ? undefined : ('health_consent_required' as const),
     };
     setFieldErrors(found);
+    setPresses((n) => n + 1);
     setError(null);
     if (!first.success || !last.success || found.password || !birth.ok || !adult || found.health) return;
     setBusy(true);
@@ -271,7 +274,7 @@ export default function JoinInvite() {
             setHealth((h) => !h);
             setFieldErrors((f) => ({ ...f, health: undefined }));
           }}
-          missing={fieldErrors.health !== undefined}
+          missing={fieldErrors.health ? presses : 0}
         />
       ) : null}
       {!error ? null : consentOn && (failure?.reason === 'offline' || failure?.reason === 'account_exists') ? (
@@ -306,7 +309,7 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
   // Join consent: null while we look whether this person agreed before (only with the switch on).
   const [ask, setAsk] = useState<boolean | null>(consentOn ? null : false);
   const [health, setHealth] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState(0);
   const question = joinQuestion(workspaceName);
 
   useEffect(() => {
@@ -322,7 +325,7 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
 
   async function accept() {
     if (ask && !health) {
-      setMissing(true);
+      setMissing((n) => n + 1);
       return;
     }
     setJoining(true);
@@ -345,7 +348,7 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
           on={health}
           onToggle={() => {
             setHealth((h) => !h);
-            setMissing(false);
+            setMissing(0);
           }}
           missing={missing}
         />

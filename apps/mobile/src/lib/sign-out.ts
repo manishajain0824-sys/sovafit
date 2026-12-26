@@ -7,6 +7,7 @@
 // Only this explicit action wipes: a failed offline token refresh must keep the saved data usable.
 import { clearRecipeMediaCache } from './recipe-media-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { agreementQueue } from './join-consent-api';
 import { keysToForget, unsentCount } from './device-cache-keys';
 import { clearAllLocalNotifications } from './log-notifications';
 import { deleteAllLocalPhotos } from './outbox-files';
@@ -58,6 +59,7 @@ export async function signOutAndForget(): Promise<boolean> {
   // supabase signOut already removed the session (and its memory copy); drop any other remembered value too.
   largeSecureStore.forgetMemory();
   clearRecipeMediaCache();
+  agreementQueue.forget();
   setBadge(0);
   resetAnalytics();
   await clearAllLocalNotifications();

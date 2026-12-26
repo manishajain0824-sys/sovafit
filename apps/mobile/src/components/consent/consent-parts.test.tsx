@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The components are called as functions (no renderer): React Native's primitives are plain tags here.
-const env = vi.hoisted(() => ({ large: false, openURL: vi.fn(() => Promise.resolve()), shown: vi.fn(), announced: vi.fn() }));
-vi.mock('react', async (original) => ({ ...(await original<object>()), useEffect: (f: () => unknown) => void f() }));
+const env = vi.hoisted(() => ({ large: false, openURL: vi.fn(() => Promise.resolve()), shown: vi.fn(), announced: vi.fn(), show: vi.fn() }));
+vi.mock('react', async (original) => ({ ...(await original<object>()), useEffect: (f: () => unknown) => void f(), useRef: () => ({ current: 'the message' }) }));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s },
   View: 'View',
@@ -13,6 +13,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Path: 'Path' }));
 vi.mock('@/components/forms/form-icons', () => ({ TickIcon: 'TickIcon' }));
+vi.mock('@/components/ui/screen', () => ({ useShowInScreen: () => env.show }));
 vi.mock('@/lib/error-shown', () => ({ reportErrorShown: env.shown }));
 vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => env.large }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
@@ -49,18 +50,18 @@ const HELPER = 'For example weight, measurements, body scans and workouts. Sovaf
 
 describe('the health box, the sentence and the links', () => {
   it('says exactly the drawn words when joining', () => {
-    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: false, when: 'join' }));
+    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 0, when: 'join' }));
     expect(texts(els)).toEqual([HEALTH, HELPER, 'By joining you agree to the Terms. Our Privacy Policy says what we keep and why.', 'Terms', 'Privacy Policy']);
     expect(byId(els, 'health-tick').props).toMatchObject({ accessibilityRole: 'checkbox', accessibilityState: { checked: false }, accessibilityLabel: HEALTH, accessibilityHint: HELPER });
   });
 
   it('says exactly the drawn words when asked later', () => {
-    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: true, when: 'continue' }));
+    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 1, when: 'continue' }));
     expect(texts(els)).toEqual([HEALTH, HELPER, 'Tick this box to continue. Your coach needs this to coach you.', 'By continuing you agree to the Terms. Our Privacy Policy says what we keep and why.', 'Terms', 'Privacy Policy']);
   });
 
   it('a missing tick is a red box and a sentence with an icon, counted and read out', () => {
-    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: true, when: 'join' }));
+    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 1, when: 'join' }));
     expect(texts(els)).toContain('Tick this box to join. Your coach needs this to coach you.');
     expect(els.some((e) => e.type === 'Svg')).toBe(true);
     expect(flat(byId(els, 'health-tick-box').props.style).borderColor).toBe('error');
@@ -68,8 +69,16 @@ describe('the health box, the sentence and the links', () => {
     expect(env.announced).toHaveBeenCalledWith('Tick this box to join. Your coach needs this to coach you.');
   });
 
+  it('the message asks its screen to scroll to it, and a tick that is there asks for nothing', () => {
+    all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 1, when: 'continue' }));
+    expect(env.show).toHaveBeenCalledExactlyOnceWith({ current: 'the message' });
+    env.show.mockClear();
+    all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 0, when: 'continue' }));
+    expect(env.show).not.toHaveBeenCalled();
+  });
+
   it('opens each text; the links are at least 44 pt tall', () => {
-    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: false, when: 'join' }));
+    const els = all(AgreementAsk({ on: false, onToggle: vi.fn(), missing: 0, when: 'join' }));
     for (const [id, url] of [['consent-terms', 'https://sovafit.app/terms'], ['consent-privacy', 'https://sovafit.app/privacy']] as const) {
       const link = byId(els, id);
       expect(link.props.accessibilityRole).toBe('link');

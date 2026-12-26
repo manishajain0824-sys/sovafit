@@ -86,12 +86,13 @@ export function shouldAsk(
 }
 
 /**
- * Where "One quick thing" may be right now. `drop`: a workout in progress or unsent, its screens, or the account is
- * gone: not until the next open. `aside`: Delete account, which it never covers, but a question that was up stays asked
+ * Where "One quick thing" may be right now. `drop`: a workout in progress or unsent, or the account is gone: not
+ * until the next open. A finished workout's own page is a page like any other.
+ * `aside`: Delete account, which it never covers, but a question that was up stays asked
  * and covers whatever screen comes next. `cover`: anywhere else.
  */
 export function questionPlace(now: { ready: boolean; hasLog: boolean; unsent: number; pathname: string }): 'cover' | 'aside' | 'drop' {
-  if (!now.ready || now.hasLog || now.unsent > 0 || /^\/(log|account-deleted)(\/|$)/.test(now.pathname)) return 'drop';
+  if (!now.ready || now.hasLog || now.unsent > 0 || /^\/account-deleted(\/|$)/.test(now.pathname)) return 'drop';
   return /^\/delete-account(\/|$)/.test(now.pathname) ? 'aside' : 'cover';
 }
 
@@ -151,15 +152,18 @@ export function createAgreementQueue(deps: {
   const loading = new Map<string, Promise<void>>();
   const flushing = new Map<string, Promise<SendResult>>();
   const list = (userId: string) => ticks.get(userId) ?? [];
+  /** Goes up on Sign out: what was being read or sent then is not kept. */
+  let life = 0;
 
   /** Reads this person's stored yeses once, before any given since. */
   function load(userId: string): Promise<void> {
     let p = loading.get(userId);
     if (!p) {
+      const mine = life;
       p = deps.storage
         .getItem(agreementKey(userId))
         .catch(() => null)
-        .then((stored) => void ticks.set(userId, [...parseTicks(stored), ...list(userId)]));
+        .then((stored) => void (mine === life && ticks.set(userId, [...parseTicks(stored), ...list(userId)])));
       loading.set(userId, p);
     }
     return p;
@@ -189,6 +193,13 @@ export function createAgreementQueue(deps: {
   }
 
   return {
+    /** Sign out: nothing given on this phone stays in memory (the stored copies go with every account key). */
+    forget(): void {
+      life += 1;
+      ticks.clear();
+      loading.clear();
+      flushing.clear();
+    },
     async waiting(userId: string): Promise<readonly AgreementTick[]> {
       await load(userId);
       return list(userId);
@@ -202,8 +213,11 @@ export function createAgreementQueue(deps: {
     flush(userId: string): Promise<SendResult> {
       let p = flushing.get(userId);
       if (!p) {
-        p = sendAll(userId).finally(() => flushing.delete(userId));
-        flushing.set(userId, p);
+        const run: Promise<SendResult> = sendAll(userId).finally(() => {
+          if (flushing.get(userId) === run) flushing.delete(userId);
+        });
+        p = run;
+        flushing.set(userId, run);
       }
       return p;
     },

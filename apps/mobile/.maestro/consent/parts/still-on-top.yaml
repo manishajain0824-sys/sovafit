@@ -1,0 +1,26 @@
+# "One quick thing" is on top and gets the touches, whatever is open behind it: Continue without the tick shows its message.
+# Inputs (env): SHOT.
+appId: app.sovafit.client
+---
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- assertNotVisible:
+    id: health-tick-error
+- takeScreenshot: ${SHOT}
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- waitForAnimationToEnd
+- assertVisible:
+    id: health-tick-error
+- takeScreenshot: ${SHOT}-message

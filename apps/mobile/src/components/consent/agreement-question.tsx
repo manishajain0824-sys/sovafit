@@ -1,6 +1,5 @@
-import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Keyboard } from 'react-native';
+import { Keyboard } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { Button } from '@/components/ui';
 import { pressContinue, tickNow } from '@/lib/join-consent';
@@ -14,22 +13,27 @@ import { AgreementAsk, ConsentBanner, PageLink, QuietButton } from './consent-pa
  * was pressed with no signal, so the yes and its time are on the phone and the next Continue carries on. The gate holds it,
  * because this goes away while Delete account is open and must come back as it was. An unrecorded tick comes back empty.
  */
-export function AgreementQuestion({ userId, kept, onKept, onDone }: { userId: string; kept: boolean; onKept: () => void; onDone: () => void }) {
-  const router = useRouter();
+export function AgreementQuestion({
+  userId,
+  kept,
+  onKept,
+  onDone,
+  onDelete,
+}: {
+  userId: string;
+  kept: boolean;
+  onKept: () => void;
+  onDone: () => void;
+  onDelete: () => void;
+}) {
   const [ticked, setTicked] = useState(kept);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState(0);
   const [busy, setBusy] = useState(false);
   // Drawn again when the Appearance changes, as the navigator is; the tick above stays.
   const appearanceKey = useAppearanceKey();
 
   useEffect(() => {
     Keyboard.dismiss();
-    // Android's Back leaves the app, as on its first screen; it never goes back in the app underneath.
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      BackHandler.exitApp();
-      return true;
-    });
-    return () => sub.remove();
   }, []);
 
   async function carryOn() {
@@ -42,14 +46,14 @@ export function AgreementQuestion({ userId, kept, onKept, onDone }: { userId: st
       send: () => agreementQueue.flush(userId),
     });
     setBusy(false);
-    if (result === 'missing') setMissing(true);
+    if (result === 'missing') setMissing((n) => n + 1);
     else if (result === 'offline') onKept();
     else onDone();
   }
 
   function openDelete() {
     if (busy) return; // Continue is being answered (4 s at most)
-    router.push('/delete-account'); // the gate steps aside there; nothing is deleted by this tap
+    onDelete();
   }
 
   return (
@@ -65,7 +69,7 @@ export function AgreementQuestion({ userId, kept, onKept, onDone }: { userId: st
         onToggle={() => {
           if (busy || kept) return; // already agreed: the yes is recorded
           setTicked((t) => !t);
-          setMissing(false);
+          setMissing(0);
         }}
         missing={missing}
       />
