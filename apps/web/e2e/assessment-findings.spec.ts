@@ -277,10 +277,12 @@ for (const { size, use } of SIZES) {
               lefts.push(words.getBoundingClientRect().left);
               rights.push(words.getBoundingClientRect().right);
             }
-            return { width: box.width, left: Math.min(...lefts) - box.left, right: box.right - Math.max(...rights) };
+            return { shown: lefts.length, width: box.width, left: Math.min(...lefts) - box.left, right: box.right - Math.max(...rights) };
           }),
         );
         expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
+        // Both halves really show words (with none, the check below would pass on nothing).
+        for (const h of halves) expect(h.shown).toBeGreaterThan(0);
         for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
         await shot(page, 'phone-320-share-button');
         await page.setViewportSize(use.viewport);
