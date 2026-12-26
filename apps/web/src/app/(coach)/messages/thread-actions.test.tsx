@@ -325,6 +325,34 @@ describe('group thread actions', () => {
     }
   });
 
+  it('press and hold: the release does not tap the reaction or the menu that opened under the finger; the next tap works', async () => {
+    vi.useFakeTimers();
+    try {
+      const react = vi.fn(async () => ({ ok: true }));
+      await mount([msg({ id: 'm1' })], actions({ react: react as never }));
+      const send = (el: Element, type: string) => {
+        const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: 100 });
+        Object.defineProperty(e, 'pointerType', { value: 'touch' });
+        act(() => void el.dispatchEvent(e));
+      };
+      const bubble = item('m1').querySelector('[data-bubble]')!;
+      send(bubble, 'pointerdown');
+      act(() => void vi.advanceTimersByTime(500));
+      const fire = document.querySelector('[aria-label="React with fire"]')!;
+      send(bubble, 'pointerup');
+      send(fire, 'click');
+      expect(react).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
+      // A real tap straight after the release counts.
+      send(fire, 'pointerdown');
+      send(fire, 'pointerup');
+      send(fire, 'click');
+      expect(react).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('two quick taps: when the first fails after the second went through, the second stays', async () => {
     const calls: Array<(r: { ok: boolean; code?: string; row?: unknown }) => void> = [];
     const a = actions({ react: vi.fn(() => new Promise((resolve) => calls.push(resolve))) as never });

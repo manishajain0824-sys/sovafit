@@ -460,3 +460,30 @@ test('after Cancel in Delete or Remove, focus goes back to the message\'s ···
     await expect(more).toBeFocused();
   }
 });
+
+test.describe('touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('press and hold opens the menu, and letting go does not tap what opened under the finger', async ({ page }) => {
+    const stamp = unique().slice(-6);
+    const ann = await makeClient(`Hold${stamp}`);
+    const group = await makeGroup(stamp, 'Hold');
+    const id = await say(group.id, ann.id, 'Hold this one');
+    await signInAsCoach(page);
+    await page.goto(`/messages/group/${group.id}`);
+    const words = page.getByRole('log').getByText('Hold this one');
+    await expect(words).toBeVisible();
+    const box = (await words.boundingBox())!;
+    const finger = await page.context().newCDPSession(page);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+    const remove = page.getByRole('menuitem', { name: 'Remove message' });
+    await expect(remove).toBeVisible();
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(600); // past the click the browser sends after the release
+    await expect(remove).toBeVisible();
+    expect((await admin.from('group_message_reactions').select('user_id').eq('message_id', id)).data).toEqual([]);
+    // The next tap is a real one.
+    await page.getByRole('button', { name: 'React with fire' }).tap();
+    await expect(bubble(page.getByRole('log'), 'Hold this one').locator('[data-reaction-pill]')).toBeVisible();
+  });
+});

@@ -124,6 +124,28 @@ type BubbleActs = {
 
 /** A finger may move this far during a press and hold without cancelling it. */
 const HOLD_SLOP_PX = 10;
+/**
+ * Letting go after a press and hold is not a tap. The menu has opened under the finger by then, so the browser's click
+ * would land on a reaction or on the menu (or on a link in the bubble). That one click is dropped, wherever it lands;
+ * a new touch or key ends the wait at once.
+ */
+function dropReleaseClick() {
+  const drop = (e: Event) => {
+    e.preventDefault();
+    if (e.type !== 'click') return;
+    e.stopPropagation();
+    end();
+  };
+  const released = () => setTimeout(end, 400); // the click comes straight after the release
+  const end = () => {
+    for (const type of ['mousedown', 'click']) window.removeEventListener(type, drop, true);
+    for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, released, true);
+    for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, end, true);
+  };
+  for (const type of ['mousedown', 'click']) window.addEventListener(type, drop, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, released, true);
+  for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, end, true);
+}
 /** The time of a reaction that only the screen has seen yet: older than any the server can send. */
 const GUESS_TIME = '1970-01-01T00:00:00.000Z';
 /** Stamp of a delete or edit that only the screen has seen: older than any row the server sends, so the server's wins. */
@@ -229,12 +251,13 @@ function Bubble({
   const live = menu && stored && !deleted ? menu : undefined;
   const edited = menu && stored && !deleted ? editedLabel(stored.editedAt) : null;
   // Press and hold (touch): moves of up to 10 px (a real finger jitters) do not cancel it; once it has fired, the
-  // release must not open a photo or link, and the timer and "contextmenu" (the same hold) open the menu only once.
+  // release must not tap anything (dropReleaseClick), and the timer and "contextmenu" (the same hold) open the menu only once.
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
   const fire = (el: HTMLElement) => {
     stopHold();
     held.current = true;
+    dropReleaseClick();
     live?.onHold(el);
   };
   const toolMeta = live ? (
@@ -264,7 +287,6 @@ function Bubble({
         live
           ? () => {
               stopHold();
-              // The click that follows a hold comes straight after the release.
               if (held.current) setTimeout(() => (held.current = false), 400);
             }
           : undefined
@@ -275,16 +297,6 @@ function Bubble({
           ? (e: ReactPointerEvent) => {
               const from = start.current;
               if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > HOLD_SLOP_PX) stopHold();
-            }
-          : undefined
-      }
-      onClickCapture={
-        live
-          ? (e) => {
-              if (!held.current) return;
-              e.preventDefault();
-              e.stopPropagation();
-              held.current = false;
             }
           : undefined
       }
