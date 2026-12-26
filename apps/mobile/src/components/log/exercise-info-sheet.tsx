@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -8,15 +7,16 @@ import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
+import { contentMaxWidth, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { chipStyle } from '@/components/ui/painter-style';
+import { ExerciseGallery } from './exercise-gallery';
 
 /** "quadriceps" -> "Quadriceps" (the data stores muscles in lower case). */
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * What an exercise is: start and end photos, a "Watch demo" button under them (the saved YouTube video, or a YouTube
+ * What an exercise is: start and end photos (a swipeable gallery), a "Watch demo" button under them (the saved YouTube video, or a YouTube
  * search for the exercise when there is none, opened in the app), muscles, equipment and numbered steps. Same page-sheet pattern as the note sheet. `detail` is undefined while it loads or when
  * it was never loaded and the phone is offline.
  */
@@ -34,6 +34,7 @@ export function ExerciseInfoSheet({
   sans?: boolean;
 }) {
   const { text, logText, space, radius, sheetTitle, scheme } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
@@ -54,16 +55,13 @@ export function ExerciseInfoSheet({
           </View>
 
           {detail && detail.imagePaths.length > 0 ? (
-            <View style={{ gap: space[2] }}>
-              {detail.imagePaths.slice(0, 2).map((p, i, shown) => (
-                <SheetPhoto
-                  key={p}
-                  uri={exerciseImageUrl(p)}
-                  label={`${name ?? 'Exercise'} ${shown.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
-                  borderRadius={radius.card}
-                />
-              ))}
-            </View>
+            <ExerciseGallery
+              // A different exercise starts again on its start picture.
+              key={detail.imagePaths.slice(0, 2).join('|')}
+              uris={detail.imagePaths.slice(0, 2).map(exerciseImageUrl)}
+              name={name}
+              estimatedWidth={Math.min(windowWidth, contentMaxWidth) - 2 * space[4]}
+            />
           ) : null}
 
           {/* Under the photos: opens in the app (Safari's sheet), so Done comes straight back here. */}
@@ -121,39 +119,10 @@ export function ExerciseInfoSheet({
   );
 }
 
-/** Most library photos are 3:2; used until the real size is known. */
-const DEFAULT_PHOTO_RATIO = 1.5;
-
-/**
- * One photo at its own shape, never cropped: library photos are 3:2 or portrait, our illustrations square, so a
- * fixed-height box cut heads and feet off (PO, 2026-11-24).
- */
-function SheetPhoto({ uri, label, borderRadius }: { uri: string; label: string; borderRadius: number }) {
-  const [ratio, setRatio] = useState(DEFAULT_PHOTO_RATIO);
-  return (
-    <Image
-      source={{ uri }}
-      resizeMode="contain"
-      onLoad={(e) => {
-        const { width, height } = e.nativeEvent.source;
-        if (width > 0 && height > 0) setRatio(width / height);
-      }}
-      accessibilityLabel={label}
-      style={[styles.photo, { aspectRatio: ratio, borderRadius }]}
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  photo: {
-    width: '100%',
-    // Tall portrait photos would fill the screen: cap the height and letterbox (contain) instead of cropping.
-    maxHeight: 360,
-    backgroundColor: palette.surface,
-  },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
   step: { flexDirection: 'row' },
   flex: { flex: 1 },
