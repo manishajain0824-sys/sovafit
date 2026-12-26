@@ -6,8 +6,9 @@ vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pres
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75 }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 vi.mock('./tab-icons', () => ({ ThinChevron: 'ThinChevron' }));
+vi.mock('@/components/ui/skeleton', () => ({ Skeleton: 'Skeleton' }));
 
-const { NutrientRows } = await import('./more-nutrients');
+const { MoreNutrientsShape, NutrientRows } = await import('./more-nutrients');
 
 type El = { type: unknown; props: { testID?: string; accessibilityLabel?: string; accessibilityState?: unknown; onPress?: () => void; children?: unknown } };
 const walk = (n: unknown, out: El[] = []): El[] => {
@@ -49,5 +50,18 @@ describe('More nutrients', () => {
     const onToggle = vi.fn();
     tree({ onToggle }).find((e) => e.props.testID === 'n-toggle')?.props.onPress?.();
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+});
+
+describe('More nutrients, while the day is read', () => {
+  it('one grey shape in a line as tall as the real one, in the colour it is given, and nothing to tap', () => {
+    const els = walk(MoreNutrientsShape({ testID: 's', color: 'c' }));
+    expect(els[0]?.props.testID).toBe('s');
+    const shapes = els.filter((e) => e.type === 'Skeleton');
+    expect(shapes.map((e) => (e.props as { color?: string }).color)).toEqual(['c']);
+    expect(els.some((e) => e.type === 'Pressable')).toBe(false);
+    const real = tree().find((e) => e.props.testID === 'n-toggle')?.props as unknown as { style: (s: { pressed: boolean }) => unknown[] };
+    const line = els.find((e) => (e.props.children as El | undefined)?.type === 'Skeleton')?.props as unknown as { style: unknown };
+    expect(line.style).toBe(real.style({ pressed: false })[0]);
   });
 });

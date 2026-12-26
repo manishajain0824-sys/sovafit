@@ -29,3 +29,9 @@ it('the calorie card waits for the day and for the targets (kcalCardWait), fed b
   expect(state).toContain("setTargetsRead('read');");
   expect(state).toContain("setTargetsRead((s) => (s === 'read' ? s : 'failed'))");
 });
+
+it('Food keeps room for "More nutrients" while the calorie card shows shapes, on a day the strip says has meals', () => {
+  const food = src('app/(app)/(tabs)/(food)/food.tsx');
+  expect(food).toContain('nutrientsRoom(cardWait.loading, food.mealDays.has(day))');
+  expect(food).toContain('<MoreNutrientsShape');
+});

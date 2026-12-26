@@ -15,3 +15,9 @@ export function kcalCardWait({ dayStatus, mealCount, hasTargets, targets }: { da
   const targetsWait = dayStatus === 'ready' && mealCount === 0 && !hasTargets && targets === 'unknown';
   return { loading: dayWaits || targetsWait, noTargetsLine: !hasTargets && targets === 'read' };
 }
+
+/**
+ * Room for the "More nutrients" line while the card shows shapes: the add buttons sit under it, and would drop when the
+ * numbers arrive. Only on a day the week strip says has meals: an empty day has no such line.
+ */
+export const nutrientsRoom = (loading: boolean, dayHasMeals: boolean): boolean => loading && dayHasMeals;

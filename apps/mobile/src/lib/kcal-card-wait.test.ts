@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kcalCardWait } from './kcal-card-wait';
+import { kcalCardWait, nutrientsRoom } from './kcal-card-wait';
 
 // The calorie card never says something it doesn't know yet (MJ 24 Dec, pic-2; review of 2d41352f): no numbers before
 // the day is read, and no "Your coach hasn't set targets yet" before the targets are read.
@@ -37,5 +37,19 @@ describe('kcalCardWait', () => {
   it('offline or failed day: what the card does today (numbers), even while the targets read is still out', () => {
     expect(wait({ dayStatus: 'offline' })).toEqual({ loading: false, noTargetsLine: false });
     expect(wait({ dayStatus: 'failed' })).toEqual({ loading: false, noTargetsLine: false });
+  });
+});
+
+// The add buttons sit under "More nutrients". With no room kept for that line they drop when the numbers arrive
+// (Fable look, 25 Dec, load-01/02).
+describe('nutrientsRoom', () => {
+  it('keeps room for the line while the card shows shapes and the week strip says that day has meals', () => {
+    expect(nutrientsRoom(true, true)).toBe(true);
+  });
+  it('keeps none for a day with no meals: an empty day has no such line, so the buttons would jump up instead', () => {
+    expect(nutrientsRoom(true, false)).toBe(false);
+  });
+  it('never beside real numbers', () => {
+    expect(nutrientsRoom(false, true)).toBe(false);
   });
 });

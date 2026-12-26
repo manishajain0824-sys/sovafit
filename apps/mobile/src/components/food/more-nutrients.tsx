@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { LABEL_KEYS, LABEL_NAMES, hasNutrients, nutrientText, partialNote, type NutrientSum } from '@caltracker/shared';
+import { Skeleton } from '@/components/ui/skeleton';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { font, foodText } from './food-type';
 import { ThinChevron } from './tab-icons';
@@ -20,6 +21,17 @@ type Props = {
 export function MoreNutrients(props: Props) {
   const [open, setOpen] = useState(false);
   return <NutrientRows {...props} open={open} onToggle={() => setOpen((o) => !o)} />;
+}
+
+/** While the day is read: a grey shape where the line will be, as tall as the line, so what sits under it does not drop when the numbers arrive. */
+export function MoreNutrientsShape({ style, color, testID }: { style?: StyleProp<ViewStyle>; color?: ColorValue | undefined; testID: string }) {
+  return (
+    <View style={style} testID={testID}>
+      <View style={styles.head}>
+        <Skeleton color={color} width="38%" height={12} radius={6} />
+      </View>
+    </View>
+  );
 }
 
 export function NutrientRows({ sum, of, testID, style, open, onToggle }: Props & { open: boolean; onToggle: () => void }) {

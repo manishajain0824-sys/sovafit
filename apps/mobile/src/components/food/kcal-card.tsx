@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
+import type { ThemeName } from '@caltracker/design-tokens';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { DAY_KIND_LABELS, groupNumber, kcalLeftLine, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
@@ -56,7 +57,7 @@ export function KcalCard({
   const muted = lt ? { color: lt.on2 } : styles.muted;
   const line = kcalLeftLine(eaten, kcalTarget);
   // Dark: the card is filled with the `loading` colour itself, so its shapes take the card's track colour to be seen.
-  const shape = lt ? undefined : trackOnFeature;
+  const shape = kcalShapeColor(scheme);
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
   const footer = card.hasTargets ? byYou : noTargetsLine ? "Your coach hasn't set targets yet" : null;
@@ -127,6 +128,9 @@ export function KcalCard({
     </Hero>
   );
 }
+
+/** The colour of loading shapes on this card. Dark: the card is filled with the `loading` colour itself, so they take its track colour. */
+export const kcalShapeColor = (scheme: ThemeName): ColorValue | undefined => (kcalCardLight(scheme) ? undefined : trackOnFeature);
 
 const RING_STROKE = 6;
 

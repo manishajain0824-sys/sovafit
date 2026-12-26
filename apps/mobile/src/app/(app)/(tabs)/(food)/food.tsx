@@ -7,10 +7,10 @@ import { addDays, dailyTotals, dayStrip, formatPlainDay, formatPlainLongWeekday,
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { ChevronIcon } from '@/components/food/icons';
-import { KcalCard } from '@/components/food/kcal-card';
+import { KcalCard, kcalShapeColor } from '@/components/food/kcal-card';
 import { AddMealRow } from '@/components/food/add-meal-row';
 import { MealsCard } from '@/components/food/meals-card';
-import { MoreNutrients } from '@/components/food/more-nutrients';
+import { MoreNutrients, MoreNutrientsShape } from '@/components/food/more-nutrients';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { FoodNotesPrompt } from '@/components/food/food-note-parts';
@@ -28,7 +28,7 @@ import { sendFoodAdd } from '@/lib/add-food-flow';
 import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, takeFoodLine, type FoodAddedLine, type FoodFailedLine } from '@/lib/food-added-line';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, findItemIdByKey, isMealGone } from '@/lib/food-items-api';
 import { undoQuickAddSafely } from '@/lib/food-search-flow';
-import { kcalCardWait } from '@/lib/kcal-card-wait';
+import { kcalCardWait, nutrientsRoom } from '@/lib/kcal-card-wait';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, nutrientsOfMeals, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { foodDayReset } from '@/lib/food-day-reset';
@@ -58,7 +58,7 @@ function GoalsIcon() {
 }
 
 export default function FoodScreen() {
-  const { text, lift } = useTheme();
+  const { text, lift, scheme } = useTheme();
   const router = useRouter();
   // On the narrowest phones (an iPhone SE) the Goals pill is just its icon, so the row stays one line.
   const iconOnly = useWindowDimensions().width < 360;
@@ -367,7 +367,11 @@ export default function FoodScreen() {
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} loading={cardWait.loading} noTargetsLine={cardWait.noTargetsLine}>
           {/* Folded again on another day. Planned meals count here too. */}
-          <MoreNutrients key={day} sum={nutrients} of="meals" testID="food-nutrients-day" style={styles.nutrients} />
+          {nutrientsRoom(cardWait.loading, food.mealDays.has(day)) ? (
+            <MoreNutrientsShape style={styles.nutrients} color={kcalShapeColor(scheme)} testID="food-nutrients-loading" />
+          ) : (
+            <MoreNutrients key={day} sum={nutrients} of="meals" testID="food-nutrients-day" style={styles.nutrients} />
+          )}
           <AddMealRow day={day} onGo={(r) => router.push(r)} />
         </KcalCard>
       )}
