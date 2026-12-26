@@ -44,10 +44,14 @@ export interface RetryDeps {
     markIgnored: (eventId: string, flag: string | null, workspaceId?: string) => Promise<void>;
     /** Cancel requests still open some time after the coach asked (their answer was lost). */
     openCancelRequests: () => Promise<OpenCancelRequest[]>;
-    /** Closes a request as failed: Razorpay says the subscription is still running. */
-    cancelFailed: (requestId: string) => Promise<void>;
+    /** Closes a request as failed: Razorpay says the subscription is still there. The reason is kept for the admin. */
+    cancelFailed: (requestId: string, reason: string) => Promise<void>;
+    /** Subscriptions not proven ended that no other check covers (claim_billing_unended). */
+    unendedSubscriptions: () => Promise<UnendedSubscription[]>;
   };
 }
+
+export type UnendedSubscription = { workspace_id: string; subscription_id: string };
 
 /** What Razorpay says about a subscription we still think is paid, as the webhook event that would have told us. */
 const END_EVENT: Record<string, string> = { halted: 'subscription.halted', cancelled: 'subscription.cancelled', completed: 'subscription.completed', expired: 'subscription.cancelled' };
@@ -169,7 +173,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
           if (subscriptionEnded(sub)) {
             await applyEnd(`reconcile_cancel_${r.id}_${sub.status}_${day}`, END_EVENT[sub.status!]!, r.razorpay_subscription_id);
           } else if (STILL_THERE.has(sub.status ?? '')) {
-            await reconcile.cancelFailed(r.id);
+            await reconcile.cancelFailed(r.id, `still ${sub.status} at Razorpay`);
             applied++;
           } else {
             const id = `reconcile_cancel_${r.id}_unclear`;
@@ -183,7 +187,26 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
           console.error('billing-reconcile: one cancel request failed', err instanceof Error ? err.message : String(err));
         }
       }
-      return json({ checked: (data ?? []).length + requests.length, applied, flagged, failed });
+
+      // Ended at Razorpay (by hand, or never approved in time) but never saved: it blocks deleting the workspace. Only reads.
+      let unended: UnendedSubscription[] = [];
+      try {
+        unended = await reconcile.unendedSubscriptions();
+      } catch (err) {
+        failed++;
+        console.error('billing-reconcile: could not list subscriptions not proven ended', err instanceof Error ? err.message : String(err));
+      }
+      for (const u of unended) {
+        try {
+          const sub = await reconcile.getSubscription(u.subscription_id);
+          if (sub.id !== u.subscription_id) throw new Error('razorpay answered with another subscription');
+          if (subscriptionEnded(sub)) await applyEnd(`reconcile_ended_${u.subscription_id}_${sub.status}_${day}`, END_EVENT[sub.status!]!, u.subscription_id);
+        } catch (err) {
+          failed++;
+          console.error('billing-reconcile: one subscription not proven ended failed', err instanceof Error ? err.message : String(err));
+        }
+      }
+      return json({ checked: (data ?? []).length + requests.length + unended.length, applied, flagged, failed });
     }
 
     const { data, error } = await admin.rpc('claim_billing_events_for_retry', { p_limit: 20 });
@@ -238,8 +261,12 @@ if (import.meta.main) {
         reconcile: !api ? undefined : { getSubscription: (id) => api!.getSubscription(id), storeEvent: (e) => store.storeEvent(e), markIgnored: async (id, flag, workspaceId) => {
           await store.markIgnored(id, flag);
           if (workspaceId) await admin.from('billing_events').update({ workspace_id: workspaceId }).eq('razorpay_event_id', id);
-        }, openCancelRequests: () => openCancelRequests(admin, new Date()), cancelFailed: async (requestId) => {
-          const { error } = await admin.rpc('billing_cancel_failed', { p_request: requestId });
+        }, openCancelRequests: () => openCancelRequests(admin, new Date()), unendedSubscriptions: async () => {
+          const { data, error } = await admin.rpc('claim_billing_unended', { p_limit: 25 });
+          if (error) throw new Error(`claim_billing_unended: ${error.code ?? ''} ${error.message}`.trim());
+          return (data ?? []) as UnendedSubscription[];
+        }, cancelFailed: async (requestId, reason) => {
+          const { error } = await admin.rpc('billing_cancel_failed', { p_request: requestId, p_reason: reason });
           if (error) throw new Error(`billing_cancel_failed: ${error.code ?? ''} ${error.message}`.trim());
         } },
         markFailed: async (eventId, message, retryAt) => {

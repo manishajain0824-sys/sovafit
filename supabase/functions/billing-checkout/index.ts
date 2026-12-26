@@ -46,6 +46,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const DB_INTERVAL = { monthly: 'month', yearly: 'year' } as const;
 const REASONS = new Set(['subscription_pending', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
 
+/** How long a coach has to approve a new subscription. */
+const APPROVE_WITHIN_S = 48 * 60 * 60;
+
 export function createHandler(deps: HandlerDeps) {
   const { supabaseAdmin: admin } = deps;
   return async (req: Request): Promise<Response> => {
@@ -119,7 +122,8 @@ export function createHandler(deps: HandlerDeps) {
       const sub = await deps.api.createSubscription({
         plan_id: plan.plan_id,
         total_count: interval === 'yearly' ? 10 : 120,
-        ...(startAt ? { start_at: startAt } : {}),
+        // Never approved: it ends at start_at, or else here (Razorpay's default is 30 years). A reused one is under a day old.
+        ...(startAt ? { start_at: startAt } : { expire_by: Math.floor(Date.now() / 1000) + APPROVE_WITHIN_S }),
         notes: { workspace_id: workspaceId }, // for the dashboard only: the webhook never maps by notes
       });
       // Recorded before it is handed out, so the webhook can tell whose it is. A failure leaves an unpaid subscription

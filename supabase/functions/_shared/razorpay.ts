@@ -132,7 +132,7 @@ export interface RazorpayApi {
   getSubscriptionInvoices(subscriptionId: string): Promise<RzpInvoice[]>;
   getDispute(id: string): Promise<RzpDispute>;
   getPlan(id: string): Promise<RzpPlan>;
-  createSubscription(input: { plan_id: string; total_count: number; start_at?: number; notes?: Record<string, string> }): Promise<RzpSubscription>;
+  createSubscription(input: { plan_id: string; total_count: number; start_at?: number; expire_by?: number; notes?: Record<string, string> }): Promise<RzpSubscription>;
   /** Cancels at once (not at cycle end). An error is not proof that it failed: read the subscription again. */
   cancelSubscriptionNow(id: string): Promise<void>;
 }

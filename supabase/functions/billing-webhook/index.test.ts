@@ -376,6 +376,18 @@ Deno.test('a Razorpay call that hangs is cut off by the timeout', async () => {
   assertEquals(failed, true);
 });
 
+Deno.test('supabaseStore: a checkout that was never linked is still found, so ending it by hand is saved', async () => {
+  const admin = {
+    from: (table: string) => {
+      const data = table === 'billing_checkout_attempts' ? [{ workspace_id: 'ws-7' }] : [];
+      const q: Record<string, unknown> = { then: (ok: (r: unknown) => unknown) => ok({ data, error: null }) };
+      for (const m of ['select', 'eq', 'limit']) q[m] = () => q;
+      return q;
+    },
+  } as unknown as Parameters<typeof supabaseStore>[0];
+  assertEquals(await supabaseStore(admin).workspaceForSubscription('sub_never_linked'), 'ws-7');
+});
+
 Deno.test('supabaseStore: subscription lookup uses plain equality filters per column', async () => {
   const seen: string[] = [];
   const admin = {

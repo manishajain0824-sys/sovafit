@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { backoffMs, createHandler, openCancelRequests, type OpenCancelRequest } from './index.ts';
+import { backoffMs, createHandler, openCancelRequests, type OpenCancelRequest, type UnendedSubscription } from './index.ts';
 
 type Row = { razorpay_event_id: string; event_type: string; payload: unknown; received_at: string; attempts: number };
 
@@ -85,8 +85,8 @@ Deno.test('backoff doubles from 5 minutes and stops at 6 hours', () => {
 });
 
 // Daily reconcile -------------------------------------------------------------------------------------------------------
-function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: string; status: string; current_period_end: string | null }[], subs: Record<string, { status: string; current_end?: number }>, opts: { stored?: 'new' | 'processed' | 'unprocessed'; processFails?: boolean; requests?: OpenCancelRequest[]; requestsFail?: boolean } = {}) {
-  const calls = { cancelFailed: [] as string[], process: [] as unknown[][], stored: [] as unknown[][], ignored: [] as unknown[][], rpc: [] as string[], failed: [] as unknown[][] };
+function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: string; status: string; current_period_end: string | null }[], subs: Record<string, { status: string; current_end?: number }>, opts: { stored?: 'new' | 'processed' | 'unprocessed'; processFails?: boolean; requests?: OpenCancelRequest[]; requestsFail?: boolean; unended?: UnendedSubscription[]; unendedFails?: boolean } = {}) {
+  const calls = { reasons: [] as string[], cancelFailed: [] as string[], process: [] as unknown[][], stored: [] as unknown[][], ignored: [] as unknown[][], rpc: [] as string[], failed: [] as unknown[][] };
   const admin = {
     rpc: (fn: string) => {
       calls.rpc.push(fn);
@@ -116,8 +116,10 @@ function reconcileSetup(workspaces: { workspace_id?: string; subscription_id: st
         return Promise.resolve();
       },
       openCancelRequests: () => (opts.requestsFail ? Promise.reject(new Error('db down')) : Promise.resolve(opts.requests ?? [])),
-      cancelFailed: (id) => {
+      unendedSubscriptions: () => (opts.unendedFails ? Promise.reject(new Error('db down')) : Promise.resolve(opts.unended ?? [])),
+      cancelFailed: (id, reason) => {
         calls.cancelFailed.push(id);
+        calls.reasons.push(reason);
         return Promise.resolve();
       },
     },
@@ -193,6 +195,7 @@ Deno.test('open cancel request, still there at Razorpay: closed as failed, nothi
     const { calls, post } = reconcileSetup([], { sub_1: { status } }, { requests: [request(1)] });
     assertEquals((await (await post()).json()).applied, 1);
     assertEquals([calls.cancelFailed, calls.process.length], [['req-1'], 0]);
+    assertEquals(calls.reasons, [`still ${status} at Razorpay`]);
   }
 });
 
@@ -210,6 +213,25 @@ Deno.test('open cancel request whose save fails is kept for the retry job; a fai
   assertEquals(await (await bad.post()).json(), { checked: 1, applied: 0, flagged: 0, failed: 1 });
   assertEquals([bad.calls.failed[0]![0], bad.calls.cancelFailed], ['reconcile_cancel_req-1_cancelled_2026-12-21', []]);
   assertEquals(await (await reconcileSetup([], {}, { requestsFail: true }).post()).json(), { checked: 0, applied: 0, flagged: 0, failed: 1 });
+});
+
+// Subscriptions that are not proven ended and that nothing else checks: a failed cancel, a plan that is over, a checkout never linked.
+Deno.test('not proven ended, ended by hand or expired at Razorpay: saved as ended', async () => {
+  for (const [status, type] of [['cancelled', 'cancelled'], ['completed', 'completed'], ['expired', 'cancelled']] as const) {
+    const { calls, post } = reconcileSetup([], { sub_9: { status } }, { unended: [{ workspace_id: 'w', subscription_id: 'sub_9' }] });
+    assertEquals(await (await post()).json(), { checked: 1, applied: 1, flagged: 0, failed: 0 });
+    assertEquals(calls.process.map((p) => p.slice(0, 2)), [[`reconcile_ended_sub_9_${status}_2026-12-21`, `subscription.${type}`]]);
+  }
+});
+
+Deno.test('not proven ended and still there, unknown or unreadable: nothing changes, never cancelled, the others still run', async () => {
+  const subs = ['created', 'authenticated', 'active', 'pending', 'halted', 'paused', 'a_new_status'];
+  const { calls, post } = reconcileSetup([], Object.fromEntries([...subs.map((status, i) => [`sub_${i}`, { status }]), ['sub_end', { status: 'cancelled' }]]), {
+    unended: [...subs.map((_, i) => `sub_${i}`), 'sub_missing', 'sub_end'].map((subscription_id) => ({ workspace_id: 'w', subscription_id })),
+  });
+  assertEquals(await (await post()).json(), { checked: 9, applied: 1, flagged: 0, failed: 1 });
+  assertEquals([calls.process.length, calls.stored.length, calls.cancelFailed.length], [1, 1, 0]);
+  assertEquals(await (await reconcileSetup([], {}, { unendedFails: true }).post()).json(), { checked: 0, applied: 0, flagged: 0, failed: 1 });
 });
 
 Deno.test('openCancelRequests: only open ones older than 15 minutes, and none while billing is off', async () => {

@@ -49,6 +49,9 @@ Deno.test('creates the subscription from the database plan and records it; brows
   assertEquals(t.created[0]!.plan_id, 'plan_solo_m');
   assertEquals(t.created[0]!.total_count, 120);
   assertEquals('start_at' in t.created[0]!, false);
+  // Razorpay's own default is 30 years: a checkout nobody finishes must end by itself.
+  const left = (t.created[0]!.expire_by as number) - Date.now() / 1000;
+  assertEquals(left > 47.9 * 3600 && left <= 48 * 3600, true);
   assertEquals(t.rpcCalls.map((c) => c.name), ['billing_checkout_prepare', 'billing_checkout_record']);
   assertEquals(t.rpcCalls[0]!.args.p_user, 'user-1');
 });
@@ -58,6 +61,7 @@ Deno.test('a Solo checkout in a trial starts at the trial end; yearly is 10 cycl
   await t.call({ ...good, interval: 'yearly' });
   assertEquals(t.created[0]!.start_at, Math.floor(Date.parse('2026-12-30T00:00:00Z') / 1000));
   assertEquals(t.created[0]!.total_count, 10);
+  assertEquals('expire_by' in t.created[0]!, false); // it already ends at start_at when nobody approves it
 });
 
 Deno.test('reuses an unpaid subscription of the same plan instead of creating another', async () => {
