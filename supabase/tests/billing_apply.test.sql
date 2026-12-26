@@ -3,7 +3,7 @@
 -- events change nothing; a plan of the wrong market, a subscription or payment of another workspace and a currency
 -- mismatch are refused; comped is never downgraded; a lapse rebalances.
 begin;
-select plan(92);
+select plan(93);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -20,7 +20,9 @@ create or replace function tests.ba_charge(p_sub text, p_plan text, p_period_end
   select jsonb_strip_nulls(jsonb_build_object('subscription_id', p_sub, 'plan_id', p_plan, 'period_end', p_period_end,
     'event_at', p_event_at, 'payment', jsonb_build_object('id', p_pay, 'amount_minor', p_amount, 'currency', p_currency,
       'status', 'captured', 'method', 'card', 'card_network', 'Visa', 'card_last4', '4242',
-      'card_issuer_country', p_country, 'paid_at', '2026-12-16T10:00:00Z')));
+      'card_issuer_country', p_country, 'paid_at', '2026-12-16T10:00:00Z', 'period_start',
+      p_period_end::timestamptz - case when p_plan like '%\_year' then interval '1 year' else interval '1 month' end,
+      'period_end', p_period_end)));
 $$;
 create or replace function tests.ba_row(p_ws uuid) returns public.workspace_billing language sql as $$
   select * from public.workspace_billing where workspace_id = p_ws;
@@ -169,7 +171,7 @@ select is(private.client_limit(:'ws2'), 30, 'free -> charged: Pro limit 30');
 select is(tests.ba(:'ws2', 'pending', '{"subscription_id":"sub_2","event_at":"2026-01-01T11:00:00Z"}', 'e21') ->> 'reason',
   'stale', 'an event older than the last applied one: refused as stale');
 select is((tests.ba_row(:'ws2')).status, 'active'::public.billing_status, 'older event: no backwards move');
-select is(tests.ba(:'ws2', 'refund_full', '{"payment":{"id":"pay_20"}}', 'e22') ->> 'flag', 'refund_full',
+select is(tests.ba(:'ws2', 'refund_full', '{"payment":{"id":"pay_20"},"period_payment_ids":["pay_20"]}', 'e22') ->> 'flag', 'refund_full',
   'full refund: flagged');
 select is((tests.ba_row(:'ws2')).status, 'lapsed'::public.billing_status, 'full refund: lapsed');
 select is(private.client_limit(:'ws2'), 5, 'full refund: Free limit');
@@ -190,7 +192,10 @@ select is((select workspace_id from public.billing_payments where razorpay_payme
   'a second live subscription: its charge is still recorded (money is never unrecorded)');
 select is((select count(*)::int from public.billing_invoices i join public.billing_payments p on p.id = i.billing_payment_id
   where p.razorpay_payment_id = 'pay_31'), 1, 'a second live subscription: its charge is invoiced');
-select is(tests.ba(:'ws3', 'dispute_lost', '{"payment":{"id":"pay_30"}}', 'e32') ->> 'flag', 'dispute_lost',
+-- While that second payment is held it still covers the same days, so it goes back first.
+select is(tests.ba(:'ws3', 'refund_full', '{"payment":{"id":"pay_31"}}', 'e31b') ->> 'flag', 'refund_full_not_current_payment',
+  'a second live subscription: refunding its charge leaves the plan alone');
+select is(tests.ba(:'ws3', 'dispute_lost', '{"payment":{"id":"pay_30"},"period_payment_ids":["pay_30"]}', 'e32') ->> 'flag', 'dispute_lost',
   'dispute lost: flagged');
 select is((tests.ba_row(:'ws3')).status, 'lapsed'::public.billing_status, 'dispute lost: lapsed');
 select tests.ba(:'ws3', 'charged', tests.ba_charge('sub_3', 'plan_t_inr_solo_year', '2027-12-16T00:00:00Z', 'pay_30',

@@ -1794,6 +1794,16 @@ export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
+export type {
+  BillingPaymentFacts,
+  CancelOutcome,
+  ChargeTiming,
+  ChargeTimingInput,
+  RefundMark,
+  RefundVerdict,
+  RefundVerdictInput,
+} from './billing/late-charges';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
 export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
 export { razorpayEventIntent } from './billing/events';

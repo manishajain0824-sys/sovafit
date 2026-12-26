@@ -55,7 +55,7 @@ describe('applyBillingIntent', () => {
   it.each(['refund_full', 'dispute_lost', 'halted', 'cancelled', 'completed'] as const)(
     'after %s, a late or duplicate charge for the same period stays stale',
     (kind) => {
-      const ended = applyBillingIntent(base, { kind }, NOW);
+      const ended = applyBillingIntent(base, kind === 'refund_full' || kind === 'dispute_lost' ? { kind, verdict: 'ends_plan' } : { kind }, NOW);
       if (!ended.ok) throw new Error('setup');
       expect(ended.next.currentPeriodEnd).toBe(base.currentPeriodEnd);
       expect(applyBillingIntent(ended.next, charged(base.currentPeriodEnd!), NOW)).toMatchObject({ ok: false, reason: 'stale' });
@@ -64,7 +64,7 @@ describe('applyBillingIntent', () => {
   );
 
   it('after a lapse, a strictly later charge re-activates', () => {
-    const ended = applyBillingIntent(base, { kind: 'refund_full' }, NOW);
+    const ended = applyBillingIntent(base, { kind: 'refund_full', verdict: 'ends_plan' }, NOW);
     if (!ended.ok) throw new Error('setup');
     expect(applyBillingIntent(ended.next, charged('2027-02-10T00:00:00Z'), NOW)).toMatchObject({ ok: true, next: { status: 'active' } });
   });
@@ -115,17 +115,17 @@ describe('applyBillingIntent', () => {
   });
 
   it('a refund of the current payment also ends a cancelled plan that still has time left', () => {
-    const r = applyBillingIntent(snap({ status: 'cancelled' }), { kind: 'refund_full' }, NOW);
+    const r = applyBillingIntent(snap({ status: 'cancelled' }), { kind: 'refund_full', verdict: 'ends_plan' }, NOW);
     expect(r).toMatchObject({ ok: true, next: { status: 'lapsed', tier: null }, flag: 'refund_full' });
   });
 
   it.each(['refund_full', 'dispute_lost'] as const)('%s of an older or duplicate payment flags it and keeps the plan', (kind) => {
-    const r = applyBillingIntent(base, { kind, currentPayment: false }, NOW);
+    const r = applyBillingIntent(base, { kind, verdict: 'not_current_payment' }, NOW);
     expect(r).toMatchObject({ ok: true, next: base, flag: `${kind}_not_current_payment` });
   });
 
   it.each(['refund_full', 'dispute_lost'] as const)('%s lapses a paid workspace and flags it', (kind) => {
-    const r = applyBillingIntent(base, { kind }, NOW);
+    const r = applyBillingIntent(base, { kind, verdict: 'ends_plan' }, NOW);
     expect(r).toMatchObject({ ok: true, next: { status: 'lapsed', tier: null }, flag: kind });
   });
 

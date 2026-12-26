@@ -32,7 +32,7 @@ select is((select count(*)::int from public.billing_checkout_attempts where work
   'off: no checkout recorded');
 
 -- On ------------------------------------------------------------------------------------------------------------------
-update public.app_config set billing_enabled = true;
+update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_checkout_enabled = true;
 select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws_in', :'owner_in'),
   '55000', 'plan_not_configured', 'a tier without a Razorpay plan id: refused');
 update public.billing_tiers set razorpay_plan_id = 'plan_s_' || market || '_' || code || '_' || interval

@@ -22,7 +22,7 @@ returns jsonb language sql as $$
       'card_issuer_country', 'IN', 'paid_at', '2026-12-16T10:00:00Z')));
 $$;
 update public.billing_tiers set razorpay_plan_id = 'plan_t_' || market || '_' || code || '_' || interval where interval is not null;
-update public.app_config set billing_enabled = true;
+update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_checkout_enabled = true;
 
 select tests.create_user('sc-c1@t.local', 'SC One') as c1 \gset
 select tests.create_workspace('SC One', :'c1') as ws1 \gset

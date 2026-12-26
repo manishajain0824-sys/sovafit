@@ -7,7 +7,7 @@ select tests.create_user('rl-o@t.local', 'RL Owner') as owner_in \gset
 select tests.create_workspace('RL INR', :'owner_in') as ws \gset
 select tests.create_user('rl-o2@t.local', 'RL Owner 2') as owner2 \gset
 select tests.create_workspace('RL Other', :'owner2') as ws2 \gset
-update public.app_config set billing_enabled = true;
+update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_checkout_enabled = true;
 update public.workspace_billing set market = 'inr' where workspace_id in (:'ws', :'ws2');
 update public.billing_tiers set razorpay_plan_id = 'plan_rl_' || market || '_' || code || '_' || interval where interval is not null;
 

@@ -17,7 +17,9 @@ create or replace function tests.bc(p_sub text, p_plan text, p_period_end text, 
   select jsonb_strip_nulls(jsonb_build_object('subscription_id', p_sub, 'plan_id', p_plan, 'period_end', p_period_end,
     'mismatch', p_mismatch, 'payment', jsonb_build_object('id', p_pay, 'amount_minor', p_amount, 'currency', 'INR',
       'status', 'captured', 'method', 'card', 'card_network', 'Visa', 'card_last4', '4242', 'card_issuer_country', 'IN',
-      'paid_at', '2026-12-16T10:00:00Z')));
+      'paid_at', '2026-12-16T10:00:00Z', 'period_start',
+      p_period_end::timestamptz - case when p_plan like '%\_year' then interval '1 year' else interval '1 month' end,
+      'period_end', p_period_end)));
 $$;
 create or replace function tests.brow(p_ws uuid) returns public.workspace_billing language sql as $$
   select * from public.workspace_billing where workspace_id = p_ws;
@@ -58,7 +60,7 @@ update public.billing_payments set paid_at = '2027-01-16T10:00:00Z' where razorp
 select is(tests.ba(:'ws1', 'dispute_lost', '{"payment":{"id":"pay_a1"}}', 'a5') ->> 'flag', 'dispute_lost_not_current_payment',
   'H1: a lost dispute on an older payment: flagged, not a lapse');
 select is((tests.brow(:'ws1')).status, 'active'::public.billing_status, 'H1: still active after the older payment');
-select is(tests.ba(:'ws1', 'refund_full', '{"payment":{"id":"pay_a2"}}', 'a6') ->> 'flag', 'refund_full',
+select is(tests.ba(:'ws1', 'refund_full', '{"payment":{"id":"pay_a2"},"period_payment_ids":["pay_a2"]}', 'a6') ->> 'flag', 'refund_full',
   'H1: refund of the latest payment of the current subscription: lapse');
 select is((tests.brow(:'ws1')).status, 'lapsed'::public.billing_status, 'H1: lapsed');
 select is(private.client_limit(:'ws1'), 5, 'H1: Free limit after the lapse');
@@ -105,7 +107,7 @@ select tests.ba(:'ws3', 'charged', tests.bc('sub_c', 'plan_t_inr_solo_month', '2
 select tests.ba(:'ws3', 'cancelled', '{"subscription_id":"sub_c"}', 'c2');
 select is((tests.brow(:'ws3')).status, 'cancelled'::public.billing_status, 'edge: cancelled with paid time left');
 select is(private.client_limit(:'ws3'), 15, 'edge: the paid limit holds while time is left');
-select is(tests.ba(:'ws3', 'refund_full', '{"payment":{"id":"pay_c1"}}', 'c3') ->> 'flag', 'refund_full', 'edge: refund of the latest payment: lapse');
+select is(tests.ba(:'ws3', 'refund_full', '{"payment":{"id":"pay_c1"},"period_payment_ids":["pay_c1"]}', 'c3') ->> 'flag', 'refund_full', 'edge: refund of the latest payment: lapse');
 select is((tests.brow(:'ws3')).status, 'lapsed'::public.billing_status, 'edge: a cancelled plan with time left lapses on the refund');
 select is(private.client_limit(:'ws3'), 5, 'edge: Free limit after that refund');
 select tests.ba(:'ws4', 'charged', tests.bc('sub_d', 'plan_t_inr_solo_month', '2030-01-16T00:00:00Z', 'pay_d1'), 'd1');
