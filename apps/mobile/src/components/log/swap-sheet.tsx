@@ -30,7 +30,7 @@ import type { DayTrade, DayTradeResult, DayUndo } from '@/lib/day-trade';
 import { useSwapWeek } from '@/lib/use-swap-week';
 import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { exerciseCountLabel, swapPageFooter, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
+import { exerciseCountLabel, swapConfirmShown, swapPageFooter, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -126,7 +126,7 @@ export function SwapSheet({
   // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | { kind: 'day'; day: IsoDate } | null>(null);
+  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program' | 'coach'; id: string; name: string; plan?: WorkoutDoc } | { kind: 'day'; day: IsoDate } | null>(null);
   // A swap was made: nothing is picked any more.
   useEffect(() => setSelected(null), [swaps]);
   // Swapping with the switch off: only the coach's picks, nothing else is read.
@@ -337,7 +337,9 @@ export function SwapSheet({
     if (chosen.kind === 'day') {
       if (ctx) void tradeDays(ctx.today, chosen.day, { atOnce: false });
     } else if (chosen.kind === 'alternate') onAlternate?.(chosen.id);
-    else onProgram?.(chosen.id);
+    else if (chosen.kind === 'coach') {
+      if (chosen.plan) onCoachPlan(chosen.plan);
+    } else onProgram?.(chosen.id);
   };
   // At large text the title and its X stay above the scrolling page, in the same place.
   const headerStays = window.fontScale > 1.3;
@@ -561,13 +563,13 @@ export function SwapSheet({
                     <Pressable
                       key={c.plan.id}
                       testID={`picker-coach-${c.plan.id}`}
-                      onPress={() => onCoachPlan(c.plan)}
+                      onPress={() => (swapping ? pickWorkout({ kind: 'coach', id: c.plan.id, name: c.plan.name, plan: c.plan }) : onCoachPlan(c.plan))}
                       disabled={locked}
                       accessibilityRole="button"
                       accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
                       accessibilityHint="Starts your coach’s workout as written"
                       accessibilityState={{ busy, disabled: locked }}
-                      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), swapping && chosen?.kind === 'coach' && chosen.id === c.plan.id && styles.selectedRow, pressed && styles.pressed]}
                     >
                       <View style={[styles.flex, { gap: 2 }]}>
                         <Text style={[text('body'), styles.bold]} numberOfLines={2}>
@@ -723,7 +725,7 @@ export function SwapSheet({
           </View>
           </>
         )}
-        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0 || raised.length > 0 || swaps > 0) ? (
+        {step === 'choose' && swapping && (swapConfirmShown({ swapping, picks: picks.length, program: programShown.length, coachRows: past.state === 'ready' && programShown.length === 0 ? shown.coach.length : 0 }) || raised.length > 0 || swaps > 0) ? (
           <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
             <Divider edge="top" />
             {dayError ? (

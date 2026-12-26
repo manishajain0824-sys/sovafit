@@ -46,6 +46,19 @@ describe('dragging a day on the Swap page', () => {
     expect(workouts).toContain('dayUndo && sheet === null ?');
     expect(today).not.toMatch(/<UndoBar/);
   });
+  it('a tap on a coach\u2019s workout only selects; the button swaps, and the page stays open with Done and Undo', () => {
+    // Selecting: the row picks while swapping and starts only when not swapping.
+    expect(sheet).toContain("swapping ? pickWorkout({ kind: 'coach', id: c.plan.id, name: c.plan.name, plan: c.plan }) : onCoachPlan(c.plan)");
+    // The button shows for coach rows and swaps with the plan.
+    expect(sheet).toContain('swapConfirmShown({ swapping, picks: picks.length');
+    expect(sheet).toContain("else if (chosen.kind === 'coach') {\n      if (chosen.plan) onCoachPlan(chosen.plan);");
+    // The swap goes through the one place that counts it and keeps the page open (Done and Undo follow from swaps > 0).
+    for (const src of [today, workouts]) {
+      expect(src).toContain("return choose({ kind: 'coach', id: plan.id });");
+      expect(src).toContain('if (sheetOpen.current) swapMade();');
+    }
+    expect(sheet).toContain('{footer.done && lastUndo ? (');
+  });
   it('does not close the page on the second tap of a double tap', () => {
     expect(sheet).toContain('if (swaps > 0) swappedAt.current = Date.now();');
     expect(sheet).toContain('Date.now() - swappedAt.current < DOUBLE_TAP_MS ? undefined : close()');
