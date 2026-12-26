@@ -1,6 +1,6 @@
 // The preview's History: this workout's last sessions as total-load bars and one top-set line per exercise. Pure
 // (volume, units and wording come from @caltracker/shared); the read is in preview-history-api.ts.
-import { doneBeforeSwapSetIds, formatLogVolume, formatResult, formatWeight, logVolumeKg, localDateOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
+import { doneBeforeSwapSetIds, formatLogVolume, formatResult, isAssistedName, loadText, logVolumeKg, localDateOf, weightUnitOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** Sessions drawn ("Total load, last 6 sessions"). */
 export const HISTORY_SESSIONS = 6;
@@ -22,6 +22,8 @@ export type TopSet = {
   durationS: number | null;
   distanceM: number | null;
   trackingType: LogExercise['trackingType'];
+  /** Only on an assisted exercise: the weight is help, and the best is the least. */
+  assisted?: true;
 };
 export type ExerciseLine = { exerciseId: string; name: string; sets: Array<TopSet | null>; topText: string | null; needsMore: boolean };
 export type PreviewHistory = {
@@ -36,22 +38,24 @@ export type PreviewHistory = {
 /**
  * The best ticked set of one exercise in a session (null when none was ticked with a number). The heaviest weight when
  * any set had one; with no weight (bodyweight) the most reps; else the longest distance, else the longest time. Sets done
- * on another exercise before a swap are left out.
+ * on another exercise before a swap are left out. Assisted: the least help, as in Last time (pastSummary): 0 is no help
+ * at all, a drop set counts, a warm-up doesn't.
  */
 function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
   let best: TopSet | null = null;
   const take = (t: TopSet) => {
     const rank = { weight: 3, reps: 2, distance: 1, time: 0 } as const;
-    if (!best || rank[t.kind] > rank[best.kind] || (rank[t.kind] === rank[best.kind] && t.value > best.value)) best = t;
+    if (!best || rank[t.kind] > rank[best.kind] || (rank[t.kind] === rank[best.kind] && (t.assisted && t.kind === 'weight' ? t.value < best.value : t.value > best.value))) best = t;
   };
   for (const b of doc.blocks) {
     for (const e of b.exercises) {
       if (e.exerciseId !== exerciseId) continue;
       const other = doneBeforeSwapSetIds(e);
+      const assisted = isAssistedName(e.exerciseName);
       for (const s of e.sets) {
-        if (s.completedAt === null || other.has(s.id)) continue;
-        const base = { weightKg: s.actualWeightKg, reps: s.actualReps, durationS: s.actualDurationS, distanceM: s.actualDistanceM, trackingType: e.trackingType };
-        if (s.actualWeightKg !== null && s.actualWeightKg > 0) take({ ...base, kind: 'weight', value: s.actualWeightKg });
+        if (s.completedAt === null || other.has(s.id) || (assisted && s.setType === 'warmup')) continue;
+        const base = { weightKg: s.actualWeightKg, reps: s.actualReps, durationS: s.actualDurationS, distanceM: s.actualDistanceM, trackingType: e.trackingType, ...(assisted ? { assisted: true as const } : {}) };
+        if (s.actualWeightKg !== null && (s.actualWeightKg > 0 || assisted)) take({ ...base, kind: 'weight', value: s.actualWeightKg });
         else if (s.actualReps !== null && s.actualReps > 0) take({ ...base, kind: 'reps', value: s.actualReps });
         else if (s.actualDistanceM !== null && s.actualDistanceM > 0) take({ ...base, kind: 'distance', value: s.actualDistanceM });
         else if (s.actualDurationS !== null && s.actualDurationS > 0) take({ ...base, kind: 'time', value: s.actualDurationS });
@@ -75,9 +79,9 @@ export function linePoints(sets: ReadonlyArray<TopSet | null>): Array<{ i: numbe
   return sets.flatMap((t, i) => (t && t.kind === latest.kind ? [{ i, value: t.value }] : []));
 }
 
-/** "Top set 59 kg" for a weighted exercise; "Best set 12 reps", "Best 1:00" or "Best 30:00 · 5 km" without a weight. */
+/** "Top set 59 kg" ("Top set 20 kg assist" when assisted) for a weighted exercise; "Best set 12 reps", "Best 1:00" or "Best 30:00 · 5 km" without a weight. */
 function topText(t: TopSet, units: UnitsLike): string | null {
-  if (t.kind === 'weight') return `Top set ${formatWeight(t.value, units)}`;
+  if (t.kind === 'weight') return `Top set ${loadText(t.value, weightUnitOf(units), t.assisted ? 'assisted' : 'weight')}`;
   const text = formatResult({ reps: t.reps, weightKg: null, durationS: t.durationS, distanceM: t.distanceM }, t.trackingType, units);
   if (text === null) return null;
   return t.kind === 'reps' ? `Best set ${text}` : `Best ${text}`;

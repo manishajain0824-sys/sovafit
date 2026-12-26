@@ -17,6 +17,8 @@ import {
   setLiftedKg,
   sleepShift,
   startOfWeek,
+  tempGoalOf,
+  tempGoalOn,
   trainingRestSuggestion,
   weekPlanRecordOf,
   weeklyBaseline,
@@ -27,6 +29,8 @@ import {
   type DraftDay,
   type Session,
   type Sufficiency,
+  type TempGoal,
+  type TempGoalDbRow,
   type WeekLoad,
   type WeekPlanDbRow,
   type WeekPlanRecord,
@@ -59,6 +63,8 @@ export type ClientInputs = {
   logs: { id: string; d: IsoDate; feel: number | null; src: string | null; name: string | null; sets: [string, string, boolean, number | null, number | null][] }[];
   meals: { d: IsoDate; kcal: number | null; p: number | null }[];
   first_meal: IsoDate | null;
+  /** Temporary calorie weeks touching these days (no label). Missing from a database before nutrition_temp_goals. */
+  temp_goals?: TempGoalDbRow[];
   target: { calories: number | null; protein: number | null; carbs: number | null; fat: number | null; min_calories: number | null } | null;
   week_plans: WeekPlanDbRow[];
   goal: { direction: 'lose' | 'maintain' | 'gain'; rate_lb_week: number } | null;
@@ -108,20 +114,25 @@ export function logVolume(sets: ClientInputs['logs'][number]['sets']): number {
   return Math.round(total * 10) / 10;
 }
 
-/** The client's day targets by date (N3 dayTargetView: base targets, week plan, training days, floor). */
+/** The client's day targets by date (N3 dayTargetView: base targets, week plan, training days, floor, temporary calorie weeks). */
 function targetsOf(input: ClientInputs) {
   const records = input.week_plans.map(weekPlanRecordOf).filter((r): r is WeekPlanRecord => r !== null);
+  const temps = (input.temp_goals ?? []).map(tempGoalOf).filter((t): t is TempGoal => t !== null);
   const trainingDays = new Set(input.scheduled.map((s) => s.d));
   const floor = clientFloorKcal(input.target?.min_calories ?? null);
   const base = input.target ? { calories: input.target.calories, protein: input.target.protein, carbs: input.target.carbs, fat: input.target.fat } : null;
   return {
     records,
+    onStretch: (date: IsoDate): boolean => tempGoalOn(temps, date) !== null,
     on(date: IsoDate): { kcal: number; protein: number } | null {
-      const t = dayTargetView(base, records, date, trainingDays, floor).targets;
+      const t = dayTargetView(base, records, date, trainingDays, floor, temps).targets;
       return t && t.calories !== null && t.protein !== null ? { kcal: t.calories, protein: t.protein } : null;
     },
   };
 }
+
+/** The weight rule is skipped once temporary calorie weeks fill this share of its 21 days (6 days or more). */
+const STRETCH_SHARE_MAX = 0.25;
 
 function weekLoad(logs: ClientInputs['logs'], weekStart: IsoDate, volumes: Map<string, number>): WeekLoad {
   const mine = logs.filter((l) => between(l.d, weekStart, addDays(weekStart, 6)));
@@ -224,7 +235,10 @@ export function evaluateClient(meta: ClientMeta, input: ClientInputs): InsightIt
     }
   }
 
-  if (r.weight_vs_plan && input.goal && input.goal.direction !== 'maintain' && input.goal.rate_lb_week > 0) {
+  // A planned holiday or low week moves the weight on purpose. Six stretch days in the 21 can already hide a normal
+  // plan (eating as much over as the plan is under turns two weeks of movement into about a seventh of it).
+  const stretchShare = range(addDays(yesterday, -20), 21).filter(targets.onStretch).length / 21;
+  if (r.weight_vs_plan && stretchShare < STRETCH_SHARE_MAX && input.goal && input.goal.direction !== 'maintain' && input.goal.rate_lb_week > 0) {
     const planned = input.goal.rate_lb_week * KG_PER_LB;
     const res = weightTrend(input.weights.map((w) => ({ date: w.d, kg: w.kg })), loggedDates, yesterday,
       { direction: input.goal.direction, plannedKgPerWeek: planned }, { share: num(r.weight_vs_plan, 'share_pct', 25) / 100 });

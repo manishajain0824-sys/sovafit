@@ -62,9 +62,10 @@ export type WeekRow = {
   over: string | null;
 };
 
-/** The Food tab's week on phones: one row per day, Monday to Sunday, with its calories against the target. */
-export function weekRows(days: IsoDate[], byDay: Record<IsoDate, ReadonlyArray<{ macros: MealMacros }>>, today: IsoDate, kcalTarget: number | null): WeekRow[] {
+/** The Food tab's week on phones: one row per day, Monday to Sunday, with its calories against the target (the same for every day, or each day's own). */
+export function weekRows(days: IsoDate[], byDay: Record<IsoDate, ReadonlyArray<{ macros: MealMacros }>>, today: IsoDate, target: number | null | ((day: IsoDate) => number | null)): WeekRow[] {
   return days.map((day) => {
+    const kcalTarget = typeof target === 'function' ? target(day) : target;
     const meals = byDay[day] ?? [];
     const totals = dailyTotals(meals.map((m) => m.macros));
     const p = macroProgress(totals.calories, kcalTarget);

@@ -34,6 +34,8 @@ export type PlanShape = {
 /** What a plan comparison reads of a log (a WorkoutLogDoc has it). */
 export type LogShape = {
   workoutId: string | null;
+  /** The workout shared without a day it was started from (the client's Any time list). */
+  anyTimeWorkoutId?: string | null | undefined;
   name: string;
   blocks: ReadonlyArray<{
     exercises: ReadonlyArray<{
@@ -195,11 +197,13 @@ export function didItLabel(finishedAt: string, now: string | Date, timeZone?: st
  * The plan a log followed, by its links only, never by name: its own planned workout (workoutId), else the planned
  * workout its exercises were copied from (plannedWorkoutExerciseId: a coach's workout started from this picker keeps
  * them), found among `plans`. Null when it has no link that resolves (built their own, a repeat of a past workout, or a
- * plan not read): such a log is never compared with anything.
+ * plan not read): such a log is never compared with anything. Nor is a session of a workout shared without a day: the
+ * coach edits that workout in place, so what it says now is not what the client was asked to do then.
  */
 export function followedPlan<P extends PlanShape>(log: LogShape, plans: ReadonlyMap<string, P>): P | null {
   const own = log.workoutId === null ? undefined : plans.get(log.workoutId);
   if (own) return own;
+  if (log.workoutId === null && log.anyTimeWorkoutId) return null;
   const linked = new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.plannedWorkoutExerciseId ? [e.plannedWorkoutExerciseId] : []))));
   if (linked.size === 0) return null;
   for (const p of plans.values()) {

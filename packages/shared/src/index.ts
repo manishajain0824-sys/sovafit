@@ -256,6 +256,8 @@ export {
   countsWeightTimesReps,
 } from './workouts/targets';
 export { workoutPreview } from './workouts/preview';
+export { anyTimeEyebrow, anyTimeStatus, anyTimeStatusText, canShare, canTakeBack, nextPlannedDay, plannedCopyForStart, sortAnyTime } from './workouts/any-time';
+export type { AnyTimeItem, AnyTimePlannedCopy, AnyTimeSession, AnyTimeStatus } from './workouts/any-time';
 export {
   MAX_INCLINE_PCT,
   MAX_LEVEL,
@@ -434,7 +436,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
-export { doneBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
+export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
@@ -709,8 +711,8 @@ export { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, SHINY_CHANCE, rollDrop, ro
 export type { Rng } from './awards/rolls';
 export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from './awards/bests';
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
-export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
-export type { StrengthPoint } from './awards/strength-series';
+export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll, zeroHelpAll } from './awards/strength-series';
+export type { StrengthPoint, ZeroHelp } from './awards/strength-series';
 export { awardPrEvents, liftsImprovedBetween, liftsImprovedListBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
 export type { PrEvent } from './awards/week-prs';
 export { RECENT_PR_DAYS, RECENT_PR_LIMIT, awardRecords, recentPrAmount, recentPrs } from './awards/recent-prs';
@@ -1158,7 +1160,9 @@ export {
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
 export { WEEK_METRICS, mealShares, topFoods, weekRecap } from './food/your-week';
 export type { MealShare, RecapMeal, TopFood, WeekMetric, WeekRecap } from './food/your-week';
-export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, tempGoalLowestKcal, weekPlanRecordOf, weekView } from './food/week-view';
+export { TEMP_GOAL_DB_COLUMNS, TEMP_GOAL_LABEL_MAX, TEMP_GOAL_MAX_DAYS, stretchTag, tempGoalOf, tempGoalOn } from './food/temp-goal';
+export type { TempGoal, TempGoalDbRow } from './food/temp-goal';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
@@ -1185,6 +1189,7 @@ export {
   bestE1rmOf,
   belowBest,
   bestOf,
+  bestWord,
   heaviestChange,
   heaviestChart,
   heaviestSentence,
@@ -1197,6 +1202,7 @@ export {
   setText,
   strengthExerciseRows,
   strengthRowsByHeaviest,
+  strengthLabels,
   strengthStats,
 } from './progress/heaviest';
 export type {
@@ -1445,6 +1451,7 @@ export {
   settleStop,
   sideCard,
   skipSupersetStop,
+  supersetNextStep,
   sideCards,
   jumpStop,
   exerciseSetProgress,
@@ -1953,6 +1960,6 @@ export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './foo
 export type { ResultLineInput, UnitSystem } from './food/food-result-line';
 export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
-export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
+export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';

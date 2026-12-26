@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { completeSet, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
+import { completeSet, uncompleteSet, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import type { LogExerciseDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
+import { doneBeforeSwapSetIds, liftedBeforeSwapSetIds } from '../../src/logs/swap-weight';
 import { setLiftedKg } from '../../src/logs/volume';
 import { addStraightBlock, emptyWorkout } from '../../src/workouts/doc-ops';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
@@ -104,4 +105,31 @@ describe('help versus load, every pair of kinds', () => {
       }
     }
   }
+});
+
+describe('sets lifted before a swap to an assisted exercise (the row says "lifted")', () => {
+  const [barbell, , assisted] = KINDS as [Kind, Kind, Kind, Kind];
+  const onAssisted = () => swap(start(barbell), assisted.pick);
+  const said = (l: WorkoutLogDoc) => ex(l).sets.map((s) => liftedBeforeSwapSetIds(ex(l)).has(s.id));
+
+  it('only the set ticked on the barbell', () => {
+    const l = onAssisted();
+    expect(said(l)).toEqual([true, false]);
+    expect(said(completeSet(l, ex(l).sets[1]!.id, T2))).toEqual([true, false]);
+  });
+
+  it('unticked and ticked again there, its number is help: no longer "lifted", as the best counts it', () => {
+    const l = onAssisted();
+    const set = ex(l).sets[0]!.id;
+    const open = uncompleteSet(l, set, T2);
+    expect(said(open)).toEqual([false, false]);
+    const again = reread(completeSet(open, set, T2));
+    expect(said(again)).toEqual([false, false]);
+    expect(doneBeforeSwapSetIds(ex(again)).has(set)).toBe(false);
+  });
+
+  it('nothing on an exercise that is not assisted, nor for help ticked on another assisted one', () => {
+    expect(said(swap(start(barbell), other(barbell)))).toEqual([false, false]);
+    expect(said(swap(start(assisted), other(assisted)))).toEqual([false, false]);
+  });
 });

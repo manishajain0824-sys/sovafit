@@ -32,7 +32,7 @@ import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-a
 import { FoodNotesRow } from './food-notes-row';
 import type { FoodNotesData } from '@/lib/nutrition';
 import { EditCaloriesDrawer } from './edit-calories-drawer';
-import { goalSavedNote, higherDaysCaption, type CalorieFigures } from '@/lib/client-calories';
+import { goalSavedNote, weeklyRow, type CalorieFigures } from '@/lib/client-calories';
 import { ClientCaloriesCard } from './client-calories-card';
 import { PlanSettingsCard } from './plan-settings-card';
 import { DayTargetCell, WARN, WeeklyPlanCard, extraErrorPlan } from './weekly-plan-card';
@@ -704,7 +704,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
             figures={shownFig === undefined ? undefined : shownFigures}
             figuresFailed={shownFiguresFailed}
             onRetryFigures={shown ? () => retryFigures(shown.id) : undefined}
-            weekly={{ pattern: hersPlan?.pattern === 'training_rest' ? 'Training / rest' : hersPlan?.pattern === 'zigzag' ? 'Zigzag' : 'Linear', caption: hersPlan?.pattern === 'zigzag' ? higherDaysCaption(hersPlan.highDays) : null }}
+            weekly={weeklyRow(hersPlan)}
             onSaved={(kcal) => {
               const id = shown.id;
               const who = shown.firstName || shown.name;

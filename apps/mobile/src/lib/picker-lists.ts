@@ -88,4 +88,10 @@ export function pickerLists(d: {
 }
 
 /** The grey line under a name: who it is from, then the amount. A number and its unit stay on one line. */
-export const rowMeta = (...parts: (string | null | undefined)[]): string => parts.filter(Boolean).join(' · ').replace(/(\d) (kcal|g|P|C|F)\b/g, '$1\u00A0$2');
+/** The macros "2.4 P · 54.3 C · 0.7 F" stay one unit: a line too long breaks before them, never inside them. */
+export const rowMeta = (...parts: (string | null | undefined)[]): string =>
+  parts
+    .filter(Boolean)
+    .join(' · ')
+    .replace(/(\d) (kcal|g|P|C|F)\b/g, '$1\u00A0$2')
+    .replace(/(?:\d[\d,.]*\u00A0[PCF] · )+\d[\d,.]*\u00A0[PCF]\b/g, (m) => m.replace(/ · /g, '\u00A0·\u00A0'));

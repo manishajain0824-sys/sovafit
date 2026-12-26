@@ -140,6 +140,24 @@ describe('updatingRetryDelay', () => {
   });
 });
 
+describe('0 help on an assisted exercise', () => {
+  const withSet = (name: string, kg: number | null) => {
+    const l = log('l3', '2026-11-05T10:00:00.000Z', null, false);
+    const e = l.blocks[0].exercises[0];
+    Object.assign(e, { exerciseName: name });
+    Object.assign(e.sets[0], { actualWeightKg: kg, actualReps: 8, completedAt: '2026-11-05T10:00:00.000Z' });
+    return buildHub({ logs: [l], muscles: {}, workouts: [], assignments: [], records: [], awardPrs: [], userId: 'u1', timeZone: 'UTC' });
+  };
+  it('is kept beside the series, and in the saved copy; an empty weight or another exercise is not', () => {
+    const h = withSet('Assisted Pull-Up', 0);
+    expect(h.zeroHelp).toEqual({ sq: [{ at: '2026-11-05T10:00:00.000Z', logId: 'l3' }] });
+    expect(h.exercises).toEqual([]);
+    expect(parseHubCache(JSON.stringify(h))?.zeroHelp).toEqual(h.zeroHelp);
+    expect(withSet('Assisted Pull-Up', null).zeroHelp).toEqual({});
+    expect(withSet('Barbell Squat', 0).zeroHelp).toEqual({});
+  });
+});
+
 describe('the saved copies', () => {
   it('reads back the hub and ignores junk or another version', () => {
     const h = hub();

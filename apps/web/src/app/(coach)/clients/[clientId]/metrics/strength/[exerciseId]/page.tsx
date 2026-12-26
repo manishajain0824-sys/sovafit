@@ -11,6 +11,7 @@ import {
   loadStyleOf,
   localToday,
   sessionsSince,
+  strengthLabels,
   strengthStats,
   type ChartRange,
 } from '@caltracker/shared';
@@ -63,6 +64,7 @@ export default async function ExerciseProgressPage({
   const range = pickRange(query.range);
   const today = localToday(timeZone);
   const style = loadStyleOf(exercise.name);
+  const labels = strengthLabels(style);
   const all = heaviestSessions(exercise.points, style);
   const inRange = sessionsSince(all, RANGE_DAYS[range], today);
   const stats = strengthStats(inRange, units, style, today);
@@ -83,8 +85,8 @@ export default async function ExerciseProgressPage({
       ) : null}
 
       <div className={styles.tiles}>
-        <section className={styles.tile} aria-label="Heaviest weight" data-testid="tile-heaviest">
-          <p className={styles.tileLabel}>Heaviest weight</p>
+        <section className={styles.tile} aria-label={labels.tile} data-testid="tile-heaviest">
+          <p className={styles.tileLabel}>{labels.tile}</p>
           <p className={styles.tileValue}>{stats.heaviest ?? '—'}</p>
           {stats.change ? (
             <p className={`${styles.tileSub} ${stats.change.direction === 'up' ? styles.tileUp : ''}`}>{stats.change.text}</p>
@@ -119,7 +121,7 @@ export default async function ExerciseProgressPage({
           </Link>
         </p>
       ) : (
-        <ExerciseChart name={exercise.name} points={chart.points} summary={chart.summary} units={units} />
+        <ExerciseChart name={exercise.name} points={chart.points} summary={chart.summary} style={style} units={units} />
       )}
 
       {rows.length > 0 ? (
@@ -134,7 +136,7 @@ export default async function ExerciseProgressPage({
                 href={r.logId ? `/clients/${client.id}/logs/${r.logId}` : undefined}
                 title={r.set}
                 meta={r.meta}
-                end={r.heaviestYet ? <span className={styles.yet}>Heaviest yet</span> : undefined}
+                end={r.heaviestYet ? <span className={styles.yet}>{labels.yet}</span> : undefined}
               />
             ))}
           </RowList>

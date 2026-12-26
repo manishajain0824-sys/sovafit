@@ -164,3 +164,39 @@ describe('mealFields', () => {
     expect(parsed?.kind === 'save' && mealFields(parsed).coach_meal_id).toBeNull();
   });
 });
+
+describe('sendFoodOpWith: an edit refused because the writer changed', () => {
+  const dup = { code: '23505', message: 'duplicate' };
+  it('waits when the writer is gone by the time the update changes nothing', async () => {
+    let here = true;
+    const { db } = fakeDb({ insertMeal: () => Promise.resolve(dup), updateMeal: () => ((here = false), Promise.resolve({ error: null, rows: 0 })) });
+    const err = await sendFoodOpWith(db, save({ localPhoto: null }), () => here).catch((e: unknown) => e);
+    expect((err as OutboxSendError).kind).toBe('network');
+  });
+  it('still gives GONE while the writer is signed in', async () => {
+    const { db } = fakeDb({ insertMeal: () => Promise.resolve(dup), updateMeal: () => Promise.resolve({ error: null, rows: 0 }) });
+    const err = await sendFoodOpWith(db, save({ localPhoto: null }), () => true).catch((e: unknown) => e);
+    expect([(err as OutboxSendError).kind, (err as OutboxSendError).message]).toEqual(['refused', GONE]);
+  });
+});
+
+describe('sendFoodOpWith: the writer is checked again after the photo upload', () => {
+  it('saves nothing when someone else is signed in by then, and waits like no signal', async () => {
+    const { db, calls } = fakeDb();
+    let here = true;
+    const withSwap = { ...db, upload: (p: string) => (calls.push(`upload ${p}`), (here = false), Promise.resolve()) };
+    const insert = vi.spyOn(withSwap, 'insertMeal');
+    const update = vi.spyOn(withSwap, 'updateMeal');
+    const err = await sendFoodOpWith(withSwap, save(), () => here).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(OutboxSendError);
+    expect((err as OutboxSendError).kind).toBe('network');
+    expect(insert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('saves as before while the writer is still here', async () => {
+    const { db, calls } = fakeDb();
+    await sendFoodOpWith(db, save(), () => true);
+    expect(calls).toContain('insert m ws/me/m-p2.webp');
+  });
+});

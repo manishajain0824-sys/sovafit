@@ -12,6 +12,9 @@ appId: app.sovafit.client
     timeout: 20000
 - assertVisible:
     id: page-0
-# The bottom button (Next / Finish workout) waits for the first ticked set.
-- assertNotVisible:
-    id: page-done
+# The new logger (every client since LOGGER_V2_EVERYONE) always shows its bottom button, so nothing being ticked yet is
+# read from the count under it.
+- runFlow: close-debug-bar.yaml
+- assertVisible:
+    id: progress-count
+    text: '0 of [0-9]+ .*'

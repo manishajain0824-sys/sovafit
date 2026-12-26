@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, FOOD_SORTS, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, mealsOnce, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
+import { CREATE_ENTRIES, FOOD_SORTS, savedFoodsEmptyTitle, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, mealsOnce, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
 import { historyWithOps, logAgainOp, pickWhen, queuedInRow, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -304,5 +304,20 @@ describe('Logged meals, each meal once', () => {
     const before = JSON.stringify(all);
     loggedMeals(all, '', undefined, sizes);
     expect(JSON.stringify(all)).toBe(before);
+  });
+});
+
+describe('Saved > Foods with nothing to list: the heading names the chip', () => {
+  it('All says "No foods yet" (not "scanned": the list holds created foods too)', () => {
+    expect(savedFoodsEmptyTitle('', 'all')).toBe('No foods yet');
+  });
+  it('each chip names its own kind', () => {
+    expect(savedFoodsEmptyTitle('', 'Scanned')).toBe('No scanned foods yet');
+    expect(savedFoodsEmptyTitle('', 'Created')).toBe('No created foods yet');
+  });
+  it('a search that finds nothing says so under every chip', () => {
+    expect(savedFoodsEmptyTitle(' oat ', 'all')).toBe('No foods match');
+    expect(savedFoodsEmptyTitle('oat', 'Created')).toBe('No foods match');
+    expect(savedFoodsEmptyTitle('   ', 'all')).toBe('No foods yet');
   });
 });

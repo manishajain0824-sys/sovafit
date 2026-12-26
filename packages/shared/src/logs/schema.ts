@@ -202,6 +202,8 @@ export const WorkoutLogDoc = z
   .object({
     id: z.uuid(),
     workoutId: z.uuid().nullable(),
+    /** The shared "Any time" workout this session was started from. Missing in logs saved before it existed. */
+    anyTimeWorkoutId: z.uuid().nullable().optional(),
     name: z.string().trim().min(1, 'Enter a name.').max(100, 'Keep the name to 100 characters.'),
     status: z.enum(LOG_STATUSES),
     startedAt: z.iso.datetime({ offset: true }),
