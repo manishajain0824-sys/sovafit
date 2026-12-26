@@ -70,7 +70,8 @@ select is(tests.pf_read('a', tests.pf_user('a')) -> 'cancel_requested_at', 'null
 select tests.pf_new('b');
 select tests.pf_record('b', 'sub_pf_b', 'pro', 199900);
 select tests.pf_pay('b', 'sub_pf_b');
-select is(tests.pf_apply('b', 'cancelled', 'sub_pf_b', 'pro'), 'applied', 'setup: ended without a request');
+-- With the time it ended, as Razorpay sends it: without one the end is flagged for a person (billing_late_charges o4).
+select is(tests.pf_apply('b', 'cancelled', 'sub_pf_b', 'pro', jsonb_build_object('ended_at', now())), 'applied', 'setup: ended without a request');
 select is(tests.pf_see('b'), 'pro month no-day', 'the owner did not cancel it: no day');
 
 -- Chosen during the trial, then given up before the first charge ----------------------------------------------------------------------
