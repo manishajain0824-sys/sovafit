@@ -1,6 +1,6 @@
 'use server';
 
-import { BROADCAST_MAX_RECIPIENTS, GROUP_MAX_CLIENTS, GROUP_MAX_PHOTOS, broadcastAudienceProblem, groupNameProblem, groupRefusal } from '@caltracker/shared';
+import { BROADCAST_MAX_RECIPIENTS, GROUP_MAX_CLIENTS, GROUP_MAX_PHOTOS, MESSAGE_BODY_MAX, MESSAGE_REACTION_KEYS, broadcastAudienceProblem, groupNameProblem, groupRefusal, type ReactionKey } from '@caltracker/shared';
 import { revalidatePath } from 'next/cache';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
@@ -138,6 +138,54 @@ export async function removeGroupMessage(messageId: string): Promise<Outcome> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('remove_group_message', { p_id: messageId });
   return error ? refused(error, 'group_message_remove_failed', where) : { ok: true };
+}
+
+// Reactions, edit and delete of a group message. Each is one database function that decides for itself (sender,
+// 15 minutes, archived, deleted); a refusal comes back as a hint (edit_too_late, message_gone, group_archived).
+// Nothing here is queued: with no connection the call fails and the screen goes back.
+
+/** `reaction` null takes your reaction off. */
+export async function setGroupReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome> {
+  const where = 'action:messages.setGroupReaction';
+  await requireCoach();
+  if (!isId(messageId) || (reaction !== null && !MESSAGE_REACTION_KEYS.includes(reaction))) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  // The generated type has no null; null takes the reaction off.
+  const { error } = await supabase.rpc('set_group_reaction', { p_message_id: messageId, p_reaction: reaction as string });
+  return error ? refused(error, 'message_react_failed', where) : { ok: true };
+}
+
+async function messageAfter(messageId: string): Promise<GroupMessageRow | null> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('id', messageId).maybeSingle();
+  return data;
+}
+
+/** Changes the words of your own message (15 minutes, words only). Returns the stored row. */
+export async function editGroupMessage(messageId: string, body: string): Promise<Outcome<{ message: GroupMessageRow }>> {
+  const where = 'action:messages.editGroupMessage';
+  await requireCoach();
+  if (!isId(messageId) || typeof body !== 'string') return fail('request_invalid', where);
+  const words = body.trim();
+  if (words === '') return fail('message_empty', where);
+  if (words.length > MESSAGE_BODY_MAX) return fail('message_too_long', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('edit_group_message', { p_message_id: messageId, p_body: words });
+  if (error) return refused(error, 'message_edit_failed', where);
+  const message = await messageAfter(messageId);
+  return message ? { ok: true, message } : fail('message_edit_failed', where);
+}
+
+/** Deletes your own message (any time, archived group too). Returns the stored row. */
+export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<{ message: GroupMessageRow }>> {
+  const where = 'action:messages.deleteOwnGroupMessage';
+  await requireCoach();
+  if (!isId(messageId)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('delete_own_group_message', { p_message_id: messageId });
+  if (error) return refused(error, 'message_delete_failed', where);
+  const message = await messageAfter(messageId);
+  return message ? { ok: true, message } : fail('message_delete_failed', where);
 }
 
 export async function resolveChatReport(reportId: string, resolution: 'removed' | 'kept'): Promise<Outcome> {

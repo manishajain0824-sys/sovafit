@@ -117,21 +117,25 @@ describe('buildGroupRows', () => {
     const rows = buildGroupRows({
       me: 'coach',
       groups: [group('g1', 'Alpha', null), group('g2', 'Beta', '2026-11-05T10:00:00Z'), group('g3', 'Old', '2026-11-05T11:00:00Z', '2026-11-06T00:00:00Z')],
-      latest: new Map([['g2', { body: 'hi  there', imagePaths: [], senderId: 'coach', removed: false }]]),
+      latest: new Map([['g2', { body: 'hi  there', imagePaths: [], senderId: 'coach', deleted: null }]]),
       unread: new Map([['g2', 3]]),
     });
     expect(rows.map((r) => r.id)).toEqual(['g2', 'g1', 'g3']);
     expect(rows[0]).toMatchObject({ preview: 'hi there', lastFromMe: true, unread: 3, archived: false });
     expect(rows[2]).toMatchObject({ archived: true, unread: 0 });
   });
-  it('says when the latest message was removed', () => {
-    const rows = buildGroupRows({
-      me: 'coach',
-      groups: [group('g1', 'Alpha', '2026-11-05T10:00:00Z')],
-      latest: new Map([['g1', { body: '', imagePaths: [], senderId: 'x', removed: true }]]),
-      unread: new Map(),
-    });
-    expect(rows[0]!.preview).toBe('Message removed');
+  it('says when the latest message was removed or deleted', () => {
+    const preview = (senderId: string, deleted: 'sender' | 'coach') =>
+      buildGroupRows({
+        me: 'coach',
+        groups: [group('g1', 'Alpha', '2026-11-05T10:00:00Z')],
+        latest: new Map([['g1', { body: '', imagePaths: [], senderId, deleted }]]),
+        unread: new Map(),
+      })[0]!;
+    expect(preview('x', 'coach').preview).toBe('Message removed');
+    expect(preview('x', 'sender').preview).toBe('This message was deleted');
+    // Your own deleted message: the line says "You", so the list adds no "You: " before it.
+    expect(preview('coach', 'sender')).toMatchObject({ preview: 'You deleted this message', lastFromMe: false });
   });
 });
 

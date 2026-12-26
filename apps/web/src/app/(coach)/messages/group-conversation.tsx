@@ -8,8 +8,8 @@ import { useConfirm } from '../community/use-confirm';
 import { GroupIcon } from './group-icon';
 import { PAGE_SIZE } from './data';
 import { GROUP_READ_EVENT } from './model';
-import { markGroupRead, removeGroupMessage, sendGroupMessage } from './group-actions';
-import { loadGroupMessages, toGroupMessage, type GroupDetail, type GroupMessageRow } from './group-data';
+import { deleteOwnGroupMessage, editGroupMessage, markGroupRead, removeGroupMessage, sendGroupMessage, setGroupReaction } from './group-actions';
+import { loadGroupMessages, loadGroupReactions, toGroupMessage, toReactionEntry, type GroupDetail, type GroupMessageRow, type ReactionRow } from './group-data';
 import { ManageGroupDialog } from './manage-group-dialog';
 import { Thread, type ThreadSource } from './thread';
 import { useBrowserSupabase } from './use-realtime';
@@ -22,6 +22,8 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
   const [managing, setManaging] = useState(false);
   const [shown, setShown] = useState(() => ({ rows: group.rows, messages: group.rows.map(toGroupMessage) }));
   if (shown.rows !== group.rows) setShown({ rows: group.rows, messages: group.rows.map(toGroupMessage) });
+
+  const nameOf = (id: string) => group.senderNames[id] ?? 'Former member';
 
   const source: ThreadSource = {
     id: group.id,
@@ -38,8 +40,34 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
       if (out.ok) window.dispatchEvent(new CustomEvent(GROUP_READ_EVENT, { detail: group.id }));
       return out;
     },
-    changes: [{ table: 'group_messages', filter: `group_id=eq.${group.id}` }],
-    fromChange: (_table, row) => (typeof row.id === 'string' ? { message: toGroupMessage(row as unknown as GroupMessageRow) } : {}),
+    changes: [
+      { table: 'group_messages', filter: `group_id=eq.${group.id}` },
+      // One listener for reactions: INSERT and UPDATE (a take-off is an UPDATE to null; DELETE is not delivered reliably).
+      { table: 'group_message_reactions', filter: `group_id=eq.${group.id}`, event: 'INSERT' },
+      { table: 'group_message_reactions', filter: `group_id=eq.${group.id}`, event: 'UPDATE' },
+    ],
+    fromChange: (table, row) => {
+      if (table === 'group_message_reactions') {
+        const reaction = toReactionEntry(row as unknown as ReactionRow, nameOf);
+        return reaction ? { reaction } : {};
+      }
+      return typeof row.id === 'string' ? { message: toGroupMessage(row as unknown as GroupMessageRow) } : {};
+    },
+    actions: {
+      archived: group.archived,
+      meName: nameOf(me),
+      nameOf,
+      loadReactions: async (ids) => (await loadGroupReactions(supabase, ids)).flatMap((r) => toReactionEntry(r, nameOf) ?? []),
+      react: (messageId, key) => setGroupReaction(messageId, key),
+      edit: async (messageId, body) => {
+        const out = await editGroupMessage(messageId, body);
+        return out.ok ? { ok: true, message: toGroupMessage(out.message) } : out;
+      },
+      delete: async (messageId) => {
+        const out = await deleteOwnGroupMessage(messageId);
+        return out.ok ? { ok: true, message: toGroupMessage(out.message) } : out;
+      },
+    },
     photoPaths: (photoId, ext) => groupPhotoPaths(workspaceId, group.id, me, photoId, ext),
     send: async ({ body, imagePaths, clientMsgId }) => {
       const out = await sendGroupMessage({ group_id: group.id, body, image_paths: imagePaths, client_msg_id: clientMsgId });
@@ -71,7 +99,7 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
         emptyText={group.archived ? 'There are no messages in this group.' : 'No messages yet. Say hello to the group.'}
         note={group.archived ? <p className={styles.readOnlyNote}>This group is archived, so you can read it but no one can post.</p> : undefined}
         draftKey={messageDraftKey(me, `group-${group.id}`)}
-        senderName={(id) => group.senderNames[id] ?? 'Former member'}
+        senderName={nameOf}
         onRemove={(messageId, done) =>
           confirm.ask({
             historyId: `remove-message-${messageId}`,

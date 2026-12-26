@@ -110,3 +110,34 @@ export function mergeFresh<T extends Versioned>(existing: T[], incoming: T[]): T
   }
   return [...byId.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
+
+export type ReportCardParts = {
+  /** The reported words, or null when there are none (cleared 90 days after the report closed, or photos only). */
+  words: string | null;
+  photos: number;
+  /** The reporter's note, or null when empty (also cleared after 90 days). */
+  note: string | null;
+  /** The sender deleted the message after it was reported. */
+  senderDeleted: boolean;
+  /** A coach removed it (not drawn on the report card yet). */
+  coachRemoved: boolean;
+};
+
+/** What the coach's report card shows. Anything empty is left out; no text is invented. */
+export function reportCardParts(r: {
+  body: string | null;
+  imageCount: number;
+  note: string | null;
+  /** The message as stored now, or null when the row is gone. */
+  message: { deletedAt: string | null; deletedBy: string | null; senderId: string } | null;
+}): ReportCardParts {
+  const deleted = r.message?.deletedAt != null;
+  const bySender = deleted && r.message?.deletedBy === r.message?.senderId;
+  return {
+    words: r.body && r.body.trim() !== '' ? r.body : null,
+    photos: r.imageCount,
+    note: r.note && r.note.trim() !== '' ? r.note : null,
+    senderDeleted: deleted && bySender,
+    coachRemoved: deleted && !bySender,
+  };
+}

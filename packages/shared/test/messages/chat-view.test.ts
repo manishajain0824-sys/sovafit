@@ -8,6 +8,7 @@ import {
   canReactToMessage,
   reactionPill,
   reactorInitials,
+  reportCardParts,
 } from '../../src/messages/chat-view';
 import type { ReactionSummary } from '../../src/community/reactions';
 
@@ -126,5 +127,22 @@ describe('mergeFresh', () => {
     const held = { ...base, body: '', deletedAt: '2026-12-01T10:05:00Z' };
     expect(mergeFresh<M>([held], [base])[0]!.deletedAt).toBe('2026-12-01T10:05:00Z');
     expect(mergeFresh<M>([base], [held])[0]!.deletedAt).toBe('2026-12-01T10:05:00Z');
+  });
+});
+
+describe('reportCardParts', () => {
+  const live = { deletedAt: null, deletedBy: null, senderId: 'marco' };
+  it('leaves out words and note that were cleared after 90 days, and invents nothing', () => {
+    expect(reportCardParts({ body: '', imageCount: 0, note: '', message: live })).toEqual({ words: null, photos: 0, note: null, senderDeleted: false, coachRemoved: false });
+    expect(reportCardParts({ body: '   ', imageCount: 2, note: null, message: live })).toMatchObject({ words: null, photos: 2, note: null });
+  });
+  it('keeps the words as reported and the reporter\'s note', () => {
+    expect(reportCardParts({ body: 'Nobody wants you here', imageCount: 0, note: 'rude', message: live })).toMatchObject({ words: 'Nobody wants you here', note: 'rude' });
+  });
+  it('tells a sender delete from a coach removal from a live or missing message', () => {
+    const del = { deletedAt: '2026-12-24T10:00:00Z', senderId: 'marco' };
+    expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: { ...del, deletedBy: 'marco' } })).toMatchObject({ senderDeleted: true, coachRemoved: false });
+    expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: { ...del, deletedBy: 'sam' } })).toMatchObject({ senderDeleted: false, coachRemoved: true });
+    expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: null })).toMatchObject({ senderDeleted: false, coachRemoved: false });
   });
 });
