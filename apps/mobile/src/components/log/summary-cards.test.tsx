@@ -85,6 +85,15 @@ describe('the exercise rows', () => {
       expect(draw(s).some((e) => e.props.children === 'Last 50\u00A0lb ×\u00A010')).toBe(true);
     }
   });
+  it('an assisted exercise says Least help yet, on screen and aloud, side by side and stacked', () => {
+    const assisted = [{ ...rows[0]!, name: 'Assisted pull-up', yetText: 'Least help yet' }] as typeof rows;
+    for (const s of [1, 1.1]) {
+      const drawn = at(s, () => walk(ExerciseList({ rows: assisted })));
+      expect(drawn.some((e) => e.props.children === 'Least help yet')).toBe(true);
+      expect(drawn.some((e) => e.props.children === 'Heaviest yet')).toBe(false);
+      expect(drawn.find((e) => e.props.accessibilityLabel)!.props.accessibilityLabel).toMatch(/, least help yet$/);
+    }
+  });
   it('draws no bar line for a row without a pill', () => {
     const lines = draw(1.1).filter((e) => flat(e.props.style).flexWrap === 'wrap');
     expect(lines).toHaveLength(1);

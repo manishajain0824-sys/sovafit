@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { STRENGTH_RANGES, STRENGTH_RANGE_LABELS, addDays, diffDays, formatWeight, pointsInRange, shortDate, type HeaviestChartPoint, type StrengthRange, type Units } from '@caltracker/shared';
+import { STRENGTH_RANGES, STRENGTH_RANGE_LABELS, addDays, diffDays, formatWeight, pointsInRange, shortDate, strengthLabels, type HeaviestChartPoint, type LoadStyle, type StrengthRange, type Units } from '@caltracker/shared';
 import { LineChart } from '@/components/charts/line-chart';
 import { useLocalToday } from '@/lib/local-today';
 import styles from '../../metrics.module.css';
@@ -14,8 +14,9 @@ const WINDOW_DAYS: Record<StrengthRange, number | null> = { '1m': 30, '3m': 91, 
  * one), over 1 month, 3 months or all time like the client's app. The x-axis spans the chosen window, so the ranges
  * look different even when every session is recent. A client component because the chart's axis labels are functions.
  */
-export function ExerciseChart({ name, points, summary, units }: { name: string; points: readonly HeaviestChartPoint[]; summary: string; units: Units }) {
+export function ExerciseChart({ name, points, summary, style, units }: { name: string; points: readonly HeaviestChartPoint[]; summary: string; style: LoadStyle; units: Units }) {
   const today = useLocalToday();
+  const labels = strengthLabels(style);
   const [range, setRange] = useState<StrengthRange>('3m');
   const inRange = pointsInRange(points, range, today);
   const hasE1rm = inRange.some((p) => p.e1rmKg !== null);
@@ -36,8 +37,8 @@ export function ExerciseChart({ name, points, summary, units }: { name: string; 
       </ul>
       <LineChart
         resetKey={range}
-        title={`${name}, heaviest weight per session${hasE1rm ? ' and estimated 1-rep max' : ''}`}
-        name="Heaviest weight"
+        title={`${name}, ${labels.tile.toLowerCase()} per session${hasE1rm ? ' and estimated 1-rep max' : ''}`}
+        name={labels.tile}
         points={inRange.map((p) => ({ x: diffDays(EPOCH, p.date), y: p.heaviestKg, label: p.label }))}
         secondary={hasE1rm ? { name: 'Estimated 1-rep max', values: inRange.map((p) => p.e1rmKg) } : undefined}
         xDomain={xDomain}

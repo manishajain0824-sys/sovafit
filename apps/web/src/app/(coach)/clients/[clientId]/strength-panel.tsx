@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { heaviestChart, heaviestSessions, loadStyleOf, strengthStats, type Units } from '@caltracker/shared';
+import { heaviestChart, heaviestSessions, loadStyleOf, strengthLabels, strengthStats, type Units } from '@caltracker/shared';
 import { Card, SelectField } from '@/components/ui';
 import type { ClientStrength } from '@/lib/client-strength';
 import { useLocalToday } from '@/lib/local-today';
@@ -35,13 +35,13 @@ export function StrengthPanel({ data, units }: { data: ClientStrength; units: Un
             ))}
           </SelectField>
           <p className={styles.streak} data-testid="strength-heaviest">
-            Heaviest weight {stats.heaviest ?? '—'}
+            {strengthLabels(style).tile} {stats.heaviest ?? '—'}
             {stats.change ? ` · ${stats.change.text}` : stats.heaviestDetail ? ` · ${stats.heaviestDetail}` : ''}
           </p>
           <p className={styles.caption} data-testid="strength-e1rm">
             {stats.e1rm ? `Est. 1-rep max ${stats.e1rm} · ${stats.e1rmDetail}` : `Est. 1-rep max: ${stats.e1rmDetail.toLowerCase()}`}
           </p>
-          <ExerciseChart key={chosen.exerciseId} name={chosen.name} points={chart.points} summary={chart.summary} units={units} />
+          <ExerciseChart key={chosen.exerciseId} name={chosen.name} points={chart.points} summary={chart.summary} style={style} units={units} />
         </>
       )}
     </Card>

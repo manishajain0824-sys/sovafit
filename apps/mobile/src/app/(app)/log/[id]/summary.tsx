@@ -199,10 +199,11 @@ export default function SummaryScreen() {
       finished && units
         ? buildSummaryView(finished, earlierLogs?.logs ?? null, units, {
             strengthHistory: history,
+            zeroHelp: hub.data?.zeroHelp ?? null,
             timeZone: timeZone(),
           })
         : null,
-    [finished, earlierLogs, units, history],
+    [finished, earlierLogs, units, history, hub.data],
   );
   // "Swapped for <planned workout name>": only when this log replaced a planned workout (log.swap); nothing if it can't be read.
   const replacesId = log?.swap?.replacesWorkoutId ?? null;

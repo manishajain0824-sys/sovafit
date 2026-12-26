@@ -8,6 +8,7 @@ import {
   localDay,
   strengthExercises,
   strengthSeriesAll,
+  zeroHelpAll,
   swapLogIdsOnPlan,
   withDoneSwaps,
   type DoneSwapLog,
@@ -21,6 +22,7 @@ import {
   type StrengthSession,
   type TempGoal,
   type WorkoutLogDoc,
+  type ZeroHelp,
   type FoodMealLite,
   type FinishedLite,
 } from '@caltracker/shared';
@@ -42,6 +44,8 @@ export type HubExercise = {
 export type HubData = {
   version: 1;
   exercises: HubExercise[];
+  /** When assisted exercises were done with 0 help ("Least help yet"). Missing in copies saved before it: then no claim. */
+  zeroHelp?: ZeroHelp;
   /**
    * Each finished workout's day (phone's time zone), oldest first, whether it followed a plan, and (missing in copies
    * saved before them) when it finished, its log and whether the server has awarded it yet (shared progressFacts).
@@ -102,6 +106,7 @@ export function buildHub(input: {
   return {
     version: 1,
     exercises,
+    zeroHelp: zeroHelpAll(logs),
     finished,
     workouts: withDoneSwaps(input.workouts, swapLogs),
     assignments: input.assignments,

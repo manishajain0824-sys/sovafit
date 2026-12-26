@@ -14,6 +14,7 @@ import {
   sessionsSince,
   strengthExerciseRows,
   strengthRowsByHeaviest,
+  strengthLabels,
   strengthStats,
 } from '../../src/progress/heaviest';
 import { EX_A, mkLog } from '../awards/helpers';
@@ -242,5 +243,41 @@ describe('heaviestTile', () => {
     expect(heaviestTile({ name: 'Squat', points: [pt('2026-09-02', [65, 5]), pt('2026-11-17', [65, 3])] }, 'kg', today)).toEqual({ value: 'Squat 65 kg', sub: 'Heaviest weight · no change since 2 Sep' });
     expect(heaviestTile({ name: 'Squat', points: [pt('2026-11-17', [82.5, 3])] }, 'kg', today)).toEqual({ value: 'Squat 82.5 kg', sub: 'Heaviest weight' });
     expect(heaviestTile(undefined, 'kg', today)).toEqual({ value: 'No lifts yet', sub: 'Log a workout to start' });
+  });
+});
+
+describe('assisted exercises say "least help", never "heaviest" (every other exercise keeps its words)', () => {
+  const a = heaviestSessions([pt('2026-09-02', [30, 6]), pt('2026-10-02', [20, 6])], 'assisted');
+  const w = heaviestSessions([pt('2026-09-02', [65, 5]), pt('2026-11-17', [82.5, 3])], 'weight');
+  it('the labels', () => {
+    expect(strengthLabels('assisted')).toEqual({ tile: 'Least help', yet: 'Least help yet' });
+    for (const style of ['weight', 'added'] as const) expect(strengthLabels(style)).toEqual({ tile: 'Heaviest weight', yet: 'Heaviest yet' });
+  });
+  it('holding steady', () => {
+    const flat = heaviestSessions([pt('2026-09-02', [20, 5]), pt('2026-09-09', [20, 3])], 'assisted');
+    expect(heaviestSentence('Assisted Pull-up', flat, 'kg', 'assisted', today, true)).toBe('The help you need is holding steady since 2 Sep.');
+    const added = heaviestSessions([pt('2026-09-02', [5, 5]), pt('2026-09-09', [5, 3])], 'added');
+    expect(heaviestSentence('Pull-ups', added, 'kg', 'added', today, true)).toBe('Your heaviest is holding steady since 2 Sep.');
+  });
+  it('the VoiceOver row label says least help set / Least help yet', () => {
+    const [row] = heaviestSessionRows(a, 'kg', 'assisted', today);
+    expect(row!.label).toMatch(/: least help set 20 kg assist × 6\. Least help yet\.$/);
+    expect(row!.label).not.toMatch(/heaviest/i);
+    const [wrow] = heaviestSessionRows(w, 'kg', 'weight', today);
+    expect(wrow!.label).toMatch(/: heaviest set 82\.5 kg × 3,.* Heaviest yet\.$/);
+  });
+  it('the chart point labels and the text alternative', () => {
+    const c = heaviestChart('Assisted Pull-up', a, 'kg', 'assisted', today);
+    expect(c.points[1]!.label).toContain(': least help 20 kg assist × 6');
+    expect(c.summary).not.toMatch(/heaviest/i);
+    expect(c.summary).toContain('least help per session');
+    const cw = heaviestChart('Squat', w, 'kg', 'weight', today);
+    expect(cw.points[1]!.label).toContain(': heaviest 82.5 kg × 3');
+    expect(cw.summary).toContain('heaviest weight per session');
+  });
+  it('the Progress tile', () => {
+    const pts = [pt('2026-09-02', [30, 6]), pt('2026-11-17', [20, 6])];
+    expect(heaviestTile({ name: 'Assisted Pull-Up', points: pts }, 'kg', today).sub).toBe('Least help · −10 kg assist since 2 Sep');
+    expect(heaviestTile({ name: 'Assisted Pull-Up', points: [pt('2026-11-17', [20, 6])] }, 'kg', today).sub).toBe('Least help');
   });
 });

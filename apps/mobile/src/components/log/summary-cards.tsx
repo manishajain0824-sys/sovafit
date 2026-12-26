@@ -257,7 +257,7 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
       <SectionLabel rule={!inPost} {...(stacked ? { maxScale: SUMMARY_MAX_SCALE } : {})}>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
-          const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ');
+          const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? (e.yetText ?? 'Heaviest yet').toLowerCase() : null].filter(Boolean).join(', ');
           if (stacked) {
             const pillVariant = e.status === 'up' || e.status === 'first' ? 'action' : 'neutral';
             return (
@@ -265,7 +265,7 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
                 <View accessible accessibilityLabel={a11y} style={{ gap: 2 }}>
                   <Text style={ladder('cardTitleSmall')} {...sc}>{e.name}</Text>
                   {e.detail ? <Text style={ladder('meta')} {...sc}>{keepSetTogether(e.detail)}</Text> : null}
-                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]} {...sc}>Heaviest yet</Text> : null}
+                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]} {...sc}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
                   {e.pill ? (
                     <View style={styles.stackedBarLine}>
                       <View style={styles.stackedBar}>
@@ -286,7 +286,7 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
                 <View style={styles.exName}>
                   <Text style={ladder('cardTitleSmall')}>{e.name}</Text>
                   {e.detail ? <Text style={ladder('meta')}>{e.detail}</Text> : null}
-                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>Heaviest yet</Text> : null}
+                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
                 </View>
                 {e.pill ? (
                   <View style={styles.bar}>

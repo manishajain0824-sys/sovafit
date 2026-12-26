@@ -1,4 +1,5 @@
 import type { WorkoutLogDoc } from '../logs/schema';
+import { loadStyleOf } from '../awards/load-style';
 import { bestText, exerciseTallies, previousComparableLog, type ExerciseTally } from '../progress/recap';
 import type { UnitsLike } from '../units/units';
 import { compareWithLastSession, type CompareOptions, type CompareStatus, type LastSessionCompare, type SessionTotalCompare } from './session-compare';
@@ -40,6 +41,8 @@ export type ExerciseRowView = {
   /** This time as a share of the larger of the two, 0 to 1 (a first time fills the bar). */
   fill: number;
   heaviestYet: boolean;
+  /** The tag's words when they are not "Heaviest yet": an assisted exercise's best is the least help ("Least help yet"). */
+  yetText?: string;
 };
 
 export type SummaryView = {
@@ -149,6 +152,7 @@ export function exerciseRowsFromTallies(
       pill: known ? e.text : '',
       fill: known && e.previous !== null && max > 0 ? e.current / max : 1,
       heaviestYet: e.heaviestYet,
+      ...(e.heaviestYet && loadStyleOf(e.name) === 'assisted' ? { yetText: 'Least help yet' } : {}),
     };
   });
 }

@@ -1,6 +1,7 @@
 // Rules for the new client logger (Luis's direction, owner-approved mock-up 30 Nov 2026), shipped behind a switch.
 // Pure functions on the existing log doc: no new fields, no schema change. Bodyweight added weight lives in the
 // sets' existing actualWeightKg ("+25" = bodyweight + 25 lb).
+import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
 import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
@@ -638,6 +639,8 @@ export type PastSummary = {
   bestKg: number | null;
   /** The best set's reps, for a reps-only trend; null when none. */
   bestReps: number | null;
+  /** Only on an assisted exercise (the weight is help): the best set is the LEAST help, and the trend says "less help". */
+  assisted?: true;
 };
 
 /** Load that "best" compares: the weight (or added weight); null when the exercise logs none. */
@@ -653,12 +656,15 @@ export function pastSummary(ex: Named, sets: readonly (ResultSet & { beforeSwap?
   const bw = isBodyweightLoad(ex);
   const fields = loggedFields(ex);
   const unitless = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
+  const assisted = loadStyleOf(ex.exerciseName) === 'assisted';
   let best = -1;
   sets.forEach((s, i) => {
     if (s.setType === 'warmup' || s.beforeSwap) return;
     if (best < 0) return void (best = i);
     const b = sets[best]!;
-    const better = loadOf(s) > loadOf(b) || (loadOf(s) === loadOf(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0));
+    // Assisted: the least help wins (a set with no weight has none to compare, so it never beats one that has).
+    const help = (x: ResultSet) => x.actualWeightKg ?? Infinity;
+    const better = assisted ? help(s) < help(b) || (help(s) === help(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0)) : loadOf(s) > loadOf(b) || (loadOf(s) === loadOf(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0));
     if (better) best = i;
   });
   let working = 0;
@@ -676,6 +682,7 @@ export function pastSummary(ex: Named, sets: readonly (ResultSet & { beforeSwap?
     total: weighs && volume > 0 ? { label: bw ? 'Added weight' : 'Total', text: formatTotalWeight(volume, units) } : null,
     bestKg: top && top.actualWeightKg !== null && top.actualWeightKg > 0 ? top.actualWeightKg : null,
     bestReps: top?.actualReps ?? null,
+    ...(assisted ? { assisted: true as const } : {}),
   };
 }
 
@@ -689,6 +696,8 @@ export function topSetTrend(now: PastSummary, before: PastSummary | null, units:
     const diff = now.bestKg - before.bestKg;
     const shown = formatWeight(Math.abs(diff), units);
     if (Math.abs(diff) < 1e-6 || shown.startsWith('0 ')) return { text: 'Top set same', dir: 'same' };
+    // Assisted: less help is progress (green, "up"), more help is plain text ("down"); words, no arrows.
+    if (now.assisted && before.assisted) return diff < 0 ? { text: `Top set: ${shown} less help`, dir: 'up' } : { text: `Top set: ${shown} more help`, dir: 'down' };
     return diff > 0 ? { text: `Top set ↑ ${shown}`, dir: 'up' } : { text: `Top set ↓ ${shown}`, dir: 'down' };
   }
   if (now.bestKg === null && before.bestKg === null && now.bestReps !== null && before.bestReps !== null) {

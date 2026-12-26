@@ -482,6 +482,10 @@ export type CellModel = {
   placeholder: string;
   /** Drawn before a number in the box ("+" for weight added to the body, logger v2); none on the current logger. */
   prefix?: string;
+  /** Logger v2, an assisted exercise's weight box: the number is help (VoiceOver says "assist", not "weight"). */
+  assist?: true;
+  /** Logger v2: "lifted" under a set's number, a set ticked as a lifted weight before a swap to an assisted exercise. */
+  note?: 'lifted';
 };
 
 /**
@@ -522,6 +526,8 @@ export type RowModel = {
   current: boolean;
   /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up (never cardio). */
   canDrop: boolean;
+  /** Logger v2, an assisted exercise: this set was ticked as a lifted weight before the swap (its cell says "lifted"). */
+  lifted?: true;
   /** Cardio only: the average speed and pace from the row's time and distance (typed or pre-filled), else null. */
   speed?: CardioSpeed | null;
 };
