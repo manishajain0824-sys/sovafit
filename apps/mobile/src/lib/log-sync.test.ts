@@ -1198,6 +1198,34 @@ describe('a log the server refuses (not the connection)', () => {
     expect(onStuck).toHaveBeenCalledTimes(1);
   });
 
+  // What this React Native's fetch says on iOS with no connection, as log-api.ts hands it on. Seen on the simulator
+  // (26 Dec): after 80 s offline these counted as three refusals and "hasn't saved yet" came up.
+  it.each([
+    'save_workout_log: Error: fetch failed: Could not connect to the server.',
+    'save_workout_log: TypeError: fetch failed: The network connection was lost.',
+    'save_workout_log: The Internet connection appears to be offline.',
+  ])('being offline is never a refusal: %s', async (message) => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    const save = vi.fn(() => Promise.reject(Object.assign(new Error(message), { code: '' })));
+    const onStuck = vi.fn();
+    const onError = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck, onError });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) expect((await sync.flushNow()).status).not.toBe('synced');
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
+  it('offline with older logs waiting: none of them is set aside as refused', async () => {
+    const store = await threeLogs();
+    const save = vi.fn(() => Promise.reject(Object.assign(new Error('save_workout_log: Error: fetch failed: Could not connect to the server.'), { code: '' })));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) await sync.flushNow();
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
   it('second phone: the active log refused with 23505 stays on the phone, and the client is told why', async () => {
     const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
     const save = vi.fn(() => Promise.reject(refusal('23505')));

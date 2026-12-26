@@ -31,6 +31,7 @@
 import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
 import { isPausedRefusal } from './access';
 import type { LogStore, StoredLog } from './log-store';
+import { isNetworkWording } from './network-failure';
 
 export const SYNC_DEBOUNCE_MS = 1000;
 /** Wait before each retry: 5 s, 15 s, 60 s, then 300 s steady. */
@@ -238,7 +239,9 @@ const isSynced = (s: StoredLog) => s.log.revision <= s.lastSyncedRevision;
 
 function isNetworkError(e: unknown): boolean {
   const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-  return /network request failed|failed to fetch|network ?error|load failed|timed? ?out/i.test(text);
+  // One list for the whole app (network-failure.ts). Its own shorter list here missed what this React Native's fetch
+  // says on iOS ("fetch failed: Could not connect to the server."), so being offline counted as the server refusing.
+  return isNetworkWording(text);
 }
 
 const defaultSchedule = (fn: () => void, ms: number) => {
