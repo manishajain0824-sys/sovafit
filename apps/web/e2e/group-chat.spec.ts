@@ -234,7 +234,8 @@ test('edit your own message inside 15 minutes, with Enter to save and Esc to can
   // Esc cancels and the words are unchanged.
   await box.fill('Nope');
   await page.keyboard.press('Escape');
-  await expect(box).toHaveCount(0);
+  await expect(page.getByText('Edit message')).toHaveCount(0);
+  await expect(box).toHaveValue(''); // the write box is back, empty
   await expect(message).toContainText('See you all Friday');
 
   await message.getByRole('button', { name: 'More actions' }).click();
@@ -330,7 +331,7 @@ test('the report card of a message its sender deleted says so, keeps the words, 
   await signInAsCoach(page);
   await page.goto('/messages/reports');
   const card = page.getByTestId('chat-report').filter({ hasText: `Nobody wants you here ${stamp}` });
-  await expect(card).toContainText(`${marco.name.split(' ')[0]} deleted this message.`);
+  await expect(card).toContainText(`${marco.name} deleted this message.`);
   await expect(card).toContainText('The words stay in this report only, so you can still act on it.');
   await expect(card.getByRole('button', { name: 'Remove message' })).toHaveCount(0);
   const blank = page.getByTestId('chat-report').filter({ hasNotText: `Nobody wants you here ${stamp}` }).filter({ hasText: 'Spam' }).first();
@@ -356,9 +357,9 @@ test('a report of an edited message: the line shows the number, the earlier vers
   await signInAsCoach(page);
   await page.goto('/messages/reports');
   const card = page.getByTestId('chat-report').filter({ hasText: `Second ${stamp}` });
-  // No earlier or current words in the page before the tap.
+  // No earlier words anywhere in the page before the tap, and today's words not in the card (the chat list beside it shows them, as always).
   await expect(page.locator('body')).not.toContainText(`First ${stamp}`);
-  await expect(page.locator('body')).not.toContainText(`Third ${stamp}`);
+  await expect(card).not.toContainText(`Third ${stamp}`);
   const line = card.getByRole('button', { name: 'Edited 2 times, also after the report' });
   await expect(line).toHaveAttribute('aria-expanded', 'false');
   expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);

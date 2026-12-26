@@ -195,8 +195,12 @@ export function WhoReacted({
   useEffect(() => {
     closeRef.current = onClose;
   });
+  // Hidden until it has its place, and a browser ignores focus() on a hidden element: so it waits for the place.
+  const placed = pos !== null;
   useEffect(() => {
-    root.current?.focus();
+    if (placed) root.current?.focus();
+  }, [placed]);
+  useEffect(() => {
     const close = () => closeRef.current();
     window.addEventListener('resize', close);
     return () => window.removeEventListener('resize', close);
