@@ -16,7 +16,7 @@ const bill = (o: Partial<BillingState> = {}): BillingState => ({
   nextChoiceAt: null, payments: pays(), ...o,
 } as BillingState);
 const view = (b: BillingState, more: Partial<PlanViewInput> = {}) =>
-  planView({ billing: b, trial: { kind: 'none' }, market: 'usd', switches: { checkout: true, cancel: true }, now: NOW, ...more });
+  planView({ billing: b, trial: { kind: 'none' }, market: 'usd', switches: { checkout: true, cancel: true }, paidAt: null, now: NOW, ...more });
 const rows = (v: ReturnType<typeof view>) => Object.fromEntries(v.facts.map((f) => [f.label, f.value]));
 const texts = (v: ReturnType<typeof view>) => v.question?.points.map((p) => (p.alert ? `! ${p.text}` : p.text));
 
@@ -51,8 +51,17 @@ describe('a running plan', () => {
       expect(texts(view(b))?.[2]).toBe('Then you move to the Free plan, with up to 5 clients.');
     }
   });
+  it('cancel-4: the refund line only within 7 days of paying: not after, not for a monthly plan, not when the day is unknown', () => {
+    const note = (paidAt: string | null, interval: 'year' | 'month' = 'year') => view(bill({ interval }), { paidAt }).question?.note;
+    const LINE = 'Paid in the last 7 days? Write to support@sovafit.app and we’ll refund the unused part of the year.';
+    expect(note('2026-12-24T08:00:00Z')).toBe(LINE);
+    expect(note('2026-12-17T09:00:00Z')).toBe(LINE);
+    expect(note('2026-12-17T08:59:59Z')).toBeNull();
+    expect(note(null)).toBeNull();
+    expect(note('2026-12-24T08:00:00Z', 'month')).toBeNull();
+  });
   it('cancel-4: yearly price and the refund line', () => {
-    const v = view(bill({ interval: 'year' }));
+    const v = view(bill({ interval: 'year' }), { paidAt: '2026-12-20T09:00:00Z' });
     expect(rows(v).Price).toBe('$390 a year');
     expect(v.question?.note).toBe('Paid in the last 7 days? Write to support@sovafit.app and we’ll refund the unused part of the year.');
   });

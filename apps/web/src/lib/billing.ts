@@ -5,7 +5,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import type { BillingState, Database } from '@caltracker/shared';
 
 // The trial and limit reads live in billing-read.ts (no `server-only`: the coach shell pages read them in the browser).
-export { isClientPaused, loadBilling, loadWorkspaceBilling, longDate, type WorkspaceBilling } from './billing-read';
+export { isClientPaused, loadBilling, loadPaidAt, loadWorkspaceBilling, longDate, type WorkspaceBilling } from './billing-read';
 import { isClientPaused, loadBilling } from './billing-read';
 
 /**

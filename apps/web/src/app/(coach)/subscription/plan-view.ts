@@ -43,9 +43,13 @@ export type PlanViewInput = {
   market: BillingMarket;
   /** app_config: may a coach buy (in this currency), and may a coach cancel. */
   switches: { checkout: boolean; cancel: boolean };
+  /** When the running plan's price was last paid. Null: not known, so the 7-day refund line is left out. */
+  paidAt: string | null;
   now: number;
 };
 
+/** A yearly payment can be refunded in part this long after it was paid. */
+const REFUND_MS = 7 * 86_400_000;
 const FREE = PRICE_TIERS.find((t) => t.code === 'free')?.clientLimit ?? 5;
 const TRIAL = PRICE_TIERS.find((t) => t.code === 'solo')?.clientLimit ?? 15;
 const nameOf = (tier: string | null | undefined): string | null => PRICE_TIERS.find((t) => t.code === tier && t.code !== 'free')?.name ?? null;
@@ -64,7 +68,7 @@ export function planPrice(tier: string, interval: PlanInterval | null, market: B
   return interval === 'month' ? WORDS.aMonth(formatPrice(monthly, market)) : WORDS.aYear(formatPrice(monthly * YEARLY_MONTHS, market));
 }
 
-export function planView({ billing, trial, market, switches, now }: PlanViewInput): PlanView {
+export function planView({ billing, trial, market, switches, paidAt, now }: PlanViewInput): PlanView {
   const { status, payments: p } = billing;
   const later = (iso: string | null): iso is string => iso !== null && Date.parse(iso) > now;
   const waiting = p?.cancelRequest === 'open' || p?.cancelRequest === 'unconfirmed';
@@ -110,6 +114,7 @@ export function planView({ billing, trial, market, switches, now }: PlanViewInpu
       };
     }
     const lastFailed = status === 'past_due';
+    const refundable = paidAt !== null && now - Date.parse(paidAt) <= REFUND_MS;
     // Not readable: a cancellation may be on its way, so nothing is said about the next payment.
     const charges = p?.mayStillCharge === true;
     const points = ends
@@ -123,7 +128,7 @@ export function planView({ billing, trial, market, switches, now }: PlanViewInpu
       note: lastFailed && charges ? WORDS.tryingAgain : null,
       message: message(WORDS.cancelUnconfirmed, WORDS.cancelFailed),
       question: canAsk ? { kind: 'cancel', title: WORDS.cancelTitle(name), points: [...points, point(WORDS.nothingDeleted)],
-        note: billing.interval === 'year' ? WORDS.yearlyRefund : null } : null,
+        note: billing.interval === 'year' && refundable ? WORDS.yearlyRefund : null } : null,
     };
   }
 

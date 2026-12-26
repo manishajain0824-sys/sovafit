@@ -1,12 +1,12 @@
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, TRIAL_CLIENT_LIMIT } from '@caltracker/shared';
+import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, TRIAL_CLIENT_LIMIT, YEARLY_MONTHS } from '@caltracker/shared';
 import billingStyles from '@/components/billing/billing.module.css';
 import { InviteCoachCard } from '@/components/billing/invite-coach-card';
 import { PendingInvites } from '@/components/billing/pending-invites';
 import { ButtonLink, Card, Chip, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
-import { loadBilling, loadBillingSwitches, loadOpenInvites, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
+import { loadBilling, loadBillingSwitches, loadOpenInvites, loadPaidAt, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
 import { loadReferrals } from '@/lib/referrals/load';
 import { siteOrigin } from '@/lib/referrals/view';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -42,8 +42,11 @@ export default async function SubscriptionPage() {
   if (status === null) notFound();
 
   const { summary, canChoose } = subscriptionView({ status, state, freeLimit: FREE_LIMIT, trialClientLimit: TRIAL_CLIENT_LIMIT, longDate });
+  // Only a yearly plan has the 7-day refund line in its cancel question.
+  const yearly = limits?.interval === 'year' ? PRICE_TIERS.find((t) => t.code === limits.tier && t.code !== 'free') : undefined;
+  const paidAt = yearly ? await loadPaidAt(supabase, coach.workspaceId, { minor: yearly.monthlyMinor[market] * YEARLY_MONTHS, currency: market.toUpperCase() }) : null;
   const view = limits && planView({
-    billing: limits, trial: state, market, now: renderedAt(),
+    billing: limits, trial: state, market, paidAt, now: renderedAt(),
     switches: { checkout: switches.checkout && (market !== 'usd' || switches.usd), cancel: switches.cancel },
   });
   const limited = limits !== null && limits.enforced && limits.limit !== null;

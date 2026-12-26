@@ -35,6 +35,17 @@ export async function loadBilling(supabase: SupabaseClient<Database>, workspaceI
   return parseBillingState(data);
 }
 
+/**
+ * When the owner last paid this price (public.my_billing_payments, owner only, newest first). Payments are not tied to a plan
+ * there, so another amount or currency is another plan's. Null when there is none, it has no date or it can't be read.
+ */
+export async function loadPaidAt(supabase: SupabaseClient<Database>, workspaceId: string, price: { minor: number; currency: string }): Promise<string | null> {
+  const { data, error } = await supabase.rpc('my_billing_payments', { p_ws: workspaceId });
+  if (error) return null;
+  // The generated type says every column is filled; paid_at can be null.
+  return (data.find((p) => p.status === 'captured' && Number(p.amount_minor) === price.minor && p.currency.toUpperCase() === price.currency)?.paid_at as string | null | undefined) ?? null;
+}
+
 /** Whether one client is paused right now (billing enforced and a pause row). */
 export async function isClientPaused(
   supabase: SupabaseClient<Database>,

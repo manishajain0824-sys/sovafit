@@ -27,7 +27,7 @@ const pays = (o: Partial<OwnerPayments> = {}): OwnerPayments => ({
 const view = (o: Partial<BillingState>) => planView({
   billing: { enforced: true, isOwner: true, status: 'active', tier: 'pro', interval: 'month', limit: 30, active: 18, paused: 0, seatsInUse: 18,
     trialEndsAt: null, currentPeriodEnd: '2027-01-14T00:00:00Z', cancelAtPeriodEnd: false, payments: pays(), ...o } as BillingState,
-  trial: { kind: 'trial', daysLeft: 9, endsAt: '2027-01-02T09:00:00Z' }, market: 'usd', switches: { checkout: true, cancel: true }, now: NOW });
+  trial: { kind: 'trial', daysLeft: 9, endsAt: '2027-01-02T09:00:00Z' }, market: 'usd', switches: { checkout: true, cancel: true }, paidAt: null, now: NOW });
 const running = view({});
 const over = (p: Partial<OwnerPayments> = {}, status: 'lapsed' | 'trialing' = 'lapsed') =>
   view({ status, tier: 'free', limit: 5, currentPeriodEnd: null, payments: pays({ newPlanBlocked: 'old_plan_not_ended',
