@@ -1,7 +1,7 @@
 -- Stored Razorpay messages are emptied 180 days after the event was finished (20261224243000_billing_event_retention.sql):
 -- the switch, the time limit, what is never emptied, the batch size, and who may call it.
 begin;
-select plan(24);
+select plan(28);
 
 select tests.create_user('er-c1@t.local', 'ER One') as c1 \gset
 select tests.create_workspace('ER One', :'c1') as ws1 \gset
@@ -55,6 +55,18 @@ insert into public.billing_events (razorpay_event_id, event_type, payload) value
 on conflict (razorpay_event_id) do nothing;
 select ok(not tests.er_kept('er_old') and (select processed_at is not null from public.billing_events where razorpay_event_id = 'er_old'),
   'the same event sent again is recognised as finished');
+
+-- Handled by a person: an error or a flag no longer keeps the message, 180 days after that moment ------------------------------
+select tests.er_add('er_done', interval '400 days', p_flag => 'second_subscription_refund_due');
+select tests.er_add('er_done_error', interval '400 days', p_error => 'razorpay down');
+select tests.er_add('er_done_late', interval '400 days', p_flag => 'second_subscription_refund_due');
+update public.billing_events set handled_by = :'c1', handled_note = 'Refunded', handled_at = now() - case when razorpay_event_id = 'er_done_late'
+  then interval '179 days' else interval '181 days' end where razorpay_event_id like 'er\_done%';
+select is(private.billing_empty_old_events(), 2, 'handled over 180 days ago: emptied');
+select ok(not tests.er_kept('er_done') and not tests.er_kept('er_done_error'), 'with a flag and with an error');
+select ok(tests.er_kept('er_done_late'), 'handled 179 days ago: kept, however old the event is');
+select is((select flag || ' ' || handled_note from public.billing_events where razorpay_event_id = 'er_done'), 'second_subscription_refund_due Refunded',
+  'the flag and the note stay');
 
 -- Small batches -------------------------------------------------------------------------------------------------------------
 select tests.er_add('er_many_' || n, interval '200 days' + n * interval '1 minute') from generate_series(1, 501) n;

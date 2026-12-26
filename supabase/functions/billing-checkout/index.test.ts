@@ -6,12 +6,13 @@ import type { RazorpayApi, RzpSubscription } from '../_shared/razorpay.ts';
 const WS = '11111111-1111-4111-8111-111111111111';
 type RpcResult = { data?: unknown; error?: { code?: string; message: string } | null };
 
-function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean; subs?: Record<string, string>; cancelFails?: boolean; cancelIgnored?: boolean; notSaved?: boolean } = {}) {
+function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean; subs?: Record<string, string>; cancelFails?: boolean; cancelIgnored?: boolean; notSaved?: boolean; planOf?: string; planFails?: boolean } = {}) {
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const created: Record<string, unknown>[] = [];
   const cancelled: string[] = [];
   const events: string[][] = [];
   const order: string[] = [];
+  const plans: string[][] = [];
   const status: Record<string, string> = { ...o.subs };
   const admin = {
     rpc(name: string, args: Record<string, unknown>) {
@@ -45,19 +46,20 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
       if (o.createFails) return Promise.reject(new Error('razorpay subscriptions call failed (400)'));
       created.push(input);
       order.push('create');
-      return Promise.resolve({ id: 'sub_new' });
+      return Promise.resolve({ id: 'sub_new', ...(o.planOf ? { plan_id: o.planOf } : {}) });
     },
   } as unknown as RazorpayApi;
   const handler = createHandler({ supabaseAdmin: admin, createCallerClient: () => caller, api: o.noApi ? null : api, keyId: 'rzp_test_pub', sleep: () => Promise.resolve(),
     store: { storeEvent: ({ id, type }) => (events.push([id, type]), Promise.resolve('new' as const)), markFailed: () => Promise.resolve() },
     process: (id) => (order.push(`saved ${id}`), o.notSaved ? Promise.reject(new Error('db down')) : Promise.resolve()),
+    savePlan: (sub, plan) => (plans.push([sub, plan]), o.planFails ? Promise.reject(new Error('db down')) : Promise.resolve()),
     savedEnd: () => Promise.resolve(!o.notSaved), keyProblem: o.noApi ? 'a live key is refused outside production' : null });
   // A coach who ticked the newest words at the price in the catalog, unless the test sends its own consent.
   const price = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string };
   const consent = { version: 'words-2', amountMinor: price.amount_minor, currency: price.currency };
   const call = (body: unknown, headers: Record<string, string> = { Authorization: 'Bearer jwt' }) =>
     handler(new Request('https://x.test/', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify({ consent, ...(body as object) }) }));
-  return { call, rpcCalls, created, handler, cancelled, events, order };
+  return { call, rpcCalls, created, handler, cancelled, events, order, plans };
 }
 const good = { workspaceId: WS, tier: 'solo', interval: 'monthly' };
 
@@ -298,4 +300,13 @@ Deno.test('no approved words, or a country without paid plans: 409 with the reas
     const res = await t.call(good);
     assertEquals([res.status, (await res.json()).error, t.created.length], [409, reason, 0]);
   }
+});
+
+Deno.test('the plan Razorpay names in its answer is saved with the checkout; without it, or if that fails, the checkout still works', async () => {
+  for (const [o, plans] of [[{ planOf: 'plan_solo_m' }, [['sub_new', 'plan_solo_m']]], [{}, []], [{ planOf: 'plan_solo_m', planFails: true }, [['sub_new', 'plan_solo_m']]]] as const) {
+    const t = setup(o);
+    assertEquals([(await t.call(good)).status, t.plans], [200, plans.map((p) => [...p])]);
+  }
+  const refused = setup({ planOf: 'plan_solo_m', record: { error: { code: '55000', message: 'price_changed' } } });
+  assertEquals([(await refused.call(good)).status, refused.plans], [409, []]);
 });

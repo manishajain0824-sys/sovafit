@@ -23,20 +23,29 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 
 ## How long messages are kept
 - `billing_events.payload` holds only what processing reads: `created_at` and the subscription, payment and dispute ids (`storedMessage` in `billing-webhook`). Everything else is fetched from Razorpay again. No card, bank, UPI, email, phone, address or notes. A new field that processing needs is added there first.
-- Cron `billing-event-cleanup` (03:52 daily, at most 500 rows) empties the message 180 days after the event was finished. The row stays, so the same event sent again is still recognised. Never emptied: events that aren't finished (new, waiting, retrying or given up), and events with an error or a flag. Payments are not touched.
+- Cron `billing-event-cleanup` (03:52 daily, at most 500 rows) empties the message 180 days after the event was finished; with an error or a flag, 180 days after an admin marked it handled. The row stays, so the same event sent again is still recognised. Never emptied: events that aren't finished (new, waiting, retrying or given up), and events with an error or a flag that nobody marked handled. Payments are not touched.
 - Its switch, `app_config.billing_event_cleanup_enabled`, is **off**. Emptying can't be undone: only the product owner decides to turn it on. See first what the next run would empty, then switch on:
   ```sql
   select count(*), min(processed_at), max(processed_at) from public.billing_events
-  where processed_at < now() - interval '180 days' and error is null and flag is null and position('.' in event_type) > 0 and payload <> '{}'::jsonb;
+  where processed_at < now() - interval '180 days' and ((error is null and flag is null) or handled_at < now() - interval '180 days')
+    and position('.' in event_type) > 0 and payload <> '{}'::jsonb;
   ```
 
 ## Daily reconcile and "needs attention" (billing audit PR B)
 - Cron `billing-reconcile` (04:47 daily) posts `{"task":"reconcile"}` to the same function with the same Vault secrets. It re-fetches paid subscriptions a day past their period end or 4 days past due. Razorpay halted/cancelled/completed: applied as a stored `reconcile_<sub>_<status>_<date>` event. Razorpay already charged again but we never heard: flagged `reconcile_period_behind` (look in the admin billing log; nothing is changed automatically).
 - The same run settles cancel requests left open for 15+ minutes (Razorpay's answer to `billing-cancel` was lost). It only reads Razorpay and never cancels. Ended there: the cancel is applied. Still there: the request is closed as failed, with the reason in `failed_reason`, and waiting charges are handled as normal renewals. Unknown status: it stays open, flagged `reconcile_cancel_unclear`; look at the subscription in the Razorpay dashboard.
 - It also reads subscriptions that aren't proven ended and that nothing else checks (failed cancel, plan over, checkout never finished), 25 a day, the longest unread first. Ended there, by hand or expired: saved as ended. Otherwise nothing changes.
+- Running plans are read about once a week, 25 a day at most (`claim_billing_running`), so a subscription ended in the Razorpay dashboard is found even when its message got lost.
+- Every answer is saved in `private.billing_subscription_checks` (ended, there, not_found, unreadable; the newest one only).
 - Never turn `billing_cancel_enabled` off while coaches have paid plans: they could not cancel.
 - Admin Billing page, "Needs attention": events that died after 10 tries and flagged events of the last 30 days. Dead event: fix the cause, then clear it by hand (see above).
 - Deploy order: migration, then the billing-retry function. Billing stays off, so the claim returns nothing.
+
+## The admin's list and the way out of a blocked deletion
+- `admin_billing_list` (owner admins): what needs a person, one row each. With a workspace id: that coach only, for the Delete dialog.
+- `admin_billing_mark_handled`: a flagged event or a held receipt, with a note. Nothing changes at Razorpay and nothing is sent. An event that was given up can't be marked: it was never applied, so fix it first.
+- The function `billing-check` asks Razorpay about one subscription now. It only reads. Ended: saved through `billing_apply` like the daily check. "Not found" allows the deletion for one hour, and only when the same key could read the plan the subscription was made on, the checkout is over a day old, and nobody ever approved it. Checkouts from before `razorpay_plan_id` was saved can't be proven this way and stay blocked.
+- Deploy order: migration 20261224244000, then billing-check, billing-checkout and billing-retry.
 
 ## Refunds, cancels and second subscriptions (billing audit PR D)
 - **Second subscription** (two tabs, two tiers): the webhook cancels the extra one at Razorpay and flags the event `second_subscription_cancelled`, or `second_subscription_refund_due` when it already charged. Refund that payment in the Razorpay dashboard; the plan the coach already pays for stays.

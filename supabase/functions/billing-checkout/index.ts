@@ -44,6 +44,8 @@ export interface HandlerDeps {
   process: (eventId: string, type: string, payload: Record<string, unknown>, createdAt: string | null) => Promise<void>;
   /** Whether the end of this subscription is saved. */
   savedEnd: (ws: string, subscriptionId: string) => Promise<boolean>;
+  /** Saves which Razorpay plan a subscription was made on: later proof that a key asks the right account and mode. */
+  savePlan?: (subscriptionId: string, planId: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -104,6 +106,13 @@ export function createHandler(deps: HandlerDeps) {
     }
     return deps.savedEnd(ws, id);
   }
+
+  /** From Razorpay's own answer. Without it the checkout works; only "not found" can never be proven for it. */
+  async function rememberPlan(sub: RzpSubscription): Promise<void> {
+    if (!sub.plan_id || !deps.savePlan) return;
+    await deps.savePlan(sub.id, sub.plan_id).catch((err) => console.error('billing-checkout: could not save the plan of a subscription', text(err)));
+  }
+
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const authHeader = req.headers.get('Authorization');
@@ -188,7 +197,12 @@ export function createHandler(deps: HandlerDeps) {
         if (sub !== reuse && !(await endUnapproved(deps.api, workspaceId, sub))) return json({ error: 'old_checkout_not_ended' }, 409);
       }
       // Each time it is handed out the coach has just ticked the box again: that is saved too. If not, it isn't handed out.
-      if (reuse) return (await record(reuse.id)) ?? json({ subscriptionId: reuse.id, keyId: deps.keyId });
+      if (reuse) {
+        const refused = await record(reuse.id);
+        if (refused) return refused;
+        await rememberPlan(reuse);
+        return json({ subscriptionId: reuse.id, keyId: deps.keyId });
+      }
       const startAt = plan.start_at ? Math.floor(new Date(plan.start_at).getTime() / 1000) : undefined;
       const sub = await deps.api.createSubscription({
         plan_id: plan.plan_id,
@@ -204,6 +218,7 @@ export function createHandler(deps: HandlerDeps) {
         await deps.api.cancelSubscriptionNow(sub.id).catch((err) => console.error('billing-checkout: could not end the unused subscription', text(err)));
         return refused;
       }
+      await rememberPlan(sub);
       return json({ subscriptionId: sub.id, keyId: deps.keyId });
     } catch (err) {
       console.error('billing-checkout: Razorpay failed', err instanceof Error ? err.message : String(err));
@@ -234,6 +249,10 @@ if (import.meta.main) {
         keyProblem: keyProblem ?? (keySecret ? null : 'RAZORPAY_KEY_SECRET is missing'),
         store,
         process: createWebhookHandler({ store, webhookSecret: '', api, keyProblem }).process,
+        savePlan: async (subscriptionId, planId) => {
+          const { error } = await admin.rpc('billing_checkout_plan', { p_subscription_id: subscriptionId, p_plan_id: planId });
+          if (error) throw new Error(`billing_checkout_plan: ${error.code ?? ''}`);
+        },
         savedEnd: async (ws, subscriptionId) => {
           const { data, error } = await admin.from('billing_cancel_requests').select('id').eq('workspace_id', ws).eq('razorpay_subscription_id', subscriptionId).eq('status', 'confirmed').limit(1);
           if (error) throw new Error(error.message);

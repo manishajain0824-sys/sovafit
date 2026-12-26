@@ -50,7 +50,8 @@ Removing a client ends the client's access. The coach keeps the training history
   the caller another way: `accept-invite` (invite token), `award-workout` (user token or job secret), `billing-webhook`
   (signature, then facts re-fetched from the provider), `send-push`, `billing-trial`, `billing-retry`, `insights-run`
   (shared secret). `billing-cancel` takes no workspace or subscription from the request: the workspace comes from the
-  sign-in, and the database checks the owner.
+  sign-in, and the database checks the owner. `billing-check` takes a subscription id from an owner admin only, and only
+  reads at the provider.
 - **Service key (skips row rules), web and admin:** only `apps/web/src/lib/coach-security/store.ts`,
   `apps/web/src/lib/marketing/service.ts`, `apps/web/src/worker/vouch.ts` (with `vouch-config.ts`) and
   `apps/admin/src/lib/admin-security/store.ts`. A new place needs a security review.

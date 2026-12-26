@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { RazorpayNotFound } from '../_shared/razorpay.ts';
 import { backoffMs, createHandler, openCancelRequests, type OpenCancelRequest, type UnendedSubscription } from './index.ts';
 
 type Row = { razorpay_event_id: string; event_type: string; payload: unknown; received_at: string; attempts: number };
@@ -232,6 +233,33 @@ Deno.test('not proven ended and still there, unknown or unreadable: nothing chan
   assertEquals(await (await post()).json(), { checked: 9, applied: 1, flagged: 0, failed: 1 });
   assertEquals([calls.process.length, calls.stored.length, calls.cancelFailed.length], [1, 1, 0]);
   assertEquals(await (await reconcileSetup([], {}, { unendedFails: true }).post()).json(), { checked: 0, applied: 0, flagged: 0, failed: 1 });
+});
+
+Deno.test('the daily check reads running plans too and saves every answer; "not found" alone changes nothing', async () => {
+  const run = async (running: () => Promise<UnendedSubscription[]>) => {
+    const answers: unknown[][] = [];
+    const processed: string[] = [];
+    const subs: Record<string, string | Error> = { sub_run: 'cancelled', sub_ok: 'active', sub_new: 'a_new_status', sub_gone: new RazorpayNotFound('razorpay subscriptions call failed (400)'), sub_down: new Error('razorpay down') };
+    const handler = createHandler({
+      supabaseAdmin: { rpc: () => Promise.resolve({ data: [], error: null }) } as unknown as SupabaseClient, cronSecret: 's3cret', now: () => new Date('2026-12-21T04:47:00Z'),
+      process: (id) => (processed.push(id), Promise.resolve()), markFailed: () => Promise.resolve(),
+      reconcile: {
+        getSubscription: (id) => { const s = subs[id]!; return s instanceof Error ? Promise.reject(s) : Promise.resolve({ id, status: s }); },
+        storeEvent: () => Promise.resolve('new' as const), markIgnored: () => Promise.resolve(), openCancelRequests: () => Promise.resolve([]), cancelFailed: () => Promise.resolve(),
+        unendedSubscriptions: () => Promise.resolve(['sub_gone', 'sub_down', 'sub_new'].map((subscription_id) => ({ workspace_id: 'w', subscription_id }))),
+        runningSubscriptions: running,
+        // A failed save never stops the check.
+        saveAnswer: (...a) => (answers.push(a), a[0] === 'sub_ok' ? Promise.reject(new Error('db down')) : Promise.resolve()),
+      },
+    });
+    const res = await handler(new Request('http://x/', { method: 'POST', headers: { 'x-billing-secret': 's3cret' }, body: JSON.stringify({ task: 'reconcile' }) }));
+    return { body: await res.json(), answers, processed };
+  };
+  const all = await run(() => Promise.resolve(['sub_ok', 'sub_run'].map((subscription_id) => ({ workspace_id: 'w', subscription_id }))));
+  assertEquals(all.body, { checked: 5, applied: 1, flagged: 0, failed: 2 });
+  assertEquals(all.processed, ['reconcile_ended_sub_run_cancelled_2026-12-21']);
+  assertEquals(all.answers, [['sub_gone', 'not_found', null], ['sub_down', 'unreadable', null], ['sub_new', 'unreadable', 'a_new_status'], ['sub_ok', 'there', 'active'], ['sub_run', 'ended', 'cancelled']]);
+  assertEquals((await run(() => Promise.reject(new Error('db down')))).body, { checked: 3, applied: 0, flagged: 0, failed: 3 });
 });
 
 Deno.test('openCancelRequests: only open ones older than 15 minutes, and none while billing is off', async () => {
