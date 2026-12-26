@@ -116,12 +116,12 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-2-end
+# Not centred: on a small phone that scrolls the box under the number pad, which Maestro counts as visible.
 - scrollUntilVisible:
     element:
       id: adult-tick
     direction: UP
     timeout: 30000
-    centerElement: true
 - waitForAnimationToEnd
 - tapOn:
     id: adult-tick
@@ -143,7 +143,6 @@ appId: app.sovafit.client
     direction: UP
     timeout: 30000
     visibilityPercentage: 30
-    centerElement: true
 - waitForAnimationToEnd
 - tapOn:
     id: health-tick
