@@ -23,11 +23,18 @@ export type BillingIntent =
   | { kind: 'cancelled' }
   | { kind: 'completed' }
   | { kind: 'cancel_scheduled' }
-  | { kind: 'refund_full' }
-  | { kind: 'dispute_lost' }
+  // currentPayment: the refunded / disputed payment is the latest one of the CURRENT subscription (default true).
+  // Any other refunded payment is marked refunded and flagged; it never ends the plan.
+  | { kind: 'refund_full'; currentPayment?: boolean }
+  | { kind: 'dispute_lost'; currentPayment?: boolean }
   | { kind: 'ignore' };
 
-export type BillingFlag = 'refund_full' | 'dispute_lost' | 'comped_with_subscription';
+export type BillingFlag =
+  | 'refund_full'
+  | 'dispute_lost'
+  | 'refund_full_not_current_payment'
+  | 'dispute_lost_not_current_payment'
+  | 'comped_with_subscription';
 
 export type TransitionResult =
   | { ok: true; next: BillingSnapshot; flag?: BillingFlag }
@@ -88,14 +95,24 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
 
     case 'cancelled':
     case 'completed':
-      if (paid) return { ok: true, next: { ...s, ...NO_PLAN, status: 'cancelled' } };
+      if (paid) {
+        // The coach paid for this period: the plan stays until it ends (the database's hourly job then drops it to Free).
+        const end = s.currentPeriodEnd ? instantMs(s.currentPeriodEnd) : Number.NaN;
+        if (end > now.getTime()) return { ok: true, next: { ...s, status: 'cancelled', cancelAtPeriodEnd: false, pastDueSince: null } };
+        return { ok: true, next: { ...s, ...NO_PLAN, status: 'cancelled' } };
+      }
       return same(s);
 
     case 'cancel_scheduled':
       return paid ? { ok: true, next: { ...s, cancelAtPeriodEnd: true } } : same(s);
 
     case 'refund_full':
-    case 'dispute_lost':
-      return paid ? { ok: true, next: { ...s, ...NO_PLAN, status: 'lapsed' }, flag: intent.kind } : same(s);
+    case 'dispute_lost': {
+      // A plan in force: paid, or cancelled with the paid period still running.
+      const live = paid || (s.status === 'cancelled' && s.tier !== null && instantMs(s.currentPeriodEnd ?? '') > now.getTime());
+      if (!live) return same(s);
+      if (intent.currentPayment === false) return { ok: true, next: { ...s }, flag: `${intent.kind}_not_current_payment` };
+      return { ok: true, next: { ...s, ...NO_PLAN, status: 'lapsed' }, flag: intent.kind };
+    }
   }
 }

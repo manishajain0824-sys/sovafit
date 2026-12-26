@@ -151,9 +151,9 @@ select tests.ba(:'ws1', 'charged', tests.ba_charge('sub_1', 'plan_t_inr_solo_mon
 select is((tests.ba_row(:'ws1')).cancel_at_period_end, true, 'renewal of the same tier keeps the scheduled cancel');
 select is(tests.ba(:'ws1', 'cancelled', '{"subscription_id":"sub_1"}', 'e14') ->> 'status', 'cancelled',
   'cancelled: status cancelled');
-select is((tests.ba_row(:'ws1')).tier_code, 'free'::public.billing_tier, 'cancelled: tier Free');
+select is((tests.ba_row(:'ws1')).tier_code, 'solo'::public.billing_tier, 'cancelled: the paid period is still running, so the tier stays');
 select isnt((tests.ba_row(:'ws1')).cancelled_at, null, 'cancelled: cancelled_at set');
-select is(private.client_limit(:'ws1'), 5, 'cancelled: Free limit');
+select is(private.client_limit(:'ws1'), 15, 'cancelled: the paid limit stays until the period ends');
 select is(tests.ba(:'ws1', 'completed', '{"subscription_id":"sub_1"}', 'e15') ->> 'ok', 'true',
   'completed after cancelled: no change, no error');
 select is(tests.ba(:'ws1', 'pending', '{"subscription_id":"sub_1"}', 'e16') ->> 'reason', 'invalid',

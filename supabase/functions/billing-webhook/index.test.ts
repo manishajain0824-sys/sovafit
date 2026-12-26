@@ -173,11 +173,18 @@ Deno.test('unknown subscription is flagged, never applied or created', async () 
   assertEquals(t.calls.length, 0);
 });
 
-Deno.test('re-fetch disagrees with the event (old "charged" after the subscription halted): no change', async () => {
+Deno.test('re-fetch disagrees with a "charged" event (subscription halted since): the payment is still recorded, the state is refused', async () => {
   const t = setup({}, { sub: { id: 'sub_1', plan_id: 'plan_solo_m', status: 'halted', current_end: 1_800_000_000 } });
   await send(t.handler, chargedEvent());
-  assertEquals(t.applied.length, 0);
-  assertEquals(t.events.get('evt_1')!.flag, 'refetch_disagrees');
+  assertEquals(t.applied.length, 1);
+  assertEquals([t.applied[0]!.intent, t.applied[0]!.facts.mismatch], ['charged', 'refetch_disagrees']);
+  assertEquals((t.applied[0]!.facts.payment as { id: string }).id, 'pay_1');
+});
+
+Deno.test('re-fetch disagrees and the event names no payment: ignored and flagged', async () => {
+  const t = setup({}, { sub: { id: 'sub_1', plan_id: 'plan_solo_m', status: 'halted', current_end: 1_800_000_000 } });
+  await send(t.handler, { event: 'subscription.charged', payload: { subscription: { entity: { id: 'sub_1' } } } });
+  assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'refetch_disagrees']);
 });
 
 Deno.test('halted event with a halted subscription applies halted', async () => {
@@ -186,7 +193,7 @@ Deno.test('halted event with a halted subscription applies halted', async () => 
   assertEquals(t.applied[0]!.intent, 'halted');
 });
 
-Deno.test('payment of another subscription, uncaptured payment, wrong amount: flagged, no state change', async () => {
+Deno.test('payment of another subscription and uncaptured payment: flagged, nothing applied; wrong amount: recorded, state refused', async () => {
   let t = setup({}, { invoiceSub: 'sub_other' });
   await send(t.handler, chargedEvent());
   assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'payment_not_of_subscription']);
@@ -197,11 +204,12 @@ Deno.test('payment of another subscription, uncaptured payment, wrong amount: fl
 
   t = setup({}, { pay: { id: 'pay_1', amount: 100, currency: 'INR', status: 'captured', invoice_id: 'inv_1' } });
   await send(t.handler, chargedEvent());
-  assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'amount_mismatch']);
+  // A wrong amount is a pricing problem, not a reason to drop real money: recorded and invoiced, state refused.
+  assertEquals([t.applied.length, t.applied[0]?.facts.mismatch], [1, 'amount_mismatch']);
 
   t = setup({}, { pay: { id: 'pay_1', amount: 149900, currency: 'USD', status: 'captured', invoice_id: 'inv_1' } });
   await send(t.handler, chargedEvent());
-  assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'amount_mismatch']);
+  assertEquals([t.applied.length, t.applied[0]?.facts.mismatch], [1, 'amount_mismatch']);
 });
 
 Deno.test('processing error (API down, billing switched off) still answers 200 after the event is stored, with a retry scheduled', async () => {

@@ -24,9 +24,10 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
   const ws = wsParam && UUID.test(wsParam) ? wsParam : null;
   const type = one(sp.type);
   const showTest = showTestAccounts(sp.test);
+  const flaggedOnly = one(sp.flagged) === '1';
   const supabase = await createServerSupabase();
   const [events, types, coaches] = await Promise.all([
-    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest }),
+    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest, p_flagged_only: flaggedOnly }),
     supabase.rpc('admin_billing_event_types'),
     supabase.rpc('admin_coaches'),
   ]);
@@ -69,6 +70,10 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
               {types.data.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
+          <label className={styles.filterField}>
+            <span>Flagged only</span>
+            <input type="checkbox" name="flagged" value="1" defaultChecked={flaggedOnly} />
+          </label>
           <Button type="submit" variant="secondary">Show</Button>
         </form>
         {/* A POST (it writes an audit row), with the filters shown above. */}
@@ -76,6 +81,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
           {ws ? <input type="hidden" name="ws" value={ws} /> : null}
           {type ? <input type="hidden" name="type" value={type} /> : null}
           {showTest ? <input type="hidden" name="test" value="1" /> : null}
+          {flaggedOnly ? <input type="hidden" name="flagged" value="1" /> : null}
           <Button type="submit" variant="secondary">Download CSV</Button>
         </form>
       </div>
@@ -87,7 +93,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
-                <tr><th>WHEN</th><th>COACH</th><th>TYPE</th><th>RESULT</th><th>TRIES</th><th>ERROR</th></tr>
+                <tr><th>WHEN</th><th>COACH</th><th>TYPE</th><th>RESULT</th><th>FLAG</th><th>TRIES</th><th>ERROR</th></tr>
               </thead>
               <tbody>
                 {events.data.map((e) => {
@@ -100,6 +106,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
                       <td>{owner ? <Link href={`/coaches/${owner}`} className={styles.rowLink}>{name}</Link> : name}</td>
                       <td>{e.event_type}<span className={styles.cellNote}>{e.razorpay_event_id}</span></td>
                       <td><Pill tone={result.tone}>{result.label}</Pill></td>
+                      <td>{e.flag ?? ''}</td>
                       <td>{e.attempts}</td>
                       <td>{e.error ?? ''}</td>
                     </tr>
