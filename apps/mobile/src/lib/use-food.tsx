@@ -20,6 +20,7 @@ import {
 } from '@caltracker/shared';
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, keepDayCopy, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
+import { putAdded, type AddedFood } from './added-food';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
 import { applyFoodOps, applySentOp, countedMeals, createDayTickets, dayAfterFailedLoad, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, queuedInRow, whenInstant, withoutDeleted, type MealDraft, type PhotoChoice, type FoodDay, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
@@ -55,6 +56,11 @@ type FoodState = {
   statusOf: (day: IsoDate) => DayState['status'];
   /** Loads a day (and the targets) from the server; the saved copy shows meanwhile. */
   loadDay: (day: IsoDate) => Promise<void>;
+  /**
+   * Puts a food the server just took into its day at once and reads the day again behind it. False (nothing put, no read
+   * started) when the phone doesn't know the whole meal: wait for loadDay then.
+   */
+  putAddedFood: (day: IsoDate, added: AddedFood) => boolean;
   findMeal: (id: string) => ShownMeal | null;
   save: (before: MealRecord | null, draft: MealDraft, photo: PhotoChoice) => Promise<void>;
   remove: (meal: MealRecord) => Promise<void>;
@@ -111,6 +117,8 @@ function localFiles(op: FoodOp): LocalMealPhoto[] {
 
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [days, setDays] = useState<Record<IsoDate, DayState>>({});
+  const daysRef = useRef(days);
+  daysRef.current = days;
   const [targets, setTargets] = useState<MacroTargets | null>(null);
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
   const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
@@ -282,6 +290,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     [me, workspaceId, refreshDay, refreshHistory, loadCoachMeals, refreshPlan],
   );
 
+  const putAddedFood = useCallback(
+    // Its read takes a newer ticket, so one that started before the add can't take the food out again.
+    (day: IsoDate, added: AddedFood) => putAdded({ days: daysRef.current, setDays, loadDay }, day, added),
+    [loadDay],
+  );
+
   const value = useMemo<FoodState>(() => {
     const server = Object.values(days).flatMap((d) => d.meals);
     const shown = applyFoodOps(server, ops);
@@ -328,6 +342,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       mealsOn: (day) => sortByTime(counted.filter((m) => m.eatenOn === day)),
       statusOf: (day) => days[day]?.status ?? 'loading',
       loadDay,
+      putAddedFood,
       findMeal: (id) => byId.get(id) ?? null,
       failed: ops.filter((o) => o.state === 'failed'),
       async save(before, draft, photo) {
@@ -366,7 +381,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, deleted, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
+  }, [days, ops, deleted, targets, plan, goalSource, goalNotice, loadDay, putAddedFood, me, workspaceId, history, coachMeals, coachName, loadCoachMeals, copied, marks]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }

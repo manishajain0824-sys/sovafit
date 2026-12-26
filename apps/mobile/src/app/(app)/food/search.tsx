@@ -16,6 +16,7 @@ import { undoBarStyle } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { tapHaptic } from '@/lib/log-notifications';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchSavedPackets, findItemIdByKey, fetchRecentFoods, readScannedQuietly, type ListedFood, type NewItem } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import type { QuickItem } from '@/lib/quick-add';
@@ -239,6 +240,7 @@ export default function SearchFoodScreen() {
     try {
       const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
       quickKeys.current.delete(keyAt);
+      tapHaptic();
       setBox(null);
       setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay, meal });
       clearTimeout(undoTimer.current);

@@ -76,6 +76,7 @@ import { recentFoodMeta, rowMeta } from '@/lib/picker-lists';
 import { REMOVE_UNDO_MS, useRemovedRows } from '@/lib/use-removed-rows';
 import { readHearts, useFoodHearts } from '@/lib/use-food-hearts';
 import { FoodCallError, isRefused, addFoodToMeal, deleteMealItem, findItemIdByKey, readScannedQuietly, type ListedFood, type ScannedFood, fetchFoodVersion, fetchLoggedFoods, fetchMealRefs, fetchMyFoods, fetchRecentFoods, fetchSavedPackets } from '@/lib/food-items-api';
+import { tapHaptic } from '@/lib/log-notifications';
 import { QuickAddTooMany, addMealFromBox, hasTick, isUnsure, mealAddKeys, openFoodList, refreshAfterAdd, tryAddFoods, undoAdded, unsureAdds, unsureIds, withTick, withoutTick, type QuickItem, type Ticks } from '@/lib/quick-add';
 import { firstListKind, foodRowsInOrder, keepOrder, latestOnly, mealListInOrder, mealRowKeys, pastMealsInOrder, SLOW_READ_MS, type RecentListKind } from '@/lib/list-order';
 import { setPickedMeal, type PickedMeal } from '@/lib/logged-meal-pick';
@@ -395,6 +396,7 @@ export default function AddMealScreen() {
     setIsLogging(true);
     try {
       const meals = await food.logMeals(chosen, picked ?? undefined);
+      tapHaptic();
       showUndo({ message, meals });
       return true;
     } catch {
@@ -513,6 +515,7 @@ export default function AddMealScreen() {
         setBoxError(e instanceof QuickAddTooMany ? e.message : foodErrorMessage(e instanceof FoodCallError ? e.code : null, r.kind === 'no-signal' || (e instanceof FoodCallError && e.noSignal)));
         return 'failed';
       }
+      tapHaptic();
       const add = r.keys[0] ?? r.mealId;
       if (opts.undoMessage) showUndo({ message: opts.undoMessage, meals: [], foods: { add, mealId: r.mealId, keys: r.keys, meal: target.meal, day: target.day } });
       setAdded((a) => withTick(a, targetAt, key, add));
