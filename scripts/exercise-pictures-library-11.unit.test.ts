@@ -5,6 +5,10 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { WAVE_NAME, buildLibrary11, checkDefs, patchInsertBlock, renderInsertSql, DEFS_FILE, type Drawing, type LibraryExercise } from './exercise-pictures-library-11';
 
+// These tests make about 20 real pictures each: under 1 s alone, but over the 5 s default on a CI runner that is busy
+// with the other picture suites (run 51867346947).
+const PICTURES = { timeout: 20_000 };
+
 const defs = JSON.parse(await readFile(DEFS_FILE, 'utf8')) as LibraryExercise[];
 
 async function png(dir: string, name: string, shade: number): Promise<string> {
@@ -60,7 +64,7 @@ describe('renderInsertSql', () => {
 });
 
 describe('buildLibrary11', () => {
-  it('names files by our exercises, writes a manifest and wave, and changes the migration and test copies', async () => {
+  it('names files by our exercises, writes a manifest and wave, and changes the migration and test copies', PICTURES, async () => {
     const src = await mkdtemp(path.join(os.tmpdir(), 'lib11-src-'));
     const dest = await mkdtemp(path.join(os.tmpdir(), 'lib11-dest-'));
     const drawings = await drawingsIn(src);
@@ -83,7 +87,7 @@ describe('buildLibrary11', () => {
     expect(again.wave).toEqual(r.wave);
     expect(again.added).toBe(0);
   });
-  it('refuses a missing drawing, a missing file and a drawing for an unknown exercise', async () => {
+  it('refuses a missing drawing, a missing file and a drawing for an unknown exercise', PICTURES, async () => {
     const src = await mkdtemp(path.join(os.tmpdir(), 'lib11-bad-'));
     const dest = await mkdtemp(path.join(os.tmpdir(), 'lib11-dest-'));
     const drawings = await drawingsIn(src);
