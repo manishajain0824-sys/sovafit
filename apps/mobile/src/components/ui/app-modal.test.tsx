@@ -35,7 +35,8 @@ const hooks = vi.hoisted(() => {
   };
 });
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...hooks.react }));
-vi.mock('react-native', () => ({ Modal: 'Modal' }));
+const phone = vi.hoisted(() => ({ OS: 'ios' }));
+vi.mock('react-native', () => ({ Modal: 'Modal', Platform: phone }));
 const open = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/theme/restart-safety', () => ({ modalOpened: () => void open.count++, modalClosed: () => void open.count-- }));
 vi.mock('@/lib/open-sheets', async () => vi.importActual('../../lib/open-sheets'));
@@ -48,27 +49,28 @@ const sheet = (visible: boolean) => hooks.run(() => Modal({ visible, transparent
 beforeEach(() => {
   hooks.reset();
   open.count = 0;
+  phone.OS = 'ios';
 });
 
 describe('a sheet put aside for the page above it', () => {
   it('is hidden while aside and back as it was, still counted as open', () => {
     expect(sheet(true)).toEqual({ visible: true, transparent: true });
-    openSheets.putAside();
-    expect(sheet(true)).toEqual({ visible: false, transparent: true });
+    void openSheets.putAside();
+    expect(sheet(true)).toMatchObject({ visible: false, transparent: true });
     expect(open.count).toBe(1);
     openSheets.bringBack();
-    expect(sheet(true).visible).toBe(true);
+    expect(sheet(true)).toEqual({ visible: true, transparent: true });
     hooks.unmount();
     expect(open.count).toBe(0);
   });
 
   it('one that is closed is never touched, and opens normally afterwards', () => {
     expect(sheet(false).visible).toBe(false);
-    openSheets.putAside();
+    void openSheets.putAside();
     expect(sheet(false).visible).toBe(false);
     openSheets.bringBack();
     expect(sheet(false).visible).toBe(false);
-    openSheets.putAside(); // nothing open: the next one opened isn't aside
+    void openSheets.putAside(); // nothing open: the next one opened isn't aside
     expect(sheet(true).visible).toBe(true);
     expect(sheet(true).visible).toBe(true);
     hooks.unmount();
@@ -76,9 +78,36 @@ describe('a sheet put aside for the page above it', () => {
 
   it('closed while aside, it opens again the next time', () => {
     sheet(true);
-    openSheets.putAside();
+    void openSheets.putAside();
     sheet(false);
     expect(sheet(true).visible).toBe(true);
+    hooks.unmount();
+  });
+
+  it('says it has gone when iOS says so, and still tells its own screen', async () => {
+    const own = vi.fn();
+    const draw = () => hooks.run(() => Modal({ visible: true, onDismiss: own })).props as { onDismiss: () => void };
+    draw();
+    const done = vi.fn();
+    void openSheets.putAside().then(done);
+    const { onDismiss } = draw();
+    await new Promise((r) => setTimeout(r));
+    expect(done).not.toHaveBeenCalled();
+    onDismiss();
+    await new Promise((r) => setTimeout(r));
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(own).toHaveBeenCalledTimes(1);
+    hooks.unmount();
+  });
+
+  it('on Android, which never says so, it has gone at once', async () => {
+    phone.OS = 'android';
+    sheet(true);
+    const done = vi.fn();
+    void openSheets.putAside().then(done);
+    sheet(true);
+    await new Promise((r) => setTimeout(r));
+    expect(done).toHaveBeenCalledTimes(1);
     hooks.unmount();
   });
 });

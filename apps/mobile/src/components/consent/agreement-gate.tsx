@@ -121,8 +121,16 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside. The page they were on stays
   // (closing everything would lose its sheet too). The sheets are back once the question is gone, not on the way back to
   // it: iOS would show them over it, and loses the page under a sheet that opens while another page slides away.
-  function openDelete() {
-    openSheets.putAside();
+  // So it opens only once the sheets have left the screen, and not if the question went away in the meantime.
+  const up = useRef(shown);
+  up.current = shown;
+  const going = useRef(false);
+  async function openDelete() {
+    if (going.current) return;
+    going.current = true;
+    await openSheets.putAside();
+    going.current = false;
+    if (!up.current) return;
     popUpsToClose(navigation.getRootState()).forEach((count) => router.dismiss(count));
     router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
   }
@@ -143,7 +151,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
           kept={asking.kept}
           onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
           onDone={() => setAsking(null)}
-          onDelete={openDelete}
+          onDelete={() => void openDelete()}
         />
       ) : null}
     </View>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react';
-import { Modal as NativeModal } from 'react-native';
+import { Modal as NativeModal, Platform } from 'react-native';
 import { openSheets } from '@/lib/open-sheets';
 import { modalClosed, modalOpened } from '@/theme/restart-safety';
 
@@ -16,16 +16,25 @@ export function Modal(props: ComponentProps<typeof NativeModal>) {
     modalOpened();
     return modalClosed;
   }, [open]);
-  const [aside, setAside] = useState(false);
+  const [aside, setAside] = useState<{ gone: () => void } | null>(null);
   useEffect(() => {
     if (!open) return;
-    const close = openSheets.open(setAside);
+    const close = openSheets.open((gone) => setAside(gone && { gone }));
     return () => {
       close();
-      setAside(false);
+      setAside(null);
     };
   }, [open]);
-  return <NativeModal {...props} {...(aside ? { visible: false } : {})} />;
+  // iOS calls onDismiss once the sheet has gone; Android has no such callback, and nothing there needs the wait.
+  useEffect(() => {
+    if (aside && Platform.OS !== 'ios') aside.gone();
+  }, [aside]);
+  if (!aside) return <NativeModal {...props} />;
+  const onDismiss: typeof props.onDismiss = (...e) => {
+    aside.gone();
+    props.onDismiss?.(...e);
+  };
+  return <NativeModal {...props} visible={false} onDismiss={onDismiss} />;
 }
 
 /** RN's own Modal, for a page above every sheet that isn't one of them (consent/agreement-cover.tsx, Android). */

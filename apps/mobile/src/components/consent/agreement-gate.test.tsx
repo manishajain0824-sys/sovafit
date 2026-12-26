@@ -400,11 +400,12 @@ describe('AgreementGate over pop-ups and sheets', () => {
     app.ask.mockReturnValue(new Promise((r) => (answer = r)));
     render();
     await vi.advanceTimersByTimeAsync(RAISE_MS * 2);
-    openSheets.open(() => undefined);
+    const close = openSheets.open(() => undefined);
     answer(true);
     const before = raised(await settle()) ?? 0;
     await vi.advanceTimersByTimeAsync(RAISE_MS);
     expect(raised(render())).toBe(before + 1);
+    close();
   });
 
   it('and when a sheet opens behind it', async () => {
@@ -418,7 +419,7 @@ describe('AgreementGate over pop-ups and sheets', () => {
     close();
   });
 
-  it('Delete account: pop-ups close and sheets step aside before it opens; the sheets are back once the question is gone', async () => {
+  it('Delete account: sheets have gone and pop-ups close before it opens; the sheets are back once the question is gone', async () => {
     const sheet = vi.fn();
     const close = openSheets.open(sheet);
     app.pathname = '/food/add';
@@ -427,20 +428,42 @@ describe('AgreementGate over pop-ups and sheets', () => {
     const el = await settle();
     sheet.mockClear();
     (question(el)?.props.onDelete as () => void)();
-    expect(sheet).toHaveBeenLastCalledWith(true);
+    (question(el)?.props.onDelete as () => void)(); // a second tap meanwhile does nothing
+    expect(sheet).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.dismiss).not.toHaveBeenCalled(); // the sheet is still leaving
+    expect(app.router.push).not.toHaveBeenCalled();
+    (sheet.mock.lastCall?.[0] as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
     expect(app.router.dismiss).toHaveBeenCalledExactlyOnceWith(2); // the ordinary page under them stays
     expect(app.router.dismiss.mock.invocationCallOrder[0]).toBeLessThan(app.router.push.mock.invocationCallOrder[0] ?? 0);
     expect(app.router.push).toHaveBeenCalledExactlyOnceWith('/delete-account');
     app.pathname = '/delete-account';
     render();
-    expect(sheet).toHaveBeenLastCalledWith(true);
+    expect(sheet).toHaveBeenLastCalledWith(expect.any(Function));
     app.pathname = '/';
     const again = question(render());
     expect(again).not.toBeNull();
-    expect(sheet).toHaveBeenLastCalledWith(true); // not over the question
+    expect(sheet).toHaveBeenLastCalledWith(expect.any(Function)); // not over the question
     (again?.props.onDone as () => void)();
     render();
-    expect(sheet).toHaveBeenLastCalledWith(false);
+    expect(sheet).toHaveBeenLastCalledWith(null);
+    close();
+  });
+
+  it('Delete account does not open when the question went away while a sheet was leaving, and the sheet is back', async () => {
+    const sheet = vi.fn();
+    const close = openSheets.open(sheet);
+    render();
+    const el = await settle();
+    (question(el)?.props.onDelete as () => void)();
+    const gone = sheet.mock.lastCall?.[0] as () => void;
+    (question(el)?.props.onDone as () => void)();
+    render();
+    gone();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.push).not.toHaveBeenCalled();
+    expect(sheet).toHaveBeenLastCalledWith(null);
     close();
   });
 });
