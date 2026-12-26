@@ -9571,6 +9571,15 @@ export type Database = {
         }
         Returns: string
       }
+      log_set_on_other_exercise: {
+        Args: {
+          p_completed_at: string
+          p_exercise_id: string
+          p_set_id: string
+          p_swapped_from: Json
+        }
+        Returns: boolean
+      }
       lookup_members_by_email: {
         Args: { emails: string[] }
         Returns: {

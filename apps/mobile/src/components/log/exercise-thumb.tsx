@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LayeredPhoto, coachThumbSource } from '@/components/log/coach-photo';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { exerciseThumbSize, palette, pressedOpacity, space } from '@/theme/theme';
@@ -39,20 +39,11 @@ export function ExerciseThumb({
   rounded?: number;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
-  // A photo that can't load (offline, removed) shows the placeholder instead of an empty square.
-  const [failed, setFailed] = useState<string | null>(null);
-  const photo =
-    first && failed !== first ? (
-      <Image
-        source={{ uri: exerciseImageUrl(first) }}
-        style={styles.image}
-        resizeMode="cover"
-        onError={() => setFailed(first)}
-      />
-    ) : (
-      <PlaceholderIcon />
-    );
+  // The library's small picture shows until the coach's own has loaded; a picture that can't load (offline, removed,
+  // link expired) leaves the other, then the placeholder instead of an empty square.
+  const coach = coachThumbSource(detail?.coachPictures?.[0]);
+  const library = detail?.imagePaths[0] ? exerciseImageUrl(detail.imagePaths[0]) : undefined;
+  const photo = <LayeredPhoto key={`${library ?? ''}|${coach?.cacheKey ?? ''}`} library={library} coach={coach} fit="cover" placeholder={<PlaceholderIcon />} />;
   if (!onPress) {
     return (
       <View
@@ -92,7 +83,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  image: { width: '100%', height: '100%' },
   dumbbell: { flexDirection: 'row', alignItems: 'center' },
   bar: { width: space[2], height: 2, backgroundColor: palette.text2 },
   plate: { width: space[1], height: space[4], borderRadius: 1, backgroundColor: palette.text2 },

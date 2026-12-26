@@ -21,6 +21,14 @@ vi.mock('./outbox-files', () => ({
     calls.push('photos');
   },
 }));
+const { photoCaches } = vi.hoisted(() => ({ photoCaches: { fails: false, hangs: false } }));
+vi.mock('./clear-photo-cache', () => ({
+  clearPhotoCaches: () => {
+    calls.push('photoCaches');
+    if (photoCaches.hangs) return new Promise<void>(() => undefined);
+    return photoCaches.fails ? Promise.reject(new Error('x')) : Promise.resolve();
+  },
+}));
 vi.mock('./analytics/client', () => ({ resetAnalytics: () => undefined }));
 vi.mock('./log-notifications', () => ({
   clearAllLocalNotifications: () => {
@@ -62,6 +70,8 @@ beforeEach(() => {
   store.clear();
   session.current = { user: { id: 'u1' } };
   signOutFails.current = false;
+  photoCaches.fails = false;
+  photoCaches.hangs = false;
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -148,5 +158,27 @@ describe('signOutAndForget', () => {
     expect(calls).not.toContain('notifications');
     expect(calls).not.toContain('photos');
     expect(calls).not.toContain('forgetMemory');
+  });
+
+  it('empties the image caches too (coach exercise pictures sit on disk), and a failure there never stops the sign-out', async () => {
+    photoCaches.fails = true;
+    store.set('caltracker.coachPictures.u1.w1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await done).toBe(true);
+    expect(calls).toContain('photoCaches');
+    expect(calls).toContain('forget');
+    expect(calls).toContain('photos');
+  });
+
+  it('empties the image caches last and does not wait for them forever', async () => {
+    photoCaches.hangs = true;
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(done).resolves.toBe(true);
+    expect(store.has('caltracker.form.u1.f1')).toBe(false);
+    expect(calls.indexOf('photos')).toBeGreaterThan(-1);
+    expect(calls.indexOf('photoCaches')).toBeGreaterThan(calls.indexOf('photos'));
   });
 });

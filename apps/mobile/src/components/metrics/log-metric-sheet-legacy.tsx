@@ -24,6 +24,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
+import { makePendingEntryIds } from '@/lib/pending-entry-ids';
 import { clientEditKind, lastValueLine } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
 import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -68,6 +69,7 @@ export function LogMetricSheetLegacy({
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const pendingIds = useRef(makePendingEntryIds()).current;
   const keyboardPad = useKeyboardPad(visible);
   const header = useScrolledUnder();
   // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
@@ -78,6 +80,7 @@ export function LogMetricSheetLegacy({
 
   useEffect(() => {
     if (!visible) return;
+    pendingIds.reset();
     setKey(editing?.metricKey ?? initialKey);
     setValue(editing && units ? String(metricInputValue(editing.metricKey, editing.value, units)) : '');
     setDate(editing?.measuredOn ?? localToday());
@@ -108,8 +111,9 @@ export function LogMetricSheetLegacy({
       if (editing && kind === 'weighin') {
         await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
       } else {
-        await saveMyMetric({ workspaceId, metricKey: key, measuredOn: date, value: parsed.value, id: editing?.id });
+        await saveMyMetric({ workspaceId, metricKey: key, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(key) });
       }
+      pendingIds.saved(key);
       onSaved();
       onClose();
     } catch {

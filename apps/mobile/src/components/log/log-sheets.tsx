@@ -57,14 +57,23 @@ export function InfoSheet({
  * and in red: the exercise ··· menu is gone (coach advisor, 30 Nov), so this is where it lives now. The screen asks to
  * confirm, as before.
  */
-export function RemoveExerciseButton({ onPress, note = null }: { onPress: () => void; note?: { label: string; onPress: () => void } | null }) {
+export function RemoveExerciseButton({
+  onPress,
+  note = null,
+  maxScale,
+}: {
+  onPress: () => void;
+  note?: { label: string; onPress: () => void } | null;
+  /** The largest text size "Remove exercise" grows to (pinned under the picker's list: one line). */
+  maxScale?: number;
+}) {
   const { space } = useTheme();
   return (
     <View style={{ paddingTop: space[3] }}>
       <Divider edge="top" />
       {/* A superset exercise's note lives here too (its card has no Note chip). */}
       {note ? <TextButton testID="swap-note" title={note.label} onPress={note.onPress} /> : null}
-      <TextButton testID="swap-remove-exercise" title="Remove exercise" destructive onPress={onPress} />
+      <TextButton testID="swap-remove-exercise" title="Remove exercise" destructive onPress={onPress} {...(maxScale ? { maxScale } : {})} />
     </View>
   );
 }
