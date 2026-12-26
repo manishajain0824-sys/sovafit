@@ -34,7 +34,7 @@
 
 /* Secondary action (rule 27): Choose who's active as an outlined pill, 1.5 px primary edge, card fill, sh-sm.
    Cancel invite keeps its red danger outline from the shared confirm button. */
-.page .card > div > a {
+.page .card > div:not([data-main]) > a {
   border: 1.5px solid var(--ct-primary);
   border-radius: var(--ct-radius-pill);
   background: var(--ct-card);
@@ -62,3 +62,41 @@
   gap: var(--ct-space-3);
 }
 .price { display: block; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+
+/* The plan card and the old plan's card (approved pictures, 24 and 26 Dec 2026). */
+.heroHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+.heroTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 22px; line-height: 1.2; font-weight: var(--ct-weight-screen-title); overflow-wrap: anywhere; }
+.heroTitle:focus { outline: none; }
+.heroTitle:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: 4px; border-radius: 4px; }
+.facts { margin: 0; }
+.facts > div { display: flex; justify-content: space-between; gap: var(--ct-space-4); padding: 9px 0; font-size: 15px; line-height: 1.35; }
+.facts > div + div { border-top: 1px solid var(--ct-divider); }
+.facts dt { color: var(--ct-text2); font-weight: 600; }
+.facts dd { min-width: 0; margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.planNote { margin: 0; color: var(--ct-text2); font-size: 14px; line-height: 1.4; font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2-5); }
+
+/* A tint, an edge, an icon and words. Every pair is in the design-tokens contrast list, for both themes. */
+.message { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1.5px solid; border-radius: 14px; }
+.message > svg { flex: none; }
+.message > p { flex: 1; min-width: 0; margin: 0; color: var(--ct-text); font-size: 15px; line-height: 1.4; font-weight: 600; }
+.message[data-tone='waiting'] { border-color: var(--ct-warning); background: var(--ct-warning-bg); color: var(--ct-warning); }
+.message[data-tone='failed'] { border-color: var(--ct-error); background: var(--ct-error-bg); color: var(--ct-error); }
+.message[data-tone='stopped'] { border-color: var(--ct-success-text); background: var(--ct-success-bg); color: var(--ct-success-text); }
+/* Always there, so a screen reader hears the message when it appears; empty, it takes no room. */
+.hero > .live:empty, .card > .live:empty { margin-top: calc(-1 * var(--ct-space-3)); }
+/* A 44 px tap area without pushing the lines apart. */
+.mail { padding: 14px 0; color: inherit; text-decoration: underline; }
+
+/* The question. */
+@media (min-width: 600px) and (min-height: 500px) {
+  .ask { width: min(400px, calc(100vw - 2 * var(--ct-space-6))); }
+}
+.points { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.4; }
+.points > li { display: flex; align-items: flex-start; gap: 10px; }
+.points svg { flex: none; margin-top: 1px; color: var(--ct-primary); }
+.bang {
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px;
+  border-radius: var(--ct-radius-pill); background: var(--ct-error); color: var(--ct-on-error); font-size: 12px; line-height: 1; font-weight: 800;
+}
+.page .meter { height: 7px; background: var(--ct-track); }

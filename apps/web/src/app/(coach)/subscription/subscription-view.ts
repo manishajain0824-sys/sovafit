@@ -1,7 +1,8 @@
 import type { BillingStatus, TrialState } from '@caltracker/shared';
 
 /**
- * What Settings → Subscription says about the plan, and whether the coach can pick one. Keyed on the billing status
+ * Whether the coach can pick a plan, and one short sentence about the plan: for a comped account, and for when the plan's
+ * details can't be read. Everything else on Settings › Subscription is planView (plan-view.ts). Keyed on the billing status
  * (the trial clock may be missing): a plan can be chosen on the trial, on Free and after a plan ended; not while one is
  * running (active, past due) and never on a comped account.
  */
@@ -37,7 +38,7 @@ export function subscriptionView(input: {
     case 'lapsed':
     case 'cancelled':
       return {
-        summary: `Your plan has ended. The Free plan applies: up to ${freeLimit} clients. Nothing was deleted. Choose a plan below to start again.`,
+        summary: `Your plan has ended. The Free plan applies: up to ${freeLimit} clients. Nothing was deleted.`,
         canChoose: true,
       };
     case 'comped':

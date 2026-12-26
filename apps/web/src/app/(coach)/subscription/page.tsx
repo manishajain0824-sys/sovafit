@@ -1,38 +1,39 @@
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, SUPPORT_EMAIL, TRIAL_CLIENT_LIMIT } from '@caltracker/shared';
-import { SeatLine } from '@/components/billing/billing-banner';
+import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, TRIAL_CLIENT_LIMIT } from '@caltracker/shared';
 import billingStyles from '@/components/billing/billing.module.css';
 import { InviteCoachCard } from '@/components/billing/invite-coach-card';
 import { PendingInvites } from '@/components/billing/pending-invites';
 import { ButtonLink, Card, Chip, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
-import { loadBilling, loadOpenInvites, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
+import { loadBilling, loadBillingSwitches, loadOpenInvites, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
 import { loadReferrals } from '@/lib/referrals/load';
 import { siteOrigin } from '@/lib/referrals/view';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ChoosePlan } from './choose-plan';
+import { PlanCards } from './plan-cards';
+import { longDate, planView } from './plan-view';
+import { PlanWords } from './plan-words';
 import { subscriptionView } from './subscription-view';
+import { WORDS } from './words';
 import styles from './subscription.module.css';
 
 export const metadata = { title: 'Subscription' };
 
 const FREE_LIMIT = PRICE_TIERS.find((t) => t.code === 'free')?.clientLimit ?? 5;
 
-const longDate = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
-
 /**
- * Settings → Subscription. Step 2: where the coach's trial stands. Step 4: seats in use (pending invites included, each
- * with Cancel invite) and who is active, once client limits are enforced. Choosing and paying for a plan comes in
- * Step 3 (Razorpay). Not there at all while billing is switched off (404). Referrals R6: the owner's "Invite a coach"
- * card, only while referrals are switched on.
+ * Settings › Subscription: the plan, what it costs and when, Cancel plan and Stop the payments, choosing a plan, the clients
+ * the plan holds and who is active (once limits are enforced), and the owner's "Invite a coach" card (while referrals are on).
+ * What it says is worked out in plan-view.ts, in the words of words.ts. Not there while billing is switched off (404).
  */
 export default async function SubscriptionPage() {
   const coach = await requireCoach();
   const supabase = await createServerSupabase();
-  const [{ state, status, market }, limits, invites, referrals, h] = await Promise.all([
+  const [{ state, status, market }, limits, switches, invites, referrals, h] = await Promise.all([
     loadWorkspaceBilling(supabase, coach.workspaceId),
     loadBilling(supabase, coach.workspaceId),
+    loadBillingSwitches(supabase),
     loadOpenInvites(supabase, coach.workspaceId),
     // Null (no card) for staff, test and comped workspaces, and while referrals are switched off.
     loadReferrals(supabase, coach.workspaceId),
@@ -41,29 +42,32 @@ export default async function SubscriptionPage() {
   if (status === null) notFound();
 
   const { summary, canChoose } = subscriptionView({ status, state, freeLimit: FREE_LIMIT, trialClientLimit: TRIAL_CLIENT_LIMIT, longDate });
+  const view = limits && planView({
+    billing: limits, trial: state, market, now: renderedAt(),
+    switches: { checkout: switches.checkout && (market !== 'usd' || switches.usd), cancel: switches.cancel },
+  });
   const limited = limits !== null && limits.enforced && limits.limit !== null;
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Subscription" />
-      <Card className={styles.hero}>
-        <p className={styles.summary} data-ph-safe="">{summary}</p>
-      </Card>
-
-      {canChoose ? <ChoosePlan market={market} /> : null}
-
-      {limited ? (
-        <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
-          <h2 id="seats-title" className={billingStyles.sectionTitle}>
-            Clients
-          </h2>
-          <SeatLine billing={limits} />
-          <p className={billingStyles.muted}>Pending invites count as seats until they are accepted or cancelled.</p>
-          <PendingInvites invites={invites} idPrefix="subscription" />
+      <PageHeader title="Subscription" back={{ href: '/profile', label: 'Settings' }} />
+      {view ? (
+        <PlanCards view={view} summary={status === 'comped' ? summary : null} />
+      ) : (
+        <Card className={styles.hero}>
+          <p className={styles.summary} data-ph-safe="">{summary}</p>
         </Card>
-      ) : null}
+      )}
 
-      {limited && limits.paused > 0 ? (
+      {view?.whosActive ? (
+        <Card className={`${billingStyles.section} ${styles.card}`}>
+          <h2 className={billingStyles.sectionTitle}>{view.whosActive.title}</h2>
+          <p className={billingStyles.muted}>{view.whosActive.text}</p>
+          <div className={styles.actions} data-main="">
+            <ButtonLink href={CHOOSE_ACTIVE_HREF} phSafe>{WORDS.chooseActive}</ButtonLink>
+          </div>
+        </Card>
+      ) : limited && limits.paused > 0 ? (
         <Card className={`${billingStyles.section} ${styles.card}`}>
           <h2 className={billingStyles.sectionTitle}>Who&apos;s active</h2>
           <p className={billingStyles.muted}>
@@ -83,13 +87,32 @@ export default async function SubscriptionPage() {
         </Card>
       ) : null}
 
+      {canChoose && view?.choose === 'picker' ? <ChoosePlan market={market} /> : null}
+      {view?.choose === 'later' ? (
+        <Card className={`${billingStyles.section} ${styles.card}`}>
+          <h2 className={billingStyles.sectionTitle}>{WORDS.choosePlan}</h2>
+          <p className={billingStyles.muted}>{WORDS.chooseLater}</p>
+        </Card>
+      ) : null}
+
+      {/* On a free plan or the trial only while an invite holds a seat: that is where it can be cancelled. */}
+      {limited && limits.limit !== null && (view?.paid || invites.length > 0) ? (
+        <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
+          <h2 id="seats-title" className={billingStyles.sectionTitle}>{WORDS.clients}</h2>
+          <div className={`${billingStyles.meter} ${styles.meter}`} aria-hidden="true">
+            <span className={billingStyles.meterFill} data-full={limits.seatsInUse >= limits.limit ? '' : undefined}
+              style={{ width: `${Math.min(100, (limits.seatsInUse / Math.max(1, limits.limit)) * 100)}%` }} />
+          </div>
+          <p className={billingStyles.muted}>{WORDS.seats(limits.seatsInUse, limits.limit)}</p>
+          <PendingInvites invites={invites} idPrefix="subscription" />
+        </Card>
+      ) : null}
+
       {referrals ? (
         <InviteCoachCard data={referrals} origin={siteOrigin(h.get('host'))} now={renderedAt()} className={styles.card} />
       ) : null}
 
-      <p className={styles.note} data-ph-safe="">
-        {canChoose ? 'Solo (15 clients), Pro (30) and Studio (50), monthly or yearly.' : 'Paid plans: Solo (15 clients), Pro (30) and Studio (50).'} Questions? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-      </p>
+      <p className={styles.note} data-ph-safe=""><PlanWords text={WORDS.help} /></p>
     </div>
   );
 }
