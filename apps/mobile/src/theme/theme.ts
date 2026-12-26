@@ -209,7 +209,8 @@ export const photoCard = {
   tagFill: 'rgba(0,0,0,0.35)',
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
-  meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
+  /** The started card's progress bar: orange in every look (approved Swap drawing v8); the card is dark in both themes. */
+  meter: dynamicColor(colors.dark.meter, colors.dark.meter),
 } as const;
 
 // ---- Workout photos (v2, owner 4 Dec 2026: sovafit-ops/feedback/2026-12-04-workout-photos-v2) ---------------------
@@ -256,11 +257,20 @@ export const PHOTO_SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.8], 
  */
 export const PHOTO_SHADE_LIGHT: ReadonlyArray<readonly [number, number]> = [[0, 0.86], [50, 0.76], [80, 0.3], [100, 0.1]];
 
-/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos). */
-export function photoShade(scheme?: 'light' | 'dark'): string {
+/**
+ * Today's done card only (MJ 24 Dec 2026): its words and links run across the whole photo, so the shade stays stronger to
+ * the right. Contrast of every word on every photo: sovafit-ops/checks/b2-done-card/contrast.py.
+ */
+export const PHOTO_SHADE_WIDE: Record<'light' | 'dark', ReadonlyArray<readonly [number, number]>> = {
+  dark: [[0, 0.8], [50, 0.72], [80, 0.65], [100, 0.63]],
+  light: [[0, 0.86], [50, 0.8], [80, 0.75], [100, 0.74]],
+};
+
+/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos); `wide`: PHOTO_SHADE_WIDE. */
+export function photoShade(scheme?: 'light' | 'dark', wide = false): string {
   const n = parseInt(onPhoto.shade.slice(1), 16);
   const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-  const stops = scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
+  const stops = wide ? PHOTO_SHADE_WIDE[scheme ?? 'dark'] : scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
   return `linear-gradient(90deg, ${stops.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
 }
 

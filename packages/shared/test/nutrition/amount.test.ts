@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { moreExceedsCap, itemTooLarge, amountStepFor, defaultAmountFor, foodErrorMessage, parseFoodAmount, stepAmountFor } from '../../src';
 
 describe('amount by serving', () => {
-  it('steps by 10 for g and ml, 0.5 for oz, 0.25 otherwise', () => {
+  it('steps by 10 for g and ml, 0.5 for oz and for every other serving', () => {
     expect(amountStepFor('g')).toBe(10);
     expect(amountStepFor('ml')).toBe(10);
     expect(amountStepFor('oz')).toBe(0.5);
-    expect(amountStepFor('1 cup')).toBe(0.25);
-    expect(amountStepFor('katori')).toBe(0.25);
+    expect(amountStepFor('1 cup')).toBe(0.5);
+    expect(amountStepFor('katori')).toBe(0.5);
+    expect(amountStepFor('piece')).toBe(0.5);
   });
   it('150 g steps to 160 and 140, never 150.25', () => {
     expect(stepAmountFor(150, 1, 'g')).toBe(160);
@@ -21,9 +22,20 @@ describe('amount by serving', () => {
     expect(stepAmountFor(1, -1, 'oz')).toBe(0.5);
     expect(stepAmountFor(0.5, -1, 'oz')).toBe(0.5);
   });
-  it('keeps the quarter steps for pieces, as before', () => {
-    expect(stepAmountFor(1, 1, 'piece')).toBe(1.25);
+  it('moves a piece, a cup or a katori by a half', () => {
+    expect(stepAmountFor(1, 1, 'piece')).toBe(1.5);
+    expect(stepAmountFor(1, -1, '1 cup')).toBe(0.5);
+    expect(stepAmountFor(2.25, 1, 'piece')).toBe(2.5);
+    expect(stepAmountFor(2.25, -1, 'piece')).toBe(2);
+    expect(stepAmountFor(0.5, -1, 'katori')).toBe(0.5);
     expect(stepAmountFor(0.25, -1, 'piece')).toBe(0.25);
+    expect(stepAmountFor(0.25, 1, 'piece')).toBe(0.5);
+    expect(stepAmountFor(10000, 1, 'piece')).toBe(10000);
+  });
+  it('ounces and grams step as before from an amount in between', () => {
+    expect(stepAmountFor(1.2, 1, 'oz')).toBe(1.7);
+    expect(stepAmountFor(1.2, -1, 'oz')).toBe(0.7);
+    expect(stepAmountFor(1, 1, 'oz')).toBe(1.5);
   });
   it('starts a serving at 100 for grams and ml, 1 for the rest', () => {
     expect(defaultAmountFor('g')).toBe(100);
@@ -50,6 +62,10 @@ describe('moreExceedsCap', () => {
     expect(moreExceedsCap(5000, 5000, 'g')).toBe(true);
     expect(moreExceedsCap(10, 4990, 'serving')).toBe(true);
     expect(moreExceedsCap(1, 100, 'serving')).toBe(false);
+    // 100 g a piece: + from 49.5 reaches 50 pieces (5,000 g, allowed); from 49.75 it also stops at 50; from 50 it would pass.
+    expect(moreExceedsCap(49.5, 4950, 'piece')).toBe(false);
+    expect(moreExceedsCap(49.75, 4975, 'piece')).toBe(false);
+    expect(moreExceedsCap(50, 5000, 'piece')).toBe(true);
   });
 });
 
