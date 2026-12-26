@@ -1,6 +1,7 @@
 'use server';
 
 import { type ActionFailure, fail } from '@/lib/action-result';
+import type { ErrorCode } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { loadBilling } from '@/lib/billing-read';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -9,19 +10,41 @@ const TIERS: readonly string[] = ['solo', 'pro', 'studio'];
 const INTERVALS: readonly string[] = ['monthly', 'yearly'];
 const short = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 100;
 
+/** What the coach agreed to on the page. Only compared with the database, never trusted as the price. */
+export type CheckoutConsent = { version: string; amountMinor: number; currency: string };
+const validConsent = (c: CheckoutConsent) => short(c.version) && Number.isInteger(c.amountMinor) && c.amountMinor > 0 && short(c.currency);
+
+/** The function's refusals (409) that have their own message; any other one says paid plans can't be bought just now. */
+const REFUSALS: Record<string, ErrorCode> = {
+  too_many_attempts: 'checkout_busy',
+  already_subscribed: 'checkout_pending',
+  subscription_pending: 'checkout_pending',
+  country_not_supported: 'checkout_country',
+  price_changed: 'checkout_changed',
+  consent_changed: 'checkout_changed',
+  consent_required: 'checkout_changed',
+  old_checkout_not_ended: 'checkout_last_try_open',
+  checkout_changed: 'checkout_last_try_open',
+  old_plan_not_ended: 'checkout_old_plan',
+};
+
 export type StartCheckoutOutcome = { ok: true; subscriptionId: string; keyId: string } | ActionFailure;
 
 /**
  * Starts a Razorpay Subscription for the signed-in coach's workspace. Runs on the server and calls the billing-checkout
  * function from here (never from the browser): the workspace comes from the session, the plan and price from the
- * database. The coach's plan only changes later, when Razorpay's webhook confirms the payment.
+ * database. The words and price the coach agreed to go along, to be compared and saved. The coach's plan only changes later, when Razorpay's webhook confirms the payment.
  */
-export async function startCheckout(input: { tier: string; interval: string }): Promise<StartCheckoutOutcome> {
+export async function startCheckout(input: { tier: string; interval: string; consent?: CheckoutConsent }): Promise<StartCheckoutOutcome> {
   const { workspaceId } = await requireCoach();
-  if (!TIERS.includes(input.tier) || !INTERVALS.includes(input.interval)) return fail('request_invalid', 'action:subscription.startCheckout');
+  const { consent } = input;
+  if (!TIERS.includes(input.tier) || !INTERVALS.includes(input.interval) || (consent && !validConsent(consent))) return fail('request_invalid', 'action:subscription.startCheckout');
 
   const supabase = await createServerSupabase();
-  const invoked = await supabase.functions.invoke<unknown>('billing-checkout', { body: { workspaceId, tier: input.tier, interval: input.interval } });
+  const invoked = await supabase.functions.invoke<unknown>('billing-checkout', {
+    body: { workspaceId, tier: input.tier, interval: input.interval,
+      ...(consent ? { consent: { version: consent.version, amountMinor: consent.amountMinor, currency: consent.currency } } : {}) },
+  });
   if (invoked.error) {
     // A refusal carries its reason in the body ({ error: 'too_many_attempts' | 'billing_disabled' | ... }).
     const context = (invoked.error as { context?: unknown }).context;
@@ -35,8 +58,8 @@ export async function startCheckout(input: { tier: string; interval: string }): 
       }
     }
     const where = 'action:subscription.startCheckout';
-    if (reason === 'too_many_attempts') return fail('checkout_busy', where);
-    if (reason === 'already_subscribed' || reason === 'subscription_pending') return fail('checkout_pending', where);
+    const known = reason === null ? undefined : REFUSALS[reason];
+    if (known) return fail(known, where);
     if (context instanceof globalThis.Response && context.status === 403) return fail('checkout_not_allowed', where);
     if (reason !== null && context instanceof globalThis.Response && context.status === 409) return fail('checkout_unavailable', where);
     return fail('checkout_failed', 'action:subscription.startCheckout');

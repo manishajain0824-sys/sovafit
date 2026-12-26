@@ -47,21 +47,30 @@
 .note { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
 .note a { color: var(--ct-copper-text); }
 
-.interval { margin-bottom: var(--ct-space-3); }
-.planList {
-  list-style: none;
-  margin: 0 0 var(--ct-space-3);
-  padding: 0;
-  display: grid;
-  gap: var(--ct-space-2);
-}
-.planRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ct-space-3);
-}
-.price { display: block; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+/* Choosing a plan (approved pictures, 24 Dec 2026). */
+.page .interval { align-self: flex-start; }
+.page .interval > button { flex: 1 0 auto; min-height: 44px; padding: 0 var(--ct-space-4); }
+.planList { list-style: none; margin: 0; padding: 0; }
+.planRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); padding: var(--ct-space-3) 0; }
+.planRow + .planRow { border-top: 1px solid var(--ct-divider); }
+.planText { display: grid; gap: 2px; min-width: 0; color: var(--ct-text2); font-size: 13px; line-height: 16px; font-weight: 600; }
+.planText > strong { color: var(--ct-text); font-size: 15px; line-height: 20px; font-weight: 800; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The box to agree to renewals: empty at first; the error is an edge, an icon and words. */
+.agree { padding: 13px 14px; border: 1px solid var(--ct-card-nest-bd); border-radius: 14px; background: var(--ct-card-nest); }
+.agree[data-missing] { border: 1.5px solid var(--ct-error); }
+.agreeRow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 15px; line-height: 1.4; font-weight: 600; cursor: pointer; }
+.agreeRow > span:last-child { flex: 1; min-width: 0; }
+.tick { position: relative; flex: none; display: grid; width: 26px; height: 26px; }
+.tick > input { appearance: none; width: 26px; height: 26px; margin: 0; border: 1.5px solid var(--ct-control-edge); border-radius: 8px; background: var(--ct-card); cursor: inherit; }
+.tick > input:checked { border-color: var(--ct-primary); background: var(--ct-primary); }
+.tick > input:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+.tick > svg { position: absolute; inset: 5px; color: var(--ct-on-primary); visibility: hidden; pointer-events: none; }
+.tick > input:checked + svg { visibility: visible; }
+.tickFirst { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; color: var(--ct-error); font-size: 13px; line-height: 1.4; font-weight: 700; }
+.tickFirst > svg { flex: none; }
+.problem { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--ct-error-bg); color: var(--ct-error); font-size: 15px; line-height: 1.4; font-weight: 700; }
 
 /* The plan card and the old plan's card (approved pictures, 24 and 26 Dec 2026). */
 .heroHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }

@@ -50,6 +50,24 @@ describe('startCheckout', () => {
     result = { error: {} };
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_failed' });
   });
+  it('sends what the coach agreed to, and nothing else the browser adds', async () => {
+    result = { data: { subscriptionId: 'sub_1', keyId: 'k' } };
+    const consent = { version: 'words-2', amountMinor: 3900, currency: 'USD' };
+    await startCheckout({ tier: 'pro', interval: 'monthly', consent: { ...consent, planId: 'plan_x' } as never });
+    expect(invokes[0]!.body).toEqual({ workspaceId: '00000000-0000-4000-8000-000000000001', tier: 'pro', interval: 'monthly', consent });
+    for (const bad of [{ version: '' }, { amountMinor: 0 }, { amountMinor: 1.5 }, { currency: 5 }]) {
+      expect(await startCheckout({ tier: 'pro', interval: 'monthly', consent: { ...consent, ...bad } as never })).toEqual({ ok: false, code: 'request_invalid' });
+    }
+    expect(invokes).toHaveLength(1);
+  });
+  it.each([
+    ['consent_not_ready', 'checkout_unavailable'], ['consent_changed', 'checkout_changed'], ['consent_required', 'checkout_changed'],
+    ['price_changed', 'checkout_changed'], ['country_not_supported', 'checkout_country'], ['old_plan_not_ended', 'checkout_old_plan'],
+    ['old_checkout_not_ended', 'checkout_last_try_open'], ['checkout_changed', 'checkout_last_try_open'], ['something_new', 'checkout_unavailable'],
+  ])('the refusal %s has its own message (%s)', async (error, code) => {
+    result = { error: { context: new Response(JSON.stringify({ error }), { status: 409 }) } };
+    expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code });
+  });
   it('a malformed answer is a failure, not a half-open Checkout', async () => {
     result = { data: { subscriptionId: '', keyId: 'k' } };
     expect(await startCheckout({ tier: 'solo', interval: 'monthly' })).toEqual({ ok: false, code: 'checkout_failed' });

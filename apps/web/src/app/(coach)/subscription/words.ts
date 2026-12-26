@@ -85,6 +85,41 @@ export const WORDS = {
 
   // The cards below
   seats: (used: number, limit: number) => `${used} of ${limit} active clients. Pending invites count until they’re accepted or cancelled.`,
+  // Choosing a plan
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+  billingPeriod: 'Billing period',
+  upToClients: (n: number) => `Up to ${n} clients`,
+  choose: 'Choose',
+  payNote: 'You pay on the secure Razorpay page. Plans renew until you cancel.',
+  paymentFailed: 'The payment did not go through. Please try again.',
+  paidPlans: 'Paid plans',
+  noCountry: 'Paid plans aren’t available in your country yet.',
+  freeKeepsWorking: (free: number) => `Your Free plan keeps working, with up to ${free} clients.`,
+  // Not drawn: no approved renewal words yet, so nothing can be bought.
+  cannotBuy: `Paid plans can’t be bought just now. Please try again later, or write to ${SUPPORT_EMAIL}.`,
+
+  // Agreeing to renewals. The sentence next to the box is not here: it comes from the database, exactly as it is saved.
+  agreeTitle: (name: string, yearly: boolean) => `${name}, ${yearly ? 'yearly' : 'monthly'}`,
+  payToday: 'You pay today',
+  nothing: 'Nothing',
+  amountOn: (price: string, date: string) => `${price} on ${date}`,
+  tickFirst: 'Tick the box to continue.',
+  cancelAnyTime: 'You can cancel any time in Settings › Subscription.',
+  keepToEnd: 'You keep the plan to the end of the time you paid for.',
+  yearlyEmail: 'We’ll email you 7 days before each yearly payment.',
+  bankApproves: 'Your bank may also ask you to approve it.',
+  cardCheck: 'Razorpay checks your card today.',
+  toPayment: 'Continue to payment',
+  opening: 'Opening Razorpay…',
+  couldNotOpen: 'Couldn’t open the payment page. You haven’t been charged. Check your connection and try again.',
+
+  // After paying, until Razorpay confirms it
+  chipConfirming: 'Confirming',
+  confirming: 'Thank you! Your payment is being confirmed. This page updates by itself, and a receipt is on its way to your email.',
+  // Not drawn: nothing was paid today, so no receipt is promised.
+  confirmingTrial: 'Thank you! Your plan is being confirmed. This page updates by itself.',
+
   before: (day: string) => `Before ${day}`,
   whosActive: 'Who’s active',
   overLimit: (active: number, free: number) =>

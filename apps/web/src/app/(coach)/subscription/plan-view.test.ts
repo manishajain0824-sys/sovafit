@@ -8,7 +8,8 @@ const NOW = Date.parse('2026-12-24T09:00:00Z');
 const NEXT = '2027-01-14T00:00:00Z';
 const pays = (o: Partial<OwnerPayments> = {}): OwnerPayments => ({
   cancelRequest: 'none', cancelRequestedAt: null, paymentsStoppedAt: null, mayStillCharge: true, newPlanBlocked: 'already_subscribed',
-  endedPlan: null, cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'month' }, ...o,
+  endedPlan: null, cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'month' },
+  checkout: { countrySupported: true, consent: { version: 'words-2', sentence: 'Test: {plan}, each {period}, {price}.' } }, ...o,
 });
 const bill = (o: Partial<BillingState> = {}): BillingState => ({
   enforced: true, isOwner: true, clientsLockedOut: false, status: 'active', tier: 'pro', interval: 'month', limit: 30, active: 18, paused: 0,
@@ -215,5 +216,32 @@ describe('what the page must never say', () => {
     const v = view(trialing({ subscriptionPlan: null }), { trial });
     expect(v.oldPlan?.title).toBe('Your old plan');
     expect(texts(v)?.[0]).toBe(WORDS.tellRazorpay(null));
+  });
+});
+
+describe('choosing a plan', () => {
+  const words = { version: 'words-2', sentence: 'Test: {plan}, each {period}, {price}.' };
+  const free = (checkout: OwnerPayments['checkout'], blocked: string | null = null, more: Partial<PlanViewInput> = {}) =>
+    view(over({ newPlanBlocked: blocked, mayStillCharge: false, endedPlan: null, checkout }, { status: 'free' }), more).choose;
+  it('renew-1: the list when plans are sold here and there are words to agree to', () => {
+    expect(free({ countrySupported: true, consent: words })).toBe('picker');
+  });
+  it('renew-10: not sold in this country, also when old payments still have to stop', () => {
+    expect(free({ countrySupported: false, consent: words })).toBe('country');
+    expect(free({ countrySupported: false, consent: null }, 'old_plan_not_ended')).toBe('country');
+  });
+  it('no words, words without their blanks, or not known: nothing can be bought, and the page says so', () => {
+    expect(free({ countrySupported: true, consent: null })).toBe('noWords');
+    expect(free({ countrySupported: true, consent: { version: 'v', sentence: 'Test words only.' } })).toBe('noWords');
+    expect(free(null)).toBe('noWords');
+  });
+  it('checkout switched off: nothing about buying at all', () => {
+    for (const c of [null, { countrySupported: false, consent: null }, { countrySupported: true, consent: words }]) {
+      expect(free(c, null, { switches: { checkout: false, cancel: true } })).toBeNull();
+    }
+  });
+  it('the trial just ended and the first payment is not in: cancelling moves the coach to Free, and says who gets paused', () => {
+    const v = view(trialing({ newPlanBlocked: 'subscription_pending', endedPlan: null, subscriptionPlan: { tier: 'solo', interval: 'month' } }, { active: 18 }), { trial: { kind: 'none' } });
+    expect(texts(v)).toEqual(['No more payments after today.', `! You move to the Free plan, with up to 5 clients. ${DIALOG_FREE}`, 'Nothing is deleted.']);
   });
 });

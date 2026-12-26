@@ -22,7 +22,8 @@ const { PlanCards } = await import('./plan-cards');
 const NOW = Date.parse('2026-12-24T09:00:00Z');
 const pays = (o: Partial<OwnerPayments> = {}): OwnerPayments => ({
   cancelRequest: 'none', cancelRequestedAt: null, paymentsStoppedAt: null, mayStillCharge: true, newPlanBlocked: 'already_subscribed',
-  endedPlan: null, cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'month' }, ...o,
+  endedPlan: null, cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'month' },
+  checkout: { countrySupported: true, consent: { version: 'words-2', sentence: 'Test: {plan}, each {period}, {price}.' } }, ...o,
 });
 const view = (o: Partial<BillingState>) => planView({
   billing: { enforced: true, isOwner: true, status: 'active', tier: 'pro', interval: 'month', limit: 30, active: 18, paused: 0, seatsInUse: 18,

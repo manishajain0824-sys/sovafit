@@ -1,17 +1,22 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { errorMessage, formatPrice, PRICE_TIERS, YEARLY_MONTHS } from '@caltracker/shared';
-import { Button, Card } from '@/components/ui';
+import { errorMessage, type BillingMarket, type RenewalConsentWords } from '@caltracker/shared';
+import { AdaptiveDialog, Button, Card, type AdaptiveDialogHandle } from '@/components/ui';
 import { Segment } from '@/components/ui/painter-kit';
 import billingStyles from '@/components/billing/billing.module.css';
 import { startCheckout } from './actions';
+import { useOnPaid } from './checkout-stage';
+import { Facts } from './facts';
+import { Icon } from './icon';
+import { offerFor, PAID_TIERS, type Interval, type Offer, type Tier } from './offer';
+import { planPrice } from './plan-view';
+import { PlanWords } from './plan-words';
+import { WORDS } from './words';
 import styles from './subscription.module.css';
 
 const CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
-type Interval = 'monthly' | 'yearly';
-type Tier = 'solo' | 'pro' | 'studio';
 
 type RazorpayCheckout = new (options: Record<string, unknown>) => { open(): void; on(event: string, cb: () => void): void };
 declare global {
@@ -32,96 +37,176 @@ function loadCheckoutScript(): Promise<RazorpayCheckout> {
   });
 }
 
+const clock = () => Date.now();
+
 /**
- * Plan picker on Settings → Subscription. The buttons are disabled for as long as a checkout is starting or open, so a
- * double tap can't create two subscriptions. Paying only starts the payment: the plan switches on when Razorpay confirms
- * it to our server, so after a payment this says "processing" and refreshes the page.
+ * Choosing a plan: the list, then one small step with the price, the next payment and a box that starts empty. Razorpay's
+ * window opens only once the box is ticked and our server saved it. The buttons stay off for as long as a checkout is starting
+ * or open, so a double tap can't create two subscriptions. Paying only starts the payment: the plan switches on when Razorpay
+ * confirms it to our server (see CheckoutStage).
  */
-export function ChoosePlan({ onStart = startCheckout, market = 'inr' }: { onStart?: typeof startCheckout; market?: 'usd' | 'inr' }) {
+export function ChoosePlan({ words, market, trialEndsAt = null, onStart = startCheckout }: {
+  words: RenewalConsentWords;
+  market: BillingMarket;
+  trialEndsAt?: string | null;
+  onStart?: typeof startCheckout;
+}) {
   const router = useRouter();
+  const onPaid = useOnPaid();
   const [interval, setInterval] = useState<Interval>('monthly');
-  const [busy, setBusy] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [ticked, setTicked] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [starting, setStarting] = useState(false);
+  // Razorpay's window is open.
+  const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const lock = useRef(false);
   // Once a payment went through, the buttons stay off until the page is reloaded: until the webhook links the new
   // subscription, another tap would start (and charge) a second one.
   const [paid, setPaid] = useState(false);
-  const disabled = busy || pending || paid;
+  const lock = useRef(false);
+  // Refused because something changed: the page is read again once the dialog closes.
+  const stale = useRef(false);
+  const dialog = useRef<AdaptiveDialogHandle>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const ids = useId();
+  const disabled = starting || open || paid;
 
   function choose(tier: Tier) {
+    if (disabled || lock.current) return;
+    setTicked(false);
+    setMissing(false);
+    setProblem(null);
+    const next = offerFor({ tier, interval, market, words, trialEndsAt, now: clock() });
+    setMessage(next ? null : errorMessage('checkout_unavailable'));
+    setOffer(next);
+  }
+
+  async function pay(chosen: Offer) {
     if (lock.current || paid) return;
+    if (!ticked) {
+      setMissing(true);
+      box.current?.focus();
+      return;
+    }
     lock.current = true;
-    setBusy(true);
-    setMessage(null);
-    startTransition(async () => {
-      const release = () => {
-        lock.current = false;
-        setBusy(false);
-      };
-      try {
-        const started = await onStart({ tier, interval });
-        if (!started.ok) {
-          setMessage(errorMessage(started.code));
-          return release();
-        }
-        const Razorpay = await loadCheckoutScript();
-        const checkout = new Razorpay({
-          key: started.keyId,
-          subscription_id: started.subscriptionId,
-          name: 'Sovafit',
-          handler: () => {
-            setPaid(true);
-            setMessage('Thank you! Your payment is being confirmed. Your plan shows here once it is. If you are still on your free trial, a Solo plan starts when the trial ends.');
-            router.refresh();
-          },
-          modal: { ondismiss: release },
-        });
-        checkout.on('payment.failed', () => setMessage('The payment did not go through. Please try again.'));
-        checkout.open();
-      } catch {
-        setMessage(errorMessage('checkout_failed'));
-        release();
+    setStarting(true);
+    setProblem(null);
+    const release = () => {
+      lock.current = false;
+      setStarting(false);
+      setOpen(false);
+    };
+    try {
+      const started = await onStart({ tier: chosen.tier, interval: chosen.interval, consent: chosen.consent });
+      if (!started.ok) {
+        stale.current = started.code !== 'checkout_failed' && started.code !== 'checkout_busy';
+        setProblem(started.code === 'checkout_failed' ? WORDS.couldNotOpen : errorMessage(started.code));
+        return release();
       }
-    });
+      const Razorpay = await loadCheckoutScript();
+      const checkout = new Razorpay({
+        key: started.keyId,
+        subscription_id: started.subscriptionId,
+        name: 'Sovafit',
+        handler: () => {
+          setPaid(true);
+          setMessage(chosen.onTrial ? WORDS.confirmingTrial : WORDS.confirming);
+          onPaid(chosen);
+          router.refresh();
+        },
+        modal: { ondismiss: release },
+      });
+      checkout.on('payment.failed', () => setMessage(WORDS.paymentFailed));
+      // Our dialog sits above everything else on the page, Razorpay's window included, so it has to go first.
+      setOpen(true);
+      await dialog.current?.close();
+      checkout.open();
+    } catch {
+      setProblem(WORDS.couldNotOpen);
+      release();
+    }
   }
 
   return (
-    <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="plans-title">
-      <h2 id="plans-title" className={billingStyles.sectionTitle}>
-        Choose a plan
-      </h2>
-      <div className={styles.interval}>
+    <>
+      <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="plans-title">
+        <h2 id="plans-title" className={billingStyles.sectionTitle}>{WORDS.choosePlan}</h2>
         <Segment
-          aria-label="Billing period"
+          className={styles.interval ?? ''}
+          aria-label={WORDS.billingPeriod}
           value={interval}
-          options={[
-            { value: 'monthly', label: 'Monthly' },
-            { value: 'yearly', label: 'Yearly' },
-          ]}
+          options={[{ value: 'monthly', label: WORDS.monthly }, { value: 'yearly', label: WORDS.yearly }]}
           onChange={(v) => !disabled && setInterval(v)}
         />
-      </div>
-      <ul className={styles.planList}>
-        {PRICE_TIERS.filter((t) => t.code !== 'free').map((t) => (
-          <li key={t.code} className={styles.planRow}>
-            <span>
-              {`${t.name}: up to ${t.clientLimit} clients`}
-              <span className={styles.price}>
-                {interval === 'monthly'
-                  ? `${formatPrice(t.monthlyMinor[market], market)} a month, renews every month`
-                  : `${formatPrice(t.monthlyMinor[market] * YEARLY_MONTHS, market)} a year, renews every year`}
+        <ul className={styles.planList}>
+          {PAID_TIERS.map((t) => (
+            <li key={t.code} className={styles.planRow}>
+              <span className={styles.planText}>
+                <strong>{t.name}</strong>
+                <span>{WORDS.upToClients(t.clientLimit)}</span>
+                <span>{planPrice(t.code, interval === 'yearly' ? 'year' : 'month', market)}</span>
               </span>
-            </span>
-            <Button variant="secondary" disabled={disabled} aria-busy={disabled} onClick={() => choose(t.code as Tier)}>
-              {`Choose ${t.name}`}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <p className={billingStyles.muted} role="status">
-        {message ?? 'You pay on the secure Razorpay page. Your plan starts when the payment is confirmed. If you are on your free trial, Solo starts when the trial ends.'}
-      </p>
-    </Card>
+              <Button variant="secondary" disabled={disabled} aria-busy={disabled} phSafe onClick={() => choose(t.code as Tier)}>
+                <span>{WORDS.choose}<span className={styles.srOnly}>{` ${t.name}`}</span></span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <p className={billingStyles.muted} role="status">{message ?? WORDS.payNote}</p>
+      </Card>
+
+      {offer ? (
+        <AdaptiveDialog
+          ref={dialog}
+          historyId="agree-plan"
+          title={offer.title}
+          titleSafe
+          describedBy={`${ids}-facts`}
+          busy={starting}
+          stackFooterOnPhone
+          className={styles.ask ?? ''}
+          onClose={() => {
+            setOffer(null);
+            if (stale.current) router.refresh();
+            stale.current = false;
+          }}
+          footer={
+            <>
+              <Button variant="secondary" disabled={starting} phSafe onClick={() => dialog.current?.requestClose()}>{WORDS.notNow}</Button>
+              <Button pending={starting} phSafe onClick={() => void pay(offer)}>{starting ? WORDS.opening : WORDS.toPayment}</Button>
+            </>
+          }
+        >
+          <Facts id={`${ids}-facts`} rows={offer.facts} />
+          <div className={styles.agree} data-missing={missing ? '' : undefined}>
+            <label className={styles.agreeRow}>
+              <span className={styles.tick}>
+                <input
+                  ref={box}
+                  type="checkbox"
+                  checked={ticked}
+                  disabled={starting}
+                  aria-invalid={missing || undefined}
+                  aria-describedby={missing ? `${ids}-missing` : undefined}
+                  onChange={(e) => {
+                    setTicked(e.target.checked);
+                    setMissing(false);
+                  }}
+                />
+                <Icon name="point" size={16} />
+              </span>
+              <span><PlanWords text={offer.sentence} /></span>
+            </label>
+            <div role="status">
+              {missing ? <p id={`${ids}-missing`} className={styles.tickFirst}><Icon name="failed" size={16} />{WORDS.tickFirst}</p> : null}
+            </div>
+          </div>
+          <p className={styles.planNote}>{offer.note}</p>
+          <div role="status" className={styles.live}>{problem ? <p className={styles.problem} data-ph-safe="">{problem}</p> : null}</div>
+        </AdaptiveDialog>
+      ) : null}
+    </>
   );
 }

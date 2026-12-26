@@ -1,5 +1,5 @@
 import {
-  formatPrice, PRICE_TIERS, YEARLY_MONTHS,
+  formatPrice, PRICE_TIERS, renewalSentence, YEARLY_MONTHS,
   type BillingMarket, type BillingState, type OwnerPayments, type PlanInterval, type TrialState,
 } from '@caltracker/shared';
 import { WORDS } from './words';
@@ -33,8 +33,9 @@ export type PlanView = {
   whosActive: { title: string; text: string } | null;
   /** The clients meter belongs to the picture of a paid plan. */
   paid: boolean;
-  /** `later`: no new plan while the old one may still charge. Null: nothing about buying. */
-  choose: 'picker' | 'later' | null;
+  /** `later`: no new plan while the old one may still charge. `country`: not sold there. `noWords`: no renewal words to agree
+   *  to (or not known), so nothing can be bought. Null: nothing about buying. */
+  choose: 'picker' | 'later' | 'country' | 'noWords' | null;
 };
 
 export type PlanViewInput = {
@@ -132,7 +133,7 @@ export function planView({ billing, trial, market, switches, paidAt, now }: Plan
     };
   }
 
-  const picker = !p || !switches.checkout ? null : p.newPlanBlocked === null ? 'picker' : p.newPlanBlocked === 'old_plan_not_ended' ? 'later' : null;
+  const picker = switches.checkout ? chooseCard(p) : null;
   const stoppedAt = p?.cancelRequest === 'confirmed' && !p.mayStillCharge ? WORDS.stopped(p.paymentsStoppedAt && longDate(p.paymentsStoppedAt)) : null;
   const whosActive = overLimit && billing.limit === FREE ? { title: WORDS.whosActive, text: WORDS.overLimit(billing.active, FREE) } : null;
 
@@ -163,7 +164,7 @@ export function planView({ billing, trial, market, switches, paidAt, now }: Plan
       message: message(WORDS.cancelUnconfirmed, WORDS.cancelFailed),
       question: canAsk && name ? { kind: 'cancel', title: WORDS.cancelTitle(name), note: null, points: [
         point(first ? WORDS.nothingPaid : WORDS.noMorePayments),
-        ...(onTrial ? [point(WORDS.trialRuns(longDate(trial.endsAt))), toFree(WORDS.thenFree(FREE))] : [point(WORDS.stayFree)]),
+        ...(onTrial ? [point(WORDS.trialRuns(longDate(trial.endsAt))), toFree(WORDS.thenFree(FREE))] : [status === 'trialing' ? toFree(WORDS.moveFree(FREE)) : point(WORDS.stayFree)]),
         point(WORDS.nothingDeleted)] } : null,
     };
   }
@@ -191,6 +192,14 @@ export function planView({ billing, trial, market, switches, paidAt, now }: Plan
   return { ...free,
     facts: [...facts, ...fact(WORDS.oldPayments(name), stoppedAt)],
     ...oldPlanCard(p, canAsk, stoppedAt && WORDS.oldPayments(name), status === 'trialing' ? WORDS.trialStays : status === 'free' ? WORDS.stayFree : null) };
+}
+
+function chooseCard(p: OwnerPayments | null): PlanView['choose'] {
+  if (!p || (p.newPlanBlocked !== null && p.newPlanBlocked !== 'old_plan_not_ended')) return null;
+  if (p.checkout?.countrySupported === false) return 'country';
+  if (p.newPlanBlocked !== null) return 'later';
+  const words = p.checkout?.consent;
+  return words && renewalSentence(words.sentence, { plan: 'x', period: 'month', price: 'x' }) !== null ? 'picker' : 'noWords';
 }
 
 function stopQuestion(name: string | null, stays: string | null): Question {
