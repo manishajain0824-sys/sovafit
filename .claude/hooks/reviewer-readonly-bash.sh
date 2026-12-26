@@ -17,6 +17,9 @@ case "$cmd" in
   *--output* | *' -o '* | *--ext-diff*) block "options that write files or run programs are not allowed" ;;
 esac
 
+# The same, and options that run a program, however they are quoted, shortened or joined.
+reason=$(printf '%s' "$cmd" | node "$(dirname "$0")/reviewer-readonly-args.mjs" 2>/dev/null) || block "${reason:-the command could not be checked}"
+
 read -r prog sub rest <<<"$cmd"
 case "$prog $sub" in
   "git status" | "git log" | "git diff" | "git show" | "git fetch" | "git merge-base" | "git rev-parse" | \
