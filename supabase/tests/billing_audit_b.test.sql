@@ -2,7 +2,7 @@
 -- readable by coaches; M1 a trial ending with a Solo subscription waiting keeps its limit for 48 h and sends no
 -- "trial ended" email; M2 the reconcile claim and the admin "needs attention" list.
 begin;
-select plan(33);
+select plan(35);
 
 select tests.create_user('bb-owner@t.local', 'BB Admin') as adm \gset
 insert into public.admin_users (user_id, role) values (:'adm', 'owner');
@@ -74,6 +74,15 @@ values ('bb-dead', 'subscription.charged', '{}', :'ws3', 'BB Three', now() - int
   ('bb-fine', 'subscription.charged', '{}', :'ws3', 'BB Three', now() - interval '1 day', now(), 1, null);
 select tests.act_as_aal(:'c1', 'aal2');
 select throws_ok('select * from public.admin_billing_attention()', '42501', 'admin: not authorised', 'M2: a coach cannot read the list');
+reset role;
+select tests.create_user('bb-ro@t.local', 'BB Readonly') as ro \gset
+select tests.create_user('bb-sup@t.local', 'BB Support') as sup \gset
+insert into public.admin_users (user_id, role) values (:'ro', 'readonly'), (:'sup', 'support');
+select tests.act_as_aal(:'ro', 'aal2');
+select throws_ok('select * from public.admin_billing_attention()', '42501', 'admin: not authorised', 'M2: a readonly admin is refused (owner only)');
+reset role;
+select tests.act_as_aal(:'sup', 'aal2');
+select throws_ok('select * from public.admin_billing_attention()', '42501', 'admin: not authorised', 'M2: a support admin is refused (owner only)');
 reset role;
 select tests.act_as_aal(:'adm', 'aal2');
 select results_eq($$select razorpay_event_id from public.admin_billing_attention() where razorpay_event_id like 'bb-%' order by 1$$,

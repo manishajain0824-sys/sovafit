@@ -168,12 +168,13 @@ select cron.unschedule(jobid) from cron.job where jobname = 'billing-reconcile';
 select cron.schedule('billing-reconcile', '47 4 * * *', 'select public.billing_reconcile_dispatch()');
 
 -- "Needs attention" for the admin: events that died (10 attempts, never processed) and flagged ones of the last 30 days.
+-- Owner only, like every other admin billing read (20261223800000_admin_billing_owner_only.sql).
 create function public.admin_billing_attention(p_limit integer default 100)
 returns table (id uuid, received_at timestamptz, event_type text, workspace_id uuid, workspace_name text,
   processed_at timestamptz, error text, attempts integer, flag text, razorpay_event_id text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  perform private.admin_require('readonly');
+  perform private.admin_require('owner');
   return query
   select e.id, e.received_at, e.event_type, e.workspace_id, coalesce(w.name, e.workspace_name), e.processed_at, e.error,
     e.attempts, e.flag, e.razorpay_event_id

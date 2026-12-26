@@ -259,6 +259,7 @@ select cron.unschedule(jobid) from cron.job where jobname = 'billing-end-cancell
 select cron.schedule('billing-end-cancelled', '19 * * * *', 'select private.billing_end_cancelled_plans()');
 
 -- Admin Billing log: the flag column and a flagged-only filter.
+-- Owner only, as 20261223800000_admin_billing_owner_only.sql made them: these newer versions must keep that check.
 drop function public.admin_billing_events(uuid, text, integer, boolean);
 drop function public.admin_billing_events_export(uuid, text, boolean);
 drop function private.admin_billing_event_rows(uuid, text, integer, boolean);
@@ -286,7 +287,7 @@ returns table (id uuid, received_at timestamptz, event_type text, workspace_id u
   processed_at timestamptz, error text, attempts integer, next_retry_at timestamptz, razorpay_event_id text, flag text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  perform private.admin_require('readonly');
+  perform private.admin_require('owner');
   return query select * from private.admin_billing_event_rows(p_ws, p_type,
     least(greatest(coalesce(p_limit, 200), 1), 1000), coalesce(p_show_test, false), coalesce(p_flagged_only, false));
 end;
@@ -300,7 +301,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_rows integer;
 begin
-  perform private.admin_require('readonly');
+  perform private.admin_require('owner');
   return query select * from private.admin_billing_event_rows(p_ws, p_type, 10000, coalesce(p_show_test, false),
     coalesce(p_flagged_only, false));
   get diagnostics v_rows = row_count;
