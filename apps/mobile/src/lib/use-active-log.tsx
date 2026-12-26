@@ -458,6 +458,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (!mine()) return;
       setSetAside(offer);
       setLog(s?.log ?? null);
+      replaced(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
       await sync.flushNow();
