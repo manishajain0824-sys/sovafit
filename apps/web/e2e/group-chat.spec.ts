@@ -170,6 +170,7 @@ test('react to a client message, change it, and take it off; the menu has Copy a
   // Menu: Copy and Remove message for a client's message, nothing else.
   await message.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Remove message/]);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused(); // the menu takes focus one frame after it opens
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
 
@@ -211,6 +212,7 @@ test('edit your own message inside 15 minutes, with Enter to save and Esc to can
 
   await bubble(log, 'An old one').getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Delete message/]);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused(); // the menu takes focus one frame after it opens
   await page.keyboard.press('Escape');
 
   const message = bubble(log, 'See you all Friday');
