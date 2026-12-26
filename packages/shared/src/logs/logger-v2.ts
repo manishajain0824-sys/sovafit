@@ -6,7 +6,7 @@ import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
 import { targetFieldsFor } from '../workouts/targets';
 import { addDropSet, dropPlan, lastTickedSetId } from './drops';
-import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
+import { blockRoundCount, blockSteps, cursorStep, liveExercises, needsPick, supersetRoundSets, type Step } from './flow';
 import type { ResultSet } from './format';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
 import { noCarryWeightSetIds } from './swap-weight';
@@ -311,17 +311,55 @@ function stopOfSet(log: WorkoutLogDoc, blockOrder: readonly number[], setId: str
   return null;
 }
 
+/** The next exercise of a superset with a set or drop left, after `exerciseIndex` and wrapping round; itself last. */
+function nextExerciseLeft(block: LogBlockDoc, exerciseIndex: number): number | null {
+  const live = liveExercises(block);
+  const here = live.findIndex((e) => e.exerciseIndex === exerciseIndex);
+  const from = [...live.slice(here + 1), ...live.slice(0, here + 1)];
+  return from.find(({ exercise }) => exercise.sets.some((s) => s.completedAt === null))?.exerciseIndex ?? null;
+}
+
 /**
- * Where a page opens (from the overview, a deep link, or on start): a superset at the step of the set after the last
- * tick (its first step once all are ticked), any other page at its step.
+ * The set to do now in a block, by the same rule as the move after a tick (advanceAfterTick; MJ, 24 Dec 2026), for the
+ * places that only have the log: reopening a superset, the lock-screen card and its "Round 2 of 3". From the newest
+ * tick (a tie, Mark all, goes to the later step): what is left on its screen, else the next exercise with sets left at
+ * its first unticked one. Before any tick, the first set. Not a superset: cursorStep. null when all is ticked.
+ */
+export function supersetNextStep(log: WorkoutLogDoc, blockIndex: number): Step | null {
+  const block = log.blocks[blockIndex];
+  if (!block) return null;
+  if (block.kind !== 'superset') return cursorStep(block);
+  const steps = blockSteps(block);
+  const doneAt = (s: Step) => block.exercises[s.exerciseIndex]!.sets[s.setIndex]!.completedAt;
+  const open = steps.filter((s) => doneAt(s) === null);
+  let last: Step | null = null;
+  let lastMs = -Infinity;
+  for (const s of steps) {
+    const done = doneAt(s);
+    if (done === null || Date.parse(done) < lastMs) continue;
+    last = s;
+    lastMs = Date.parse(done);
+  }
+  const screen = last ? stopOfSet(log, [blockIndex], last.setId) : null;
+  if (!last || !screen) return open[0] ?? null;
+  const here = stopSetIndexes(log, screen);
+  const onScreen = open.find((s) => s.exerciseIndex === screen.exerciseIndex && here.includes(s.setIndex));
+  if (onScreen) return onScreen;
+  const left = nextExerciseLeft(block, last.exerciseIndex);
+  return open.find((s) => s.exerciseIndex === left) ?? null;
+}
+
+/**
+ * Where a page opens (from the overview, a deep link, or on start): a superset at the step the move after its newest
+ * tick goes to (supersetNextStep; its first step once all are ticked), any other page at its step.
  */
 export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number): Stop | null {
   const block = log.blocks[blockIndex];
   const own = stopsOf(log, blockIndex);
   if (block?.kind === 'superset') {
-    const at = cursorStep(block);
+    const at = supersetNextStep(log, blockIndex);
     if (at) {
-      const s = stopOfSet(log, blockOrder, block.exercises[at.exerciseIndex]!.sets[at.setIndex]!.id);
+      const s = stopOfSet(log, blockOrder, at.setId);
       if (s) return s;
     }
   }
@@ -508,8 +546,11 @@ export function loggerNextLabel(log: WorkoutLogDoc, blockOrder: readonly number[
 
 /**
  * After a tick (Luis, 1 Dec: "once a set is marked as completed, the panel should move automatically to the next
- * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked, the next step; null
- * otherwise (a single exercise stays, so its sets can be done one after another; the last step stays too).
+ * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked. Where to (MJ, 24 Dec
+ * 2026): the next exercise of the superset that still has a set or drop left, wrapping round, at its first unticked one,
+ * so never a step that is done; with only this exercise left, its own first unticked one; with none left, the next
+ * page. null: stay (a single exercise, whose sets are done one after another; a round not finished; the last page
+ * done).
  */
 export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, tickedSetId: string): Stop | null {
   const block = log.blocks[at.blockIndex];
@@ -518,7 +559,8 @@ export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number
   const idx = stopSetIndexes(log, at);
   if (!idx.some((i) => ex.sets[i]!.id === tickedSetId)) return null;
   if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) return null;
-  return nextStop(log, blockOrder, at);
+  const left = nextExerciseLeft(block, at.exerciseIndex);
+  return left !== null ? exerciseStop(log, at.blockIndex, left) : skipSupersetStop(log, blockOrder, at);
 }
 // ---------------------------------------------------------------------------------------------------------------
 // Last time: "Use these numbers"
