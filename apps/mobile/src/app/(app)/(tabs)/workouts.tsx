@@ -17,6 +17,7 @@ import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { NO_ANY_TIME, anyTimeRows, copyLinks, sessionsWithLocal, todaysCopy, visibleExtras, type AnyTimeData, type AnyTimeRowView } from '@/lib/any-time-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchAnyTimeSessions, fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
+import { tapHaptic } from '@/lib/log-notifications';
 import { anyTimeFor, extrasForWeek, logsForWeek } from '@/lib/plan-cache';
 import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
@@ -692,6 +693,10 @@ function DayStrip({
   });
   // The week reloaded under a lifted day: check it (and the day under the finger) again.
   useEffect(refresh, [ctx, refresh]);
+  const lift = (date: IsoDate) => {
+    if (dragBlock(date, ctx) === null) tapHaptic();
+    pickUp(date);
+  };
 
   return (
     <View style={[styles.row, { gap: space[1] }]} {...panHandlers}>
@@ -700,7 +705,7 @@ function DayStrip({
           key={d.date}
           day={d}
           onPress={() => onPick(d.date)}
-          onLongPress={ctx.allowSwap && d.hasWorkout ? () => pickUp(d.date) : undefined}
+          onLongPress={ctx.allowSwap && d.hasWorkout ? () => lift(d.date) : undefined}
           onPressOut={letGo}
           moveActions={ctx.allowSwap && d.hasWorkout ? dayMoveOptions(d.date, days[0].date, ctx, weekdayShort) : undefined}
           onMoveAction={(name) => {

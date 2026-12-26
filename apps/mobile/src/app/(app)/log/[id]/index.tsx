@@ -96,7 +96,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
-import { ignoreTick, repeatTap, type LastDone } from '@/lib/done-guard';
+import { ignoreTick, repeatTap, tickWithTap, type LastDone } from '@/lib/done-guard';
 import { tickLine } from '@/lib/superset-table';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
@@ -550,6 +550,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   // row redraws only when its own numbers change.
   const logRef = useRef(log);
   logRef.current = log;
+  /** A ✓ on screen: ticks and buzzes with the press. Nothing while the coach logs it. */
+  const tickNow = useCallback(
+    (edit: (l: WorkoutLogDoc) => WorkoutLogDoc) => {
+      if (canRef.current.tick) void tickWithTap({ shown: logRef.current, edit, count: completedSetCount, save: markDone, tap: tapHaptic });
+    },
+    [markDone],
+  );
   const lastRef = useRef(last);
   lastRef.current = last;
   const progressionRef = useRef<Progression>({ history, units });
@@ -685,7 +692,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             return;
           }
           // The numbers are worked out from the stored doc as the edit runs, like the boxes show them.
-          void markDone((l) => {
+          tickNow((l) => {
             const picked = pickFirst(l);
             const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
             if (!doc) return l;
@@ -693,7 +700,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             // for every other exercise).
             const values = v2Ref.current ? loggerSetValues : resolveSetValues;
             return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units)), nowIso());
-          }).then((ticked) => ticked && tapHaptic());
+          });
         },
         onDelete: (row) => deleteNow(exId, row.setId),
         onAddDrop: (row) => addDropNow(exId, row.setId),
@@ -729,7 +736,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       cache.set(exId, made);
       return made;
     };
-  }, [withPick, op, tick, markDone, docOf, addDropNow, deleteNow]);
+  }, [withPick, op, tick, tickNow, docOf, addDropNow, deleteNow]);
 
   /** Last time's sheet (showHistory below, which reads the latest last results). */
   const showHistoryRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
@@ -798,7 +805,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
           return;
         }
-        void markDone((l) => tickLine(l, sets, false, ctx(), skippedSets.current)).then((ticked) => ticked && tapHaptic());
+        tickNow((l) => tickLine(l, sets, false, ctx(), skippedSets.current));
       },
       // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
       onLineMenu: (title, entries) => {
@@ -872,7 +879,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         if (all.length > 0) setSetMenu({ title, items: all });
       },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow, coachName],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, tickNow, deleteNow, coachName],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
