@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { codeForMessage, formatFullName, InviteInput, invitePlanError, invitedLabel, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Chip, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -46,6 +46,8 @@ export function InviteSheet({
   // Its step of history keeps the id it opened with (a new email gives the invite a new id while this stays open).
   const [historyId] = useState(() => `invite-${invite.id}`);
   const [planPending, setPlanPending] = useState(false);
+  const [detailsBusy, setDetailsBusy] = useState(false);
+  const [detailsDirty, setDetailsDirty] = useState(false);
   const sentLabel = today ? invitedLabel(localDateOf(invite.sentAt), today) : 'Invited';
   return (
     <AdaptiveDialog
@@ -54,7 +56,8 @@ export function InviteSheet({
       title={view === 'plan' ? 'Change plan' : invite.name || invite.email}
       subtitle={view === 'plan' ? invite.name : undefined}
       onClose={onClose}
-      busy={planPending}
+      busy={planPending || detailsBusy}
+      dirty={view === 'details' && detailsDirty}
       fullScreenOnPhone={view === 'plan'}
       footer={
         view === 'plan' ? (
@@ -77,6 +80,8 @@ export function InviteSheet({
           today={today}
           sentLabel={sentLabel}
           onMoved={onMoved}
+          onBusy={setDetailsBusy}
+          onDirty={setDetailsDirty}
           onChangePlan={() => setView('plan')}
           onCancelInvite={() => void ref.current?.close().then(onCancelInvite)}
         />
@@ -90,6 +95,8 @@ function Details({
   today,
   sentLabel,
   onMoved,
+  onBusy,
+  onDirty,
   onChangePlan,
   onCancelInvite,
 }: {
@@ -97,6 +104,10 @@ function Details({
   today: IsoDate | null;
   sentLabel: string;
   onMoved: (newId: string, email: string) => void;
+  /** Resending or moving the invite to a new email: the pop-up can't be closed meanwhile. */
+  onBusy: (busy: boolean) => void;
+  /** A name or email typed but not saved yet. */
+  onDirty: (dirty: boolean) => void;
   onChangePlan: () => void;
   onCancelInvite: () => void;
 }) {
@@ -104,6 +115,7 @@ function Details({
   const [name, setName] = useState(invite.name);
   const [nameState, setNameState] = useState<'idle' | 'saving' | 'saved' | ErrorCode>('idle');
   const savedName = useRef(invite.name);
+  const [savedAs, setSavedAs] = useState(invite.name);
   const [email, setEmail] = useState(invite.email);
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
@@ -111,6 +123,17 @@ function Details({
   const planText = invitePlanText(invite.plan) ?? 'Nothing yet';
   const newEmail = email.trim().toLowerCase();
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
+  const busy = moving || resending;
+  const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedAs;
+  // Before the page is drawn, so Esc or × as "Sending…" shows finds the pop-up busy.
+  useLayoutEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
 
   async function saveName() {
     const typed = name.trim().replace(/\s+/g, ' ');
@@ -120,6 +143,7 @@ function Details({
       const outcome = await renameInvite(invite.id, typed);
       if (outcome.ok) {
         savedName.current = typed;
+        setSavedAs(typed);
         setNameState('saved');
       } else setNameState(outcome.code);
     } catch (e) {
@@ -273,7 +297,7 @@ function ChangePlan({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const firstName = formatFullName({ firstName: invite.firstName, lastName: '' });
-  useEffect(() => {
+  useLayoutEffect(() => {
     onPending(pending);
     // Saved and gone back to the details while still marked busy: not busy any more.
     return () => onPending(false);
