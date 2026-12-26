@@ -343,7 +343,10 @@ describe('tolerantBucket', () => {
   });
 });
 
-describe('command line', () => {
+// Each test starts the script as its own process (tsx loads supabase-js, the image library and the shared package). On
+// a busy CI runner one start took about 7 s, over vitest's 5 s default, and one test starts it twice. The limit covers
+// two starts at the 60 s each start is allowed.
+describe('command line', { timeout: 130_000 }, () => {
   const tsx = path.join(process.cwd(), 'node_modules/.bin/tsx');
   // The address is unreachable on purpose: these must stop before any network call.
   const env = { ...process.env, SUPABASE_URL: 'http://127.0.0.1:1', SUPABASE_SECRET_KEY: 'sb_secret_hunter2hunter2hunter2' };
@@ -374,7 +377,7 @@ describe('command line', () => {
     expect(r.stderr).toMatch(/no plan file/);
   });
   it('refuses production without the extra confirm', () => {
-    const r = spawnSync(tsx, ['coach-exercise-pictures.ts', '--target', 'production', '--project-ref', 'abcdefghijklmnop', '--coach-json', 'x', '--expect-exercises', '1'], { env: { ...env, SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co' }, encoding: 'utf8' });
+    const r = spawnSync(tsx, ['coach-exercise-pictures.ts', '--target', 'production', '--project-ref', 'abcdefghijklmnop', '--coach-json', 'x', '--expect-exercises', '1'], { env: { ...env, SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co' }, encoding: 'utf8', timeout: 60_000 });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/production|project/);
   });
