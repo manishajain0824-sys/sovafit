@@ -24,13 +24,30 @@ function sorted(rows: readonly ReportVersionRow[]): ReportVersionRow[] {
   return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r.replacedAt) - at(b.r.replacedAt) || a.i - b.i).map((x) => x.r);
 }
 
-export function reportVersionFacts(input: { rows: readonly ReportVersionRow[]; deletedAt: string | null; reportedAt: string }): ReportVersionFacts {
+/**
+ * A message reported with photos and no words, and given words afterwards. edit_group_message keeps no version for an
+ * empty original, so that one edit has no row: it is counted here, and it always came after the report (an edit can
+ * never make the words blank again, so blank reported words plus an edited_at after the report means exactly one).
+ */
+export function wordsCameLater(input: { reportedBody: string | null; reportedAt: string; editedAt: string | null }): boolean {
+  return (input.reportedBody ?? '').trim() === '' && input.editedAt != null && at(input.editedAt) > at(input.reportedAt);
+}
+
+export function reportVersionFacts(input: {
+  rows: readonly ReportVersionRow[];
+  deletedAt: string | null;
+  reportedAt: string;
+  reportedBody: string | null;
+  editedAt: string | null;
+}): ReportVersionFacts {
   const rows = sorted(input.rows);
+  const hidden = wordsCameLater(input) ? 1 : 0;
   const finalAt = lastWordingIndex(rows, input.deletedAt);
   const edits = finalAt === -1 ? rows : rows.slice(0, finalAt);
   const reported = at(input.reportedAt);
-  const afterCount = edits.filter((r) => at(r.replacedAt) > reported).length;
-  return { edits: edits.length, after: afterCount === 0 ? 'none' : afterCount === edits.length ? 'all' : 'some' };
+  const afterCount = edits.filter((r) => at(r.replacedAt) > reported).length + hidden;
+  const total = edits.length + hidden;
+  return { edits: total, after: afterCount === 0 ? 'none' : afterCount === total ? 'all' : 'some' };
 }
 
 /** The line text. null facts = the number could not be read: just "Edited". No edits: no line (null). */
@@ -64,6 +81,7 @@ export function reportVersionRows(input: {
   deletedAt: string | null;
   deletedBy: 'sender' | 'coach' | null;
   currentBody: string | null;
+  editedAt: string | null;
 }): ReportVersionLine[] {
   const rows = sorted(input.rows);
   const finalAt = lastWordingIndex(rows, input.deletedAt);
@@ -74,7 +92,7 @@ export function reportVersionRows(input: {
     out.push({ kind: input.deletedBy === 'coach' ? 'lastRemoved' : 'lastDeleted', at: input.deletedAt, body: last.body, asReported: last.body === input.reportedBody });
   } else if (input.deletedAt == null && input.currentBody != null) {
     const reported = at(input.reportedAt);
-    if (earlier.some((r) => at(r.replacedAt) > reported)) {
+    if (wordsCameLater(input) || earlier.some((r) => at(r.replacedAt) > reported)) {
       out.push({ kind: 'now', at: null, body: input.currentBody, asReported: input.currentBody === input.reportedBody });
     }
   }

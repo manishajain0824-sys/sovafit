@@ -7,7 +7,7 @@ export const VERSION_READ_LIMIT = 4;
 type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
 type Rpc = Pick<Supabase, 'rpc'>;
 
-export type VersionReport = { id: string; createdAt: string; messageId: string | null };
+export type VersionReport = { id: string; createdAt: string; messageId: string | null; body: string | null };
 export type VersionMessage = { editedAt: string | null; deletedAt: string | null };
 
 /**
@@ -26,7 +26,7 @@ export async function readVersionFacts(db: Rpc, report: VersionReport, message: 
     const { data, error } = await db.rpc('chat_report_earlier_words', { p_report_id: report.id });
     if (error) return error.code === '42501' ? 'none' : null;
     const rows: ReportVersionRow[] = (data ?? []).map((r) => ({ body: r.body, replacedAt: r.replaced_at }));
-    const facts = reportVersionFacts({ rows, deletedAt: message.deletedAt, reportedAt: report.createdAt });
+    const facts = reportVersionFacts({ rows, deletedAt: message.deletedAt, reportedAt: report.createdAt, reportedBody: report.body, editedAt: message.editedAt });
     return facts.edits > 0 ? facts : 'none';
   } catch {
     return null;

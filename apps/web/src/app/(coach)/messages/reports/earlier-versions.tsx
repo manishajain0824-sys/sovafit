@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { clockLabel, shownUntilLabel, type ReportVersionLine } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
 import { loadReportEarlierWords } from './earlier-words';
@@ -23,31 +23,51 @@ export function EarlierVersions({ reportId, label }: { reportId: string; label: 
   const panelId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
+  const seq = useRef(0); // a late answer from an earlier load never overwrites a newer one
+  const openRef = useRef(false);
+  const shownLabel = useRef(label);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [rows, setRows] = useState<ReportVersionLine[]>([]);
 
-  const load = async () => {
-    if (inFlight.current) return; // two quick taps load once
+  const load = async (force = false) => {
+    if (inFlight.current && !force) return; // two quick taps load once
+    const mine = ++seq.current;
     inFlight.current = true;
     setStatus('loading');
+    let next: Status = 'failed';
+    let got: ReportVersionLine[] = [];
     try {
       const r = await loadReportEarlierWords(reportId);
-      if (r.ok) {
-        setRows(r.rows);
-        setStatus('loaded');
-      } else {
-        setStatus('failed');
+      // Nothing to show is not an empty panel: it takes the failed state (the approved text, with Try again).
+      if (r.ok && r.rows.length > 0) {
+        got = r.rows;
+        next = 'loaded';
       }
     } catch {
-      setStatus('failed');
-    } finally {
-      inFlight.current = false;
+      next = 'failed';
     }
+    if (mine !== seq.current) return;
+    inFlight.current = false;
+    setRows(got);
+    setStatus(next);
   };
+
+  // The page refreshed and the line changed (an edit, a delete): old rows must not stay.
+  useEffect(() => {
+    if (shownLabel.current === label) return;
+    shownLabel.current = label;
+    seq.current += 1;
+    inFlight.current = false;
+    setRows([]);
+    if (openRef.current) void load(true);
+    else setStatus('idle');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs only when the label changes
+  }, [label]);
 
   const onToggle = () => {
     const next = !open;
+    openRef.current = next;
     setOpen(next);
     if (next && (status === 'idle' || status === 'failed')) void load();
   };
@@ -73,7 +93,7 @@ export function EarlierVersions({ reportId, label }: { reportId: string; label: 
               size="compact"
               onClick={() => {
                 toggle.current?.focus(); // the Try again button goes while it loads; focus stays on the line
-                void load();
+                void load(true);
               }}
             >
               Try again

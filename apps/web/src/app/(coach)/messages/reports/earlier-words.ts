@@ -31,7 +31,7 @@ export async function loadReportEarlierWords(reportId: string): Promise<Outcome<
     if (versions.error) return failed();
     const message = await supabase
       .from('group_messages')
-      .select('body, sender_id, deleted_at, deleted_by')
+      .select('body, sender_id, deleted_at, deleted_by, edited_at')
       .eq('id', report.data.group_message_id)
       .maybeSingle();
     if (message.error || !message.data) return failed();
@@ -45,6 +45,7 @@ export async function loadReportEarlierWords(reportId: string): Promise<Outcome<
       deletedBy: deleted ? (m.deleted_by === m.sender_id ? 'sender' : 'coach') : null,
       // The words in the chat now are read only for a message that is still there.
       currentBody: deleted ? null : m.body,
+      editedAt: m.edited_at,
     });
     return { ok: true, rows };
   } catch {

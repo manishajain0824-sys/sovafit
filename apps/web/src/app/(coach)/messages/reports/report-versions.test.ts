@@ -5,7 +5,7 @@ vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.re
 import { readAllVersionFacts, readVersionFacts } from './report-versions';
 
 const T = (hhmm: string) => `2026-12-24T${hhmm}:00.000Z`;
-const report = { id: 'r1', createdAt: T('17:35'), messageId: 'm1' };
+const report = { id: 'r1', createdAt: T('17:35'), messageId: 'm1', body: 'reported' };
 const edited = { editedAt: T('17:40'), deletedAt: null };
 const db = (result: unknown) => ({ rpc: vi.fn().mockResolvedValue(result) }) as never;
 
@@ -42,6 +42,19 @@ describe('readVersionFacts', () => {
   });
 });
 
+describe('a photo-only report whose message got words later', () => {
+  const photo = { ...report, body: '' };
+  it('has no version row, but the edit is counted (edited_at after the report)', async () => {
+    await expect(readVersionFacts(db({ data: [], error: null }), photo, edited)).resolves.toEqual({ edits: 1, after: 'all' });
+  });
+  it('a coach-made report still has no line', async () => {
+    await expect(readVersionFacts(db({ data: null, error: { code: '42501' } }), photo, edited)).resolves.toBe('none');
+  });
+  it('never edited: no line', async () => {
+    await expect(readVersionFacts(db({ data: [], error: null }), photo, { editedAt: null, deletedAt: null })).resolves.toBe('none');
+  });
+});
+
 describe('readAllVersionFacts', () => {
   it('runs at most the limit at once and keeps every result', async () => {
     let running = 0;
@@ -53,7 +66,7 @@ describe('readAllVersionFacts', () => {
       running--;
       return { data: [{ body: 'x', replaced_at: T('17:40') }], error: null };
     });
-    const reports = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, createdAt: T('17:35'), messageId: 'm1' }));
+    const reports = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, createdAt: T('17:35'), messageId: 'm1', body: 'reported' }));
     const out = await readAllVersionFacts({ rpc } as never, reports, () => edited, 3);
     expect(peak).toBe(3);
     expect(out.size).toBe(10);

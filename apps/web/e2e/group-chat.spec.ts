@@ -372,6 +372,29 @@ test('a report of an edited message: the line shows the number, the earlier vers
   await expect(page.getByTestId('chat-report').filter({ hasText: `Coach report ${stamp}` }).getByTestId('report-earlier')).toHaveCount(0);
 });
 
+test('a photo reported, then given words: one edit counted, the words show as In the chat now, no "without words"', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const cat = await makeClient(`Rep${stamp}`);
+  const marco = await makeClient(`Marco${stamp}`);
+  const group = await makeGroup(stamp, 'Photo');
+  const made = await admin.from('group_messages').insert({ group_id: group.id, workspace_id: workspaceId, sender_id: marco.id, body: '', image_paths: [`fake/${stamp}.jpg`] }).select('id').single();
+  expect(made.error).toBeNull();
+  const id = made.data!.id;
+  const report = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: cat.id, target_author_id: marco.id, target_body: '', target_image_count: 1, reason: 'spam' });
+  expect(report.error).toBeNull();
+  const phone = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  expect((await phone.auth.signInWithPassword({ email: marco.email, password: 'client-password-123' })).error).toBeNull();
+  expect((await phone.rpc('edit_group_message', { p_message_id: id, p_body: `Caption ${stamp}` })).error).toBeNull();
+  await signInAsCoach(page);
+  await page.goto('/messages/reports');
+  const card = page.getByTestId('chat-report').filter({ has: page.getByText('1 photo') }).filter({ hasText: group.name });
+  const line = card.getByRole('button', { name: 'Edited once, after the report' });
+  await line.click();
+  await expect(card.getByTestId('report-version')).toHaveCount(1);
+  await expect(card.getByTestId('report-version').first()).toContainText(`In the chat now`);
+  await expect(card.getByTestId('report-version').first()).toContainText(`Caption ${stamp}`);
+});
+
 test('who reacted with no reaction of your own: the list takes focus, Esc closes it and focus returns to the pill', async ({ page }) => {
   const stamp = unique().slice(-6);
   const ann = await makeClient(`Who${stamp}`);

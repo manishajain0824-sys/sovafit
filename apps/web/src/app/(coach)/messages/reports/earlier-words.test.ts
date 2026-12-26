@@ -39,7 +39,7 @@ beforeEach(() => {
   requireCoach.mockResolvedValue({ userId: 'u', workspaceId: 'w1' });
   report.mockResolvedValue({ data: reportRow, error: null });
   rpc.mockResolvedValue({ data: [{ body: 'older words', replaced_at: T('17:40') }], error: null });
-  message.mockResolvedValue({ data: { body: 'now words', sender_id: 's', deleted_at: null, deleted_by: null }, error: null });
+  message.mockResolvedValue({ data: { body: 'now words', sender_id: 's', deleted_at: null, deleted_by: null, edited_at: T('17:40') }, error: null });
 });
 
 describe('loadReportEarlierWords', () => {
@@ -98,6 +98,12 @@ describe('loadReportEarlierWords', () => {
     message.mockResolvedValue({ data: { body: '', sender_id: 's', deleted_at: T('17:52'), deleted_by: 's' }, error: null });
     const r = await loadReportEarlierWords(R);
     expect(r).toMatchObject({ ok: true, rows: [{ kind: 'until' }, { kind: 'lastDeleted', body: 'last words', at: T('17:52') }] });
+  });
+  it('a photo-only report given words later: the words in the chat now are listed as the one edit', async () => {
+    report.mockResolvedValue({ data: { ...reportRow, target_body: '' }, error: null });
+    rpc.mockResolvedValue({ data: [], error: null });
+    message.mockResolvedValue({ data: { body: 'caption', sender_id: 's', deleted_at: null, deleted_by: null, edited_at: T('17:50') }, error: null });
+    await expect(loadReportEarlierWords(R)).resolves.toEqual({ ok: true, rows: [{ kind: 'now', at: null, body: 'caption', asReported: false }] });
   });
   it('a removed message says removed', async () => {
     rpc.mockResolvedValue({ data: [{ body: 'last words', replaced_at: T('17:52') }], error: null });

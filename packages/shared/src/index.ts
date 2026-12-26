@@ -1988,5 +1988,6 @@ export {
   reportVersionFacts,
   reportVersionRows,
   shownUntilLabel,
+  wordsCameLater,
 } from './messages/report-versions';
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';

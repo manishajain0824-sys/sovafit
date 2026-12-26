@@ -103,6 +103,42 @@ describe('EarlierVersions', () => {
     expect(panel().textContent).not.toContain('Couldn’t load');
   });
 
+  it('nothing left to show takes the failed state, not an empty panel', async () => {
+    load.mockResolvedValue({ ok: true, rows: [] });
+    click(toggle());
+    await flush();
+    expect(panel().textContent).toContain('Couldn’t load the earlier versions.');
+    expect(panel().querySelectorAll('[data-testid="report-version"]')).toHaveLength(0);
+  });
+
+  it('a changed line while closed forgets the rows; the next open loads again', async () => {
+    load.mockResolvedValue({ ok: true, rows });
+    click(toggle());
+    await flush();
+    click(toggle());
+    act(() => root.render(<EarlierVersions reportId="r1" label="Edited 3 times" />));
+    expect(panel().querySelectorAll('[data-testid="report-version"]')).toHaveLength(0);
+    expect(load).toHaveBeenCalledTimes(1);
+    click(toggle());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a changed line while open loads again at once, and a late older answer never overwrites the newer one', async () => {
+    let first!: (v: unknown) => void;
+    load.mockReturnValueOnce(new Promise((r) => (first = r)));
+    click(toggle());
+    load.mockResolvedValueOnce({ ok: true, rows: [rows[2]] });
+    act(() => root.render(<EarlierVersions reportId="r1" label="Edited 3 times" />));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      first({ ok: true, rows });
+      await Promise.resolve();
+    });
+    expect(panel().querySelectorAll('[data-testid="report-version"]')).toHaveLength(1);
+  });
+
   it('a thrown error looks like any other failure', async () => {
     load.mockRejectedValue(new Error('x'));
     click(toggle());
