@@ -20,8 +20,9 @@ beforeEach(() => {
 
 describe('photoImageSource', () => {
   it('caches under the storage path, never the signed link', () => {
-    const s = photoImageSource('https://x.supabase.co/storage/v1/object/sign/community/w/a.jpg?token=SECRET', 'w/a.jpg');
-    expect(s).toEqual({ uri: expect.stringContaining('token=SECRET'), cacheKey: 'w/a.jpg' });
+    const link = 'https://x.supabase.co/storage/v1/object/sign/community/w/a.jpg?token=SECRET';
+    const s = photoImageSource(link, 'w/a.jpg');
+    expect(s).toEqual({ uri: link, cacheKey: 'w/a.jpg' });
     expect(s.cacheKey).not.toContain('token');
   });
   it('does not cache on disk when the key is missing or looks like a link', () => {
@@ -66,7 +67,11 @@ describe('createPhotoCacheOwner', () => {
   });
   it('waits for the clear before it resolves, so photos show only after it', async () => {
     let done = false;
-    clear.mockImplementation(() => new Promise((r) => setTimeout(() => ((done = true), r()), 10)));
+    clear.mockImplementation(() => new Promise((r) =>
+        setTimeout(() => {
+          done = true;
+          r();
+        }, 10),));
     await make().settle('B');
     expect(done).toBe(true);
   });
