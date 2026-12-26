@@ -6,17 +6,19 @@ import { Card } from '@/components/ui';
 import { Pill, SectionLabel } from '@/components/ui/kit-parts';
 import { ladderText } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
+import { TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText, useStackedRows } from '../../lib/use-large-text';
+import { compareBars, keepSetTogether, keepTogether, ringWordsMaxScale, summaryRing, SUMMARY_MAX_SCALE } from '../../lib/large-text';
 import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
 
 // The Workout Summary's painter cards (mockup workout-summary.html): ring hero, stats strip, Total load compare card and the
 // Exercise progress list. The numbers and words come from lib/summary-view.ts (shared compareWithLastSession); this file only draws.
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
-const RING = 92;
-const RING_STROKE = 9;
-const BAR_W = 44;
-const BAR_W_LAST = 34;
+/** Words on this screen stop growing here (large-text.ts has the rules); titles stop at TITLE_MAX_SCALE (1.8). */
+const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
+const titleCap = { maxFontSizeMultiplier: TITLE_MAX_SCALE } as const;
 
 function useKit() {
   const { scheme, text } = useTheme();
@@ -46,23 +48,43 @@ export function ClipboardIcon({ color, size = 24 }: { color: string; size?: numb
 /** Header: back, clipboard, "Workout summary", the workout's name and the exercise count pill, then the detail lines (children). */
 export function SummaryHeader({ back, name, countText, children }: { back: ReactNode; name: string; countText: string; children?: ReactNode }) {
   const { c, ladder } = useKit();
+  const large = useLargeText();
   return (
     <View style={{ gap: groupSpace.insideRows }}>
-      <View style={styles.row}>
-        {back}
-        <ClipboardIcon color={c.primary} />
-        <View style={styles.flex}>
-          <Text accessibilityRole="header" style={ladder('pageTitle')}>
+      {large ? (
+        // Large text: back and clipboard on their own line; title, name and pill under them at full width.
+        <View style={{ gap: 8 }}>
+          <View style={styles.row}>
+            {back}
+            <ClipboardIcon color={c.primary} />
+          </View>
+          <Text accessibilityRole="header" style={ladder('pageTitle')} {...titleCap}>
             Workout summary
           </Text>
-          <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
-            <Text testID="summary-name" style={ladder('secondary')}>
-              {name}
-            </Text>
-            <Pill label={countText} />
+          <Text testID="summary-name" style={ladder('secondary')} {...cap}>
+            {name}
+          </Text>
+          <View style={styles.start}>
+            <Pill label={countText} maxScale={SUMMARY_MAX_SCALE} />
           </View>
         </View>
-      </View>
+      ) : (
+        <View style={styles.row}>
+          {back}
+          <ClipboardIcon color={c.primary} />
+          <View style={styles.flex}>
+            <Text accessibilityRole="header" style={ladder('pageTitle')}>
+              Workout summary
+            </Text>
+            <View style={[styles.row, { gap: 8, flexWrap: 'wrap' }]}>
+              <Text testID="summary-name" style={ladder('secondary')}>
+                {name}
+              </Text>
+              <Pill label={countText} />
+            </View>
+          </View>
+        </View>
+      )}
       {children}
     </View>
   );
@@ -71,15 +93,18 @@ export function SummaryHeader({ back, name, countText, children }: { back: React
 /** The hero (one per screen): the ring "6/8 Exercises improved" and the headline with its plain sentence. */
 export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
   const { c, ladder } = useKit();
+  const large = useLargeText();
+  const { size: RING, stroke: RING_STROKE } = summaryRing(large);
   const r = (RING - RING_STROKE) / 2;
   const circ = 2 * Math.PI * r;
+  const ringCap = { maxFontSizeMultiplier: ringWordsMaxScale(large) };
   return (
-    <Card variant="hero" testID="summary-hero" style={styles.heroRow}>
+    <Card variant="hero" testID="summary-hero" style={large ? styles.heroColumn : styles.heroRow}>
       <View
         accessible
         accessibilityRole="image"
         accessibilityLabel={hero.ringText === '—' ? 'No comparison yet' : `${hero.ringText.replace('/', ' of ')} exercises improved`}
-        style={styles.ring}
+        style={[styles.ring, { width: RING, height: RING }, large && styles.selfCentre]}
       >
         <Svg width={RING} height={RING} {...hidden}>
           <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={c.track} strokeWidth={RING_STROKE} fill="none" />
@@ -97,16 +122,16 @@ export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
           />
         </Svg>
         <View style={styles.ringText} {...hidden}>
-          <Text style={ladder('cardValue')}>{hero.ringText}</Text>
-          <Text style={[ladder('meta'), styles.center]}>{'Exercises\nimproved'}</Text>
+          <Text style={ladder('cardValue')} {...ringCap}>{hero.ringText}</Text>
+          <Text style={[ladder('meta'), styles.center]} {...ringCap}>{'Exercises\nimproved'}</Text>
         </View>
       </View>
-      <View style={[styles.vr, { backgroundColor: c.divider }]} />
-      <View style={styles.flex}>
-        <Text testID="summary-headline" accessibilityRole="header" style={ladder('heroValue')}>
+      <View style={large ? [styles.hr, { backgroundColor: c.divider }] : [styles.vr, { backgroundColor: c.divider }]} />
+      <View style={large ? styles.selfStretch : styles.flex}>
+        <Text testID="summary-headline" accessibilityRole="header" style={ladder('heroValue')} {...(large ? titleCap : {})}>
           {hero.headline}
         </Text>
-        <Text style={[ladder('secondary'), { marginTop: 6 }]}>{hero.sentence}</Text>
+        <Text style={[ladder('secondary'), { marginTop: large ? 10 : 6 }]} {...(large ? cap : {})}>{hero.sentence}</Text>
       </View>
     </Card>
   );
@@ -116,30 +141,33 @@ export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
 export function StatsStrip({ stats }: { stats: StatsView }) {
   const { c, ladder } = useKit();
   const accent = stats.changeTone === 'up' ? c.copperText : c.text;
+  const large = useLargeText();
+  // Large text: the halves stack, centred, with a horizontal divider; number and unit stay together.
+  const cell = large ? [styles.selfStretch, styles.statCell] : [styles.flex, styles.statCell];
   return (
-    <Card variant="l1" testID="summary-stats" style={styles.stats}>
-      <View style={[styles.flex, styles.statCell]}>
-        <Text testID="summary-stat-value" style={ladder('cardValue')}>
-          {stats.value}
+    <Card variant="l1" testID="summary-stats" style={large ? styles.statsColumn : styles.stats}>
+      <View style={cell}>
+        <Text testID="summary-stat-value" style={ladder('cardValue')} {...cap}>
+          {large ? keepTogether(stats.value) : stats.value}
         </Text>
-        <Text style={ladder('meta')}>{stats.label}</Text>
+        <Text style={ladder('meta')} {...cap}>{stats.label}</Text>
       </View>
-      <View style={[styles.vr, { backgroundColor: c.divider }]} />
-      <View style={[styles.flex, styles.statCell]}>
-        <Text testID="summary-stat-change" style={[ladder('cardValue'), { color: accent }]}>
+      <View style={large ? [styles.hr, { backgroundColor: c.divider }] : [styles.vr, { backgroundColor: c.divider }]} />
+      <View style={cell}>
+        <Text testID="summary-stat-change" style={[ladder('cardValue'), { color: accent }]} {...cap}>
           {stats.changeText}
         </Text>
-        <Text style={ladder('meta')}>Since last time</Text>
+        <Text style={ladder('meta')} {...cap}>Since last time</Text>
       </View>
     </Card>
   );
 }
 
-function UpArrowIcon({ color }: { color: string }) {
+function UpArrowIcon({ color, scale = 1 }: { color: string; scale?: number }) {
   return (
     <Svg
-      width={52}
-      height={14}
+      width={52 * scale}
+      height={14 * scale}
       viewBox="0 0 52 14"
       fill="none"
       stroke={color}
@@ -160,54 +188,57 @@ function UpArrowIcon({ color }: { color: string }) {
  */
 export function CompareCard({ card }: { card: CompareCardView }) {
   const { c, ladder } = useKit();
+  const large = useLargeText();
+  const bars = compareBars(large);
   const [last, now] = card.bars;
   const a11y = [`${card.title} ${card.valueText}`, last.stub ? 'first time' : `last time ${last.valueText}`, card.percentText]
     .filter(Boolean)
     .join(', ');
   const col = (b: typeof last, strong: boolean) => (
-    <View style={styles.barCol}>
+    <View style={[styles.barCol, large && styles.barColFill]}>
       <Text
         style={[strong ? ladder('cardTitle') : ladder('secondary'), strong ? null : { fontFamily: fontFamilyFor('sans', 500) }]}
         numberOfLines={1}
         adjustsFontSizeToFit
+        {...(large ? titleCap : {})}
       >
         {b.valueText}
       </Text>
       <View
         style={[
-          { width: strong ? BAR_W : BAR_W_LAST, height: b.height, borderTopLeftRadius: 6, borderTopRightRadius: 6 },
+          { width: strong ? bars.now : bars.last, height: b.height * bars.scale, borderTopLeftRadius: 6, borderTopRightRadius: 6 },
           b.stub
             ? { borderWidth: 1, borderStyle: 'dashed', borderColor: c.text2, borderBottomWidth: 0, backgroundColor: 'transparent' }
             : { backgroundColor: strong ? c.primary : c.track },
         ]}
       />
       <View style={[styles.baseline, { backgroundColor: c.divider }]} />
-      <Text style={[ladder('meta'), strong ? { color: c.text } : null]}>{b.label}</Text>
+      <Text style={[ladder('meta'), strong ? { color: c.text } : null]} {...(large ? titleCap : {})}>{b.label}</Text>
     </View>
   );
   return (
     <Card variant="l1" testID="summary-total" style={{ gap: 6 }}>
-      <View accessible accessibilityLabel={a11y} style={styles.cmp}>
-        <View style={[styles.flex, styles.cmpLeft]}>
-          <Text style={[ladder('cardTitle'), styles.cmpTitle]}>{card.title}</Text>
-          <Text style={[styles.big, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
-            {card.valueText}
+      <View accessible accessibilityLabel={a11y} style={large ? styles.cmpColumn : styles.cmp}>
+        <View style={large ? undefined : [styles.flex, styles.cmpLeft]}>
+          <Text style={[ladder('cardTitle'), large ? null : styles.cmpTitle]} {...(large ? cap : {})}>{card.title}</Text>
+          <Text style={[styles.big, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit {...(large ? titleCap : {})}>
+            {large ? keepTogether(card.valueText) : card.valueText}
           </Text>
         </View>
-        <View style={styles.bars}>
+        <View style={large ? styles.barsLarge : styles.bars}>
           {card.percentText ? (
             <View style={styles.pct} {...hidden}>
-              <Pill label={card.percentText} variant="action" />
-              <UpArrowIcon color={c.primary} />
+              <Pill label={card.percentText} variant="action" {...(large ? { maxScale: SUMMARY_MAX_SCALE } : {})} />
+              <UpArrowIcon color={c.primary} scale={bars.scale} />
             </View>
           ) : null}
-          <View style={[styles.row, { alignItems: 'flex-end', gap: 14 }]}>
+          <View style={[styles.row, { alignItems: 'flex-end', gap: 14 }, large && styles.selfStretch]}>
             {col(last, false)}
             {col(now, true)}
           </View>
         </View>
       </View>
-      {card.firstTimeNote ? <Text style={ladder('meta')}>{card.firstTimeNote}</Text> : null}
+      {card.firstTimeNote ? <Text style={ladder('meta')} {...(large ? cap : {})}>{card.firstTimeNote}</Text> : null}
     </Card>
   );
 }
@@ -218,12 +249,37 @@ export function CompareCard({ card }: { card: CompareCardView }) {
  */
 export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost?: boolean }) {
   const { c, ladder } = useKit();
+  // From font scale 1.1 every row uses the stacked layout (the whole list together, never row by row).
+  const stacked = useStackedRows();
+  const sc = stacked ? cap : {};
   return (
     <View style={inPost && { gap: groupSpace.betweenCards }}>
-      <SectionLabel rule={!inPost}>Exercise progress</SectionLabel>
+      <SectionLabel rule={!inPost} {...(stacked ? { maxScale: SUMMARY_MAX_SCALE } : {})}>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
           const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ');
+          if (stacked) {
+            const pillVariant = e.status === 'up' || e.status === 'first' ? 'action' : 'neutral';
+            return (
+              <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={[styles.exRow, inPost && { backgroundColor: c.fill }]}>
+                <View accessible accessibilityLabel={a11y} style={{ gap: 2 }}>
+                  <Text style={ladder('cardTitleSmall')} {...sc}>{e.name}</Text>
+                  {e.detail ? <Text style={ladder('meta')} {...sc}>{keepSetTogether(e.detail)}</Text> : null}
+                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]} {...sc}>Heaviest yet</Text> : null}
+                  {e.pill ? (
+                    <View style={styles.stackedBarLine}>
+                      <View style={styles.stackedBar}>
+                        <View style={[styles.track, { backgroundColor: c.track }]}>
+                          <View style={{ width: `${Math.round(e.fill * 100)}%`, height: 6, borderRadius: 3, backgroundColor: c.primary }} />
+                        </View>
+                      </View>
+                      <Pill label={e.pill} variant={pillVariant} maxScale={SUMMARY_MAX_SCALE} />
+                    </View>
+                  ) : null}
+                </View>
+              </Card>
+            );
+          }
           return (
             <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={[styles.exRow, inPost && { backgroundColor: c.fill }]}>
               <View accessible accessibilityLabel={a11y} style={[styles.row, styles.flex, { gap: 10 }]}>
@@ -255,8 +311,19 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
+  start: { alignSelf: 'flex-start' },
+  selfCentre: { alignSelf: 'center' },
+  selfStretch: { alignSelf: 'stretch' },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  heroColumn: { flexDirection: 'column', alignItems: 'stretch', gap: 14 },
+  hr: { height: 1, alignSelf: 'stretch' },
+  statsColumn: { flexDirection: 'column', alignItems: 'stretch', gap: 12, paddingVertical: 12 },
+  cmpColumn: { flexDirection: 'column', gap: 14 },
+  barsLarge: { alignItems: 'center', alignSelf: 'stretch' },
+  barColFill: { width: undefined, flex: 1 },
+  stackedBarLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 8 },
+  stackedBar: { flexGrow: 1, flexBasis: 96, minWidth: 96 },
+  ring: { alignItems: 'center', justifyContent: 'center' },
   ringText: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   vr: { width: 1, alignSelf: 'stretch' },
   stats: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },

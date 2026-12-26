@@ -8,7 +8,7 @@ vi.mock('@/components/today/icons', () => ({ PlusIcon: 'PlusIcon' }));
 vi.mock('@/components/ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
 vi.mock('../ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
 vi.mock('@/components/ui/kit-parts', () => import('../ui/kit-parts'));
-vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75 }));
+vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75, TITLE_MAX_SCALE: 1.8 }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', text: () => ({}) }) }));
 

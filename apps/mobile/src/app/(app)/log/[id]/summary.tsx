@@ -42,6 +42,8 @@ import { useUnits } from '@/lib/use-units';
 import { exerciseCountLabel } from '@/lib/workout-swap-logic';
 import { palette, pressedOpacity, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { stackedFill, SUMMARY_MAX_SCALE } from '@/lib/large-text';
 import { ChevronIcon } from '@/components/ui/icons';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
@@ -50,6 +52,8 @@ const AWARD_SLOW_MS = 10_000;
 const AWARD_RETRY_MS = 2000;
 const AWARD_RETRY_MAX_MS = 30_000;
 /** The phone's time zone: which day a workout belongs to, as the Strength screen reads it. */
+/** Words in the lower part stop growing here, so they never break inside a word. */
+const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 type Remote = { kind: 'loading' } | { kind: 'ok'; log: WorkoutLogDoc | null } | { kind: 'failed' };
@@ -71,6 +75,7 @@ export default function SummaryScreen() {
   const { text, space, radius, device } = useTheme();
   // iPad: the same wider centred column as the logger.
   const maxWidth = device === 'tablet' ? tabletColumnMaxWidth : undefined;
+  const large = useLargeText();
   const units = useUnits();
   const set2 = useStickerSet2();
   const { finishedLog, log: active, pending, reopen } = useActiveLog();
@@ -295,9 +300,9 @@ export default function SummaryScreen() {
 
   const footer = (
     <View style={[styles.row, { gap: space[2.5] }]}>
-      <Button variant="secondary" title="Share" testID="summary-share" onPress={share} />
+      <Button variant="secondary" title="Share" testID="summary-share" onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
       <View style={styles.flex}>
-        <Button title="Done" testID="summary-done" onPress={done} copper />
+        <Button title="Done" testID="summary-done" onPress={done} copper maxFontScale={SUMMARY_MAX_SCALE} />
       </View>
     </View>
   );
@@ -315,19 +320,19 @@ export default function SummaryScreen() {
           countText={exerciseCountLabel(view?.rows.length ?? 0)}
         >
           <View style={{ gap: space[1], marginTop: space[1] }}>
-            <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
+            <Text style={[text('sectionHeading'), styles.doneLabel]} {...cap}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
             {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
-            {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
-            <Text testID="summary-sets" style={[text('body'), styles.bold]}>
+            {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} maxScale={SUMMARY_MAX_SCALE} /> : null}
+            <Text testID="summary-sets" style={[text('body'), styles.bold]} {...cap}>
               {summaryHeadline(log)}
             </Text>
             {said ? (
-              <Text testID="summary-effort" style={[text('body'), styles.soft]}>
+              <Text testID="summary-effort" style={[text('body'), styles.soft]} {...cap}>
                 {said}
               </Text>
             ) : null}
             {swappedFor ? (
-              <Text testID="summary-swapped-for" style={[text('body'), styles.soft]}>
+              <Text testID="summary-swapped-for" style={[text('body'), styles.soft]} {...cap}>
                 {`Swapped for ${swappedFor}`}
               </Text>
             ) : null}
@@ -343,9 +348,9 @@ export default function SummaryScreen() {
 
         {hero ? (
           <View testID="summary-sticker" style={{ gap: groupSpace.betweenCards }}>
-            <SectionLabel>Stickers</SectionLabel>
+            <SectionLabel maxScale={SUMMARY_MAX_SCALE}>Stickers</SectionLabel>
             <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
-            <SaveImageButton testID="summary-save-image" saving={saving} onSave={() => void saveImage()} />
+            <SaveImageButton testID="summary-save-image" saving={saving} onSave={() => void saveImage()} maxFontScale={SUMMARY_MAX_SCALE} />
             <OffScreen>
               <ShareCard ref={card} data={hero.card} />
             </OffScreen>
@@ -353,8 +358,8 @@ export default function SummaryScreen() {
         ) : null}
         {milestone ? (
           <View testID="summary-milestone" style={[styles.row, styles.celebrate, { borderRadius: radius.card, padding: space[3.5], gap: space[3] }]}>
-            <Text style={[text('screenTitle'), styles.ink]}>🏆</Text>
-            <Text style={[text('sectionHeading'), styles.flex]}>{`${milestone}!`}</Text>
+            <Text style={[text('screenTitle'), styles.ink]} {...cap}>🏆</Text>
+            <Text style={[text('sectionHeading'), styles.flex]} {...cap}>{`${milestone}!`}</Text>
           </View>
         ) : null}
 
@@ -370,11 +375,11 @@ export default function SummaryScreen() {
               },
             ]}
           >
-            <Text style={text('sectionHeading')}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
+            <Text style={text('sectionHeading')} {...cap}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
             {theirComments.map((c) => (
               <View key={c.id} testID={`comment-${c.id}`} style={{ gap: 2 }}>
-                <Text style={text('body')}>{c.body}</Text>
-                <Text style={[text('caption'), styles.soft]}>{formatCommentTime(c.createdAt)}</Text>
+                <Text style={text('body')} {...cap}>{c.body}</Text>
+                <Text style={[text('caption'), styles.soft]} {...cap}>{formatCommentTime(c.createdAt)}</Text>
               </View>
             ))}
           </View>
@@ -386,15 +391,16 @@ export default function SummaryScreen() {
             style={[
               styles.row,
               styles.slow,
+              large && styles.slowStacked,
               {
                 borderRadius: radius.input + 2,
                 padding: space[3],
-                gap: space[2.5],
+                gap: large ? 10 : space[2.5],
               },
             ]}
           >
-            <Text style={[text('body'), styles.flex]}>Saving stickers…</Text>
-            <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} />
+            <Text style={[text('body'), large ? stackedFill(true) : styles.flex]} {...cap}>Saving stickers…</Text>
+            <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} maxFontScale={SUMMARY_MAX_SCALE} />
           </View>
         ) : null}
 
@@ -423,7 +429,7 @@ export default function SummaryScreen() {
           onClose={() => setShareMenu(false)}
         />
 
-        {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} /> : null}
+        {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} maxScale={SUMMARY_MAX_SCALE} /> : null}
         {reopening ? <ActivityIndicator color={palette.ink} accessibilityLabel="Opening" /> : null}
       </View>
     </Screen>
@@ -454,8 +460,8 @@ function ChangesBox({ heading, changes }: { heading: string; changes: PlanChange
         style={({ pressed }) => [styles.row, { gap: space[2] }, pressed && { opacity: pressedOpacity }]}
       >
         <View style={styles.flex}>
-          <Text style={text('sectionHeading')}>{heading}</Text>
-          <Text testID="summary-changes-counts" style={[text('body'), styles.soft]}>
+          <Text style={text('sectionHeading')} {...cap}>{heading}</Text>
+          <Text testID="summary-changes-counts" style={[text('body'), styles.soft]} {...cap}>
             {changes.headline}
           </Text>
         </View>
@@ -463,7 +469,7 @@ function ChangesBox({ heading, changes }: { heading: string; changes: PlanChange
       </Pressable>
       {open
         ? changes.items.map((c, i) => (
-            <Text key={i} testID={`summary-change-${i}`} style={text('body')}>
+            <Text key={i} testID={`summary-change-${i}`} style={text('body')} {...cap}>
               <Text style={styles.bold}>{c.verb}</Text>
               {` ${c.text}`}
             </Text>
@@ -495,4 +501,6 @@ const styles = StyleSheet.create({
   },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
+  // Largest text: the words on top, the button under them at full width.
+  slowStacked: { flexDirection: 'column', alignItems: 'stretch' },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPillLargeStyle, buttonLabelFit, composerDirection, isLargeText, stackedFill, stackWhenLarge, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
+import { addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
 
 describe('isLargeText', () => {
   it('is false at normal and moderately large sizes', () => {
@@ -50,5 +50,42 @@ describe('large-text stacking helpers (B1)', () => {
     expect(buttonLabelFit('Continue', true)).toEqual({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 });
     expect(buttonLabelFit('Start workout', true)).toEqual({});
     expect(buttonLabelFit('  Done ', true).numberOfLines).toBe(1);
+  });
+});
+
+describe('Workout Summary size rules', () => {
+  it('stacks the exercise rows from font scale 1.1, just below and at it', () => {
+    expect(STACK_ROWS_SCALE).toBe(1.1);
+    for (const s of [0.85, 1, 1.09]) expect(isStackedRows(s)).toBe(false);
+    for (const s of [1.1, 1.12, 1.35, 1.5, 2.6]) expect(isStackedRows(s)).toBe(true);
+    expect(isStackedRows(NaN)).toBe(false);
+  });
+  it('stacks the rows no later than large text starts', () => {
+    expect(STACK_ROWS_SCALE).toBeLessThan(LARGE_TEXT_SCALE);
+  });
+  it('keeps the ring as today below 1.5 and 170 px from 1.5', () => {
+    expect(summaryRing(false)).toEqual({ size: 92, stroke: 9 });
+    expect(summaryRing(true).size).toBe(170);
+    expect(summaryRing(true).stroke).toBeCloseTo(16.6, 1);
+  });
+  it('ring words never grow below large text and stop at 1.8 from it', () => {
+    expect(ringWordsMaxScale(false)).toBe(1);
+    expect(ringWordsMaxScale(true)).toBe(1.8);
+  });
+  it('Total load bars are as today below large text, and x1.5 from it', () => {
+    expect(compareBars(false)).toEqual({ last: 34, now: 44, scale: 1 });
+    expect(compareBars(true)).toEqual({ last: 51, now: 66, scale: 1.5 });
+  });
+  it('the summary text stops at 2.6', () => {
+    expect(SUMMARY_MAX_SCALE).toBe(2.6);
+  });
+  it('keepTogether joins number and unit with a non-breaking space', () => {
+    expect(keepTogether('12,480 lb')).toBe('12,480\u00A0lb');
+    expect(keepTogether('Workout')).toBe('Workout');
+  });
+  it('keepSetTogether joins "50 lb" and "× 10" but leaves the break between them', () => {
+    expect(keepSetTogether('Last 50 lb × 10')).toBe('Last 50\u00A0lb ×\u00A010');
+    expect(keepSetTogether('Last 12 reps')).toBe('Last 12 reps');
+    expect(keepSetTogether('Best 22.5 kg × 8')).toBe('Best 22.5\u00A0kg ×\u00A08');
   });
 });

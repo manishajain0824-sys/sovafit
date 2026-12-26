@@ -21,11 +21,11 @@ function SectionRule() {
 }
 
 /** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). `rule={false}`: the words alone, without the hairline after them. */
-export function SectionLabel({ children, link, onLink, testID, rule = true }: { children: string; rule?: boolean; link?: string; onLink?: () => void; testID?: string }) {
+export function SectionLabel({ children, link, onLink, testID, rule = true, maxScale }: { children: string; rule?: boolean; link?: string; onLink?: () => void; testID?: string; maxScale?: number }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID} style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionLabelSpacing]}>
-      <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)}>
+      <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>
         {children}
       </Text>
       {rule ? <SectionRule /> : null}
@@ -39,13 +39,13 @@ export function SectionLabel({ children, link, onLink, testID, rule = true }: { 
 }
 
 /** Pill (rule 21): 34 visual, 44 hit area. neutral / action / saved. Without `onPress` it is a plain label. */
-export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, accessibilityHint, testID, style }: { label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
+export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, accessibilityHint, testID, style, maxScale }: { maxScale?: number; label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
   const { scheme } = useTheme();
   const s = pillStyle(variant, scheme);
   const body = (
     <>
       {icon}
-      <Text style={s.text}>{label}</Text>
+      <Text style={s.text} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>{label}</Text>
     </>
   );
   if (!onPress) return <View testID={testID} style={[s.box, style]}>{body}</View>;
