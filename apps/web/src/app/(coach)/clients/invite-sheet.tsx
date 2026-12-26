@@ -256,12 +256,13 @@ function Details({
         </p>
       ) : null}
 
+      {/* Off while a send runs: leaving these details then would let the window close mid-send, and a fresh Resend send twice. */}
       <div className={styles.startsWith}>
         <div className={styles.startsWithText}>
           <span className={styles.startHeading}>Starts with</span>
           <span>{planText}</span>
         </div>
-        <Button variant="secondary" size="compact" onClick={onChangePlan} data-ph-capture-attribute-label="invite_sheet_change_plan" data-ph-safe="">
+        <Button variant="secondary" size="compact" onClick={onChangePlan} disabled={busy} data-ph-capture-attribute-label="invite_sheet_change_plan" data-ph-safe="">
           Change plan
         </Button>
       </div>
@@ -269,7 +270,7 @@ function Details({
       {invite.expired ? null : resendButton(false)}
 
       <div className={styles.inviteSheetEnd}>
-        <button type="button" className={styles.dangerLink} onClick={onCancelInvite} data-ph-capture-attribute-label="invite_sheet_cancel" data-ph-safe="">
+        <button type="button" className={styles.dangerLink} onClick={onCancelInvite} disabled={busy} data-ph-capture-attribute-label="invite_sheet_cancel" data-ph-safe="">
           Cancel invite…
         </button>
       </div>
