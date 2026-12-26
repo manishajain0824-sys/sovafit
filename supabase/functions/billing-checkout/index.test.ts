@@ -1,14 +1,18 @@
 import { assertEquals } from '@std/assert';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHandler } from './index.ts';
-import type { RazorpayApi } from '../_shared/razorpay.ts';
+import type { RazorpayApi, RzpSubscription } from '../_shared/razorpay.ts';
 
 const WS = '11111111-1111-4111-8111-111111111111';
 type RpcResult = { data?: unknown; error?: { code?: string; message: string } | null };
 
-function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean } = {}) {
+function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean; subs?: Record<string, string>; cancelFails?: boolean; cancelIgnored?: boolean; notSaved?: boolean } = {}) {
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const created: Record<string, unknown>[] = [];
+  const cancelled: string[] = [];
+  const events: string[][] = [];
+  const order: string[] = [];
+  const status: Record<string, string> = { ...o.subs };
   const admin = {
     rpc(name: string, args: Record<string, unknown>) {
       rpcCalls.push({ name, args });
@@ -23,7 +27,14 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
     rpc: () => Promise.resolve(o.coachError ? { data: null, error: { code: 'XX000', message: 'x' } } : { data: o.coach ?? true, error: null }),
   } as unknown as SupabaseClient;
   const api = {
-    getSubscription: (id: string) => Promise.resolve(o.reuse ?? { id, status: 'created', plan_id: 'plan_solo_m' }),
+    cancelSubscriptionNow(id: string) {
+      cancelled.push(id);
+      order.push(`cancel ${id}`);
+      if (o.cancelFails) return Promise.reject(new Error('razorpay subscriptions call failed (400)'));
+      if (!o.cancelIgnored) status[id] = 'cancelled';
+      return Promise.resolve();
+    },
+    getSubscription: (id: string): Promise<RzpSubscription> => Promise.resolve(status[id] ? { id, status: status[id], plan_id: 'plan_solo_m' } : o.reuse ?? { id, status: 'created', plan_id: 'plan_solo_m' }),
     getPlan: (id: string) => {
       const d = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string };
       return Promise.resolve(o.plan ?? { id, period: id.endsWith('_y') ? 'yearly' : 'monthly', interval: 1, item: { amount: d.amount_minor, currency: d.currency } });
@@ -31,13 +42,17 @@ function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?
     createSubscription(input: Record<string, unknown>) {
       if (o.createFails) return Promise.reject(new Error('razorpay subscriptions call failed (400)'));
       created.push(input);
+      order.push('create');
       return Promise.resolve({ id: 'sub_new' });
     },
   } as unknown as RazorpayApi;
-  const handler = createHandler({ supabaseAdmin: admin, createCallerClient: () => caller, api: o.noApi ? null : api, keyId: 'rzp_test_pub', keyProblem: o.noApi ? 'a live key is refused outside production' : null });
+  const handler = createHandler({ supabaseAdmin: admin, createCallerClient: () => caller, api: o.noApi ? null : api, keyId: 'rzp_test_pub', sleep: () => Promise.resolve(),
+    store: { storeEvent: ({ id, type }) => (events.push([id, type]), Promise.resolve('new' as const)), markFailed: () => Promise.resolve() },
+    process: (id) => (order.push(`saved ${id}`), o.notSaved ? Promise.reject(new Error('db down')) : Promise.resolve()),
+    savedEnd: () => Promise.resolve(!o.notSaved), keyProblem: o.noApi ? 'a live key is refused outside production' : null });
   const call = (body: unknown, headers: Record<string, string> = { Authorization: 'Bearer jwt' }) =>
     handler(new Request('https://x.test/', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }));
-  return { call, rpcCalls, created, handler };
+  return { call, rpcCalls, created, handler, cancelled, events, order };
 }
 const good = { workspaceId: WS, tier: 'solo', interval: 'monthly' };
 
@@ -65,7 +80,7 @@ Deno.test('a Solo checkout in a trial starts at the trial end; yearly is 10 cycl
 });
 
 Deno.test('reuses an unpaid subscription of the same plan instead of creating another', async () => {
-  const t = setup({ prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 1, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: 'sub_old' } } });
+  const t = setup({ prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 1, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: 'sub_old', unapproved_subscription_ids: ['sub_old'] } } });
   const res = await t.call(good);
   assertEquals((await res.json()).subscriptionId, 'sub_old');
   assertEquals(t.created.length, 0);
@@ -134,10 +149,11 @@ Deno.test('Razorpay plan with another amount, currency or period than the catalo
 
 Deno.test('a stored subscription that is no longer unpaid is not reused: a new one is created', async () => {
   const t = setup({
-    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: 'sub_old' } },
-    reuse: { id: 'sub_old', status: 'authenticated', plan_id: 'plan_solo_m' },
+    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: 'sub_old', unapproved_subscription_ids: ['sub_old'] } },
+    reuse: { id: 'sub_old', status: 'expired', plan_id: 'plan_solo_m' },
   });
   assertEquals((await (await t.call(good)).json()).subscriptionId, 'sub_new');
+  assertEquals([t.cancelled, t.events], [[], [['checkout_end_sub_old', 'subscription.cancelled']]]); // its end is saved first
 });
 
 Deno.test('too many attempts (database) is 409; a failing coach check is 403', async () => {
@@ -148,7 +164,7 @@ Deno.test('too many attempts (database) is 409; a failing coach check is 403', a
 
 Deno.test('an earlier subscription is already paid at Razorpay (webhook not here yet): 409 subscription_pending, nothing created', async () => {
   const t = setup({
-    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, recent_subscription_ids: ['sub_paid'] } },
+    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, unapproved_subscription_ids: ['sub_paid'] } },
     reuse: { id: 'sub_paid', status: 'authenticated', plan_id: 'plan_solo_m' },
   });
   const res = await t.call(good);
@@ -159,11 +175,68 @@ Deno.test('an earlier subscription is already paid at Razorpay (webhook not here
 Deno.test('an earlier subscription that was cancelled or expired does not block a new checkout', async () => {
   for (const status of ['cancelled', 'expired', 'completed']) {
     const t = setup({
-      prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, recent_subscription_ids: ['sub_old'] } },
+      prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null, unapproved_subscription_ids: ['sub_old'] } },
       reuse: { id: 'sub_old', status, plan_id: 'plan_solo_m' },
     });
     const res = await t.call(good);
     assertEquals([status, res.status], [status, 200]);
     assertEquals(t.created.length, 1);
   }
+});
+
+const prepared = (reuse: string | null, unapproved: string[]) => ({
+  data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: reuse, unapproved_subscription_ids: unapproved },
+});
+
+Deno.test('another plan, or a try too old to reuse: the unapproved one is ended and saved before the new one is created', async () => {
+  const t = setup({ prepare: prepared(null, ['sub_old']), subs: { sub_old: 'created' } });
+  assertEquals((await (await t.call(good)).json()).subscriptionId, 'sub_new');
+  assertEquals(t.order, ['cancel sub_old', 'saved checkout_end_sub_old', 'create']);
+  assertEquals(t.events, [['checkout_end_sub_old', 'subscription.cancelled']]);
+});
+
+Deno.test('same plan reused: only the other unapproved ones are ended', async () => {
+  const t = setup({ prepare: prepared('sub_same', ['sub_same', 'sub_old']), subs: { sub_same: 'created', sub_old: 'created' } });
+  assertEquals((await (await t.call(good)).json()).subscriptionId, 'sub_same');
+  assertEquals([t.cancelled, t.created.length], [['sub_old'], 0]);
+});
+
+Deno.test('the unapproved one cannot be proven ended, or its end cannot be saved: refused, nothing created', async () => {
+  for (const fail of [{ cancelFails: true }, { cancelIgnored: true }, { notSaved: true }]) {
+    const t = setup({ prepare: prepared(null, ['sub_old']), subs: { sub_old: 'created' }, ...fail });
+    const res = await t.call(good);
+    assertEquals([res.status, (await res.json()).error], [409, 'old_checkout_not_ended']);
+    assertEquals(t.created.length, 0);
+  }
+});
+
+Deno.test('the cancel call fails but Razorpay did end it: that counts', async () => {
+  const t = setup({ prepare: prepared(null, ['sub_old']), subs: { sub_old: 'expired' }, cancelFails: true });
+  assertEquals([(await t.call(good)).status, t.cancelled], [200, []]);
+});
+
+Deno.test('ever approved at Razorpay: never ended here, and neither is any other', async () => {
+  for (const [status, reason] of [['authenticated', 'subscription_pending'], ['active', 'subscription_pending'], ['pending', 'subscription_pending'],
+    ['a_new_status', 'subscription_pending'], ['halted', 'old_plan_not_ended'], ['paused', 'old_plan_not_ended']] as const) {
+    const t = setup({ prepare: prepared(null, ['sub_try', 'sub_paid']), subs: { sub_try: 'created', sub_paid: status } });
+    const res = await t.call(good);
+    assertEquals([status, res.status, (await res.json()).error], [status, 409, reason]);
+    assertEquals([t.cancelled, t.created.length, t.events.length], [[], 0, 0]);
+  }
+});
+
+Deno.test('another checkout was recorded meanwhile: 409, and the new subscription is ended, not handed out', async () => {
+  for (const [message, status, error] of [['old_checkout_not_ended', 409, 'old_checkout_not_ended'], ['old_plan_not_ended', 409, 'old_plan_not_ended'], ['boom', 500, 'retry']] as const) {
+    const t = setup({ record: { error: { code: '55000', message } } });
+    const res = await t.call(good);
+    assertEquals([res.status, await res.json()], [status, { error }]);
+    assertEquals(t.cancelled, ['sub_new']);
+  }
+});
+
+Deno.test('an old plan that may still charge (database): 409 with its own reason, Razorpay is not asked', async () => {
+  const t = setup({ prepare: { error: { code: '55000', message: 'old_plan_not_ended' } } });
+  const res = await t.call(good);
+  assertEquals([res.status, (await res.json()).error], [409, 'old_plan_not_ended']);
+  assertEquals([t.created.length, t.cancelled.length], [0, 0]);
 });

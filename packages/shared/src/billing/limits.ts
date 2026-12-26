@@ -57,11 +57,40 @@ export type BillingState = {
   currentPeriodEnd: string | null;
   choiceFree: boolean;
   nextChoiceAt: string | null;
+  /** The owner only; null for staff, or when it can't be read (then nothing is known, never "nothing may charge"). */
+  payments: OwnerPayments | null;
 };
+
+export type OwnerPayments = {
+  /** open: asked just now. unconfirmed: no proof yet, checked daily. failed: it still may charge, the coach can ask again. */
+  cancelRequest: 'none' | 'open' | 'unconfirmed' | 'confirmed' | 'failed';
+  cancelRequestedAt: string | null;
+  /** The payment company's own time; null when it gave none. */
+  paymentsStoppedAt: string | null;
+  mayStillCharge: boolean;
+  /** Why a new plan is refused: comped, already_subscribed, subscription_pending, old_plan_not_ended. Null: not refused. */
+  newPlanBlocked: string | null;
+};
+
+const CANCEL_REQUESTS: readonly OwnerPayments['cancelRequest'][] = ['none', 'open', 'unconfirmed', 'confirmed', 'failed'];
 
 const STATUSES: readonly BillingStatus[] = ['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped'];
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+function parseOwnerPayments(raw: unknown): OwnerPayments | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const cancelRequest = CANCEL_REQUESTS.find((c) => c === r.cancel_request);
+  if (!cancelRequest || typeof r.may_still_charge !== 'boolean') return null;
+  return {
+    cancelRequest,
+    cancelRequestedAt: strOrNull(r.cancel_requested_at),
+    paymentsStoppedAt: strOrNull(r.payments_stopped_at),
+    mayStillCharge: r.may_still_charge,
+    newPlanBlocked: strOrNull(r.new_plan_blocked),
+  };
+}
 
 /** Reads my_billing's JSON; null when it isn't the expected shape (then the site behaves as if billing were off). */
 export function parseBillingState(raw: unknown): BillingState | null {
@@ -86,6 +115,7 @@ export function parseBillingState(raw: unknown): BillingState | null {
     currentPeriodEnd: strOrNull(r.current_period_end),
     choiceFree: r.choice_free !== false,
     nextChoiceAt: strOrNull(r.next_choice_at),
+    payments: parseOwnerPayments(r.payments),
   };
 }
 

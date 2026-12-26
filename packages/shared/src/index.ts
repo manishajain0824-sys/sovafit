@@ -1418,7 +1418,7 @@ export {
   parseBillingState,
   seatsLeft,
 } from './billing/limits';
-export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export type { BillingBanner, BillingRefusal, BillingState, OwnerPayments } from './billing/limits';
 export {
   addLoggerDrop,
   addedWeightBox,

@@ -1,18 +1,21 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { createHandler as createWebhookHandler, supabaseStore, type BillingStore } from '../billing-webhook/index.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
-import { createRazorpayApi, keyModeProblem, type RazorpayApi } from '../_shared/razorpay.ts';
+import { createRazorpayApi, keyModeProblem, subscriptionEnded, type RazorpayApi, type RzpSubscription } from '../_shared/razorpay.ts';
 
 // Starts a Razorpay subscription for the signed-in coach (billing plan §1.2, §1.7, §4). POST, the coach's JWT.
 //   body { workspaceId, tier: 'solo'|'pro'|'studio', interval: 'monthly'|'yearly' }
 //   200 { subscriptionId, keyId }   keyId is Razorpay's public key id, handed to Checkout
 //   401 no or bad JWT   403 not the workspace owner / not signed in with two-step
-//   409 { error: <reason> }  billing off, USD checkout off, already subscribed, plan not set up, comped
+//   409 { error: <reason> }  billing off, USD checkout off, already subscribed, plan not set up, comped, and:
+//       old_plan_not_ended       an approved subscription isn't proven ended: the coach must cancel it first
+//       old_checkout_not_ended   an earlier try nobody approved couldn't be proven ended: try again later
 //   502/500 { error: 'retry' }
 // Calls are made by the web server (a server action), never from the browser, so there is no CORS preflight (no OPTIONS).
-// A double tap can create two unpaid subscriptions before the first is recorded; the hourly cap bounds it and the page
-// disables the button while a call is running.
+// Never two at once: an earlier try nobody approved is ended at Razorpay, and that is saved, before a new subscription is
+// created. Of two calls at the same moment the database records one; the other's subscription is never handed out.
 // The browser never sends a price, plan id, currency or start date: the database picks the plan from billing_tiers by
 // the workspace's own market (public.billing_checkout_prepare, owner only). Entitlement is granted only by the webhook.
 
@@ -29,6 +32,12 @@ export interface HandlerDeps {
   api: RazorpayApi | null;
   keyId: string;
   keyProblem: string | null;
+  store: Pick<BillingStore, 'storeEvent' | 'markFailed'>;
+  /** The webhook's processing of one stored event: it reads Razorpay again and applies what it says. */
+  process: (eventId: string, type: string, payload: Record<string, unknown>, createdAt: string | null) => Promise<void>;
+  /** Whether the end of this subscription is saved. */
+  savedEnd: (ws: string, subscriptionId: string) => Promise<boolean>;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 type Prepared = {
@@ -38,19 +47,54 @@ type Prepared = {
   market: string;
   start_at: string | null;
   reuse_subscription_id: string | null;
-  recent_subscription_ids?: string[];
+  /** Not proven ended, and as far as we know never approved. */
+  unapproved_subscription_ids?: string[];
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 // The database enum is 'month' | 'year'; the request says monthly / yearly.
 const DB_INTERVAL = { monthly: 'month', yearly: 'year' } as const;
-const REASONS = new Set(['subscription_pending', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
+const REASONS = new Set(['old_plan_not_ended', 'old_checkout_not_ended', 'consent_not_ready', 'country_not_supported', 'price_changed', 'checkout_changed', 'too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
 
 /** How long a coach has to approve a new subscription. */
 const APPROVE_WITHIN_S = 48 * 60 * 60;
+/** Waits before each read after a cancel call. */
+const READ_WAITS_MS = [0, 1000];
+const RETRY_MS = 5 * 60 * 1000;
+
+const text = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 200);
 
 export function createHandler(deps: HandlerDeps) {
-  const { supabaseAdmin: admin } = deps;
+  const { supabaseAdmin: admin, store, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = deps;
+
+  /** Ends a try nobody approved, and saves that. True only when both are proven: Razorpay reads as ended and our record says so. */
+  async function endUnapproved(api: RazorpayApi, ws: string, before: RzpSubscription): Promise<boolean> {
+    const id = before.id;
+    let ended = subscriptionEnded(before) ? before : null;
+    if (!ended) {
+      await api.cancelSubscriptionNow(id).catch((err) => console.error('billing-checkout: cancel call failed, reading again', text(err)));
+      for (const wait of READ_WAITS_MS) {
+        if (wait) await sleep(wait);
+        const now = await api.getSubscription(id);
+        if (now.id === id && subscriptionEnded(now)) ended = now;
+        if (ended) break;
+      }
+    }
+    if (!ended) return false;
+    const type = ended.status === 'completed' ? 'subscription.completed' : 'subscription.cancelled';
+    const eventId = `checkout_end_${id}`;
+    const at = Math.floor(Date.now() / 1000);
+    const entities = { subscription: { entity: { id } } };
+    if ((await store.storeEvent({ id: eventId, type, payload: { event: type, created_at: at, payload: entities } })) !== 'processed') {
+      try {
+        await deps.process(eventId, type, entities, new Date(at * 1000).toISOString());
+      } catch (err) {
+        console.error('billing-checkout: saving an end failed', text(err));
+        await store.markFailed(eventId, text(err), new Date(Date.now() + RETRY_MS)).catch((e) => console.error('billing-checkout: could not record failure', text(e)));
+      }
+    }
+    return deps.savedEnd(ws, id);
+  }
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const authHeader = req.headers.get('Authorization');
@@ -104,20 +148,22 @@ export function createHandler(deps: HandlerDeps) {
         console.error('billing-checkout: Razorpay plan does not match the catalog');
         return json({ error: 'plan_not_configured' }, 409);
       }
-      // A subscription we handed out earlier may already be paid at Razorpay while the webhook has not linked it yet:
-      // then nothing new is created (a second tap would be a second subscription, a second payment).
-      for (const recent of plan.recent_subscription_ids ?? []) {
-        const earlier = await deps.api.getSubscription(recent);
-        // Only a subscription that is (or may become) a paid one blocks; a cancelled, expired or completed one does not (an unknown status still blocks: the safe side).
-        if (!earlier.status || ['authenticated', 'active', 'pending', 'halted', 'paused'].includes(earlier.status)) return json({ error: 'subscription_pending' }, 409);
+      // Read them all before ending any: one may have been approved while the webhook has not told us yet.
+      const earlier: RzpSubscription[] = [];
+      for (const id of plan.unapproved_subscription_ids ?? []) {
+        const sub = await deps.api.getSubscription(id);
+        if (sub.id !== id) throw new Error('razorpay answered with another subscription');
+        if (sub.status === 'halted' || sub.status === 'paused') return json({ error: 'old_plan_not_ended' }, 409);
+        // Approved or paying (or a status we don't know): never ended here, and nothing new is created.
+        if (sub.status !== 'created' && !subscriptionEnded(sub)) return json({ error: 'subscription_pending' }, 409);
+        earlier.push(sub);
       }
       // An unpaid subscription of the same plan from the last day is reused, not duplicated.
-      if (plan.reuse_subscription_id) {
-        const existing = await deps.api.getSubscription(plan.reuse_subscription_id);
-        if (existing.id === plan.reuse_subscription_id && existing.status === 'created' && existing.plan_id === plan.plan_id) {
-          return json({ subscriptionId: existing.id, keyId: deps.keyId });
-        }
+      const reuse = earlier.find((e) => e.id === plan.reuse_subscription_id && e.status === 'created' && e.plan_id === plan.plan_id);
+      for (const sub of earlier) {
+        if (sub !== reuse && !(await endUnapproved(deps.api, workspaceId, sub))) return json({ error: 'old_checkout_not_ended' }, 409);
       }
+      if (reuse) return json({ subscriptionId: reuse.id, keyId: deps.keyId });
       const startAt = plan.start_at ? Math.floor(new Date(plan.start_at).getTime() / 1000) : undefined;
       const sub = await deps.api.createSubscription({
         plan_id: plan.plan_id,
@@ -126,12 +172,14 @@ export function createHandler(deps: HandlerDeps) {
         ...(startAt ? { start_at: startAt } : { expire_by: Math.floor(Date.now() / 1000) + APPROVE_WITHIN_S }),
         notes: { workspace_id: workspaceId }, // for the dashboard only: the webhook never maps by notes
       });
-      // Recorded before it is handed out, so the webhook can tell whose it is. A failure leaves an unpaid subscription
-      // Razorpay will expire; nothing is charged.
+      // Recorded before it is handed out, so the webhook can tell whose it is. If that fails nobody can approve it: it is
+      // ended at once where Razorpay allows it, and otherwise ends by itself (see above).
       const { error: recordError } = await admin.rpc('billing_checkout_record', {
         p_ws: workspaceId, p_user: userId, p_subscription_id: sub.id, p_tier: tier, p_interval: dbInterval,
       });
       if (recordError) {
+        await deps.api.cancelSubscriptionNow(sub.id).catch((err) => console.error('billing-checkout: could not end the unused subscription', text(err)));
+        if (recordError.code === '55000' && REASONS.has(recordError.message)) return json({ error: recordError.message }, 409);
         console.error('billing-checkout: record failed', recordError.code ?? '');
         return json({ error: 'retry' }, 500);
       }
@@ -150,16 +198,26 @@ if (import.meta.main) {
   const keySecret = env.get('RAZORPAY_KEY_SECRET') ?? '';
   const supabaseUrl = env.get('SUPABASE_URL')!;
   const publicKey = publishableKey(env);
+  const admin = createClient(supabaseUrl, secretKey(env), { auth: { persistSession: false, autoRefreshToken: false } });
+  const api = keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret);
+  const store = supabaseStore(admin);
   Deno.serve(
     withErrorReporting(
       'fn:billing-checkout',
       createHandler({
-        supabaseAdmin: createClient(supabaseUrl, secretKey(env), { auth: { persistSession: false, autoRefreshToken: false } }),
+        supabaseAdmin: admin,
         createCallerClient: (authHeader) =>
           createClient(supabaseUrl, publicKey, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } }),
-        api: keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret),
+        api,
         keyId,
         keyProblem: keyProblem ?? (keySecret ? null : 'RAZORPAY_KEY_SECRET is missing'),
+        store,
+        process: createWebhookHandler({ store, webhookSecret: '', api, keyProblem }).process,
+        savedEnd: async (ws, subscriptionId) => {
+          const { data, error } = await admin.from('billing_cancel_requests').select('id').eq('workspace_id', ws).eq('razorpay_subscription_id', subscriptionId).eq('status', 'confirmed').limit(1);
+          if (error) throw new Error(error.message);
+          return (data?.length ?? 0) > 0;
+        },
       }),
     ),
   );

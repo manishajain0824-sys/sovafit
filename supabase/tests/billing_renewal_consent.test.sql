@@ -71,6 +71,9 @@ select is((select count(*)::int from public.billing_checkout_attempts where work
 select throws_ok(format($$select tests.rc(%L, %L, 'sub_rc_1', 'test-1', 149900, 'INR', 'solo')$$, :'ws', :'owner'), '55000', 'checkout_changed',
   'the same subscription for another plan: refused');
 select throws_ok(format($$select tests.rc(%L, %L, 'sub_rc_1')$$, :'ws2', :'other'), '55000', 'checkout_changed', 'another workspace''s subscription: refused');
+-- Only once the first is proven ended (20261224239000).
+insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at)
+values (:'ws', 'sub_rc_1', 'razorpay', 'confirmed', now());
 select tests.rc(:'ws', :'owner', 'sub_rc_2', 'test-1', 149900, 'INR', 'solo');
 select is((select status from public.billing_checkout_attempts where razorpay_subscription_id = 'sub_rc_1'), 'superseded', 'a newer checkout replaces the unpaid one');
 select throws_ok(format($$select tests.rc(%L, %L, 'sub_rc_1')$$, :'ws', :'owner'), '55000', 'checkout_changed', 'which can''t be opened again');
