@@ -22,6 +22,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
+import { makePendingEntryIds } from '@/lib/pending-entry-ids';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
 import { formBlocks, formScrollTarget } from '@/lib/form-scroll';
 import { stepWeightDate } from '@/lib/progress';
@@ -112,6 +113,7 @@ export function LogMetricSheet({
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const pendingIds = useRef(makePendingEntryIds()).current;
   const keyboardPad = useKeyboardPad(visible);
   const header = useScrolledUnder();
   // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
@@ -126,6 +128,7 @@ export function LogMetricSheet({
 
   useEffect(() => {
     if (!visible) return;
+    pendingIds.reset();
     const start = editing ? defFor(choicesRef.current, editing.metricKey) : null;
     setDrafts(startDrafts(editing?.metricKey ?? initialKey, editing && start && units ? String(metricInputValue(start, editing.value, units)) : ''));
     setDate(editing?.measuredOn ?? localToday());
@@ -173,8 +176,9 @@ export function LogMetricSheet({
       if (editing && kind === 'weighin') {
         await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
       } else {
-        await saveMyMetric({ workspaceId, metricKey: savedKey, measuredOn: date, value: parsed.value, id: editing?.id });
+        await saveMyMetric({ workspaceId, metricKey: savedKey, measuredOn: date, value: parsed.value, id: editing?.id ?? pendingIds.idFor(savedKey) });
       }
+      pendingIds.saved(savedKey);
       onSaved();
       if (editing) {
         onClose();
