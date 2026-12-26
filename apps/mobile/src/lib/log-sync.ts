@@ -117,6 +117,11 @@ export type LogSyncDeps = {
    */
   onStuck?: (doc: WorkoutLogDoc, reason: StuckReason) => void;
   /**
+   * A log the client was told about (onStuck) has saved after all, was settled by the server's copy or has left the
+   * phone: what the screen said about it no longer holds.
+   */
+  onUnstuck?: (id: string) => void;
+  /**
    * A log left the pending list (uploaded or settled). The status may still read "pending" while another log is
    * stuck, so the screen can't wait for "synced" to show the shorter list.
    */
@@ -268,8 +273,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   function refused(doc: WorkoutLogDoc, e: unknown): boolean {
     const n = (refusals.get(doc.id) ?? 0) + 1;
     refusals.set(doc.id, n);
-    // A paused account refuses every log alike, and the paused screen already says why.
-    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e)) {
+    // A paused account refuses every log alike, and the paused screen already says why. A discarded workout is kept
+    // and retried like any other, but the client gave it up: "hasn't saved yet" about it would only worry them.
+    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e) && doc.status !== 'discarded') {
       toldStuck.add(doc.id);
       notify('onStuck', deps.onStuck, doc, stuckReason(e));
     }
@@ -277,7 +283,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   }
   function saved(id: string) {
     refusals.delete(id);
-    toldStuck.delete(id);
+    if (toldStuck.delete(id)) notify('onUnstuck', deps.onUnstuck, id);
   }
   function setStatus(next: SyncStatus) {
     if (next === current) return;

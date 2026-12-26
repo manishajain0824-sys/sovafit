@@ -31,6 +31,7 @@ import {
   setAsideTooLateNote,
   formatTimeOfDay,
   stuckNote,
+  bannerAfterSettled,
   parseActualInput,
   ambiguousComma,
   startOrResume,
@@ -226,6 +227,26 @@ describe('offerAfterStart', () => {
     expect(offerAfterStart({ ...offer, workoutId: null }, sampleLog({ id: 'new', workoutId: null }))).toBeNull();
     expect(offerAfterStart(offer, sampleLog({ id: 'old', workoutId: 'w1' }))).toBe(offer); // the reopen itself
     expect(offerAfterStart(null, sampleLog())).toBeNull();
+  });
+});
+
+describe('bannerAfterSettled (the stuck note goes once its workout saved or was discarded)', () => {
+  const text = stuckNote('Upper A', 'refused');
+  const shown = { logId: 'log-1', text };
+  it('takes the note away for its own workout', () => {
+    expect(bannerAfterSettled(text, shown, 'log-1')).toBeNull();
+  });
+  it('keeps it for another workout, and keeps any other note that replaced it', () => {
+    expect(bannerAfterSettled(text, shown, 'log-2')).toBe(text);
+    expect(bannerAfterSettled('Some other note', shown, 'log-1')).toBe('Some other note');
+    expect(bannerAfterSettled('Some other note', null, 'log-1')).toBe('Some other note');
+    expect(bannerAfterSettled(null, shown, 'log-1')).toBeNull();
+  });
+  it('the workout screen uses it when the save went through and when the workout is discarded', () => {
+    const source = readFileSync(join(__dirname, 'use-active-log.tsx'), 'utf8');
+    expect(source).toMatch(/onUnstuck: \(id\) => \{\s*if \(mine\(\)\) unstick\(id\);/);
+    expect(source).toMatch(/if \(status === 'discarded'\) unstick\(s\.log\.id\);/);
+    expect(source).toContain('stuckShown.current = { logId: doc.id, text };');
   });
 });
 

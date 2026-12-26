@@ -1156,6 +1156,48 @@ describe('a log the server refuses (not the connection)', () => {
     expect((await store.loadPending()).map((p) => p.log.id)).toEqual([BAD]);
   });
 
+  it('never tells the client about a workout they discarded: it is still kept and retried', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), 1);
+    let refuse = true;
+    const save = vi.fn((doc: WorkoutLogDoc) => (refuse ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i <= STUCK_AFTER + 1; i++) expect((await sync.flushNow()).status).toBe('pending');
+    expect(onStuck).not.toHaveBeenCalled();
+    expect((await store.load())?.log.id).toBe(NOW); // kept
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(save.mock.calls.length).toBe(STUCK_AFTER + 3); // retried every time
+  });
+
+  it('says so when a workout the client was told about has saved after all (the note goes away)', async () => {
+    const store = await threeLogs();
+    let refuse = true;
+    const save = vi.fn((doc: WorkoutLogDoc) => (refuse && doc.id === BAD ? Promise.reject(refusal('23514')) : Promise.resolve(applied(doc))));
+    const told: string[] = [];
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck: (d) => told.push(`stuck ${d.id}`), onUnstuck: (id) => told.push(`saved ${id}`) });
+    for (let i = 0; i <= STUCK_AFTER; i++) await sync.flushNow();
+    // The two that saved at once were never called stuck, so nothing is said about them.
+    expect(told).toEqual([`stuck ${BAD}`]);
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(told).toEqual([`stuck ${BAD}`, `saved ${BAD}`]);
+    await sync.flushNow();
+    expect(told).toHaveLength(2);
+  });
+
+  it('a workout stuck while open and then discarded: the screen is not told a second time', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    const save = vi.fn(() => Promise.reject(refusal('23514')));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    expect(onStuck).toHaveBeenCalledTimes(1);
+    await store.save({ log: sampleLog({ id: NOW, revision: 4, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), lastSyncedRevision: 1 });
+    for (let i = 0; i <= STUCK_AFTER; i++) await sync.flushNow();
+    expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+
   it('second phone: the active log refused with 23505 stays on the phone, and the client is told why', async () => {
     const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
     const save = vi.fn(() => Promise.reject(refusal('23505')));
