@@ -1,8 +1,14 @@
+import { certainZeros, partsOfZero } from '@caltracker/shared';
 import type { FoodSnapshot, Nutrients, ServingOption } from '@caltracker/shared';
 
 // Turns USDA FoodData Central and Open Food Facts records into the shared snapshot shape (per 100 g). Anything that
 // would not pass public.cache_external_food (numbers out of range, no name) is dropped here, so a bad upstream record
 // never reaches the database. Pure functions: no network, no storage.
+
+/** The four label numbers a source may leave out. */
+type Optional = 'fiber' | 'sugar' | 'satFat' | 'sodium';
+/** A USDA or Open Food Facts food: null is "the source does not say", never 0 (the app shows a dash for it). */
+export type ImportedFood = Omit<FoodSnapshot, 'per100g'> & { per100g: Omit<Nutrients, Optional | 'unknown'> & Record<Optional, number | null> };
 
 export const MAX_NAME = 120;
 export const MAX_BRAND = 80;
@@ -33,29 +39,32 @@ function build(
   v: { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; sugar: number | null; satFat: number | null; sodium: number | null },
   micros: Record<string, number | null>,
   servings: ServingOption[],
-): FoodSnapshot | null {
+): ImportedFood | null {
   if (!name || !within(v.kcal, 0, 1000)) return null;
   const protein = v.protein ?? 0;
   const carbs = v.carbs ?? 0;
   const fat = v.fat ?? 0;
   if (!within(protein, 0, 100) || !within(carbs, 0, 100) || !within(fat, 0, 100)) return null;
-  const opt = (n: number | null, hi: number) => (within(n, 0, hi) ? n : 0);
+  // A part the source leaves out is 0 when the source itself gives the whole as exactly 0. A given number always wins.
+  const parts = partsOfZero(v);
+  const part = (k: 'fiber' | 'sugar' | 'addedSugar' | 'satFat', n: number | null | undefined) => n ?? (parts.includes(k) ? 0 : null);
+  const opt = (n: number | null, hi: number, dp: number) => (within(n, 0, hi) ? round(n, dp) : null);
   const cleanMicros: Record<string, number> = {};
-  for (const [k, n] of Object.entries(micros)) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
+  for (const [k, n] of Object.entries({ ...micros, addedSugar: part('addedSugar', micros.addedSugar) })) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
   // Added sugars cannot exceed the total sugars (or the carbs when sugars are missing): a bad upstream value is dropped, not cached.
   if (cleanMicros.addedSugar !== undefined) {
     const cap = within(v.sugar, 0, 100) ? v.sugar : carbs;
     if (cleanMicros.addedSugar > cap) delete cleanMicros.addedSugar;
   }
-  const per100g: Nutrients = {
+  const per100g: ImportedFood['per100g'] = {
     kcal: round(v.kcal, 1),
     protein: round(protein, 2),
     carbs: round(carbs, 2),
     fat: round(fat, 2),
-    fiber: round(opt(v.fiber, 100), 2),
-    sugar: round(opt(v.sugar, 100), 2),
-    satFat: round(opt(v.satFat, 100), 2),
-    sodium: round(opt(v.sodium, 40000), 1),
+    fiber: opt(part('fiber', v.fiber), 100, 2),
+    sugar: opt(part('sugar', v.sugar), 100, 2),
+    satFat: opt(part('satFat', v.satFat), 100, 2),
+    sodium: opt(v.sodium, 40000, 1),
     micros: cleanMicros,
   };
   return { name, brand, source, per100g, servings: servings.slice(0, 20) };
@@ -123,19 +132,30 @@ function fdcServings(f: Record<string, unknown>): ServingOption[] {
   return out;
 }
 
+/** The food's category, from either shape (search: a string; detail: { description }). */
+function usdaCategory(f: Record<string, unknown>): string {
+  const c = isObj(f.foodCategory) ? f.foodCategory.description : f.foodCategory;
+  return typeof c === 'string' ? c : '';
+}
+
 /** A USDA food (from /food/{id} or one search hit) as a snapshot; null when it is unusable. */
-export function usdaSnapshot(f: unknown): FoodSnapshot | null {
+export function usdaSnapshot(f: unknown): ImportedFood | null {
   if (!isObj(f)) return null;
   const a = fdcAmounts(f.foodNutrients);
   const energy = FDC_ENERGY.map((id) => a.get(id)).find((v) => v !== undefined) ?? null;
   const g = (id: number) => a.get(id) ?? null;
+  // Only USDA's own analysed foods: a branded label (every barcode food) is never judged by its name.
+  const zeros = f.dataType === 'Foundation' || f.dataType === 'SR Legacy'
+    ? certainZeros({ category: usdaCategory(f), name: text(f.description, MAX_NAME) ?? '', carbs: g(FDC.carbs) })
+    : [];
+  const orZero = (k: 'fiber' | 'satFat', id: number) => g(id) ?? (zeros.includes(k) ? 0 : null);
   return build(
     text(f.description, MAX_NAME),
     text(f.brandName, MAX_BRAND) ?? text(f.brandOwner, MAX_BRAND),
     'usda',
     {
-      kcal: energy, protein: g(FDC.protein), carbs: g(FDC.carbs), fat: g(FDC.fat), fiber: g(FDC.fiber),
-      sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: g(FDC.satFat), sodium: g(FDC.sodium),
+      kcal: energy, protein: g(FDC.protein), carbs: g(FDC.carbs), fat: g(FDC.fat), fiber: orZero('fiber', FDC.fiber),
+      sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: orZero('satFat', FDC.satFat), sodium: g(FDC.sodium),
     },
     {
       addedSugar: g(FDC.addedSugar), potassium: g(FDC.potassium), calcium: g(FDC.calcium), iron: g(FDC.iron), vitaminC: g(FDC.vitaminC),
@@ -181,7 +201,7 @@ export function usdaSearchHits(body: unknown, max = 25): { hits: SearchHit[]; to
 }
 
 /** From a Branded search: the hit whose gtinUpc is this barcode (leading zeros ignored), as a usda food. */
-export function usdaBarcodeMatch(body: unknown, code: string): { id: string; snapshot: FoodSnapshot } | null {
+export function usdaBarcodeMatch(body: unknown, code: string): { id: string; snapshot: ImportedFood } | null {
   if (!isObj(body) || !Array.isArray(body.foods)) return null;
   const strip = (s: string) => s.replace(/^0+/, '');
   for (const f of body.foods.slice(0, 25)) {
@@ -199,7 +219,7 @@ export function usdaBarcodeMatch(body: unknown, code: string): { id: string; sna
 export const OFF_FIELDS = 'code,product_name,brands,nutriments,serving_size,serving_quantity';
 
 /** An OFF product (the `product` of /api/v2/product/{code}) as a snapshot; null when it has no name or no energy. */
-export function offSnapshot(p: unknown): FoodSnapshot | null {
+export function offSnapshot(p: unknown): ImportedFood | null {
   if (!isObj(p)) return null;
   const n = isObj(p.nutriments) ? p.nutriments : {};
   const v = (k: string) => num(n[`${k}_100g`]);
@@ -230,7 +250,7 @@ export function offSnapshot(p: unknown): FoodSnapshot | null {
 }
 
 /** The payload cache_external_food expects (snake_case food fields + kind and source_id). */
-export function cachePayload(kind: 'usda' | 'off', sourceId: string, s: FoodSnapshot, fetchedAt: string) {
+export function cachePayload(kind: 'usda' | 'off', sourceId: string, s: ImportedFood, fetchedAt: string) {
   const n = s.per100g;
   return {
     kind, source_id: sourceId, fetched_at: fetchedAt, name: s.name, brand: s.brand,

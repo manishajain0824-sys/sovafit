@@ -643,18 +643,23 @@ export async function seedLoggerWorkout(
   return w.data.id;
 }
 
+/** A day of the client's Training calendar: the tile or cell that picks it. */
+export const dayTile = (page: Page, date: string): Locator => page.locator(`[data-date="${date}"]`);
+
 /**
- * On a phone the Training tab opens compact (a date bar over the last and next workout cards) when the client has
- * workouts: tap the bar to show the calendar. Does nothing where there is no bar (iPad, desktop, no workouts). Retried,
- * as a tap before the page is ready does nothing.
+ * Picks a day on the client's Training calendar (it must be on screen) and returns the Selected day card, which holds
+ * that day's workouts. Does nothing when the day is already the selected one. Retried, as a tap before the page is
+ * ready does nothing.
  */
-export async function showPhoneCalendar(page: Page) {
-  const bar = page.getByRole('button', { name: /(Show|Hide) calendar$/ });
-  // Wait for the page: either the bar or the calendar's view switch (no bar: nothing to do).
-  await expect(bar.or(page.getByRole('navigation', { name: 'Calendar view' })).filter({ visible: true }).first()).toBeVisible();
-  if (!(await bar.isVisible())) return;
+export async function openDay(page: Page, date: string): Promise<Locator> {
+  const card = page.locator(`[data-selected-day="${date}"]`);
+  // A dialog that has just closed takes its history step back first: that would undo the day picked meanwhile.
+  await expect(page).not.toHaveURL(/[?&]sheet=/);
+  // The calendar itself can take longer than the usual 5 s to load on a busy machine.
+  await expect(dayTile(page, date)).toBeVisible({ timeout: 20_000 });
   await expect(async () => {
-    if ((await bar.getAttribute('aria-expanded')) !== 'true') await bar.click();
-    await expect(bar).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+    if (!(await card.isVisible())) await dayTile(page, date).click();
+    await expect(card).toBeVisible({ timeout: 1000 });
   }).toPass();
+  return card;
 }

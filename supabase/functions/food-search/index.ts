@@ -1,11 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { FoodSnapshot } from '@caltracker/shared';
 import { z } from 'zod';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
 import {
   OFF_FIELDS,
   cachePayload,
+  type ImportedFood,
   canonicalBarcode,
   isUsdaSearchBody,
   offSnapshot,
@@ -69,7 +69,7 @@ const Request = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('barcode'), code: z.string().regex(/^[0-9]{8,14}$/) }),
 ]);
 
-export type Cached = { versionId: string; fetchedAt: string | null; snapshot: FoodSnapshot };
+export type Cached = { versionId: string; fetchedAt: string | null; snapshot: ImportedFood };
 export type Upstream = 'fdc' | 'off';
 export type SearchResult = ReturnType<typeof usdaSearchHits>;
 export type CachedSearch = { result: SearchResult; fetchedAt: string };
@@ -250,7 +250,7 @@ export function createHandler(deps: HandlerDeps) {
   const isFresh = (c: Cached, kind: 'usda' | 'off') =>
     c.fetchedAt !== null && clock() - Date.parse(c.fetchedAt) < FRESH_DAYS[kind] * 86_400_000;
 
-  const food = (source: 'usda' | 'off', sourceId: string, versionId: string, snapshot: FoodSnapshot) => ({
+  const food = (source: 'usda' | 'off', sourceId: string, versionId: string, snapshot: ImportedFood) => ({
     food: { source, source_id: sourceId, version_id: versionId, snapshot, ...(source === 'off' ? { attribution: OFF_ATTRIBUTION } : {}) },
   });
 
@@ -300,7 +300,7 @@ export function createHandler(deps: HandlerDeps) {
     }
   }
 
-  async function cacheAndReply(kind: 'usda' | 'off', sourceId: string, snapshot: FoodSnapshot) {
+  async function cacheAndReply(kind: 'usda' | 'off', sourceId: string, snapshot: ImportedFood) {
     let versionId: string;
     try {
       versionId = await store.cache(cachePayload(kind, sourceId, snapshot, new Date(clock()).toISOString()));
@@ -420,9 +420,12 @@ export function createHandler(deps: HandlerDeps) {
   };
 }
 
+/** A column's number; null stays null (unknown), where Number(null) would say 0. */
+const numOrNull = (v: number | null) => (v === null ? null : Number(v));
+
 type VersionRow = {
   id: string; name: string; brand: string | null; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
-  fiber_g: number; sugar_g: number; sat_fat_g: number; sodium_mg: number; micros: Record<string, number>;
+  fiber_g: number | null; sugar_g: number | null; sat_fat_g: number | null; sodium_mg: number | null; micros: Record<string, number>;
   servings: { label: string; grams: number }[]; source_fetched_at: string | null;
 };
 
@@ -452,7 +455,7 @@ export function createStore(admin: SupabaseClient, caller: (authHeader: string) 
           name: v.name, brand: v.brand, source: kind,
           per100g: {
             kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g),
-            fiber: Number(v.fiber_g), sugar: Number(v.sugar_g), satFat: Number(v.sat_fat_g), sodium: Number(v.sodium_mg),
+            fiber: numOrNull(v.fiber_g), sugar: numOrNull(v.sugar_g), satFat: numOrNull(v.sat_fat_g), sodium: numOrNull(v.sodium_mg),
             micros: v.micros ?? {},
           },
           servings: v.servings ?? [],

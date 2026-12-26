@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PausedNotice } from '@/components/billing/paused-notice';
 import { LiveRefresh, type LiveSource } from '@/components/live-refresh';
-import { viewFromCookie, openFromCookie, CALENDAR_OPEN_COOKIE, CALENDAR_VIEW_COOKIE } from '@/components/calendar/view-cookie';
+import { viewFromCookie, CALENDAR_VIEW_COOKIE } from '@/components/calendar/view-cookie';
 import { ClientHeader } from '@/app/(coach)/clients/[clientId]/client-header';
 import { ClientTabs } from '@/app/(coach)/clients/[clientId]/client-tabs';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
@@ -46,12 +46,13 @@ import { oldLinkTarget, shellTitle } from './old-links';
 /**
  * A plain click on a link to one of this page's own addresses opens it in place (Next.js's Link sees the click was
  * handled and leaves it). The tabs replace the history entry, as their links ask (data-shell-replace). Another tab
- * starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}).
+ * starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}). A link marked
+ * data-shell-own opens its address itself (the calendar's, which wait for a save on its way).
  */
 function openInPlace(e: MouseEvent<HTMLElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.('a[href]');
-  if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+  if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-shell-own')) return;
   if (moveInPlace(a.href, { replace: a.hasAttribute('data-shell-replace') })) e.preventDefault();
 }
 
@@ -85,7 +86,7 @@ async function loadTab(supabase: ReturnType<typeof createBrowserSupabase>, coach
       return data ? (c: ClientRef) => <OverviewTab client={c} coach={coach} data={data} /> : none();
     }
     case 'training': {
-      const query = trainingQuery(params, viewFromCookie(cookie(CALENDAR_VIEW_COOKIE), coach.userId), openFromCookie(cookie(CALENDAR_OPEN_COOKIE), coach.userId));
+      const query = trainingQuery(params, viewFromCookie(cookie(CALENDAR_VIEW_COOKIE), coach.userId));
       const data = await loadTraining(supabase, coach, clientId, client, query);
       return data ? (c: ClientRef) => <TrainingTab client={c} coach={coach} data={data} query={query} /> : none();
     }

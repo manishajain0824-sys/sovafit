@@ -162,6 +162,7 @@ export function PinnedFormsSheet({
         <button
           type="button"
           className={styles.dragHandle}
+          data-no-sheet-pull=""
           aria-label={`Reorder ${f.name}`}
           aria-describedby={hintId}
           onPointerDown={onHandleDown(f.id)}

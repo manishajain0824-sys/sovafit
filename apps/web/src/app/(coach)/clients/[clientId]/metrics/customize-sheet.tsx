@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
@@ -82,6 +82,8 @@ export function CustomizeSheet({
   const lockId = useId();
   const addFormId = useId();
   const [adding, setAdding] = useState(false);
+  // Delete / Show for all clients is saving: the sheet stays open until it is done.
+  const [confirming, setConfirming] = useState(false);
   const [addNamed, setAddNamed] = useState(false);
   // Kept here so every change shows at once; each one is saved in order behind it.
   const [defaultLayout, setDefaultLayout] = useState<MetricLayout | null>(layouts.defaultLayout);
@@ -95,6 +97,7 @@ export function CustomizeSheet({
     setPanelState(p);
     setPanelDirty(false);
     setAdding(false);
+    setConfirming(false);
     setAddNamed(false);
   };
   // Shown for all clients here, before the page's data catches up.
@@ -346,6 +349,7 @@ export function CustomizeSheet({
       subtitle="Choose which metrics show on the Metrics tab, and their order."
       onClose={onClose}
       dirty={panelDirty}
+      busy={adding || confirming}
       discardText={panel?.kind === 'rename' ? 'The new name isn’t saved yet.' : 'The metric you typed isn’t added yet.'}
       noKeyboardOnTouch
       footer={
@@ -452,6 +456,7 @@ export function CustomizeSheet({
                         type="button"
                         aria-label={`Reorder ${t.def.label}`}
                         className={cx(pin.dragHandle, styles.onHold)}
+                        data-no-sheet-pull=""
                         {...onHold}
                         aria-describedby={locked ? `${hintId} ${lockId}` : hintId}
                         onPointerDown={onHandleDown(t.def.key, g.id)}
@@ -546,6 +551,7 @@ export function CustomizeSheet({
             key={panel.tile.def.key}
             tile={panel.tile}
             onDirty={setPanelDirty}
+            onBusy={setConfirming}
             submit={(newName) => enqueue(() => renameCustomMetric(customId(panel.tile.def.key), newName))}
             onDone={(newName) => {
               setPanel(null);
@@ -567,6 +573,7 @@ export function CustomizeSheet({
               setPanel(null);
               setNotice({ text: `${panel.tile.def.label} deleted. Its history is kept.` });
             }}
+            onBusy={setConfirming}
             onCancel={() => setPanel(null)}
           />
         ) : panel?.kind === 'widen' ? (
@@ -582,6 +589,7 @@ export function CustomizeSheet({
               setPanel(null);
               setNotice({ text: `${panel.tile.def.label} shows for all clients.` });
             }}
+            onBusy={setConfirming}
             onCancel={() => setPanel(null)}
           />
         ) : (
@@ -678,7 +686,7 @@ export function NewMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = [name, unit, min, max].some((v) => v.trim() !== '');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  useEffect(() => onBusy(busy), [busy, onBusy]);
+  useLayoutEffect(() => onBusy(busy), [busy, onBusy]); // before the button says so: Esc right then must not close
   const named = name.trim() !== '';
   useEffect(() => onNamed(named), [named, onNamed]);
   const shownUnit = rangeUnit(kind, unit, units);
@@ -755,12 +763,14 @@ function RenameMetricForm({
   onDone,
   onCancel,
   onDirty,
+  onBusy,
 }: {
   tile: MetricTile;
   submit: (name: string) => Promise<Outcome>;
   onDone: (name: string) => void;
   onCancel: () => void;
   onDirty: (dirty: boolean) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const ref = usePanelFocus();
   const [name, setName] = useState(tile.def.label);
@@ -768,6 +778,10 @@ function RenameMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = name.trim() !== tile.def.label;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useLayoutEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
 
   async function rename() {
     if (!dirty) return onCancel();
@@ -820,6 +834,7 @@ function ConfirmPanel({
   fallback,
   submit,
   onDone,
+  onBusy,
   onCancel,
 }: {
   title: string;
@@ -830,12 +845,17 @@ function ConfirmPanel({
   fallback: ErrorCode;
   submit: () => Promise<Outcome>;
   onDone: () => void;
+  onBusy: (busy: boolean) => void;
   onCancel: () => void;
 }) {
   const ref = usePanelFocus();
   const textId = useId();
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
 
   async function run() {
     setBusy(true);

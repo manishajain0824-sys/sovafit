@@ -4,11 +4,13 @@ import { useId, useRef, useState } from 'react';
 import {
   FORM_MAX_OPTIONS,
   FORM_OPTION_MAX,
+  FORM_QUESTION_HELP_MAX,
   FORM_QUESTION_TITLE_MAX,
   FORM_QUESTION_TYPES,
   FORM_TYPE_LABELS,
   followUpParents,
   newOption,
+  withQuestionHelp,
   withQuestionType,
   type FormDoc,
   type FormQuestion,
@@ -46,6 +48,7 @@ export function QuestionDialog({
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const titleId = useId();
+  const helpId = useId();
   const [q, setQ] = useState<FormQuestion>(question);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -64,7 +67,7 @@ export function QuestionDialog({
     setTouched(true);
     if (titleMissing || optionsMissing) return;
     const clean: FormQuestion = {
-      ...q,
+      ...withQuestionHelp(q, q.help ?? ''),
       title: q.title.trim(),
       ...(choice ? { options: (q.options ?? []).map((o) => ({ ...o, label: o.label.trim() })).filter((o) => o.label !== '') } : {}),
     };
@@ -91,7 +94,7 @@ export function QuestionDialog({
       titleSafe
       subtitle={sectionTitle}
       onClose={onClose}
-      dirty={dirty && !isNew}
+      dirty={dirty}
       size="wide"
       fullScreenOnPhone
       footer={
@@ -127,6 +130,24 @@ export function QuestionDialog({
               ⚠ Type the question.
             </p>
           ) : null}
+        </div>
+
+        <div className={styles.field}>
+          <div className={styles.fieldHead}>
+            <label htmlFor={helpId} className={styles.label}>
+              Help line <span className={styles.labelNote}>(optional)</span>
+            </label>
+            <span className={styles.count} data-count="">{`${(q.help ?? '').length}/${FORM_QUESTION_HELP_MAX}`}</span>
+          </div>
+          <textarea
+            id={helpId}
+            className={`${styles.input} ${styles.helpInput}`}
+            rows={2}
+            value={q.help ?? ''}
+            maxLength={FORM_QUESTION_HELP_MAX}
+            placeholder="Shown under the question."
+            onChange={(e) => set({ help: e.target.value })}
+          />
         </div>
 
         <div className={styles.field} role="radiogroup" aria-label="Type">
