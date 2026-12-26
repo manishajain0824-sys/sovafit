@@ -1,4 +1,4 @@
--- Billing audit 21 Dec 2026, PR D (20261222100000_billing_audit_d.sql), M4: a coach with a live Razorpay subscription
+-- Billing audit 21 Dec 2026, PR D (20261224232000_billing_audit_d.sql), M4: a coach with a live Razorpay subscription
 -- cannot be deleted until it is cancelled.
 begin;
 select plan(10);

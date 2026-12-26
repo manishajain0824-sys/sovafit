@@ -1,3 +1,5 @@
+set local lock_timeout = '5s';
+
 -- Billing step 3, PR 4 review fix: a workspace can create at most 5 Razorpay subscriptions an hour through checkout
 -- (alternating tier / interval would otherwise create one per call). A checkout that reuses an unpaid subscription
 -- creates nothing and is not counted. It also returns recent_subscription_ids (this workspace's unpaid-as-far-as-we-know

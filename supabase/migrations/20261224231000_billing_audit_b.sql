@@ -1,3 +1,5 @@
+set local lock_timeout = '5s';
+
 -- Billing audit (21 Dec 2026), PR B: M5, M1, M2.
 --   M5  signed-in coaches (staff too) could read razorpay ids, normalised_email, signup_ip_country, comp_reason,
 --       market_flag and promo_discount of the workspace_billing row: those columns are no longer granted.

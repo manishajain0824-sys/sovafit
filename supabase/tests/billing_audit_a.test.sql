@@ -1,4 +1,4 @@
--- Billing audit 21 Dec 2026, PR A (20261221800000_billing_audit_a.sql): H1 a refund or lost dispute lapses the plan only
+-- Billing audit 21 Dec 2026, PR A (20261224230000_billing_audit_a.sql): H1 a refund or lost dispute lapses the plan only
 -- for the current subscription's latest payment; H2 a cancel keeps the tier until the paid period ends and an hourly job
 -- then drops it; H3 a charge the webhook refused (facts.mismatch) is still recorded and invoiced, the flag is readable.
 begin;

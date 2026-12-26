@@ -1,4 +1,4 @@
--- Billing audit 21 Dec 2026, PR B (20261221900000_billing_audit_b.sql): M5 secrets columns of workspace_billing are not
+-- Billing audit 21 Dec 2026, PR B (20261224231000_billing_audit_b.sql): M5 secrets columns of workspace_billing are not
 -- readable by coaches; M1 a trial ending with a Solo subscription waiting keeps its limit for 48 h and sends no
 -- "trial ended" email; M2 the reconcile claim and the admin "needs attention" list.
 begin;

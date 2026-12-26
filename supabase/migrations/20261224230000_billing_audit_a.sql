@@ -1,3 +1,5 @@
+set local lock_timeout = '5s';
+
 -- Billing audit (21 Dec 2026), PR A: H1, H2 and the database half of H3.
 --   H1  a refund / lost dispute lapses the plan only when it is the latest payment of the CURRENT subscription;
 --       any other refunded payment is marked refunded and the event flagged '<intent>_not_current_payment'.

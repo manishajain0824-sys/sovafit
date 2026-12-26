@@ -1,3 +1,5 @@
+set local lock_timeout = '5s';
+
 -- Billing audit (21 Dec 2026), PR D, M4: a coach with a live Razorpay subscription cannot be deleted until it is cancelled
 -- (the delete used to remove the billing row while the mandate kept charging). Same function as 20261128000300 plus one case.
 -- Deploy: migration only. Billing stays off.
