@@ -144,7 +144,7 @@ export function ClockWheel({ value, label, onPick }: { value: number | null; lab
     setPlace(placeClock(window.innerHeight - r.bottom, r.top, rowOf(col)));
   }, []);
   return (
-    <div ref={ref} className={styles.clockWheel} data-testid="clock-wheel" data-side={place.side} onPointerDown={keep} onMouseDown={keep}>
+    <div ref={ref} className={styles.clockWheel} data-testid="clock-wheel" data-no-sheet-pull="" data-side={place.side} onPointerDown={keep} onMouseDown={keep}>
       <Column label={`${label} minutes`} values={MINUTES} picked={minutes} rows={place.rows} onPick={(m) => onPick(joinClock(m, seconds))} />
       <span className={styles.clockColon} aria-hidden="true">
         :

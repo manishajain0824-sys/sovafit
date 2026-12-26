@@ -2,10 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
-import { seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
+import { dayTile, openDay, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
-// Head coach, 5 Dec: "Swap…" on a planned workout's ⋯ menu (calendar cards and the day pop-up, the phone's Last/Next
-// cards, the Overview's Today card) picks a library workout that replaces it on the same day, for the same client, in
+// Head coach, 5 Dec: "Swap…" on a planned workout's ⋯ menu (the calendar's selected day, the Overview's
+// Today card) picks a library workout that replaces it on the same day, for the same client, in
 // one step. Not for done, in-progress or client-added workouts. Each test makes its own client.
 // SWAP_SHOTS_DIR=<folder> also saves review screenshots (Light and Dark) of the menu, the picker and the swapped card.
 
@@ -69,14 +69,12 @@ async function expectSwapped(o: { workoutId: string; clientId: string; date: str
   expect(blocksLeft.data).toHaveLength(1);
 }
 
-const cards = (page: Page) => page.getByRole('region', { name: 'Last and next workout' });
-
 test.describe('phone (390)', () => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { defaultBrowserType, ...iphone13 } = devices['iPhone 13'];
   test.use({ ...iphone13, viewport: { width: 390, height: 844 } });
 
-  test('the Next workout card ⋯ → Swap… → a library workout replaces it on the same day; focus comes back to its ⋯', async ({ page }) => {
+  test('the selected day\'s ⋯ → Swap… → a library workout replaces it on the same day; focus comes back to its ⋯', async ({ page }) => {
     test.slow();
     const s = await newClient(page, 'SwapCard');
     const doneName = `Done ${s.tag}`;
@@ -85,13 +83,15 @@ test.describe('phone (390)', () => {
     const nextName = `Corrective ${s.tag}`;
     const nextId = await s.planned(nextName, s.today);
 
-    await page.goto(`/clients/${s.clientId}/training`);
-    // A done workout (the Last card) has no Swap.
-    await cards(page).getByRole('button', { name: `Options for ${doneName}` }).click();
+    // Yesterday can be in the week before: 2 weeks from there.
+    await page.goto(`/clients/${s.clientId}/training?view=2w&from=${addDays(s.today, -1)}`);
+    // A done workout has no Swap.
+    await (await openDay(page, addDays(s.today, -1))).getByRole('button', { name: `Options for ${doneName}` }).click();
     await expect(page.getByRole('menu', { name: `Options for ${doneName}` }).getByRole('menuitem', { name: 'Swap…' })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    const button = cards(page).getByRole('button', { name: `Options for ${nextName}` });
+    const day = await openDay(page, s.today);
+    const button = day.getByRole('button', { name: `Options for ${nextName}` });
     await button.click();
     const menu = page.getByRole('menu', { name: `Options for ${nextName}` });
     await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
@@ -118,10 +118,8 @@ test.describe('phone (390)', () => {
     await expect(page.getByText(`Swapped ${nextName} for ${s.libName} on `)).toBeVisible();
     await expectSwapped({ workoutId: nextId, clientId: s.clientId, date: s.today, libName: s.libName, oldName: nextName });
     // The card shows the new workout, still today, and focus is on its ⋯.
-    const swapped = cards(page).getByRole('button', { name: `Options for ${s.libName}` });
+    const swapped = day.getByRole('button', { name: `Options for ${s.libName}` });
     await expect(swapped).toBeFocused();
-    // The Next card's tag reads ", Today" to a screen reader.
-    await expect(cards(page).getByText(/^,?\s*Today$/)).toBeVisible();
     await shot(page, 'toast');
     await page.getByRole('button', { name: 'Dismiss' }).click();
     await shot(page, 'after-swap-card');
@@ -149,9 +147,8 @@ test.describe('phone (390)', () => {
 
     // Started (in progress): the menu has no Swap.
     await seedLog(admin, { workspaceId, clientId: s.clientId, name: s.libName, plannedWorkoutId: id, status: 'in_progress', startedAt: new Date(Date.now() - 600_000).toISOString(), loggedBy: s.clientId });
-    // The week view's card (on a phone, an open calendar hides the Last/Next cards).
     await page.goto(`/clients/${s.clientId}/training?view=1w&from=${s.today}`);
-    const live = page.locator(`[data-date="${s.today}"]`).getByRole('button', { name: `Options for ${s.libName}` });
+    const live = (await openDay(page, s.today)).getByRole('button', { name: `Options for ${s.libName}` });
     await live.click();
     const liveMenu = page.getByRole('menu', { name: `Options for ${s.libName}` });
     await expect(liveMenu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
@@ -162,14 +159,14 @@ test.describe('phone (390)', () => {
 test.describe('wide (1440)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('a week-view calendar card ⋯ → Swap… replaces it on its day; focus comes back to its ⋯', async ({ page }) => {
+  test('in the week view, a workout\'s ⋯ → Swap… replaces it on its day; focus comes back to its ⋯', async ({ page }) => {
     test.slow();
     const s = await newClient(page, 'SwapWeek');
     const day = addDays(s.today, 2);
     const name = `Upper ${s.tag}`;
     const id = await s.planned(name, day);
     await page.goto(`/clients/${s.clientId}/training?view=1w&from=${day}`);
-    const cell = page.locator(`[data-date="${day}"]`);
+    const cell = await openDay(page, day);
     const button = cell.getByRole('button', { name: `Options for ${name}` });
     await button.click();
     const menu = cell.getByRole('menu', { name: `Options for ${name}` });
@@ -197,7 +194,7 @@ test.describe('wide (1440)', () => {
     await shot(page, 'after-swap-card');
   });
 
-  test("a busy day's pop-up: Swap… on the middle workout keeps the day's order", async ({ page }) => {
+  test("a busy day: Swap… on the middle workout keeps the day's order", async ({ page }) => {
     test.slow();
     const s = await newClient(page, 'SwapBusy');
     const day = addDays(s.today, 1);
@@ -208,10 +205,9 @@ test.describe('wide (1440)', () => {
       await new Promise((r) => setTimeout(r, 20));
     }
     await page.goto(`/clients/${s.clientId}/training?view=1w&from=${day}`);
-    const cell = page.locator(`[data-date="${day}"]`);
-    await cell.getByRole('button', { name: /^\+2 more/ }).click();
-    const details = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: `Options for ${names[1]}` }) });
-    await details.getByRole('button', { name: `Options for ${names[1]}` }).click();
+    const cell = await openDay(page, day);
+    await expect(dayTile(page, day)).toHaveAccessibleName(/, 3 workouts$/);
+    await cell.getByRole('button', { name: `Options for ${names[1]}` }).click();
     await page.getByRole('menu', { name: `Options for ${names[1]}` }).getByRole('menuitem', { name: 'Swap…' }).click();
     const dialog = page.getByRole('dialog', { name: `Swap ${names[1]}` });
     await dialog.getByRole('button', { name: s.libName }).first().click();
@@ -219,9 +215,8 @@ test.describe('wide (1440)', () => {
     await expectSwapped({ workoutId: ids[1]!, clientId: s.clientId, date: day, libName: s.libName, oldName: names[1]! });
     const order = await admin.from('workouts').select('id').eq('client_id', s.clientId).eq('scheduled_on', day).order('created_at').order('id');
     expect(order.data?.map((r) => r.id)).toEqual(ids);
-    // The pop-up again: the same three, in the same order, the middle one swapped.
-    await cell.getByRole('button', { name: /^\+2 more/ }).click();
-    await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText([new RegExp(names[0]!), new RegExp(s.libName), new RegExp(names[2]!)]);
+    // The same three, in the same order, the middle one swapped.
+    await expect(cell.getByRole('listitem')).toHaveText([new RegExp(names[0]!), new RegExp(s.libName), new RegExp(names[2]!)]);
   });
 
   test('no Swap for a done, an in-progress or a client-added workout; month view offers it for a planned one', async ({ page }) => {
@@ -234,27 +229,32 @@ test.describe('wide (1440)', () => {
     const liveId = await s.planned(liveName, addDays(s.today, 1));
     await seedLog(admin, { workspaceId, clientId: s.clientId, name: liveName, plannedWorkoutId: liveId, status: 'in_progress', startedAt: new Date(Date.now() - 600_000).toISOString(), loggedBy: s.clientId });
     const ownName = `Own ${s.tag}`;
-    await seedLog(admin, { workspaceId, clientId: s.clientId, name: ownName, startedAt: new Date(Date.now() - 7_200_000).toISOString(), finishedAt: new Date(Date.now() - 3_000_000).toISOString(), loggedBy: s.clientId });
+    // This one has no planned day: the calendar puts it on the day it finished. 50 minutes ago is yesterday until 00:50, so never before today began.
+    const dayStart = await page.evaluate((d) => new Date(`${d}T00:00:00`).getTime(), s.today);
+    const ownFinish = new Date(Math.max(Date.now() - 3_000_000, dayStart)).toISOString();
+    await seedLog(admin, { workspaceId, clientId: s.clientId, name: ownName, startedAt: new Date(Date.now() - 7_200_000).toISOString(), finishedAt: ownFinish, loggedBy: s.clientId });
     const planName = `Plan ${s.tag}`;
     await s.planned(planName, addDays(s.today, 2));
 
-    const noSwap = async (name: string) => {
-      const button = page.getByRole('button', { name: `Options for ${name}` }).filter({ visible: true });
+    const noSwap = async (name: string, date: string) => {
+      const card = await openDay(page, date);
+      await expect(card.getByText(name, { exact: true })).toBeVisible();
+      const button = card.getByRole('button', { name: `Options for ${name}` });
       if ((await button.count()) === 0) return; // no menu at all (nothing to swap)
-      await button.first().click();
+      await button.click();
       const menu = page.getByRole('menu', { name: `Options for ${name}` });
       await expect(menu.getByRole('menuitem').first()).toBeVisible();
       await expect(menu.getByRole('menuitem', { name: 'Swap…' })).toHaveCount(0);
       await page.keyboard.press('Escape');
     };
     await page.goto(`/clients/${s.clientId}/training?view=2w&from=${s.today}`);
-    await expect(page.getByText(planName, { exact: true }).first()).toBeVisible();
-    await noSwap(doneName);
-    await noSwap(liveName);
-    await noSwap(ownName);
+    await expect((await openDay(page, addDays(s.today, 2))).getByText(planName, { exact: true })).toBeVisible();
+    await noSwap(doneName, s.today);
+    await noSwap(liveName, addDays(s.today, 1));
+    await noSwap(ownName, s.today);
 
     await page.goto(`/clients/${s.clientId}/training?view=month&from=${addDays(s.today, 2)}`);
-    const cell = page.locator(`[data-date="${addDays(s.today, 2)}"]`);
+    const cell = await openDay(page, addDays(s.today, 2));
     await cell.getByRole('button', { name: `Options for ${planName}` }).click();
     await expect(cell.getByRole('menu', { name: `Options for ${planName}` }).getByRole('menuitem', { name: 'Swap…' })).toBeVisible();
   });

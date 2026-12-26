@@ -1,7 +1,7 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { addDays, formatPlainDay } from '@caltracker/shared';
 import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
+import { openDay, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Round 2 mockups #2 and #5: the session logger's unticked-sets warning and Discard confirm, and one phone pattern
 // for pop-up windows (full screen, ✕ at the top, buttons stuck to the bottom, quick days first, no keyboard on open).
@@ -162,7 +162,7 @@ test.describe('pop-up windows', () => {
     const name = `Move quick ${unique()}`;
     created.workouts.push(await seedSectionedWorkout(admin, { workspaceId, clientId: client, name, scheduledOn: today, sections: [], blocks: [{ exercises: ['Barbell Squat'] }] }));
     await page.goto(`/clients/${client}/training?view=2w`);
-    const cell = page.locator(`[data-date="${today}"]`);
+    const cell = await openDay(page, today);
     await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
     await cell.getByRole('menuitem', { name: 'Move to…' }).click();
 

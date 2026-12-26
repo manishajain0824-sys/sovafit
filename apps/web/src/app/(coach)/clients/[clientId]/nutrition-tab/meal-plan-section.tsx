@@ -218,6 +218,7 @@ function EditDayDialog({ assignmentId, planMeals, dates, today, onDone, onClose 
       subtitle="Change one meal for this client only. The plan itself stays as it is."
       onClose={onClose}
       busy={pending}
+      dirty={Object.values(line).some((v) => v.trim() !== '')}
       size="medium"
       footer={
         <>

@@ -80,6 +80,7 @@ function fakeAdmin(o: {
           invited.push({ email, options });
           return Promise.resolve(o.invite ?? { data: { user: { id: NEW_USER } }, error: null });
         },
+        updateUserById: () => Promise.resolve({ data: {}, error: null }),
         deleteUser: (id: string) => {
           deletedUsers.push(id);
           return Promise.resolve({ data: {}, error: o.deleteUserError?.[id] ?? null });

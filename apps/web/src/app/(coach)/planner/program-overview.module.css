@@ -1,5 +1,7 @@
 /* Program Overview (Planner). Colours, radii and sizes only via var(--ct-*). */
-.overview { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); min-width: 0; }
+.overview { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: linear-gradient(0deg, var(--ct-tile-wash-from), var(--ct-tile-wash-to) 55%), var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); min-width: 0; }
+/* The curved left accent line (small-card rule), as the kit's row card draws it. */
+.overview::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 16px; border-radius: var(--ct-radius-card) 0 0 var(--ct-radius-card); border-left: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .title { margin: 0; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
 .subtitle { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
@@ -21,18 +23,23 @@
 .fillOther { background: var(--ct-text2); opacity: 0.5; }
 .barValue { font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: right; font-variant-numeric: tabular-nums; }
 .more { align-self: flex-start; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-3); border: 0; background: transparent; color: var(--ct-brand); font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.keyWorking, .keyOther { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.keyWorking, .keyOther { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .keyWorking { background: var(--ct-brand); }
-.keyOther { background: var(--ct-text2); opacity: 0.5; margin-left: var(--ct-space-2); }
+.keyOther { background: var(--ct-text2); opacity: 0.5; }
 .empty { margin: 0; color: var(--ct-text2); }
 
+.ringRow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--ct-space-4); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
 .ringBox { position: relative; margin: 0; width: 112px; height: 112px; flex: none; }
 .ring { width: 100%; height: 100%; }
-.ringTrack { fill: none; stroke: var(--ct-fill); stroke-width: 9; }
-.ringArc { fill: none; stroke: var(--ct-brand); stroke-width: 9; stroke-linecap: round; }
+.ringTrack { fill: none; stroke: var(--ct-track); stroke-width: 9; }
+.ringArc, .ringOther { fill: none; stroke-width: 9; stroke-linecap: butt; }
+.ringArc { stroke: var(--ct-brand); }
+.ringOther { stroke: var(--ct-text2); opacity: 0.5; }
 .ringText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.ringText strong { font-size: var(--ct-size-body); color: var(--ct-text); }
-.ringSub { color: var(--ct-text); }
-
-@media (max-width: 520px) { .ringBox { margin: 0 auto; } }
+.ringText strong { font-family: var(--ct-font-serif), Georgia, serif; font-size: 24px; font-weight: 700; color: var(--ct-text); line-height: 1.1; }
+.ringText span { font-size: 13px; }
+.split { list-style: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); font-size: var(--ct-size-body); color: var(--ct-text); }
+.splitItem { display: flex; align-items: baseline; gap: var(--ct-space-2); min-width: 0; line-height: 1.4; }
+/* The dot sits on the first line of its text, also when the text wraps. */
+.splitItem .keyWorking, .splitItem .keyOther { align-self: flex-start; margin-top: calc(0.7em - 4px); }
+.splitNum { font-weight: 800; font-variant-numeric: tabular-nums; }

@@ -6,7 +6,7 @@ import { WEB_URL, serviceClient, signInAsCoach } from './helpers';
 
 // Luca's feedback (forms and assessment fixes), at iPhone (390), iPad (820) and desktop (1280):
 // 1. "Who is it for?" has a clear "Someone else" row (a walk-in or trial: type their name); the search finds clients.
-// 2. ✕ on a form being filled in asks "Leave this form?": Keep draft, Discard form (with 5 s of Undo), Keep filling in.
+// 2. ‹ Forms (or Back on section 1) on a form being filled in asks "Leave this form?": Keep draft, Discard form (with 5 s of Undo), Keep filling in.
 // 3. The assessment test screen: the how-to behind a ? next to the name; the scoring in two columns on iPad and desktop.
 // FORMS_FIX_SHOTS=<dir> saves screenshots there, in dark and light (else only dark runs).
 
@@ -68,15 +68,15 @@ for (const { size, use } of SIZES) {
         await page.getByRole('group', { name: 'Main goal' }).getByRole('checkbox', { name: 'Get stronger' }).click();
         await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
 
-        // ✕ › Keep draft: back to Filled, still there.
-        await page.getByRole('button', { name: 'Close form' }).click();
+        // Back on section 1 › Keep draft: back to Filled, still there.
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
         const leave = page.getByRole('alertdialog', { name: 'Leave this form?' });
         await expect(leave).toContainText(/You've answered 1 of \d+ questions\./);
         await shot(page, `2-leave-${size}-${theme}`);
         await leave.getByRole('button', { name: 'Keep filling in' }).click();
         await expect(leave).toHaveCount(0);
         await expect(page).toHaveURL(new RegExp(`/forms/filled/${formId}$`));
-        await page.getByRole('button', { name: 'Close form' }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
         await leave.getByRole('button', { name: 'Keep draft' }).click();
         await expect(page).toHaveURL(/\/forms\?view=filled$/);
         const row = page.getByTestId('filled-row').filter({ hasText: person });
@@ -85,7 +85,7 @@ for (const { size, use } of SIZES) {
         // Discard, then Undo: the form is kept and opens again.
         await row.first().click();
         await expect(page).toHaveURL(new RegExp(`/forms/filled/${formId}$`));
-        await page.getByRole('button', { name: 'Close form' }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
         await leave.getByRole('button', { name: 'Discard form' }).click();
         await expect(page).toHaveURL(/\/forms\?view=filled$/);
         const toast = page.getByRole('status').filter({ hasText: 'Form discarded' });
@@ -98,8 +98,9 @@ for (const { size, use } of SIZES) {
         expect(await formCount(formId)).toBe(1);
 
         // Discard for real: gone once the toast is done, with its answers.
-        await page.getByRole('button', { name: 'Close form' }).click();
-        await leave.getByRole('button', { name: 'Discard form' }).click();
+        // "…" › Discard form discards at once (same 5 s of Undo).
+        await page.getByRole('button', { name: 'Form options' }).click();
+        await page.getByRole('menuitem', { name: 'Discard form' }).click();
         await expect(toast).toBeVisible();
         expect(await formCount(formId)).toBe(1);
         await expect(toast).toHaveCount(0, { timeout: 10_000 });

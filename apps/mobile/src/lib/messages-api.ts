@@ -3,9 +3,10 @@
 import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
-import { isNetworkFailure } from './network-failure';
+import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
+import { hasSession } from './has-session';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
 
@@ -105,8 +106,8 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType, upsert: false });
   // A retry finds the photo already there: that is a success.
   if (error && !isAlreadyUploaded(error)) {
-    // No signal keeps the message "Sending…" (it goes out when the phone reconnects); anything else needs a tap on Retry.
-    if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+    // No signal (or a lost sign-in, HTTP 401) keeps the message "Sending…" (it goes out later); anything else needs a tap on Retry.
+    if (isNetworkFailure(error) || isStorageSignedOut(error, await hasSession())) throw new OutboxSendError('network', error.message);
     // Coach billing: the coach paused this account. The photo waits like no signal (never dropped).
     if (isPausedRefusal(error)) {
       reportPausedRefusal();
@@ -125,7 +126,7 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
 export async function insertMessage(row: NewMessage, me: string): Promise<MessageRowLite> {
   // workspace_id is required by the generated Insert type, but a trigger copies it from the conversation (no client
   // has the privilege to set it), so the narrow row is cast.
-  const { data, error } = await supabase.from('messages').insert(row as MessageInsert).select(MESSAGE_COLUMNS).single();
+  const { data, error, status } = await supabase.from('messages').insert(row as MessageInsert).select(MESSAGE_COLUMNS).single();
   if (!error) return data;
   if (error.code === '23505') {
     const again = await supabase
@@ -135,10 +136,10 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
       .eq('client_msg_id', row.client_msg_id as string)
       .single();
     if (!again.error) return again.data;
-    if (isNetworkFailure(again.error)) throw new OutboxSendError('network', again.error.message);
+    if (isNetworkFailure(again.error) || isSignedOutAnswer(again.status)) throw new OutboxSendError('network', again.error.message);
     throw new OutboxSendError('refused', "Couldn't send. Please try again.");
   }
-  if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isSignedOutAnswer(status)) throw new OutboxSendError('network', error.message);
   // The per-user message limit: a tap on Retry in a minute sends it.
   if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
   // Coach billing (step 4): the coach paused this account. Never dropped: it waits like a message with no signal and
@@ -154,7 +155,8 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
 /** Uploads an entry's photos (full + thumbnail), then inserts the message. Safe to repeat. */
 export async function sendEntry(entry: OutboxEntry, workspaceId: string): Promise<MessageRowLite> {
   const me = await myId().catch(() => {
-    throw new OutboxSendError('refused', 'You are signed out. Sign in again.');
+    // A failed refresh leaves no user: nothing was refused yet, so it waits like no signal (a real sign-out is handled by the screens).
+    throw new OutboxSendError('network', 'You are signed out. Sign in again.');
   });
   const imagePaths: string[] = [];
   for (const p of entry.photos) {

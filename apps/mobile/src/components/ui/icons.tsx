@@ -94,9 +94,9 @@ export function SummaryIcon({ size = 18, color = palette.ink }: { size?: number;
 }
 
 /** A tick, drawn inside the Share sheet's square check box. */
-export function TickIcon({ size = 14, color = palette.ink }: { size?: number; color?: ColorValue }) {
+export function TickIcon({ size = 14, color = palette.ink, strokeWidth = 3.2 }: { size?: number; color?: ColorValue; /** Of the icon's 24 units. */ strokeWidth?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d="M5 12.5l4.5 4.5L19 7.5" />
     </Svg>
   );

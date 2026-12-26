@@ -10,6 +10,8 @@ vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon', PlusMark: 'Pl
 vi.mock('./food-ui', () => ({ FoodSmallPlusButton: 'FoodSmallPlusButton' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 vi.mock('./tab-icons', () => ({ ThinChevron: 'ThinChevron' }));
+vi.mock('./more-nutrients', () => ({ MoreNutrients: 'MoreNutrients' }));
+vi.mock('@/lib/food-logic', () => ({ nutrientsOfMeals: () => 'sum' }));
 
 const { mealEntries, foodNamesLine, foodLines, entryLines, mealSummary } = await import('./meals-card');
 

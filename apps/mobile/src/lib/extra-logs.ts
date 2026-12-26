@@ -1,5 +1,5 @@
 // Extra workouts: the client's logs that are not of a planned workout and replace none (workout_id and
-// replaces_workout_id both null), e.g. a rest day's "Log a workout anyway" or Workouts' "+ Log a workout not on the
+// replaces_workout_id both null), e.g. a rest day's "+ Add a workout" or Workouts' "+ Log a workout not on the
 // plan". They have no planned day, so they go on the day they finished in the phone's own time zone (the day they
 // started while still in progress), as History, the streak and the coach's calendar count them. Pure, so it is unit
 // tested; log-api.ts reads them, Today and Workouts show them.

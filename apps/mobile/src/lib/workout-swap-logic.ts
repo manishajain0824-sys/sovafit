@@ -117,10 +117,20 @@ export function withoutAlternates(program: readonly ProgramChoice[], alternates:
 export const exerciseCountLabel = (n: number): string => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
 
 /**
- * "+ Log a workout not on the plan" (Workouts) and "Log a workout anyway" (Today's rest day): this build shows them only
+ * "+ Log a workout not on the plan" (Workouts) and "+ Add a workout" (today's rest day): this build shows them only
  * when the coach allows swapping. Older builds keep showing them (the server never blocks them).
  */
 export const logUnplannedVisible = (allowSwap: boolean): boolean => allowSwap;
+
+/**
+ * Where the Workouts tab offers a workout that isn't planned (approved 24 Dec 2026): on today's rest day, "+ Add a
+ * workout" on the day's card; on every other day the "Add a Different Workout" pill lower down. Never both, and neither
+ * when the coach doesn't allow swapping. `rest`: the day is loaded and has nothing planned and nothing logged.
+ */
+export function addWorkoutPlace(day: { selected: string; today: string; rest: boolean; allowSwap: boolean }): 'card' | 'pill' | null {
+  if (!logUnplannedVisible(day.allowSwap)) return null;
+  return day.rest && day.selected === day.today ? 'card' : 'pill';
+}
 
 /** A log done instead of a planned workout, as the phone knows it. */
 export type SwapLog = { logId: string; name: string; kind: LogSwap['kind']; status: Exclude<LogStatus, 'discarded'> };
@@ -169,8 +179,8 @@ export function swapSheetIntro(plannedName: string, withoutStart = true): string
 }
 
 /**
- * The sheet's title and line under it. With a planned workout it swaps that one; with none (null: a rest day's "Log a
- * workout anyway", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
+ * The sheet's title and line under it. With a planned workout it swaps that one; with none (null: a rest day's "+ Add a
+ * workout", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
  * marked "Swapped".
  */
 export function swapSheetCopy(
@@ -235,14 +245,7 @@ export function usableFrom(rows: readonly { id: string; workspace_id: string | n
 }
 
 // Swap without starting it (spec 2026-12-02): the workout picked in the sheet is stored on the server (planned_swaps)
-// and today's card shows it, with a short Undo.
-
-/** How long Undo shows after a swap (head coach: 1.4 s). */
-export const SWAP_UNDO_MS = 1400;
-/** The same with a screen reader on: long enough to hear the announcement and reach the button. */
-export const SWAP_UNDO_SCREEN_READER_MS = 14000;
-
-export const undoWindowMs = (screenReader: boolean): number => (screenReader ? SWAP_UNDO_SCREEN_READER_MS : SWAP_UNDO_MS);
+// and today's card shows it, with Undo on the Swap page until it closes.
 
 /** The workout chosen for a planned workout, not started yet: a past log ('past') or a coach workout ('coach'). */
 export type PlannedSwap = { workoutId: string; sourceKind: PlannedSwapKind; sourceId: string; name: string };
@@ -287,6 +290,28 @@ export function cardSwapState(p: {
   return p.planned !== null && p.scheduledOn === p.today ? 'planned' : 'own';
 }
 
+/** Whether the server said the workout to swap in is gone (set_planned_swap's own words), rather than any other failure. */
+export function pickedWorkoutGone(e: unknown): boolean {
+  const { code, message } = (typeof e === 'object' && e !== null ? e : {}) as { code?: unknown; message?: unknown };
+  return code === '42501' && typeof message === 'string' && message.endsWith("That workout isn't yours to swap in");
+}
+
+/** MJ's words, 24 Dec 2026. */
+export const PICK_GONE = 'That workout isn’t available any more.';
+
+/** What a failed pick, or its Undo, says: gone for good, or worth another try. */
+export function pickFailure(e: unknown, undoing: boolean): string {
+  if (pickedWorkoutGone(e)) return PICK_GONE;
+  return undoing ? 'Couldn’t undo. Check your connection and try again.' : 'Couldn’t swap. Check your connection and try again.';
+}
+
+/** Stores each pick; one that fails doesn't stop the others. Throws a failure worth another try before a workout that is gone. */
+export async function storePicks(picks: readonly PlannedSwap[], store: (s: PlannedSwap) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  for (const s of picks) await store(s).catch((e: unknown) => failures.push(e));
+  if (failures.length > 0) throw failures.find((e) => !pickedWorkoutGone(e)) ?? failures[0];
+}
+
 /** What Undo does: put the swap that was there before back, or with none clear the stored swap. */
 export function undoTarget(previous: PlannedSwap | null): { kind: 'clear' } | { kind: 'set'; swap: PlannedSwap } {
   return previous === null ? { kind: 'clear' } : { kind: 'set', swap: previous };
@@ -304,6 +329,41 @@ export function swapPickAction(plannedId: string, pick: { kind: 'coach' | 'past'
 export function pickerExcludeId(plannedId: string, current: PlannedSwap | null): string | null {
   if (current === null) return plannedId;
   return current.sourceKind === 'coach' ? current.sourceId : null;
+}
+
+/**
+ * The workout the Swap page swaps: the one it was opened for, or, once that moved to another day, today's new one (null:
+ * today became a rest day). `todayIds` are the planned workouts on today now.
+ */
+export function swapTargetId(todayIds: readonly string[], openedFor: string): string | null {
+  return todayIds.includes(openedFor) ? openedFor : (todayIds[0] ?? null);
+}
+
+/**
+ * The Swap page's bottom button and the line under it. Something picked: that swap. Nothing: what to pick, or Done once a
+ * swap was made. The coach isn't told of a day trade, so that line shows for a workout only.
+ */
+export function swapPageFooter(p: {
+  /** The words of the picked day (dayTradeWords), or null. */
+  day: { button: string; line: string } | null;
+  /** The picked workout's name, or null. */
+  workout: string | null;
+  /** Swaps made since the page opened. */
+  swaps: number;
+  /** Some day can trade places with another. */
+  daysOffered: boolean;
+  withoutStart: boolean;
+}): { button: string; line: string; enabled: boolean; done: boolean } {
+  const coach = 'Your coach will see that you swapped.';
+  if (p.day) return { ...p.day, enabled: true, done: false };
+  if (p.workout !== null) return { button: `Swap to ${p.workout}`, line: coach, enabled: true, done: false };
+  const done = p.swaps > 0;
+  return {
+    button: done ? 'Done' : p.daysOffered ? 'Pick a day or a workout' : 'Pick a workout above',
+    line: p.withoutStart && (done || p.daysOffered) ? 'Nothing starts until you tap Start workout.' : coach,
+    enabled: done,
+    done,
+  };
 }
 
 /** What today's card shows for a chosen workout: its name, and its counts once its source is read (else null / []). */
@@ -453,4 +513,13 @@ export const SWAP_READ_WAIT_MS = 4500;
  */
 export function swapReadSettled(read: Promise<unknown>, ms: number = SWAP_READ_WAIT_MS): Promise<void> {
   return within(read, ms).then(() => undefined);
+}
+
+/**
+ * Swapping: whether the sheet shows the "Swap to …" button, and so whether a row only selects. Every list that can be
+ * swapped to uses it: the coach's picks, "From your program", and "Your program" (the coach's workouts, shown when the
+ * client has no program).
+ */
+export function swapConfirmShown(p: { swapping: boolean; picks: number; program: number; coachRows: number }): boolean {
+  return p.swapping && (p.picks > 0 || p.program > 0 || p.coachRows > 0);
 }

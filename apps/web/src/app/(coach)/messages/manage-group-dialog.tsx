@@ -76,6 +76,8 @@ export function ManageGroupDialog({ group, onClose }: { group: GroupDetail; onCl
       titleSafe
       onClose={onClose}
       busy={pending}
+      dirty={!group.archived && name.trim() !== group.name}
+      discardText="The new name isn't saved yet."
       footer={
         <Button variant="secondary" onClick={() => ref.current?.requestClose()} disabled={pending} phSafe>
           Close

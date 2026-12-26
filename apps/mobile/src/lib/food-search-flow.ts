@@ -6,6 +6,8 @@ import { createOneAtATime } from './one-at-a-time';
 
 /** Pause before the one silent retry of the USDA search. */
 export const SEARCH_RETRY_PAUSE_MS = 600;
+/** The regional (Sovafit) search is given this long, like the server's own 8 s; after that the list goes on without it. */
+export const LOCAL_GIVE_UP_MS = 8000;
 
 /**
  * Worth one more silent try: a lost signal, or the function's 502 (upstream_unavailable | cache_failed) / a gateway 504.
@@ -24,8 +26,11 @@ export function createRefSearchGate(search: (q: string, regions: readonly string
 }
 
 export type SearchCallbacks = {
-  /** Regional matches (possibly none). Called once, as soon as the local search answers. */
-  onLocal: (foods: RefFood[]) => void;
+  /**
+   * Regional matches (possibly none). Called once, as soon as the local search answers. `answered` is false when it
+   * failed or was still out after 8 s: then `foods` is empty and nobody knows whether Sovafit has the food.
+   */
+  onLocal: (foods: RefFood[], answered: boolean) => void;
   /** USDA / branded matches, appended below the local ones. */
   onUsda: (hits: FoodHit[]) => void;
   onUsdaError: (e: unknown) => void;
@@ -35,23 +40,33 @@ export type SearchCallbacks = {
 
 /**
  * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
- * failing never holds back the local results. Returns when both have finished (the screen does not wait for it).
+ * failing never holds back the local results. A USDA answer that comes in first is kept until the local one is in, so
+ * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). A local
+ * search that fails, or is still out after `localGiveUpMs` (8 s), is reported as "did not answer" and its late answer
+ * is dropped, so USDA rows never wait longer and a late regional row never pushes them down. Returns when both have finished (the screen
+ * does not wait for it).
  */
 export function runLocalFirstSearch(
   term: string,
   searches: { ref: (q: string) => Promise<RefFood[]>; usda: (q: string) => Promise<FoodHit[]> },
   cb: SearchCallbacks,
   retryPauseMs: number = SEARCH_RETRY_PAUSE_MS,
+  localGiveUpMs: number = LOCAL_GIVE_UP_MS,
 ): Promise<void> {
-  const local = searches.ref(term).then(
-    (foods) => {
-      if (cb.alive()) cb.onLocal(foods);
-    },
-    () => {
-      // Regional search is a bonus: if it fails the list simply has no regional section.
-      if (cb.alive()) cb.onLocal([]);
-    },
-  );
+  const local = new Promise<void>((done) => {
+    let told = false;
+    // Told once: the answer, or "did not answer" (a failure, or still out after `localGiveUpMs`). Whatever comes later is dropped.
+    const tell = (foods: RefFood[], answered: boolean) => {
+      if (told) return;
+      told = true;
+      clearTimeout(giveUp);
+      if (cb.alive()) cb.onLocal(foods, answered);
+      done();
+    };
+    const giveUp = setTimeout(() => tell([], false), localGiveUpMs);
+    // A failed regional search never hides USDA: the list has no regional rows, and the screen knows it was not an answer.
+    searches.ref(term).then((foods) => tell(foods, true), () => tell([], false));
+  });
   // USDA is sometimes slow on a first search: one silent second try for a lost signal or a 502/504, then the error shows.
   const usdaOnce = (): Promise<FoodHit[]> =>
     searches.usda(term).catch(async (e: unknown) => {
@@ -61,24 +76,42 @@ export function runLocalFirstSearch(
       return searches.usda(term);
     });
   const usda = usdaOnce().then(
-    (hits) => {
+    async (hits) => {
+      await local;
       if (cb.alive()) cb.onUsda(hits);
     },
-    (e: unknown) => {
+    async (e: unknown) => {
+      await local;
       if (cb.alive()) cb.onUsdaError(e);
     },
   );
   return Promise.all([local, usda]).then(() => undefined);
 }
 
-export type SearchPhase = { localDone: boolean; usdaDone: boolean; usdaError: boolean; localCount: number; usdaCount: number };
+export type SearchPhase = { localDone: boolean; usdaDone: boolean; usdaError: boolean; localCount: number; usdaCount: number; /** The Sovafit search did not answer (failed or timed out). */ localFailed?: boolean };
 
-/** What the list shows under the local rows: the "Searching more…" row, the USDA rows, an error, or the empty line. */
+/**
+ * What the list shows under the local rows: the "Searching more…" row, the USDA rows, an error, or the empty line.
+ * When the Sovafit search did not answer and USDA found nothing, that is an error (with Retry), never "no matches":
+ * nobody looked in the Sovafit foods.
+ */
 export function usdaState(p: SearchPhase): 'searching' | 'error' | 'results' | 'empty' | 'none' {
   if (p.usdaError) return 'error';
   if (!p.usdaDone) return 'searching';
   if (p.usdaCount > 0) return 'results';
+  if (p.localFailed) return 'error';
   return p.localCount === 0 ? 'empty' : 'none';
+}
+
+export const SEARCH_FAILED = "Couldn't search foods. Please try again.";
+
+/**
+ * The line beside Retry when the search state is 'error'. `usdaError`: USDA's own message, when USDA failed.
+ * "USDA foods didn't answer." is only said when the Sovafit search DID answer; when it did not, the whole search failed.
+ */
+export function searchFailureLine(p: { localFailed: boolean; rowsShown: boolean; usdaError: string | null }): string {
+  if (p.localFailed) return p.rowsShown || p.usdaError === null ? SEARCH_FAILED : p.usdaError;
+  return p.rowsShown ? 'USDA foods didn’t answer.' : (p.usdaError ?? "Couldn't search foods.");
 }
 
 /** The regions as one stable string (so an effect only re-runs when the choice really changes, not on a new array with the same codes). */
@@ -109,6 +142,12 @@ export function withPacketServing<F extends LoggableFood>(food: F, foodId: strin
   const p = packets[foodId];
   if (!p || food.snapshot.servings.some((s) => s.label.toLowerCase() === p.label.toLowerCase())) return food;
   return { ...food, snapshot: { ...food.snapshot, servings: [...food.snapshot.servings, p] } };
+}
+
+/** A food read for the serving box, once the saved packets are back too, so it never opens at the wrong amount. */
+export async function withPacketsRead<F extends LoggableFood>(food: Promise<F>, foodId: string, packets: Promise<Readonly<Record<string, ServingOption>>>): Promise<F> {
+  const [f, p] = await Promise.all([food, packets]);
+  return withPacketServing(f, foodId, p);
 }
 
 /** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */
@@ -142,28 +181,58 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   return true;
 }
 
+/** `tidy` deletes the meal when nothing is left in it, so its plan slot is open again; a meal with anything in it stays. */
+export type UndoDeps = { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void>; tidy: (mealId: string) => Promise<void> };
+
+/** Also after a failure: the delete may have arrived without its answer. Not waited for then, so the message comes at once. */
+async function tidyAfterUndo(deps: UndoDeps, mealId: string, wait: boolean): Promise<void> {
+  const done = deps.tidy(mealId).catch(() => undefined); // the food is out: an empty meal left is no reason to say it failed
+  if (wait) await done;
+}
+
 /**
  * undoQuickAdd that never leaves the person guessing: ok, or plain words saying the food is still in the meal (not found,
  * or the call failed). The caller reloads the day either way so the screen shows what is really there.
  */
 export async function undoQuickAddSafely(
-  deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> },
+  deps: UndoDeps,
   mealId: string,
   key: string,
   mealName: string,
 ): Promise<{ ok: true } | { ok: false; text: string }> {
   try {
-    if (await undoQuickAdd(deps, mealId, key)) return { ok: true };
+    const removed = await undoQuickAdd(deps, mealId, key);
+    await tidyAfterUndo(deps, mealId, true);
+    if (removed) return { ok: true };
     return { ok: false, text: 'Already removed.' }; // not found: it is not in the meal, so do not send them looking for it
   } catch {
+    void tidyAfterUndo(deps, mealId, false);
     return { ok: false, text: `Couldn't undo. Remove it from ${mealName} instead.` };
   }
+}
+
+/** Undo of several foods added at once, one after another: the database adds the meal's total up again after each delete, and
+ * deletes side by side can leave it too high. Every one is tried, and foods already gone are fine. False text = some are still there. */
+export async function undoFoodsSafely(
+  deps: UndoDeps,
+  mealId: string,
+  keys: readonly string[],
+  mealName: string,
+): Promise<{ ok: true } | { ok: false; text: string }> {
+  let left = 0;
+  for (const k of keys) await undoQuickAdd(deps, mealId, k).catch(() => (left += 1));
+  await tidyAfterUndo(deps, mealId, left === 0);
+  if (left === 0) return { ok: true };
+  return { ok: false, text: left === keys.length ? `Couldn't undo. Remove the foods from ${mealName} instead.` : `Couldn't undo everything. Check ${mealName} and remove what is left.` };
 }
 
 export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
 
 /**
- * One list of regional and USDA rows, ranked by how well the name matches (local first on ties, shared ranking rules).
+ * One list: every regional (Sovafit) row first, then the USDA rows, each group ranked by how well the name matches
+ * (shared ranking rules). The regional rows are chosen and ranked WITHOUT the USDA rows, so the rows on screen neither
+ * move nor leave when USDA answers (search steps, MJ 24 Dec); the USDA rows are still trimmed with the regional rows in
+ * view (two words: a row matching one word goes when any row matches both).
  * A food already shown above (`shown`: the client's own foods) or listed twice (a local ref row and the USDA hit for the
  * same fdcId) appears once; the local row wins.
  */
@@ -171,7 +240,34 @@ export function mergeSearchResults(term: string, refHits: readonly RefFood[], hi
   const items: MergedFood[] = [...refHits.map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates([...refHits], [...hits]).map((hit) => ({ ref: null as RefFood | null, hit }))];
   const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
   const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
-  return rankSearchResults(term, dropShownDuplicates(items, keys, shownKeys), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+  const kept = dropShownDuplicates(items, keys, shownKeys);
+  const pick = (m: MergedFood) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null });
+  const local = rankSearchResults(term, kept.filter((m) => m.ref !== null), pick);
+  const usda = rankSearchResults(term, kept, pick).filter((m) => m.ref === null);
+  return [...local, ...usda];
+}
+
+/** A search still waiting for USDA after this long shows its steps ("Your foods", "Sovafit foods", "Checking USDA foods"). */
+export const SEARCH_STEPS_AFTER_MS = 1000;
+
+/** The steps as drawn (2026-12-24-search-steps). A step is listed as done only when `searchStepsShown` says its search finished. */
+export const SEARCH_STEPS = [
+  { label: 'Your foods', done: true },
+  { label: 'Sovafit foods', done: true },
+  { label: 'Checking USDA foods', done: false },
+] as const;
+/** What VoiceOver and TalkBack read for the whole block. */
+export const SEARCH_STEPS_LABEL = 'Your foods, done. Sovafit foods, done. Checking USDA foods.';
+/** The tick and ring grow with the text, up to twice their 18 px (drawing 8, largest text). */
+export const stepIconSize = (fontScale: number): number => Math.round(18 * Math.min(Math.max(fontScale, 1), 2));
+
+/**
+ * Whether the steps show in place of "Searching…". Every tick is a search that really finished, so they show only when
+ * the person's own foods and the Sovafit foods are both in and USDA is the one thing still out. Never in the first second,
+ * and never when the Sovafit search did not answer (`localFailed`): its tick would not be true.
+ */
+export function searchStepsShown(p: { waited: boolean; ownReady: boolean; localDone: boolean; localFailed?: boolean; usdaPending: boolean }): boolean {
+  return p.waited && p.ownReady && p.localDone && !p.localFailed && p.usdaPending;
 }
 
 export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'; ref: RefFood } | { kind: 'hit'; hit: FoodHit };
@@ -185,11 +281,15 @@ export function inlineFoodRows(term: string, used: readonly LoggableFood[], refH
   return rows;
 }
 
+/** The numbers at the food's last serving and amount (what a saved row shows); null when that serving is gone. */
+export function lastNutrients(food: LoggableFood): ReturnType<typeof nutrientsForServings> | null {
+  const choice = food.last ? servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase()) : undefined;
+  return choice && food.last ? nutrientsForServings(food.snapshot, choice, food.last.quantity) : null;
+}
+
 /** A favorite's line under its name: the saved amount, then the numbers at that amount ("2 × 1 medium · 210 kcal · 2.6 P ..."). Null when its amount is not known or its serving is gone. */
 export function favoriteMeta(food: LoggableFood): string | null {
-  if (!food.last) return null;
-  const choice = servingChoices(food.snapshot.servings).find((c) => c.label.toLowerCase() === food.last?.servingLabel.toLowerCase());
-  if (!choice) return null;
-  const n = nutrientsForServings(food.snapshot, choice, food.last.quantity);
+  const n = lastNutrients(food);
+  if (!n || !food.last) return null;
   return [amountLabel(food.last), compactMacroLine({ calories: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat })].filter(Boolean).join(' · ');
 }

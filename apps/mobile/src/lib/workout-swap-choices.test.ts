@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  swapConfirmShown,
   alternatesByWorkout,
   cardSwapState,
   withoutAlternates,
@@ -126,5 +127,19 @@ describe('From your program', () => {
   it('leaves out the planned workout even without a program link, and copies with no date', () => {
     const odd = [row('own', null, '2026-12-12'), { ...row('nodate', 'x', ''), planned_on: null, scheduled_on: null }];
     expect(programSwapChoices(odd, { id: 'own', sourceWorkoutId: null }, '2026-12-07', TODAY)).toEqual([]);
+  });
+});
+
+describe('the page’s button', () => {
+  it('shows for the coach’s workouts under Your program too (a plan with no program): a tap only selects', () => {
+    expect(swapConfirmShown({ swapping: true, picks: 0, program: 0, coachRows: 2 })).toBe(true);
+  });
+  it('shows for the picks and for From your program, as before', () => {
+    expect(swapConfirmShown({ swapping: true, picks: 1, program: 0, coachRows: 0 })).toBe(true);
+    expect(swapConfirmShown({ swapping: true, picks: 0, program: 3, coachRows: 0 })).toBe(true);
+  });
+  it('never when nothing is swapped, or nothing can be picked', () => {
+    expect(swapConfirmShown({ swapping: false, picks: 1, program: 1, coachRows: 1 })).toBe(false);
+    expect(swapConfirmShown({ swapping: true, picks: 0, program: 0, coachRows: 0 })).toBe(false);
   });
 });

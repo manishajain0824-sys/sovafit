@@ -18,15 +18,15 @@ function SectionRule() {
   );
 }
 
-/** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). */
-export function SectionLabel({ children, link, onLink, testID }: { children: string; link?: string; onLink?: () => void; testID?: string }) {
+/** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). `rule={false}`: the words alone, without the hairline after them. */
+export function SectionLabel({ children, link, onLink, testID, rule = true }: { children: string; rule?: boolean; link?: string; onLink?: () => void; testID?: string }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID} style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionLabelSpacing]}>
       <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)}>
         {children}
       </Text>
-      <SectionRule />
+      {rule ? <SectionRule /> : null}
       {link && onLink ? (
         <Pressable accessibilityRole="link" onPress={onLink} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={ladderText('link', scheme)}>{link}</Text>

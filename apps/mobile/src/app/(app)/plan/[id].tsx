@@ -141,7 +141,7 @@ export default function PlanPreview() {
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
-  const { log: active, finished, finishedLog, pending } = useActiveLog();
+  const { log: active, finished, finishedLog, listPending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam]);
@@ -161,8 +161,8 @@ export default function PlanPreview() {
   const [openedOn] = useState(localToday);
   // Start on a shared workout is on its way (its plan may be read first).
   const [preparing, setPreparing] = useState(false);
-  const statuses = workoutStatuses(logs, active, finished, pending);
-  const listSessions = sessionsWithLocal(anySessions, { log: active, pending, finishedLog }, (w) => (w === copyParam ? (id ?? null) : copyLinks(savedPlanned)(w)));
+  const statuses = workoutStatuses(logs, active, finished, listPending);
+  const listSessions = sessionsWithLocal(anySessions, { log: active, pending: listPending, finishedLog }, (w) => (w === copyParam ? (id ?? null) : copyLinks(savedPlanned)(w)));
   // The planned copy, only while it is still to do: Back from its summary shows (and starts) the shared workout itself.
   const copy = previewCopy({
     copyId: copyParam ?? null,

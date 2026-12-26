@@ -2,27 +2,34 @@
 // applied on top, the operations a save or delete becomes, and the meal-time picker's steps. No network, no React.
 // The macro maths (totals, targets, hints) lives in @caltracker/shared.
 import {
+  LABEL_KEYS,
   MACRO_KEYS,
   MEAL_TYPES,
   USUAL_MEAL_MINUTES,
   addDays,
+  completeLabel,
   foodDayLabel,
   formatPlainWeekday,
   hasAnyMacro,
   isEmptyMeal,
   localDateOf,
   mealPhotoPaths,
+  mealSearchItems,
   mealTypeForMinutes,
   mealTypeOf,
+  nutrientsOf,
   storedMealType,
+  sumNutrients,
   type CoachMeal,
   type HistoryMeal,
   type IsoDate,
+  type LabelFields,
   type LoggableFood,
   type MacroTargets,
   type MealMacros,
   type MealSearchItem,
   type MealType,
+  type NutrientSum,
   type StripDay,
 } from '@caltracker/shared';
 import type { FoodOp, LocalMealPhoto, MealRecord, StoredMealType, StoredPhoto } from './food-queue';
@@ -33,6 +40,7 @@ export type ShownMeal = MealRecord & { pending: 'sending' | 'failed' | null; loc
 export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArray<FoodOp>): ShownMeal[] {
   const byId = new Map<string, ShownMeal>(server.map((m) => [m.id, { ...m, pending: null, localPhoto: null, opId: null }]));
   for (const op of ops) {
+    if (op.kind === 'tidy') continue; // only the server knows if anything is left
     if (op.kind === 'delete') {
       byId.delete(op.mealId);
       continue;
@@ -47,6 +55,12 @@ export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArr
     });
   }
   return [...byId.values()];
+}
+
+/** Today's plan reads the meals itself: the ones deleted here leave it at once, while the delete waits and once it is sent. */
+export function withoutDeleted<T extends { id: string }>(meals: readonly T[], ops: readonly FoodOp[], sent: ReadonlySet<string>): T[] {
+  const waiting = new Set(ops.flatMap((o) => (o.kind === 'delete' ? [o.mealId] : [])));
+  return meals.filter((m) => !waiting.has(m.id) && !sent.has(m.id));
 }
 
 /** The lower-case stored name of the meal a clock time falls in (the one rule: mealTypeForMinutes). */
@@ -64,7 +78,7 @@ function mealTypeField(before: MealRecord | null, movedToMinutes: number | null,
 
 /** `coachMealId` left out keeps the edited meal's link (none for a new meal); null clears it. */
 /** `mealType` is the meal the form showed when saving; an edit whose shown meal differs from the stored one saves the shown one, even when the time did not move. */
-export type MealDraft = { day: IsoDate; minutes: number; mealType?: MealType; name: string; note: string; macros: MealMacros; coachMealId?: string | null };
+export type MealDraft = { day: IsoDate; minutes: number; mealType?: MealType; name: string; note: string; macros: MealMacros; coachMealId?: string | null; label?: LabelFields };
 export type PhotoChoice = { kind: 'keep' } | { kind: 'none' } | { kind: 'new'; local: LocalMealPhoto; width: number; height: number };
 export type OpIds = { opId: string; mealId: string; userId: string; workspaceId: string; now: string };
 
@@ -92,6 +106,10 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   const eatenAt = timeUnchanged ? before.eatenAt : mealInstant(draft.day, draft.minutes);
   // A meal picked on purpose that differs from the stored one (a Snack chip whose usual time is the time already shown).
   const picked = before !== null && draft.mealType !== undefined && draft.mealType !== mealTypeOf(before) ? (draft.mealType.toLowerCase() as StoredMealType) : null;
+  const label = draft.label ?? before?.label;
+  // An edit that saves without some of the numbers says so, also when an earlier such edit is still waiting to be sent.
+  // A meal of foods never does: the database adds its numbers up.
+  const labelOff = LABEL_KEYS.filter((k) => !before?.hasItems && label?.[k] === undefined && (before?.label?.[k] !== undefined || before?.labelOff?.includes(k)));
   return {
     opId: ids.opId,
     createdAt: ids.now,
@@ -106,12 +124,15 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
       name: name === '' ? null : name,
       note: draft.note.trim(),
       macros: draft.macros,
+      ...(label && Object.keys(label).length > 0 ? { label } : {}),
+      ...(labelOff.length > 0 ? { labelOff } : {}),
       photo: stored,
       coachMealId: draft.coachMealId !== undefined ? draft.coachMealId : (before?.coachMealId ?? null),
       // A new meal has no foods; an edit keeps what was read with the meal.
       ...(before ? (before.hasItems === undefined ? {} : { hasItems: before.hasItems }) : { hasItems: false }),
       ...(before?.foodNames ? { foodNames: before.foodNames } : {}),
       ...(before?.foodKcals ? { foodKcals: before.foodKcals } : {}),
+      ...(before?.nutrients ? { nutrients: draft.label ? nutrientsOf(draft.label) : before.nutrients } : {}),
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
@@ -120,6 +141,11 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
 
 /** The meal an edit sends: only when the client touched When (a note-only save, or one after a refresh, never carries it). */
 export const shownMealType = (isEdit: boolean, touched: boolean, when: When): { mealType?: MealType } => (isEdit && touched ? { mealType: whenType(when) } : {});
+
+/** The five label numbers of the given meals added up. A meal still being sent shows what was typed; an older copy that never read them is unknown. */
+export function nutrientsOfMeals(meals: readonly Pick<MealRecord, 'label' | 'nutrients'>[]): NutrientSum {
+  return sumNutrients(meals.map((m) => (m.label ? nutrientsOf(m.label) : (m.nutrients ?? nutrientsOf(null)))));
+}
 
 /** How many weeks the Food tab's strip pages back. */
 export const MAX_WEEKS_BACK = 12;
@@ -131,7 +157,7 @@ export function historySince(today: IsoDate): IsoDate {
   return addDays(today, -(HISTORY_DAYS - 1));
 }
 
-/** "Log again in one tap" (and Add a meal's +): a new meal on `today` at `now`, with the name, numbers and coach link. No photo, no note. */
+/** "Log again in one tap" (and Add a meal's +): a new meal on `today` at `now`, with the name, numbers (typed label numbers too) and coach link. No photo, no note. */
 export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now: Date): FoodOp & { kind: 'save' } {
   return {
     opId: ids.opId,
@@ -147,6 +173,7 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
       name: item.unnamed || item.name.trim() === '' ? null : item.name,
       note: '',
       macros: item.macros,
+      ...(item.label ? { label: item.label } : {}),
       photo: null,
       coachMealId: item.coachMealId,
       hasItems: false,
@@ -158,7 +185,8 @@ export function logAgainOp(item: MealSearchItem, ids: OpIds, today: IsoDate, now
 
 /** A meal as search and "log again" see it. */
 export function historyOf(m: MealRecord): HistoryMeal {
-  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId };
+  const label = m.label ?? (m.nutrients ? completeLabel(m.nutrients) : undefined);
+  return { id: m.id, eatenOn: m.eatenOn, eatenAt: m.eatenAt, ...(m.mealType !== undefined ? { mealType: m.mealType } : {}), name: m.name, macros: m.macros, hasPhoto: m.photo !== null, coachMealId: m.coachMealId, ...(label ? { label } : {}) };
 }
 
 /** The server's history with the queued saves and deletes applied (a queued meal counts at once). */
@@ -166,9 +194,23 @@ export function historyWithOps(server: ReadonlyArray<HistoryMeal>, ops: Readonly
   const byId = new Map(server.map((m) => [m.id, m]));
   for (const op of ops) {
     if (op.kind === 'delete') byId.delete(op.mealId);
-    else byId.set(op.meal.id, historyOf(op.meal));
+    else if (op.kind === 'save') {
+      const before = byId.get(op.meal.id);
+      // An edit does not send label numbers it did not read, so the stored ones stay: keep showing them.
+      // The ones the client chose to save without are gone, so "Log again" can't copy them.
+      const kept = Object.entries(op.meal.label ?? before?.label ?? {}).filter(([k]) => !op.meal.labelOff?.some((off) => off === k));
+      const label: LabelFields | undefined = kept.length > 0 ? Object.fromEntries(kept) : undefined;
+      // Logged when it was queued; an edit keeps the time the meal was first logged.
+      const loggedAt = before ? before.loggedAt : op.createdAt;
+      byId.set(op.meal.id, { ...historyOf(op.meal), ...(label ? { label } : {}), ...(loggedAt === undefined ? {} : { loggedAt }) });
+    }
   }
   return [...byId.values()];
+}
+
+/** The meals of one Logged meals row that still wait to be sent (the server will give them a later logged time). */
+export function queuedInRow(ops: ReadonlyArray<FoodOp>, rowKey: string, today: IsoDate): string[] {
+  return ops.flatMap((op) => (op.kind === 'save' && op.state === 'sending' && mealSearchItems([historyOf(op.meal)], [], today).some((i) => i.key === rowKey) ? [op.meal.id] : []));
 }
 
 /** The days with at least one meal (the strip's dots). */
@@ -436,6 +478,7 @@ export function copyItem(m: HistoryMeal): MealSearchItem {
     count: 1,
     lastEatenAt: m.eatenAt,
     lastEatenOn: m.eatenOn,
+    ...(m.label ? { label: m.label } : {}),
   };
 }
 
@@ -461,13 +504,6 @@ export function whenFromParams(params: Record<string, string | string[] | undefi
   const minutes = typeof params.minutes === 'string' ? Number(params.minutes) : NaN;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || !Number.isInteger(minutes) || minutes < 0 || minutes >= DAY_MINUTES) return null;
   return { day, minutes };
-}
-
-/** What VoiceOver says for Add a meal's +: "Log Tuna wrap for lunch today" / "… for dinner on Mon 16 Nov". */
-export function logNowLabel(name: string, when: When, today: IsoDate): string {
-  const label = foodDayLabel(when.day, today);
-  const day = label === 'Today' ? 'today' : label === 'Yesterday' ? 'yesterday' : `on ${label}`;
-  return `Log ${name} for ${whenType(when).toLowerCase()} ${day}`;
 }
 
 /**
@@ -549,6 +585,7 @@ export type FoodDay = { meals: MealRecord[]; status: DayStatus };
  * can't flash back while its day is read again (or stay back when that read fails), and a saved one can't vanish.
  */
 export function applySentOp(days: Readonly<Record<IsoDate, FoodDay>>, op: FoodOp): Record<IsoDate, FoodDay> {
+  if (op.kind === 'tidy') return { ...days }; // the days are read again after it
   const id = op.kind === 'delete' ? op.mealId : op.meal.id;
   const next: Record<IsoDate, FoodDay> = {};
   for (const [day, d] of Object.entries(days)) next[day] = d.meals.some((m) => m.id === id) ? { ...d, meals: d.meals.filter((m) => m.id !== id) } : d;

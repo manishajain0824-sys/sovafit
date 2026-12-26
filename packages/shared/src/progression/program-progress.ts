@@ -1,6 +1,7 @@
 import { addDays, diffDays, localDateOf } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import type { WorkoutLogDoc } from '../logs/schema';
+import { doneBeforeSwapSetIds } from '../logs/swap-weight';
 import { setLiftedKg } from '../logs/volume';
 import { formatWeight, fromKg, groupThousands } from '../units/units';
 import type { Units } from '../units/units';
@@ -67,8 +68,8 @@ export type ProgramWeeks = { totals: WeekTotals[]; exercises: ExerciseSeries[] }
 
 /**
  * Per program week: total weight lifted (the one shared rule, logs/volume), ticked sets and finished workouts, and per
- * exercise the week's top set (the heaviest ticked non-warm-up set, with its reps). Logs outside the run's weeks are
- * ignored; a log counts on the day it finished in the client's time zone.
+ * exercise the week's top set (the heaviest ticked non-warm-up set, with its reps; not one done on another exercise
+ * before a swap). Logs outside the run's weeks are ignored; a log counts on the day it finished in the client's time zone.
  */
 export function programWeeks(run: Pick<ProgramRun, 'startDate' | 'weeks'>, logs: readonly WorkoutLogDoc[], timeZone: string): ProgramWeeks {
   const totals: WeekTotals[] = Array.from({ length: run.weeks }, (_, i) => ({ week: i + 1, volumeKg: 0, sets: 0, workouts: 0, rpe: null }));
@@ -83,11 +84,12 @@ export function programWeeks(run: Pick<ProgramRun, 'startDate' | 'weeks'>, logs:
     t.workouts += 1;
     byWeek.set(week, [...(byWeek.get(week) ?? []), log]);
     for (const ex of log.blocks.flatMap((b) => b.exercises)) {
+      const other = doneBeforeSwapSetIds(ex);
       for (const s of ex.sets) {
         if (s.completedAt === null) continue;
         t.sets += 1;
         t.volumeKg += setLiftedKg(ex, s);
-        if (s.setType === 'warmup' || !s.actualWeightKg || !s.actualReps) continue;
+        if (s.setType === 'warmup' || other.has(s.id) || !s.actualWeightKg || !s.actualReps) continue;
         names.set(ex.exerciseId, ex.exerciseName);
         const weeksOf = top.get(ex.exerciseId) ?? new Map<number, ExerciseWeek>();
         const best = weeksOf.get(week);

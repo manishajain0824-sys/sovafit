@@ -21,7 +21,7 @@ describe('Create a food screen wiring', () => {
   it('changing the amount or g / ml clears every message (the "per 100 g" limits were for the old amount)', () => {
     const errs = { kcal: 'That is more than 1000 kcal per 100 g. Check it and the amount above.', name: 'Give the food a name.' };
     expect(errorsAfterChange(errs, 'per')).toEqual({});
-    expect(errorsAfterChange(errs, 'perUnit')).toEqual({});
+    for (const k of ['perUnit', 'mode', 'piece', 'ownWord', 'weight'] as const) expect(errorsAfterChange(errs, k), k).toEqual({});
   });
 
   it('sums up field messages beside Save and then hides the calorie note', () => {

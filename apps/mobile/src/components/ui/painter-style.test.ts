@@ -19,7 +19,7 @@ describe.each(themes)('Card variants in %s', (t) => {
   it('hero: accent border, lg shadow, corner glow overlay', () => {
     expect(painterCardStyle('hero', t)).toMatchObject({ borderColor: lv.heroBorder, boxShadow: shadow.lg[t], padding: 16 });
     expect(cardOverlay('hero', t)?.backgroundImage).toBe(heroGlowImage(t));
-    expect(heroGlowImage(t)).toContain(`240px 100px at 0 0, ${lv.heroGlow}, transparent 72%`);
+    expect(heroGlowImage(t)).toContain(`240px 100px at 0px 0px, ${lv.heroGlow}, transparent 72%`);
   });
   it('row: sm shadow, 12 padding, laid out as a row', () => {
     expect(painterCardStyle('row', t)).toMatchObject({ flexDirection: 'row', padding: 12, boxShadow: shadow.sm[t], borderColor: lv.edge });

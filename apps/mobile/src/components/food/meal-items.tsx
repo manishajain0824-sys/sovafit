@@ -10,11 +10,21 @@ import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal);
 
-/** "1.5 × 1 cup · 120 g" */
-export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${servingDisplay(i.servingLabel)} · ${Math.round(i.grams)} g`;
+/**
+ * "1.5 × 1 cup · 120 g". Grams are said once (MJ, 23 Dec): a food measured in grams reads "200 g"; a serving that already
+ * names its grams ("1 pouch (26g)", even doubled as "1 pouch (26g) (26 g)") is not followed by the same grams again.
+ */
+export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => {
+  const serving = servingDisplay(i.servingLabel).replace(/(\(\s*(\d+(?:\.\d+)?)\s*g\s*\))\s*\(\s*\2\s*g\s*\)$/i, '$1');
+  if (/^(g|grams?)$/i.test(serving)) return `${amountText(i.quantity)} g`;
+  const inBrackets = /\(\s*(\d+(?:\.\d+)?)\s*g\s*\)$/i.exec(serving);
+  const grams = Math.round(i.grams);
+  if (inBrackets && Math.round(Number(inBrackets[1]) * i.quantity) === grams) return `${amountText(i.quantity)} × ${serving}`;
+  return `${amountText(i.quantity)} × ${serving} · ${grams} g`;
+};
 
 /**
- * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (0.25 steps) and a delete. Each change goes to the server at once
+ * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (half steps; 10 for g and ml) and a delete. Each change goes to the server at once
  * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
  * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
  */
@@ -175,8 +185,8 @@ function Round({ text, label, onPress, disabled, testID }: { text: string; label
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   flex: { flex: 1 },
-  // The whole name block is the tap target, as tall as the row.
-  name: { alignSelf: 'stretch', justifyContent: 'center' },
+  // The whole name block is the tap target, as tall as the row. The padding sits here, not on the row, so it is tappable too.
+  name: { alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64, paddingHorizontal: 16 },
   addRow: { minHeight: 52, paddingHorizontal: 16, justifyContent: 'center' },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
