@@ -11,6 +11,8 @@ import { loadBilling, loadOpenInvites, loadWorkspaceBilling, renderedAt } from '
 import { loadReferrals } from '@/lib/referrals/load';
 import { siteOrigin } from '@/lib/referrals/view';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { ChoosePlan } from './choose-plan';
+import { subscriptionView } from './subscription-view';
 import styles from './subscription.module.css';
 
 export const metadata = { title: 'Subscription' };
@@ -28,7 +30,7 @@ const longDate = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numer
 export default async function SubscriptionPage() {
   const coach = await requireCoach();
   const supabase = await createServerSupabase();
-  const [{ state, status }, limits, invites, referrals, h] = await Promise.all([
+  const [{ state, status, market }, limits, invites, referrals, h] = await Promise.all([
     loadWorkspaceBilling(supabase, coach.workspaceId),
     loadBilling(supabase, coach.workspaceId),
     loadOpenInvites(supabase, coach.workspaceId),
@@ -38,15 +40,7 @@ export default async function SubscriptionPage() {
   ]);
   if (status === null) notFound();
 
-  const summary =
-    state.kind === 'trial'
-      ? `Free trial until ${longDate(state.endsAt)}: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`
-      : state.kind === 'ended'
-        ? `Free plan: up to ${FREE_LIMIT} clients. Your free trial has ended; nothing was deleted.`
-        : status === 'comped'
-          ? 'Your account is free of charge. Nothing to do here.'
-          : `Free trial: every feature, up to ${TRIAL_CLIENT_LIMIT} clients.`;
-  // Client limits (step 4) only once they are enforced, and never for an unlimited (comped) workspace.
+  const { summary, canChoose } = subscriptionView({ status, state, freeLimit: FREE_LIMIT, trialClientLimit: TRIAL_CLIENT_LIMIT, longDate });
   const limited = limits !== null && limits.enforced && limits.limit !== null;
 
   return (
@@ -55,6 +49,8 @@ export default async function SubscriptionPage() {
       <Card className={styles.hero}>
         <p className={styles.summary} data-ph-safe="">{summary}</p>
       </Card>
+
+      {canChoose ? <ChoosePlan market={market} /> : null}
 
       {limited ? (
         <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
@@ -92,8 +88,7 @@ export default async function SubscriptionPage() {
       ) : null}
 
       <p className={styles.note} data-ph-safe="">
-        Paid plans open soon: Solo (15 clients), Pro (30) and Studio (50), monthly or yearly. Until then you keep everything you
-        have now. Questions? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        {canChoose ? 'Solo (15 clients), Pro (30) and Studio (50), monthly or yearly.' : 'Paid plans: Solo (15 clients), Pro (30) and Studio (50).'} Questions? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
     </div>
   );
