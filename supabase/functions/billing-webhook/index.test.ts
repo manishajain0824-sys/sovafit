@@ -1,6 +1,7 @@
 import { assertEquals, assert } from '@std/assert';
-import { createHandler, supabaseStore, type ApplyResult, type BillingStore } from './index.ts';
+import { createHandler, storedMessage, supabaseStore, type ApplyResult, type BillingStore } from './index.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHandler as createRetry } from '../billing-retry/index.ts';
 import { createRazorpayApi, hmacHex, keyModeProblem, type RazorpayApi, type RzpDispute, type RzpInvoice, type RzpPayment, type RzpSubscription } from '../_shared/razorpay.ts';
 
 const SECRET = 'whsec_test_value';
@@ -596,4 +597,120 @@ Deno.test('supabaseStore.endSaved: only a confirmed request for that subscriptio
   };
   assertEquals([await store([{ id: 'r' }]).endSaved('sub_1'), await store([]).endSaved('sub_1')], [true, false]);
   assertEquals(seen.slice(0, 2), ['razorpay_subscription_id=sub_1', 'status=confirmed']);
+});
+
+// What is stored of a message ------------------------------------------------------------------------------------------
+/** A made-up message with everything Razorpay may send about a person and their card. */
+const fullMessage = (type: string, over: { created_at?: unknown; subId?: unknown; payId?: unknown; disputeId?: unknown } = {}) => ({
+  entity: 'event',
+  account_id: 'acc_PRIVATE',
+  event: type,
+  contains: ['subscription', 'payment'],
+  created_at: 'created_at' in over ? over.created_at : 1_790_000_100,
+  payload: {
+    subscription: { entity: { id: 'subId' in over ? over.subId : 'sub_1', customer_id: 'cust_PRIVATE', plan_id: 'plan_PRIVATE', status: 'active', notes: { workspace_id: 'PRIVATE' } } },
+    payment: {
+      entity: {
+        id: 'payId' in over ? over.payId : 'pay_1', amount: 149900, method: 'card', email: 'PRIVATE@example.com', contact: '+910000000000PRIVATE', vpa: 'PRIVATE@upi', bank: 'PRIVATE',
+        wallet: 'PRIVATE', card_id: 'card_PRIVATE', card: { id: 'card_PRIVATE', name: 'PRIVATE', last4: '4242', network: 'Visa', issuer: 'PRIVATE' },
+        notes: { address: 'PRIVATE' }, billing_address: { line1: 'PRIVATE' }, acquirer_data: { rrn: 'PRIVATE' }, token_id: 'token_PRIVATE', ip: 'PRIVATE',
+      },
+    },
+    refund: { entity: { id: 'rfnd_PRIVATE', payment_id: 'pay_1', amount: 149900, notes: { why: 'PRIVATE' } } },
+    dispute: { entity: { id: 'disputeId' in over ? over.disputeId : 'disp_1', payment_id: 'pay_1', reason_description: 'PRIVATE', evidence: { summary: 'PRIVATE' } } },
+    customer: { entity: { id: 'cust_PRIVATE', name: 'PRIVATE', email: 'PRIVATE@example.com' } },
+  },
+});
+const EVENT_TYPES = [
+  'subscription.authenticated', 'subscription.activated', 'subscription.charged', 'subscription.pending', 'subscription.halted', 'subscription.cancelled',
+  'subscription.completed', 'subscription.updated', 'subscription.paused', 'subscription.resumed', 'payment.captured', 'payment.failed', 'refund.processed', 'refund.failed',
+  'payment.dispute.created', 'payment.dispute.won', 'payment.dispute.lost', 'payment.dispute.closed', 'order.paid',
+];
+
+Deno.test('stored message: only the ids and the time, nothing about the person or how they paid', async () => {
+  for (const type of EVENT_TYPES) {
+    const t = setup();
+    const kept: unknown[] = [];
+    const storeEvent = t.store.storeEvent.bind(t.store);
+    t.store.storeEvent = (e) => {
+      if (e.id === 'evt_1') kept.push(e.payload);
+      return storeEvent(e);
+    };
+    assertEquals((await send(t.handler, fullMessage(type))).status, 200);
+    assertEquals(kept, [{
+      created_at: 1_790_000_100,
+      payload: {
+        subscription: { entity: { id: 'sub_1' } },
+        payment: { entity: { id: 'pay_1' } },
+        refund: { entity: { payment_id: 'pay_1' } },
+        dispute: { entity: { id: 'disp_1', payment_id: 'pay_1' } },
+      },
+    }], type);
+  }
+});
+
+Deno.test('stored message: a field with an allowed name but another content is left out', () => {
+  assertEquals(storedMessage(fullMessage('subscription.charged', { created_at: 'PRIVATE', subId: { name: 'PRIVATE' }, payId: 'PRIVATE@example.com', disputeId: '+91 PRIVATE' })), {
+    payload: { refund: { entity: { payment_id: 'pay_1' } }, dispute: { entity: { payment_id: 'pay_1' } } },
+  });
+  for (const body of [{}, { payload: null }, { payload: 'PRIVATE' }, { payload: [{ entity: { id: 'x' } }] }, { payload: { payment: 'PRIVATE' } }]) assertEquals(storedMessage(body), { payload: {} });
+});
+
+Deno.test('first try and retry from the stored part end exactly as with the full message, for every event type', async () => {
+  const api = [
+    {}, { fail: true }, { sub: ended }, { sub: { ...ended, status: 'halted' } }, { pay: refunded }, { invoiceSub: 'sub_other' },
+    { dispute: { id: 'disp_1', payment_id: 'pay_1', status: 'won' } },
+  ];
+  const stores = [{}, { ws: null, payWs: null }, { applyThrows: true }, { apply: { ok: true, status: 'lapsed' } }, { apply: { ok: false, reason: 'second_subscription' } }];
+  const messages = [{}, { created_at: undefined }, { created_at: 'soon' }, { created_at: -1 }, { created_at: 1e20 }, { subId: undefined }, { subId: 'sub 1' }, { payId: undefined }, { payId: 'pay,1' }, { disputeId: undefined }];
+  let compared = 0;
+  const log = console.error;
+  console.error = () => {}; // most of these cases fail on purpose
+  try {
+    for (const type of EVENT_TYPES) {
+      for (const a of api) {
+        for (const s of stores) {
+          for (const m of messages) {
+            const full = fullMessage(type, m);
+            // As the code did with the whole message, before only a part was stored.
+            const old = setup(s, a);
+            await old.store.storeEvent({ id: 'evt_1', type, payload: full });
+            let error: string | null = null;
+            try {
+              const at = full.created_at;
+              await old.handler.process('evt_1', type, full.payload, typeof at === 'number' && at > 0 ? new Date(at * 1000).toISOString() : null);
+            } catch (e) {
+              error = (e as Error).message;
+            }
+            // The webhook's own first try.
+            const first = setup(s, a);
+            assertEquals((await send(first.handler, full)).status, 200);
+            // The retry job, from the row as the database gives it back.
+            const again = setup(s, a);
+            await again.store.storeEvent({ id: 'evt_1', type, payload: null });
+            const failed: string[] = [];
+            const row = { razorpay_event_id: 'evt_1', event_type: type, payload: JSON.parse(JSON.stringify(storedMessage(full))), received_at: '', attempts: 1 };
+            const retry = createRetry({
+              supabaseAdmin: { rpc: () => Promise.resolve({ data: [row], error: null }) } as unknown as SupabaseClient,
+              cronSecret: 'c',
+              process: again.handler.process,
+              markFailed: (_id, reason) => Promise.resolve(void failed.push(reason)),
+            });
+            assertEquals((await retry(new Request('http://x/', { method: 'POST', headers: { 'x-billing-secret': 'c' } }))).status, 200);
+
+            const what = JSON.stringify([type, a, s, m]);
+            const done = (t: typeof old) => [t.calls, t.applied, t.events.get('evt_1')!.flag, t.events.get('evt_1')!.processed, [...t.events.keys()]];
+            assertEquals(done(first), done(old), what);
+            assertEquals(done(again), done(old), what);
+            assertEquals(failed, error === null ? [] : [error], what);
+            assertEquals(first.events.get('evt_1')!.attempts, error === null ? 0 : 1, what);
+            compared++;
+          }
+        }
+      }
+    }
+  } finally {
+    console.error = log;
+  }
+  assertEquals(compared, 19 * 7 * 5 * 10);
 });

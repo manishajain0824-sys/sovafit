@@ -217,7 +217,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
     const events = (data ?? []) as ClaimedEvent[];
     let failed = 0;
     for (const e of events) {
-      // The stored payload is the whole webhook body: { event, payload, created_at }.
+      // The stored part of the message (storedMessage in billing-webhook): { created_at, payload }.
       const body = obj(e.payload);
       try {
         await process(e.razorpay_event_id, e.event_type, obj(body.payload), isoFromUnix(body.created_at));

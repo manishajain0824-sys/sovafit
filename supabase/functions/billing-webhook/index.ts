@@ -6,7 +6,8 @@ import { createRazorpayApi, keyModeProblem, periodPaymentIds, subscriptionEnded,
 
 // Razorpay webhook (billing plan §1.3). The order of work never changes:
 //   1. HMAC-SHA256 of the RAW body bytes against X-Razorpay-Signature (constant time). Bad or missing: 400, nothing stored.
-//   2. Store the event by X-Razorpay-Event-Id (insert, on conflict do nothing). Already stored and finished: 200 and stop.
+//   2. Store the event by X-Razorpay-Event-Id (insert, on conflict do nothing), only the ids we need (storedMessage).
+//      Already stored and finished: 200 and stop.
 //      Already stored but never finished (processed_at null): processed now (billing_apply does nothing twice per event id).
 //   3. Answer 200 once the event is stored, whatever processing does (Razorpay disables a webhook after repeated non-2xx).
 //      A processing failure sets error / attempts / next_retry_at on the stored event for the retry job (billing PR 6).
@@ -77,6 +78,25 @@ const rzpId = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 const entity = (payload: Json, key: string): Json => obj(obj(payload[key]).entity);
+
+// Everything `process` reads from a message; all other facts are fetched again from the Razorpay API. Reading one more
+// field there means adding it here, or a retry would not see it.
+const STORED_IDS: Record<string, string[]> = { subscription: ['id'], payment: ['id'], refund: ['payment_id'], dispute: ['id', 'payment_id'] };
+
+/**
+ * The part of a Razorpay message that is stored (billing_events.payload): ids and the event time, picked by name. Card,
+ * bank, UPI, email, phone, address and notes never reach the database. The first try works from this too, so a retry
+ * from the stored row can't end differently. Ids of another shape are left out: `process` treats them as missing.
+ */
+export function storedMessage(body: Json): Json {
+  const payload: Json = {};
+  for (const [key, fields] of Object.entries(STORED_IDS)) {
+    const from = entity(obj(body.payload), key);
+    const ids = Object.fromEntries(fields.map((f) => [f, rzpId(from[f])]).filter(([, id]) => id !== null));
+    if (Object.keys(ids).length > 0) payload[key] = { entity: ids };
+  }
+  return Number.isFinite(body.created_at) ? { created_at: body.created_at, payload } : { payload };
+}
 
 // What a re-fetched subscription status means (billing plan §1.4).
 const BY_STATUS: Record<string, string> = {
@@ -263,10 +283,11 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
     const type = str(body.event);
     if (!eventId || !type) return json({ error: 'bad_request' }, 400);
 
-    // 2. Store (idempotent).
+    // 2. Store (idempotent). From here on only the stored part is used.
+    const message = storedMessage(body);
     let stored: 'new' | 'processed' | 'unprocessed';
     try {
-      stored = await store.storeEvent({ id: eventId, type, payload: body });
+      stored = await store.storeEvent({ id: eventId, type, payload: message });
     } catch (err) {
       // Not stored: let Razorpay retry this one (the only 5xx here).
       console.error('billing-webhook: could not store event', err instanceof Error ? err.message : String(err));
@@ -279,12 +300,12 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
     // 3-5. Process (after the 200 where the runtime allows); whatever happens the answer is 200 (the event is stored).
     const work = (async () => {
       try {
-        await process(eventId, type, obj(body.payload), isoFromUnix(body.created_at));
+        await process(eventId, type, obj(message.payload), isoFromUnix(message.created_at));
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error('billing-webhook: processing failed', message);
+        const reason = err instanceof Error ? err.message : String(err);
+        console.error('billing-webhook: processing failed', reason);
         try {
-          await store.markFailed(eventId, message.slice(0, 200), new Date(now().getTime() + RETRY_MS));
+          await store.markFailed(eventId, reason.slice(0, 200), new Date(now().getTime() + RETRY_MS));
         } catch (inner) {
           console.error('billing-webhook: could not record failure', inner instanceof Error ? inner.message : String(inner));
         }
