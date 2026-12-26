@@ -25,13 +25,15 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
   const type = one(sp.type);
   const showTest = showTestAccounts(sp.test);
   const supabase = await createServerSupabase();
-  const [events, types, coaches] = await Promise.all([
+  const [events, types, coaches, attention] = await Promise.all([
     supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest }),
     supabase.rpc('admin_billing_event_types'),
     supabase.rpc('admin_coaches'),
+    supabase.rpc('admin_billing_attention', { p_limit: 50 }),
   ]);
   if (events.error) throw new Error(`Could not load billing events: ${events.error.message}`);
   if (types.error) throw new Error(`Could not load event types: ${types.error.message}`);
+  if (attention.error) throw new Error(`Could not load events needing attention: ${attention.error.message}`);
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
 
   // One option per workspace; the owner is who "Coach" links to.
@@ -52,6 +54,30 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
           <TestToggle on={showTest} href={testToggleHref('/billing', sp, showTest)} />
         </div>
       </PageHeader>
+      {attention.data.length > 0 ? (
+        <div className={styles.panel} data-testid="billing-attention">
+          <p className={styles.cellNote}>Needs attention: events that died after 10 tries, and flagged events of the last 30 days.</p>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr><th>WHEN</th><th>COACH</th><th>TYPE</th><th>FLAG</th><th>TRIES</th><th>ERROR</th></tr>
+              </thead>
+              <tbody>
+                {attention.data.map((e) => (
+                  <tr key={e.id}>
+                    <td><LocalTime iso={e.received_at} kind="datetime" /></td>
+                    <td>{e.workspace_name ?? 'No workspace'}</td>
+                    <td>{e.event_type}<span className={styles.cellNote}>{e.razorpay_event_id}</span></td>
+                    <td>{e.flag ?? (e.processed_at ? '' : 'not processed')}</td>
+                    <td>{e.attempts}</td>
+                    <td>{e.error ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
       <div className={styles.filterForm}>
         <form method="get" action="/billing" className={styles.filterForm}>
           {showTest ? <input type="hidden" name="test" value="1" /> : null}

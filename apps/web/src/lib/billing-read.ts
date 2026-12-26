@@ -10,12 +10,12 @@ export async function loadWorkspaceBilling(supabase: SupabaseClient<Database>, w
   try {
     const [config, billing] = await Promise.all([
       supabase.from('app_config').select('billing_enabled').limit(1).maybeSingle(),
-      supabase.from('workspace_billing').select('status, trial_ends_at').eq('workspace_id', workspaceId).maybeSingle(),
+      supabase.from('workspace_billing').select('status, trial_ends_at, pending_tier_code').eq('workspace_id', workspaceId).maybeSingle(),
     ]);
     const billingEnabled = config.data?.billing_enabled === true;
     const status = billing.data?.status ?? null;
     return {
-      state: trialState({ billingEnabled, status, trialEndsAt: billing.data?.trial_ends_at ?? null }, now),
+      state: trialState({ billingEnabled, status, trialEndsAt: billing.data?.trial_ends_at ?? null, planStarting: billing.data?.pending_tier_code != null }, now),
       status: billingEnabled ? status : null,
     };
   } catch {

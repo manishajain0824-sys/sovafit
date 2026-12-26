@@ -20,3 +20,8 @@ Without the Vault secrets and with billing on, each cron run fails loudly in `cr
 - A claimed event is leased for 15 minutes so two runs never take the same one.
 - The claim counts the attempt (so a crash cannot repeat an event forever); a failure sets the next try after 5, 10, 20 ... minutes, capped at 6 hours. After 10 attempts the event is left for the admin "needs attention" list.
 - Free tier: at most 288 calls a day (about 9,000 a month) against the 500,000 Edge Function invocations free; pg_cron and pg_net are included.
+
+## Daily reconcile and "needs attention" (billing audit PR B)
+- Cron `billing-reconcile` (04:47 daily) posts `{"task":"reconcile"}` to the same function with the same Vault secrets. It re-fetches paid subscriptions a day past their period end or 4 days past due. Razorpay halted/cancelled/completed: applied as a stored `reconcile_<sub>_<status>_<date>` event. Razorpay already charged again but we never heard: flagged `reconcile_period_behind` (look in the admin billing log; nothing is changed automatically).
+- Admin Billing page, "Needs attention": events that died after 10 tries and flagged events of the last 30 days. Dead event: fix the cause, then clear it by hand (see above).
+- Deploy order: migration, then the billing-retry function. Billing stays off, so the claim returns nothing.

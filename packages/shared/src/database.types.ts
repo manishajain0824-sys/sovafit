@@ -8690,6 +8690,21 @@ export type Database = {
           target_user_id: string
         }[]
       }
+      admin_billing_attention: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          error: string
+          event_type: string
+          flag: string
+          id: string
+          processed_at: string
+          razorpay_event_id: string
+          received_at: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       admin_billing_coaches: {
         Args: never
         Returns: {
@@ -9056,6 +9071,7 @@ export type Database = {
         }[]
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
+      billing_reconcile_dispatch: { Args: never; Returns: undefined }
       billing_retry_dispatch: { Args: never; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
       birth_dates: {
@@ -9135,6 +9151,15 @@ export type Database = {
           payload: Json
           razorpay_event_id: string
           received_at: string
+        }[]
+      }
+      claim_billing_reconcile: {
+        Args: { p_limit?: number }
+        Returns: {
+          current_period_end: string
+          status: string
+          subscription_id: string
+          workspace_id: string
         }[]
       }
       claim_invites: {

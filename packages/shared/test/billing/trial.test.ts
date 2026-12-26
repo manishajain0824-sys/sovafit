@@ -40,4 +40,10 @@ describe('trialState', () => {
     expect(trialState({ billingEnabled: true, status: null, trialEndsAt: null }, now)).toEqual({ kind: 'none' });
     expect(trialState({ billingEnabled: true, status: 'trialing', trialEndsAt: 'not a date' }, now)).toEqual({ kind: 'none' });
   });
+  it('says nothing during the 48 h grace of a plan that is starting, then "ended"', () => {
+    const input = { billingEnabled: true, status: 'trialing' as const, trialEndsAt: at(-DAY), planStarting: true };
+    expect(trialState(input, now)).toEqual({ kind: 'none' });
+    expect(trialState({ ...input, trialEndsAt: at(-3 * DAY) }, now)).toEqual({ kind: 'ended' });
+    expect(trialState({ ...input, planStarting: false }, now)).toEqual({ kind: 'ended' });
+  });
 });
