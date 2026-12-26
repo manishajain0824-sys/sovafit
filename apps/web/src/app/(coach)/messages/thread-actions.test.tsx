@@ -698,6 +698,32 @@ describe('group thread actions', () => {
       });
     }
 
+    for (const takeOff of [false, true]) {
+      for (const answer of ['my old row', 'my row missing'] as const) {
+        for (const readBack of ['failed', 'working'] as const) {
+          it(`${takeOff ? 'taking mine off' : 'setting mine'}, a read begins while saving, the save ends (read-back ${readBack}), then the answer lists ${answer}: the tap stays, and a later read wins`, async () => {
+            const old = entry(ME, 'fire', ago(500));
+            const loadReactions = vi.fn(async (): Promise<Awaited<ReturnType<ThreadActions['loadReactions']>>> => (takeOff ? [old] : []));
+            let saved!: (v: unknown) => void;
+            const react = vi.fn(() => new Promise((r) => (saved = r))) as never;
+            await mount([msg({ id: 'm1' })], actions({ loadReactions, react }));
+            expect(pill()).toBe(takeOff ? '🔥' : null);
+            pick('fire');
+            const waits = slowReads(loadReactions);
+            await act(async () => live.onReady?.());
+            const row = takeOff ? { reaction: null, updatedAt: new Date().toISOString() } : { reaction: 'fire', updatedAt: new Date().toISOString() };
+            await act(async () => saved(readBack === 'working' ? { ok: true, row } : { ok: true }));
+            await act(async () => waits[0]!.ok(answer === 'my old row' ? [entry(ME, 'heart', ago(500))] : []));
+            expect(pill()).toBe(takeOff ? null : '🔥');
+            // Settled: a read that begins now decides again.
+            loadReactions.mockImplementation(async () => [entry(ME, 'party', new Date(Date.now() + 5000).toISOString())]);
+            await act(async () => live.onReady?.());
+            expect(pill()).toBe('🎉');
+          });
+        }
+      }
+    }
+
     it('a failed save falls back to the settled value, then a later read decides', async () => {
       const loadReactions = vi.fn(async () => [entry(ME, 'heart')]);
       let saved!: (v: unknown) => void;

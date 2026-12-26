@@ -786,6 +786,8 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       undo(failureCode(e, 'message_react_failed'));
     } finally {
       taps.inFlight -= 1;
+      // The end of a save counts as a touch too (a failed read-back puts nothing): a read that began before it never overrides it.
+      touchReaction(messageId, me);
     }
   }
 
