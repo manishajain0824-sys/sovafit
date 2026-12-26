@@ -99,9 +99,29 @@ describe('applyBillingIntent', () => {
     expect(r).toMatchObject({ ok: true, next: { status: 'lapsed', tier: null, pastDueSince: null } });
   });
 
-  it.each(['cancelled', 'completed'] as const)('active + %s ends the plan', (kind) => {
+  it.each(['cancelled', 'completed'] as const)('active + %s keeps the plan until the paid period ends', (kind) => {
     const r = applyBillingIntent(base, { kind }, NOW);
+    expect(r).toMatchObject({ ok: true, next: { status: 'cancelled', tier: 'pro', interval: 'monthly', currentPeriodEnd: base.currentPeriodEnd } });
+  });
+
+  it.each(['cancelled', 'completed'] as const)('%s with the paid period already over drops the plan', (kind) => {
+    const r = applyBillingIntent(snap({ currentPeriodEnd: '2026-12-01T00:00:00Z' }), { kind }, NOW);
     expect(r).toMatchObject({ ok: true, next: { status: 'cancelled', tier: null, interval: null } });
+  });
+
+  it('a cancel clears a scheduled cancel and past-due state but keeps the tier', () => {
+    const r = applyBillingIntent(snap({ status: 'past_due', cancelAtPeriodEnd: true, pastDueSince: '2026-12-13T00:00:00Z' }), { kind: 'cancelled' }, NOW);
+    expect(r).toMatchObject({ ok: true, next: { status: 'cancelled', tier: 'pro', cancelAtPeriodEnd: false, pastDueSince: null } });
+  });
+
+  it('a refund of the current payment also ends a cancelled plan that still has time left', () => {
+    const r = applyBillingIntent(snap({ status: 'cancelled' }), { kind: 'refund_full' }, NOW);
+    expect(r).toMatchObject({ ok: true, next: { status: 'lapsed', tier: null }, flag: 'refund_full' });
+  });
+
+  it.each(['refund_full', 'dispute_lost'] as const)('%s of an older or duplicate payment flags it and keeps the plan', (kind) => {
+    const r = applyBillingIntent(base, { kind, currentPayment: false }, NOW);
+    expect(r).toMatchObject({ ok: true, next: base, flag: `${kind}_not_current_payment` });
   });
 
   it.each(['refund_full', 'dispute_lost'] as const)('%s lapses a paid workspace and flags it', (kind) => {

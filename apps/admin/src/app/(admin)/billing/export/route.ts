@@ -21,17 +21,19 @@ export async function POST(request: Request) {
   const ws = field(form, 'ws');
   const type = field(form, 'type');
   const showTest = field(form, 'test') === '1';
+  const flaggedOnly = field(form, 'flagged') === '1';
   if (ws && !UUID.test(ws)) return new Response('Unknown coach', { status: 400 });
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('admin_billing_events_export', {
     ...(ws ? { p_ws: ws } : {}),
     ...(type ? { p_type: type } : {}),
     p_show_test: showTest,
+    p_flagged_only: flaggedOnly,
   });
   if (error) return new Response('Could not export the billing log', { status: 500 });
   const csv = toCsv(
-    ['received_at', 'event_type', 'workspace', 'result', 'attempts', 'error', 'processed_at', 'razorpay_event_id'],
-    data.map((e) => [e.received_at, e.event_type, e.workspace_name, eventResult(e).label, e.attempts, e.error, e.processed_at, e.razorpay_event_id]),
+    ['received_at', 'event_type', 'workspace', 'result', 'flag', 'attempts', 'error', 'processed_at', 'razorpay_event_id'],
+    data.map((e) => [e.received_at, e.event_type, e.workspace_name, eventResult(e).label, e.flag, e.attempts, e.error, e.processed_at, e.razorpay_event_id]),
   );
   const date = new Date().toISOString().slice(0, 10);
   return new Response(csv, {

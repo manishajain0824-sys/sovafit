@@ -159,10 +159,16 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
     // Events duplicate and arrive out of order: act only when the API's state agrees with what the event says.
     // Updated / paused / resumed carry no intent of their own and follow the API, except "active" (no new charge to record).
     let intent: string;
+    // A captured payment on a subscription of ours is real money: it is always recorded and invoiced, even when the
+    // state change is refused (the reason lands in billing_events.flag for the admin).
+    let mismatch: string | null = null;
     if (wanted === 'ignore') intent = 'ignore';
     else if (wanted === 'refetch') intent = current === 'charged' ? 'ignore' : current;
     else if (wanted === current) intent = current;
-    else return store.markIgnored(eventId, 'refetch_disagrees');
+    else if (wanted === 'charged' && rzpId(entity(payload, 'payment').id)) {
+      intent = 'charged';
+      mismatch = 'refetch_disagrees';
+    } else return store.markIgnored(eventId, 'refetch_disagrees');
 
     const facts: Json = { subscription_id: subId, plan_id: sub.plan_id, period_end: isoFromUnix(sub.current_end), event_at: createdAt };
     if (intent === 'charged') {
@@ -175,9 +181,10 @@ export function createHandler({ store, webhookSecret, api, keyProblem, now = () 
         if (!invoice || invoice.subscription_id !== subId) return store.markIgnored(eventId, 'payment_not_of_subscription');
         const tier = sub.plan_id ? await store.tierForPlan(sub.plan_id) : null;
         if (tier && (pay.amount !== tier.amount_minor || (pay.currency ?? '').toUpperCase() !== tier.market.toUpperCase())) {
-          return store.markIgnored(eventId, 'amount_mismatch');
+          mismatch ??= 'amount_mismatch';
         }
         facts.payment = paymentFacts(pay);
+        if (mismatch) facts.mismatch = mismatch;
       }
     }
     await store.apply(ws, intent, facts, eventId);
